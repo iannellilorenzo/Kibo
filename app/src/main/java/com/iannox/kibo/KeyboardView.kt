@@ -1,6 +1,8 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +13,8 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -25,7 +29,9 @@ class KeyboardView(
         val label: String,
         val code: Int,
         val weight: Float = 1f,
-        val style: Int = STYLE_NORMAL
+        val style: Int = STYLE_NORMAL,
+        val iconRes: Int = 0,
+        val isSpacer: Boolean = false
     )
 
     private data class AltCell(
@@ -44,12 +50,15 @@ class KeyboardView(
     }
 
     private val baseBottomPad = dp(6)
-    private val keyViews = ArrayList<TextView>(40)
-    private val keySpecs = ArrayList<KeySpec>(40)
+    private val keyViews = ArrayList<View>(50)
+    private val keySpecs = ArrayList<KeySpec>(50)
     private val activePointers = SparseIntArray()
     private val tempRect = Rect()
     private val screenLoc = IntArray(2)
 
+    private var numberRowEnabled = false
+    private var keyHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var splitLandscapeEnabled = true
     private var longPressDelayMs = KiboPrefs.DEFAULT_LONG_PRESS_MS.toLong()
     private var charDeleteSpeedMs = KiboPrefs.DEFAULT_CHAR_DELETE_MS.toLong()
     private var backspaceByWord = false
@@ -103,10 +112,19 @@ class KeyboardView(
     }
 
     fun reloadPreferences() {
+        numberRowEnabled = KiboPrefs.isNumberRowEnabled(context)
+        keyHeightDp = KiboPrefs.getKeyHeightDp(context)
+        splitLandscapeEnabled = KiboPrefs.isSplitLandscapeEnabled(context)
         longPressDelayMs = KiboPrefs.getLongPressDelayMs(context).toLong()
         charDeleteSpeedMs = KiboPrefs.getBackspaceCharSpeedMs(context).toLong()
         backspaceByWord = KiboPrefs.isBackspaceByWordEnabled(context)
         wordDeleteSpeedMs = KiboPrefs.getBackspaceWordSpeedMs(context).toLong()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        renderLayout()
+        refreshInsets()
     }
 
     override fun onAttachedToWindow() {
@@ -148,9 +166,15 @@ class KeyboardView(
 
         val layoutMode = KrustBridge.getLayoutMode()
         val shiftState = KrustBridge.getShiftState()
-        val rows = buildRows(layoutMode, shiftState)
-        val rowHeight = dp(52)
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val isSplit = splitLandscapeEnabled && isLandscape
+        val rows = buildRows(layoutMode, shiftState, isSplit)
+
+        val effectiveHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
+        val rowHeight = dp(effectiveHeightDp)
         val keyMargin = dp(3)
+        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(16f, 23f)
+        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(12f, 16f)
 
         for (row in rows) {
             val rowLayout = LinearLayout(context).apply {
@@ -159,31 +183,53 @@ class KeyboardView(
             }
 
             for (spec in row) {
-                val tv = TextView(context).apply {
-                    text = spec.label
-                    gravity = Gravity.CENTER
-                    isAllCaps = false
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (spec.label.length > 1) 15f else 21f)
-                    typeface = if (spec.style != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(
-                        context.getColor(
-                            if (spec.style == STYLE_ENTER) R.color.key_enter_text else R.color.key_text
+                if (spec.isSpacer) {
+                    val spacer = View(context).apply {
+                        layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight)
+                    }
+                    rowLayout.addView(spacer)
+                    continue
+                }
+
+                val fgColor = context.getColor(
+                    if (spec.style == STYLE_ENTER) R.color.key_enter_text else R.color.key_text
+                )
+                val bgRes = when (spec.style) {
+                    STYLE_ENTER -> R.drawable.bg_key_enter
+                    STYLE_ACTION -> R.drawable.bg_key_action
+                    else -> R.drawable.bg_key
+                }
+                val keyParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight).apply {
+                    setMargins(keyMargin, keyMargin, keyMargin, keyMargin)
+                }
+
+                val keyView: View = if (spec.iconRes != 0) {
+                    ImageView(context).apply {
+                        setImageResource(spec.iconRes)
+                        imageTintList = ColorStateList.valueOf(fgColor)
+                        scaleType = ImageView.ScaleType.CENTER
+                        setBackgroundResource(bgRes)
+                        layoutParams = keyParams
+                    }
+                } else {
+                    TextView(context).apply {
+                        text = spec.label
+                        gravity = Gravity.CENTER
+                        isAllCaps = false
+                        setTextSize(
+                            TypedValue.COMPLEX_UNIT_SP,
+                            if (spec.label.length > 1) actionTextSp else charTextSp
                         )
-                    )
-                    setBackgroundResource(
-                        when (spec.style) {
-                            STYLE_ENTER -> R.drawable.bg_key_enter
-                            STYLE_ACTION -> R.drawable.bg_key_action
-                            else -> R.drawable.bg_key
-                        }
-                    )
-                    layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight).apply {
-                        setMargins(keyMargin, keyMargin, keyMargin, keyMargin)
+                        typeface = if (spec.style != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        setTextColor(fgColor)
+                        setBackgroundResource(bgRes)
+                        layoutParams = keyParams
                     }
                 }
-                keyViews.add(tv)
+
+                keyViews.add(keyView)
                 keySpecs.add(spec)
-                rowLayout.addView(tv)
+                rowLayout.addView(keyView)
             }
             addView(rowLayout)
         }
@@ -391,7 +437,8 @@ class KeyboardView(
     private fun updateAltSelection(pointerX: Float, pointerY: Float) {
         if (altCells.isEmpty()) return
 
-        val targetRow = if (altRowCount > 1 && (altAnchorY - pointerY) > dp(42)) 0 else altRowCount - 1
+        val rowThreshold = dp((keyHeightDp * 0.75f).toInt().coerceAtLeast(30))
+        val targetRow = if (altRowCount > 1 && (altAnchorY - pointerY) > rowThreshold) 0 else altRowCount - 1
         var bestIdx = -1
         var bestDist = Float.MAX_VALUE
 
@@ -504,35 +551,71 @@ class KeyboardView(
         KrustBridge.updateKeyMap(ids, codes, bounds)
     }
 
-    private fun buildRows(layoutMode: Int, shiftState: Int): List<List<KeySpec>> {
+    private fun enterIconRes(): Int =
+        when (KrustBridge.getImeAction()) {
+            EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_key_enter_search
+            EditorInfo.IME_ACTION_SEND -> R.drawable.ic_key_enter_send
+            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_key_enter_go
+            EditorInfo.IME_ACTION_DONE -> R.drawable.ic_key_enter_done
+            else -> R.drawable.ic_key_enter_return
+        }
+
+    private fun bottomRow(symbolsKeyLabel: String, symbolsKeyCode: Int, leftSym: Char, rightSym: Char, isSplit: Boolean): List<KeySpec> {
+        val enter = KeySpec(
+            label = "",
+            code = KrustBridge.KEY_ENTER,
+            weight = 1.4f,
+            style = STYLE_ENTER,
+            iconRes = enterIconRes()
+        )
+        return if (isSplit) {
+            listOf(
+                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.4f, STYLE_ACTION),
+                KeySpec(leftSym.toString(), leftSym.code, 1f),
+                KeySpec(" ", ' '.code, 2.1f),
+                spacer(1.8f),
+                KeySpec(" ", ' '.code, 2.1f),
+                KeySpec(rightSym.toString(), rightSym.code, 1f),
+                enter
+            )
+        } else {
+            listOf(
+                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.4f, STYLE_ACTION),
+                KeySpec(leftSym.toString(), leftSym.code, 1f),
+                KeySpec(" ", ' '.code, 4.2f),
+                KeySpec(rightSym.toString(), rightSym.code, 1f),
+                enter
+            )
+        }
+    }
+
+    private fun splitRow(left: List<KeySpec>, right: List<KeySpec>, isSplit: Boolean): List<KeySpec> =
+        if (isSplit) left + listOf(spacer(1.8f)) + right else left + right
+
+    private fun spacer(weight: Float): KeySpec =
+        KeySpec(label = "", code = 0, weight = weight, isSpacer = true)
+
+    private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean): List<List<KeySpec>> {
         return when (layoutMode) {
             KrustBridge.LAYOUT_SYMBOLS -> listOf(
-                rowChars("1234567890"),
-                rowChars("@#€_&-+()"),
-                listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.4f, STYLE_ACTION)) +
-                        rowChars("*\"':;!?") +
-                        listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                listOf(
-                    KeySpec("ABC", KrustBridge.KEY_TO_LETTERS, 1.4f, STYLE_ACTION),
-                    KeySpec(",", ','.code, 1f),
-                    KeySpec(" ", ' '.code, 4.2f),
-                    KeySpec(".", '.'.code, 1f),
-                    KeySpec("↵", KrustBridge.KEY_ENTER, 1.4f, STYLE_ENTER)
-                )
+                splitRow(rowChars("12345"), rowChars("67890"), isSplit),
+                splitRow(rowChars("@#€_&"), rowChars("-+()"), isSplit),
+                splitRow(
+                    listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.4f, STYLE_ACTION)) + rowChars("*\"':"),
+                    rowChars(";!?") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
+                    isSplit
+                ),
+                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, ',', '.', isSplit)
             )
             KrustBridge.LAYOUT_SYMBOLS_ALT -> listOf(
-                rowChars("~`|•√π÷×§Δ"),
-                rowChars("£¢¥^°={}\\"),
-                listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.4f, STYLE_ACTION)) +
-                        rowChars("%©®™✓[]") +
-                        listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                listOf(
-                    KeySpec("ABC", KrustBridge.KEY_TO_LETTERS, 1.4f, STYLE_ACTION),
-                    KeySpec("<", '<'.code, 1f),
-                    KeySpec(" ", ' '.code, 4.2f),
-                    KeySpec(">", '>'.code, 1f),
-                    KeySpec("↵", KrustBridge.KEY_ENTER, 1.4f, STYLE_ENTER)
-                )
+                splitRow(rowChars("~`|•√"), rowChars("π÷×§Δ"), isSplit),
+                splitRow(rowChars("£¢¥^°"), rowChars("={}\\"), isSplit),
+                splitRow(
+                    listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.4f, STYLE_ACTION)) + rowChars("%©®™"),
+                    rowChars("✓[]") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
+                    isSplit
+                ),
+                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, '<', '>', isSplit)
             )
             KrustBridge.LAYOUT_NUMPAD -> listOf(
                 rowChars("123") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
@@ -542,26 +625,29 @@ class KeyboardView(
                     KeySpec(",", ','.code, 1f, STYLE_ACTION),
                     KeySpec("0", '0'.code, 1f),
                     KeySpec(".", '.'.code, 1f, STYLE_ACTION),
-                    KeySpec("↵", KrustBridge.KEY_ENTER, 1f, STYLE_ENTER)
+                    KeySpec("", KrustBridge.KEY_ENTER, 1f, STYLE_ENTER, iconRes = enterIconRes())
                 )
             )
             else -> {
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                listOf(
-                    rowLetters("qwertyuiop", upper),
-                    rowLetters("asdfghjkl", upper),
-                    listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.4f, STYLE_ACTION)) +
-                            rowLetters("zxcvbnm", upper) +
-                            listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                    listOf(
-                        KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.4f, STYLE_ACTION),
-                        KeySpec(",", ','.code, 1f),
-                        KeySpec(" ", ' '.code, 4.2f),
-                        KeySpec(".", '.'.code, 1f),
-                        KeySpec("↵", KrustBridge.KEY_ENTER, 1.4f, STYLE_ENTER)
+                val rows = ArrayList<List<KeySpec>>(5)
+                if (numberRowEnabled) {
+                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit))
+                }
+                rows.add(splitRow(rowLetters("qwert", upper), rowLetters("yuiop", upper), isSplit))
+                rows.add(splitRow(rowLetters("asdfg", upper), rowLetters("hjkl", upper), isSplit))
+                rows.add(
+                    splitRow(
+                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.4f, STYLE_ACTION)) +
+                                rowLetters("zxcv", upper),
+                        rowLetters("bnm", upper) +
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
+                        isSplit
                     )
                 )
+                rows.add(bottomRow("?123", KrustBridge.KEY_TO_SYMBOLS, ',', '.', isSplit))
+                rows
             }
         }
     }

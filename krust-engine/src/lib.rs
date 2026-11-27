@@ -1,4 +1,4 @@
-use jni::objects::{JClass, JFloatArray, JIntArray};
+use jni::objects::{JClass, JFloatArray, JIntArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use std::sync::{Mutex, OnceLock};
@@ -47,6 +47,7 @@ struct KeyHitbox {
 struct KeyboardState {
     layout_mode: i32,
     shift_state: i32,
+    ime_action: i32,
     auto_caps: bool,
     backspace_by_word: bool,
     is_password: bool,
@@ -67,11 +68,12 @@ impl Default for KeyboardState {
         Self {
             layout_mode: LAYOUT_LETTERS,
             shift_state: SHIFT_OFF,
+            ime_action: 0,
             auto_caps: false,
             backspace_by_word: false,
             is_password: false,
             last_char: None,
-            keys: Vec::with_capacity(40),
+            keys: Vec::with_capacity(50),
             gesture_pointer_id: -1,
             gesture_mode: GESTURE_NONE,
             gesture_key_code: 0,
@@ -121,6 +123,47 @@ fn pack_command(
     };
     bits |= idx_byte << 48;
     bits as jlong
+}
+
+fn is_browser_package(pkg: &str) -> bool {
+    matches!(
+        pkg,
+        "com.android.chrome"
+            | "com.chrome.beta"
+            | "com.chrome.dev"
+            | "org.mozilla.firefox"
+            | "org.mozilla.firefox_beta"
+            | "org.mozilla.fenix"
+            | "org.mozilla.focus"
+            | "com.brave.browser"
+            | "com.duckduckgo.mobile.android"
+            | "com.opera.browser"
+            | "com.microsoft.emmx"
+            | "org.cromite.cromite"
+            | "app.vanadium.browser"
+    )
+}
+
+fn is_recognized_action_app(pkg: &str) -> bool {
+    is_browser_package(pkg)
+        || matches!(
+            pkg,
+            "com.google.android.googlequicksearchbox"
+                | "com.google.android.apps.nexuslauncher"
+                | "com.android.vending"
+                | "com.google.android.youtube"
+                | "com.whatsapp"
+                | "com.whatsapp.w4b"
+                | "org.telegram.messenger"
+                | "org.telegram.messenger.web"
+                | "org.thoughtcrime.securesms"
+                | "com.discord"
+                | "com.google.android.apps.messaging"
+                | "com.instagram.android"
+                | "com.google.android.gm"
+                | "com.android.settings"
+                | "com.iannox.kibo"
+        )
 }
 
 fn hit_test_internal(keys: &[KeyHitbox], x: f32, y: f32) -> i32 {
@@ -196,14 +239,38 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateConfig(
 
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_syncEditorInfo(
-    _env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
+    package_name: JString,
     input_type: jint,
-    _ime_options: jint,
+    ime_options: jint,
 ) {
+    let pkg: String = if package_name.is_null() {
+        String::new()
+    } else {
+        env.get_string(&package_name)
+            .map(|s| s.into())
+            .unwrap_or_default()
+    };
+
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     let class_mask = input_type & 0x0000000f;
     let variation_mask = input_type & 0x00000ff0;
+    let is_multiline = (input_type & 0x00020000) != 0;
+    let raw_action = ime_options & 0x000000ff;
+
+    // Only apply contextual Enter icons on explicitly recognized apps; default to standard
+    // Return everywhere else so arbitrary apps never show misleading action icons.
+    s.ime_action = if !is_recognized_action_app(&pkg) || is_multiline {
+        0
+    } else if raw_action > 1 {
+        raw_action
+    } else if is_browser_package(&pkg) && matches!(variation_mask, 0x10 | 0xa0) {
+        // Browsers such as Firefox often leave imeOptions unspecified on URI/web bars.
+        2 // IME_ACTION_GO
+    } else {
+        0
+    };
 
     s.is_password = matches!(variation_mask, 0x80 | 0x90 | 0xe0);
     s.last_char = None;
@@ -279,8 +346,6 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
     let mut flushed_cp: u32 = 0;
     let mut flushed_refresh = false;
 
-    // Flush any deferred key from another finger during fast two-thumb rollover
-    // so character order stays strictly deterministic.
     if s.pending_pointer_id != -1 {
         let prev_code = s.pending_code;
         s.pending_pointer_id = -1;
@@ -301,8 +366,6 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
         s.gesture_last_step_x = x;
     }
 
-    // Defer printable character commit until release or long-press activation
-    // so holding a key for accents never flashes and deletes the base letter.
     if code > 0 {
         s.pending_pointer_id = pointer_id;
         s.pending_code = code;
@@ -559,4 +622,12 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getShiftState(
     _class: JClass,
 ) -> jint {
     state().lock().unwrap_or_else(|e| e.into_inner()).shift_state
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getImeAction(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    state().lock().unwrap_or_else(|e| e.into_inner()).ime_action
 }

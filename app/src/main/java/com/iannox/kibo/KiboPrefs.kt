@@ -5,11 +5,20 @@ import android.content.SharedPreferences
 
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
+    private const val KEY_LAYOUT_LOCKED = "layout_locked"
+    private const val KEY_TYPING_LOCKED = "typing_locked"
     private const val KEY_AUTO_CAPS = "auto_caps"
+    private const val KEY_NUMBER_ROW = "number_row"
+    private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
+    private const val KEY_SPLIT_LANDSCAPE = "split_landscape"
     private const val KEY_BACKSPACE_CHAR_SPEED_MS = "backspace_char_speed_ms"
     private const val KEY_BACKSPACE_BY_WORD = "backspace_by_word"
     private const val KEY_BACKSPACE_WORD_SPEED_MS = "backspace_word_speed_ms"
     private const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
+
+    const val MIN_KEY_HEIGHT_DP = 38
+    const val MAX_KEY_HEIGHT_DP = 66
+    const val DEFAULT_KEY_HEIGHT_DP = 52
 
     const val MIN_LONG_PRESS_MS = 50
     const val MAX_LONG_PRESS_MS = 300
@@ -27,12 +36,49 @@ object KiboPrefs {
         context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    fun isLayoutGroupLocked(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LAYOUT_LOCKED, false)
+
+    fun setLayoutGroupLocked(context: Context, locked: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LAYOUT_LOCKED, locked).apply()
+    }
+
+    fun isTypingGroupLocked(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TYPING_LOCKED, false)
+
+    fun setTypingGroupLocked(context: Context, locked: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TYPING_LOCKED, locked).apply()
+    }
+
     fun isAutoCapsEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AUTO_CAPS, false)
 
     fun setAutoCapsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_CAPS, enabled).apply()
         syncToRust(context)
+    }
+
+    fun isNumberRowEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NUMBER_ROW, false)
+
+    fun setNumberRowEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
+    }
+
+    fun getKeyHeightDp(context: Context): Int =
+        prefs(context).getInt(KEY_KEY_HEIGHT_DP, DEFAULT_KEY_HEIGHT_DP)
+            .coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
+
+    fun setKeyHeightDp(context: Context, heightDp: Int) {
+        val clamped = heightDp.coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
+        prefs(context).edit().putInt(KEY_KEY_HEIGHT_DP, clamped).apply()
+    }
+
+    fun isSplitLandscapeEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SPLIT_LANDSCAPE, true)
+
+    fun setSplitLandscapeEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SPLIT_LANDSCAPE, enabled).apply()
     }
 
     fun getBackspaceCharSpeedMs(context: Context): Int =

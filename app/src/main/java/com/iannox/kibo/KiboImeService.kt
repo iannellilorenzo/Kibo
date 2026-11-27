@@ -34,9 +34,10 @@ class KiboImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         KiboPrefs.syncToRust(this)
+        val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
-        KrustBridge.syncEditorInfo(inputType, imeOptions)
+        KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
         keyboardView?.reloadPreferences()
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
@@ -62,16 +63,9 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_DELETE_WORD -> deleteWordBeforeCursor(ic)
             KrustBridge.ACTION_MOVE_CURSOR -> moveCursorClamped(ic, payload)
             KrustBridge.ACTION_ENTER -> {
-                val editorInfo = currentInputEditorInfo
-                val imeAction = editorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
-                    ?: EditorInfo.IME_ACTION_UNSPECIFIED
-                val isMultiLine = (editorInfo?.inputType ?: 0) and
-                        EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE != 0
-
-                if (!isMultiLine && imeAction != EditorInfo.IME_ACTION_NONE &&
-                    imeAction != EditorInfo.IME_ACTION_UNSPECIFIED
-                ) {
-                    ic.performEditorAction(imeAction)
+                val resolvedAction = KrustBridge.getImeAction()
+                if (resolvedAction != 0) {
+                    ic.performEditorAction(resolvedAction)
                 } else {
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 }
@@ -115,8 +109,6 @@ class KiboImeService : InputMethodService() {
         return false
     }
 
-    // Clamp cursor indices directly inside the active text buffer instead of dispatching
-    // DPAD key events, which otherwise leak focus to adjacent UI widgets at text boundaries.
     private fun moveCursorClamped(ic: InputConnection, steps: Int): Boolean {
         if (steps == 0) return false
 

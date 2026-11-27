@@ -29,7 +29,7 @@ object KrustBridge {
     }
 
     external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean)
-    external fun syncEditorInfo(inputType: Int, imeOptions: Int)
+    external fun syncEditorInfo(packageName: String, inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
     external fun onPointerDown(pointerId: Int, x: Float, y: Float): Long
     external fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
@@ -40,4 +40,5 @@ object KrustBridge {
     external fun getAlternates(code: Int): String
     external fun getLayoutMode(): Int
     external fun getShiftState(): Int
+    external fun getImeAction(): Int
 }

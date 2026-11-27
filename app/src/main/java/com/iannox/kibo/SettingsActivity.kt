@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -10,10 +11,13 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -68,80 +72,117 @@ class SettingsActivity : Activity() {
             imm.showInputMethodPicker()
         })
 
-        val card = LinearLayout(this).apply {
+        // Group 1: Layout & Geometry
+        val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBox(getColor(R.color.key_bg), 14)
-            val p = dp(16)
-            setPadding(p, p, p, p)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(16)
-            }
         }
+        layoutBody.addView(createSwitchRow(
+            title = "Number row",
+            subtitle = "Pin a dedicated 1-0 row above letters",
+            initialValue = KiboPrefs.isNumberRowEnabled(this)
+        ) { checked ->
+            KiboPrefs.setNumberRowEnabled(this, checked)
+        })
+        layoutBody.addView(divider())
+        layoutBody.addView(createSwitchRow(
+            title = "Split layout in landscape",
+            subtitle = "Separate left and right key clusters when rotated",
+            initialValue = KiboPrefs.isSplitLandscapeEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSplitLandscapeEnabled(this, checked)
+        })
+        layoutBody.addView(divider())
+        layoutBody.addView(createPrecisionSliderRow(
+            title = "Key row height",
+            subtitle = "Vertical height of each keyboard row",
+            min = KiboPrefs.MIN_KEY_HEIGHT_DP,
+            max = KiboPrefs.MAX_KEY_HEIGHT_DP,
+            initial = KiboPrefs.getKeyHeightDp(this),
+            unit = "dp"
+        ) { valueDp ->
+            KiboPrefs.setKeyHeightDp(this, valueDp)
+        })
 
-        card.addView(createSwitchRow(
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Layout & Geometry",
+                initialLocked = KiboPrefs.isLayoutGroupLocked(this),
+                body = layoutBody,
+                onLockChanged = { locked -> KiboPrefs.setLayoutGroupLocked(this, locked) },
+                onApplyExtraState = {}
+            )
+        )
+
+        // Group 2: Typing & Gestures
+        val typingBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        typingBody.addView(createSwitchRow(
             title = "Auto-capitalization",
             subtitle = "Capitalize first word and after sentence punctuation",
             initialValue = KiboPrefs.isAutoCapsEnabled(this)
         ) { checked ->
             KiboPrefs.setAutoCapsEnabled(this, checked)
         })
-
-        card.addView(divider())
-
-        card.addView(createPrecisionSliderRow(
+        typingBody.addView(divider())
+        typingBody.addView(createPrecisionSliderRow(
             title = "Long-press delay",
             subtitle = "Hold duration before accented character popup opens",
             min = KiboPrefs.MIN_LONG_PRESS_MS,
             max = KiboPrefs.MAX_LONG_PRESS_MS,
-            initial = KiboPrefs.getLongPressDelayMs(this)
+            initial = KiboPrefs.getLongPressDelayMs(this),
+            unit = "ms"
         ) { valueMs ->
             KiboPrefs.setLongPressDelayMs(this, valueMs)
         })
-
-        card.addView(divider())
-
-        card.addView(createPrecisionSliderRow(
+        typingBody.addView(divider())
+        typingBody.addView(createPrecisionSliderRow(
             title = "Backspace char speed",
             subtitle = "Interval between character deletions while holding backspace",
             min = KiboPrefs.MIN_CHAR_DELETE_MS,
             max = KiboPrefs.MAX_CHAR_DELETE_MS,
-            initial = KiboPrefs.getBackspaceCharSpeedMs(this)
+            initial = KiboPrefs.getBackspaceCharSpeedMs(this),
+            unit = "ms"
         ) { valueMs ->
             KiboPrefs.setBackspaceCharSpeedMs(this, valueMs)
         })
-
-        card.addView(divider())
+        typingBody.addView(divider())
 
         val wordSpeedSlider = createPrecisionSliderRow(
             title = "Backspace word speed",
             subtitle = "Interval between word deletions when holding or swiping",
             min = KiboPrefs.MIN_WORD_DELETE_MS,
             max = KiboPrefs.MAX_WORD_DELETE_MS,
-            initial = KiboPrefs.getBackspaceWordSpeedMs(this)
+            initial = KiboPrefs.getBackspaceWordSpeedMs(this),
+            unit = "ms"
         ) { valueMs ->
             KiboPrefs.setBackspaceWordSpeedMs(this, valueMs)
         }
 
-        val initialWordDelete = KiboPrefs.isBackspaceByWordEnabled(this)
-        setSliderGroupEnabled(wordSpeedSlider, initialWordDelete)
-
-        card.addView(createSwitchRow(
+        typingBody.addView(createSwitchRow(
             title = "Backspace by word",
             subtitle = "Delete whole words on long-press escalation or leftward swipe",
-            initialValue = initialWordDelete
+            initialValue = KiboPrefs.isBackspaceByWordEnabled(this)
         ) { checked ->
             KiboPrefs.setBackspaceByWordEnabled(this, checked)
-            setSliderGroupEnabled(wordSpeedSlider, checked)
+            setViewTreeEnabled(wordSpeedSlider, checked)
         })
+        typingBody.addView(divider())
+        typingBody.addView(wordSpeedSlider)
 
-        card.addView(divider())
-        card.addView(wordSpeedSlider)
-
-        container.addView(card)
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Typing & Gestures",
+                initialLocked = KiboPrefs.isTypingGroupLocked(this),
+                body = typingBody,
+                onLockChanged = { locked -> KiboPrefs.setTypingGroupLocked(this, locked) },
+                onApplyExtraState = { locked ->
+                    if (!locked) {
+                        setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
+                    }
+                }
+            )
+        )
 
         container.addView(EditText(this).apply {
             hint = "Tap here to test Kibo..."
@@ -158,15 +199,87 @@ class SettingsActivity : Activity() {
         setContentView(root)
     }
 
-    private fun setSliderGroupEnabled(group: LinearLayout, enabled: Boolean) {
-        group.alpha = if (enabled) 1f else 0.45f
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            child.isEnabled = enabled
-            if (child is LinearLayout) {
-                for (j in 0 until child.childCount) {
-                    child.getChildAt(j).isEnabled = enabled
-                }
+    private fun createLockableGroupCard(
+        groupTitle: String,
+        initialLocked: Boolean,
+        body: LinearLayout,
+        onLockChanged: (Boolean) -> Unit,
+        onApplyExtraState: (Boolean) -> Unit
+    ): LinearLayout {
+        var locked = initialLocked
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBox(getColor(R.color.key_bg), 14)
+            val p = dp(16)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(12)
+            }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(12)
+            }
+        }
+
+        header.addView(TextView(this).apply {
+            text = groupTitle.uppercase()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.65f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val lockBtn = ImageButton(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+
+        fun renderLockState() {
+            setViewTreeEnabled(body, !locked)
+            onApplyExtraState(locked)
+            lockBtn.setImageResource(if (locked) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
+            lockBtn.imageTintList = ColorStateList.valueOf(
+                getColor(if (locked) R.color.key_enter_text else R.color.key_text)
+            )
+            lockBtn.background = roundedBox(
+                getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
+                10
+            )
+        }
+
+        lockBtn.setOnClickListener {
+            locked = !locked
+            onLockChanged(locked)
+            renderLockState()
+        }
+
+        renderLockState()
+        header.addView(lockBtn)
+        card.addView(header)
+        card.addView(body)
+        return card
+    }
+
+    private fun setViewTreeEnabled(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        if (view is ViewGroup) {
+            view.alpha = if (enabled) 1f else 0.45f
+            for (i in 0 until view.childCount) {
+                setViewTreeEnabled(view.getChildAt(i), enabled)
             }
         }
     }
@@ -249,6 +362,7 @@ class SettingsActivity : Activity() {
         min: Int,
         max: Int,
         initial: Int,
+        unit: String,
         onValueChanged: (Int) -> Unit
     ): LinearLayout {
         var current = initial.coerceIn(min, max)
@@ -271,7 +385,7 @@ class SettingsActivity : Activity() {
         })
 
         val valueText = TextView(this).apply {
-            text = "$current ms"
+            text = "$current $unit"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_bg))
@@ -299,7 +413,6 @@ class SettingsActivity : Activity() {
                 marginStart = dp(6)
                 marginEnd = dp(6)
             }
-            // Prevent parent ScrollView from stealing horizontal slider drags.
             setOnTouchListener { v, event ->
                 if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
                     v.parent?.requestDisallowInterceptTouchEvent(true)
@@ -312,7 +425,7 @@ class SettingsActivity : Activity() {
             val clamped = newVal.coerceIn(min, max)
             if (clamped != current) {
                 current = clamped
-                valueText.text = "$current ms"
+                valueText.text = "$current $unit"
                 seekBar.progress = current - min
                 onValueChanged(current)
             }
@@ -327,7 +440,7 @@ class SettingsActivity : Activity() {
                     val v = min + progress
                     if (v != current) {
                         current = v
-                        valueText.text = "$current ms"
+                        valueText.text = "$current $unit"
                         onValueChanged(current)
                     }
                 }

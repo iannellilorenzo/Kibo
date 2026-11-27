@@ -21,16 +21,23 @@ object KrustBridge {
     const val ACTION_COMMIT_CHAR = 1
     const val ACTION_BACKSPACE = 2
     const val ACTION_ENTER = 3
+    const val ACTION_MOVE_CURSOR = 4
+    const val ACTION_DELETE_WORD = 5
 
     init {
         System.loadLibrary("krust")
     }
 
-    external fun updateConfig(autoCaps: Boolean)
+    external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean)
     external fun syncEditorInfo(inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
-    external fun hitTest(x: Float, y: Float): Int
-    external fun onKeyTrigger(code: Int): Long
+    external fun onPointerDown(pointerId: Int, x: Float, y: Float): Long
+    external fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
+    external fun onLongPressActivated(pointerId: Int)
+    external fun onPointerUp(pointerId: Int): Long
+    external fun onPointerCancel()
+    external fun onDirectChar(codepoint: Int): Long
+    external fun getAlternates(code: Int): String
     external fun getLayoutMode(): Int
     external fun getShiftState(): Int
 }

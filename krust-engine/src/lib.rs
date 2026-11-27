@@ -1,5 +1,5 @@
 use jni::objects::{JClass, JFloatArray, JIntArray};
-use jni::sys::{jboolean, jfloat, jint, jlong, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use std::sync::{Mutex, OnceLock};
 
@@ -23,7 +23,16 @@ const ACTION_NONE: u64 = 0;
 const ACTION_COMMIT_CHAR: u64 = 1;
 const ACTION_BACKSPACE: u64 = 2;
 const ACTION_ENTER: u64 = 3;
+const ACTION_MOVE_CURSOR: u64 = 4;
+const ACTION_DELETE_WORD: u64 = 5;
+
 const FLAG_REFRESH_UI: u64 = 1 << 40;
+const FLAG_CANCEL_LONG_PRESS: u64 = 1 << 41;
+const FLAG_FLUSH_CHAR: u64 = 1 << 42;
+
+const GESTURE_NONE: i32 = 0;
+const GESTURE_TRACKPAD: i32 = 1;
+const GESTURE_BACKSPACE_SWIPE: i32 = 2;
 
 #[derive(Clone, Copy)]
 struct KeyHitbox {
@@ -39,9 +48,18 @@ struct KeyboardState {
     layout_mode: i32,
     shift_state: i32,
     auto_caps: bool,
+    backspace_by_word: bool,
     is_password: bool,
     last_char: Option<char>,
     keys: Vec<KeyHitbox>,
+    gesture_pointer_id: i32,
+    gesture_mode: i32,
+    gesture_key_code: i32,
+    gesture_origin_x: f32,
+    gesture_origin_y: f32,
+    gesture_last_step_x: f32,
+    pending_pointer_id: i32,
+    pending_code: i32,
 }
 
 impl Default for KeyboardState {
@@ -50,9 +68,18 @@ impl Default for KeyboardState {
             layout_mode: LAYOUT_LETTERS,
             shift_state: SHIFT_OFF,
             auto_caps: false,
+            backspace_by_word: false,
             is_password: false,
             last_char: None,
             keys: Vec::with_capacity(40),
+            gesture_pointer_id: -1,
+            gesture_mode: GESTURE_NONE,
+            gesture_key_code: 0,
+            gesture_origin_x: 0.0,
+            gesture_origin_y: 0.0,
+            gesture_last_step_x: 0.0,
+            pending_pointer_id: -1,
+            pending_code: 0,
         }
     }
 }
@@ -62,11 +89,94 @@ fn state() -> &'static Mutex<KeyboardState> {
     STATE.get_or_init(|| Mutex::new(KeyboardState::default()))
 }
 
-// Packs action type, UI refresh flag, and Unicode scalar into a single 64-bit value
-// to avoid heap allocations across JNI on every keystroke.
-fn pack_command(action: u64, refresh: bool, codepoint: u32) -> jlong {
-    let refresh_bit = if refresh { FLAG_REFRESH_UI } else { 0 };
-    (refresh_bit | (action << 32) | (codepoint as u64)) as jlong
+// 64-bit packed command:
+// [0..31]  payload (Unicode scalar, flushed codepoint, or signed cursor step delta)
+// [32..39] action code
+// [40]     refresh UI flag
+// [41]     cancel long-press / repeat timer flag
+// [42]     flush deferred character in payload before executing action
+// [48..55] hit key index (0xFF = none)
+fn pack_command(
+    action: u64,
+    refresh: bool,
+    cancel_lp: bool,
+    flush_char: bool,
+    key_idx: i32,
+    payload: u32,
+) -> jlong {
+    let mut bits = (action << 32) | (payload as u64);
+    if refresh {
+        bits |= FLAG_REFRESH_UI;
+    }
+    if cancel_lp {
+        bits |= FLAG_CANCEL_LONG_PRESS;
+    }
+    if flush_char {
+        bits |= FLAG_FLUSH_CHAR;
+    }
+    let idx_byte = if (0..255).contains(&key_idx) {
+        key_idx as u64
+    } else {
+        0xFF
+    };
+    bits |= idx_byte << 48;
+    bits as jlong
+}
+
+fn hit_test_internal(keys: &[KeyHitbox], x: f32, y: f32) -> i32 {
+    for k in keys {
+        if x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1 {
+            return k.id;
+        }
+    }
+
+    let mut best_id = -1;
+    let mut best_dist_sq = 28.0_f32 * 28.0_f32;
+    for k in keys {
+        let cx = x.clamp(k.x0, k.x1);
+        let cy = y.clamp(k.y0, k.y1);
+        let dx = x - cx;
+        let dy = y - cy;
+        let d2 = dx * dx + dy * dy;
+        if d2 < best_dist_sq {
+            best_dist_sq = d2;
+            best_id = k.id;
+        }
+    }
+    best_id
+}
+
+fn process_char_commit(s: &mut KeyboardState, raw_ch: char, apply_case: bool) -> (char, bool) {
+    let mut ch = raw_ch;
+    let mut refresh = false;
+
+    if s.layout_mode == LAYOUT_LETTERS && s.shift_state > SHIFT_OFF {
+        if apply_case {
+            ch = ch.to_uppercase().next().unwrap_or(ch);
+        }
+        if s.shift_state == SHIFT_ONCE {
+            s.shift_state = SHIFT_OFF;
+            refresh = true;
+        }
+    } else if (s.layout_mode == LAYOUT_SYMBOLS || s.layout_mode == LAYOUT_SYMBOLS_ALT)
+        && matches!(ch, '\'' | ' ')
+    {
+        s.layout_mode = LAYOUT_LETTERS;
+        refresh = true;
+    }
+
+    if s.auto_caps
+        && !s.is_password
+        && s.layout_mode == LAYOUT_LETTERS
+        && ch == ' '
+        && matches!(s.last_char, Some('.' | '!' | '?'))
+    {
+        s.shift_state = SHIFT_ONCE;
+        refresh = true;
+    }
+
+    s.last_char = Some(ch);
+    (ch, refresh)
 }
 
 #[no_mangle]
@@ -74,9 +184,11 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateConfig(
     _env: JNIEnv,
     _class: JClass,
     auto_caps: jboolean,
+    backspace_by_word: jboolean,
 ) {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     s.auto_caps = auto_caps == JNI_TRUE;
+    s.backspace_by_word = backspace_by_word == JNI_TRUE;
     if !s.auto_caps && s.shift_state == SHIFT_ONCE {
         s.shift_state = SHIFT_OFF;
     }
@@ -93,11 +205,13 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_syncEditorInfo(
     let class_mask = input_type & 0x0000000f;
     let variation_mask = input_type & 0x00000ff0;
 
-    // Password variations: 0x80 (TEXT_PASSWORD), 0x90 (VISIBLE_PASSWORD), 0xe0 (WEB_PASSWORD)
     s.is_password = matches!(variation_mask, 0x80 | 0x90 | 0xe0);
     s.last_char = None;
+    s.gesture_pointer_id = -1;
+    s.gesture_mode = GESTURE_NONE;
+    s.pending_pointer_id = -1;
+    s.pending_code = 0;
 
-    // TYPE_CLASS_NUMBER (2) or TYPE_CLASS_PHONE (3)
     if class_mask == 2 || class_mask == 3 {
         s.layout_mode = LAYOUT_NUMPAD;
         s.shift_state = SHIFT_OFF;
@@ -148,44 +262,59 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateKeyMap(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_iannox_kibo_KrustBridge_hitTest(
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
     _env: JNIEnv,
     _class: JClass,
+    pointer_id: jint,
     x: jfloat,
     y: jfloat,
-) -> jint {
-    let s = state().lock().unwrap_or_else(|e| e.into_inner());
-
-    for k in &s.keys {
-        if x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1 {
-            return k.id;
-        }
-    }
-
-    // Snap to nearest key within 28px so inter-key margins never act as dead zones.
-    let mut best_id = -1;
-    let mut best_dist_sq = 28.0_f32 * 28.0_f32;
-    for k in &s.keys {
-        let cx = x.clamp(k.x0, k.x1);
-        let cy = y.clamp(k.y0, k.y1);
-        let dx = x - cx;
-        let dy = y - cy;
-        let d2 = dx * dx + dy * dy;
-        if d2 < best_dist_sq {
-            best_dist_sq = d2;
-            best_id = k.id;
-        }
-    }
-    best_id
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onKeyTrigger(
-    _env: JNIEnv,
-    _class: JClass,
-    code: jint,
 ) -> jlong {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    let key_idx = hit_test_internal(&s.keys, x, y);
+    if key_idx < 0 {
+        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+    }
+
+    let code = s.keys[key_idx as usize].code;
+    let mut flushed_cp: u32 = 0;
+    let mut flushed_refresh = false;
+
+    // Flush any deferred key from another finger during fast two-thumb rollover
+    // so character order stays strictly deterministic.
+    if s.pending_pointer_id != -1 {
+        let prev_code = s.pending_code;
+        s.pending_pointer_id = -1;
+        s.pending_code = 0;
+        if let Some(raw_ch) = char::from_u32(prev_code as u32) {
+            let (ch, ref_ui) = process_char_commit(&mut s, raw_ch, true);
+            flushed_cp = ch as u32;
+            flushed_refresh = ref_ui;
+        }
+    }
+
+    if s.gesture_pointer_id == -1 {
+        s.gesture_pointer_id = pointer_id;
+        s.gesture_mode = GESTURE_NONE;
+        s.gesture_key_code = code;
+        s.gesture_origin_x = x;
+        s.gesture_origin_y = y;
+        s.gesture_last_step_x = x;
+    }
+
+    // Defer printable character commit until release or long-press activation
+    // so holding a key for accents never flashes and deletes the base letter.
+    if code > 0 {
+        s.pending_pointer_id = pointer_id;
+        s.pending_code = code;
+        return pack_command(
+            ACTION_NONE,
+            flushed_refresh,
+            false,
+            flushed_cp != 0,
+            key_idx,
+            flushed_cp,
+        );
+    }
 
     match code {
         KEY_SHIFT => {
@@ -194,68 +323,226 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onKeyTrigger(
                 SHIFT_ONCE => SHIFT_CAPS,
                 _ => SHIFT_OFF,
             };
-            pack_command(ACTION_NONE, true, 0)
+            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_BACKSPACE => {
             s.last_char = None;
-            pack_command(ACTION_BACKSPACE, false, 0)
+            pack_command(
+                ACTION_BACKSPACE,
+                flushed_refresh,
+                false,
+                flushed_cp != 0,
+                key_idx,
+                flushed_cp,
+            )
         }
         KEY_TO_SYMBOLS => {
             s.layout_mode = LAYOUT_SYMBOLS;
             s.shift_state = SHIFT_OFF;
-            pack_command(ACTION_NONE, true, 0)
+            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_TO_LETTERS => {
             s.layout_mode = LAYOUT_LETTERS;
-            pack_command(ACTION_NONE, true, 0)
+            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_TO_SYMBOLS_ALT => {
             s.layout_mode = LAYOUT_SYMBOLS_ALT;
-            pack_command(ACTION_NONE, true, 0)
+            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_ENTER => {
             s.last_char = None;
-            let mut refresh = false;
+            let mut refresh = flushed_refresh;
             if s.auto_caps && !s.is_password && s.layout_mode == LAYOUT_LETTERS {
                 s.shift_state = SHIFT_ONCE;
                 refresh = true;
             }
-            pack_command(ACTION_ENTER, refresh, 0)
+            pack_command(
+                ACTION_ENTER,
+                refresh,
+                false,
+                flushed_cp != 0,
+                key_idx,
+                flushed_cp,
+            )
         }
-        c if c > 0 => {
-            let Some(mut ch) = char::from_u32(c as u32) else {
-                return pack_command(ACTION_NONE, false, 0);
-            };
-            let mut refresh = false;
-
-            if s.layout_mode == LAYOUT_LETTERS && s.shift_state > SHIFT_OFF {
-                ch = ch.to_uppercase().next().unwrap_or(ch);
-                if s.shift_state == SHIFT_ONCE {
-                    s.shift_state = SHIFT_OFF;
-                    refresh = true;
-                }
-            } else if (s.layout_mode == LAYOUT_SYMBOLS || s.layout_mode == LAYOUT_SYMBOLS_ALT)
-                && matches!(ch, '\'' | ' ')
-            {
-                s.layout_mode = LAYOUT_LETTERS;
-                refresh = true;
-            }
-
-            if s.auto_caps
-                && !s.is_password
-                && s.layout_mode == LAYOUT_LETTERS
-                && ch == ' '
-                && matches!(s.last_char, Some('.' | '!' | '?'))
-            {
-                s.shift_state = SHIFT_ONCE;
-                refresh = true;
-            }
-
-            s.last_char = Some(ch);
-            pack_command(ACTION_COMMIT_CHAR, refresh, ch as u32)
-        }
-        _ => pack_command(ACTION_NONE, false, 0),
+        _ => pack_command(
+            ACTION_NONE,
+            flushed_refresh,
+            false,
+            flushed_cp != 0,
+            key_idx,
+            flushed_cp,
+        ),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerMove(
+    _env: JNIEnv,
+    _class: JClass,
+    pointer_id: jint,
+    x: jfloat,
+    y: jfloat,
+) -> jlong {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    if pointer_id != s.gesture_pointer_id {
+        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+    }
+
+    if s.gesture_key_code == ' ' as i32 {
+        let dx = x - s.gesture_origin_x;
+        if s.gesture_mode == GESTURE_NONE && dx.abs() > 22.0 {
+            s.gesture_mode = GESTURE_TRACKPAD;
+            if s.pending_pointer_id == pointer_id {
+                s.pending_pointer_id = -1;
+                s.pending_code = 0;
+            }
+            s.gesture_last_step_x = x;
+            return pack_command(ACTION_NONE, false, true, false, -1, 0);
+        }
+        if s.gesture_mode == GESTURE_TRACKPAD {
+            let step_px = 24.0_f32;
+            let delta = x - s.gesture_last_step_x;
+            let steps = (delta / step_px) as i32;
+            if steps != 0 {
+                s.gesture_last_step_x += (steps as f32) * step_px;
+                return pack_command(ACTION_MOVE_CURSOR, false, true, false, -1, steps as u32);
+            }
+        }
+    } else if s.gesture_key_code == KEY_BACKSPACE {
+        if !s.backspace_by_word {
+            return pack_command(ACTION_NONE, false, false, false, -1, 0);
+        }
+        let dx = x - s.gesture_origin_x;
+        if s.gesture_mode == GESTURE_NONE && dx < -28.0 {
+            s.gesture_mode = GESTURE_BACKSPACE_SWIPE;
+            s.gesture_last_step_x = x;
+            return pack_command(ACTION_DELETE_WORD, false, true, false, -1, 0);
+        }
+        if s.gesture_mode == GESTURE_BACKSPACE_SWIPE {
+            let step_px = 42.0_f32;
+            let delta = x - s.gesture_last_step_x;
+            if delta < -step_px {
+                s.gesture_last_step_x -= step_px;
+                return pack_command(ACTION_DELETE_WORD, false, true, false, -1, 0);
+            }
+        }
+    } else if s.gesture_key_code > 0 {
+        let dx = (x - s.gesture_origin_x).abs();
+        let dy = (y - s.gesture_origin_y).abs();
+        if dx > 42.0 || dy > 42.0 {
+            return pack_command(ACTION_NONE, false, true, false, -1, 0);
+        }
+    }
+
+    pack_command(ACTION_NONE, false, false, false, -1, 0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onLongPressActivated(
+    _env: JNIEnv,
+    _class: JClass,
+    pointer_id: jint,
+) {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    if s.pending_pointer_id == pointer_id {
+        s.pending_pointer_id = -1;
+        s.pending_code = 0;
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerUp(
+    _env: JNIEnv,
+    _class: JClass,
+    pointer_id: jint,
+) -> jlong {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    if pointer_id == s.gesture_pointer_id {
+        s.gesture_pointer_id = -1;
+        s.gesture_mode = GESTURE_NONE;
+    }
+
+    if pointer_id == s.pending_pointer_id {
+        let code = s.pending_code;
+        s.pending_pointer_id = -1;
+        s.pending_code = 0;
+        if let Some(raw_ch) = char::from_u32(code as u32) {
+            let (ch, refresh) = process_char_commit(&mut s, raw_ch, true);
+            return pack_command(ACTION_COMMIT_CHAR, refresh, false, false, -1, ch as u32);
+        }
+    }
+
+    pack_command(ACTION_NONE, false, false, false, -1, 0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerCancel(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    s.gesture_pointer_id = -1;
+    s.gesture_mode = GESTURE_NONE;
+    s.pending_pointer_id = -1;
+    s.pending_code = 0;
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onDirectChar(
+    _env: JNIEnv,
+    _class: JClass,
+    codepoint: jint,
+) -> jlong {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(raw_ch) = char::from_u32(codepoint as u32) else {
+        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+    };
+    let (ch, refresh) = process_char_commit(&mut s, raw_ch, false);
+    pack_command(ACTION_COMMIT_CHAR, refresh, false, false, -1, ch as u32)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getAlternates(
+    env: JNIEnv,
+    _class: JClass,
+    code: jint,
+) -> jstring {
+    let s = state().lock().unwrap_or_else(|e| e.into_inner());
+    let upper = s.layout_mode == LAYOUT_LETTERS && s.shift_state > SHIFT_OFF;
+    let alts = match char::from_u32(code as u32) {
+        Some('a') => "àáâäæãå4",
+        Some('e') => "èéêë€3",
+        Some('i') => "ìíîï8",
+        Some('o') => "òóôöøõœ0",
+        Some('u') => "ùúûü7",
+        Some('c') => "çćč",
+        Some('n') => "ñń",
+        Some('s') => "ßśš$",
+        Some('q') => "1",
+        Some('w') => "2",
+        Some('r') => "4",
+        Some('t') => "5",
+        Some('y') => "6",
+        Some('p') => "0",
+        Some('.') => "?!/\\-_:;@",
+        Some(',') => "'\"()&",
+        Some('-') => "_–—",
+        Some('?') => "¿",
+        Some('!') => "¡",
+        Some('€') => "$£¥",
+        _ => "",
+    };
+
+    let formatted = if upper {
+        alts.to_uppercase()
+    } else {
+        alts.to_string()
+    };
+
+    env.new_string(formatted)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]

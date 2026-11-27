@@ -1,0 +1,18 @@
+[package]
+name = "krust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "krust"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = "z"     # Ottimizza per dimensione minima del binario
+lto = true          # Link-Time Optimization
+codegen-units = 1   # Massima ottimizzazione cross-crate
+strip = true        # Rimuove simboli di debug dal .so finale
+panic = "abort"     # Elimina overhead di unwinding

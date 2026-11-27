@@ -48,12 +48,28 @@ class SettingsActivity : Activity() {
             insets
         }
 
-        container.addView(TextView(this).apply {
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        titleRow.addView(TextView(this).apply {
             text = "Kibo"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+
+        titleRow.addView(TextView(this).apply {
+            text = "v${resolveVersionName()}"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_enter_bg))
+            background = roundedBox(getColor(R.color.key_bg), 8)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        })
+        container.addView(titleRow)
 
         container.addView(TextView(this).apply {
             text = "Lightweight local keyboard powered by Krust"
@@ -198,6 +214,13 @@ class SettingsActivity : Activity() {
         root.addView(container)
         setContentView(root)
     }
+
+    private fun resolveVersionName(): String =
+        try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.4.0"
+        } catch (_: Exception) {
+            "0.4.0"
+        }
 
     private fun createLockableGroupCard(
         groupTitle: String,

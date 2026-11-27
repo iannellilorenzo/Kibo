@@ -24,6 +24,8 @@ class KiboImeService : InputMethodService() {
         return kb
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onWindowShown() {
         super.onWindowShown()
         KiboPrefs.syncToRust(this)
@@ -41,6 +43,11 @@ class KiboImeService : InputMethodService() {
         keyboardView?.reloadPreferences()
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardView?.cancelActiveTouches()
+        super.onFinishInputView(finishingInput)
     }
 
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
@@ -82,7 +89,7 @@ class KiboImeService : InputMethodService() {
             return true
         }
 
-        val before = ic.getTextBeforeCursor(64, 0) ?: return false
+        val before = ic.getTextBeforeCursor(48, 0) ?: return false
         if (before.isEmpty()) return false
 
         var i = before.length - 1
@@ -124,12 +131,18 @@ class KiboImeService : InputMethodService() {
             return true
         }
 
-        val beforeLen = ic.getTextBeforeCursor(4096, 0)?.length ?: return false
-        val afterLen = ic.getTextAfterCursor(4096, 0)?.length ?: 0
-        val totalLen = beforeLen + afterLen
-        val targetPos = (beforeLen + steps).coerceIn(0, totalLen)
-        if (targetPos == beforeLen) return false
-        ic.setSelection(targetPos, targetPos)
-        return true
+        val beforeLen = ic.getTextBeforeCursor(512, 0)?.length ?: return false
+        if (steps < 0) {
+            val targetPos = (beforeLen + steps).coerceAtLeast(0)
+            if (targetPos == beforeLen) return false
+            ic.setSelection(targetPos, targetPos)
+            return true
+        } else {
+            val afterLen = ic.getTextAfterCursor(steps + 4, 0)?.length ?: 0
+            if (afterLen == 0) return false
+            val targetPos = beforeLen + steps.coerceAtMost(afterLen)
+            ic.setSelection(targetPos, targetPos)
+            return true
+        }
     }
 }

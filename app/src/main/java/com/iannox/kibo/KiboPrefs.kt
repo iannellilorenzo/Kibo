@@ -119,7 +119,8 @@ object KiboPrefs {
     fun syncToRust(context: Context) {
         KrustBridge.updateConfig(
             autoCaps = isAutoCapsEnabled(context),
-            backspaceByWord = isBackspaceByWordEnabled(context)
+            backspaceByWord = isBackspaceByWordEnabled(context),
+            density = context.resources.displayMetrics.density
         )
     }
 }

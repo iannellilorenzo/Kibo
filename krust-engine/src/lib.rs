@@ -29,10 +29,13 @@ const ACTION_DELETE_WORD: u64 = 5;
 const FLAG_REFRESH_UI: u64 = 1 << 40;
 const FLAG_CANCEL_LONG_PRESS: u64 = 1 << 41;
 const FLAG_FLUSH_CHAR: u64 = 1 << 42;
+const FLAG_REFRESH_SHIFT: u64 = 1 << 43;
 
 const GESTURE_NONE: i32 = 0;
 const GESTURE_TRACKPAD: i32 = 1;
 const GESTURE_BACKSPACE_SWIPE: i32 = 2;
+
+const DOUBLE_TAP_SHIFT_WINDOW_MS: i64 = 350;
 
 #[derive(Clone, Copy)]
 struct KeyHitbox {
@@ -50,8 +53,10 @@ struct KeyboardState {
     ime_action: i32,
     auto_caps: bool,
     backspace_by_word: bool,
+    density: f32,
     is_password: bool,
     last_char: Option<char>,
+    last_shift_tap_ms: i64,
     keys: Vec<KeyHitbox>,
     gesture_pointer_id: i32,
     gesture_mode: i32,
@@ -71,8 +76,10 @@ impl Default for KeyboardState {
             ime_action: 0,
             auto_caps: false,
             backspace_by_word: false,
+            density: 2.75,
             is_password: false,
             last_char: None,
+            last_shift_tap_ms: 0,
             keys: Vec::with_capacity(50),
             gesture_pointer_id: -1,
             gesture_mode: GESTURE_NONE,
@@ -91,24 +98,34 @@ fn state() -> &'static Mutex<KeyboardState> {
     STATE.get_or_init(|| Mutex::new(KeyboardState::default()))
 }
 
+#[inline]
+fn dp_to_px(density: f32, dp: f32) -> f32 {
+    dp * density
+}
+
 // 64-bit packed command:
 // [0..31]  payload (Unicode scalar, flushed codepoint, or signed cursor step delta)
 // [32..39] action code
-// [40]     refresh UI flag
+// [40]     full UI rebuild flag
 // [41]     cancel long-press / repeat timer flag
 // [42]     flush deferred character in payload before executing action
+// [43]     lightweight in-place Shift label/style refresh flag
 // [48..55] hit key index (0xFF = none)
 fn pack_command(
     action: u64,
-    refresh: bool,
+    refresh_ui: bool,
+    refresh_shift: bool,
     cancel_lp: bool,
     flush_char: bool,
     key_idx: i32,
     payload: u32,
 ) -> jlong {
     let mut bits = (action << 32) | (payload as u64);
-    if refresh {
+    if refresh_ui {
         bits |= FLAG_REFRESH_UI;
+    }
+    if refresh_shift {
+        bits |= FLAG_REFRESH_SHIFT;
     }
     if cancel_lp {
         bits |= FLAG_CANCEL_LONG_PRESS;
@@ -166,15 +183,16 @@ fn is_recognized_action_app(pkg: &str) -> bool {
         )
 }
 
-fn hit_test_internal(keys: &[KeyHitbox], x: f32, y: f32) -> i32 {
+fn hit_test_internal(keys: &[KeyHitbox], density: f32, x: f32, y: f32) -> i32 {
     for k in keys {
         if x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1 {
             return k.id;
         }
     }
 
+    let max_slop = dp_to_px(density, 14.0);
     let mut best_id = -1;
-    let mut best_dist_sq = 28.0_f32 * 28.0_f32;
+    let mut best_dist_sq = max_slop * max_slop;
     for k in keys {
         let cx = x.clamp(k.x0, k.x1);
         let cy = y.clamp(k.y0, k.y1);
@@ -189,9 +207,14 @@ fn hit_test_internal(keys: &[KeyHitbox], x: f32, y: f32) -> i32 {
     best_id
 }
 
-fn process_char_commit(s: &mut KeyboardState, raw_ch: char, apply_case: bool) -> (char, bool) {
+fn process_char_commit(
+    s: &mut KeyboardState,
+    raw_ch: char,
+    apply_case: bool,
+) -> (char, bool, bool) {
     let mut ch = raw_ch;
-    let mut refresh = false;
+    let mut refresh_ui = false;
+    let mut refresh_shift = false;
 
     if s.layout_mode == LAYOUT_LETTERS && s.shift_state > SHIFT_OFF {
         if apply_case {
@@ -199,13 +222,13 @@ fn process_char_commit(s: &mut KeyboardState, raw_ch: char, apply_case: bool) ->
         }
         if s.shift_state == SHIFT_ONCE {
             s.shift_state = SHIFT_OFF;
-            refresh = true;
+            refresh_shift = true;
         }
     } else if (s.layout_mode == LAYOUT_SYMBOLS || s.layout_mode == LAYOUT_SYMBOLS_ALT)
         && matches!(ch, '\'' | ' ')
     {
         s.layout_mode = LAYOUT_LETTERS;
-        refresh = true;
+        refresh_ui = true;
     }
 
     if s.auto_caps
@@ -215,11 +238,11 @@ fn process_char_commit(s: &mut KeyboardState, raw_ch: char, apply_case: bool) ->
         && matches!(s.last_char, Some('.' | '!' | '?'))
     {
         s.shift_state = SHIFT_ONCE;
-        refresh = true;
+        refresh_shift = true;
     }
 
     s.last_char = Some(ch);
-    (ch, refresh)
+    (ch, refresh_ui, refresh_shift)
 }
 
 #[no_mangle]
@@ -228,10 +251,14 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateConfig(
     _class: JClass,
     auto_caps: jboolean,
     backspace_by_word: jboolean,
+    density: jfloat,
 ) {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     s.auto_caps = auto_caps == JNI_TRUE;
     s.backspace_by_word = backspace_by_word == JNI_TRUE;
+    if density >= 1.0 {
+        s.density = density;
+    }
     if !s.auto_caps && s.shift_state == SHIFT_ONCE {
         s.shift_state = SHIFT_OFF;
     }
@@ -259,14 +286,11 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_syncEditorInfo(
     let is_multiline = (input_type & 0x00020000) != 0;
     let raw_action = ime_options & 0x000000ff;
 
-    // Only apply contextual Enter icons on explicitly recognized apps; default to standard
-    // Return everywhere else so arbitrary apps never show misleading action icons.
     s.ime_action = if !is_recognized_action_app(&pkg) || is_multiline {
         0
     } else if raw_action > 1 {
         raw_action
     } else if is_browser_package(&pkg) && matches!(variation_mask, 0x10 | 0xa0) {
-        // Browsers such as Firefox often leave imeOptions unspecified on URI/web bars.
         2 // IME_ACTION_GO
     } else {
         0
@@ -274,6 +298,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_syncEditorInfo(
 
     s.is_password = matches!(variation_mask, 0x80 | 0x90 | 0xe0);
     s.last_char = None;
+    s.last_shift_tap_ms = 0;
     s.gesture_pointer_id = -1;
     s.gesture_mode = GESTURE_NONE;
     s.pending_pointer_id = -1;
@@ -335,29 +360,34 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
     pointer_id: jint,
     x: jfloat,
     y: jfloat,
+    event_time_ms: jlong,
 ) -> jlong {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
-    let key_idx = hit_test_internal(&s.keys, x, y);
+    let key_idx = hit_test_internal(&s.keys, s.density, x, y);
     if key_idx < 0 {
-        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+        return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
     }
 
     let code = s.keys[key_idx as usize].code;
     let mut flushed_cp: u32 = 0;
-    let mut flushed_refresh = false;
+    let mut flushed_ui = false;
+    let mut flushed_shift = false;
 
     if s.pending_pointer_id != -1 {
         let prev_code = s.pending_code;
         s.pending_pointer_id = -1;
         s.pending_code = 0;
         if let Some(raw_ch) = char::from_u32(prev_code as u32) {
-            let (ch, ref_ui) = process_char_commit(&mut s, raw_ch, true);
+            let (ch, ref_ui, ref_shift) = process_char_commit(&mut s, raw_ch, true);
             flushed_cp = ch as u32;
-            flushed_refresh = ref_ui;
+            flushed_ui = ref_ui;
+            flushed_shift = ref_shift;
         }
     }
 
-    if s.gesture_pointer_id == -1 {
+    // Hand over gesture tracking immediately if no active drag gesture is in progress,
+    // ensuring fast two-thumb rollover onto spacebar/backspace works seamlessly.
+    if s.gesture_pointer_id == -1 || s.gesture_mode == GESTURE_NONE {
         s.gesture_pointer_id = pointer_id;
         s.gesture_mode = GESTURE_NONE;
         s.gesture_key_code = code;
@@ -371,7 +401,8 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
         s.pending_code = code;
         return pack_command(
             ACTION_NONE,
-            flushed_refresh,
+            flushed_ui,
+            flushed_shift,
             false,
             flushed_cp != 0,
             key_idx,
@@ -382,17 +413,40 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
     match code {
         KEY_SHIFT => {
             s.shift_state = match s.shift_state {
-                SHIFT_OFF => SHIFT_ONCE,
-                SHIFT_ONCE => SHIFT_CAPS,
-                _ => SHIFT_OFF,
+                SHIFT_OFF => {
+                    s.last_shift_tap_ms = event_time_ms;
+                    SHIFT_ONCE
+                }
+                SHIFT_ONCE => {
+                    if event_time_ms - s.last_shift_tap_ms <= DOUBLE_TAP_SHIFT_WINDOW_MS {
+                        s.last_shift_tap_ms = 0;
+                        SHIFT_CAPS
+                    } else {
+                        s.last_shift_tap_ms = 0;
+                        SHIFT_OFF
+                    }
+                }
+                _ => {
+                    s.last_shift_tap_ms = 0;
+                    SHIFT_OFF
+                }
             };
-            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
+            pack_command(
+                ACTION_NONE,
+                flushed_ui,
+                true,
+                false,
+                flushed_cp != 0,
+                key_idx,
+                flushed_cp,
+            )
         }
         KEY_BACKSPACE => {
             s.last_char = None;
             pack_command(
                 ACTION_BACKSPACE,
-                flushed_refresh,
+                flushed_ui,
+                flushed_shift,
                 false,
                 flushed_cp != 0,
                 key_idx,
@@ -402,26 +456,27 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
         KEY_TO_SYMBOLS => {
             s.layout_mode = LAYOUT_SYMBOLS;
             s.shift_state = SHIFT_OFF;
-            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
+            pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_TO_LETTERS => {
             s.layout_mode = LAYOUT_LETTERS;
-            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
+            pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_TO_SYMBOLS_ALT => {
             s.layout_mode = LAYOUT_SYMBOLS_ALT;
-            pack_command(ACTION_NONE, true, false, flushed_cp != 0, key_idx, flushed_cp)
+            pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
         }
         KEY_ENTER => {
             s.last_char = None;
-            let mut refresh = flushed_refresh;
+            let mut ref_shift = flushed_shift;
             if s.auto_caps && !s.is_password && s.layout_mode == LAYOUT_LETTERS {
                 s.shift_state = SHIFT_ONCE;
-                refresh = true;
+                ref_shift = true;
             }
             pack_command(
                 ACTION_ENTER,
-                refresh,
+                flushed_ui,
+                ref_shift,
                 false,
                 flushed_cp != 0,
                 key_idx,
@@ -430,7 +485,8 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerDown(
         }
         _ => pack_command(
             ACTION_NONE,
-            flushed_refresh,
+            flushed_ui,
+            flushed_shift,
             false,
             flushed_cp != 0,
             key_idx,
@@ -449,56 +505,69 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerMove(
 ) -> jlong {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     if pointer_id != s.gesture_pointer_id {
-        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+        return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
     }
+
+    let density = s.density;
 
     if s.gesture_key_code == ' ' as i32 {
         let dx = x - s.gesture_origin_x;
-        if s.gesture_mode == GESTURE_NONE && dx.abs() > 22.0 {
+        let deadzone = dp_to_px(density, 10.0);
+        if s.gesture_mode == GESTURE_NONE && dx.abs() > deadzone {
             s.gesture_mode = GESTURE_TRACKPAD;
             if s.pending_pointer_id == pointer_id {
                 s.pending_pointer_id = -1;
                 s.pending_code = 0;
             }
             s.gesture_last_step_x = x;
-            return pack_command(ACTION_NONE, false, true, false, -1, 0);
+            return pack_command(ACTION_NONE, false, false, true, false, -1, 0);
         }
         if s.gesture_mode == GESTURE_TRACKPAD {
-            let step_px = 24.0_f32;
+            let step_px = dp_to_px(density, 9.0);
             let delta = x - s.gesture_last_step_x;
             let steps = (delta / step_px) as i32;
             if steps != 0 {
                 s.gesture_last_step_x += (steps as f32) * step_px;
-                return pack_command(ACTION_MOVE_CURSOR, false, true, false, -1, steps as u32);
+                return pack_command(
+                    ACTION_MOVE_CURSOR,
+                    false,
+                    false,
+                    true,
+                    false,
+                    -1,
+                    steps as u32,
+                );
             }
         }
     } else if s.gesture_key_code == KEY_BACKSPACE {
         if !s.backspace_by_word {
-            return pack_command(ACTION_NONE, false, false, false, -1, 0);
+            return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
         }
         let dx = x - s.gesture_origin_x;
-        if s.gesture_mode == GESTURE_NONE && dx < -28.0 {
+        let deadzone = dp_to_px(density, 12.0);
+        if s.gesture_mode == GESTURE_NONE && dx < -deadzone {
             s.gesture_mode = GESTURE_BACKSPACE_SWIPE;
             s.gesture_last_step_x = x;
-            return pack_command(ACTION_DELETE_WORD, false, true, false, -1, 0);
+            return pack_command(ACTION_DELETE_WORD, false, false, true, false, -1, 0);
         }
         if s.gesture_mode == GESTURE_BACKSPACE_SWIPE {
-            let step_px = 42.0_f32;
+            let step_px = dp_to_px(density, 16.0);
             let delta = x - s.gesture_last_step_x;
             if delta < -step_px {
                 s.gesture_last_step_x -= step_px;
-                return pack_command(ACTION_DELETE_WORD, false, true, false, -1, 0);
+                return pack_command(ACTION_DELETE_WORD, false, false, true, false, -1, 0);
             }
         }
     } else if s.gesture_key_code > 0 {
+        let slop = dp_to_px(density, 18.0);
         let dx = (x - s.gesture_origin_x).abs();
         let dy = (y - s.gesture_origin_y).abs();
-        if dx > 42.0 || dy > 42.0 {
-            return pack_command(ACTION_NONE, false, true, false, -1, 0);
+        if dx > slop || dy > slop {
+            return pack_command(ACTION_NONE, false, false, true, false, -1, 0);
         }
     }
 
-    pack_command(ACTION_NONE, false, false, false, -1, 0)
+    pack_command(ACTION_NONE, false, false, false, false, -1, 0)
 }
 
 #[no_mangle]
@@ -531,12 +600,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onPointerUp(
         s.pending_pointer_id = -1;
         s.pending_code = 0;
         if let Some(raw_ch) = char::from_u32(code as u32) {
-            let (ch, refresh) = process_char_commit(&mut s, raw_ch, true);
-            return pack_command(ACTION_COMMIT_CHAR, refresh, false, false, -1, ch as u32);
+            let (ch, ref_ui, ref_shift) = process_char_commit(&mut s, raw_ch, true);
+            return pack_command(
+                ACTION_COMMIT_CHAR,
+                ref_ui,
+                ref_shift,
+                false,
+                false,
+                -1,
+                ch as u32,
+            );
         }
     }
 
-    pack_command(ACTION_NONE, false, false, false, -1, 0)
+    pack_command(ACTION_NONE, false, false, false, false, -1, 0)
 }
 
 #[no_mangle]
@@ -559,10 +636,18 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onDirectChar(
 ) -> jlong {
     let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
     let Some(raw_ch) = char::from_u32(codepoint as u32) else {
-        return pack_command(ACTION_NONE, false, false, false, -1, 0);
+        return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
     };
-    let (ch, refresh) = process_char_commit(&mut s, raw_ch, false);
-    pack_command(ACTION_COMMIT_CHAR, refresh, false, false, -1, ch as u32)
+    let (ch, ref_ui, ref_shift) = process_char_commit(&mut s, raw_ch, false);
+    pack_command(
+        ACTION_COMMIT_CHAR,
+        ref_ui,
+        ref_shift,
+        false,
+        false,
+        -1,
+        ch as u32,
+    )
 }
 
 #[no_mangle]
@@ -580,17 +665,29 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getAlternates(
         Some('o') => "òóôöøõœ0",
         Some('u') => "ùúûü7",
         Some('c') => "çćč",
+        Some('d') => "đð",
+        Some('g') => "ğ",
+        Some('l') => "ł",
         Some('n') => "ñń",
         Some('s') => "ßśš$",
+        Some('y') => "ýÿ6",
+        Some('z') => "žźż",
         Some('q') => "1",
         Some('w') => "2",
         Some('r') => "4",
         Some('t') => "5",
-        Some('y') => "6",
         Some('p') => "0",
         Some('.') => "?!/\\-_:;@",
         Some(',') => "'\"()&",
         Some('-') => "_–—",
+        Some('=') => "≠≈≤≥",
+        Some('+') => "±",
+        Some('*') => "×•",
+        Some('/') => "\\",
+        Some('(') => "[{<",
+        Some(')') => "]}>",
+        Some('"') => "«»„“”",
+        Some('\'') => "‘’",
         Some('?') => "¿",
         Some('!') => "¡",
         Some('€') => "$£¥",

@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -93,6 +94,12 @@ class KeyboardView(
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
+    private val altSelectedBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(8).toFloat()
+        setColor(context.getColor(R.color.key_enter_bg))
+    }
+
     private val longPressTrigger = Runnable {
         val keyIdx = pendingLongPressKeyIdx
         val pointerId = pendingLongPressPointerId
@@ -121,6 +128,18 @@ class KeyboardView(
         wordDeleteSpeedMs = KiboPrefs.getBackspaceWordSpeedMs(context).toLong()
     }
 
+    fun cancelActiveTouches() {
+        dismissAltPopup()
+        cancelLongPressTimer()
+        stopBackspaceRepeat()
+        KrustBridge.onPointerCancel()
+        for (i in 0 until activePointers.size()) {
+            val keyIdx = activePointers.valueAt(i)
+            if (keyIdx in keyViews.indices) keyViews[keyIdx].isPressed = false
+        }
+        activePointers.clear()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
         renderLayout()
@@ -130,6 +149,11 @@ class KeyboardView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         refreshInsets()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelActiveTouches()
+        super.onDetachedFromWindow()
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -156,10 +180,7 @@ class KeyboardView(
     }
 
     fun renderLayout() {
-        dismissAltPopup()
-        cancelLongPressTimer()
-        stopBackspaceRepeat()
-        activePointers.clear()
+        cancelActiveTouches()
         keyViews.clear()
         keySpecs.clear()
         removeAllViews()
@@ -191,10 +212,15 @@ class KeyboardView(
                     continue
                 }
 
+                val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && shiftState > KrustBridge.SHIFT_OFF) {
+                    STYLE_ENTER
+                } else {
+                    spec.style
+                }
                 val fgColor = context.getColor(
-                    if (spec.style == STYLE_ENTER) R.color.key_enter_text else R.color.key_text
+                    if (effectiveStyle == STYLE_ENTER) R.color.key_enter_text else R.color.key_text
                 )
-                val bgRes = when (spec.style) {
+                val bgRes = when (effectiveStyle) {
                     STYLE_ENTER -> R.drawable.bg_key_enter
                     STYLE_ACTION -> R.drawable.bg_key_action
                     else -> R.drawable.bg_key
@@ -220,7 +246,7 @@ class KeyboardView(
                             TypedValue.COMPLEX_UNIT_SP,
                             if (spec.label.length > 1) actionTextSp else charTextSp
                         )
-                        typeface = if (spec.style != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        typeface = if (effectiveStyle != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                         setTextColor(fgColor)
                         setBackgroundResource(bgRes)
                         layoutParams = keyParams
@@ -232,6 +258,33 @@ class KeyboardView(
                 rowLayout.addView(keyView)
             }
             addView(rowLayout)
+        }
+    }
+
+    // Zero-allocation in-place update when only Shift state changes during typing.
+    private fun updateShiftVisuals() {
+        val shiftState = KrustBridge.getShiftState()
+        val upper = shiftState > KrustBridge.SHIFT_OFF
+        for (i in keySpecs.indices) {
+            val spec = keySpecs[i]
+            val view = keyViews[i] as? TextView ?: continue
+            if (spec.code == KrustBridge.KEY_SHIFT) {
+                view.text = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
+                view.setTextColor(
+                    context.getColor(if (upper) R.color.key_enter_text else R.color.key_text)
+                )
+                view.setBackgroundResource(
+                    if (upper) R.drawable.bg_key_enter else R.drawable.bg_key_action
+                )
+            } else if (spec.code > 0 && spec.code != ' '.code) {
+                val ch = spec.code.toChar()
+                if (ch.isLetter()) {
+                    val nextLabel = if (upper) ch.uppercaseChar().toString() else ch.toString()
+                    if (view.text != nextLabel) {
+                        view.text = nextLabel
+                    }
+                }
+            }
         }
     }
 
@@ -252,7 +305,7 @@ class KeyboardView(
                 val pointerId = event.getPointerId(idx)
                 val x = event.getX(idx)
                 val y = event.getY(idx)
-                val packed = KrustBridge.onPointerDown(pointerId, x, y)
+                val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
                 val keyIdx = ((packed ushr 48) and 0xFFL).toInt()
 
                 if (keyIdx in keyViews.indices) {
@@ -293,25 +346,16 @@ class KeyboardView(
                 val packed = KrustBridge.onPointerUp(pointerId)
                 dispatchPackedCommand(packed)
             }
-            MotionEvent.ACTION_CANCEL -> {
-                dismissAltPopup()
-                cancelLongPressTimer()
-                stopBackspaceRepeat()
-                KrustBridge.onPointerCancel()
-                for (i in 0 until activePointers.size()) {
-                    val keyIdx = activePointers.valueAt(i)
-                    if (keyIdx in keyViews.indices) keyViews[keyIdx].isPressed = false
-                }
-                activePointers.clear()
-            }
+            MotionEvent.ACTION_CANCEL -> cancelActiveTouches()
         }
         return true
     }
 
     private fun dispatchPackedCommand(packed: Long) {
+        val refreshShift = ((packed ushr 43) and 1L) == 1L
         val flushChar = ((packed ushr 42) and 1L) == 1L
         val cancelLp = ((packed ushr 41) and 1L) == 1L
-        val refresh = ((packed ushr 40) and 1L) == 1L
+        val refreshUi = ((packed ushr 40) and 1L) == 1L
         val action = ((packed ushr 32) and 0xFFL).toInt()
         val payload = (packed and 0xFFFFFFFFL).toInt()
 
@@ -328,8 +372,10 @@ class KeyboardView(
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
         }
-        if (refresh) {
+        if (refreshUi) {
             renderLayout()
+        } else if (refreshShift) {
+            updateShiftVisuals()
         }
     }
 
@@ -356,6 +402,7 @@ class KeyboardView(
 
         altPointerId = pointerId
         altCells.clear()
+        selectedAltIndex = -1
 
         val cellW = dp(40)
         val cellH = dp(44)
@@ -397,6 +444,7 @@ class KeyboardView(
         val popupY = screenLoc[1] + tempRect.top - popupH - dp(6)
         val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
 
+        val defaultTextColor = context.getColor(R.color.key_text)
         var defaultCellIdx = 0
         for (r in rows.indices) {
             val rowStr = rows[r]
@@ -410,6 +458,8 @@ class KeyboardView(
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                     typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(defaultTextColor)
+                    setBackgroundColor(Color.TRANSPARENT)
                     layoutParams = LayoutParams(cellW, cellH).apply {
                         setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
                     }
@@ -460,20 +510,18 @@ class KeyboardView(
     }
 
     private fun highlightAltIndex(index: Int) {
+        val prev = selectedAltIndex
+        if (prev in altCells.indices && prev != index) {
+            altCells[prev].view.apply {
+                setTextColor(context.getColor(R.color.key_text))
+                setBackgroundColor(Color.TRANSPARENT)
+            }
+        }
         selectedAltIndex = index
-        for (i in altCells.indices) {
-            val selected = i == index
-            altCells[i].view.apply {
-                setTextColor(
-                    context.getColor(if (selected) R.color.key_enter_text else R.color.key_text)
-                )
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(8).toFloat()
-                    setColor(
-                        context.getColor(if (selected) R.color.key_enter_bg else android.R.color.transparent)
-                    )
-                }
+        if (index in altCells.indices) {
+            altCells[index].view.apply {
+                setTextColor(context.getColor(R.color.key_enter_text))
+                background = altSelectedBg
             }
         }
     }

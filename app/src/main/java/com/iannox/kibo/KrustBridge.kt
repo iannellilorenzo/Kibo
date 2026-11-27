@@ -28,10 +28,10 @@ object KrustBridge {
         System.loadLibrary("krust")
     }
 
-    external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean)
+    external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean, density: Float)
     external fun syncEditorInfo(packageName: String, inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
-    external fun onPointerDown(pointerId: Int, x: Float, y: Float): Long
+    external fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long
     external fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
     external fun onLongPressActivated(pointerId: Int)
     external fun onPointerUp(pointerId: Int): Long

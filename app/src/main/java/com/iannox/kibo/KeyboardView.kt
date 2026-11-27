@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -29,6 +30,7 @@ class KeyboardView(
         private const val STYLE_ENTER = 2
     }
 
+    private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<TextView>(40)
     private val keySpecs = ArrayList<KeySpec>(40)
     private val activePointers = SparseIntArray()
@@ -51,9 +53,39 @@ class KeyboardView(
         orientation = VERTICAL
         setBackgroundColor(context.getColor(R.color.kb_background))
         val hPad = dp(4)
-        val vPad = dp(6)
-        setPadding(hPad, vPad, hPad, vPad)
+        val topPad = dp(6)
+        setPadding(hPad, topPad, hPad, baseBottomPad)
         renderLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refreshInsets()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        applyBottomSystemInset(insets)
+        return super.onApplyWindowInsets(insets)
+    }
+
+    fun refreshInsets() {
+        applyBottomSystemInset(rootWindowInsets)
+        requestApplyInsets()
+    }
+
+    // SoftInputWindow may consume navigation bar insets at the root container level;
+    // reading rootWindowInsets with getInsetsIgnoringVisibility guarantees the exact IME bar height.
+    private fun applyBottomSystemInset(insets: WindowInsets?) {
+        val mask = WindowInsets.Type.navigationBars() or
+                WindowInsets.Type.mandatorySystemGestures() or
+                WindowInsets.Type.tappableElement() or
+                WindowInsets.Type.displayCutout()
+        val localBottom = insets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
+        val rootBottom = rootWindowInsets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
+        val targetBottom = baseBottomPad + maxOf(localBottom, rootBottom)
+        if (paddingBottom != targetBottom) {
+            setPadding(paddingLeft, paddingTop, paddingRight, targetBottom)
+        }
     }
 
     fun renderLayout() {

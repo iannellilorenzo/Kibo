@@ -26,6 +26,7 @@ object KrustBridge {
         System.loadLibrary("krust")
     }
 
+    external fun updateConfig(autoCaps: Boolean)
     external fun syncEditorInfo(inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
     external fun hitTest(x: Float, y: Float): Int

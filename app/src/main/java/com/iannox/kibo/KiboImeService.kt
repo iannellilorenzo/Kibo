@@ -3,35 +3,38 @@ package com.iannox.kibo
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 
 class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        KiboPrefs.syncToRust(this)
+    }
+
     override fun onCreateInputView(): View {
         val kb = KeyboardView(this) { action, codepoint ->
             handleRustCommand(action, codepoint)
         }
-
-        val baseBottomPad = kb.paddingBottom
-        kb.setOnApplyWindowInsetsListener { v, insets ->
-            val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, baseBottomPad + navBottom)
-            insets
-        }
-
         keyboardView = kb
         return kb
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        keyboardView?.refreshInsets()
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        KiboPrefs.syncToRust(this)
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(inputType, imeOptions)
         keyboardView?.renderLayout()
+        keyboardView?.refreshInsets()
     }
 
     private fun handleRustCommand(action: Int, codepoint: Int) {

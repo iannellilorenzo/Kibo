@@ -102,7 +102,7 @@ class SettingsActivity : Activity() {
         layoutBody.addView(divider())
         layoutBody.addView(createSwitchRow(
             title = "Split layout in landscape",
-            subtitle = "Separate left and right key clusters when rotated",
+            subtitle = "Separate left and right key clusters on wide screens",
             initialValue = KiboPrefs.isSplitLandscapeEnabled(this)
         ) { checked ->
             KiboPrefs.setSplitLandscapeEnabled(this, checked)
@@ -141,6 +141,27 @@ class SettingsActivity : Activity() {
             KiboPrefs.setAutoCapsEnabled(this, checked)
         })
         typingBody.addView(divider())
+
+        val hapticSilentDndRow = createSwitchRow(
+            title = "Disable in Silent / DND",
+            subtitle = "Mute haptic feedback automatically when Silent or Do Not Disturb is active",
+            initialValue = KiboPrefs.isHapticRespectSilentDndEnabled(this)
+        ) { checked ->
+            KiboPrefs.setHapticRespectSilentDndEnabled(this, checked)
+        }
+
+        typingBody.addView(createSwitchRow(
+            title = "Haptic feedback",
+            subtitle = "Vibrate on key presses and cursor gestures",
+            initialValue = KiboPrefs.isHapticEnabled(this)
+        ) { checked ->
+            KiboPrefs.setHapticEnabled(this, checked)
+            setViewTreeEnabled(hapticSilentDndRow, checked)
+        })
+        typingBody.addView(divider())
+        typingBody.addView(hapticSilentDndRow)
+        typingBody.addView(divider())
+
         typingBody.addView(createPrecisionSliderRow(
             title = "Long-press delay",
             subtitle = "Hold duration before accented character popup opens",
@@ -194,6 +215,7 @@ class SettingsActivity : Activity() {
                 onLockChanged = { locked -> KiboPrefs.setTypingGroupLocked(this, locked) },
                 onApplyExtraState = { locked ->
                     if (!locked) {
+                        setViewTreeEnabled(hapticSilentDndRow, KiboPrefs.isHapticEnabled(this))
                         setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
                     }
                 }
@@ -217,9 +239,9 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.4.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.4.1"
         } catch (_: Exception) {
-            "0.4.0"
+            "0.4.1"
         }
 
     private fun createLockableGroupCard(

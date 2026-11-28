@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -14,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -50,6 +53,10 @@ class KeyboardView(
         private const val ALT_MAX_COLS = 5
     }
 
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
     private val keySpecs = ArrayList<KeySpec>(50)
@@ -64,6 +71,10 @@ class KeyboardView(
     private var charDeleteSpeedMs = KiboPrefs.DEFAULT_CHAR_DELETE_MS.toLong()
     private var backspaceByWord = false
     private var wordDeleteSpeedMs = KiboPrefs.DEFAULT_WORD_DELETE_MS.toLong()
+    private var hapticEnabled = true
+    private var hapticRespectSilentDnd = true
+
+    private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
 
     private var backspaceHeld = false
     private var backspaceTicks = 0
@@ -78,7 +89,7 @@ class KeyboardView(
                 onCommand(KrustBridge.ACTION_BACKSPACE, 0)
             }
             if (executed) {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             val nextDelay = if (useWordDelete) wordDeleteSpeedMs else charDeleteSpeedMs
             postDelayed(this, nextDelay)
@@ -126,6 +137,29 @@ class KeyboardView(
         charDeleteSpeedMs = KiboPrefs.getBackspaceCharSpeedMs(context).toLong()
         backspaceByWord = KiboPrefs.isBackspaceByWordEnabled(context)
         wordDeleteSpeedMs = KiboPrefs.getBackspaceWordSpeedMs(context).toLong()
+        hapticEnabled = KiboPrefs.isHapticEnabled(context)
+        hapticRespectSilentDnd = KiboPrefs.isHapticRespectSilentDndEnabled(context)
+    }
+
+    private fun shouldAllowHaptic(): Boolean {
+        if (!hapticEnabled) return false
+        if (hapticRespectSilentDnd) {
+            val ringer = audioManager?.ringerMode
+            if (ringer == AudioManager.RINGER_MODE_SILENT || ringer == AudioManager.RINGER_MODE_VIBRATE) {
+                return false
+            }
+            val filter = notificationManager?.currentInterruptionFilter
+            if (filter != null && filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun triggerHaptic(constant: Int) {
+        if (shouldAllowHaptic()) {
+            performHapticFeedback(constant)
+        }
     }
 
     fun cancelActiveTouches() {
@@ -166,6 +200,15 @@ class KeyboardView(
         requestApplyInsets()
     }
 
+    private fun currentWindowBoundsPx(): Rect {
+        val bounds = windowManager?.currentWindowMetrics?.bounds
+        if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+            return bounds
+        }
+        val dm = resources.displayMetrics
+        return Rect(0, 0, dm.widthPixels, dm.heightPixels)
+    }
+
     private fun applyBottomSystemInset(insets: WindowInsets?) {
         val mask = WindowInsets.Type.navigationBars() or
                 WindowInsets.Type.mandatorySystemGestures() or
@@ -174,8 +217,19 @@ class KeyboardView(
         val localBottom = insets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
         val rootBottom = rootWindowInsets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
         val targetBottom = baseBottomPad + maxOf(localBottom, rootBottom)
-        if (paddingBottom != targetBottom) {
-            setPadding(paddingLeft, paddingTop, paddingRight, targetBottom)
+
+        val bounds = currentWindowBoundsPx()
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val screenWidthDp = bounds.width() / density
+        val maxContentWidthDp = 760f
+        val horizontalCenterPad = if (screenWidthDp > maxContentWidthDp) {
+            (((screenWidthDp - maxContentWidthDp) / 2f) * density).toInt()
+        } else {
+            dp(4)
+        }
+
+        if (paddingBottom != targetBottom || paddingLeft != horizontalCenterPad || paddingRight != horizontalCenterPad) {
+            setPadding(horizontalCenterPad, paddingTop, horizontalCenterPad, targetBottom)
         }
     }
 
@@ -185,17 +239,38 @@ class KeyboardView(
         keySpecs.clear()
         removeAllViews()
 
+        val bounds = currentWindowBoundsPx()
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val windowWidthDp = bounds.width() / density
+        val windowHeightDp = bounds.height() / density
+
         val layoutMode = KrustBridge.getLayoutMode()
         val shiftState = KrustBridge.getShiftState()
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val isSplit = splitLandscapeEnabled && isLandscape
-        val rows = buildRows(layoutMode, shiftState, isSplit)
+        val isLandscape = windowWidthDp > windowHeightDp
+        val isSplit = splitLandscapeEnabled && isLandscape && windowWidthDp >= 560f
 
-        val effectiveHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
+        // Scale the center split gap proportionally to available width on phones, foldables, and tablets.
+        val splitGapWeight = if (isSplit) {
+            ((windowWidthDp - 480f) / 140f).coerceIn(1.3f, 3.2f)
+        } else {
+            0f
+        }
+
+        val rows = buildRows(layoutMode, shiftState, isSplit, splitGapWeight)
+        val rowCount = rows.size.coerceAtLeast(1)
+
+        // Cap total keyboard height dynamically relative to current window height (including split-screen)
+        // so the target input field remains visible across all screen sizes and aspect ratios.
+        val maxKeyboardRatio = if (isLandscape) 0.54f else 0.46f
+        val maxSafeRowHeightDp = ((windowHeightDp * maxKeyboardRatio) / rowCount).toInt().coerceAtLeast(32)
+        val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
+        val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
+        lastAppliedEffectiveHeightDp = effectiveHeightDp
+
         val rowHeight = dp(effectiveHeightDp)
-        val keyMargin = dp(3)
-        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(16f, 23f)
-        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(12f, 16f)
+        val keyMargin = dp(if (windowWidthDp < 360f) 2 else 3)
+        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f)
+        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f)
 
         for (row in rows) {
             val rowLayout = LinearLayout(context).apply {
@@ -261,7 +336,6 @@ class KeyboardView(
         }
     }
 
-    // Zero-allocation in-place update when only Shift state changes during typing.
     private fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val upper = shiftState > KrustBridge.SHIFT_OFF
@@ -307,11 +381,14 @@ class KeyboardView(
                 val y = event.getY(idx)
                 val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
                 val keyIdx = ((packed ushr 48) and 0xFFL).toInt()
+                val action = ((packed ushr 32) and 0xFFL).toInt()
 
                 if (keyIdx in keyViews.indices) {
                     activePointers.put(pointerId, keyIdx)
-                    pressKeyVisual(keyIdx, x, y)
                     val code = keySpecs[keyIdx].code
+                    // For Backspace, defer haptic until command execution confirms there is text to delete.
+                    val deferHaptic = code == KrustBridge.KEY_BACKSPACE && action == KrustBridge.ACTION_BACKSPACE
+                    pressKeyVisual(keyIdx, x, y, emitHaptic = !deferHaptic)
                     if (code == KrustBridge.KEY_BACKSPACE) {
                         startBackspaceRepeat()
                     } else if (code > 0 && code != ' '.code) {
@@ -368,8 +445,12 @@ class KeyboardView(
         }
         if (action != KrustBridge.ACTION_NONE) {
             val executed = onCommand(action, payload)
-            if (executed && (action == KrustBridge.ACTION_MOVE_CURSOR || action == KrustBridge.ACTION_DELETE_WORD)) {
-                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (executed) {
+                when (action) {
+                    KrustBridge.ACTION_BACKSPACE -> triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    KrustBridge.ACTION_MOVE_CURSOR,
+                    KrustBridge.ACTION_DELETE_WORD -> triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
+                }
             }
         }
         if (refreshUi) {
@@ -398,17 +479,23 @@ class KeyboardView(
         if (alts.isEmpty()) return
 
         KrustBridge.onLongPressActivated(pointerId)
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
 
         altPointerId = pointerId
         altCells.clear()
         selectedAltIndex = -1
 
-        val cellW = dp(40)
-        val cellH = dp(44)
-        val cellMargin = dp(2)
-        val cellPitch = cellW + cellMargin * 2
+        val colsCount = min(alts.length, ALT_MAX_COLS)
         val containerPad = dp(4)
+        val cellMargin = dp(2)
+        val maxAvailablePopupW = (width - dp(8)).coerceAtLeast(dp(120))
+        val idealCellW = dp(40)
+        val fittedCellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
+            .coerceIn(dp(28), idealCellW)
+        val cellW = fittedCellW
+        val cellH = dp((lastAppliedEffectiveHeightDp * 0.85f).toInt().coerceIn(36, 46))
+        val cellPitch = cellW + cellMargin * 2
+        val altFontSp = if (cellW < dp(34)) 17f else 20f
 
         val rows: List<String> = if (alts.length <= ALT_MAX_COLS) {
             listOf(alts)
@@ -433,14 +520,15 @@ class KeyboardView(
         offsetDescendantRectToMyCoords(anchor, tempRect)
         altAnchorY = tempRect.exactCenterY()
 
-        val colsCount = min(alts.length, ALT_MAX_COLS)
         val popupW = containerPad * 2 + colsCount * cellPitch
         val popupH = containerPad * 2 + altRowCount * (cellH + cellMargin * 2)
 
         getLocationInWindow(screenLoc)
         val col0CenterOffset = containerPad + cellPitch / 2
         val rawX = screenLoc[0] + tempRect.centerX() - col0CenterOffset
-        val clampedX = rawX.coerceIn(dp(4), (width - popupW - dp(4)).coerceAtLeast(dp(4)))
+        val minX = screenLoc[0] + dp(4)
+        val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
+        val clampedX = rawX.coerceIn(minX, maxX)
         val popupY = screenLoc[1] + tempRect.top - popupH - dp(6)
         val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
 
@@ -456,7 +544,7 @@ class KeyboardView(
                 val tv = TextView(context).apply {
                     text = ch.toString()
                     gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, altFontSp)
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(defaultTextColor)
                     setBackgroundColor(Color.TRANSPARENT)
@@ -487,7 +575,7 @@ class KeyboardView(
     private fun updateAltSelection(pointerX: Float, pointerY: Float) {
         if (altCells.isEmpty()) return
 
-        val rowThreshold = dp((keyHeightDp * 0.75f).toInt().coerceAtLeast(30))
+        val rowThreshold = dp((lastAppliedEffectiveHeightDp * 0.75f).toInt().coerceAtLeast(28))
         val targetRow = if (altRowCount > 1 && (altAnchorY - pointerY) > rowThreshold) 0 else altRowCount - 1
         var bestIdx = -1
         var bestDist = Float.MAX_VALUE
@@ -505,7 +593,7 @@ class KeyboardView(
 
         if (bestIdx != -1 && bestIdx != selectedAltIndex) {
             highlightAltIndex(bestIdx)
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
 
@@ -545,13 +633,15 @@ class KeyboardView(
         selectedAltIndex = -1
     }
 
-    private fun pressKeyVisual(keyIdx: Int, rootX: Float, rootY: Float) {
+    private fun pressKeyVisual(keyIdx: Int, rootX: Float, rootY: Float, emitHaptic: Boolean) {
         val view = keyViews[keyIdx]
         tempRect.set(0, 0, view.width, view.height)
         offsetDescendantRectToMyCoords(view, tempRect)
         view.drawableHotspotChanged(rootX - tempRect.left, rootY - tempRect.top)
         view.isPressed = true
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (emitHaptic) {
+            triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
     }
 
     private fun releasePointer(pointerId: Int) {
@@ -608,7 +698,14 @@ class KeyboardView(
             else -> R.drawable.ic_key_enter_return
         }
 
-    private fun bottomRow(symbolsKeyLabel: String, symbolsKeyCode: Int, leftSym: Char, rightSym: Char, isSplit: Boolean): List<KeySpec> {
+    private fun bottomRow(
+        symbolsKeyLabel: String,
+        symbolsKeyCode: Int,
+        leftSym: Char,
+        rightSym: Char,
+        isSplit: Boolean,
+        splitGapWeight: Float
+    ): List<KeySpec> {
         val enter = KeySpec(
             label = "",
             code = KrustBridge.KEY_ENTER,
@@ -621,7 +718,7 @@ class KeyboardView(
                 KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.4f, STYLE_ACTION),
                 KeySpec(leftSym.toString(), leftSym.code, 1f),
                 KeySpec(" ", ' '.code, 2.1f),
-                spacer(1.8f),
+                spacer(splitGapWeight),
                 KeySpec(" ", ' '.code, 2.1f),
                 KeySpec(rightSym.toString(), rightSym.code, 1f),
                 enter
@@ -637,33 +734,35 @@ class KeyboardView(
         }
     }
 
-    private fun splitRow(left: List<KeySpec>, right: List<KeySpec>, isSplit: Boolean): List<KeySpec> =
-        if (isSplit) left + listOf(spacer(1.8f)) + right else left + right
+    private fun splitRow(left: List<KeySpec>, right: List<KeySpec>, isSplit: Boolean, splitGapWeight: Float): List<KeySpec> =
+        if (isSplit) left + listOf(spacer(splitGapWeight)) + right else left + right
 
     private fun spacer(weight: Float): KeySpec =
         KeySpec(label = "", code = 0, weight = weight, isSpacer = true)
 
-    private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean): List<List<KeySpec>> {
+    private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean, splitGapWeight: Float): List<List<KeySpec>> {
         return when (layoutMode) {
             KrustBridge.LAYOUT_SYMBOLS -> listOf(
-                splitRow(rowChars("12345"), rowChars("67890"), isSplit),
-                splitRow(rowChars("@#€_&"), rowChars("-+()"), isSplit),
+                splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight),
+                splitRow(rowChars("@#€_&"), rowChars("-+()"), isSplit, splitGapWeight),
                 splitRow(
                     listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.4f, STYLE_ACTION)) + rowChars("*\"':"),
                     rowChars(";!?") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                    isSplit
+                    isSplit,
+                    splitGapWeight
                 ),
-                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, ',', '.', isSplit)
+                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, ',', '.', isSplit, splitGapWeight)
             )
             KrustBridge.LAYOUT_SYMBOLS_ALT -> listOf(
-                splitRow(rowChars("~`|•√"), rowChars("π÷×§Δ"), isSplit),
-                splitRow(rowChars("£¢¥^°"), rowChars("={}\\"), isSplit),
+                splitRow(rowChars("~`|•√"), rowChars("π÷×§Δ"), isSplit, splitGapWeight),
+                splitRow(rowChars("£¢¥^°"), rowChars("={}\\"), isSplit, splitGapWeight),
                 splitRow(
                     listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.4f, STYLE_ACTION)) + rowChars("%©®™"),
                     rowChars("✓[]") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                    isSplit
+                    isSplit,
+                    splitGapWeight
                 ),
-                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, '<', '>', isSplit)
+                bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, '<', '>', isSplit, splitGapWeight)
             )
             KrustBridge.LAYOUT_NUMPAD -> listOf(
                 rowChars("123") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
@@ -681,20 +780,21 @@ class KeyboardView(
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
                 val rows = ArrayList<List<KeySpec>>(5)
                 if (numberRowEnabled) {
-                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit))
+                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
                 }
-                rows.add(splitRow(rowLetters("qwert", upper), rowLetters("yuiop", upper), isSplit))
-                rows.add(splitRow(rowLetters("asdfg", upper), rowLetters("hjkl", upper), isSplit))
+                rows.add(splitRow(rowLetters("qwert", upper), rowLetters("yuiop", upper), isSplit, splitGapWeight))
+                rows.add(splitRow(rowLetters("asdfg", upper), rowLetters("hjkl", upper), isSplit, splitGapWeight))
                 rows.add(
                     splitRow(
                         listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.4f, STYLE_ACTION)) +
                                 rowLetters("zxcv", upper),
                         rowLetters("bnm", upper) +
                                 listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                        isSplit
+                        isSplit,
+                        splitGapWeight
                     )
                 )
-                rows.add(bottomRow("?123", KrustBridge.KEY_TO_SYMBOLS, ',', '.', isSplit))
+                rows.add(bottomRow("?123", KrustBridge.KEY_TO_SYMBOLS, ',', '.', isSplit, splitGapWeight))
                 rows
             }
         }

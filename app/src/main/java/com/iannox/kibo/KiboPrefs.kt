@@ -15,6 +15,8 @@ object KiboPrefs {
     private const val KEY_BACKSPACE_BY_WORD = "backspace_by_word"
     private const val KEY_BACKSPACE_WORD_SPEED_MS = "backspace_word_speed_ms"
     private const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
+    private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+    private const val KEY_HAPTIC_RESPECT_SILENT_DND = "haptic_respect_silent_dnd"
 
     const val MIN_KEY_HEIGHT_DP = 38
     const val MAX_KEY_HEIGHT_DP = 66
@@ -114,6 +116,20 @@ object KiboPrefs {
     fun setLongPressDelayMs(context: Context, ms: Int) {
         val clamped = ms.coerceIn(MIN_LONG_PRESS_MS, MAX_LONG_PRESS_MS)
         prefs(context).edit().putInt(KEY_LONG_PRESS_DELAY_MS, clamped).apply()
+    }
+
+    fun isHapticEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTIC_ENABLED, true)
+
+    fun setHapticEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
+    }
+
+    fun isHapticRespectSilentDndEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTIC_RESPECT_SILENT_DND, true)
+
+    fun setHapticRespectSilentDndEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTIC_RESPECT_SILENT_DND, enabled).apply()
     }
 
     fun syncToRust(context: Context) {

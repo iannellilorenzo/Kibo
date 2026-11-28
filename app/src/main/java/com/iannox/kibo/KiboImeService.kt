@@ -58,15 +58,7 @@ class KiboImeService : InputMethodService() {
                 ic.commitText(text, 1)
                 true
             }
-            KrustBridge.ACTION_BACKSPACE -> {
-                val selected = ic.getSelectedText(0)
-                if (selected.isNullOrEmpty()) {
-                    ic.deleteSurroundingText(1, 0)
-                } else {
-                    ic.commitText("", 1)
-                }
-                true
-            }
+            KrustBridge.ACTION_BACKSPACE -> deleteSingleCharBeforeCursor(ic)
             KrustBridge.ACTION_DELETE_WORD -> deleteWordBeforeCursor(ic)
             KrustBridge.ACTION_MOVE_CURSOR -> moveCursorClamped(ic, payload)
             KrustBridge.ACTION_ENTER -> {
@@ -80,6 +72,27 @@ class KiboImeService : InputMethodService() {
             }
             else -> false
         }
+    }
+
+    private fun deleteSingleCharBeforeCursor(ic: InputConnection): Boolean {
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            return true
+        }
+        val before = ic.getTextBeforeCursor(2, 0)
+        if (before.isNullOrEmpty()) {
+            return false
+        }
+        val deleteLen = if (before.length >= 2 && Character.isLowSurrogate(before[before.length - 1]) &&
+            Character.isHighSurrogate(before[before.length - 2])
+        ) {
+            2
+        } else {
+            1
+        }
+        ic.deleteSurroundingText(deleteLen, 0)
+        return true
     }
 
     private fun deleteWordBeforeCursor(ic: InputConnection): Boolean {

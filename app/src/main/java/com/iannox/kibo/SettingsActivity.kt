@@ -155,6 +155,19 @@ class SettingsActivity : Activity() {
         ) { minutes ->
             KiboPrefs.setClipboardTtlMinutes(this, minutes)
         })
+        clipboardBody.addView(divider())
+        clipboardBody.addView(createPrecisionSliderRow(
+            title = "Pinned items auto-delete",
+            subtitle = "Pinned items are also permanently destroyed after this duration",
+            min = KiboPrefs.MIN_CLIPBOARD_PINNED_TTL_MIN,
+            max = KiboPrefs.MAX_CLIPBOARD_PINNED_TTL_MIN,
+            initial = KiboPrefs.getClipboardPinnedTtlMinutes(this),
+            unit = "min",
+            step = 15,
+            formatValue = { mins -> formatDurationMinutes(mins) }
+        ) { minutes ->
+            KiboPrefs.setClipboardPinnedTtlMinutes(this, minutes)
+        })
 
         container.addView(
             createLockableGroupCard(
@@ -364,11 +377,18 @@ class SettingsActivity : Activity() {
         setContentView(root)
     }
 
+    private fun formatDurationMinutes(minutes: Int): String =
+        when {
+            minutes < 60 -> "$minutes min"
+            minutes % 60 == 0 -> "${minutes / 60} h"
+            else -> "${minutes / 60} h ${minutes % 60} min"
+        }
+
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.5"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.6"
         } catch (_: Exception) {
-            "0.6.5"
+            "0.6.6"
         }
 
     private fun createKeyLayoutEditorSection(): LinearLayout {
@@ -1261,9 +1281,12 @@ class SettingsActivity : Activity() {
         max: Int,
         initial: Int,
         unit: String,
+        step: Int = 1,
+        formatValue: ((Int) -> String)? = null,
         onValueChanged: (Int) -> Unit
     ): LinearLayout {
         var current = initial.coerceIn(min, max)
+        fun display(v: Int): String = formatValue?.invoke(v) ?: "$v $unit"
 
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1283,7 +1306,7 @@ class SettingsActivity : Activity() {
         })
 
         val valueText = TextView(this).apply {
-            text = "$current $unit"
+            text = display(current)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_bg))
@@ -1305,8 +1328,8 @@ class SettingsActivity : Activity() {
         }
 
         val seekBar = SeekBar(this).apply {
-            this.max = max - min
-            progress = current - min
+            this.max = (max - min) / step
+            progress = (current - min) / step
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(6)
                 marginEnd = dp(6)
@@ -1323,22 +1346,22 @@ class SettingsActivity : Activity() {
             val clamped = newVal.coerceIn(min, max)
             if (clamped != current) {
                 current = clamped
-                valueText.text = "$current $unit"
-                seekBar.progress = current - min
+                valueText.text = display(current)
+                seekBar.progress = (current - min) / step
                 onValueChanged(current)
             }
         }
 
-        val decBtn = createStepButton("<") { updateValue(current - 1) }
-        val incBtn = createStepButton(">") { updateValue(current + 1) }
+        val decBtn = createStepButton("<") { updateValue(current - step) }
+        val incBtn = createStepButton(">") { updateValue(current + step) }
 
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
-                    val v = min + progress
+                    val v = (min + progress * step).coerceIn(min, max)
                     if (v != current) {
                         current = v
-                        valueText.text = "$current $unit"
+                        valueText.text = display(current)
                         onValueChanged(current)
                     }
                 }

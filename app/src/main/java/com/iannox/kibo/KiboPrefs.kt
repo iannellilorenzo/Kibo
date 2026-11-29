@@ -45,6 +45,7 @@ object KiboPrefs {
     private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_v3"
     private const val KEY_CLIPBOARD_MAX_ITEMS = "clipboard_max_items"
     private const val KEY_CLIPBOARD_TTL_MINUTES = "clipboard_ttl_minutes"
+    private const val KEY_CLIPBOARD_PINNED_TTL_MINUTES = "clipboard_pinned_ttl_minutes"
 
     const val MIN_CLIPBOARD_ITEMS = 1
     const val MAX_CLIPBOARD_ITEMS = 50
@@ -53,6 +54,10 @@ object KiboPrefs {
     const val MIN_CLIPBOARD_TTL_MIN = 1
     const val MAX_CLIPBOARD_TTL_MIN = 120
     const val DEFAULT_CLIPBOARD_TTL_MIN = 10
+
+    const val MIN_CLIPBOARD_PINNED_TTL_MIN = 15
+    const val MAX_CLIPBOARD_PINNED_TTL_MIN = 1440
+    const val DEFAULT_CLIPBOARD_PINNED_TTL_MIN = 120
 
     const val THEME_DARK = 0
     const val THEME_AMOLED = 1
@@ -427,7 +432,6 @@ object KiboPrefs {
     fun setClipboardMaxItems(context: Context, maxItems: Int) {
         val clamped = maxItems.coerceIn(MIN_CLIPBOARD_ITEMS, MAX_CLIPBOARD_ITEMS)
         prefs(context).edit().putInt(KEY_CLIPBOARD_MAX_ITEMS, clamped).apply()
-        // Immediately trim excess records physically
         getClipboardEntries(context)
     }
 
@@ -438,14 +442,22 @@ object KiboPrefs {
     fun setClipboardTtlMinutes(context: Context, minutes: Int) {
         val clamped = minutes.coerceIn(MIN_CLIPBOARD_TTL_MIN, MAX_CLIPBOARD_TTL_MIN)
         prefs(context).edit().putInt(KEY_CLIPBOARD_TTL_MINUTES, clamped).apply()
-        // Immediately purge expired records physically
+        getClipboardEntries(context)
+    }
+
+    fun getClipboardPinnedTtlMinutes(context: Context): Int =
+        prefs(context).getInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, DEFAULT_CLIPBOARD_PINNED_TTL_MIN)
+            .coerceIn(MIN_CLIPBOARD_PINNED_TTL_MIN, MAX_CLIPBOARD_PINNED_TTL_MIN)
+
+    fun setClipboardPinnedTtlMinutes(context: Context, minutes: Int) {
+        val clamped = minutes.coerceIn(MIN_CLIPBOARD_PINNED_TTL_MIN, MAX_CLIPBOARD_PINNED_TTL_MIN)
+        prefs(context).edit().putInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, clamped).apply()
         getClipboardEntries(context)
     }
 
     @Synchronized
     fun getClipboardEntries(context: Context): MutableList<ClipboardEntry> {
         val sp = prefs(context)
-        // Wipe legacy v2 storage if present so duplicate floods never resurface
         if (sp.contains("clipboard_history_v2")) {
             sp.edit().remove("clipboard_history_v2").apply()
         }
@@ -485,11 +497,15 @@ object KiboPrefs {
         entries: List<ClipboardEntry>
     ): MutableList<ClipboardEntry> {
         val now = System.currentTimeMillis()
-        val ttlMs = getClipboardTtlMinutes(context) * 60_000L
+        val unpinnedTtlMs = getClipboardTtlMinutes(context) * 60_000L
+        val pinnedTtlMs = getClipboardPinnedTtlMinutes(context) * 60_000L
         val maxItems = getClipboardMaxItems(context)
 
-        // 1. Hard physical purge of expired unpinned entries
-        val valid = entries.filter { it.pinned || (now - it.createdAtMs) < ttlMs }
+        // 1. Physical purge of both expired unpinned AND expired pinned entries
+        val valid = entries.filter { entry ->
+            val maxAgeMs = if (entry.pinned) pinnedTtlMs else unpinnedTtlMs
+            (now - entry.createdAtMs) < maxAgeMs
+        }
 
         // 2. Strict deduplication by exact text (preserving pinned status if any copy was pinned)
         val dedupedMap = LinkedHashMap<String, ClipboardEntry>(valid.size)
@@ -540,7 +556,6 @@ object KiboPrefs {
         val now = System.currentTimeMillis()
         val current = getClipboardEntries(context)
 
-        // Debounce duplicate Android system clip broadcasts for the exact same text
         val existingIdx = current.indexOfFirst { it.text == text }
         if (existingIdx != -1) {
             val existing = current[existingIdx]
@@ -576,8 +591,8 @@ object KiboPrefs {
             0,
             item.copy(
                 pinned = nowPinned,
-                // Reset TTL countdown when unpinning so it gets a fresh window
-                createdAtMs = if (!nowPinned) System.currentTimeMillis() else item.createdAtMs
+                // Start a fresh countdown from the moment of pinning or unpinning
+                createdAtMs = System.currentTimeMillis()
             )
         )
         val normalized = normalizeAndPurge(context, current)

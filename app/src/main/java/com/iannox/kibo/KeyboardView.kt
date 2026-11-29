@@ -73,10 +73,10 @@ class KeyboardView(
         private const val KEY_EXIT_NUMPAD_OVERRIDE = -910
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
@@ -127,7 +127,7 @@ class KeyboardView(
         override fun run() {
             if (!clipboardPanelOpen) return
             refreshClipboardPanel()
-            postDelayed(this, 15_000L)
+            mainHandler.postDelayed(this, 15_000L)
         }
     }
 
@@ -147,7 +147,7 @@ class KeyboardView(
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             val nextDelay = if (useWordDelete) wordDeleteSpeedMs else charDeleteSpeedMs
-            postDelayed(this, nextDelay)
+            mainHandler.postDelayed(this, nextDelay)
         }
     }
 
@@ -160,7 +160,7 @@ class KeyboardView(
             if (executed) {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
-            postDelayed(this, charDeleteSpeedMs.coerceAtLeast(35L))
+            mainHandler.postDelayed(this, charDeleteSpeedMs.coerceAtLeast(35L))
         }
     }
 
@@ -184,7 +184,6 @@ class KeyboardView(
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
-    // Dedicated long-press state for ?123 -> Numpad so ACTION_DOWN layout updates or sub-slop jitter never cancel it
     private var numpadHoldPointerId = -1
     private var numpadHoldDownX = 0f
     private var numpadHoldDownY = 0f
@@ -206,6 +205,9 @@ class KeyboardView(
         val pid = numpadHoldPointerId
         if (pid != -1) {
             numpadHoldPointerId = -1
+            dismissKeyPreview()
+            cancelLongPressTimer()
+            stopBackspaceRepeat()
             KrustBridge.onLongPressActivated(pid)
             numpadOverrideActive = true
             triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
@@ -345,7 +347,7 @@ class KeyboardView(
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(clipboardExpiryTicker)
+        mainHandler.removeCallbacks(clipboardExpiryTicker)
         cancelActiveTouches()
         super.onDetachedFromWindow()
     }
@@ -405,7 +407,7 @@ class KeyboardView(
 
     fun renderLayout(preserveNumpadHold: Boolean = false) {
         cancelActiveTouches(preserveNumpadHold = preserveNumpadHold)
-        removeCallbacks(clipboardExpiryTicker)
+        mainHandler.removeCallbacks(clipboardExpiryTicker)
         keyViews.clear()
         keySpecs.clear()
         toolbarContainer = null
@@ -470,7 +472,7 @@ class KeyboardView(
 
         if (clipboardPanelOpen) {
             addView(buildClipboardPanel(rowHeight * rowCount))
-            postDelayed(clipboardExpiryTicker, 15_000L)
+            mainHandler.postDelayed(clipboardExpiryTicker, 15_000L)
             return
         }
 
@@ -597,7 +599,7 @@ class KeyboardView(
                     clipboardPanelOpen = !clipboardPanelOpen
                     expandedClipboardId = null
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    post { renderLayout() }
+                    mainHandler.post { renderLayout() }
                 } else {
                     val ok = onToolbarCommand(tool.cmd, null)
                     if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -740,7 +742,7 @@ class KeyboardView(
                 clipboardPanelOpen = false
                 expandedClipboardId = null
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                post { renderLayout() }
+                mainHandler.post { renderLayout() }
             }
         })
 
@@ -796,6 +798,21 @@ class KeyboardView(
     private fun buildClipboardCard(entry: KiboPrefs.ClipboardEntry): View {
         val isExpanded = expandedClipboardId == entry.id
 
+        val now = System.currentTimeMillis()
+        val ttlMs = if (entry.pinned) {
+            KiboPrefs.getClipboardPinnedTtlMinutes(context) * 60_000L
+        } else {
+            KiboPrefs.getClipboardTtlMinutes(context) * 60_000L
+        }
+        val remainingMin = (((entry.createdAtMs + ttlMs) - now).coerceAtLeast(0L) + 59_999L) / 60_000L
+        val ttlBadgeText = if (remainingMin >= 60) {
+            val h = remainingMin / 60
+            val m = remainingMin % 60
+            if (m == 0L) "${h}h" else "${h}h ${m}m"
+        } else {
+            "${remainingMin}m"
+        }
+
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
             background = keyBackgroundForStyle(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
@@ -826,7 +843,17 @@ class KeyboardView(
             ellipsize = TextUtils.TruncateAt.END
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(palette.keyText)
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        })
+
+        contentRow.addView(TextView(context).apply {
+            text = ttlBadgeText
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.keyText)
+            alpha = 0.55f
         })
 
         card.addView(contentRow)
@@ -904,7 +931,6 @@ class KeyboardView(
 
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         val lpTimeout = ViewConfiguration.getLongPressTimeout().toLong()
-        val handler = Handler(Looper.getMainLooper())
         var downRawX = 0f
         var downRawY = 0f
         var swiping = false
@@ -927,7 +953,7 @@ class KeyboardView(
                     swiping = false
                     longPressed = false
                     v.isPressed = true
-                    handler.postDelayed(longPressRunnable, lpTimeout)
+                    mainHandler.postDelayed(longPressRunnable, lpTimeout)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -936,7 +962,7 @@ class KeyboardView(
                     if (!swiping && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.2f) {
                         swiping = true
                         v.isPressed = false
-                        handler.removeCallbacks(longPressRunnable)
+                        mainHandler.removeCallbacks(longPressRunnable)
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     if (swiping) {
@@ -947,7 +973,7 @@ class KeyboardView(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    handler.removeCallbacks(longPressRunnable)
+                    mainHandler.removeCallbacks(longPressRunnable)
                     v.isPressed = false
                     if (swiping) {
                         val dx = ev.rawX - downRawX
@@ -977,12 +1003,12 @@ class KeyboardView(
                         if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                         clipboardPanelOpen = false
                         expandedClipboardId = null
-                        post { renderLayout() }
+                        mainHandler.post { renderLayout() }
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPressRunnable)
+                    mainHandler.removeCallbacks(longPressRunnable)
                     v.isPressed = false
                     if (swiping) {
                         v.animate().translationX(0f).alpha(1f).setDuration(120L).start()
@@ -998,13 +1024,13 @@ class KeyboardView(
 
     private fun startToolbarRepeat(cmd: Int) {
         activeToolbarRepeatCmd = cmd
-        removeCallbacks(toolbarRepeater)
-        postDelayed(toolbarRepeater, 380L)
+        mainHandler.removeCallbacks(toolbarRepeater)
+        mainHandler.postDelayed(toolbarRepeater, 380L)
     }
 
     private fun stopToolbarRepeat() {
         activeToolbarRepeatCmd = 0
-        removeCallbacks(toolbarRepeater)
+        mainHandler.removeCallbacks(toolbarRepeater)
     }
 
     private fun updateShiftVisuals() {
@@ -1043,6 +1069,20 @@ class KeyboardView(
         return true
     }
 
+    private fun findKeyIndexAt(x: Float, y: Float): Int {
+        val ix = x.toInt()
+        val iy = y.toInt()
+        for (i in keyViews.indices) {
+            val v = keyViews[i]
+            tempRect.set(0, 0, v.width, v.height)
+            offsetDescendantRectToMyCoords(v, tempRect)
+            if (tempRect.contains(ix, iy)) {
+                return i
+            }
+        }
+        return -1
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (clipboardPanelOpen) return super.onTouchEvent(event)
         when (event.actionMasked) {
@@ -1055,7 +1095,8 @@ class KeyboardView(
                 val x = event.getX(idx)
                 val y = event.getY(idx)
                 val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
-                val keyIdx = ((packed ushr 48) and 0xFFL).toInt()
+                val rustKeyIdx = ((packed ushr 48) and 0xFFL).toInt()
+                val keyIdx = if (rustKeyIdx in keyViews.indices) rustKeyIdx else findKeyIndexAt(x, y)
                 val action = ((packed ushr 32) and 0xFFL).toInt()
 
                 var startedNumpadHold = false
@@ -1085,12 +1126,13 @@ class KeyboardView(
                 dispatchPackedCommand(packed, preserveNumpadHold = startedNumpadHold)
             }
             MotionEvent.ACTION_MOVE -> {
+                val maxNumpadDriftPx = dp(48).toFloat()
                 for (i in 0 until event.pointerCount) {
                     val pointerId = event.getPointerId(i)
                     val x = event.getX(i)
                     val y = event.getY(i)
                     if (pointerId == numpadHoldPointerId) {
-                        if (hypot(x - numpadHoldDownX, y - numpadHoldDownY) > touchSlopPx) {
+                        if (hypot(x - numpadHoldDownX, y - numpadHoldDownY) > maxNumpadDriftPx) {
                             cancelNumpadHoldTimer()
                         }
                     }
@@ -1121,7 +1163,7 @@ class KeyboardView(
                 val packed = KrustBridge.onPointerUp(pointerId)
                 if (releasedCode == KEY_EXIT_NUMPAD_OVERRIDE) {
                     numpadOverrideActive = false
-                    post { renderLayout() }
+                    mainHandler.post { renderLayout() }
                 } else {
                     if (releasedCode == KrustBridge.KEY_TO_LETTERS) {
                         numpadOverrideActive = false
@@ -1207,13 +1249,13 @@ class KeyboardView(
         cancelLongPressTimer()
         pendingLongPressKeyIdx = keyIdx
         pendingLongPressPointerId = pointerId
-        postDelayed(longPressTrigger, delayMs)
+        mainHandler.postDelayed(longPressTrigger, delayMs)
     }
 
     private fun cancelLongPressTimer() {
         pendingLongPressKeyIdx = -1
         pendingLongPressPointerId = -1
-        removeCallbacks(longPressTrigger)
+        mainHandler.removeCallbacks(longPressTrigger)
     }
 
     private fun scheduleNumpadHold(pointerId: Int, downX: Float, downY: Float) {
@@ -1221,12 +1263,12 @@ class KeyboardView(
         numpadHoldPointerId = pointerId
         numpadHoldDownX = downX
         numpadHoldDownY = downY
-        postDelayed(numpadHoldTrigger, numpadLongPressDelayMs)
+        mainHandler.postDelayed(numpadHoldTrigger, numpadLongPressDelayMs)
     }
 
     private fun cancelNumpadHoldTimer() {
         numpadHoldPointerId = -1
-        removeCallbacks(numpadHoldTrigger)
+        mainHandler.removeCallbacks(numpadHoldTrigger)
     }
 
     private fun showAltPopup(keyIdx: Int, pointerId: Int) {
@@ -1414,13 +1456,13 @@ class KeyboardView(
     private fun startBackspaceRepeat() {
         backspaceHeld = true
         backspaceTicks = 0
-        removeCallbacks(backspaceRepeater)
-        postDelayed(backspaceRepeater, 400L)
+        mainHandler.removeCallbacks(backspaceRepeater)
+        mainHandler.postDelayed(backspaceRepeater, 400L)
     }
 
     private fun stopBackspaceRepeat() {
         backspaceHeld = false
-        removeCallbacks(backspaceRepeater)
+        mainHandler.removeCallbacks(backspaceRepeater)
     }
 
     private fun syncHitboxesToRust() {

@@ -319,7 +319,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_syncEditorInfo(
 
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateKeyMap(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     ids: JIntArray,
     codes: JIntArray,

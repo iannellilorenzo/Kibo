@@ -5,8 +5,14 @@ import android.content.SharedPreferences
 
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
+    private const val KEY_APPEARANCE_LOCKED = "appearance_locked"
     private const val KEY_LAYOUT_LOCKED = "layout_locked"
     private const val KEY_TYPING_LOCKED = "typing_locked"
+
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_KEY_BORDERS = "key_borders"
+    private const val KEY_KEY_PREVIEW = "key_preview"
+
     private const val KEY_AUTO_CAPS = "auto_caps"
     private const val KEY_NUMBER_ROW = "number_row"
     private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
@@ -15,8 +21,16 @@ object KiboPrefs {
     private const val KEY_BACKSPACE_BY_WORD = "backspace_by_word"
     private const val KEY_BACKSPACE_WORD_SPEED_MS = "backspace_word_speed_ms"
     private const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
+
     private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
-    private const val KEY_HAPTIC_RESPECT_SILENT_DND = "haptic_respect_silent_dnd"
+    private const val KEY_HAPTIC_MUTE_DND = "haptic_mute_dnd"
+    private const val KEY_HAPTIC_MUTE_VIBRATE = "haptic_mute_vibrate"
+    private const val KEY_HAPTIC_MUTE_SILENT = "haptic_mute_silent"
+
+    const val THEME_DARK = 0
+    const val THEME_AMOLED = 1
+    const val THEME_LIGHT = 2
+    const val THEME_DYNAMIC = 3
 
     const val MIN_KEY_HEIGHT_DP = 38
     const val MAX_KEY_HEIGHT_DP = 66
@@ -38,6 +52,13 @@ object KiboPrefs {
         context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    fun isAppearanceGroupLocked(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APPEARANCE_LOCKED, false)
+
+    fun setAppearanceGroupLocked(context: Context, locked: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APPEARANCE_LOCKED, locked).apply()
+    }
+
     fun isLayoutGroupLocked(context: Context): Boolean =
         prefs(context).getBoolean(KEY_LAYOUT_LOCKED, false)
 
@@ -50,6 +71,28 @@ object KiboPrefs {
 
     fun setTypingGroupLocked(context: Context, locked: Boolean) {
         prefs(context).edit().putBoolean(KEY_TYPING_LOCKED, locked).apply()
+    }
+
+    fun getThemeMode(context: Context): Int =
+        prefs(context).getInt(KEY_THEME_MODE, THEME_DYNAMIC)
+            .coerceIn(THEME_DARK, THEME_DYNAMIC)
+
+    fun setThemeMode(context: Context, mode: Int) {
+        prefs(context).edit().putInt(KEY_THEME_MODE, mode.coerceIn(THEME_DARK, THEME_DYNAMIC)).apply()
+    }
+
+    fun isKeyBordersEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_KEY_BORDERS, false)
+
+    fun setKeyBordersEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KEY_BORDERS, enabled).apply()
+    }
+
+    fun isKeyPreviewEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_KEY_PREVIEW, true)
+
+    fun setKeyPreviewEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KEY_PREVIEW, enabled).apply()
     }
 
     fun isAutoCapsEnabled(context: Context): Boolean =
@@ -125,11 +168,25 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
     }
 
-    fun isHapticRespectSilentDndEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_RESPECT_SILENT_DND, true)
+    fun isHapticMuteDndEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTIC_MUTE_DND, true)
 
-    fun setHapticRespectSilentDndEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_RESPECT_SILENT_DND, enabled).apply()
+    fun setHapticMuteDndEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_DND, enabled).apply()
+    }
+
+    fun isHapticMuteVibrateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTIC_MUTE_VIBRATE, false)
+
+    fun setHapticMuteVibrateEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_VIBRATE, enabled).apply()
+    }
+
+    fun isHapticMuteSilentEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTIC_MUTE_SILENT, true)
+
+    fun setHapticMuteSilentEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_SILENT, enabled).apply()
     }
 
     fun syncToRust(context: Context) {

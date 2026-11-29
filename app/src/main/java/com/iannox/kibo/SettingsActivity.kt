@@ -88,7 +88,43 @@ class SettingsActivity : Activity() {
             imm.showInputMethodPicker()
         })
 
-        // Group 1: Layout & Geometry
+        // Group 1: Appearance & Theme
+        val appearanceBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        appearanceBody.addView(createThemeSelectorRow(
+            initialMode = KiboPrefs.getThemeMode(this)
+        ) { selectedMode ->
+            KiboPrefs.setThemeMode(this, selectedMode)
+        })
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
+            title = "Key borders",
+            subtitle = "Draw subtle 1dp outlines around keys",
+            initialValue = KiboPrefs.isKeyBordersEnabled(this)
+        ) { checked ->
+            KiboPrefs.setKeyBordersEnabled(this, checked)
+        })
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
+            title = "Key press preview",
+            subtitle = "Show floating character bubble above pressed keys",
+            initialValue = KiboPrefs.isKeyPreviewEnabled(this)
+        ) { checked ->
+            KiboPrefs.setKeyPreviewEnabled(this, checked)
+        })
+
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Appearance & Theme",
+                initialLocked = KiboPrefs.isAppearanceGroupLocked(this),
+                body = appearanceBody,
+                onLockChanged = { locked -> KiboPrefs.setAppearanceGroupLocked(this, locked) },
+                onApplyExtraState = {}
+            )
+        )
+
+        // Group 2: Layout & Geometry
         val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -129,7 +165,7 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 2: Typing & Gestures
+        // Group 3: Typing & Gestures
         val typingBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -142,12 +178,34 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
 
-        val hapticSilentDndRow = createSwitchRow(
-            title = "Disable in Silent / DND",
-            subtitle = "Mute haptic feedback automatically when Silent or Do Not Disturb is active",
-            initialValue = KiboPrefs.isHapticRespectSilentDndEnabled(this)
+        val hapticMuteDndRow = createSwitchRow(
+            title = "Disable in Do Not Disturb",
+            subtitle = "Mute haptic feedback when DND interruption filter is active",
+            initialValue = KiboPrefs.isHapticMuteDndEnabled(this)
         ) { checked ->
-            KiboPrefs.setHapticRespectSilentDndEnabled(this, checked)
+            KiboPrefs.setHapticMuteDndEnabled(this, checked)
+        }
+
+        val hapticMuteVibrateRow = createSwitchRow(
+            title = "Disable in Vibrate mode",
+            subtitle = "Mute haptic feedback when phone ringer is set to Vibrate",
+            initialValue = KiboPrefs.isHapticMuteVibrateEnabled(this)
+        ) { checked ->
+            KiboPrefs.setHapticMuteVibrateEnabled(this, checked)
+        }
+
+        val hapticMuteSilentRow = createSwitchRow(
+            title = "Disable in Silent mode",
+            subtitle = "Mute haptic feedback when phone ringer is set to Silent",
+            initialValue = KiboPrefs.isHapticMuteSilentEnabled(this)
+        ) { checked ->
+            KiboPrefs.setHapticMuteSilentEnabled(this, checked)
+        }
+
+        fun applyHapticSubRowsState(masterHapticOn: Boolean) {
+            setViewTreeEnabled(hapticMuteDndRow, masterHapticOn)
+            setViewTreeEnabled(hapticMuteVibrateRow, masterHapticOn)
+            setViewTreeEnabled(hapticMuteSilentRow, masterHapticOn)
         }
 
         typingBody.addView(createSwitchRow(
@@ -156,10 +214,14 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isHapticEnabled(this)
         ) { checked ->
             KiboPrefs.setHapticEnabled(this, checked)
-            setViewTreeEnabled(hapticSilentDndRow, checked)
+            applyHapticSubRowsState(checked)
         })
         typingBody.addView(divider())
-        typingBody.addView(hapticSilentDndRow)
+        typingBody.addView(hapticMuteDndRow)
+        typingBody.addView(divider())
+        typingBody.addView(hapticMuteVibrateRow)
+        typingBody.addView(divider())
+        typingBody.addView(hapticMuteSilentRow)
         typingBody.addView(divider())
 
         typingBody.addView(createPrecisionSliderRow(
@@ -215,7 +277,7 @@ class SettingsActivity : Activity() {
                 onLockChanged = { locked -> KiboPrefs.setTypingGroupLocked(this, locked) },
                 onApplyExtraState = { locked ->
                     if (!locked) {
-                        setViewTreeEnabled(hapticSilentDndRow, KiboPrefs.isHapticEnabled(this))
+                        applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
                         setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
                     }
                 }
@@ -239,10 +301,90 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.4.1"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.5.0"
         } catch (_: Exception) {
-            "0.4.1"
+            "0.5.0"
         }
+
+    private fun createThemeSelectorRow(
+        initialMode: Int,
+        onThemeSelected: (Int) -> Unit
+    ): LinearLayout {
+        var current = initialMode
+        val options = listOf(
+            KiboPrefs.THEME_DYNAMIC to "Dynamic",
+            KiboPrefs.THEME_DARK to "Dark",
+            KiboPrefs.THEME_AMOLED to "AMOLED",
+            KiboPrefs.THEME_LIGHT to "Light"
+        )
+        val buttons = ArrayList<Button>(options.size)
+
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        wrapper.addView(TextView(this).apply {
+            text = "Color theme"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+
+        wrapper.addView(TextView(this).apply {
+            text = "Material You wallpaper palette or fixed dark/light theme"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(10))
+        })
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        fun refreshButtons() {
+            for (i in options.indices) {
+                val (mode, _) = options[i]
+                val selected = mode == current
+                buttons[i].apply {
+                    setTextColor(getColor(if (selected) R.color.key_enter_text else R.color.key_text))
+                    background = roundedBox(
+                        getColor(if (selected) R.color.key_enter_bg else R.color.key_action_bg),
+                        10
+                    )
+                }
+            }
+        }
+
+        for (i in options.indices) {
+            val (mode, label) = options[i]
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(4), 0, dp(4), 0)
+                minimumWidth = 0
+                minimumHeight = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    if (current != mode) {
+                        current = mode
+                        refreshButtons()
+                        onThemeSelected(mode)
+                    }
+                }
+            }
+            buttons.add(btn)
+            bar.addView(btn)
+        }
+
+        refreshButtons()
+        wrapper.addView(bar)
+        return wrapper
+    }
 
     private fun createLockableGroupCard(
         groupTitle: String,

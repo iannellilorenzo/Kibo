@@ -64,6 +64,11 @@ class KeyboardView(
     private val tempRect = Rect()
     private val screenLoc = IntArray(2)
 
+    private var themeMode = KiboPrefs.THEME_DYNAMIC
+    private var palette = KeyboardPalette.resolve(context, themeMode)
+    private var keyBordersEnabled = false
+    private var keyPreviewEnabled = true
+
     private var numberRowEnabled = false
     private var keyHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var splitLandscapeEnabled = true
@@ -71,8 +76,11 @@ class KeyboardView(
     private var charDeleteSpeedMs = KiboPrefs.DEFAULT_CHAR_DELETE_MS.toLong()
     private var backspaceByWord = false
     private var wordDeleteSpeedMs = KiboPrefs.DEFAULT_WORD_DELETE_MS.toLong()
+
     private var hapticEnabled = true
-    private var hapticRespectSilentDnd = true
+    private var hapticMuteDnd = true
+    private var hapticMuteVibrate = false
+    private var hapticMuteSilent = true
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
 
@@ -96,6 +104,18 @@ class KeyboardView(
         }
     }
 
+    // Reusable single-instance preview bubble (zero allocations per key press)
+    private val previewText = TextView(context).apply {
+        gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+        elevation = dp(6).toFloat()
+    }
+    private val previewPopup = PopupWindow(previewText, dp(48), dp(54), false).apply {
+        isTouchable = false
+        isClippingEnabled = false
+    }
+
     private var altPopup: PopupWindow? = null
     private val altCells = ArrayList<AltCell>()
     private var altRowCount = 1
@@ -108,7 +128,6 @@ class KeyboardView(
     private val altSelectedBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dp(8).toFloat()
-        setColor(context.getColor(R.color.key_enter_bg))
     }
 
     private val longPressTrigger = Runnable {
@@ -121,7 +140,6 @@ class KeyboardView(
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(context.getColor(R.color.kb_background))
         val hPad = dp(4)
         val topPad = dp(6)
         setPadding(hPad, topPad, hPad, baseBottomPad)
@@ -130,6 +148,11 @@ class KeyboardView(
     }
 
     fun reloadPreferences() {
+        themeMode = KiboPrefs.getThemeMode(context)
+        palette = KeyboardPalette.resolve(context, themeMode)
+        keyBordersEnabled = KiboPrefs.isKeyBordersEnabled(context)
+        keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
+
         numberRowEnabled = KiboPrefs.isNumberRowEnabled(context)
         keyHeightDp = KiboPrefs.getKeyHeightDp(context)
         splitLandscapeEnabled = KiboPrefs.isSplitLandscapeEnabled(context)
@@ -137,22 +160,41 @@ class KeyboardView(
         charDeleteSpeedMs = KiboPrefs.getBackspaceCharSpeedMs(context).toLong()
         backspaceByWord = KiboPrefs.isBackspaceByWordEnabled(context)
         wordDeleteSpeedMs = KiboPrefs.getBackspaceWordSpeedMs(context).toLong()
+
         hapticEnabled = KiboPrefs.isHapticEnabled(context)
-        hapticRespectSilentDnd = KiboPrefs.isHapticRespectSilentDndEnabled(context)
+        hapticMuteDnd = KiboPrefs.isHapticMuteDndEnabled(context)
+        hapticMuteVibrate = KiboPrefs.isHapticMuteVibrateEnabled(context)
+        hapticMuteSilent = KiboPrefs.isHapticMuteSilentEnabled(context)
+
+        setBackgroundColor(palette.background)
+        altSelectedBg.setColor(palette.keyEnterBg)
+        previewText.setTextColor(palette.keyText)
+        previewText.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(palette.popupBg)
+            setStroke(dp(1), palette.borderColor)
+        }
     }
 
     private fun shouldAllowHaptic(): Boolean {
         if (!hapticEnabled) return false
-        if (hapticRespectSilentDnd) {
-            val ringer = audioManager?.ringerMode
-            if (ringer == AudioManager.RINGER_MODE_SILENT || ringer == AudioManager.RINGER_MODE_VIBRATE) {
-                return false
-            }
+
+        if (hapticMuteDnd) {
             val filter = notificationManager?.currentInterruptionFilter
             if (filter != null && filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 return false
             }
         }
+
+        val ringer = audioManager?.ringerMode
+        if (hapticMuteVibrate && ringer == AudioManager.RINGER_MODE_VIBRATE) {
+            return false
+        }
+        if (hapticMuteSilent && ringer == AudioManager.RINGER_MODE_SILENT) {
+            return false
+        }
+
         return true
     }
 
@@ -163,6 +205,7 @@ class KeyboardView(
     }
 
     fun cancelActiveTouches() {
+        dismissKeyPreview()
         dismissAltPopup()
         cancelLongPressTimer()
         stopBackspaceRepeat()
@@ -176,6 +219,7 @@ class KeyboardView(
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        reloadPreferences()
         renderLayout()
         refreshInsets()
     }
@@ -233,6 +277,16 @@ class KeyboardView(
         }
     }
 
+    private fun keyBackgroundForStyle(style: Int): android.graphics.drawable.Drawable {
+        val radiusPx = dp(8).toFloat()
+        val borderPx = if (keyBordersEnabled) dp(1) else 0
+        return when (style) {
+            STYLE_ENTER -> palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radiusPx, 0)
+            STYLE_ACTION -> palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radiusPx, borderPx)
+            else -> palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radiusPx, borderPx)
+        }
+    }
+
     fun renderLayout() {
         cancelActiveTouches()
         keyViews.clear()
@@ -249,7 +303,6 @@ class KeyboardView(
         val isLandscape = windowWidthDp > windowHeightDp
         val isSplit = splitLandscapeEnabled && isLandscape && windowWidthDp >= 560f
 
-        // Scale the center split gap proportionally to available width on phones, foldables, and tablets.
         val splitGapWeight = if (isSplit) {
             ((windowWidthDp - 480f) / 140f).coerceIn(1.3f, 3.2f)
         } else {
@@ -259,8 +312,6 @@ class KeyboardView(
         val rows = buildRows(layoutMode, shiftState, isSplit, splitGapWeight)
         val rowCount = rows.size.coerceAtLeast(1)
 
-        // Cap total keyboard height dynamically relative to current window height (including split-screen)
-        // so the target input field remains visible across all screen sizes and aspect ratios.
         val maxKeyboardRatio = if (isLandscape) 0.54f else 0.46f
         val maxSafeRowHeightDp = ((windowHeightDp * maxKeyboardRatio) / rowCount).toInt().coerceAtLeast(32)
         val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
@@ -292,14 +343,8 @@ class KeyboardView(
                 } else {
                     spec.style
                 }
-                val fgColor = context.getColor(
-                    if (effectiveStyle == STYLE_ENTER) R.color.key_enter_text else R.color.key_text
-                )
-                val bgRes = when (effectiveStyle) {
-                    STYLE_ENTER -> R.drawable.bg_key_enter
-                    STYLE_ACTION -> R.drawable.bg_key_action
-                    else -> R.drawable.bg_key
-                }
+                val fgColor = if (effectiveStyle == STYLE_ENTER) palette.keyEnterText else palette.keyText
+                val bgDrawable = keyBackgroundForStyle(effectiveStyle)
                 val keyParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight).apply {
                     setMargins(keyMargin, keyMargin, keyMargin, keyMargin)
                 }
@@ -309,7 +354,7 @@ class KeyboardView(
                         setImageResource(spec.iconRes)
                         imageTintList = ColorStateList.valueOf(fgColor)
                         scaleType = ImageView.ScaleType.CENTER
-                        setBackgroundResource(bgRes)
+                        background = bgDrawable
                         layoutParams = keyParams
                     }
                 } else {
@@ -323,7 +368,7 @@ class KeyboardView(
                         )
                         typeface = if (effectiveStyle != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                         setTextColor(fgColor)
-                        setBackgroundResource(bgRes)
+                        background = bgDrawable
                         layoutParams = keyParams
                     }
                 }
@@ -344,12 +389,8 @@ class KeyboardView(
             val view = keyViews[i] as? TextView ?: continue
             if (spec.code == KrustBridge.KEY_SHIFT) {
                 view.text = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                view.setTextColor(
-                    context.getColor(if (upper) R.color.key_enter_text else R.color.key_text)
-                )
-                view.setBackgroundResource(
-                    if (upper) R.drawable.bg_key_enter else R.drawable.bg_key_action
-                )
+                view.setTextColor(if (upper) palette.keyEnterText else palette.keyText)
+                view.background = keyBackgroundForStyle(if (upper) STYLE_ENTER else STYLE_ACTION)
             } else if (spec.code > 0 && spec.code != ' '.code) {
                 val ch = spec.code.toChar()
                 if (ch.isLetter()) {
@@ -386,13 +427,15 @@ class KeyboardView(
                 if (keyIdx in keyViews.indices) {
                     activePointers.put(pointerId, keyIdx)
                     val code = keySpecs[keyIdx].code
-                    // For Backspace, defer haptic until command execution confirms there is text to delete.
                     val deferHaptic = code == KrustBridge.KEY_BACKSPACE && action == KrustBridge.ACTION_BACKSPACE
                     pressKeyVisual(keyIdx, x, y, emitHaptic = !deferHaptic)
                     if (code == KrustBridge.KEY_BACKSPACE) {
                         startBackspaceRepeat()
                     } else if (code > 0 && code != ' '.code) {
+                        showKeyPreview(keyIdx)
                         scheduleLongPress(keyIdx, pointerId)
+                    } else {
+                        dismissKeyPreview()
                     }
                 }
                 dispatchPackedCommand(packed)
@@ -416,6 +459,7 @@ class KeyboardView(
                 if (pointerId == pendingLongPressPointerId) {
                     cancelLongPressTimer()
                 }
+                dismissKeyPreview()
                 if (altPopup != null && pointerId == altPointerId) {
                     commitSelectedAltChar()
                 }
@@ -437,6 +481,7 @@ class KeyboardView(
         val payload = (packed and 0xFFFFFFFFL).toInt()
 
         if (cancelLp) {
+            dismissKeyPreview()
             cancelLongPressTimer()
             stopBackspaceRepeat()
         }
@@ -460,6 +505,42 @@ class KeyboardView(
         }
     }
 
+    private fun showKeyPreview(keyIdx: Int) {
+        if (!keyPreviewEnabled || altPopup != null || !isAttachedToWindow) return
+        val spec = keySpecs.getOrNull(keyIdx) ?: return
+        if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
+
+        val anchor = keyViews[keyIdx]
+        val tv = anchor as? TextView
+        previewText.text = tv?.text ?: spec.label
+
+        tempRect.set(0, 0, anchor.width, anchor.height)
+        offsetDescendantRectToMyCoords(anchor, tempRect)
+        getLocationInWindow(screenLoc)
+
+        val popW = (anchor.width + dp(12)).coerceIn(dp(42), dp(64))
+        val popH = (anchor.height + dp(8)).coerceIn(dp(46), dp(62))
+        val rawX = screenLoc[0] + tempRect.centerX() - popW / 2
+        val minX = screenLoc[0] + dp(2)
+        val maxX = (screenLoc[0] + width - popW - dp(2)).coerceAtLeast(minX)
+        val clampedX = rawX.coerceIn(minX, maxX)
+        val popY = screenLoc[1] + tempRect.top - popH - dp(4)
+
+        if (previewPopup.isShowing) {
+            previewPopup.update(clampedX, popY, popW, popH)
+        } else {
+            previewPopup.width = popW
+            previewPopup.height = popH
+            previewPopup.showAtLocation(this, Gravity.NO_GRAVITY, clampedX, popY)
+        }
+    }
+
+    private fun dismissKeyPreview() {
+        if (previewPopup.isShowing) {
+            previewPopup.dismiss()
+        }
+    }
+
     private fun scheduleLongPress(keyIdx: Int, pointerId: Int) {
         cancelLongPressTimer()
         pendingLongPressKeyIdx = keyIdx
@@ -478,6 +559,7 @@ class KeyboardView(
         val alts = KrustBridge.getAlternates(spec.code)
         if (alts.isEmpty()) return
 
+        dismissKeyPreview()
         KrustBridge.onLongPressActivated(pointerId)
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
 
@@ -490,9 +572,8 @@ class KeyboardView(
         val cellMargin = dp(2)
         val maxAvailablePopupW = (width - dp(8)).coerceAtLeast(dp(120))
         val idealCellW = dp(40)
-        val fittedCellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
+        val cellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
             .coerceIn(dp(28), idealCellW)
-        val cellW = fittedCellW
         val cellH = dp((lastAppliedEffectiveHeightDp * 0.85f).toInt().coerceIn(36, 46))
         val cellPitch = cellW + cellMargin * 2
         val altFontSp = if (cellW < dp(34)) 17f else 20f
@@ -510,7 +591,8 @@ class KeyboardView(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(12).toFloat()
-                setColor(context.getColor(R.color.key_action_bg))
+                setColor(palette.popupBg)
+                setStroke(dp(1), palette.borderColor)
             }
             elevation = dp(6).toFloat()
         }
@@ -532,7 +614,6 @@ class KeyboardView(
         val popupY = screenLoc[1] + tempRect.top - popupH - dp(6)
         val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
 
-        val defaultTextColor = context.getColor(R.color.key_text)
         var defaultCellIdx = 0
         for (r in rows.indices) {
             val rowStr = rows[r]
@@ -546,7 +627,7 @@ class KeyboardView(
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, altFontSp)
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(defaultTextColor)
+                    setTextColor(palette.keyText)
                     setBackgroundColor(Color.TRANSPARENT)
                     layoutParams = LayoutParams(cellW, cellH).apply {
                         setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
@@ -601,14 +682,14 @@ class KeyboardView(
         val prev = selectedAltIndex
         if (prev in altCells.indices && prev != index) {
             altCells[prev].view.apply {
-                setTextColor(context.getColor(R.color.key_text))
+                setTextColor(palette.keyText)
                 setBackgroundColor(Color.TRANSPARENT)
             }
         }
         selectedAltIndex = index
         if (index in altCells.indices) {
             altCells[index].view.apply {
-                setTextColor(context.getColor(R.color.key_enter_text))
+                setTextColor(palette.keyEnterText)
                 background = altSelectedBg
             }
         }

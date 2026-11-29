@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -14,6 +16,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.util.LruCache
 import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,6 +28,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -32,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -78,6 +83,8 @@ class KeyboardView(
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
 
+    private val thumbnailCache = object : LruCache<String, Bitmap>(24) {}
+
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
     private val keySpecs = ArrayList<KeySpec>(50)
@@ -117,6 +124,7 @@ class KeyboardView(
     private var clipboardPanelOpen = false
     private var expandedClipboardId: Long? = null
     private var numpadOverrideActive = false
+    private var pendingHitboxSyncAfterRelease = false
 
     private var toolbarContainer: View? = null
     private var selectToggleView: View? = null
@@ -184,9 +192,10 @@ class KeyboardView(
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
-    private var numpadHoldPointerId = -1
-    private var numpadHoldDownX = 0f
-    private var numpadHoldDownY = 0f
+    // Dedicated state for ?123 key: tap -> Symbols, hold -> Numpad
+    private var symbolsHoldPointerId = -1
+    private var symbolsHoldDownX = 0f
+    private var symbolsHoldDownY = 0f
 
     private val altSelectedBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -202,13 +211,12 @@ class KeyboardView(
     }
 
     private val numpadHoldTrigger = Runnable {
-        val pid = numpadHoldPointerId
+        val pid = symbolsHoldPointerId
         if (pid != -1) {
-            numpadHoldPointerId = -1
+            symbolsHoldPointerId = -1
             dismissKeyPreview()
             cancelLongPressTimer()
             stopBackspaceRepeat()
-            KrustBridge.onLongPressActivated(pid)
             numpadOverrideActive = true
             triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
             renderLayout()
@@ -227,7 +235,7 @@ class KeyboardView(
     fun resetTransientModes() {
         numpadOverrideActive = false
         expandedClipboardId = null
-        cancelNumpadHoldTimer()
+        cancelSymbolsHoldTimer()
     }
 
     fun reloadPreferences() {
@@ -317,13 +325,11 @@ class KeyboardView(
         }
     }
 
-    fun cancelActiveTouches(preserveNumpadHold: Boolean = false) {
+    fun cancelActiveTouches() {
         dismissKeyPreview()
         dismissAltPopup()
         cancelLongPressTimer()
-        if (!preserveNumpadHold) {
-            cancelNumpadHoldTimer()
-        }
+        cancelSymbolsHoldTimer()
         stopBackspaceRepeat()
         stopToolbarRepeat()
         KrustBridge.onPointerCancel()
@@ -332,6 +338,10 @@ class KeyboardView(
             if (keyIdx in keyViews.indices) keyViews[keyIdx].isPressed = false
         }
         activePointers.clear()
+        if (pendingHitboxSyncAfterRelease) {
+            pendingHitboxSyncAfterRelease = false
+            syncHitboxesToRust()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
@@ -405,8 +415,8 @@ class KeyboardView(
         }
     }
 
-    fun renderLayout(preserveNumpadHold: Boolean = false) {
-        cancelActiveTouches(preserveNumpadHold = preserveNumpadHold)
+    fun renderLayout() {
+        cancelActiveTouches()
         mainHandler.removeCallbacks(clipboardExpiryTicker)
         keyViews.clear()
         keySpecs.clear()
@@ -780,7 +790,7 @@ class KeyboardView(
 
         if (entries.isEmpty()) {
             listBox.addView(TextView(context).apply {
-                text = "Clipboard is empty — copy text to see it here"
+                text = "Clipboard is empty — copy text or screenshots to see them here"
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(palette.keyText)
@@ -790,8 +800,61 @@ class KeyboardView(
             return
         }
 
-        for (entry in entries) {
-            listBox.addView(buildClipboardCard(entry))
+        // 2 items per row; each card wraps vertically across multiple lines as needed
+        for (pair in entries.chunked(2)) {
+            val row = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+            }
+
+            val leftCard = buildClipboardCard(pair[0]).apply {
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(3)
+                }
+            }
+            row.addView(leftCard)
+
+            if (pair.size > 1) {
+                val rightCard = buildClipboardCard(pair[1]).apply {
+                    layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = dp(3)
+                    }
+                }
+                row.addView(rightCard)
+            } else {
+                row.addView(View(context).apply {
+                    layoutParams = LayoutParams(0, 0, 1f).apply {
+                        marginStart = dp(3)
+                    }
+                })
+            }
+
+            listBox.addView(row)
+        }
+    }
+
+    private fun loadThumbnailBitmap(fileName: String): Bitmap? {
+        thumbnailCache.get(fileName)?.let { cached ->
+            if (!cached.isRecycled) return cached
+        }
+        val file = File(KiboClipboardProvider.getImagesDir(context), fileName)
+        if (!file.exists()) return null
+
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 480 || bounds.outHeight / sample > 480) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+            thumbnailCache.put(fileName, bmp)
+            bmp
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -816,47 +879,88 @@ class KeyboardView(
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
             background = keyBackgroundForStyle(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+
+        if (entry.isImage && entry.imageFileName != null) {
+            val previewFrame = FrameLayout(context).apply {
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(if (isExpanded) 130 else 86))
             }
-        }
 
-        val contentRow = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        if (entry.pinned) {
-            contentRow.addView(TextView(context).apply {
-                text = "📌"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(8)
+            val imageView = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(loadThumbnailBitmap(entry.imageFileName))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(6).toFloat()
+                    setColor(palette.background)
                 }
-            })
-        }
-
-        contentRow.addView(TextView(context).apply {
-            text = entry.text
-            maxLines = if (isExpanded) 5 else 2
-            ellipsize = TextUtils.TruncateAt.END
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(palette.keyText)
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
             }
-        })
+            previewFrame.addView(imageView)
 
-        contentRow.addView(TextView(context).apply {
-            text = ttlBadgeText
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(palette.keyText)
-            alpha = 0.55f
-        })
+            val metaPill = TextView(context).apply {
+                text = if (entry.pinned) "📌 $ttlBadgeText" else ttlBadgeText
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.keyText)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(6).toFloat()
+                    setColor(palette.popupBg)
+                }
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.END
+                ).apply {
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
+            }
+            previewFrame.addView(metaPill)
+            card.addView(previewFrame)
+        } else {
+            card.addView(TextView(context).apply {
+                text = entry.text
+                maxLines = if (isExpanded) 8 else 4
+                ellipsize = TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextColor(palette.keyText)
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            })
 
-        card.addView(contentRow)
+            val footerRow = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                }
+            }
+
+            footerRow.addView(TextView(context).apply {
+                text = if (entry.pinned) "📌 Pinned" else ""
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.keyText)
+                alpha = 0.75f
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            })
+
+            footerRow.addView(TextView(context).apply {
+                text = ttlBadgeText
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.keyText)
+                alpha = 0.55f
+            })
+
+            card.addView(footerRow)
+        }
 
         if (isExpanded) {
             val actionsBar = LinearLayout(context).apply {
@@ -870,15 +974,15 @@ class KeyboardView(
             actionsBar.addView(Button(context).apply {
                 text = if (entry.pinned) "Unpin" else "Pin"
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.keyEnterText)
                 background = keyBackgroundForStyle(STYLE_ENTER)
-                setPadding(dp(12), 0, dp(12), 0)
+                setPadding(dp(8), 0, dp(8), 0)
                 minimumHeight = 0
                 minimumWidth = 0
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
-                    marginEnd = dp(8)
+                layoutParams = LayoutParams(0, dp(30), 1f).apply {
+                    marginEnd = dp(4)
                 }
                 setOnClickListener {
                     expandedClipboardId = null
@@ -889,17 +993,17 @@ class KeyboardView(
             })
 
             actionsBar.addView(Button(context).apply {
-                text = "Delete"
+                text = "Del"
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.keyText)
                 background = keyBackgroundForStyle(STYLE_ACTION)
-                setPadding(dp(12), 0, dp(12), 0)
+                setPadding(dp(8), 0, dp(8), 0)
                 minimumHeight = 0
                 minimumWidth = 0
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
-                    marginEnd = dp(8)
+                layoutParams = LayoutParams(0, dp(30), 1f).apply {
+                    marginEnd = dp(4)
                 }
                 setOnClickListener {
                     expandedClipboardId = null
@@ -912,14 +1016,14 @@ class KeyboardView(
             actionsBar.addView(Button(context).apply {
                 text = "✕"
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.keyText)
                 background = keyBackgroundForStyle(STYLE_ACTION)
-                setPadding(dp(10), 0, dp(10), 0)
+                setPadding(dp(8), 0, dp(8), 0)
                 minimumHeight = 0
                 minimumWidth = 0
-                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32))
+                layoutParams = LayoutParams(dp(30), dp(30))
                 setOnClickListener {
                     expandedClipboardId = null
                     refreshClipboardPanel()
@@ -977,7 +1081,7 @@ class KeyboardView(
                     v.isPressed = false
                     if (swiping) {
                         val dx = ev.rawX - downRawX
-                        val threshold = v.width.coerceAtLeast(1) * 0.30f
+                        val threshold = v.width.coerceAtLeast(1) * 0.35f
                         if (abs(dx) >= threshold) {
                             val targetX = if (dx > 0) v.width.toFloat() else -v.width.toFloat()
                             triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -999,7 +1103,11 @@ class KeyboardView(
                             v.animate().translationX(0f).alpha(1f).setDuration(140L).start()
                         }
                     } else if (!longPressed) {
-                        val ok = onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, entry.text)
+                        val ok = if (entry.isImage && entry.imageFileName != null) {
+                            onToolbarCommand(KiboImeService.CMD_PASTE_IMAGE, entry.imageFileName)
+                        } else {
+                            onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, entry.text)
+                        }
                         if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                         clipboardPanelOpen = false
                         expandedClipboardId = null
@@ -1057,7 +1165,11 @@ class KeyboardView(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        syncHitboxesToRust()
+        if (activePointers.size() == 0) {
+            syncHitboxesToRust()
+        } else {
+            pendingHitboxSyncAfterRelease = true
+        }
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -1080,7 +1192,29 @@ class KeyboardView(
                 return i
             }
         }
-        return -1
+        var bestIdx = -1
+        var bestDist = dp(24).toFloat()
+        for (i in keyViews.indices) {
+            val v = keyViews[i]
+            tempRect.set(0, 0, v.width, v.height)
+            offsetDescendantRectToMyCoords(v, tempRect)
+            val dx = when {
+                x < tempRect.left -> tempRect.left - x
+                x > tempRect.right -> x - tempRect.right
+                else -> 0f
+            }
+            val dy = when {
+                y < tempRect.top -> tempRect.top - y
+                y > tempRect.bottom -> y - tempRect.bottom
+                else -> 0f
+            }
+            val dist = hypot(dx, dy)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = i
+            }
+        }
+        return bestIdx
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1094,12 +1228,23 @@ class KeyboardView(
                 val pointerId = event.getPointerId(idx)
                 val x = event.getX(idx)
                 val y = event.getY(idx)
+                val localKeyIdx = findKeyIndexAt(x, y)
+                val localCode = if (localKeyIdx in keySpecs.indices) keySpecs[localKeyIdx].code else 0
+
+                // Handle ?123 locally on press: wait for hold (Numpad) vs quick release (Symbols)
+                if (localCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive) {
+                    activePointers.put(pointerId, localKeyIdx)
+                    pressKeyVisual(localKeyIdx, x, y, emitHaptic = true)
+                    dismissKeyPreview()
+                    scheduleSymbolsHold(pointerId, x, y)
+                    return true
+                }
+
                 val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
                 val rustKeyIdx = ((packed ushr 48) and 0xFFL).toInt()
-                val keyIdx = if (rustKeyIdx in keyViews.indices) rustKeyIdx else findKeyIndexAt(x, y)
+                val keyIdx = if (rustKeyIdx in keyViews.indices) rustKeyIdx else localKeyIdx
                 val action = ((packed ushr 32) and 0xFFL).toInt()
 
-                var startedNumpadHold = false
                 if (keyIdx in keyViews.indices) {
                     activePointers.put(pointerId, keyIdx)
                     val code = keySpecs[keyIdx].code
@@ -1108,11 +1253,6 @@ class KeyboardView(
                     when {
                         code == KrustBridge.KEY_BACKSPACE -> {
                             startBackspaceRepeat()
-                        }
-                        code == KrustBridge.KEY_TO_SYMBOLS -> {
-                            dismissKeyPreview()
-                            scheduleNumpadHold(pointerId, x, y)
-                            startedNumpadHold = true
                         }
                         code > 0 && code != ' '.code -> {
                             showKeyPreview(keyIdx)
@@ -1123,7 +1263,7 @@ class KeyboardView(
                         }
                     }
                 }
-                dispatchPackedCommand(packed, preserveNumpadHold = startedNumpadHold)
+                dispatchPackedCommand(packed)
             }
             MotionEvent.ACTION_MOVE -> {
                 val maxNumpadDriftPx = dp(48).toFloat()
@@ -1131,10 +1271,11 @@ class KeyboardView(
                     val pointerId = event.getPointerId(i)
                     val x = event.getX(i)
                     val y = event.getY(i)
-                    if (pointerId == numpadHoldPointerId) {
-                        if (hypot(x - numpadHoldDownX, y - numpadHoldDownY) > maxNumpadDriftPx) {
-                            cancelNumpadHoldTimer()
+                    if (pointerId == symbolsHoldPointerId) {
+                        if (hypot(x - symbolsHoldDownX, y - symbolsHoldDownY) > maxNumpadDriftPx) {
+                            cancelSymbolsHoldTimer()
                         }
+                        continue
                     }
                     if (altPopup != null && pointerId == altPointerId) {
                         updateAltSelection(x, y)
@@ -1151,15 +1292,21 @@ class KeyboardView(
                 if (pointerId == pendingLongPressPointerId) {
                     cancelLongPressTimer()
                 }
-                if (pointerId == numpadHoldPointerId) {
-                    cancelNumpadHoldTimer()
-                }
                 dismissKeyPreview()
                 if (altPopup != null && pointerId == altPointerId) {
                     commitSelectedAltChar()
                 }
                 val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
                 releasePointer(pointerId)
+
+                // Quick tap on ?123 before numpad timer fired -> switch to ?123 Symbols
+                if (releasedCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive) {
+                    cancelSymbolsHoldTimer()
+                    val packedSym = KrustBridge.onDirectChar(KrustBridge.KEY_TO_SYMBOLS)
+                    dispatchPackedCommand(packedSym)
+                    return true
+                }
+
                 val packed = KrustBridge.onPointerUp(pointerId)
                 if (releasedCode == KEY_EXIT_NUMPAD_OVERRIDE) {
                     numpadOverrideActive = false
@@ -1176,7 +1323,7 @@ class KeyboardView(
         return true
     }
 
-    private fun dispatchPackedCommand(packed: Long, preserveNumpadHold: Boolean = false) {
+    private fun dispatchPackedCommand(packed: Long) {
         val refreshShift = ((packed ushr 43) and 1L) == 1L
         val flushChar = ((packed ushr 42) and 1L) == 1L
         val cancelLp = ((packed ushr 41) and 1L) == 1L
@@ -1203,7 +1350,7 @@ class KeyboardView(
             }
         }
         if (refreshUi) {
-            renderLayout(preserveNumpadHold = preserveNumpadHold)
+            renderLayout()
         } else if (refreshShift) {
             updateShiftVisuals()
         }
@@ -1258,16 +1405,16 @@ class KeyboardView(
         mainHandler.removeCallbacks(longPressTrigger)
     }
 
-    private fun scheduleNumpadHold(pointerId: Int, downX: Float, downY: Float) {
-        cancelNumpadHoldTimer()
-        numpadHoldPointerId = pointerId
-        numpadHoldDownX = downX
-        numpadHoldDownY = downY
+    private fun scheduleSymbolsHold(pointerId: Int, downX: Float, downY: Float) {
+        cancelSymbolsHoldTimer()
+        symbolsHoldPointerId = pointerId
+        symbolsHoldDownX = downX
+        symbolsHoldDownY = downY
         mainHandler.postDelayed(numpadHoldTrigger, numpadLongPressDelayMs)
     }
 
-    private fun cancelNumpadHoldTimer() {
-        numpadHoldPointerId = -1
+    private fun cancelSymbolsHoldTimer() {
+        symbolsHoldPointerId = -1
         mainHandler.removeCallbacks(numpadHoldTrigger)
     }
 
@@ -1450,6 +1597,10 @@ class KeyboardView(
             if (keySpecs[keyIdx].code == KrustBridge.KEY_BACKSPACE) {
                 stopBackspaceRepeat()
             }
+        }
+        if (activePointers.size() == 0 && pendingHitboxSyncAfterRelease) {
+            pendingHitboxSyncAfterRelease = false
+            syncHitboxesToRust()
         }
     }
 

@@ -2,6 +2,12 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
@@ -42,7 +48,7 @@ object KiboPrefs {
     private const val KEY_CUSTOM_SYM2_CHARS = "custom_sym2_chars_v1"
     private const val KEY_CUSTOM_LETTER_CHARS = "custom_letter_chars_v1"
 
-    private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_v3"
+    private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_v4"
     private const val KEY_CLIPBOARD_MAX_ITEMS = "clipboard_max_items"
     private const val KEY_CLIPBOARD_TTL_MINUTES = "clipboard_ttl_minutes"
     private const val KEY_CLIPBOARD_PINNED_TTL_MINUTES = "clipboard_pinned_ttl_minutes"
@@ -91,9 +97,14 @@ object KiboPrefs {
     data class ClipboardEntry(
         val id: Long,
         val text: String,
+        val imageFileName: String? = null,
+        val imageFingerprint: String? = null,
         val pinned: Boolean,
         val createdAtMs: Long
-    )
+    ) {
+        val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
+        val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
+    }
 
     data class ToolbarTool(
         val id: String,
@@ -423,7 +434,7 @@ object KiboPrefs {
             .apply()
     }
 
-    // --- Clipboard History, Custom Limit & Physical Auto-Deletion ---
+    // --- Clipboard History (Text + Private Image Copies), Custom Limit & Auto-Expiry ---
 
     fun getClipboardMaxItems(context: Context): Int =
         prefs(context).getInt(KEY_CLIPBOARD_MAX_ITEMS, DEFAULT_CLIPBOARD_ITEMS)
@@ -458,36 +469,76 @@ object KiboPrefs {
     @Synchronized
     fun getClipboardEntries(context: Context): MutableList<ClipboardEntry> {
         val sp = prefs(context)
-        if (sp.contains("clipboard_history_v2")) {
-            sp.edit().remove("clipboard_history_v2").apply()
+        if (sp.contains("clipboard_history_v2") || sp.contains("clipboard_history_v3")) {
+            sp.edit()
+                .remove("clipboard_history_v2")
+                .remove("clipboard_history_v3")
+                .apply()
         }
 
-        val raw = sp.getString(KEY_CLIPBOARD_HISTORY, null) ?: return mutableListOf()
-        if (raw.isEmpty()) return mutableListOf()
+        val raw = sp.getString(KEY_CLIPBOARD_HISTORY, null)
+        if (raw.isNullOrEmpty()) {
+            pruneOrphanPrivateCopies(context, emptyList())
+            return mutableListOf()
+        }
 
+        val imagesDir = KiboClipboardProvider.getImagesDir(context)
         val parsed = ArrayList<ClipboardEntry>()
         var dirty = false
 
         for (chunk in raw.split(ENTRY_SEP)) {
-            val parts = chunk.split(SEP, limit = 4)
-            if (parts.size != 4) {
+            val parts = chunk.split(SEP, limit = 6)
+            if (parts.size != 6) {
                 dirty = true
                 continue
             }
             val id = parts[0].toLongOrNull()
             val pinned = parts[1] == "1"
             val createdAt = parts[2].toLongOrNull()
-            val text = parts[3]
-            if (id == null || createdAt == null || text.isEmpty()) {
+            val kind = parts[3]
+            val meta = parts[4]
+            val payload = parts[5]
+
+            if (id == null || createdAt == null) {
                 dirty = true
                 continue
             }
-            parsed.add(ClipboardEntry(id = id, text = text, pinned = pinned, createdAtMs = createdAt))
+
+            if (kind == "I") {
+                val imgFile = File(imagesDir, payload)
+                if (payload.isEmpty() || !imgFile.exists()) {
+                    dirty = true
+                    continue
+                }
+                parsed.add(
+                    ClipboardEntry(
+                        id = id,
+                        text = "",
+                        imageFileName = payload,
+                        imageFingerprint = meta.ifEmpty { payload },
+                        pinned = pinned,
+                        createdAtMs = createdAt
+                    )
+                )
+            } else {
+                if (payload.isEmpty()) {
+                    dirty = true
+                    continue
+                }
+                parsed.add(
+                    ClipboardEntry(
+                        id = id,
+                        text = payload,
+                        pinned = pinned,
+                        createdAtMs = createdAt
+                    )
+                )
+            }
         }
 
         val normalized = normalizeAndPurge(context, parsed)
         if (dirty || normalized.size != parsed.size) {
-            persistClipboardEntries(sp, normalized)
+            persistClipboardEntries(context, sp, normalized)
         }
         return normalized
     }
@@ -501,24 +552,22 @@ object KiboPrefs {
         val pinnedTtlMs = getClipboardPinnedTtlMinutes(context) * 60_000L
         val maxItems = getClipboardMaxItems(context)
 
-        // 1. Physical purge of both expired unpinned AND expired pinned entries
         val valid = entries.filter { entry ->
             val maxAgeMs = if (entry.pinned) pinnedTtlMs else unpinnedTtlMs
             (now - entry.createdAtMs) < maxAgeMs
         }
 
-        // 2. Strict deduplication by exact text (preserving pinned status if any copy was pinned)
         val dedupedMap = LinkedHashMap<String, ClipboardEntry>(valid.size)
         for (item in valid) {
-            val existing = dedupedMap[item.text]
+            val key = item.dedupeKey
+            val existing = dedupedMap[key]
             if (existing == null) {
-                dedupedMap[item.text] = item
+                dedupedMap[key] = item
             } else if (item.pinned && !existing.pinned) {
-                dedupedMap[item.text] = item
+                dedupedMap[key] = item
             }
         }
 
-        // 3. Order pinned first, then unpinned, and cap to maxItems
         val pinned = ArrayList<ClipboardEntry>()
         val unpinned = ArrayList<ClipboardEntry>()
         for (item in dedupedMap.values) {
@@ -537,15 +586,35 @@ object KiboPrefs {
         return merged
     }
 
-    private fun persistClipboardEntries(sp: SharedPreferences, entries: List<ClipboardEntry>) {
+    private fun persistClipboardEntries(
+        context: Context,
+        sp: SharedPreferences,
+        entries: List<ClipboardEntry>
+    ) {
         if (entries.isEmpty()) {
             sp.edit().remove(KEY_CLIPBOARD_HISTORY).apply()
+            pruneOrphanPrivateCopies(context, emptyList())
             return
         }
-        val serialized = entries.joinToString(ENTRY_SEP) {
-            "${it.id}$SEP${if (it.pinned) "1" else "0"}$SEP${it.createdAtMs}$SEP${it.text}"
+        val serialized = entries.joinToString(ENTRY_SEP) { entry ->
+            val kind = if (entry.isImage) "I" else "T"
+            val meta = if (entry.isImage) (entry.imageFingerprint ?: "") else ""
+            val payload = if (entry.isImage) (entry.imageFileName ?: "") else entry.text
+            "${entry.id}$SEP${if (entry.pinned) "1" else "0"}$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
         }
         sp.edit().putString(KEY_CLIPBOARD_HISTORY, serialized).apply()
+        pruneOrphanPrivateCopies(context, entries)
+    }
+
+    // Only deletes Kibo's own private sandboxed cache files; never touches Gallery or DCIM
+    private fun pruneOrphanPrivateCopies(context: Context, activeEntries: List<ClipboardEntry>) {
+        val dir = KiboClipboardProvider.getImagesDir(context)
+        val activeFiles = activeEntries.mapNotNullTo(HashSet()) { it.imageFileName }
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in activeFiles) {
+                file.delete()
+            }
+        }
     }
 
     @Synchronized
@@ -556,7 +625,7 @@ object KiboPrefs {
         val now = System.currentTimeMillis()
         val current = getClipboardEntries(context)
 
-        val existingIdx = current.indexOfFirst { it.text == text }
+        val existingIdx = current.indexOfFirst { !it.isImage && it.text == text }
         if (existingIdx != -1) {
             val existing = current[existingIdx]
             if ((now - existing.createdAtMs) < 2500L && existingIdx == 0) {
@@ -576,8 +645,141 @@ object KiboPrefs {
         )
 
         val normalized = normalizeAndPurge(context, current)
-        persistClipboardEntries(prefs(context), normalized)
+        persistClipboardEntries(context, prefs(context), normalized)
         return true
+    }
+
+    fun recordClipboardImage(context: Context, sourceUri: Uri): Boolean {
+        val bitmap = decodeBoundedBitmapWithRetry(context, sourceUri, 1080) ?: return false
+        try {
+            val fingerprint = computeBitmapFingerprint(bitmap)
+            val now = System.currentTimeMillis()
+
+            synchronized(this) {
+                val current = getClipboardEntries(context)
+                val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
+                if (existingIdx != -1) {
+                    val existing = current[existingIdx]
+                    if ((now - existing.createdAtMs) < 3500L && existingIdx == 0) {
+                        return false
+                    }
+                }
+
+                val newId = nextClipboardId()
+                val fileName = "clip_$newId.png"
+                val outFile = File(KiboClipboardProvider.getImagesDir(context), fileName)
+                FileOutputStream(outFile).use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)) {
+                        outFile.delete()
+                        return false
+                    }
+                }
+
+                val wasPinned = if (existingIdx != -1) {
+                    current.removeAt(existingIdx).pinned
+                } else {
+                    false
+                }
+
+                current.add(
+                    0,
+                    ClipboardEntry(
+                        id = newId,
+                        text = "",
+                        imageFileName = fileName,
+                        imageFingerprint = fingerprint,
+                        pinned = wasPinned,
+                        createdAtMs = now
+                    )
+                )
+
+                val normalized = normalizeAndPurge(context, current)
+                persistClipboardEntries(context, prefs(context), normalized)
+                return true
+            }
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun decodeBoundedBitmapWithRetry(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
+        for (attempt in 0..2) {
+            val bmp = decodeBoundedBitmapOnce(context, uri, maxDimPx)
+            if (bmp != null) return bmp
+            if (attempt < 2) {
+                try {
+                    Thread.sleep(220L)
+                } catch (_: InterruptedException) {
+                    return null
+                }
+            }
+        }
+        return null
+    }
+
+    private fun openImageBytes(context: Context, uri: Uri): ByteArray? {
+        try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.isNotEmpty()) return bytes
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            context.contentResolver.openTypedAssetFileDescriptor(uri, "image/*", null)?.use { afd ->
+                afd.createInputStream().use { stream ->
+                    val bytes = stream.readBytes()
+                    if (bytes.isNotEmpty()) return bytes
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return null
+    }
+
+    private fun decodeBoundedBitmapOnce(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
+        val rawBytes = openImageBytes(context, uri) ?: return null
+        return try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+            val w = boundsOpts.outWidth
+            val h = boundsOpts.outHeight
+            if (w <= 0 || h <= 0) return null
+
+            var sampleSize = 1
+            while (w / sampleSize > maxDimPx || h / sampleSize > maxDimPx) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun computeBitmapFingerprint(bitmap: Bitmap): String {
+        val thumb = Bitmap.createScaledBitmap(bitmap, 16, 16, true)
+        return try {
+            val pixels = IntArray(256)
+            thumb.getPixels(pixels, 0, 16, 0, 0, 16, 16)
+            val md = MessageDigest.getInstance("SHA-256")
+            md.update("${bitmap.width}x${bitmap.height}:".toByteArray())
+            for (p in pixels) {
+                md.update((p ushr 24).toByte())
+                md.update((p ushr 16).toByte())
+                md.update((p ushr 8).toByte())
+                md.update(p.toByte())
+            }
+            md.digest().take(12).joinToString("") { "%02x".format(it) }
+        } finally {
+            if (thumb !== bitmap) thumb.recycle()
+        }
     }
 
     @Synchronized
@@ -591,26 +793,25 @@ object KiboPrefs {
             0,
             item.copy(
                 pinned = nowPinned,
-                // Start a fresh countdown from the moment of pinning or unpinning
                 createdAtMs = System.currentTimeMillis()
             )
         )
         val normalized = normalizeAndPurge(context, current)
-        persistClipboardEntries(prefs(context), normalized)
+        persistClipboardEntries(context, prefs(context), normalized)
     }
 
     @Synchronized
     fun deleteClipboardEntry(context: Context, id: Long) {
         val current = getClipboardEntries(context)
         if (current.removeAll { it.id == id }) {
-            persistClipboardEntries(prefs(context), current)
+            persistClipboardEntries(context, prefs(context), current)
         }
     }
 
     @Synchronized
     fun clearUnpinnedClipboard(context: Context) {
         val pinnedOnly = getClipboardEntries(context).filter { it.pinned }
-        persistClipboardEntries(prefs(context), pinnedOnly)
+        persistClipboardEntries(context, prefs(context), pinnedOnly)
     }
 
     fun syncToRust(context: Context) {

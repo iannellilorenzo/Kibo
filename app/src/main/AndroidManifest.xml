@@ -31,6 +31,12 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <provider
+            android:name=".KiboClipboardProvider"
+            android:authorities="com.iannox.kibo.clipboardprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 
 </manifest>

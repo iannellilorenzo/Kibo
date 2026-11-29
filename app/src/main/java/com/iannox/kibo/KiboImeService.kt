@@ -32,6 +32,7 @@ class KiboImeService : InputMethodService() {
         const val CMD_PASTE_TEXT = 116
         const val CMD_OPEN_SETTINGS = 117
         const val CMD_SET_SELECT_MODE = 118
+        const val CMD_PASTE_IMAGE = 119
     }
 
     private var keyboardView: KeyboardView? = null
@@ -50,7 +51,32 @@ class KiboImeService : InputMethodService() {
             if (!cm.hasPrimaryClip()) return
             val clip = cm.primaryClip ?: return
             if (clip.itemCount <= 0) return
-            val coerced = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return
+
+            val item = clip.getItemAt(0) ?: return
+            val uri = item.uri
+            if (uri != null) {
+                val mime = try { contentResolver.getType(uri) } catch (_: Throwable) { null }
+                val descHasImage = clip.description?.hasMimeType("image/*") == true
+                val looksLikeImageUri = uri.scheme == "content" && (
+                        descHasImage ||
+                                mime?.startsWith("image/") == true ||
+                                uri.toString().contains("screenshot", ignoreCase = true) ||
+                                uri.toString().contains("image", ignoreCase = true) ||
+                                uri.toString().contains("media", ignoreCase = true)
+                        )
+                if (looksLikeImageUri) {
+                    val appCtx = applicationContext
+                    Thread {
+                        val saved = KiboPrefs.recordClipboardImage(appCtx, uri)
+                        if (saved && notifyPanel) {
+                            keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+                        }
+                    }.start()
+                    return
+                }
+            }
+
+            val coerced = item.coerceToText(this)?.toString() ?: return
             if (coerced.isNotBlank()) {
                 val inserted = KiboPrefs.recordClipboardText(this, coerced)
                 if (inserted && notifyPanel) {
@@ -58,7 +84,6 @@ class KiboImeService : InputMethodService() {
                 }
             }
         } catch (_: Throwable) {
-            // Ignora restrizioni clipboard in background/lockscreen
         }
     }
 
@@ -118,7 +143,6 @@ class KiboImeService : InputMethodService() {
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
-        keyboardView?.resetTransientModes()
         syncSystemClipboard(notifyPanel = false)
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
@@ -128,6 +152,11 @@ class KiboImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         keyboardView?.cancelActiveTouches()
+
+        if (finishingInput) {
+            keyboardView?.resetTransientModes()
+        }
+
         super.onFinishInputView(finishingInput)
     }
 
@@ -242,6 +271,31 @@ class KiboImeService : InputMethodService() {
                 val text = textArg ?: return false
                 ic.commitText(text, 1)
                 true
+            }
+            CMD_PASTE_IMAGE -> {
+                val ic = currentInputConnection ?: return false
+                val fileName = textArg ?: return false
+                val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
+                if (!file.exists()) return false
+                val contentUri = KiboClipboardProvider.getUriForFile(this, file)
+                val info = android.view.inputmethod.InputContentInfo(
+                    contentUri,
+                    android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
+                    null
+                )
+                val ok = ic.commitContent(
+                    info,
+                    android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                    null
+                )
+                if (!ok) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "This field doesn't support pasting images",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                ok
             }
             CMD_FORWARD_DELETE -> {
                 clearSelectionMode()

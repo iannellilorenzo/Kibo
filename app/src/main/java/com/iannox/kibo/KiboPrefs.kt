@@ -15,6 +15,7 @@ object KiboPrefs {
     private const val KEY_KEY_PREVIEW = "key_preview"
 
     private const val KEY_TOOLBAR_ENABLED = "toolbar_enabled"
+    private const val KEY_TOOLBAR_MULTI_ROW = "toolbar_multi_row"
     private const val KEY_TOOLBAR_ITEMS = "toolbar_items_v1"
 
     private const val KEY_AUTO_CAPS = "auto_caps"
@@ -148,6 +149,13 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_TOOLBAR_ENABLED, enabled).apply()
     }
 
+    fun isToolbarMultiRowEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TOOLBAR_MULTI_ROW, false)
+
+    fun setToolbarMultiRowEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TOOLBAR_MULTI_ROW, enabled).apply()
+    }
+
     fun getToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
         val raw = prefs(context).getString(KEY_TOOLBAR_ITEMS, null)
         if (raw.isNullOrBlank()) {
@@ -164,7 +172,6 @@ object KiboPrefs {
                 result.add(ToolbarItemConfig(tool, parts[1] == "1"))
             }
         }
-        // Automatically append any newly introduced tools on app updates
         for (tool in ALL_TOOLBAR_TOOLS) {
             if (seenIds.add(tool.id)) {
                 result.add(ToolbarItemConfig(tool, true))

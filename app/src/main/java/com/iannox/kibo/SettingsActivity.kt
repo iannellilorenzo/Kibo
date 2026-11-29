@@ -126,7 +126,7 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 2: Command Toolbar (Drag-to-reorder + Checkbox visibility)
+        // Group 2: Command Toolbar (Mode selector + Drag-to-reorder + Checkbox visibility)
         container.addView(createToolbarCustomizationCard())
 
         // Group 3: Layout & Geometry
@@ -306,9 +306,9 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.1"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.2"
         } catch (_: Exception) {
-            "0.6.1"
+            "0.6.2"
         }
 
     private fun createToolbarCustomizationCard(): LinearLayout {
@@ -378,6 +378,16 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
         }
 
+        val modeSelector = createTwoOptionSelectorRow(
+            title = "Toolbar overflow behavior",
+            subtitle = "Swipe horizontally on 1 row or wrap tools onto multiple rows",
+            leftLabel = "Scrollable (1 row)",
+            rightLabel = "Multi-row wrap",
+            initialRightSelected = KiboPrefs.isToolbarMultiRowEnabled(this)
+        ) { multiRow ->
+            KiboPrefs.setToolbarMultiRowEnabled(this, multiRow)
+        }
+
         val listContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -390,14 +400,18 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, dp(10))
         }
 
+        fun applySubControlsState(toolbarOn: Boolean) {
+            setViewTreeEnabled(modeSelector, toolbarOn)
+            setViewTreeEnabled(subtitleHint, toolbarOn)
+            setViewTreeEnabled(listContainer, toolbarOn)
+        }
+
         fun rebuildRows() {
             listContainer.removeAllViews()
             for (item in items) {
                 listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
             }
-            val active = !locked && KiboPrefs.isToolbarEnabled(this)
-            setViewTreeEnabled(subtitleHint, active)
-            setViewTreeEnabled(listContainer, active)
+            applySubControlsState(!locked && KiboPrefs.isToolbarEnabled(this))
         }
 
         body.addView(createSwitchRow(
@@ -406,9 +420,10 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isToolbarEnabled(this)
         ) { checked ->
             KiboPrefs.setToolbarEnabled(this, checked)
-            setViewTreeEnabled(subtitleHint, checked)
-            setViewTreeEnabled(listContainer, checked)
+            applySubControlsState(checked)
         })
+        body.addView(divider())
+        body.addView(modeSelector)
         body.addView(divider())
         body.addView(subtitleHint)
         body.addView(listContainer)
@@ -425,9 +440,7 @@ class SettingsActivity : Activity() {
             resetBtn.isEnabled = !locked
             resetBtn.alpha = if (locked) 0.45f else 1f
             if (!locked) {
-                val tbOn = KiboPrefs.isToolbarEnabled(this)
-                setViewTreeEnabled(subtitleHint, tbOn)
-                setViewTreeEnabled(listContainer, tbOn)
+                applySubControlsState(KiboPrefs.isToolbarEnabled(this))
             }
             lockBtn.setImageResource(if (locked) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
             lockBtn.imageTintList = ColorStateList.valueOf(
@@ -449,6 +462,97 @@ class SettingsActivity : Activity() {
         renderLockState()
         card.addView(body)
         return card
+    }
+
+    private fun createTwoOptionSelectorRow(
+        title: String,
+        subtitle: String,
+        leftLabel: String,
+        rightLabel: String,
+        initialRightSelected: Boolean,
+        onSelectionChanged: (Boolean) -> Unit
+    ): LinearLayout {
+        var rightSelected = initialRightSelected
+
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        wrapper.addView(TextView(this).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+
+        wrapper.addView(TextView(this).apply {
+            text = subtitle
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(10))
+        })
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        val leftBtn = Button(this).apply {
+            text = leftLabel
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+        }
+
+        val rightBtn = Button(this).apply {
+            text = rightLabel
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                marginStart = dp(8)
+            }
+        }
+
+        fun refresh() {
+            leftBtn.setTextColor(getColor(if (!rightSelected) R.color.key_enter_text else R.color.key_text))
+            leftBtn.background = roundedBox(
+                getColor(if (!rightSelected) R.color.key_enter_bg else R.color.key_action_bg),
+                10
+            )
+            rightBtn.setTextColor(getColor(if (rightSelected) R.color.key_enter_text else R.color.key_text))
+            rightBtn.background = roundedBox(
+                getColor(if (rightSelected) R.color.key_enter_bg else R.color.key_action_bg),
+                10
+            )
+        }
+
+        leftBtn.setOnClickListener {
+            if (rightSelected) {
+                rightSelected = false
+                refresh()
+                onSelectionChanged(false)
+            }
+        }
+
+        rightBtn.setOnClickListener {
+            if (!rightSelected) {
+                rightSelected = true
+                refresh()
+                onSelectionChanged(true)
+            }
+        }
+
+        refresh()
+        bar.addView(leftBtn)
+        bar.addView(rightBtn)
+        wrapper.addView(bar)
+        return wrapper
     }
 
     private fun buildDraggableToolbarRow(

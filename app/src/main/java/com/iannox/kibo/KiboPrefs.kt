@@ -13,6 +13,7 @@ object KiboPrefs {
     private const val KEY_KEY_BORDERS = "key_borders"
     private const val KEY_KEY_PREVIEW = "key_preview"
 
+    private const val KEY_TOOLBAR_ENABLED = "toolbar_enabled"
     private const val KEY_AUTO_CAPS = "auto_caps"
     private const val KEY_NUMBER_ROW = "number_row"
     private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
@@ -93,6 +94,13 @@ object KiboPrefs {
 
     fun setKeyPreviewEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_KEY_PREVIEW, enabled).apply()
+    }
+
+    fun isToolbarEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TOOLBAR_ENABLED, true)
+
+    fun setToolbarEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TOOLBAR_ENABLED, enabled).apply()
     }
 
     fun isAutoCapsEnabled(context: Context): Boolean =

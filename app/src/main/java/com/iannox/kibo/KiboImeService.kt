@@ -1,5 +1,9 @@
 package com.iannox.kibo
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -9,17 +13,62 @@ import android.view.inputmethod.InputConnection
 
 class KiboImeService : InputMethodService() {
 
+    companion object {
+        const val CMD_UNDO = 101
+        const val CMD_REDO = 102
+        const val CMD_CURSOR_LEFT = 103
+        const val CMD_CURSOR_RIGHT = 104
+        const val CMD_WORD_LEFT = 105
+        const val CMD_WORD_RIGHT = 106
+        const val CMD_LINE_START = 107
+        const val CMD_LINE_END = 108
+        const val CMD_TOGGLE_SELECT = 109
+        const val CMD_SELECT_WORD = 110
+        const val CMD_SELECT_ALL = 111
+        const val CMD_CUT = 112
+        const val CMD_COPY = 113
+        const val CMD_PASTE = 114
+        const val CMD_FORWARD_DELETE = 115
+        const val CMD_PASTE_TEXT = 116
+        const val CMD_OPEN_SETTINGS = 117
+        const val CMD_SET_SELECT_MODE = 118
+    }
+
     private var keyboardView: KeyboardView? = null
+    private var selectionModeActive = false
+    private var selectionAnchor = -1
+    private val clipboardHistory = ArrayList<String>(24)
+    private var clipboardManager: ClipboardManager? = null
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        captureCurrentClipboard()
+    }
 
     override fun onCreate() {
         super.onCreate()
         KiboPrefs.syncToRust(this)
+        clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
+            it.addPrimaryClipChangedListener(clipListener)
+        }
+        captureCurrentClipboard()
+    }
+
+    override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
-        val kb = KeyboardView(this) { action, payload ->
-            handleRustCommand(action, payload)
-        }
+        val kb = KeyboardView(
+            context = this,
+            onCommand = { action, payload -> handleRustCommand(action, payload) },
+            onToolbarCommand = { cmd, textArg -> handleToolbarCommand(cmd, textArg) },
+            clipboardProvider = { getClipboardEntries() },
+            onClearClipboard = {
+                clipboardHistory.clear()
+                keyboardView?.refreshClipboardPanel()
+            }
+        )
         keyboardView = kb
         return kb
     }
@@ -28,6 +77,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowShown() {
         super.onWindowShown()
+        captureCurrentClipboard()
         KiboPrefs.syncToRust(this)
         keyboardView?.reloadPreferences()
         keyboardView?.refreshInsets()
@@ -35,12 +85,16 @@ class KiboImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        selectionModeActive = false
+        selectionAnchor = -1
+        captureCurrentClipboard()
         KiboPrefs.syncToRust(this)
         val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
         keyboardView?.reloadPreferences()
+        keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
     }
@@ -50,18 +104,45 @@ class KiboImeService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    private fun captureCurrentClipboard() {
+        val cm = clipboardManager ?: return
+        val clip = cm.primaryClip ?: return
+        if (clip.itemCount <= 0) return
+        val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
+        if (text.isEmpty()) return
+        clipboardHistory.remove(text)
+        clipboardHistory.add(0, text)
+        if (clipboardHistory.size > 20) {
+            clipboardHistory.removeAt(clipboardHistory.lastIndex)
+        }
+        keyboardView?.refreshClipboardPanel()
+    }
+
+    private fun getClipboardEntries(): List<String> {
+        captureCurrentClipboard()
+        return clipboardHistory.toList()
+    }
+
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
         val ic = currentInputConnection ?: return false
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
+                clearSelectionMode()
                 val text = String(Character.toChars(payload))
                 ic.commitText(text, 1)
                 true
             }
-            KrustBridge.ACTION_BACKSPACE -> deleteSingleCharBeforeCursor(ic)
-            KrustBridge.ACTION_DELETE_WORD -> deleteWordBeforeCursor(ic)
-            KrustBridge.ACTION_MOVE_CURSOR -> moveCursorClamped(ic, payload)
+            KrustBridge.ACTION_BACKSPACE -> {
+                clearSelectionMode()
+                deleteSingleCharBeforeCursor(ic)
+            }
+            KrustBridge.ACTION_DELETE_WORD -> {
+                clearSelectionMode()
+                deleteWordBeforeCursor(ic)
+            }
+            KrustBridge.ACTION_MOVE_CURSOR -> moveCursorClamped(ic, payload, extendSelection = selectionModeActive)
             KrustBridge.ACTION_ENTER -> {
+                clearSelectionMode()
                 val resolvedAction = KrustBridge.getImeAction()
                 if (resolvedAction != 0) {
                     ic.performEditorAction(resolvedAction)
@@ -71,6 +152,224 @@ class KiboImeService : InputMethodService() {
                 true
             }
             else -> false
+        }
+    }
+
+    private fun handleToolbarCommand(cmd: Int, textArg: String?): Boolean {
+        if (cmd == CMD_OPEN_SETTINGS) {
+            val intent = Intent(this, SettingsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            return true
+        }
+
+        val ic = currentInputConnection ?: return false
+        return when (cmd) {
+            CMD_UNDO -> ic.performContextMenuAction(android.R.id.undo)
+            CMD_REDO -> ic.performContextMenuAction(android.R.id.redo)
+            CMD_CURSOR_LEFT -> moveCursorClamped(ic, -1, extendSelection = selectionModeActive)
+            CMD_CURSOR_RIGHT -> moveCursorClamped(ic, 1, extendSelection = selectionModeActive)
+            CMD_WORD_LEFT -> moveByWord(ic, forward = false, extendSelection = selectionModeActive)
+            CMD_WORD_RIGHT -> moveByWord(ic, forward = true, extendSelection = selectionModeActive)
+            CMD_LINE_START -> moveToLineBoundary(ic, toEnd = false, extendSelection = selectionModeActive)
+            CMD_LINE_END -> moveToLineBoundary(ic, toEnd = true, extendSelection = selectionModeActive)
+            CMD_TOGGLE_SELECT -> toggleSelectionMode(ic)
+            CMD_SELECT_WORD -> selectCurrentWord(ic)
+            CMD_SELECT_ALL -> {
+                val ok = ic.performContextMenuAction(android.R.id.selectAll)
+                if (ok) {
+                    selectionModeActive = true
+                    selectionAnchor = 0
+                    keyboardView?.setSelectionModeVisual(true)
+                }
+                ok
+            }
+            CMD_CUT -> {
+                val selected = ic.getSelectedText(0)?.toString()
+                val ok = ic.performContextMenuAction(android.R.id.cut)
+                if (ok && !selected.isNullOrEmpty()) {
+                    clipboardHistory.remove(selected)
+                    clipboardHistory.add(0, selected)
+                    keyboardView?.refreshClipboardPanel()
+                }
+                clearSelectionMode()
+                ok
+            }
+            CMD_COPY -> {
+                val selected = ic.getSelectedText(0)?.toString()
+                val ok = ic.performContextMenuAction(android.R.id.copy)
+                if (ok && !selected.isNullOrEmpty()) {
+                    clipboardHistory.remove(selected)
+                    clipboardHistory.add(0, selected)
+                    keyboardView?.refreshClipboardPanel()
+                }
+                ok
+            }
+            CMD_PASTE -> {
+                clearSelectionMode()
+                ic.performContextMenuAction(android.R.id.paste)
+            }
+            CMD_PASTE_TEXT -> {
+                val value = textArg ?: return false
+                clearSelectionMode()
+                clipboardManager?.setPrimaryClip(ClipData.newPlainText("Kibo", value))
+                ic.commitText(value, 1)
+                true
+            }
+            CMD_FORWARD_DELETE -> {
+                clearSelectionMode()
+                deleteSingleCharAfterCursor(ic)
+            }
+            else -> false
+        }
+    }
+
+    private fun clearSelectionMode() {
+        if (selectionModeActive) {
+            selectionModeActive = false
+            selectionAnchor = -1
+            keyboardView?.setSelectionModeVisual(false)
+        }
+    }
+
+    private fun toggleSelectionMode(ic: InputConnection): Boolean {
+        val (selStart, selEnd) = getSelectionOffsets(ic)
+        if (!selectionModeActive) {
+            selectionModeActive = true
+            selectionAnchor = if (selStart >= 0) selStart else 0
+            keyboardView?.setSelectionModeVisual(true)
+        } else {
+            selectionModeActive = false
+            selectionAnchor = -1
+            val collapseTo = if (selEnd >= 0) selEnd else selStart
+            if (collapseTo >= 0) {
+                ic.setSelection(collapseTo, collapseTo)
+            }
+            keyboardView?.setSelectionModeVisual(false)
+        }
+        return true
+    }
+
+    private fun selectCurrentWord(ic: InputConnection): Boolean {
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        val after = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+        val (selStart, _) = getSelectionOffsets(ic)
+        val cursorPos = if (selStart >= 0) selStart else before.length
+
+        var leftCount = 0
+        while (leftCount < before.length) {
+            val ch = before[before.length - 1 - leftCount]
+            if (ch.isLetterOrDigit() || ch == '_') leftCount++ else break
+        }
+
+        var rightCount = 0
+        while (rightCount < after.length) {
+            val ch = after[rightCount]
+            if (ch.isLetterOrDigit() || ch == '_') rightCount++ else break
+        }
+
+        if (leftCount == 0 && rightCount == 0) return false
+        val start = (cursorPos - leftCount).coerceAtLeast(0)
+        val end = cursorPos + rightCount
+        ic.setSelection(start, end)
+        selectionModeActive = true
+        selectionAnchor = start
+        keyboardView?.setSelectionModeVisual(true)
+        return true
+    }
+
+    private fun getSelectionOffsets(ic: InputConnection): Pair<Int, Int> {
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (extracted != null && extracted.selectionStart >= 0) {
+            return extracted.selectionStart to extracted.selectionEnd
+        }
+        val beforeLen = ic.getTextBeforeCursor(2048, 0)?.length ?: 0
+        val selectedLen = ic.getSelectedText(0)?.length ?: 0
+        return beforeLen to (beforeLen + selectedLen)
+    }
+
+    private fun applySelectionOrCursor(ic: InputConnection, targetPos: Int, extendSelection: Boolean): Boolean {
+        if (extendSelection) {
+            if (selectionAnchor < 0) {
+                val (s, _) = getSelectionOffsets(ic)
+                selectionAnchor = s
+            }
+            val start = minOf(selectionAnchor, targetPos)
+            val end = maxOf(selectionAnchor, targetPos)
+            ic.setSelection(start, end)
+        } else {
+            ic.setSelection(targetPos, targetPos)
+        }
+        return true
+    }
+
+    private fun moveByWord(ic: InputConnection, forward: Boolean, extendSelection: Boolean): Boolean {
+        val (selStart, selEnd) = getSelectionOffsets(ic)
+        val currentFocus = if (extendSelection && selectionAnchor >= 0) {
+            if (selStart == selectionAnchor) selEnd else selStart
+        } else {
+            if (forward) selEnd else selStart
+        }
+
+        if (!forward) {
+            val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return false
+            if (before.isEmpty()) return false
+            var i = before.length - 1
+            while (i >= 0 && before[i].isWhitespace()) i--
+            if (i >= 0) {
+                if (before[i].isLetterOrDigit() || before[i] == '_') {
+                    while (i >= 0 && (before[i].isLetterOrDigit() || before[i] == '_')) i--
+                } else {
+                    while (i >= 0 && !before[i].isWhitespace() && !before[i].isLetterOrDigit()) i--
+                }
+            }
+            val delta = before.length - 1 - i
+            if (delta <= 0) return false
+            val target = (currentFocus - delta).coerceAtLeast(0)
+            return applySelectionOrCursor(ic, target, extendSelection)
+        } else {
+            val after = ic.getTextAfterCursor(64, 0)?.toString() ?: return false
+            if (after.isEmpty()) return false
+            var i = 0
+            while (i < after.length && after[i].isWhitespace()) i++
+            if (i < after.length) {
+                if (after[i].isLetterOrDigit() || after[i] == '_') {
+                    while (i < after.length && (after[i].isLetterOrDigit() || after[i] == '_')) i++
+                } else {
+                    while (i < after.length && !after[i].isWhitespace() && !after[i].isLetterOrDigit()) i++
+                }
+            }
+            if (i <= 0) return false
+            val target = currentFocus + i
+            return applySelectionOrCursor(ic, target, extendSelection)
+        }
+    }
+
+    private fun moveToLineBoundary(ic: InputConnection, toEnd: Boolean, extendSelection: Boolean): Boolean {
+        val (selStart, selEnd) = getSelectionOffsets(ic)
+        val currentFocus = if (extendSelection && selectionAnchor >= 0) {
+            if (selStart == selectionAnchor) selEnd else selStart
+        } else {
+            if (toEnd) selEnd else selStart
+        }
+
+        if (!toEnd) {
+            val before = ic.getTextBeforeCursor(512, 0)?.toString() ?: return false
+            if (before.isEmpty()) return false
+            val lastNewline = before.lastIndexOf('\n')
+            val delta = if (lastNewline >= 0) before.length - 1 - lastNewline else before.length
+            if (delta <= 0) return false
+            val target = (currentFocus - delta).coerceAtLeast(0)
+            return applySelectionOrCursor(ic, target, extendSelection)
+        } else {
+            val after = ic.getTextAfterCursor(512, 0)?.toString() ?: return false
+            if (after.isEmpty()) return false
+            val nextNewline = after.indexOf('\n')
+            val delta = if (nextNewline >= 0) nextNewline else after.length
+            if (delta <= 0) return false
+            val target = currentFocus + delta
+            return applySelectionOrCursor(ic, target, extendSelection)
         }
     }
 
@@ -92,6 +391,27 @@ class KiboImeService : InputMethodService() {
             1
         }
         ic.deleteSurroundingText(deleteLen, 0)
+        return true
+    }
+
+    private fun deleteSingleCharAfterCursor(ic: InputConnection): Boolean {
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            return true
+        }
+        val after = ic.getTextAfterCursor(2, 0)
+        if (after.isNullOrEmpty()) {
+            return false
+        }
+        val deleteLen = if (after.length >= 2 && Character.isHighSurrogate(after[0]) &&
+            Character.isLowSurrogate(after[1])
+        ) {
+            2
+        } else {
+            1
+        }
+        ic.deleteSurroundingText(0, deleteLen)
         return true
     }
 
@@ -129,7 +449,7 @@ class KiboImeService : InputMethodService() {
         return false
     }
 
-    private fun moveCursorClamped(ic: InputConnection, steps: Int): Boolean {
+    private fun moveCursorClamped(ic: InputConnection, steps: Int, extendSelection: Boolean): Boolean {
         if (steps == 0) return false
 
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
@@ -137,25 +457,26 @@ class KiboImeService : InputMethodService() {
             val len = extracted.text.length
             val start = extracted.selectionStart.coerceIn(0, len)
             val end = extracted.selectionEnd.coerceIn(0, len)
-            val currentPos = if (steps > 0) maxOf(start, end) else minOf(start, end)
+            val currentPos = if (extendSelection && selectionAnchor >= 0) {
+                if (start == selectionAnchor) end else start
+            } else {
+                if (steps > 0) maxOf(start, end) else minOf(start, end)
+            }
             val targetPos = (currentPos + steps).coerceIn(0, len)
             if (targetPos == currentPos) return false
-            ic.setSelection(targetPos, targetPos)
-            return true
+            return applySelectionOrCursor(ic, targetPos, extendSelection)
         }
 
         val beforeLen = ic.getTextBeforeCursor(512, 0)?.length ?: return false
         if (steps < 0) {
             val targetPos = (beforeLen + steps).coerceAtLeast(0)
             if (targetPos == beforeLen) return false
-            ic.setSelection(targetPos, targetPos)
-            return true
+            return applySelectionOrCursor(ic, targetPos, extendSelection)
         } else {
             val afterLen = ic.getTextAfterCursor(steps + 4, 0)?.length ?: 0
             if (afterLen == 0) return false
             val targetPos = beforeLen + steps.coerceAtMost(afterLen)
-            ic.setSelection(targetPos, targetPos)
-            return true
+            return applySelectionOrCursor(ic, targetPos, extendSelection)
         }
     }
 }

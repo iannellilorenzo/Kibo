@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.text.TextUtils
 import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -18,15 +19,22 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.min
 
 class KeyboardView(
     context: Context,
-    private val onCommand: (action: Int, payload: Int) -> Boolean
+    private val onCommand: (action: Int, payload: Int) -> Boolean,
+    private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
+    private val clipboardProvider: () -> List<String>,
+    private val onClearClipboard: () -> Unit
 ) : LinearLayout(context) {
 
     private data class KeySpec(
@@ -46,11 +54,19 @@ class KeyboardView(
         val centerX: Float
     )
 
+    private data class ToolbarAction(
+        val cmd: Int,
+        val label: String? = null,
+        val iconRes: Int = 0,
+        val repeater: Boolean = false
+    )
+
     companion object {
         private const val STYLE_NORMAL = 0
         private const val STYLE_ACTION = 1
         private const val STYLE_ENTER = 2
         private const val ALT_MAX_COLS = 5
+        private const val CMD_CLIPBOARD_PANEL = -500
     }
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -69,6 +85,7 @@ class KeyboardView(
     private var keyBordersEnabled = false
     private var keyPreviewEnabled = true
 
+    private var toolbarEnabled = true
     private var numberRowEnabled = false
     private var keyHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var splitLandscapeEnabled = true
@@ -83,6 +100,11 @@ class KeyboardView(
     private var hapticMuteSilent = true
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var selectionModeVisual = false
+    private var clipboardPanelOpen = false
+    private var selectToggleView: TextView? = null
+    private var clipboardToggleView: ImageButton? = null
+    private var clipboardListContainer: LinearLayout? = null
 
     private var backspaceHeld = false
     private var backspaceTicks = 0
@@ -104,7 +126,19 @@ class KeyboardView(
         }
     }
 
-    // Reusable single-instance preview bubble (zero allocations per key press)
+    private var activeToolbarRepeatCmd = 0
+    private val toolbarRepeater = object : Runnable {
+        override fun run() {
+            val cmd = activeToolbarRepeatCmd
+            if (cmd == 0) return
+            val executed = onToolbarCommand(cmd, null)
+            if (executed) {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            postDelayed(this, charDeleteSpeedMs.coerceAtLeast(35L))
+        }
+    }
+
     private val previewText = TextView(context).apply {
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
@@ -141,7 +175,7 @@ class KeyboardView(
     init {
         orientation = VERTICAL
         val hPad = dp(4)
-        val topPad = dp(6)
+        val topPad = dp(4)
         setPadding(hPad, topPad, hPad, baseBottomPad)
         reloadPreferences()
         renderLayout()
@@ -153,6 +187,7 @@ class KeyboardView(
         keyBordersEnabled = KiboPrefs.isKeyBordersEnabled(context)
         keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
 
+        toolbarEnabled = KiboPrefs.isToolbarEnabled(context)
         numberRowEnabled = KiboPrefs.isNumberRowEnabled(context)
         keyHeightDp = KiboPrefs.getKeyHeightDp(context)
         splitLandscapeEnabled = KiboPrefs.isSplitLandscapeEnabled(context)
@@ -177,6 +212,13 @@ class KeyboardView(
         }
     }
 
+    fun setSelectionModeVisual(active: Boolean) {
+        selectionModeVisual = active
+        val tv = selectToggleView ?: return
+        tv.setTextColor(if (active) palette.keyEnterText else palette.keyText)
+        tv.background = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
+    }
+
     private fun shouldAllowHaptic(): Boolean {
         if (!hapticEnabled) return false
 
@@ -187,12 +229,18 @@ class KeyboardView(
             }
         }
 
-        val ringer = audioManager?.ringerMode
-        if (hapticMuteVibrate && ringer == AudioManager.RINGER_MODE_VIBRATE) {
-            return false
-        }
-        if (hapticMuteSilent && ringer == AudioManager.RINGER_MODE_SILENT) {
-            return false
+        val am = audioManager
+        if (am != null) {
+            val ringer = am.ringerMode
+            if (hapticMuteVibrate && ringer == AudioManager.RINGER_MODE_VIBRATE) {
+                return false
+            }
+            if (hapticMuteSilent) {
+                val ringVolumeZero = ringer == AudioManager.RINGER_MODE_SILENT ||
+                        (ringer == AudioManager.RINGER_MODE_NORMAL &&
+                                am.getStreamVolume(AudioManager.STREAM_RING) == 0)
+                if (ringVolumeZero) return false
+            }
         }
 
         return true
@@ -209,6 +257,7 @@ class KeyboardView(
         dismissAltPopup()
         cancelLongPressTimer()
         stopBackspaceRepeat()
+        stopToolbarRepeat()
         KrustBridge.onPointerCancel()
         for (i in 0 until activePointers.size()) {
             val keyIdx = activePointers.valueAt(i)
@@ -291,6 +340,9 @@ class KeyboardView(
         cancelActiveTouches()
         keyViews.clear()
         keySpecs.clear()
+        selectToggleView = null
+        clipboardToggleView = null
+        clipboardListContainer = null
         removeAllViews()
 
         val bounds = currentWindowBoundsPx()
@@ -312,14 +364,27 @@ class KeyboardView(
         val rows = buildRows(layoutMode, shiftState, isSplit, splitGapWeight)
         val rowCount = rows.size.coerceAtLeast(1)
 
-        val maxKeyboardRatio = if (isLandscape) 0.54f else 0.46f
-        val maxSafeRowHeightDp = ((windowHeightDp * maxKeyboardRatio) / rowCount).toInt().coerceAtLeast(32)
+        val toolbarHeightDp = if (toolbarEnabled) (if (isLandscape) 36 else 40) else 0
+        val maxKeyboardRatio = if (isLandscape) 0.56f else 0.48f
+        val availableKeysHeightDp = (windowHeightDp * maxKeyboardRatio - toolbarHeightDp).coerceAtLeast(128f)
+        val maxSafeRowHeightDp = (availableKeysHeightDp / rowCount).toInt().coerceAtLeast(32)
         val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
+        // Static command toolbar (always anchored above number/letter rows, never replaced by suggestions)
+        if (toolbarEnabled) {
+            addView(buildStaticToolbar(dp(toolbarHeightDp), windowWidthDp))
+        }
+
         val rowHeight = dp(effectiveHeightDp)
         val keyMargin = dp(if (windowWidthDp < 360f) 2 else 3)
+
+        if (clipboardPanelOpen) {
+            addView(buildClipboardPanel(rowHeight * rowCount))
+            return
+        }
+
         val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f)
         val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f)
 
@@ -381,6 +446,250 @@ class KeyboardView(
         }
     }
 
+    private fun buildStaticToolbar(barHeightPx: Int, windowWidthDp: Float): View {
+        val actions = listOf(
+            ToolbarAction(CMD_CLIPBOARD_PANEL, iconRes = R.drawable.ic_tb_paste),
+            ToolbarAction(KiboImeService.CMD_UNDO, iconRes = R.drawable.ic_tb_undo),
+            ToolbarAction(KiboImeService.CMD_REDO, iconRes = R.drawable.ic_tb_redo),
+            ToolbarAction(KiboImeService.CMD_CURSOR_LEFT, iconRes = R.drawable.ic_tb_left, repeater = true),
+            ToolbarAction(KiboImeService.CMD_CURSOR_RIGHT, iconRes = R.drawable.ic_tb_right, repeater = true),
+            ToolbarAction(KiboImeService.CMD_TOGGLE_SELECT, label = "Sel"),
+            ToolbarAction(KiboImeService.CMD_SELECT_WORD, label = "Word"),
+            ToolbarAction(KiboImeService.CMD_SELECT_ALL, iconRes = R.drawable.ic_tb_select_all),
+            ToolbarAction(KiboImeService.CMD_CUT, iconRes = R.drawable.ic_tb_cut),
+            ToolbarAction(KiboImeService.CMD_COPY, iconRes = R.drawable.ic_tb_copy),
+            ToolbarAction(KiboImeService.CMD_PASTE, label = "Paste"),
+            ToolbarAction(KiboImeService.CMD_FORWARD_DELETE, iconRes = R.drawable.ic_tb_forward_delete, repeater = true),
+            ToolbarAction(KiboImeService.CMD_WORD_LEFT, label = "|←"),
+            ToolbarAction(KiboImeService.CMD_WORD_RIGHT, label = "→|"),
+            ToolbarAction(KiboImeService.CMD_LINE_START, iconRes = R.drawable.ic_tb_line_start),
+            ToolbarAction(KiboImeService.CMD_LINE_END, iconRes = R.drawable.ic_tb_line_end),
+            ToolbarAction(KiboImeService.CMD_OPEN_SETTINGS, label = "⚙")
+        )
+
+        val scroller = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, barHeightPx).apply {
+                bottomMargin = dp(2)
+            }
+        }
+
+        val strip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        }
+
+        val btnHeight = (barHeightPx - dp(4)).coerceAtLeast(dp(28))
+        val minBtnWidth = dp(if (windowWidthDp < 360f) 38 else 42)
+        val btnMargin = dp(2)
+
+        for (act in actions) {
+            val isSelToggle = act.cmd == KiboImeService.CMD_TOGGLE_SELECT
+            val isClipToggle = act.cmd == CMD_CLIPBOARD_PANEL
+            val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen)
+            val fg = if (active) palette.keyEnterText else palette.keyText
+            val bg = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
+
+            val btnView: View = if (act.iconRes != 0) {
+                ImageButton(context).apply {
+                    setImageResource(act.iconRes)
+                    imageTintList = ColorStateList.valueOf(fg)
+                    scaleType = ImageView.ScaleType.CENTER
+                    background = bg
+                    minimumWidth = minBtnWidth
+                    layoutParams = LayoutParams(minBtnWidth, btnHeight).apply {
+                        setMargins(btnMargin, 0, btnMargin, 0)
+                    }
+                    if (isClipToggle) clipboardToggleView = this
+                }
+            } else {
+                TextView(context).apply {
+                    text = act.label
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(fg)
+                    background = bg
+                    setPadding(dp(10), 0, dp(10), 0)
+                    minimumWidth = minBtnWidth
+                    layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, btnHeight).apply {
+                        setMargins(btnMargin, 0, btnMargin, 0)
+                    }
+                    if (isSelToggle) selectToggleView = this
+                }
+            }
+
+            if (act.repeater) {
+                btnView.setOnTouchListener { v, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            v.isPressed = true
+                            val ok = onToolbarCommand(act.cmd, null)
+                            if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                            startToolbarRepeat(act.cmd)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.isPressed = false
+                            stopToolbarRepeat()
+                        }
+                    }
+                    true
+                }
+            } else {
+                btnView.setOnClickListener {
+                    if (act.cmd == CMD_CLIPBOARD_PANEL) {
+                        clipboardPanelOpen = !clipboardPanelOpen
+                        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        renderLayout()
+                    } else {
+                        val ok = onToolbarCommand(act.cmd, null)
+                        if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
+            }
+
+            strip.addView(btnView)
+        }
+
+        scroller.addView(strip)
+        return scroller
+    }
+
+    private fun buildClipboardPanel(totalHeightPx: Int): View {
+        val panel = LinearLayout(context).apply {
+            orientation = VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, totalHeightPx)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+
+        val topBar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply {
+                bottomMargin = dp(6)
+            }
+        }
+
+        topBar.addView(TextView(context).apply {
+            text = "CLIPBOARD HISTORY"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(palette.keyText)
+            alpha = 0.7f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        topBar.addView(Button(context).apply {
+            text = "Clear"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.keyText)
+            background = keyBackgroundForStyle(STYLE_ACTION)
+            setPadding(dp(10), 0, dp(10), 0)
+            minimumHeight = 0
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                onClearClipboard()
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+        })
+
+        topBar.addView(Button(context).apply {
+            text = "ABC"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.keyEnterText)
+            background = keyBackgroundForStyle(STYLE_ENTER)
+            setPadding(dp(12), 0, dp(12), 0)
+            minimumHeight = 0
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32))
+            setOnClickListener {
+                clipboardPanelOpen = false
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                renderLayout()
+            }
+        })
+
+        panel.addView(topBar)
+
+        val scroller = ScrollView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        val listBox = LinearLayout(context).apply {
+            orientation = VERTICAL
+        }
+        clipboardListContainer = listBox
+        populateClipboardItems(listBox)
+
+        scroller.addView(listBox)
+        panel.addView(scroller)
+        return panel
+    }
+
+    fun refreshClipboardPanel() {
+        val box = clipboardListContainer ?: return
+        if (clipboardPanelOpen) {
+            populateClipboardItems(box)
+        }
+    }
+
+    private fun populateClipboardItems(listBox: LinearLayout) {
+        listBox.removeAllViews()
+        val entries = clipboardProvider()
+        if (entries.isEmpty()) {
+            listBox.addView(TextView(context).apply {
+                text = "Clipboard is empty — copy text to see it here"
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(palette.keyText)
+                alpha = 0.6f
+                setPadding(dp(12), dp(28), dp(12), dp(28))
+            })
+            return
+        }
+
+        for (item in entries) {
+            val row = TextView(context).apply {
+                text = item
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(palette.keyText)
+                background = keyBackgroundForStyle(STYLE_NORMAL)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    val ok = onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, item)
+                    if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    clipboardPanelOpen = false
+                    renderLayout()
+                }
+            }
+            listBox.addView(row)
+        }
+    }
+
+    private fun startToolbarRepeat(cmd: Int) {
+        activeToolbarRepeatCmd = cmd
+        removeCallbacks(toolbarRepeater)
+        postDelayed(toolbarRepeater, 380L)
+    }
+
+    private fun stopToolbarRepeat() {
+        activeToolbarRepeatCmd = 0
+        removeCallbacks(toolbarRepeater)
+    }
+
     private fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val upper = shiftState > KrustBridge.SHIFT_OFF
@@ -408,9 +717,10 @@ class KeyboardView(
         syncHitboxesToRust()
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = !clipboardPanelOpen
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (clipboardPanelOpen) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (altPopup != null) {

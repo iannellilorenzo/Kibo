@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputFilter
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -126,19 +127,63 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 2: Command Toolbar (Mode selector + Drag-to-reorder + Checkbox visibility)
+        // Group 2: Command Toolbar
         container.addView(createToolbarCustomizationCard())
 
-        // Group 3: Layout & Geometry
+        // Group 3: Clipboard
+        val clipboardBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        clipboardBody.addView(createPrecisionSliderRow(
+            title = "Clipboard history limit",
+            subtitle = "Maximum number of saved items (oldest unpinned are removed first)",
+            min = KiboPrefs.MIN_CLIPBOARD_ITEMS,
+            max = KiboPrefs.MAX_CLIPBOARD_ITEMS,
+            initial = KiboPrefs.getClipboardMaxItems(this),
+            unit = "items"
+        ) { maxItems ->
+            KiboPrefs.setClipboardMaxItems(this, maxItems)
+        })
+        clipboardBody.addView(divider())
+        clipboardBody.addView(createPrecisionSliderRow(
+            title = "Auto-delete timer",
+            subtitle = "Unpinned copied items are permanently destroyed after this time",
+            min = KiboPrefs.MIN_CLIPBOARD_TTL_MIN,
+            max = KiboPrefs.MAX_CLIPBOARD_TTL_MIN,
+            initial = KiboPrefs.getClipboardTtlMinutes(this),
+            unit = "min"
+        ) { minutes ->
+            KiboPrefs.setClipboardTtlMinutes(this, minutes)
+        })
+
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Clipboard",
+                initialLocked = KiboPrefs.isClipboardGroupLocked(this),
+                body = clipboardBody,
+                onLockChanged = { locked -> KiboPrefs.setClipboardGroupLocked(this, locked) },
+                onApplyExtraState = {}
+            )
+        )
+
+        // Group 4: Layout & Geometry
         val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         layoutBody.addView(createSwitchRow(
-            title = "Number row",
-            subtitle = "Pin a dedicated 1-0 row above letters",
+            title = "Number row (letters)",
+            subtitle = "Pin a dedicated 1-0 row above ABC letters",
             initialValue = KiboPrefs.isNumberRowEnabled(this)
         ) { checked ->
             KiboPrefs.setNumberRowEnabled(this, checked)
+        })
+        layoutBody.addView(divider())
+        layoutBody.addView(createSwitchRow(
+            title = "Number row (symbols)",
+            subtitle = "Show 1-0 row inside ?123 special characters",
+            initialValue = KiboPrefs.isSymbolsNumberRowEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSymbolsNumberRowEnabled(this, checked)
         })
         layoutBody.addView(divider())
         layoutBody.addView(createSwitchRow(
@@ -159,6 +204,8 @@ class SettingsActivity : Activity() {
         ) { valueDp ->
             KiboPrefs.setKeyHeightDp(this, valueDp)
         })
+        layoutBody.addView(divider())
+        layoutBody.addView(createKeyLayoutEditorSection())
 
         container.addView(
             createLockableGroupCard(
@@ -170,7 +217,7 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 4: Typing & Gestures
+        // Group 5: Typing & Gestures
         val typingBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -230,7 +277,7 @@ class SettingsActivity : Activity() {
         typingBody.addView(divider())
 
         typingBody.addView(createPrecisionSliderRow(
-            title = "Long-press delay",
+            title = "Long-press delay (accents)",
             subtitle = "Hold duration before accented character popup opens",
             min = KiboPrefs.MIN_LONG_PRESS_MS,
             max = KiboPrefs.MAX_LONG_PRESS_MS,
@@ -240,6 +287,19 @@ class SettingsActivity : Activity() {
             KiboPrefs.setLongPressDelayMs(this, valueMs)
         })
         typingBody.addView(divider())
+
+        typingBody.addView(createPrecisionSliderRow(
+            title = "Numpad long-press delay",
+            subtitle = "Hold duration on ?123 key to open dedicated numeric pad",
+            min = KiboPrefs.MIN_NUMPAD_LONG_PRESS_MS,
+            max = KiboPrefs.MAX_NUMPAD_LONG_PRESS_MS,
+            initial = KiboPrefs.getNumpadLongPressMs(this),
+            unit = "ms"
+        ) { valueMs ->
+            KiboPrefs.setNumpadLongPressMs(this, valueMs)
+        })
+        typingBody.addView(divider())
+
         typingBody.addView(createPrecisionSliderRow(
             title = "Backspace char speed",
             subtitle = "Interval between character deletions while holding backspace",
@@ -306,10 +366,285 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.3"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.5"
         } catch (_: Exception) {
-            "0.6.3"
+            "0.6.5"
         }
+
+    private fun createKeyLayoutEditorSection(): LinearLayout {
+        var activePage = 1
+        var selectedSlot = -1
+
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val labelCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        labelCol.addView(TextView(this).apply {
+            text = "Customize key positions"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+
+        labelCol.addView(TextView(this).apply {
+            text = "Tap any key below and type its replacement (existing keys swap automatically)"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        val resetLayoutBtn = Button(this).apply {
+            text = "Reset"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setPadding(dp(10), 0, dp(10), 0)
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34))
+        }
+
+        headerRow.addView(labelCol)
+        headerRow.addView(resetLayoutBtn)
+        wrapper.addView(headerRow)
+
+        val tabsBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            }
+        }
+
+        val tabOptions = listOf(1 to "?123", 2 to "=\\<", 0 to "ABC")
+        val tabButtons = ArrayList<Button>(tabOptions.size)
+
+        val previewGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val editorBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+
+        val promptLabel = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val charInput = EditText(this).apply {
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            filters = arrayOf(InputFilter.LengthFilter(1))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_enter_text))
+            background = roundedBox(getColor(R.color.key_enter_bg), 8)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(38)).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val applyBtn = Button(this).apply {
+            text = "Swap"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_enter_text))
+            background = roundedBox(getColor(R.color.key_enter_bg), 8)
+            setPadding(dp(12), 0, dp(12), 0)
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))
+        }
+
+        editorBar.addView(promptLabel)
+        editorBar.addView(charInput)
+        editorBar.addView(applyBtn)
+
+        fun refreshTabs() {
+            for (i in tabOptions.indices) {
+                val (pageId, _) = tabOptions[i]
+                val sel = pageId == activePage
+                tabButtons[i].apply {
+                    setTextColor(getColor(if (sel) R.color.key_enter_text else R.color.key_text))
+                    background = roundedBox(
+                        getColor(if (sel) R.color.key_enter_bg else R.color.key_action_bg),
+                        10
+                    )
+                }
+            }
+        }
+
+        fun rebuildPreview() {
+            previewGrid.removeAllViews()
+            val rowsIndices: List<List<Int>>
+            val chars: String
+
+            when (activePage) {
+                1 -> {
+                    chars = KiboPrefs.getCustomSym1Chars(this)
+                    rowsIndices = listOf(
+                        (0..8).toList(),
+                        (9..15).toList(),
+                        listOf(16, 17)
+                    )
+                }
+                2 -> {
+                    chars = KiboPrefs.getCustomSym2Chars(this)
+                    rowsIndices = listOf(
+                        (0..9).toList(),
+                        (10..18).toList(),
+                        (19..25).toList(),
+                        listOf(26, 27)
+                    )
+                }
+                else -> {
+                    chars = KiboPrefs.getCustomLetterChars(this)
+                    rowsIndices = listOf(
+                        (0..9).toList(),
+                        (10..18).toList(),
+                        (19..25).toList()
+                    )
+                }
+            }
+
+            for (rowSlots in rowsIndices) {
+                val rowView = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(38)
+                    ).apply {
+                        bottomMargin = dp(4)
+                    }
+                }
+                for (slot in rowSlots) {
+                    val ch = chars[slot]
+                    val isSelected = slot == selectedSlot
+                    val keyBtn = Button(this).apply {
+                        text = ch.toString()
+                        isAllCaps = false
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(getColor(if (isSelected) R.color.key_enter_text else R.color.key_text))
+                        background = roundedBox(
+                            getColor(if (isSelected) R.color.key_enter_bg else R.color.key_action_bg),
+                            8
+                        )
+                        setPadding(0, 0, 0, 0)
+                        minimumWidth = 0
+                        minimumHeight = 0
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            setMargins(dp(2), 0, dp(2), 0)
+                        }
+                        setOnClickListener {
+                            selectedSlot = slot
+                            promptLabel.text = "Replace '$ch' with:"
+                            charInput.setText("")
+                            editorBar.visibility = View.VISIBLE
+                            rebuildPreview()
+                            charInput.requestFocus()
+                            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                            imm.showSoftInput(charInput, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }
+                    rowView.addView(keyBtn)
+                }
+                previewGrid.addView(rowView)
+            }
+        }
+
+        applyBtn.setOnClickListener {
+            val entered = charInput.text?.toString()
+            if (!entered.isNullOrEmpty() && selectedSlot != -1) {
+                val newChar = entered[0]
+                if (!newChar.isWhitespace()) {
+                    if (activePage == 0) {
+                        KiboPrefs.assignLetterWithSwap(this, selectedSlot, newChar)
+                    } else {
+                        KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
+                    }
+                }
+                selectedSlot = -1
+                editorBar.visibility = View.GONE
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(charInput.windowToken, 0)
+                rebuildPreview()
+            }
+        }
+
+        for (i in tabOptions.indices) {
+            val (pageId, label) = tabOptions[i]
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                minimumWidth = 0
+                minimumHeight = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    if (activePage != pageId) {
+                        activePage = pageId
+                        selectedSlot = -1
+                        editorBar.visibility = View.GONE
+                        refreshTabs()
+                        rebuildPreview()
+                    }
+                }
+            }
+            tabButtons.add(btn)
+            tabsBar.addView(btn)
+        }
+
+        resetLayoutBtn.setOnClickListener {
+            KiboPrefs.resetCustomLayouts(this)
+            selectedSlot = -1
+            editorBar.visibility = View.GONE
+            rebuildPreview()
+        }
+
+        refreshTabs()
+        rebuildPreview()
+        wrapper.addView(tabsBar)
+        wrapper.addView(previewGrid)
+        wrapper.addView(editorBar)
+        return wrapper
+    }
 
     private fun createToolbarCustomizationCard(): LinearLayout {
         var locked = KiboPrefs.isToolbarGroupLocked(this)

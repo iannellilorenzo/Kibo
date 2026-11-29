@@ -41,7 +41,25 @@ class KiboImeService : InputMethodService() {
     private var clipboardManager: ClipboardManager? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        captureCurrentClipboard()
+        syncSystemClipboard(notifyPanel = true)
+    }
+
+    private fun syncSystemClipboard(notifyPanel: Boolean = false) {
+        try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            if (!cm.hasPrimaryClip()) return
+            val clip = cm.primaryClip ?: return
+            if (clip.itemCount <= 0) return
+            val coerced = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return
+            if (coerced.isNotBlank()) {
+                val inserted = KiboPrefs.recordClipboardText(this, coerced)
+                if (inserted && notifyPanel) {
+                    keyboardView?.refreshClipboardPanel()
+                }
+            }
+        } catch (_: Throwable) {
+            // Ignora restrizioni clipboard in background/lockscreen
+        }
     }
 
     override fun onCreate() {
@@ -59,20 +77,27 @@ class KiboImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val kb = KeyboardView(
+        syncSystemClipboard(notifyPanel = false)
+        val view = KeyboardView(
             context = this,
             onCommand = { action, payload -> handleRustCommand(action, payload) },
             onToolbarCommand = { cmd, textArg -> handleToolbarCommand(cmd, textArg) },
-            clipboardProvider = { getClipboardEntries() },
+            clipboardProvider = {
+                KiboPrefs.getClipboardEntries(this)
+            },
+            onPinClipboard = { id ->
+                KiboPrefs.toggleClipboardPin(this, id)
+            },
+            onDeleteClipboard = { id ->
+                KiboPrefs.deleteClipboardEntry(this, id)
+            },
             onClearClipboard = {
-                clipboardHistory.clear()
-                keyboardView?.refreshClipboardPanel()
+                KiboPrefs.clearUnpinnedClipboard(this)
             }
         )
-        keyboardView = kb
-        return kb
+        keyboardView = view
+        return view
     }
-
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onWindowShown() {
@@ -93,6 +118,8 @@ class KiboImeService : InputMethodService() {
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
+        keyboardView?.resetTransientModes()
+        syncSystemClipboard(notifyPanel = false)
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
@@ -211,10 +238,9 @@ class KiboImeService : InputMethodService() {
                 ic.performContextMenuAction(android.R.id.paste)
             }
             CMD_PASTE_TEXT -> {
-                val value = textArg ?: return false
-                clearSelectionMode()
-                clipboardManager?.setPrimaryClip(ClipData.newPlainText("Kibo", value))
-                ic.commitText(value, 1)
+                val ic = currentInputConnection ?: return false
+                val text = textArg ?: return false
+                ic.commitText(text, 1)
                 true
             }
             CMD_FORWARD_DELETE -> {

@@ -5,8 +5,12 @@ import android.content.SharedPreferences
 
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
+    private const val SEP = "\u001F"
+    private const val ENTRY_SEP = "\u001E"
+
     private const val KEY_APPEARANCE_LOCKED = "appearance_locked"
     private const val KEY_TOOLBAR_LOCKED = "toolbar_locked"
+    private const val KEY_CLIPBOARD_LOCKED = "clipboard_locked"
     private const val KEY_LAYOUT_LOCKED = "layout_locked"
     private const val KEY_TYPING_LOCKED = "typing_locked"
 
@@ -20,17 +24,35 @@ object KiboPrefs {
 
     private const val KEY_AUTO_CAPS = "auto_caps"
     private const val KEY_NUMBER_ROW = "number_row"
+    private const val KEY_SYMBOLS_NUMBER_ROW = "symbols_number_row"
     private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
     private const val KEY_SPLIT_LANDSCAPE = "split_landscape"
     private const val KEY_BACKSPACE_CHAR_SPEED_MS = "backspace_char_speed_ms"
     private const val KEY_BACKSPACE_BY_WORD = "backspace_by_word"
     private const val KEY_BACKSPACE_WORD_SPEED_MS = "backspace_word_speed_ms"
     private const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
+    private const val KEY_NUMPAD_LONG_PRESS_MS = "numpad_long_press_ms"
 
     private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
     private const val KEY_HAPTIC_MUTE_DND = "haptic_mute_dnd"
     private const val KEY_HAPTIC_MUTE_VIBRATE = "haptic_mute_vibrate"
     private const val KEY_HAPTIC_MUTE_SILENT = "haptic_mute_silent"
+
+    private const val KEY_CUSTOM_SYM1_CHARS = "custom_sym1_chars_v1"
+    private const val KEY_CUSTOM_SYM2_CHARS = "custom_sym2_chars_v1"
+    private const val KEY_CUSTOM_LETTER_CHARS = "custom_letter_chars_v1"
+
+    private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_v3"
+    private const val KEY_CLIPBOARD_MAX_ITEMS = "clipboard_max_items"
+    private const val KEY_CLIPBOARD_TTL_MINUTES = "clipboard_ttl_minutes"
+
+    const val MIN_CLIPBOARD_ITEMS = 1
+    const val MAX_CLIPBOARD_ITEMS = 50
+    const val DEFAULT_CLIPBOARD_ITEMS = 20
+
+    const val MIN_CLIPBOARD_TTL_MIN = 1
+    const val MAX_CLIPBOARD_TTL_MIN = 120
+    const val DEFAULT_CLIPBOARD_TTL_MIN = 10
 
     const val THEME_DARK = 0
     const val THEME_AMOLED = 1
@@ -45,6 +67,10 @@ object KiboPrefs {
     const val MAX_LONG_PRESS_MS = 300
     const val DEFAULT_LONG_PRESS_MS = 220
 
+    const val MIN_NUMPAD_LONG_PRESS_MS = 100
+    const val MAX_NUMPAD_LONG_PRESS_MS = 600
+    const val DEFAULT_NUMPAD_LONG_PRESS_MS = 280
+
     const val MIN_CHAR_DELETE_MS = 15
     const val MAX_CHAR_DELETE_MS = 120
     const val DEFAULT_CHAR_DELETE_MS = 45
@@ -52,6 +78,17 @@ object KiboPrefs {
     const val MIN_WORD_DELETE_MS = 40
     const val MAX_WORD_DELETE_MS = 250
     const val DEFAULT_WORD_DELETE_MS = 90
+
+    const val DEFAULT_SYM1_CHARS = "@#€_&-+()*\"':;!?,.";
+    const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>";
+    const val DEFAULT_LETTER_CHARS = "qwertyuiopasdfghjklzxcvbnm"
+
+    data class ClipboardEntry(
+        val id: Long,
+        val text: String,
+        val pinned: Boolean,
+        val createdAtMs: Long
+    )
 
     data class ToolbarTool(
         val id: String,
@@ -79,7 +116,7 @@ object KiboPrefs {
         ToolbarTool("cut", KiboImeService.CMD_CUT, "Cut", R.drawable.ic_tb_cut),
         ToolbarTool("copy", KiboImeService.CMD_COPY, "Copy", R.drawable.ic_tb_copy),
         ToolbarTool("paste", KiboImeService.CMD_PASTE, "Paste", R.drawable.ic_tb_paste),
-        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", textLabel = "Del", repeater = true),
+        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", textLabel = "del", repeater = true),
         ToolbarTool("word_left", KiboImeService.CMD_WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
         ToolbarTool("word_right", KiboImeService.CMD_WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
         ToolbarTool("line_start", KiboImeService.CMD_LINE_START, "Start of line", R.drawable.ic_tb_line_start),
@@ -88,6 +125,13 @@ object KiboPrefs {
     )
 
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLBAR_TOOLS.associateBy { it.id }
+    private var idSeed = System.nanoTime()
+
+    @Synchronized
+    private fun nextClipboardId(): Long {
+        idSeed += 1L
+        return idSeed
+    }
 
     private fun prefs(context: Context): SharedPreferences =
         context.createDeviceProtectedStorageContext()
@@ -105,6 +149,13 @@ object KiboPrefs {
 
     fun setToolbarGroupLocked(context: Context, locked: Boolean) {
         prefs(context).edit().putBoolean(KEY_TOOLBAR_LOCKED, locked).apply()
+    }
+
+    fun isClipboardGroupLocked(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CLIPBOARD_LOCKED, false)
+
+    fun setClipboardGroupLocked(context: Context, locked: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLIPBOARD_LOCKED, locked).apply()
     }
 
     fun isLayoutGroupLocked(context: Context): Boolean =
@@ -206,6 +257,13 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
     }
 
+    fun isSymbolsNumberRowEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SYMBOLS_NUMBER_ROW, true)
+
+    fun setSymbolsNumberRowEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SYMBOLS_NUMBER_ROW, enabled).apply()
+    }
+
     fun getKeyHeightDp(context: Context): Int =
         prefs(context).getInt(KEY_KEY_HEIGHT_DP, DEFAULT_KEY_HEIGHT_DP)
             .coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
@@ -257,6 +315,15 @@ object KiboPrefs {
         prefs(context).edit().putInt(KEY_LONG_PRESS_DELAY_MS, clamped).apply()
     }
 
+    fun getNumpadLongPressMs(context: Context): Int =
+        prefs(context).getInt(KEY_NUMPAD_LONG_PRESS_MS, DEFAULT_NUMPAD_LONG_PRESS_MS)
+            .coerceIn(MIN_NUMPAD_LONG_PRESS_MS, MAX_NUMPAD_LONG_PRESS_MS)
+
+    fun setNumpadLongPressMs(context: Context, ms: Int) {
+        val clamped = ms.coerceIn(MIN_NUMPAD_LONG_PRESS_MS, MAX_NUMPAD_LONG_PRESS_MS)
+        prefs(context).edit().putInt(KEY_NUMPAD_LONG_PRESS_MS, clamped).apply()
+    }
+
     fun isHapticEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_HAPTIC_ENABLED, true)
 
@@ -283,6 +350,252 @@ object KiboPrefs {
 
     fun setHapticMuteSilentEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_SILENT, enabled).apply()
+    }
+
+    // --- Custom Key Layout with Automatic Swap ---
+
+    fun getCustomSym1Chars(context: Context): String {
+        val raw = prefs(context).getString(KEY_CUSTOM_SYM1_CHARS, null)
+        return if (raw != null && raw.length == DEFAULT_SYM1_CHARS.length) raw else DEFAULT_SYM1_CHARS
+    }
+
+    fun getCustomSym2Chars(context: Context): String {
+        val raw = prefs(context).getString(KEY_CUSTOM_SYM2_CHARS, null)
+        return if (raw != null && raw.length == DEFAULT_SYM2_CHARS.length) raw else DEFAULT_SYM2_CHARS
+    }
+
+    fun getCustomLetterChars(context: Context): String {
+        val raw = prefs(context).getString(KEY_CUSTOM_LETTER_CHARS, null)
+        return if (raw != null && raw.length == DEFAULT_LETTER_CHARS.length) raw else DEFAULT_LETTER_CHARS
+    }
+
+    fun assignSymbolWithSwap(context: Context, page: Int, slotIndex: Int, newChar: Char) {
+        val s1 = getCustomSym1Chars(context).toCharArray()
+        val s2 = getCustomSym2Chars(context).toCharArray()
+        val targetArr = if (page == 1) s1 else s2
+        if (slotIndex !in targetArr.indices) return
+        val oldChar = targetArr[slotIndex]
+        if (oldChar == newChar) return
+
+        val idxInS1 = s1.indexOf(newChar)
+        val idxInS2 = s2.indexOf(newChar)
+        if (idxInS1 != -1) {
+            s1[idxInS1] = oldChar
+        } else if (idxInS2 != -1) {
+            s2[idxInS2] = oldChar
+        }
+        targetArr[slotIndex] = newChar
+
+        prefs(context).edit()
+            .putString(KEY_CUSTOM_SYM1_CHARS, String(s1))
+            .putString(KEY_CUSTOM_SYM2_CHARS, String(s2))
+            .apply()
+    }
+
+    fun assignLetterWithSwap(context: Context, slotIndex: Int, newChar: Char) {
+        val lower = newChar.lowercaseChar()
+        val arr = getCustomLetterChars(context).toCharArray()
+        if (slotIndex !in arr.indices) return
+        val oldChar = arr[slotIndex]
+        if (oldChar == lower) return
+
+        val existingIdx = arr.indexOf(lower)
+        if (existingIdx != -1) {
+            arr[existingIdx] = oldChar
+        }
+        arr[slotIndex] = lower
+
+        prefs(context).edit()
+            .putString(KEY_CUSTOM_LETTER_CHARS, String(arr))
+            .apply()
+    }
+
+    fun resetCustomLayouts(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_CUSTOM_SYM1_CHARS)
+            .remove(KEY_CUSTOM_SYM2_CHARS)
+            .remove(KEY_CUSTOM_LETTER_CHARS)
+            .apply()
+    }
+
+    // --- Clipboard History, Custom Limit & Physical Auto-Deletion ---
+
+    fun getClipboardMaxItems(context: Context): Int =
+        prefs(context).getInt(KEY_CLIPBOARD_MAX_ITEMS, DEFAULT_CLIPBOARD_ITEMS)
+            .coerceIn(MIN_CLIPBOARD_ITEMS, MAX_CLIPBOARD_ITEMS)
+
+    fun setClipboardMaxItems(context: Context, maxItems: Int) {
+        val clamped = maxItems.coerceIn(MIN_CLIPBOARD_ITEMS, MAX_CLIPBOARD_ITEMS)
+        prefs(context).edit().putInt(KEY_CLIPBOARD_MAX_ITEMS, clamped).apply()
+        // Immediately trim excess records physically
+        getClipboardEntries(context)
+    }
+
+    fun getClipboardTtlMinutes(context: Context): Int =
+        prefs(context).getInt(KEY_CLIPBOARD_TTL_MINUTES, DEFAULT_CLIPBOARD_TTL_MIN)
+            .coerceIn(MIN_CLIPBOARD_TTL_MIN, MAX_CLIPBOARD_TTL_MIN)
+
+    fun setClipboardTtlMinutes(context: Context, minutes: Int) {
+        val clamped = minutes.coerceIn(MIN_CLIPBOARD_TTL_MIN, MAX_CLIPBOARD_TTL_MIN)
+        prefs(context).edit().putInt(KEY_CLIPBOARD_TTL_MINUTES, clamped).apply()
+        // Immediately purge expired records physically
+        getClipboardEntries(context)
+    }
+
+    @Synchronized
+    fun getClipboardEntries(context: Context): MutableList<ClipboardEntry> {
+        val sp = prefs(context)
+        // Wipe legacy v2 storage if present so duplicate floods never resurface
+        if (sp.contains("clipboard_history_v2")) {
+            sp.edit().remove("clipboard_history_v2").apply()
+        }
+
+        val raw = sp.getString(KEY_CLIPBOARD_HISTORY, null) ?: return mutableListOf()
+        if (raw.isEmpty()) return mutableListOf()
+
+        val parsed = ArrayList<ClipboardEntry>()
+        var dirty = false
+
+        for (chunk in raw.split(ENTRY_SEP)) {
+            val parts = chunk.split(SEP, limit = 4)
+            if (parts.size != 4) {
+                dirty = true
+                continue
+            }
+            val id = parts[0].toLongOrNull()
+            val pinned = parts[1] == "1"
+            val createdAt = parts[2].toLongOrNull()
+            val text = parts[3]
+            if (id == null || createdAt == null || text.isEmpty()) {
+                dirty = true
+                continue
+            }
+            parsed.add(ClipboardEntry(id = id, text = text, pinned = pinned, createdAtMs = createdAt))
+        }
+
+        val normalized = normalizeAndPurge(context, parsed)
+        if (dirty || normalized.size != parsed.size) {
+            persistClipboardEntries(sp, normalized)
+        }
+        return normalized
+    }
+
+    private fun normalizeAndPurge(
+        context: Context,
+        entries: List<ClipboardEntry>
+    ): MutableList<ClipboardEntry> {
+        val now = System.currentTimeMillis()
+        val ttlMs = getClipboardTtlMinutes(context) * 60_000L
+        val maxItems = getClipboardMaxItems(context)
+
+        // 1. Hard physical purge of expired unpinned entries
+        val valid = entries.filter { it.pinned || (now - it.createdAtMs) < ttlMs }
+
+        // 2. Strict deduplication by exact text (preserving pinned status if any copy was pinned)
+        val dedupedMap = LinkedHashMap<String, ClipboardEntry>(valid.size)
+        for (item in valid) {
+            val existing = dedupedMap[item.text]
+            if (existing == null) {
+                dedupedMap[item.text] = item
+            } else if (item.pinned && !existing.pinned) {
+                dedupedMap[item.text] = item
+            }
+        }
+
+        // 3. Order pinned first, then unpinned, and cap to maxItems
+        val pinned = ArrayList<ClipboardEntry>()
+        val unpinned = ArrayList<ClipboardEntry>()
+        for (item in dedupedMap.values) {
+            if (item.pinned) pinned.add(item) else unpinned.add(item)
+        }
+
+        val merged = ArrayList<ClipboardEntry>(maxItems)
+        for (p in pinned) {
+            if (merged.size >= maxItems) break
+            merged.add(p)
+        }
+        for (u in unpinned) {
+            if (merged.size >= maxItems) break
+            merged.add(u)
+        }
+        return merged
+    }
+
+    private fun persistClipboardEntries(sp: SharedPreferences, entries: List<ClipboardEntry>) {
+        if (entries.isEmpty()) {
+            sp.edit().remove(KEY_CLIPBOARD_HISTORY).apply()
+            return
+        }
+        val serialized = entries.joinToString(ENTRY_SEP) {
+            "${it.id}$SEP${if (it.pinned) "1" else "0"}$SEP${it.createdAtMs}$SEP${it.text}"
+        }
+        sp.edit().putString(KEY_CLIPBOARD_HISTORY, serialized).apply()
+    }
+
+    @Synchronized
+    fun recordClipboardText(context: Context, rawText: String): Boolean {
+        val text = rawText.trim('\u0000')
+        if (text.isBlank()) return false
+
+        val now = System.currentTimeMillis()
+        val current = getClipboardEntries(context)
+
+        // Debounce duplicate Android system clip broadcasts for the exact same text
+        val existingIdx = current.indexOfFirst { it.text == text }
+        if (existingIdx != -1) {
+            val existing = current[existingIdx]
+            if ((now - existing.createdAtMs) < 2500L && existingIdx == 0) {
+                return false
+            }
+        }
+
+        val wasPinned = if (existingIdx != -1) current.removeAt(existingIdx).pinned else false
+        current.add(
+            0,
+            ClipboardEntry(
+                id = nextClipboardId(),
+                text = text,
+                pinned = wasPinned,
+                createdAtMs = now
+            )
+        )
+
+        val normalized = normalizeAndPurge(context, current)
+        persistClipboardEntries(prefs(context), normalized)
+        return true
+    }
+
+    @Synchronized
+    fun toggleClipboardPin(context: Context, id: Long) {
+        val current = getClipboardEntries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val item = current.removeAt(idx)
+        val nowPinned = !item.pinned
+        current.add(
+            0,
+            item.copy(
+                pinned = nowPinned,
+                // Reset TTL countdown when unpinning so it gets a fresh window
+                createdAtMs = if (!nowPinned) System.currentTimeMillis() else item.createdAtMs
+            )
+        )
+        val normalized = normalizeAndPurge(context, current)
+        persistClipboardEntries(prefs(context), normalized)
+    }
+
+    @Synchronized
+    fun deleteClipboardEntry(context: Context, id: Long) {
+        val current = getClipboardEntries(context)
+        if (current.removeAll { it.id == id }) {
+            persistClipboardEntries(prefs(context), current)
+        }
+    }
+
+    @Synchronized
+    fun clearUnpinnedClipboard(context: Context) {
+        val pinnedOnly = getClipboardEntries(context).filter { it.pinned }
+        persistClipboardEntries(prefs(context), pinnedOnly)
     }
 
     fun syncToRust(context: Context) {

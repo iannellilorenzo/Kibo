@@ -9,12 +9,14 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -124,7 +126,10 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 2: Layout & Geometry
+        // Group 2: Command Toolbar (Drag-to-reorder + Checkbox visibility)
+        container.addView(createToolbarCustomizationCard())
+
+        // Group 3: Layout & Geometry
         val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -165,7 +170,7 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Group 3: Typing & Gestures
+        // Group 4: Typing & Gestures
         val typingBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -196,7 +201,7 @@ class SettingsActivity : Activity() {
 
         val hapticMuteSilentRow = createSwitchRow(
             title = "Disable in Silent mode",
-            subtitle = "Mute haptic feedback when phone ringer is set to Silent",
+            subtitle = "Mute haptic feedback when phone ringer is muted or silent",
             initialValue = KiboPrefs.isHapticMuteSilentEnabled(this)
         ) { checked ->
             KiboPrefs.setHapticMuteSilentEnabled(this, checked)
@@ -301,10 +306,263 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.5.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.1"
         } catch (_: Exception) {
-            "0.5.0"
+            "0.6.1"
         }
+
+    private fun createToolbarCustomizationCard(): LinearLayout {
+        var locked = KiboPrefs.isToolbarGroupLocked(this)
+        var items = KiboPrefs.getToolbarConfig(this)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBox(getColor(R.color.key_bg), 14)
+            val p = dp(16)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(12)
+            }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(12)
+            }
+        }
+
+        header.addView(TextView(this).apply {
+            text = "COMMAND TOOLBAR"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.65f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val resetBtn = Button(this).apply {
+            text = "Reset"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setPadding(dp(10), 0, dp(10), 0)
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val lockBtn = ImageButton(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+
+        header.addView(resetBtn)
+        header.addView(lockBtn)
+        card.addView(header)
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val subtitleHint = TextView(this).apply {
+            text = "Drag ⋮⋮ on the left to reorder • Check items to show in toolbar"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, 0, 0, dp(10))
+        }
+
+        fun rebuildRows() {
+            listContainer.removeAllViews()
+            for (item in items) {
+                listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
+            }
+            val active = !locked && KiboPrefs.isToolbarEnabled(this)
+            setViewTreeEnabled(subtitleHint, active)
+            setViewTreeEnabled(listContainer, active)
+        }
+
+        body.addView(createSwitchRow(
+            title = "Show command toolbar",
+            subtitle = "Pin customizable action bar above keyboard",
+            initialValue = KiboPrefs.isToolbarEnabled(this)
+        ) { checked ->
+            KiboPrefs.setToolbarEnabled(this, checked)
+            setViewTreeEnabled(subtitleHint, checked)
+            setViewTreeEnabled(listContainer, checked)
+        })
+        body.addView(divider())
+        body.addView(subtitleHint)
+        body.addView(listContainer)
+
+        resetBtn.setOnClickListener {
+            if (!locked) {
+                items = KiboPrefs.resetToolbarConfig(this)
+                rebuildRows()
+            }
+        }
+
+        fun renderLockState() {
+            setViewTreeEnabled(body, !locked)
+            resetBtn.isEnabled = !locked
+            resetBtn.alpha = if (locked) 0.45f else 1f
+            if (!locked) {
+                val tbOn = KiboPrefs.isToolbarEnabled(this)
+                setViewTreeEnabled(subtitleHint, tbOn)
+                setViewTreeEnabled(listContainer, tbOn)
+            }
+            lockBtn.setImageResource(if (locked) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
+            lockBtn.imageTintList = ColorStateList.valueOf(
+                getColor(if (locked) R.color.key_enter_text else R.color.key_text)
+            )
+            lockBtn.background = roundedBox(
+                getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
+                10
+            )
+        }
+
+        lockBtn.setOnClickListener {
+            locked = !locked
+            KiboPrefs.setToolbarGroupLocked(this, locked)
+            renderLockState()
+        }
+
+        rebuildRows()
+        renderLockState()
+        card.addView(body)
+        return card
+    }
+
+    private fun buildDraggableToolbarRow(
+        item: KiboPrefs.ToolbarItemConfig,
+        items: MutableList<KiboPrefs.ToolbarItemConfig>,
+        listContainer: LinearLayout
+    ): LinearLayout {
+        val normalBg = roundedBox(getColor(R.color.key_action_bg), 10)
+        val draggingBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(getColor(R.color.key_action_bg))
+            setStroke(dp(2), getColor(R.color.key_enter_bg))
+        }
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = normalBg
+            setPadding(dp(6), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(6)
+            }
+        }
+
+        val dragHandle = ImageView(this).apply {
+            setImageResource(R.drawable.ic_drag_handle)
+            imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+            alpha = 0.65f
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Drag to reorder ${item.tool.title}"
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+
+        val iconView = ImageView(this).apply {
+            setImageResource(item.tool.iconRes)
+            imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                marginStart = dp(4)
+                marginEnd = dp(10)
+            }
+        }
+
+        val titleView = TextView(this).apply {
+            text = item.tool.title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val checkBox = CheckBox(this).apply {
+            isChecked = item.enabled
+            buttonTintList = ColorStateList.valueOf(getColor(R.color.key_enter_bg))
+            setOnCheckedChangeListener { _, isChecked ->
+                item.enabled = isChecked
+                KiboPrefs.saveToolbarConfig(this@SettingsActivity, items)
+            }
+        }
+
+        dragHandle.setOnTouchListener { v, event ->
+            if (!v.isEnabled) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    row.background = draggingBg
+                    row.elevation = dp(4).toFloat()
+                    row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val currentIndex = listContainer.indexOfChild(row)
+                    if (currentIndex == -1) return@setOnTouchListener true
+                    val pointerYInRow = event.y + v.top
+                    val rowCenterY = row.top + pointerYInRow
+
+                    if (rowCenterY < row.top && currentIndex > 0) {
+                        val prevView = listContainer.getChildAt(currentIndex - 1)
+                        if (rowCenterY < prevView.top + prevView.height / 2f) {
+                            val moved = items.removeAt(currentIndex)
+                            items.add(currentIndex - 1, moved)
+                            listContainer.removeViewAt(currentIndex)
+                            listContainer.addView(row, currentIndex - 1)
+                            row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                    } else if (rowCenterY > row.bottom && currentIndex < listContainer.childCount - 1) {
+                        val nextView = listContainer.getChildAt(currentIndex + 1)
+                        if (rowCenterY > nextView.top + nextView.height / 2f) {
+                            val moved = items.removeAt(currentIndex)
+                            items.add(currentIndex + 1, moved)
+                            listContainer.removeViewAt(currentIndex)
+                            listContainer.addView(row, currentIndex + 1)
+                            row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    row.background = normalBg
+                    row.elevation = 0f
+                    KiboPrefs.saveToolbarConfig(this@SettingsActivity, items)
+                }
+            }
+            true
+        }
+
+        row.addView(dragHandle)
+        row.addView(iconView)
+        row.addView(titleView)
+        row.addView(checkBox)
+        return row
+    }
 
     private fun createThemeSelectorRow(
         initialMode: Int,

@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
     private const val KEY_APPEARANCE_LOCKED = "appearance_locked"
+    private const val KEY_TOOLBAR_LOCKED = "toolbar_locked"
     private const val KEY_LAYOUT_LOCKED = "layout_locked"
     private const val KEY_TYPING_LOCKED = "typing_locked"
 
@@ -14,6 +15,8 @@ object KiboPrefs {
     private const val KEY_KEY_PREVIEW = "key_preview"
 
     private const val KEY_TOOLBAR_ENABLED = "toolbar_enabled"
+    private const val KEY_TOOLBAR_ITEMS = "toolbar_items_v1"
+
     private const val KEY_AUTO_CAPS = "auto_caps"
     private const val KEY_NUMBER_ROW = "number_row"
     private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
@@ -49,6 +52,41 @@ object KiboPrefs {
     const val MAX_WORD_DELETE_MS = 250
     const val DEFAULT_WORD_DELETE_MS = 90
 
+    data class ToolbarTool(
+        val id: String,
+        val cmd: Int,
+        val title: String,
+        val iconRes: Int,
+        val repeater: Boolean = false
+    )
+
+    data class ToolbarItemConfig(
+        val tool: ToolbarTool,
+        var enabled: Boolean
+    )
+
+    val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
+        ToolbarTool("clipboard", KeyboardView.CMD_CLIPBOARD_PANEL, "Clipboard history", R.drawable.ic_tb_clipboard),
+        ToolbarTool("undo", KiboImeService.CMD_UNDO, "Undo", R.drawable.ic_tb_undo),
+        ToolbarTool("redo", KiboImeService.CMD_REDO, "Redo", R.drawable.ic_tb_redo),
+        ToolbarTool("cursor_left", KiboImeService.CMD_CURSOR_LEFT, "Move cursor left", R.drawable.ic_tb_left, repeater = true),
+        ToolbarTool("cursor_right", KiboImeService.CMD_CURSOR_RIGHT, "Move cursor right", R.drawable.ic_tb_right, repeater = true),
+        ToolbarTool("select_mode", KiboImeService.CMD_TOGGLE_SELECT, "Selection anchor mode", R.drawable.ic_tb_select_mode),
+        ToolbarTool("select_word", KiboImeService.CMD_SELECT_WORD, "Select current word", R.drawable.ic_tb_select_word),
+        ToolbarTool("select_all", KiboImeService.CMD_SELECT_ALL, "Select all", R.drawable.ic_tb_select_all),
+        ToolbarTool("cut", KiboImeService.CMD_CUT, "Cut", R.drawable.ic_tb_cut),
+        ToolbarTool("copy", KiboImeService.CMD_COPY, "Copy", R.drawable.ic_tb_copy),
+        ToolbarTool("paste", KiboImeService.CMD_PASTE, "Paste", R.drawable.ic_tb_paste),
+        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", R.drawable.ic_tb_forward_delete, repeater = true),
+        ToolbarTool("word_left", KiboImeService.CMD_WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
+        ToolbarTool("word_right", KiboImeService.CMD_WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
+        ToolbarTool("line_start", KiboImeService.CMD_LINE_START, "Start of line", R.drawable.ic_tb_line_start),
+        ToolbarTool("line_end", KiboImeService.CMD_LINE_END, "End of line", R.drawable.ic_tb_line_end),
+        ToolbarTool("settings", KiboImeService.CMD_OPEN_SETTINGS, "Kibo settings", R.drawable.ic_tb_settings)
+    )
+
+    private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLBAR_TOOLS.associateBy { it.id }
+
     private fun prefs(context: Context): SharedPreferences =
         context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -58,6 +96,13 @@ object KiboPrefs {
 
     fun setAppearanceGroupLocked(context: Context, locked: Boolean) {
         prefs(context).edit().putBoolean(KEY_APPEARANCE_LOCKED, locked).apply()
+    }
+
+    fun isToolbarGroupLocked(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TOOLBAR_LOCKED, false)
+
+    fun setToolbarGroupLocked(context: Context, locked: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TOOLBAR_LOCKED, locked).apply()
     }
 
     fun isLayoutGroupLocked(context: Context): Boolean =
@@ -101,6 +146,41 @@ object KiboPrefs {
 
     fun setToolbarEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_TOOLBAR_ENABLED, enabled).apply()
+    }
+
+    fun getToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
+        val raw = prefs(context).getString(KEY_TOOLBAR_ITEMS, null)
+        if (raw.isNullOrBlank()) {
+            return ALL_TOOLBAR_TOOLS.map { ToolbarItemConfig(it, true) }.toMutableList()
+        }
+        val result = ArrayList<ToolbarItemConfig>(ALL_TOOLBAR_TOOLS.size)
+        val seenIds = HashSet<String>(ALL_TOOLBAR_TOOLS.size)
+        for (token in raw.split(',')) {
+            val parts = token.split(':')
+            if (parts.size != 2) continue
+            val id = parts[0]
+            val tool = TOOL_BY_ID[id] ?: continue
+            if (seenIds.add(id)) {
+                result.add(ToolbarItemConfig(tool, parts[1] == "1"))
+            }
+        }
+        // Automatically append any newly introduced tools on app updates
+        for (tool in ALL_TOOLBAR_TOOLS) {
+            if (seenIds.add(tool.id)) {
+                result.add(ToolbarItemConfig(tool, true))
+            }
+        }
+        return result
+    }
+
+    fun saveToolbarConfig(context: Context, items: List<ToolbarItemConfig>) {
+        val serialized = items.joinToString(",") { "${it.tool.id}:${if (it.enabled) "1" else "0"}" }
+        prefs(context).edit().putString(KEY_TOOLBAR_ITEMS, serialized).apply()
+    }
+
+    fun resetToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
+        prefs(context).edit().remove(KEY_TOOLBAR_ITEMS).apply()
+        return getToolbarConfig(context)
     }
 
     fun isAutoCapsEnabled(context: Context): Boolean =

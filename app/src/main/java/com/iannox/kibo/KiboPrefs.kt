@@ -57,7 +57,8 @@ object KiboPrefs {
         val id: String,
         val cmd: Int,
         val title: String,
-        val iconRes: Int,
+        val iconRes: Int = 0,
+        val textLabel: String? = null,
         val repeater: Boolean = false
     )
 
@@ -78,7 +79,7 @@ object KiboPrefs {
         ToolbarTool("cut", KiboImeService.CMD_CUT, "Cut", R.drawable.ic_tb_cut),
         ToolbarTool("copy", KiboImeService.CMD_COPY, "Copy", R.drawable.ic_tb_copy),
         ToolbarTool("paste", KiboImeService.CMD_PASTE, "Paste", R.drawable.ic_tb_paste),
-        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", R.drawable.ic_tb_forward_delete, repeater = true),
+        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", textLabel = "Del", repeater = true),
         ToolbarTool("word_left", KiboImeService.CMD_WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
         ToolbarTool("word_right", KiboImeService.CMD_WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
         ToolbarTool("line_start", KiboImeService.CMD_LINE_START, "Start of line", R.drawable.ic_tb_line_start),

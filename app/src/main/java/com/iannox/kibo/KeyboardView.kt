@@ -98,8 +98,9 @@ class KeyboardView(
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var selectionModeVisual = false
     private var clipboardPanelOpen = false
-    private var selectToggleView: ImageButton? = null
-    private var clipboardToggleView: ImageButton? = null
+    private var toolbarContainer: View? = null
+    private var selectToggleView: View? = null
+    private var clipboardToggleView: View? = null
     private var clipboardListContainer: LinearLayout? = null
 
     private var backspaceHeld = false
@@ -216,7 +217,12 @@ class KeyboardView(
     fun setSelectionModeVisual(active: Boolean) {
         selectionModeVisual = active
         val btn = selectToggleView ?: return
-        btn.imageTintList = ColorStateList.valueOf(if (active) palette.keyEnterText else palette.keyText)
+        val fg = if (active) palette.keyEnterText else palette.keyText
+        if (btn is ImageButton) {
+            btn.imageTintList = ColorStateList.valueOf(fg)
+        } else if (btn is TextView) {
+            btn.setTextColor(fg)
+        }
         btn.background = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
     }
 
@@ -341,6 +347,7 @@ class KeyboardView(
         cancelActiveTouches()
         keyViews.clear()
         keySpecs.clear()
+        toolbarContainer = null
         selectToggleView = null
         clipboardToggleView = null
         clipboardListContainer = null
@@ -387,11 +394,13 @@ class KeyboardView(
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
         if (showToolbar) {
-            if (toolbarMultiRowEnabled) {
-                addView(buildMultiRowToolbar(dp(singleToolbarRowDp), maxColsPerRow))
+            val tbView = if (toolbarMultiRowEnabled) {
+                buildMultiRowToolbar(dp(singleToolbarRowDp), toolbarRowCount)
             } else {
-                addView(buildScrollableToolbar(dp(singleToolbarRowDp), effectiveContentWidthDp))
+                buildScrollableToolbar(dp(singleToolbarRowDp), effectiveContentWidthDp)
             }
+            toolbarContainer = tbView
+            addView(tbView)
         }
 
         val rowHeight = dp(effectiveHeightDp)
@@ -466,25 +475,42 @@ class KeyboardView(
     private fun createToolbarButtonView(
         tool: KiboPrefs.ToolbarTool,
         params: LayoutParams
-    ): ImageButton {
+    ): View {
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
         val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
 
-        val btnView = ImageButton(context).apply {
-            setImageResource(tool.iconRes)
-            imageTintList = ColorStateList.valueOf(fg)
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = tool.title
-            background = bg
-            minimumWidth = 0
-            minimumHeight = 0
-            layoutParams = params
-            if (isSelToggle) selectToggleView = this
-            if (isClipToggle) clipboardToggleView = this
+        val btnView: View = if (tool.textLabel != null) {
+            TextView(context).apply {
+                text = tool.textLabel
+                gravity = Gravity.CENTER
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(fg)
+                contentDescription = tool.title
+                background = bg
+                isClickable = true
+                isFocusable = true
+                layoutParams = params
+            }
+        } else {
+            ImageButton(context).apply {
+                setImageResource(tool.iconRes)
+                imageTintList = ColorStateList.valueOf(fg)
+                scaleType = ImageView.ScaleType.CENTER
+                contentDescription = tool.title
+                background = bg
+                minimumWidth = 0
+                minimumHeight = 0
+                layoutParams = params
+            }
         }
+
+        if (isSelToggle) selectToggleView = btnView
+        if (isClipToggle) clipboardToggleView = btnView
 
         if (tool.repeater) {
             btnView.setOnTouchListener { v, ev ->
@@ -548,7 +574,7 @@ class KeyboardView(
         return scroller
     }
 
-    private fun buildMultiRowToolbar(rowHeightPx: Int, maxColsPerRow: Int): View {
+    private fun buildMultiRowToolbar(rowHeightPx: Int, rowCount: Int): View {
         val container = LinearLayout(context).apply {
             orientation = VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -558,10 +584,14 @@ class KeyboardView(
 
         val btnHeight = (rowHeightPx - dp(4)).coerceAtLeast(dp(26))
         val btnMargin = dp(2)
-        val chunks = enabledToolbarTools.chunked(maxColsPerRow)
+        val total = enabledToolbarTools.size
 
-        for (r in chunks.indices) {
-            val rowTools = chunks[r]
+        for (r in 0 until rowCount) {
+            val start = (r * total) / rowCount
+            val end = ((r + 1) * total) / rowCount
+            val rowTools = enabledToolbarTools.subList(start, end)
+            if (rowTools.isEmpty()) continue
+
             val rowStrip = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -573,16 +603,6 @@ class KeyboardView(
                     setMargins(btnMargin, 0, btnMargin, 0)
                 }
                 rowStrip.addView(createToolbarButtonView(tool, params))
-            }
-
-            // Keep buttons aligned cleanly if the last row has fewer icons
-            val missingSlots = maxColsPerRow - rowTools.size
-            for (s in 0 until missingSlots) {
-                rowStrip.addView(View(context).apply {
-                    layoutParams = LayoutParams(0, btnHeight, 1f).apply {
-                        setMargins(btnMargin, 0, btnMargin, 0)
-                    }
-                })
             }
 
             container.addView(rowStrip)
@@ -751,7 +771,14 @@ class KeyboardView(
         syncHitboxesToRust()
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = !clipboardPanelOpen
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (clipboardPanelOpen) return false
+        val tb = toolbarContainer
+        if (tb != null && ev.y <= tb.bottom) {
+            return false
+        }
+        return true
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (clipboardPanelOpen) return super.onTouchEvent(event)

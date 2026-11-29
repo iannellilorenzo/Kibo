@@ -306,9 +306,9 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.2"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.3"
         } catch (_: Exception) {
-            "0.6.2"
+            "0.6.3"
         }
 
     private fun createToolbarCustomizationCard(): LinearLayout {
@@ -380,7 +380,7 @@ class SettingsActivity : Activity() {
 
         val modeSelector = createTwoOptionSelectorRow(
             title = "Toolbar overflow behavior",
-            subtitle = "Swipe horizontally on 1 row or wrap tools onto multiple rows",
+            subtitle = "Swipe horizontally on 1 row or wrap tools evenly onto multiple rows",
             leftLabel = "Scrollable (1 row)",
             rightLabel = "Multi-row wrap",
             initialRightSelected = KiboPrefs.isToolbarMultiRowEnabled(this)
@@ -590,13 +590,27 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
         }
 
-        val iconView = ImageView(this).apply {
-            setImageResource(item.tool.iconRes)
-            imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(10)
+        val badgeParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+            marginStart = dp(4)
+            marginEnd = dp(10)
+        }
+
+        val badgeView: View = if (item.tool.textLabel != null) {
+            TextView(this).apply {
+                text = item.tool.textLabel
+                gravity = Gravity.CENTER
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                layoutParams = badgeParams
+            }
+        } else {
+            ImageView(this).apply {
+                setImageResource(item.tool.iconRes)
+                imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+                scaleType = ImageView.ScaleType.CENTER
+                layoutParams = badgeParams
             }
         }
 
@@ -662,7 +676,7 @@ class SettingsActivity : Activity() {
         }
 
         row.addView(dragHandle)
-        row.addView(iconView)
+        row.addView(badgeView)
         row.addView(titleView)
         row.addView(checkBox)
         return row

@@ -869,3 +869,50 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
         engine.merge_dictionary(&text);
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    xs: jni::objects::JFloatArray<'local>,
+    ys: jni::objects::JFloatArray<'local>,
+    max_results: jni::sys::jint,
+) -> jni::sys::jobjectArray {
+    let len_x = env.get_array_length(&xs).unwrap_or(0).max(0) as usize;
+    let len_y = env.get_array_length(&ys).unwrap_or(0).max(0) as usize;
+    let count = len_x.min(len_y);
+
+    let mut x_buf = vec![0.0f32; count];
+    let mut y_buf = vec![0.0f32; count];
+    if count > 0 {
+        let _ = env.get_float_array_region(&xs, 0, &mut x_buf);
+        let _ = env.get_float_array_region(&ys, 0, &mut y_buf);
+    }
+
+    let results = if let Ok(engine) = predictor::global_predictor().read() {
+        engine.decode_glide(&x_buf, &y_buf, max_results.max(0) as usize)
+    } else {
+        Vec::new()
+    };
+
+    let str_cls = match env.find_class("java/lang/String") {
+        Ok(c) => c,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let empty_str = match env.new_string("") {
+        Ok(s) => s,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, &empty_str) {
+        Ok(a) => a,
+        Err(_) => return std::ptr::null_mut(),
+    };
+
+    for (idx, item) in results.iter().enumerate() {
+        if let Ok(jstr) = env.new_string(item) {
+            let _ = env.set_object_array_element(&out_arr, idx as i32, jstr);
+        }
+    }
+
+    out_arr.into_raw()
+}

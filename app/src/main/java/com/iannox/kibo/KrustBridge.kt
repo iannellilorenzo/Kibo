@@ -78,4 +78,20 @@ object KrustBridge {
     fun safeLearnWord(word: String, boost: Int = 250) {
         try { nativeLearnWord(word, boost) } catch (_: Throwable) {}
     }
+
+    external fun nativeDecodeGlide(
+        xs: FloatArray,
+        ys: FloatArray,
+        maxResults: Int = 3
+    ): Array<String>
+
+    fun safeDecodeGlide(
+        xs: FloatArray,
+        ys: FloatArray,
+        maxResults: Int = 3
+    ): Array<String> = try {
+        nativeDecodeGlide(xs, ys, maxResults)
+    } catch (_: Throwable) {
+        emptyArray()
+    }
 }

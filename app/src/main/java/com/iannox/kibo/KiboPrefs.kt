@@ -1207,4 +1207,21 @@ object KiboPrefs {
             density = context.resources.displayMetrics.density
         )
     }
+
+    private const val KEY_GLIDE_TYPING_ENABLED = "glide_typing_enabled"
+    private const val KEY_GLIDE_TRAIL_ENABLED = "glide_trail_enabled"
+
+    fun isGlideTypingEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GLIDE_TYPING_ENABLED, true)
+
+    fun setGlideTypingEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GLIDE_TYPING_ENABLED, enabled).apply()
+    }
+
+    fun isGlideTrailEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GLIDE_TRAIL_ENABLED, true)
+
+    fun setGlideTrailEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GLIDE_TRAIL_ENABLED, enabled).apply()
+    }
 }

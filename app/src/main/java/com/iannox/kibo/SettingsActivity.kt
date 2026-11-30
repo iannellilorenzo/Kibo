@@ -462,6 +462,26 @@ class SettingsActivity : Activity() {
         typingBody.addView(divider())
         updateAccentPickerState()
 
+        val glideTrailRow = createSwitchRow(
+            title = "Show glide trail",
+            subtitle = "Render a fading accent trail along your swipe path",
+            initialValue = KiboPrefs.isGlideTrailEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideTrailEnabled(this, checked)
+        }
+
+        typingBody.addView(createSwitchRow(
+            title = "Glide typing",
+            subtitle = "Slide across letters to type whole words continuously",
+            initialValue = KiboPrefs.isGlideTypingEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideTypingEnabled(this, checked)
+            setViewTreeEnabled(glideTrailRow, checked)
+        })
+        typingBody.addView(divider())
+        typingBody.addView(glideTrailRow)
+        typingBody.addView(divider())
+
         typingBody.addView(createSwitchRow(
             title = "Suggestion strip",
             subtitle = "Show offline word predictions and corrections above the toolbar",
@@ -616,6 +636,7 @@ class SettingsActivity : Activity() {
                     if (!locked) {
                         applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
                         setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
+                        setViewTreeEnabled(glideTrailRow, KiboPrefs.isGlideTypingEnabled(this))
                     }
                 }
             )

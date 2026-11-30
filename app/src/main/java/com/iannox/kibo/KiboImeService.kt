@@ -54,6 +54,7 @@ class KiboImeService : InputMethodService() {
 
     private fun resetWordPrediction() {
         lastPredictedWord = ""
+        lastGlidedWordLen = 0
         keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
     }
@@ -103,11 +104,18 @@ class KiboImeService : InputMethodService() {
         try {
             if (typed.isNotEmpty()) {
                 ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText("$chosenWord ", 1)
+            } else if (lastGlidedWordLen > 0) {
+                // Replace the just-committed glide word + trailing space
+                ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
+                ic.commitText("$chosenWord ", 1)
+            } else {
+                ic.commitText("$chosenWord ", 1)
             }
-            ic.commitText("$chosenWord ", 1)
         } finally {
             ic.endBatchEdit()
         }
+        lastGlidedWordLen = 0
         KiboPrefs.recordLearnedWord(this, chosenWord, 250)
         resetWordPrediction()
     }
@@ -306,6 +314,68 @@ class KiboImeService : InputMethodService() {
         super.onDestroy()
     }
 
+    private var lastGlidedWordLen = 0
+
+    private fun handleGlideResult(
+        candidates: List<String>,
+        initialCharCommitted: Boolean,
+        isFinal: Boolean
+    ) {
+        if (!isFinal) {
+            val top = candidates.firstOrNull()
+            val slots = if (top != null) {
+                listOfNotNull(top, candidates.getOrNull(1), candidates.getOrNull(2))
+            } else {
+                emptyList()
+            }
+            keyboardView?.updateSuggestions(slots, willAutoReplace = top != null)
+            return
+        }
+
+        val ic = currentInputConnection ?: return
+        val top = candidates.firstOrNull()
+        if (top == null) {
+            // Remove stray touch-down character if swipe produced no valid word
+            if (initialCharCommitted) {
+                ic.deleteSurroundingText(1, 0)
+            }
+            resetWordPrediction()
+            return
+        }
+
+        // Preserve leading shift state of the initial touch-down character
+        val beforeFirstChar = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val wasUpper = beforeFirstChar.firstOrNull()?.isUpperCase() == true
+        val formattedTop = if (wasUpper) {
+            top.replaceFirstChar { it.uppercaseChar() }
+        } else {
+            top
+        }
+
+        ic.beginBatchEdit()
+        try {
+            if (initialCharCommitted) {
+                ic.deleteSurroundingText(1, 0)
+            }
+            val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
+            val needsLeadingSpace = prevChar != null && (prevChar.isLetterOrDigit() || prevChar in ".,!?;:")
+            val prefix = if (needsLeadingSpace) " " else ""
+            ic.commitText("$prefix$formattedTop ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+
+        lastGlidedWordLen = formattedTop.length
+        KiboPrefs.recordLearnedWord(this, formattedTop, 200)
+        keyboardView?.clearLetterTaps()
+
+        // Keep top 3 glide candidates in the strip so tapping an alternative replaces the glided word
+        val postSlots = candidates.map { c ->
+            if (wasUpper) c.replaceFirstChar { it.uppercaseChar() } else c
+        }
+        keyboardView?.updateSuggestions(postSlots, willAutoReplace = false)
+    }
+
     override fun onCreateInputView(): View {
         syncSystemClipboard(notifyPanel = false)
         val view = KeyboardView(
@@ -334,6 +404,11 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
+
+        view.onGlideCandidates = { candidates, initialCharCommitted, isFinal ->
+            handleGlideResult(candidates, initialCharCommitted, isFinal)
+        }
+
         keyboardView = view
         return view
     }

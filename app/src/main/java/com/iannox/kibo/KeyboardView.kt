@@ -133,6 +133,45 @@ class KeyboardView(
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
+    var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, isFinal: Boolean) -> Unit)? = null
+
+    private var glideTypingEnabled = true
+    private var glideTrailEnabled = true
+
+    private var glidePointerId = -1
+    private var glideDownX = 0f
+    private var glideDownY = 0f
+    private var glideActive = false
+    private var glideInitialCharCommitted = false
+    private var lastLiveGlideDecodeMs = 0L
+
+    private val glideRawXs = ArrayList<Float>(128)
+    private val glideRawYs = ArrayList<Float>(128)
+    private val glideNormXs = ArrayList<Float>(128)
+    private val glideNormYs = ArrayList<Float>(128)
+
+    private var trailFadeAlpha = 0f
+    private val glideTrailPath = android.graphics.Path()
+    private val glideTrailPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    private val trailFadeStep = object : Runnable {
+        override fun run() {
+            if (trailFadeAlpha <= 0.04f) {
+                trailFadeAlpha = 0f
+                glideRawXs.clear()
+                glideRawYs.clear()
+                invalidate()
+                return
+            }
+            trailFadeAlpha = (trailFadeAlpha - 0.14f).coerceAtLeast(0f)
+            invalidate()
+            mainHandler.postDelayed(this, 16L)
+        }
+    }
+
     private var suggestionBarContainer: LinearLayout? = null
     private val suggestionSlots = ArrayList<TextView>(3)
     private var currentSuggestions: List<String> = emptyList()
@@ -288,6 +327,9 @@ class KeyboardView(
             setColor(palette.popupBg)
             setStroke(dp(1), palette.borderColor)
         }
+
+        glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
+        glideTrailEnabled = KiboPrefs.isGlideTrailEnabled(context)
     }
 
     fun setSelectionModeVisual(active: Boolean) {
@@ -335,11 +377,54 @@ class KeyboardView(
         }
     }
 
+    private fun resetGlideGesture(fadeOut: Boolean) {
+        glidePointerId = -1
+        glideActive = false
+        glideInitialCharCommitted = false
+        glideNormXs.clear()
+        glideNormYs.clear()
+        if (fadeOut && glideTrailEnabled && glideRawXs.size >= 2) {
+            trailFadeAlpha = 1f
+            mainHandler.removeCallbacks(trailFadeStep)
+            mainHandler.postDelayed(trailFadeStep, 30L)
+        } else {
+            trailFadeAlpha = 0f
+            glideRawXs.clear()
+            glideRawYs.clear()
+            mainHandler.removeCallbacks(trailFadeStep)
+            invalidate()
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!glideTrailEnabled || trailFadeAlpha <= 0f || glideRawXs.size < 2) return
+
+        val baseColor = resolveSuggestionAccentColor()
+        val alphaInt = (trailFadeAlpha * 185f).toInt().coerceIn(0, 255)
+        glideTrailPaint.color = (baseColor and 0x00FFFFFF) or (alphaInt shl 24)
+        glideTrailPaint.strokeWidth = dp(6).toFloat() * (0.45f + 0.55f * trailFadeAlpha)
+
+        glideTrailPath.reset()
+        glideTrailPath.moveTo(glideRawXs[0], glideRawYs[0])
+        for (i in 1 until glideRawXs.size) {
+            val prevX = glideRawXs[i - 1]
+            val prevY = glideRawYs[i - 1]
+            val curX = glideRawXs[i]
+            val curY = glideRawYs[i]
+            glideTrailPath.quadTo(prevX, prevY, (prevX + curX) * 0.5f, (prevY + curY) * 0.5f)
+        }
+        val lastIdx = glideRawXs.size - 1
+        glideTrailPath.lineTo(glideRawXs[lastIdx], glideRawYs[lastIdx])
+        canvas.drawPath(glideTrailPath, glideTrailPaint)
+    }
+
     fun cancelActiveTouches() {
         dismissKeyPreview()
         dismissAltPopup()
         cancelLongPressTimer()
         cancelSymbolsHoldTimer()
+        resetGlideGesture(fadeOut = false)
         stopBackspaceRepeat()
         stopToolbarRepeat()
         KrustBridge.onPointerCancel()
@@ -1354,6 +1439,36 @@ class KeyboardView(
                     }
                 }
                 dispatchPackedCommand(packed)
+
+                // Arm glide tracking when a single finger touches down on a letter key in letters layout
+                if (glideTypingEnabled &&
+                    !numpadOverrideActive &&
+                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
+                    activePointers.size() == 1 &&
+                    keyIdx in keySpecs.indices &&
+                    keySpecs[keyIdx].code > 0 &&
+                    keySpecs[keyIdx].code.toChar().isLetter() &&
+                    width > 0 &&
+                    height > 0
+                ) {
+                    mainHandler.removeCallbacks(trailFadeStep)
+                    glidePointerId = pointerId
+                    glideDownX = x
+                    glideDownY = y
+                    glideActive = false
+                    glideInitialCharCommitted = (action == KrustBridge.ACTION_COMMIT_CHAR)
+                    glideRawXs.clear()
+                    glideRawYs.clear()
+                    glideNormXs.clear()
+                    glideNormYs.clear()
+                    glideRawXs.add(x)
+                    glideRawYs.add(y)
+                    glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
+                    glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                } else if (activePointers.size() > 1) {
+                    // Multi-touch fast chord typing cancels single-finger glide
+                    resetGlideGesture(fadeOut = false)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 val maxNumpadDriftPx = dp(48).toFloat()
@@ -1367,9 +1482,65 @@ class KeyboardView(
                         }
                         continue
                     }
+
+                    if (pointerId == glidePointerId && altPopup == null && width > 0 && height > 0) {
+                        val startSlop = dp(20).toFloat()
+                        if (!glideActive && hypot(x - glideDownX, y - glideDownY) > startSlop) {
+                            glideActive = true
+                            trailFadeAlpha = 1f
+                            dismissKeyPreview()
+                            cancelLongPressTimer()
+                            val startIdx = activePointers.get(pointerId, -1)
+                            if (startIdx in keyViews.indices) {
+                                keyViews[startIdx].isPressed = false
+                            }
+                        }
+                        if (glideActive) {
+                            glideRawXs.add(x)
+                            glideRawYs.add(y)
+                            glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
+                            glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                            if (glideTrailEnabled) {
+                                invalidate()
+                            }
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastLiveGlideDecodeMs >= 45L && glideNormXs.size >= 4) {
+                                lastLiveGlideDecodeMs = now
+                                val live = KrustBridge.safeDecodeGlide(
+                                    glideNormXs.toFloatArray(),
+                                    glideNormYs.toFloatArray(),
+                                    maxResults = 3
+                                ).filter { it.isNotBlank() }
+                                if (live.isNotEmpty()) {
+                                    onGlideCandidates?.invoke(live, glideInitialCharCommitted, false)
+                                }
+                            }
+                            continue
+                        }
+                    }
+
                     if (altPopup != null && pointerId == altPointerId) {
                         updateAltSelection(x, y)
                     } else {
+                        if (pointerId == glidePointerId) {
+                            val wasGliding = glideActive
+                            val hadInitialChar = glideInitialCharCommitted
+                            val normXsCopy = glideNormXs.toFloatArray()
+                            val normYsCopy = glideNormYs.toFloatArray()
+                            resetGlideGesture(fadeOut = wasGliding)
+
+                            if (wasGliding) {
+                                KrustBridge.onPointerUp(pointerId)
+                                val finalCandidates = KrustBridge.safeDecodeGlide(
+                                    normXsCopy,
+                                    normYsCopy,
+                                    maxResults = 3
+                                ).filter { it.isNotBlank() }
+                                onGlideCandidates?.invoke(finalCandidates, hadInitialChar, true)
+                                return true
+                            }
+                        }
+
                         val packed = KrustBridge.onPointerMove(pointerId, x, y)
                         dispatchPackedCommand(packed)
                     }

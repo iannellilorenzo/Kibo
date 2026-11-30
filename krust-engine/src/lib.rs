@@ -860,13 +860,37 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     dict_text: JString<'local>,
+    lang_mask: jint,
 ) {
     let text: String = match env.get_string(&dict_text) {
         Ok(s) => s.into(),
         Err(_) => return,
     };
     if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.merge_dictionary(&text);
+        engine.merge_dictionary(&text, lang_mask.max(0) as u8);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetActiveLanguageMask<'local>(
+    _env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    lang_mask: jint,
+) {
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.set_active_language_mask(lang_mask.max(0) as u8);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeGetIndexedWordCount<'local>(
+    _env: JNIEnv<'local>,
+    _class: JObject<'local>,
+) -> jint {
+    if let Ok(engine) = predictor::global_predictor().read() {
+        engine.get_indexed_word_count().min(i32::MAX as usize) as jint
+    } else {
+        0
     }
 }
 
@@ -932,12 +956,13 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'l
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     word: JString<'local>,
+    lang_mask: jint,
 ) {
     let text: String = match env.get_string(&word) {
         Ok(s) => s.into(),
         Err(_) => return,
     };
     if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.add_personal_word(&text);
+        engine.add_personal_word(&text, lang_mask.max(0) as u8);
     }
 }

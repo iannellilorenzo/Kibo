@@ -2,38 +2,68 @@ package com.iannox.kibo
 
 import android.content.Context
 import java.io.File
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object KiboDictionaryLoader {
     private val initialLoaded = AtomicBoolean(false)
+    private val loaderExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "kibo-dict-loader").apply { isDaemon = true }
+    }
 
     fun ensureLoadedAsync(context: Context) {
         if (!initialLoaded.compareAndSet(false, true)) return
         reloadAllAsync(context)
     }
 
+    fun readFileTolerant(file: File): String {
+        val bytes = file.readBytes()
+        if (bytes.isEmpty()) return ""
+        val charset: Charset = when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            else -> Charsets.UTF_8
+        }
+        val decoder = charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .onUnmappableCharacter(CodingErrorAction.REPLACE)
+        return decoder.decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+            .removePrefix("\uFEFF")
+    }
+
     fun reloadAllAsync(context: Context, onComplete: (() -> Unit)? = null) {
         val appCtx = context.applicationContext
-        val activeLang = KiboPrefs.getActiveLanguage(appCtx)
-        Thread {
+        loaderExecutor.execute {
             try {
+                val activeLang = KiboPrefs.getActiveLanguage(appCtx)
+                val activeMask = KiboPrefs.languageToMask(activeLang)
+
                 KrustBridge.safeClearDictionary()
                 KrustBridge.safeClearPersonalWords()
+                KrustBridge.safeSetActiveLanguageMask(activeMask)
 
                 if (KiboPrefs.isBaseDictionaryEnabled(appCtx)) {
                     val baseTsv = appCtx.assets.open("kibo_dict.tsv")
                         .bufferedReader(Charsets.UTF_8)
                         .use { it.readText() }
-                    KrustBridge.safeMergeDictionary(baseTsv)
+                    KrustBridge.safeMergeDictionary(baseTsv, KrustBridge.LANG_MASK_IT)
                 }
 
                 val dictDir = KiboPrefs.getDictionariesDir(appCtx)
                 for (dict in KiboPrefs.getImportedDictionaries(appCtx)) {
-                    if (!dict.enabled || activeLang !in dict.languages) continue
+                    if (!dict.enabled) continue
                     val file = File(dictDir, dict.fileName)
                     if (file.exists()) {
-                        val content = file.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        KrustBridge.safeMergeDictionary(content)
+                        val content = readFileTolerant(file)
+                        if (content.isNotEmpty()) {
+                            KrustBridge.safeMergeDictionary(
+                                content,
+                                KiboPrefs.languagesToMask(dict.languages)
+                            )
+                        }
                     }
                 }
 
@@ -42,15 +72,16 @@ object KiboDictionaryLoader {
                 }
 
                 for (personal in KiboPrefs.getPersonalWords(appCtx)) {
-                    if (activeLang in personal.languages) {
-                        KrustBridge.safeAddPersonalWord(personal.word)
-                    }
+                    KrustBridge.safeAddPersonalWord(
+                        personal.word,
+                        KiboPrefs.languagesToMask(personal.languages)
+                    )
                 }
             } catch (_: Throwable) {
                 initialLoaded.set(false)
             } finally {
                 onComplete?.invoke()
             }
-        }.start()
+        }
     }
 }

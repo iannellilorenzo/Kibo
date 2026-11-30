@@ -24,6 +24,11 @@ object KrustBridge {
     const val ACTION_MOVE_CURSOR = 4
     const val ACTION_DELETE_WORD = 5
 
+    const val LANG_MASK_IT = 1
+    const val LANG_MASK_EN = 2
+    const val LANG_MASK_ES = 4
+    const val LANG_MASK_ALL = LANG_MASK_IT or LANG_MASK_EN or LANG_MASK_ES
+
     init {
         System.loadLibrary("krust")
     }
@@ -51,24 +56,36 @@ object KrustBridge {
     ): Array<String>
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeClearDictionary()
-    external fun nativeMergeDictionary(dictText: String)
+    external fun nativeMergeDictionary(dictText: String, langMask: Int)
+    external fun nativeSetActiveLanguageMask(langMask: Int)
+    external fun nativeGetIndexedWordCount(): Int
     external fun nativeClearPersonalWords()
-    external fun nativeAddPersonalWord(word: String)
+    external fun nativeAddPersonalWord(word: String, langMask: Int)
 
     fun safeClearDictionary() {
         try { nativeClearDictionary() } catch (_: Throwable) {}
     }
 
-    fun safeMergeDictionary(dictText: String) {
-        try { nativeMergeDictionary(dictText) } catch (_: Throwable) {}
+    fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) {
+        try { nativeMergeDictionary(dictText, langMask) } catch (_: Throwable) {}
+    }
+
+    fun safeSetActiveLanguageMask(langMask: Int) {
+        try { nativeSetActiveLanguageMask(langMask) } catch (_: Throwable) {}
+    }
+
+    fun safeGetIndexedWordCount(): Int = try {
+        nativeGetIndexedWordCount()
+    } catch (_: Throwable) {
+        0
     }
 
     fun safeClearPersonalWords() {
         try { nativeClearPersonalWords() } catch (_: Throwable) {}
     }
 
-    fun safeAddPersonalWord(word: String) {
-        try { nativeAddPersonalWord(word) } catch (_: Throwable) {}
+    fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) {
+        try { nativeAddPersonalWord(word, langMask) } catch (_: Throwable) {}
     }
 
     fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) {

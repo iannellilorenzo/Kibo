@@ -139,6 +139,21 @@ object KiboPrefs {
         }
     }
 
+    fun languageToMask(langCode: String): Int = when (normalizeLangCode(langCode)) {
+        "IT" -> KrustBridge.LANG_MASK_IT
+        "EN" -> KrustBridge.LANG_MASK_EN
+        "ES" -> KrustBridge.LANG_MASK_ES
+        else -> KrustBridge.LANG_MASK_IT
+    }
+
+    fun languagesToMask(langs: Set<String>): Int {
+        var mask = 0
+        for (l in langs) {
+            mask = mask or languageToMask(l)
+        }
+        return if (mask == 0) KrustBridge.LANG_MASK_ALL else mask
+    }
+
     fun getActiveLanguage(context: Context): String =
         normalizeLangCode(prefs(context).getString(KEY_ACTIVE_LANGUAGE, "IT"))
 
@@ -226,18 +241,33 @@ object KiboPrefs {
             val outFile = File(getDictionariesDir(context), fileName)
             var validWordLines = 0
 
-            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    reader.forEachLine { line ->
-                        val trimmed = line.trim()
-                        if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                            writer.write(trimmed)
-                            writer.newLine()
-                            validWordLines++
-                        }
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return null
+            if (rawBytes.isEmpty()) return null
+            val detectedCharset = when {
+                rawBytes.size >= 2 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+                rawBytes.size >= 2 && rawBytes[0] == 0xFE.toByte() && rawBytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+                else -> Charsets.UTF_8
+            }
+            val decoder = detectedCharset.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+            val decodedText = decoder.decode(java.nio.ByteBuffer.wrap(rawBytes)).toString()
+            val safeName = displayName
+                .replace(SEP, "_")
+                .replace(ENTRY_SEP, "_")
+                .ifBlank { "Dictionary $id" }
+
+            outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+                decodedText.lineSequence().forEach { line ->
+                    val trimmed = line.trim().removePrefix("\uFEFF")
+                    if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                        writer.write(trimmed)
+                        writer.newLine()
+                        validWordLines++
                     }
                 }
-            } ?: return null
+            }
 
             if (validWordLines == 0) {
                 outFile.delete()
@@ -246,7 +276,7 @@ object KiboPrefs {
 
             val entry = ImportedDictionary(
                 id = id,
-                displayName = displayName.ifBlank { "Dictionary $id" },
+                displayName = safeName,
                 fileName = fileName,
                 wordCount = validWordLines,
                 enabled = true,

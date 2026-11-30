@@ -246,6 +246,33 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
     }
 
+    private const val KEY_SUGGESTION_HIGHLIGHT_MODE = "suggestion_highlight_mode"
+    private const val KEY_SUGGESTION_ACCENT_COLOR = "suggestion_accent_color"
+
+    const val SUGGESTION_HIGHLIGHT_BOLD = 0
+    const val SUGGESTION_HIGHLIGHT_ACCENT = 1
+    const val DEFAULT_SUGGESTION_ACCENT_COLOR = 0xFF4F8EF7.toInt()
+
+    fun getSuggestionHighlightMode(context: Context): Int =
+        prefs(context).getInt(KEY_SUGGESTION_HIGHLIGHT_MODE, SUGGESTION_HIGHLIGHT_BOLD)
+            .coerceIn(SUGGESTION_HIGHLIGHT_BOLD, SUGGESTION_HIGHLIGHT_ACCENT)
+
+    fun setSuggestionHighlightMode(context: Context, mode: Int) {
+        prefs(context).edit()
+            .putInt(
+                KEY_SUGGESTION_HIGHLIGHT_MODE,
+                mode.coerceIn(SUGGESTION_HIGHLIGHT_BOLD, SUGGESTION_HIGHLIGHT_ACCENT)
+            )
+            .apply()
+    }
+
+    fun getSuggestionAccentColor(context: Context): Int =
+        prefs(context).getInt(KEY_SUGGESTION_ACCENT_COLOR, DEFAULT_SUGGESTION_ACCENT_COLOR)
+
+    fun setSuggestionAccentColor(context: Context, color: Int) {
+        prefs(context).edit().putInt(KEY_SUGGESTION_ACCENT_COLOR, color).apply()
+    }
+
     fun getLearnedWords(context: Context): Map<String, Int> {
         val raw = prefs(context).getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
         val result = LinkedHashMap<String, Int>()

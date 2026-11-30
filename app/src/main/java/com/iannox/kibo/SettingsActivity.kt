@@ -271,6 +271,197 @@ class SettingsActivity : Activity() {
             KiboPrefs.setAutoCorrectEnabled(this, checked)
         }
 
+        val accentPickerSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+
+        val accentSubtitleView = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(8))
+        }
+
+        accentPickerSection.addView(TextView(this).apply {
+            text = "Replacement accent color"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+        accentPickerSection.addView(accentSubtitleView)
+
+        val presetColors = intArrayOf(
+            0xFF4F8EF7.toInt(), // Cobalt Blue
+            0xFF10B981.toInt(), // Emerald
+            0xFFF59E0B.toInt(), // Amber
+            0xFFEF4444.toInt(), // Coral Red
+            0xFFA855F7.toInt(), // Violet
+            0xFFEC4899.toInt(), // Rose
+            0xFF06B6D4.toInt()  // Cyan
+        )
+        val swatchViews = ArrayList<View>(presetColors.size)
+
+        fun refreshAccentSwatches() {
+            val selected = KiboPrefs.getSuggestionAccentColor(this)
+            for (i in presetColors.indices) {
+                val c = presetColors[i]
+                val isSelected = (c == selected)
+                swatchViews[i].background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(c)
+                    if (isSelected) {
+                        setStroke(dp(3), getColor(R.color.key_text))
+                    } else {
+                        setStroke(dp(1), getColor(R.color.key_bg))
+                    }
+                }
+            }
+        }
+
+        val swatchesRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        for (colorVal in presetColors) {
+            val swatch = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener {
+                    KiboPrefs.setSuggestionAccentColor(this@SettingsActivity, colorVal)
+                    refreshAccentSwatches()
+                }
+            }
+            swatchViews.add(swatch)
+            swatchesRow.addView(swatch)
+        }
+
+        val customHexBtn = android.widget.Button(this).apply {
+            text = "Hex"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_bg), 8)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                val input = android.widget.EditText(this@SettingsActivity).apply {
+                    hint = "#4F8EF7"
+                    setText(String.format("#%06X", 0xFFFFFF and KiboPrefs.getSuggestionAccentColor(this@SettingsActivity)))
+                    setSingleLine()
+                }
+                android.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("Custom Accent Hex")
+                    .setView(input)
+                    .setPositiveButton("Apply") { _, _ ->
+                        val raw = input.text?.toString()?.trim().orEmpty()
+                        val normalized = if (raw.startsWith("#")) raw else "#$raw"
+                        try {
+                            val parsed = android.graphics.Color.parseColor(normalized)
+                            KiboPrefs.setSuggestionAccentColor(this@SettingsActivity, parsed)
+                            refreshAccentSwatches()
+                        } catch (_: Throwable) {
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                "Invalid hex color (use #RRGGBB)",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        swatchesRow.addView(customHexBtn)
+        accentPickerSection.addView(swatchesRow)
+        refreshAccentSwatches()
+
+        fun updateAccentPickerState() {
+            val suggestionsOn = KiboPrefs.isSuggestionsEnabled(this)
+            val isAccentMode = KiboPrefs.getSuggestionHighlightMode(this) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
+            val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+
+            accentSubtitleView.text = when {
+                !isAccentMode -> "Switch highlight style to Accent to customize color"
+                isDynamicTheme -> "Inherited automatically from Material You wallpaper palette"
+                else -> "Choose accent color for static Dark, AMOLED, and Light themes"
+            }
+            val allowCustomColor = suggestionsOn && isAccentMode && !isDynamicTheme
+            setViewTreeEnabled(swatchesRow, allowCustomColor)
+        }
+
+        // Segmented selector: Bold (default) vs Accent
+        val highlightSelectorContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        highlightSelectorContainer.addView(TextView(this).apply {
+            text = "Replacement highlight style"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+        highlightSelectorContainer.addView(TextView(this).apply {
+            text = "Visual indicator on the primary suggestion that Space will insert"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(8))
+        })
+
+        val modeButtonsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBox(getColor(R.color.key_bg), 10)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val modeOptions = listOf(
+            KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to "Bold",
+            KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to "Accent"
+        )
+        val modeBtns = ArrayList<TextView>(2)
+
+        fun refreshModeButtons() {
+            val current = KiboPrefs.getSuggestionHighlightMode(this)
+            for (i in modeOptions.indices) {
+                val (modeVal, _) = modeOptions[i]
+                val active = (modeVal == current)
+                modeBtns[i].apply {
+                    setTextColor(if (active) getColor(R.color.key_enter_text) else getColor(R.color.key_text))
+                    background = if (active) roundedBox(getColor(R.color.key_enter_bg), 8) else null
+                }
+            }
+        }
+
+        for ((modeVal, label) in modeOptions) {
+            val btn = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    KiboPrefs.setSuggestionHighlightMode(this@SettingsActivity, modeVal)
+                    refreshModeButtons()
+                    updateAccentPickerState()
+                }
+            }
+            modeBtns.add(btn)
+            modeButtonsRow.addView(btn)
+        }
+        highlightSelectorContainer.addView(modeButtonsRow)
+        refreshModeButtons()
+
+        typingBody.addView(highlightSelectorContainer)
+        typingBody.addView(divider())
+        typingBody.addView(accentPickerSection)
+        typingBody.addView(divider())
+        updateAccentPickerState()
+
         typingBody.addView(createSwitchRow(
             title = "Suggestion strip",
             subtitle = "Show offline word predictions and corrections above the toolbar",

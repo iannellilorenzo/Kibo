@@ -1329,6 +1329,15 @@ class KeyboardView(
                         clearLetterTaps()
                     }
 
+                    if (code > 0 && code.toChar().isLetter() && width > 0 && height > 0) {
+                        recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
+                        recentTapYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                    } else if (code == KrustBridge.KEY_BACKSPACE) {
+                        popLastLetterTap()
+                    } else if (code == KrustBridge.KEY_ENTER) {
+                        clearLetterTaps()
+                    }
+
                     val deferHaptic = code == KrustBridge.KEY_BACKSPACE && action == KrustBridge.ACTION_BACKSPACE
                     pressKeyVisual(keyIdx, x, y, emitHaptic = !deferHaptic)
                     when {
@@ -1912,6 +1921,14 @@ class KeyboardView(
             resources.displayMetrics
         ).toInt()
 
+    private fun resolveSuggestionAccentColor(): Int {
+        return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
+            palette.keyEnterBg
+        } else {
+            KiboPrefs.getSuggestionAccentColor(context)
+        }
+    }
+
     private fun buildSuggestionStrip(): LinearLayout {
         suggestionSlots.clear()
         val bar = LinearLayout(context).apply {
@@ -1931,8 +1948,8 @@ class KeyboardView(
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 14.5f else 13.5f)
-                typeface = if (isPrimary) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (isPrimary) palette.keyEnterBg else palette.keyText)
+                typeface = Typeface.DEFAULT
+                setTextColor(palette.keyText)
                 background = null
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
@@ -1954,11 +1971,14 @@ class KeyboardView(
         return bar
     }
 
-    fun updateSuggestions(candidates: List<String>) {
+    fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
         currentSuggestions = candidates
         val enabled = KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen
         suggestionBarContainer?.visibility = if (enabled) VISIBLE else GONE
         if (!enabled || suggestionSlots.size < 3) return
+
+        val highlightMode = KiboPrefs.getSuggestionHighlightMode(context)
+        val accentColor = resolveSuggestionAccentColor()
 
         // Place top match in center slot (1), 2nd on left (0), 3rd on right (2)
         val slotOrder = arrayOf(
@@ -1971,16 +1991,25 @@ class KeyboardView(
             val word = slotOrder[i]
             slotView.text = word
             slotView.isClickable = word.isNotEmpty()
-            if (i == 1) {
-                slotView.background = if (word.isNotEmpty()) {
-                    GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(8).toFloat()
-                        setColor(palette.keyBg)
+
+            if (i == 1 && word.isNotEmpty() && willAutoReplace) {
+                slotView.typeface = Typeface.DEFAULT_BOLD
+                slotView.setTextColor(
+                    if (highlightMode == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT) {
+                        accentColor
+                    } else {
+                        palette.keyText
                     }
-                } else {
-                    null
+                )
+                slotView.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(8).toFloat()
+                    setColor(palette.keyBg)
                 }
+            } else {
+                slotView.typeface = Typeface.DEFAULT
+                slotView.setTextColor(palette.keyText)
+                slotView.background = null
             }
         }
     }

@@ -60,14 +60,14 @@ class KiboImeService : InputMethodService() {
 
     private fun syncWordPredictionFromCursor() {
         if (!KiboPrefs.isSuggestionsEnabled(this)) {
-            keyboardView?.updateSuggestions(emptyList())
+            keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
         val word = currentWordBeforeCursor()
         if (word.isEmpty()) {
             lastPredictedWord = ""
             keyboardView?.clearLetterTaps()
-            keyboardView?.updateSuggestions(emptyList())
+            keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
         lastPredictedWord = word
@@ -81,21 +81,33 @@ class KiboImeService : InputMethodService() {
             maxResults = 3
         ).filter { it.isNotBlank() }
 
-        val finalSlots = if (predictions.isNotEmpty() && !predictions[0].equals(word, ignoreCase = true)) {
-            listOfNotNull(predictions.getOrNull(0), predictions.getOrNull(1), word)
+        val top = predictions.firstOrNull()
+        val willReplace = KiboPrefs.isAutoCorrectEnabled(this) &&
+                word.length >= 2 &&
+                top != null &&
+                !top.equals(word, ignoreCase = true)
+
+        // Keep exact typed word available in the 3rd slot when top candidate differs
+        val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
+            listOfNotNull(top, predictions.getOrNull(1), word)
         } else {
             predictions
         }
-        keyboardView?.updateSuggestions(finalSlots)
+        keyboardView?.updateSuggestions(finalSlots, willAutoReplace = willReplace)
     }
 
     private fun applySuggestionFromBar(chosenWord: String) {
         val ic = currentInputConnection ?: return
         val typed = currentWordBeforeCursor()
-        if (typed.isNotEmpty()) {
-            ic.deleteSurroundingText(typed.length, 0)
+        ic.beginBatchEdit()
+        try {
+            if (typed.isNotEmpty()) {
+                ic.deleteSurroundingText(typed.length, 0)
+            }
+            ic.commitText("$chosenWord ", 1)
+        } finally {
+            ic.endBatchEdit()
         }
-        ic.commitText("$chosenWord ", 1)
         KiboPrefs.recordLearnedWord(this, chosenWord, 250)
         resetWordPrediction()
     }
@@ -107,7 +119,6 @@ class KiboImeService : InputMethodService() {
             KiboPrefs.isSuggestionsEnabled(this) &&
             KiboPrefs.isAutoCorrectEnabled(this)
         ) {
-            val top = keyboardView?.getPrimarySuggestion()
             val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
                 ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
             val predictions = KrustBridge.safePredictWord(
@@ -116,16 +127,16 @@ class KiboImeService : InputMethodService() {
                 tapYs = tapYs,
                 maxResults = 3
             ).filter { it.isNotBlank() }
-            val exactInDict = KrustBridge.safePredictWord(typed, tapXs, tapYs, 3)
-                .any { it.equals(typed, ignoreCase = true) }
 
-            if (top != null &&
-                !exactInDict &&
-                !top.equals(typed, ignoreCase = true) &&
-                kotlin.math.abs(top.length - typed.length) <= 1
-            ) {
-                ic.deleteSurroundingText(typed.length, 0)
-                ic.commitText("$top ", 1)
+            val top = keyboardView?.getPrimarySuggestion() ?: predictions.firstOrNull()
+            if (top != null && !top.equals(typed, ignoreCase = true)) {
+                ic.beginBatchEdit()
+                try {
+                    ic.deleteSurroundingText(typed.length, 0)
+                    ic.commitText("$top ", 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
                 KiboPrefs.recordLearnedWord(this, top, 150)
                 resetWordPrediction()
                 return true

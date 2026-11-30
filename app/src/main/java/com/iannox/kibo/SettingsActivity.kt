@@ -373,20 +373,133 @@ class SettingsActivity : Activity() {
                 }
             )
         )
-
-        container.addView(EditText(this).apply {
-            hint = "Tap here to test Kibo..."
-            background = roundedBox(getColor(R.color.key_bg), 14)
-            setTextColor(getColor(R.color.key_text))
-            setHintTextColor(getColor(R.color.key_text) and 0x80FFFFFF.toInt())
-            val p = dp(16)
-            setPadding(p, p, p, p)
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-        })
-
+// Collega container alla ScrollView esistente (root)
         root.addView(container)
-        setContentView(root)
+        root.clipToPadding = false
+        root.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+
+        val isDark = (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+        val footerBgColor = if (isDark) android.graphics.Color.parseColor("#16181D")
+        else android.graphics.Color.parseColor("#F3F4F6")
+        val inputBgColor = if (isDark) android.graphics.Color.parseColor("#23262E")
+        else android.graphics.Color.WHITE
+        val borderColor = if (isDark) android.graphics.Color.parseColor("#2E323C")
+        else android.graphics.Color.parseColor("#D1D5DB")
+        val textColor = if (isDark) android.graphics.Color.parseColor("#F3F4F6")
+        else android.graphics.Color.parseColor("#111827")
+        val hintColor = if (isDark) android.graphics.Color.parseColor("#9CA3AF")
+        else android.graphics.Color.parseColor("#6B7280")
+
+        val topLine = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(borderColor)
+        }
+        val fill = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(footerBgColor)
+        }
+        val stickyBg = android.graphics.drawable.LayerDrawable(arrayOf(topLine, fill)).apply {
+            setLayerInset(1, 0, dp(1), 0, 0)
+        }
+
+        val stickyFooter = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = stickyBg
+            elevation = dp(8).toFloat()
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val testInput = android.widget.EditText(this).apply {
+            hint = "Test Kibo here..."
+            setTextColor(textColor)
+            setHintTextColor(hintColor)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 2
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(inputBgColor)
+                setStroke(dp(1), borderColor)
+            }
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val clearBtn = android.widget.Button(this).apply {
+            text = "✕"
+            isAllCaps = false
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            minimumWidth = 0
+            minimumHeight = 0
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(inputBgColor)
+                setStroke(dp(1), borderColor)
+            }
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener {
+                testInput.setText("")
+            }
+        }
+
+        stickyFooter.addView(testInput)
+        stickyFooter.addView(clearBtn)
+
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(root)
+            addView(stickyFooter)
+        }
+
+        rootLayout.setOnApplyWindowInsetsListener { v, insets ->
+            val sysBars = insets.getInsets(
+                android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout()
+            )
+            val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+            v.setPadding(
+                sysBars.left,
+                sysBars.top,
+                sysBars.right,
+                maxOf(sysBars.bottom, ime.bottom)
+            )
+            insets
+        }
+
+        setContentView(rootLayout)
+        rootLayout.requestApplyInsets()
     }
 
     private fun formatDurationMinutes(minutes: Int): String =

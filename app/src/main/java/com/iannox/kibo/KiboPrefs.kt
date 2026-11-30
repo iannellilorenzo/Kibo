@@ -1,10 +1,15 @@
 package com.iannox.kibo
 
+import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -52,6 +57,9 @@ object KiboPrefs {
     private const val KEY_CLIPBOARD_MAX_ITEMS = "clipboard_max_items"
     private const val KEY_CLIPBOARD_TTL_MINUTES = "clipboard_ttl_minutes"
     private const val KEY_CLIPBOARD_PINNED_TTL_MINUTES = "clipboard_pinned_ttl_minutes"
+    private const val KEY_DELETED_CLIP_KEYS = "clipboard_deleted_keys_v1"
+    private const val KEY_LAST_DELETED_AT_MS = "clipboard_last_deleted_at_ms"
+    private const val KEY_LAST_SEEN_MEDIA_ID = "clipboard_last_seen_media_id"
 
     const val MIN_CLIPBOARD_ITEMS = 1
     const val MAX_CLIPBOARD_ITEMS = 50
@@ -434,7 +442,16 @@ object KiboPrefs {
             .apply()
     }
 
-    // --- Clipboard History (Text + Private Image Copies), Custom Limit & Auto-Expiry ---
+    // --- Clipboard History (Text + Auto-Captured Screenshots), Anti-Resurrection & Auto-Expiry ---
+
+    fun hasScreenshotReadPermission(context: Context): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    }
 
     fun getClipboardMaxItems(context: Context): Int =
         prefs(context).getInt(KEY_CLIPBOARD_MAX_ITEMS, DEFAULT_CLIPBOARD_ITEMS)
@@ -464,6 +481,38 @@ object KiboPrefs {
         val clamped = minutes.coerceIn(MIN_CLIPBOARD_PINNED_TTL_MIN, MAX_CLIPBOARD_PINNED_TTL_MIN)
         prefs(context).edit().putInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, clamped).apply()
         getClipboardEntries(context)
+    }
+
+    private fun getDeletedKeys(sp: SharedPreferences): MutableSet<String> {
+        val raw = sp.getString(KEY_DELETED_CLIP_KEYS, null) ?: return LinkedHashSet()
+        return raw.split(ENTRY_SEP).filterTo(LinkedHashSet()) { it.isNotEmpty() }
+    }
+
+    private fun markKeysAsDeleted(sp: SharedPreferences, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val existing = getDeletedKeys(sp)
+        existing.removeAll(keys.toSet())
+        existing.addAll(keys)
+        val trimmed = existing.toList().takeLast(60)
+        sp.edit()
+            .putString(KEY_DELETED_CLIP_KEYS, trimmed.joinToString(ENTRY_SEP))
+            .putLong(KEY_LAST_DELETED_AT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun unmarkKeyDeleted(sp: SharedPreferences, key: String) {
+        val existing = getDeletedKeys(sp)
+        if (existing.remove(key)) {
+            sp.edit().putString(KEY_DELETED_CLIP_KEYS, existing.joinToString(ENTRY_SEP)).apply()
+        }
+    }
+
+    private fun isBlockedByDeletion(sp: SharedPreferences, key: String, sourceTimestampMs: Long): Boolean {
+        val deletedKeys = getDeletedKeys(sp)
+        if (key !in deletedKeys) return false
+        val lastDeletedAt = sp.getLong(KEY_LAST_DELETED_AT_MS, 0L)
+        // If the system clip timestamp is unknown (0) or older/equal to when the user deleted it, block resurrection
+        return sourceTimestampMs <= 0L || sourceTimestampMs <= lastDeletedAt
     }
 
     @Synchronized
@@ -618,9 +667,20 @@ object KiboPrefs {
     }
 
     @Synchronized
-    fun recordClipboardText(context: Context, rawText: String): Boolean {
+    fun recordClipboardText(
+        context: Context,
+        rawText: String,
+        sourceTimestampMs: Long = System.currentTimeMillis()
+    ): Boolean {
         val text = rawText.trim('\u0000')
         if (text.isBlank()) return false
+
+        val sp = prefs(context)
+        val dedupeKey = "TXT:$text"
+        if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) {
+            return false
+        }
+        unmarkKeyDeleted(sp, dedupeKey)
 
         val now = System.currentTimeMillis()
         val current = getClipboardEntries(context)
@@ -645,54 +705,28 @@ object KiboPrefs {
         )
 
         val normalized = normalizeAndPurge(context, current)
-        persistClipboardEntries(context, prefs(context), normalized)
+        persistClipboardEntries(context, sp, normalized)
         return true
     }
 
-    fun findRecentScreenshotUri(context: Context): Uri? {
-        return try {
-            val cutoffSec = (System.currentTimeMillis() - 15_000L) / 1000L
-            val projection = arrayOf(
-                android.provider.MediaStore.Images.Media._ID,
-                android.provider.MediaStore.Images.Media.DATE_ADDED,
-                android.provider.MediaStore.Images.Media.RELATIVE_PATH
-            )
-            context.contentResolver.query(
-                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                "${android.provider.MediaStore.Images.Media.DATE_ADDED} >= ?",
-                arrayOf(cutoffSec.toString()),
-                "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media._ID)
-                val pathCol = cursor.getColumnIndex(android.provider.MediaStore.Images.Media.RELATIVE_PATH)
-                while (cursor.moveToNext()) {
-                    val relPath = if (pathCol != -1) cursor.getString(pathCol) ?: "" else ""
-                    if (relPath.contains("Screenshot", ignoreCase = true) ||
-                        relPath.contains("Pictures", ignoreCase = true) ||
-                        relPath.contains("DCIM", ignoreCase = true)
-                    ) {
-                        val id = cursor.getLong(idCol)
-                        return android.content.ContentUris.withAppendedId(
-                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                            id
-                        )
-                    }
-                }
-            }
-            null
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    fun recordClipboardImage(context: Context, sourceUri: Uri): Boolean {
+    fun recordClipboardImage(
+        context: Context,
+        sourceUri: Uri,
+        sourceTimestampMs: Long = System.currentTimeMillis()
+    ): Boolean {
         val bitmap = decodeBoundedBitmapWithRetry(context, sourceUri, 1080) ?: return false
         try {
             val fingerprint = computeBitmapFingerprint(bitmap)
+            val dedupeKey = "IMG:$fingerprint"
             val now = System.currentTimeMillis()
 
             synchronized(this) {
+                val sp = prefs(context)
+                if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) {
+                    return false
+                }
+                unmarkKeyDeleted(sp, dedupeKey)
+
                 val current = getClipboardEntries(context)
                 val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
                 if (existingIdx != -1) {
@@ -731,13 +765,116 @@ object KiboPrefs {
                 )
 
                 val normalized = normalizeAndPurge(context, current)
-                persistClipboardEntries(context, prefs(context), normalized)
+                persistClipboardEntries(context, sp, normalized)
                 return true
             }
         } catch (_: Throwable) {
             return false
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /**
+     * Automatically detects new screenshots added to Android's MediaStore (just like Gboard),
+     * without requiring the user to tap any system "Copy" button.
+     */
+    fun syncRecentScreenshots(context: Context): Boolean {
+        if (!hasScreenshotReadPermission(context)) return false
+        return try {
+            val sp = prefs(context)
+            var lastSeenId = sp.getLong(KEY_LAST_SEEN_MEDIA_ID, -1L)
+
+            // On first run, set baseline to screenshots older than 15 seconds so old history isn't imported
+            if (lastSeenId < 0L) {
+                val baselineCutoffSec = (System.currentTimeMillis() - 15_000L) / 1000L
+                context.contentResolver.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Images.Media._ID),
+                    "${MediaStore.Images.Media.DATE_ADDED} < ?",
+                    arrayOf(baselineCutoffSec.toString()),
+                    "${MediaStore.Images.Media._ID} DESC"
+                )?.use { c ->
+                    lastSeenId = if (c.moveToFirst()) c.getLong(0) else 0L
+                } ?: run { lastSeenId = 0L }
+                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, lastSeenId).apply()
+            }
+
+            val recentCutoffSec = (System.currentTimeMillis() - 120_000L) / 1000L
+            val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.MediaColumns.IS_PENDING
+                )
+            } else {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DATA,
+                    MediaStore.Images.Media.DISPLAY_NAME
+                )
+            }
+
+            val selection = "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
+            val args = arrayOf(lastSeenId.toString(), recentCutoffSec.toString())
+
+            var importedAny = false
+            var highestCompletedId = lastSeenId
+
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.Images.Media._ID} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val relPathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
+                val dataCol = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
+                val pendingCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
+                } else {
+                    -1
+                }
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    if (pendingCol != -1 && cursor.getInt(pendingCol) != 0) {
+                        // Still being written by SystemUI; wait for next observer tick
+                        break
+                    }
+                    if (id > highestCompletedId) {
+                        highestCompletedId = id
+                    }
+
+                    val relPath = if (relPathCol != -1) cursor.getString(relPathCol) ?: "" else ""
+                    val dataPath = if (dataCol != -1) cursor.getString(dataCol) ?: "" else ""
+                    val displayName = if (nameCol != -1) cursor.getString(nameCol) ?: "" else ""
+
+                    val isScreenshot = relPath.contains("screenshot", ignoreCase = true) ||
+                            dataPath.contains("screenshot", ignoreCase = true) ||
+                            displayName.startsWith("Screenshot", ignoreCase = true)
+
+                    if (isScreenshot) {
+                        val uri = ContentUris.withAppendedId(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            id
+                        )
+                        if (recordClipboardImage(context, uri, System.currentTimeMillis())) {
+                            importedAny = true
+                        }
+                    }
+                }
+            }
+
+            if (highestCompletedId > lastSeenId) {
+                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, highestCompletedId).apply()
+            }
+            importedAny
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -838,17 +975,25 @@ object KiboPrefs {
     }
 
     @Synchronized
-    fun deleteClipboardEntry(context: Context, id: Long) {
+    fun deleteClipboardEntry(context: Context, id: Long): ClipboardEntry? {
+        val sp = prefs(context)
         val current = getClipboardEntries(context)
-        if (current.removeAll { it.id == id }) {
-            persistClipboardEntries(context, prefs(context), current)
-        }
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return null
+        val removed = current.removeAt(idx)
+        markKeysAsDeleted(sp, listOf(removed.dedupeKey))
+        persistClipboardEntries(context, sp, current)
+        return removed
     }
 
     @Synchronized
     fun clearUnpinnedClipboard(context: Context) {
-        val pinnedOnly = getClipboardEntries(context).filter { it.pinned }
-        persistClipboardEntries(context, prefs(context), pinnedOnly)
+        val sp = prefs(context)
+        val current = getClipboardEntries(context)
+        val removedKeys = current.filter { !it.pinned }.map { it.dedupeKey }
+        markKeysAsDeleted(sp, removedKeys)
+        val pinnedOnly = current.filter { it.pinned }
+        persistClipboardEntries(context, sp, pinnedOnly)
     }
 
     fun syncToRust(context: Context) {

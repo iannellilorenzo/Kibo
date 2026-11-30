@@ -31,6 +31,18 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (intent?.getBooleanExtra("request_media_permission", false) == true &&
+            !KiboPrefs.hasScreenshotReadPermission(this)
+        ) {
+            val perm = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                android.Manifest.permission.READ_MEDIA_IMAGES
+            } else {
+                android.Manifest.permission.READ_EXTERNAL_STORAGE
+            }
+            requestPermissions(arrayOf(perm), 101)
+        }
+
         KiboPrefs.syncToRust(this)
 
         val root = ScrollView(this).apply {

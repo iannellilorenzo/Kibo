@@ -45,48 +45,78 @@ class KiboImeService : InputMethodService() {
         syncSystemClipboard(notifyPanel = true)
     }
 
+    private val screenshotCheckRunnable = Runnable {
+        val appCtx = applicationContext
+        Thread {
+            val added = KiboPrefs.syncRecentScreenshots(appCtx)
+            if (added) {
+                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+            }
+        }.start()
+    }
+
+    private val screenshotObserver = object : android.database.ContentObserver(
+        android.os.Handler(android.os.Looper.getMainLooper())
+    ) {
+        override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
+            super.onChange(selfChange, uri)
+            keyboardView?.removeCallbacks(screenshotCheckRunnable)
+            val delay = 350L
+            android.os.Handler(android.os.Looper.getMainLooper()).apply {
+                removeCallbacks(screenshotCheckRunnable)
+                postDelayed(screenshotCheckRunnable, delay)
+            }
+        }
+    }
+
     private fun syncSystemClipboard(notifyPanel: Boolean = false) {
         try {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-            if (!cm.hasPrimaryClip()) return
-            val clip = cm.primaryClip ?: return
-            if (clip.itemCount <= 0) return
+            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+            if (cm != null && cm.hasPrimaryClip()) {
+                val clip = cm.primaryClip
+                if (clip != null && clip.itemCount > 0) {
+                    val clipTimestamp = clip.description?.timestamp ?: System.currentTimeMillis()
+                    val item = clip.getItemAt(0)
+                    val uri = item?.uri ?: item?.intent?.data
+                    val desc = clip.description
+                    val hasImageMime = desc?.hasMimeType("image/*") == true ||
+                            (0 until (desc?.mimeTypeCount ?: 0)).any { desc.getMimeType(it).startsWith("image/") }
 
-            val item = clip.getItemAt(0) ?: return
-            val uri = item.uri ?: item.intent?.data
-            val desc = clip.description
-            val hasImageMime = desc?.hasMimeType("image/*") == true ||
-                    (0 until (desc?.mimeTypeCount ?: 0)).any { desc.getMimeType(it).startsWith("image/") }
-
-            if (uri != null || hasImageMime) {
-                val appCtx = applicationContext
-                Thread {
-                    var saved = false
-                    if (uri != null) {
-                        saved = KiboPrefs.recordClipboardImage(appCtx, uri)
+                    if (uri != null || hasImageMime) {
+                        val appCtx = applicationContext
+                        Thread {
+                            val saved = if (uri != null) {
+                                KiboPrefs.recordClipboardImage(appCtx, uri, clipTimestamp)
+                            } else {
+                                false
+                            }
+                            val ssAdded = KiboPrefs.syncRecentScreenshots(appCtx)
+                            if ((saved || ssAdded) && notifyPanel) {
+                                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+                            }
+                        }.start()
+                        return
                     }
-                    if (!saved) {
-                        val recentUri = KiboPrefs.findRecentScreenshotUri(appCtx)
-                        if (recentUri != null) {
-                            saved = KiboPrefs.recordClipboardImage(appCtx, recentUri)
+
+                    val coerced = item?.coerceToText(this)?.toString()
+                    if (!coerced.isNullOrBlank()) {
+                        val inserted = KiboPrefs.recordClipboardText(this, coerced, clipTimestamp)
+                        if (inserted && notifyPanel) {
+                            keyboardView?.refreshClipboardPanel()
                         }
                     }
-                    if (saved && notifyPanel) {
-                        keyboardView?.post { keyboardView?.refreshClipboardPanel() }
-                    }
-                }.start()
-                return
-            }
-
-            val coerced = item.coerceToText(this)?.toString() ?: return
-            if (coerced.isNotBlank()) {
-                val inserted = KiboPrefs.recordClipboardText(this, coerced)
-                if (inserted && notifyPanel) {
-                    keyboardView?.refreshClipboardPanel()
                 }
             }
         } catch (_: Throwable) {
         }
+
+        // Also check recent MediaStore screenshots whenever clipboard syncs
+        val appCtx = applicationContext
+        Thread {
+            if (KiboPrefs.syncRecentScreenshots(appCtx) && notifyPanel) {
+                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+            }
+        }.start()
     }
 
     override fun onCreate() {
@@ -95,11 +125,23 @@ class KiboImeService : InputMethodService() {
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
         }
+
+        contentResolver.registerContentObserver(
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            true,
+            screenshotObserver
+        )
+
         captureCurrentClipboard()
     }
 
     override fun onDestroy() {
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
+
+        try {
+            contentResolver.unregisterContentObserver(screenshotObserver)
+        } catch (_: Throwable) {
+        }
         super.onDestroy()
     }
 
@@ -116,10 +158,17 @@ class KiboImeService : InputMethodService() {
                 KiboPrefs.toggleClipboardPin(this, id)
             },
             onDeleteClipboard = { id ->
-                KiboPrefs.deleteClipboardEntry(this, id)
+                val removed = KiboPrefs.deleteClipboardEntry(this, id)
+                if (removed != null && !removed.isImage) {
+                    clearSystemClipIfMatches(removed.text)
+                }
             },
             onClearClipboard = {
+                val currentText = currentSystemClipText()
                 KiboPrefs.clearUnpinnedClipboard(this)
+                if (currentText != null) {
+                    clearSystemClipIfMatches(currentText)
+                }
             }
         )
         keyboardView = view
@@ -559,6 +608,28 @@ class KiboImeService : InputMethodService() {
             if (afterLen == 0) return false
             val targetPos = beforeLen + steps.coerceAtMost(afterLen)
             return applySelectionOrCursor(ic, targetPos, extendSelection)
+        }
+    }
+
+    private fun currentSystemClipText(): String? = try {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun clearSystemClipIfMatches(deletedText: String) {
+        try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            val sysText = currentSystemClipText() ?: return
+            if (sysText.trim('\u0000') == deletedText.trim('\u0000')) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    cm.clearPrimaryClip()
+                } else {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 }

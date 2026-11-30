@@ -787,6 +787,29 @@ class KeyboardView(
 
     private fun populateClipboardItems(listBox: LinearLayout) {
         listBox.removeAllViews()
+
+        if (!KiboPrefs.hasScreenshotReadPermission(context)) {
+            listBox.addView(Button(context).apply {
+                text = "Tap to allow photo access for automatic screenshots"
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.keyEnterText)
+                background = keyBackgroundForStyle(STYLE_ENTER)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+                setOnClickListener {
+                    val intent = android.content.Intent(context, SettingsActivity::class.java).apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra("request_media_permission", true)
+                    }
+                    context.startActivity(intent)
+                }
+            })
+        }
+
         val entries = try {
             clipboardProvider()
         } catch (_: Exception) {

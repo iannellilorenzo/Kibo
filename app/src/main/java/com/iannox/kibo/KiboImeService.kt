@@ -68,10 +68,14 @@ class KiboImeService : InputMethodService() {
         if (word.isEmpty()) {
             lastPredictedWord = ""
             keyboardView?.clearLetterTaps()
-            keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
+            if (lastGlidedWordLen == 0) {
+                keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
+            }
             return
         }
+        lastGlidedWordLen = 0
         lastPredictedWord = word
+
         val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
             ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
 
@@ -316,15 +320,23 @@ class KiboImeService : InputMethodService() {
 
     private var lastGlidedWordLen = 0
 
+    private fun applyShiftToWord(word: String, shiftState: Int): String = when {
+        shiftState == KrustBridge.SHIFT_CAPS -> word.uppercase()
+        shiftState > KrustBridge.SHIFT_OFF -> word.replaceFirstChar { it.uppercaseChar() }
+        else -> word
+    }
+
     private fun handleGlideResult(
         candidates: List<String>,
         initialCharCommitted: Boolean,
+        shiftState: Int,
         isFinal: Boolean
     ) {
         if (!isFinal) {
-            val top = candidates.firstOrNull()
+            val formattedLive = candidates.map { applyShiftToWord(it, shiftState) }
+            val top = formattedLive.firstOrNull()
             val slots = if (top != null) {
-                listOfNotNull(top, candidates.getOrNull(1), candidates.getOrNull(2))
+                listOfNotNull(top, formattedLive.getOrNull(1), formattedLive.getOrNull(2))
             } else {
                 emptyList()
             }
@@ -335,7 +347,6 @@ class KiboImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val top = candidates.firstOrNull()
         if (top == null) {
-            // Remove stray touch-down character if swipe produced no valid word
             if (initialCharCommitted) {
                 ic.deleteSurroundingText(1, 0)
             }
@@ -343,14 +354,7 @@ class KiboImeService : InputMethodService() {
             return
         }
 
-        // Preserve leading shift state of the initial touch-down character
-        val beforeFirstChar = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
-        val wasUpper = beforeFirstChar.firstOrNull()?.isUpperCase() == true
-        val formattedTop = if (wasUpper) {
-            top.replaceFirstChar { it.uppercaseChar() }
-        } else {
-            top
-        }
+        val formattedTop = applyShiftToWord(top, shiftState)
 
         ic.beginBatchEdit()
         try {
@@ -369,10 +373,7 @@ class KiboImeService : InputMethodService() {
         KiboPrefs.recordLearnedWord(this, formattedTop, 200)
         keyboardView?.clearLetterTaps()
 
-        // Keep top 3 glide candidates in the strip so tapping an alternative replaces the glided word
-        val postSlots = candidates.map { c ->
-            if (wasUpper) c.replaceFirstChar { it.uppercaseChar() } else c
-        }
+        val postSlots = candidates.map { applyShiftToWord(it, shiftState) }
         keyboardView?.updateSuggestions(postSlots, willAutoReplace = false)
     }
 
@@ -405,8 +406,8 @@ class KiboImeService : InputMethodService() {
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
 
-        view.onGlideCandidates = { candidates, initialCharCommitted, isFinal ->
-            handleGlideResult(candidates, initialCharCommitted, isFinal)
+        view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
+            handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)
         }
 
         keyboardView = view

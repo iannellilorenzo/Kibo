@@ -133,7 +133,7 @@ class KeyboardView(
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
-    var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, isFinal: Boolean) -> Unit)? = null
+    var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
 
     private var glideTypingEnabled = true
     private var glideTrailEnabled = true
@@ -143,6 +143,7 @@ class KeyboardView(
     private var glideDownY = 0f
     private var glideActive = false
     private var glideInitialCharCommitted = false
+    private var glideStartShiftState = KrustBridge.SHIFT_OFF
     private var lastLiveGlideDecodeMs = 0L
 
     private val glideRawXs = ArrayList<Float>(128)
@@ -1396,23 +1397,16 @@ class KeyboardView(
                     return true
                 }
 
+                val shiftBeforeDown = KrustBridge.getShiftState()
                 val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
                 val rustKeyIdx = ((packed ushr 48) and 0xFFL).toInt()
                 val keyIdx = if (rustKeyIdx in keyViews.indices) rustKeyIdx else localKeyIdx
                 val action = ((packed ushr 32) and 0xFFL).toInt()
+                val flushChar = ((packed ushr 42) and 1L) == 1L
 
                 if (keyIdx in keyViews.indices) {
                     activePointers.put(pointerId, keyIdx)
                     val code = keySpecs[keyIdx].code
-
-                    if (code > 0 && code.toChar().isLetter() && width > 0 && height > 0) {
-                        recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
-                        recentTapYs.add((y / height.toFloat()).coerceIn(0f, 1f))
-                    } else if (code == KrustBridge.KEY_BACKSPACE) {
-                        popLastLetterTap()
-                    } else if (code == ' '.code || code == KrustBridge.KEY_ENTER) {
-                        clearLetterTaps()
-                    }
 
                     if (code > 0 && code.toChar().isLetter() && width > 0 && height > 0) {
                         recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
@@ -1456,7 +1450,8 @@ class KeyboardView(
                     glideDownX = x
                     glideDownY = y
                     glideActive = false
-                    glideInitialCharCommitted = (action == KrustBridge.ACTION_COMMIT_CHAR)
+                    glideInitialCharCommitted = (action == KrustBridge.ACTION_COMMIT_CHAR) || flushChar
+                    glideStartShiftState = shiftBeforeDown
                     glideRawXs.clear()
                     glideRawYs.clear()
                     glideNormXs.clear()
@@ -1512,35 +1507,16 @@ class KeyboardView(
                                     maxResults = 3
                                 ).filter { it.isNotBlank() }
                                 if (live.isNotEmpty()) {
-                                    onGlideCandidates?.invoke(live, glideInitialCharCommitted, false)
+                                    onGlideCandidates?.invoke(live, glideInitialCharCommitted, glideStartShiftState, false)
                                 }
                             }
-                            continue
                         }
+                        continue
                     }
 
                     if (altPopup != null && pointerId == altPointerId) {
                         updateAltSelection(x, y)
                     } else {
-                        if (pointerId == glidePointerId) {
-                            val wasGliding = glideActive
-                            val hadInitialChar = glideInitialCharCommitted
-                            val normXsCopy = glideNormXs.toFloatArray()
-                            val normYsCopy = glideNormYs.toFloatArray()
-                            resetGlideGesture(fadeOut = wasGliding)
-
-                            if (wasGliding) {
-                                KrustBridge.onPointerUp(pointerId)
-                                val finalCandidates = KrustBridge.safeDecodeGlide(
-                                    normXsCopy,
-                                    normYsCopy,
-                                    maxResults = 3
-                                ).filter { it.isNotBlank() }
-                                onGlideCandidates?.invoke(finalCandidates, hadInitialChar, true)
-                                return true
-                            }
-                        }
-
                         val packed = KrustBridge.onPointerMove(pointerId, x, y)
                         dispatchPackedCommand(packed)
                     }
@@ -1559,6 +1535,27 @@ class KeyboardView(
                 }
                 val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
                 releasePointer(pointerId)
+
+                if (pointerId == glidePointerId) {
+                    val wasGliding = glideActive
+                    val hadInitialChar = glideInitialCharCommitted
+                    val startShift = glideStartShiftState
+                    val normXsCopy = glideNormXs.toFloatArray()
+                    val normYsCopy = glideNormYs.toFloatArray()
+                    resetGlideGesture(fadeOut = wasGliding)
+
+                    if (wasGliding) {
+                        KrustBridge.onPointerUp(pointerId)
+                        updateShiftVisuals()
+                        val finalCandidates = KrustBridge.safeDecodeGlide(
+                            normXsCopy,
+                            normYsCopy,
+                            maxResults = 3
+                        ).filter { it.isNotBlank() }
+                        onGlideCandidates?.invoke(finalCandidates, hadInitialChar, startShift, true)
+                        return true
+                    }
+                }
 
                 // Quick tap on ?123 -> switch Rust engine to Symbols layout cleanly
                 if (releasedCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive &&

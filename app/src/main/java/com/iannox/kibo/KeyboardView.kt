@@ -131,6 +131,12 @@ class KeyboardView(
     private var clipboardToggleView: View? = null
     private var clipboardListContainer: LinearLayout? = null
 
+    var onSuggestionPicked: ((String) -> Unit)? = null
+
+    private var suggestionBarContainer: LinearLayout? = null
+    private val suggestionSlots = ArrayList<TextView>(3)
+    private var currentSuggestions: List<String> = emptyList()
+
     private val clipboardExpiryTicker = object : Runnable {
         override fun run() {
             if (!clipboardPanelOpen) return
@@ -470,6 +476,10 @@ class KeyboardView(
         val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
+
+        if (KiboPrefs.isSuggestionsEnabled(context)) {
+            addView(buildSuggestionStrip())
+        }
 
         if (showToolbar) {
             val tbView = if (toolbarMultiRowEnabled) {
@@ -1201,11 +1211,43 @@ class KeyboardView(
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (clipboardPanelOpen) return false
+        val sb = suggestionBarContainer
+        if (sb != null && sb.visibility == VISIBLE && ev.y <= sb.bottom) {
+            return false
+        }
         val tb = toolbarContainer
         if (tb != null && ev.y <= tb.bottom) {
             return false
         }
         return true
+    }
+
+    private fun syncLetterGeometryToPredictor(
+        keyViews: List<View>,
+        keyLabels: List<String>,
+        areaWidth: Float,
+        areaHeight: Float
+    ) {
+        if (areaWidth <= 1f || areaHeight <= 1f) return
+        val chars = StringBuilder()
+        val xs = ArrayList<Float>(26)
+        val ys = ArrayList<Float>(26)
+        val rect = android.graphics.Rect()
+
+        val count = minOf(keyViews.size, keyLabels.size)
+        for (i in 0 until count) {
+            val label = keyLabels[i]
+            if (label.length == 1 && label[0].isLetter()) {
+                rect.set(0, 0, keyViews[i].width, keyViews[i].height)
+                offsetDescendantRectToMyCoords(keyViews[i], rect)
+                chars.append(label[0].lowercaseChar())
+                xs.add((rect.exactCenterX() / areaWidth).coerceIn(0f, 1f))
+                ys.add((rect.exactCenterY() / areaHeight).coerceIn(0f, 1f))
+            }
+        }
+        if (chars.isNotEmpty()) {
+            KrustBridge.nativeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
+        }
     }
 
     private fun findKeyIndexAt(x: Float, y: Float): Int {
@@ -1836,4 +1878,74 @@ class KeyboardView(
             value.toFloat(),
             resources.displayMetrics
         ).toInt()
+
+    private fun buildSuggestionStrip(): LinearLayout {
+        suggestionSlots.clear()
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(palette.background)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(34))
+            visibility = if (KiboPrefs.isSuggestionsEnabled(context)) VISIBLE else GONE
+        }
+
+        for (slotIdx in 0 until 3) {
+            val isPrimary = (slotIdx == 1)
+            val tv = TextView(context).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 14.5f else 13.5f)
+                typeface = if (isPrimary) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(if (isPrimary) palette.keyEnterBg else palette.keyText)
+                background = if (isPrimary) {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(8).toFloat()
+                        setColor(palette.keyBg)
+                    }
+                } else {
+                    null
+                }
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (slotIdx > 0) marginStart = dp(4)
+                }
+                setOnClickListener {
+                    val chosen = text?.toString()?.trim().orEmpty()
+                    if (chosen.isNotEmpty()) {
+                        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onSuggestionPicked?.invoke(chosen)
+                    }
+                }
+            }
+            suggestionSlots.add(tv)
+            bar.addView(tv)
+        }
+
+        suggestionBarContainer = bar
+        return bar
+    }
+
+    fun updateSuggestions(candidates: List<String>) {
+        currentSuggestions = candidates
+        val enabled = KiboPrefs.isSuggestionsEnabled(context)
+        suggestionBarContainer?.visibility = if (enabled) VISIBLE else GONE
+        if (!enabled || suggestionSlots.size < 3) return
+
+        // Place top match in center slot (1), 2nd on left (0), 3rd on right (2)
+        val slotOrder = arrayOf(
+            candidates.getOrNull(1).orEmpty(),
+            candidates.getOrNull(0).orEmpty(),
+            candidates.getOrNull(2).orEmpty()
+        )
+        for (i in 0 until 3) {
+            suggestionSlots[i].text = slotOrder[i]
+            suggestionSlots[i].isClickable = slotOrder[i].isNotEmpty()
+        }
+    }
+
+    fun getPrimarySuggestion(): String? = currentSuggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
 }

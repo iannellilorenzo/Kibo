@@ -102,6 +102,57 @@ object KiboPrefs {
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>";
     const val DEFAULT_LETTER_CHARS = "qwertyuiopasdfghjklzxcvbnm"
 
+    private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
+    private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
+    private const val KEY_LEARNED_WORDS = "learned_words_v1"
+
+    fun isSuggestionsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SUGGESTIONS_ENABLED, true)
+
+    fun setSuggestionsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SUGGESTIONS_ENABLED, enabled).apply()
+    }
+
+    fun isAutoCorrectEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_CORRECT_ENABLED, true)
+
+    fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
+    }
+
+    fun getLearnedWords(context: Context): Map<String, Int> {
+        val raw = prefs(context).getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
+        val result = LinkedHashMap<String, Int>()
+        for (entry in raw.split(ENTRY_SEP)) {
+            val parts = entry.split(SEP)
+            if (parts.size == 2) {
+                val w = parts[0]
+                val f = parts[1].toIntOrNull() ?: continue
+                if (w.isNotEmpty()) result[w] = f
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun recordLearnedWord(context: Context, rawWord: String, boost: Int = 250) {
+        val clean = rawWord.trim().lowercase()
+        if (clean.length < 2 || !clean.all { it.isLetter() }) return
+
+        val sp = prefs(context)
+        val current = LinkedHashMap(getLearnedWords(context))
+        val updatedFreq = ((current[clean] ?: 400) + boost).coerceAtMost(25_000)
+        current.remove(clean)
+        current[clean] = updatedFreq
+
+        // Keep the 300 most recently reinforced words
+        val trimmed = current.entries.toList().takeLast(300)
+        val serialized = trimmed.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
+        sp.edit().putString(KEY_LEARNED_WORDS, serialized).apply()
+
+        KrustBridge.nativeLearnWord(clean, boost)
+    }
+
     data class ClipboardEntry(
         val id: Long,
         val text: String,

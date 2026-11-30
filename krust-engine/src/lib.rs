@@ -3,6 +3,8 @@ use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use std::sync::{Mutex, OnceLock};
 
+mod predictor;
+
 const LAYOUT_LETTERS: i32 = 0;
 const LAYOUT_SYMBOLS: i32 = 1;
 const LAYOUT_SYMBOLS_ALT: i32 = 2;
@@ -727,4 +729,117 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getImeAction(
     _class: JClass,
 ) -> jint {
     state().lock().unwrap_or_else(|e| e.into_inner()).ime_action
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLoadDictionary<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    dict_tsv: JString<'local>,
+) {
+    let text: String = match env.get_string(&dict_tsv) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.load_dictionary(&text);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeUpdateKeyGeometry<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    chars: JString<'local>,
+    xs: jni::objects::JFloatArray<'local>,
+    ys: jni::objects::JFloatArray<'local>,
+) {
+    let key_chars: String = match env.get_string(&chars) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    let len_x = env.get_array_length(&xs).unwrap_or(0) as usize;
+    let len_y = env.get_array_length(&ys).unwrap_or(0) as usize;
+    let count = len_x.min(len_y);
+    if count == 0 {
+        return;
+    }
+    let mut x_buf = vec![0.0f32; count];
+    let mut y_buf = vec![0.0f32; count];
+    if env.get_float_array_region(&xs, 0, &mut x_buf).is_err()
+        || env.get_float_array_region(&ys, 0, &mut y_buf).is_err()
+    {
+        return;
+    }
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.update_key_geometry(&key_chars, &x_buf, &y_buf);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    typed_word: JString<'local>,
+    tap_xs: jni::objects::JFloatArray<'local>,
+    tap_ys: jni::objects::JFloatArray<'local>,
+    max_results: jni::sys::jint,
+) -> jni::sys::jobjectArray {
+    let word: String = match env.get_string(&typed_word) {
+        Ok(s) => s.into(),
+        Err(_) => String::new(),
+    };
+    let len_x = env.get_array_length(&tap_xs).unwrap_or(0).max(0) as usize;
+    let len_y = env.get_array_length(&tap_ys).unwrap_or(0).max(0) as usize;
+    let count = len_x.min(len_y);
+
+    let mut x_buf = vec![0.0f32; count];
+    let mut y_buf = vec![0.0f32; count];
+    if count > 0 {
+        let _ = env.get_float_array_region(&tap_xs, 0, &mut x_buf);
+        let _ = env.get_float_array_region(&tap_ys, 0, &mut y_buf);
+    }
+
+    let results = if let Ok(engine) = predictor::global_predictor().read() {
+        engine.predict(&word, &x_buf, &y_buf, max_results.max(0) as usize)
+    } else {
+        Vec::new()
+    };
+
+    let str_cls = match env.find_class("java/lang/String") {
+        Ok(c) => c,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let empty_str = match env.new_string("") {
+        Ok(s) => s,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, &empty_str) {
+        Ok(a) => a,
+        Err(_) => return std::ptr::null_mut(),
+    };
+
+    for (idx, item) in results.iter().enumerate() {
+        if let Ok(jstr) = env.new_string(item) {
+            let _ = env.set_object_array_element(&out_arr, idx as i32, jstr);
+        }
+    }
+
+    out_arr.into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+    boost: jni::sys::jint,
+) {
+    let text: String = match env.get_string(&word) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.insert_word(&text, boost.max(1) as u32);
+    }
 }

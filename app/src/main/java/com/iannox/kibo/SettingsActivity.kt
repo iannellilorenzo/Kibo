@@ -257,6 +257,26 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
 
+        val autoCorrectRow = createSwitchRow(
+            title = "Auto-correction on space",
+            subtitle = "Replace clear typos with the primary suggestion when pressing Space",
+            initialValue = KiboPrefs.isAutoCorrectEnabled(this)
+        ) { checked ->
+            KiboPrefs.setAutoCorrectEnabled(this, checked)
+        }
+
+        typingBody.addView(createSwitchRow(
+            title = "Suggestion strip",
+            subtitle = "Show offline word predictions and corrections above the toolbar",
+            initialValue = KiboPrefs.isSuggestionsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSuggestionsEnabled(this, checked)
+            setViewTreeEnabled(autoCorrectRow, checked)
+        })
+        typingBody.addView(divider())
+        typingBody.addView(autoCorrectRow)
+        typingBody.addView(divider())
+
         val hapticMuteDndRow = createSwitchRow(
             title = "Disable in Do Not Disturb",
             subtitle = "Mute haptic feedback when DND interruption filter is active",

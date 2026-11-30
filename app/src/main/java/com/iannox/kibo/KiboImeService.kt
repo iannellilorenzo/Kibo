@@ -41,6 +41,112 @@ class KiboImeService : InputMethodService() {
     private val clipboardHistory = ArrayList<String>(24)
     private var clipboardManager: ClipboardManager? = null
 
+    private val activeWordBuffer = StringBuilder()
+    private val activeTapXs = ArrayList<Float>(32)
+    private val activeTapYs = ArrayList<Float>(32)
+
+    private fun resetWordPrediction() {
+        activeWordBuffer.setLength(0)
+        activeTapXs.clear()
+        activeTapYs.clear()
+        keyboardView?.updateSuggestions(emptyList())
+    }
+
+    private fun onLetterCommitted(ch: Char, normX: Float = -1f, normY: Float = -1f) {
+        if (!KiboPrefs.isSuggestionsEnabled(this)) return
+        activeWordBuffer.append(ch)
+        activeTapXs.add(normX)
+        activeTapYs.add(normY)
+        refreshWordPredictions()
+    }
+
+    private fun onBackspacePressed() {
+        if (activeWordBuffer.isNotEmpty()) {
+            activeWordBuffer.deleteCharAt(activeWordBuffer.length - 1)
+            if (activeTapXs.isNotEmpty()) activeTapXs.removeAt(activeTapXs.size - 1)
+            if (activeTapYs.isNotEmpty()) activeTapYs.removeAt(activeTapYs.size - 1)
+            refreshWordPredictions()
+        } else {
+            keyboardView?.updateSuggestions(emptyList())
+        }
+    }
+
+    private fun refreshWordPredictions() {
+        val word = activeWordBuffer.toString()
+        if (word.isEmpty() || !KiboPrefs.isSuggestionsEnabled(this)) {
+            keyboardView?.updateSuggestions(emptyList())
+            return
+        }
+        val predictions = KrustBridge.nativePredictWord(
+            typedWord = word,
+            tapXs = activeTapXs.toFloatArray(),
+            tapYs = activeTapYs.toFloatArray(),
+            maxResults = 3
+        ).filter { it.isNotBlank() }
+
+        // Keep exact typed word available in the 3rd slot when top candidate differs
+        val finalSlots = if (predictions.isNotEmpty() && !predictions[0].equals(word, ignoreCase = true)) {
+            listOfNotNull(predictions.getOrNull(0), predictions.getOrNull(1), word)
+        } else {
+            predictions
+        }
+        keyboardView?.updateSuggestions(finalSlots)
+    }
+
+    private fun applySuggestionFromBar(chosenWord: String) {
+        val ic = currentInputConnection ?: return
+        val typedLen = activeWordBuffer.length
+        if (typedLen > 0) {
+            ic.deleteSurroundingText(typedLen, 0)
+        }
+        ic.commitText("$chosenWord ", 1)
+        KiboPrefs.recordLearnedWord(this, chosenWord, 250)
+        resetWordPrediction()
+    }
+
+    /**
+     * Applies safe auto-correction when Space is pressed:
+     * only replaces clear typos (same length or +/- 1 char) and never overwrites
+     * short valid words with longer prefix completions.
+     */
+    private fun handleSpaceWithAutoCorrect(): Boolean {
+        val ic = currentInputConnection ?: return false
+        val typed = activeWordBuffer.toString()
+        if (typed.length >= 2 &&
+            KiboPrefs.isSuggestionsEnabled(this) &&
+            KiboPrefs.isAutoCorrectEnabled(this)
+        ) {
+            val top = keyboardView?.getPrimarySuggestion()
+            val isExactMatchInList = currentSuggestionsContainExact(typed)
+            if (top != null &&
+                !isExactMatchInList &&
+                !top.equals(typed, ignoreCase = true) &&
+                kotlin.math.abs(top.length - typed.length) <= 1
+            ) {
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText("$top ", 1)
+                KiboPrefs.recordLearnedWord(this, top, 150)
+                resetWordPrediction()
+                return true
+            }
+        }
+        if (typed.length >= 2) {
+            KiboPrefs.recordLearnedWord(this, typed, 80)
+        }
+        resetWordPrediction()
+        return false
+    }
+
+    private fun currentSuggestionsContainExact(typed: String): Boolean {
+        val candidates = KrustBridge.nativePredictWord(
+            typedWord = typed,
+            tapXs = activeTapXs.toFloatArray(),
+            tapYs = activeTapYs.toFloatArray(),
+            maxResults = 3
+        )
+        return candidates.any { it.equals(typed, ignoreCase = true) }
+    }
+
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         syncSystemClipboard(notifyPanel = true)
     }
@@ -122,6 +228,7 @@ class KiboImeService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         KiboPrefs.syncToRust(this)
+        KiboDictionaryLoader.ensureLoadedAsync(this)
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
         }
@@ -171,6 +278,9 @@ class KiboImeService : InputMethodService() {
                 }
             }
         )
+
+        keyboardView?.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
+
         keyboardView = view
         return view
     }

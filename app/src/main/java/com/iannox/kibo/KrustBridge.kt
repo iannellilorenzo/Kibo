@@ -41,4 +41,13 @@ object KrustBridge {
     external fun getLayoutMode(): Int
     external fun getShiftState(): Int
     external fun getImeAction(): Int
+    external fun nativeLoadDictionary(dictTsv: String)
+    external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)
+    external fun nativePredictWord(
+        typedWord: String,
+        tapXs: FloatArray,
+        tapYs: FloatArray,
+        maxResults: Int = 3
+    ): Array<String>
+    external fun nativeLearnWord(word: String, boost: Int = 250)
 }

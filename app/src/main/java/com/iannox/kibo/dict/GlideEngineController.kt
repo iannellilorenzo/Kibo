@@ -3,13 +3,11 @@ package com.iannox.kibo.dict
 import android.content.Context
 import android.util.Log
 import com.android.inputmethod.latin.BinaryDictionary
-import java.io.File
+import com.iannox.kibo.KiboPrefs
 
 class GlideEngineController(
-    private val context: Context,
-    private val personalDict: PersonalDictManager
+    private val context: Context
 ) {
-    private val libFile = File(context.filesDir, "libs/libjni_latinimegoogle.so")
     private var nativeLoaded = false
     private var personalMemoryDict: BinaryDictionary? = null
 
@@ -17,12 +15,13 @@ class GlideEngineController(
 
     fun tryLoadNativeLib(): Boolean {
         if (nativeLoaded) return true
+        val libFile = KiboPrefs.getGlideNativeLibFile(context)
         if (!libFile.exists() || libFile.length() == 0L) return false
 
         return runCatching {
             System.load(libFile.absolutePath)
             nativeLoaded = true
-            rebuildPersonalMemoryDict()
+            rebuildPersonalMemoryDict(KiboPrefs.getActiveLanguage(context))
             true
         }.getOrElse { ex ->
             Log.w("KiboGlide", "Impossibile caricare libjni_latinimegoogle.so: ${ex.message}")
@@ -31,32 +30,30 @@ class GlideEngineController(
         }
     }
 
-    fun rebuildPersonalMemoryDict(activeLocale: String = "it") {
+    fun rebuildPersonalMemoryDict(activeLocale: String = KiboPrefs.getActiveLanguage(context)) {
         if (!nativeLoaded) return
+        val normalizedLang = KiboPrefs.normalizeLangCode(activeLocale)
         personalMemoryDict?.close()
         personalMemoryDict = BinaryDictionary.createOnMemory(
             "personal_dict",
             emptyArray(),
             emptyArray()
         )?.also { dict ->
-            for (entry in personalDict.entriesForLocale(activeLocale)) {
-                dict.addUnigram(
-                    word = entry.word,
-                    probability = entry.frequency,
-                    shortcut = entry.shortcut.ifBlank { null }
-                )
+            for (entry in KiboPrefs.getPersonalWords(context)) {
+                if (normalizedLang in entry.languages) {
+                    dict.addUnigram(
+                        word = entry.word,
+                        probability = 250,
+                        shortcut = entry.shortcut.ifBlank { null }
+                    )
+                }
             }
         }
     }
 
-    /**
-     * Applica il moltiplicatore di priorità linguistica:
-     * la lingua attiva sullo spazio mantiene peso pieno (1.0f),
-     * le altre lingue abilitate vengono leggermente scontate (0.85f).
-     */
     fun weightScoreForLocale(rawScore: Int, candidateLocale: String, activeLocale: String): Float {
-        val candLang = candidateLocale.lowercase().take(2)
-        val actLang = activeLocale.lowercase().take(2)
+        val candLang = KiboPrefs.normalizeLangCode(candidateLocale)
+        val actLang = KiboPrefs.normalizeLangCode(activeLocale)
         val multiplier = if (candLang == actLang) 1.0f else 0.85f
         return rawScore * multiplier
     }

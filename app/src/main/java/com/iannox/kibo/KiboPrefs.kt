@@ -118,15 +118,18 @@ object KiboPrefs {
         val id: String,
         val displayName: String,
         val fileName: String,
-        val wordCount: Int,
+        val wordCount: Int, // -1 indica dizionario binario compilato (.dict)
         val enabled: Boolean,
         val languages: Set<String> = setOf("IT", "EN", "ES")
-    )
+    ) {
+        val isBinaryDict: Boolean get() = fileName.endsWith(".dict", ignoreCase = true) || wordCount < 0
+    }
 
     data class PersonalWordEntry(
         val id: String,
         val word: String,
-        val languages: Set<String>
+        val languages: Set<String>,
+        val shortcut: String = ""
     )
 
     fun normalizeLangCode(raw: String?): String {
@@ -174,10 +177,58 @@ object KiboPrefs {
         return dir
     }
 
+    fun getNativeLibsDir(context: Context): File {
+        val dir = File(context.createDeviceProtectedStorageContext().filesDir, "libs")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun getGlideNativeLibFile(context: Context): File =
+        File(getNativeLibsDir(context), "libjni_latinimegoogle.so")
+
+    fun isGlideNativeLibInstalled(context: Context): Boolean {
+        val f = getGlideNativeLibFile(context)
+        return f.exists() && f.length() > 1024L
+    }
+
+    @Synchronized
+    fun importGlideNativeLibFromUri(context: Context, uri: Uri): Boolean {
+        return try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return false
+            // Verifica header ELF (\x7FELF)
+            if (bytes.size < 64 ||
+                bytes[0] != 0x7F.toByte() ||
+                bytes[1] != 'E'.code.toByte() ||
+                bytes[2] != 'L'.code.toByte() ||
+                bytes[3] != 'F'.code.toByte()
+            ) {
+                return false
+            }
+            val outFile = getGlideNativeLibFile(context)
+            val tmpFile = File(getNativeLibsDir(context), "libjni_latinimegoogle.so.tmp")
+            tmpFile.writeBytes(bytes)
+            tmpFile.setReadable(true, true)
+            tmpFile.setExecutable(true, true)
+            if (outFile.exists()) outFile.delete()
+            tmpFile.renameTo(outFile)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @Synchronized
+    fun deleteGlideNativeLib(context: Context): Boolean {
+        val f = getGlideNativeLibFile(context)
+        return !f.exists() || f.delete()
+    }
+
     private fun parseLanguagesSet(raw: String?): Set<String> {
-        if (raw.isNullOrBlank()) return setOf("IT", "EN", "ES")
-        val set = raw.split(',').mapNotNull { token ->
-            val clean = token.trim().uppercase()
+        if (raw.isNullOrBlank() || raw.equals("ALL", ignoreCase = true)) {
+            return setOf("IT", "EN", "ES")
+        }
+        val set = raw.split(',', '-').mapNotNull { token ->
+            val clean = token.trim().uppercase().take(2)
             if (clean in SUPPORTED_LANGUAGES) clean else null
         }.toSet()
         return if (set.isEmpty()) setOf("IT", "EN", "ES") else set
@@ -228,6 +279,18 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_IMPORTED_DICTS, serialized).apply()
     }
 
+    private fun isBinaryLatinImeDict(displayName: String, rawBytes: ByteArray): Boolean {
+        if (displayName.endsWith(".dict", ignoreCase = true)) return true
+        if (rawBytes.size < 4) return false
+        val b0 = rawBytes[0].toInt() and 0xFF
+        val b1 = rawBytes[1].toInt() and 0xFF
+        val b2 = rawBytes[2].toInt() and 0xFF
+        val b3 = rawBytes[3].toInt() and 0xFF
+        // Magic header AOSP BinaryDictionary (v2/v4)
+        return (b0 == 0x9B && b1 == 0xC1 && b2 == 0x3A && b3 == 0xFE) ||
+                (b0 == 0x78 && b1 == 0xB1)
+    }
+
     @Synchronized
     fun importDictionaryFromUri(
         context: Context,
@@ -237,13 +300,37 @@ object KiboPrefs {
     ): ImportedDictionary? {
         return try {
             val id = System.currentTimeMillis().toString()
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return null
+            if (rawBytes.isEmpty()) return null
+
+            val safeName = displayName
+                .replace(SEP, "_")
+                .replace(ENTRY_SEP, "_")
+                .ifBlank { "Dictionary $id" }
+
+            if (isBinaryLatinImeDict(displayName, rawBytes)) {
+                val fileName = "dict_$id.dict"
+                val outFile = File(getDictionariesDir(context), fileName)
+                outFile.writeBytes(rawBytes)
+                val entry = ImportedDictionary(
+                    id = id,
+                    displayName = safeName,
+                    fileName = fileName,
+                    wordCount = -1,
+                    enabled = true,
+                    languages = languages.ifEmpty { setOf("IT", "EN", "ES") }
+                )
+                val current = getImportedDictionaries(context)
+                current.add(entry)
+                saveImportedDictionaries(context, current)
+                return entry
+            }
+
             val fileName = "dict_$id.txt"
             val outFile = File(getDictionariesDir(context), fileName)
             var validWordLines = 0
 
-            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return null
-            if (rawBytes.isEmpty()) return null
             val detectedCharset = when {
                 rawBytes.size >= 2 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
                 rawBytes.size >= 2 && rawBytes[0] == 0xFE.toByte() && rawBytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
@@ -253,10 +340,6 @@ object KiboPrefs {
                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
                 .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
             val decodedText = decoder.decode(java.nio.ByteBuffer.wrap(rawBytes)).toString()
-            val safeName = displayName
-                .replace(SEP, "_")
-                .replace(ENTRY_SEP, "_")
-                .ifBlank { "Dictionary $id" }
 
             outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
                 decodedText.lineSequence().forEach { line ->
@@ -324,13 +407,14 @@ object KiboPrefs {
         val raw = prefs(context).getString(KEY_PERSONAL_WORDS, null) ?: return mutableListOf()
         val list = ArrayList<PersonalWordEntry>()
         for (chunk in raw.split(ENTRY_SEP)) {
-            val parts = chunk.split(SEP, limit = 3)
-            if (parts.size != 3) continue
+            val parts = chunk.split(SEP, limit = 4)
+            if (parts.size < 3) continue
             val id = parts[0]
             val word = parts[1]
             val langs = parseLanguagesSet(parts[2])
+            val shortcut = if (parts.size >= 4) parts[3].trim() else ""
             if (word.isNotEmpty()) {
-                list.add(PersonalWordEntry(id, word, langs))
+                list.add(PersonalWordEntry(id, word, langs, shortcut))
             }
         }
         return list
@@ -342,7 +426,7 @@ object KiboPrefs {
             return
         }
         val serialized = list.joinToString(ENTRY_SEP) { p ->
-            "${p.id}$SEP${p.word}$SEP${p.languages.joinToString(",")}"
+            "${p.id}$SEP${p.word}$SEP${p.languages.joinToString(",")}$SEP${p.shortcut}"
         }
         prefs(context).edit().putString(KEY_PERSONAL_WORDS, serialized).apply()
     }
@@ -351,17 +435,20 @@ object KiboPrefs {
     fun addOrUpdatePersonalWord(
         context: Context,
         rawWord: String,
-        languages: Set<String> = setOf("IT", "EN", "ES")
+        languages: Set<String> = setOf("IT", "EN", "ES"),
+        rawShortcut: String = ""
     ): PersonalWordEntry? {
         val clean = rawWord.trim()
         if (clean.isEmpty()) return null
+        val cleanShortcut = rawShortcut.trim().replace(SEP, "").replace(ENTRY_SEP, "")
         val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
         val current = getPersonalWords(context)
         current.removeAll { it.word.equals(clean, ignoreCase = true) }
         val entry = PersonalWordEntry(
             id = nextClipboardId().toString(),
             word = clean,
-            languages = targetLangs
+            languages = targetLangs,
+            shortcut = cleanShortcut
         )
         current.add(0, entry)
         savePersonalWords(context, current)
@@ -376,21 +463,55 @@ object KiboPrefs {
         }
     }
 
+    fun matchPersonalShortcut(context: Context, typedToken: String, activeLang: String): PersonalWordEntry? {
+        val clean = typedToken.trim()
+        if (clean.isEmpty()) return null
+        val normalizedLang = normalizeLangCode(activeLang)
+        return getPersonalWords(context).firstOrNull {
+            it.shortcut.isNotEmpty() &&
+                    normalizedLang in it.languages &&
+                    it.shortcut.equals(clean, ignoreCase = true)
+        }
+    }
+
+    fun exportPersonalWordsTsv(context: Context): String =
+        getPersonalWords(context).joinToString("\n") { entry ->
+            val langTag = if (entry.languages.size >= SUPPORTED_LANGUAGES.size) {
+                "ALL"
+            } else {
+                entry.languages.joinToString(",")
+            }
+            "${entry.word}\t${entry.shortcut}\t$langTag"
+        }
+
     @Synchronized
     fun importPersonalWordsFromUri(
         context: Context,
         uri: Uri,
-        languages: Set<String> = setOf("IT", "EN", "ES")
+        defaultLanguages: Set<String> = setOf("IT", "EN", "ES")
     ): Int {
-        val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
+        val fallbackLangs = defaultLanguages.ifEmpty { setOf("IT", "EN", "ES") }
         val current = getPersonalWords(context)
         var added = 0
         try {
             context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                 reader.forEachLine { line ->
-                    val trimmed = line.trim()
+                    val trimmed = line.trim().removePrefix("\uFEFF")
                     if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachLine
-                    val wordToken = trimmed.split(Regex("[\\s,;]+"), limit = 2).firstOrNull()?.trim().orEmpty()
+                    val tsvParts = trimmed.split('\t')
+                    val wordToken: String
+                    val shortcutToken: String
+                    val lineLangs: Set<String>
+                    if (tsvParts.size >= 2) {
+                        wordToken = tsvParts[0].trim()
+                        shortcutToken = tsvParts.getOrNull(1)?.trim().orEmpty()
+                        val rawLang = tsvParts.getOrNull(2)?.trim()
+                        lineLangs = if (!rawLang.isNullOrEmpty()) parseLanguagesSet(rawLang) else fallbackLangs
+                    } else {
+                        wordToken = trimmed.split(Regex("[\\s,;]+"), limit = 2).firstOrNull()?.trim().orEmpty()
+                        shortcutToken = ""
+                        lineLangs = fallbackLangs
+                    }
                     if (wordToken.isNotEmpty()) {
                         current.removeAll { it.word.equals(wordToken, ignoreCase = true) }
                         current.add(
@@ -398,7 +519,8 @@ object KiboPrefs {
                             PersonalWordEntry(
                                 id = nextClipboardId().toString(),
                                 word = wordToken,
-                                languages = targetLangs
+                                languages = lineLangs,
+                                shortcut = shortcutToken
                             )
                         )
                         added++
@@ -411,48 +533,6 @@ object KiboPrefs {
         } catch (_: Throwable) {
         }
         return added
-    }
-
-    @Synchronized
-    fun importDictionaryFromUri(context: Context, uri: Uri, displayName: String): ImportedDictionary? {
-        return try {
-            val id = System.currentTimeMillis().toString()
-            val fileName = "dict_$id.txt"
-            val outFile = File(getDictionariesDir(context), fileName)
-            var validWordLines = 0
-
-            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    reader.forEachLine { line ->
-                        val trimmed = line.trim()
-                        if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                            writer.write(trimmed)
-                            writer.newLine()
-                            validWordLines++
-                        }
-                    }
-                }
-            } ?: return null
-
-            if (validWordLines == 0) {
-                outFile.delete()
-                return null
-            }
-
-            val entry = ImportedDictionary(
-                id = id,
-                displayName = displayName.ifBlank { "Dictionary $id" },
-                fileName = fileName,
-                wordCount = validWordLines,
-                enabled = true
-            )
-            val current = getImportedDictionaries(context)
-            current.add(entry)
-            saveImportedDictionaries(context, current)
-            entry
-        } catch (_: Throwable) {
-            null
-        }
     }
 
     fun isSuggestionsEnabled(context: Context): Boolean =

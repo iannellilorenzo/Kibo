@@ -32,10 +32,12 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQ_IMPORT_DICT = 204
         private const val REQ_IMPORT_PERSONAL = 205
+        private const val REQ_IMPORT_NATIVE_LIB = 206
     }
 
     private var importedDictsListContainer: LinearLayout? = null
     private var personalWordsListContainer: LinearLayout? = null
+    private var nativeLibStatusLabel: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -484,6 +486,86 @@ class SettingsActivity : Activity() {
         typingBody.addView(glideTrailRow)
         typingBody.addView(divider())
 
+        val nativeLibRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val nativeLibInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        nativeLibInfo.addView(TextView(this).apply {
+            text = "External glide engine (.so)"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+        val statusTv = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, 0)
+        }
+        nativeLibStatusLabel = statusTv
+        nativeLibInfo.addView(statusTv)
+
+        val importSoBtn = Button(this).apply {
+            text = "Import .so"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_enter_text))
+            background = roundedBox(getColor(R.color.key_enter_bg), 8)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(picker, REQ_IMPORT_NATIVE_LIB)
+            }
+        }
+
+        val removeSoBtn = Button(this).apply {
+            text = "✕"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_bg), 8)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener {
+                KiboPrefs.deleteGlideNativeLib(this@SettingsActivity)
+                refreshNativeLibStatus()
+                android.widget.Toast.makeText(
+                    this@SettingsActivity,
+                    "External glide library removed",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        nativeLibRow.addView(nativeLibInfo)
+        nativeLibRow.addView(importSoBtn)
+        nativeLibRow.addView(removeSoBtn)
+        typingBody.addView(nativeLibRow)
+        refreshNativeLibStatus()
+        typingBody.addView(divider())
+
         typingBody.addView(createSwitchRow(
             title = "Suggestion strip",
             subtitle = "Show offline word predictions and corrections above the toolbar",
@@ -514,7 +596,7 @@ class SettingsActivity : Activity() {
         typingBody.addView(dictsBox)
         refreshImportedDictionariesList()
 
-        typingBody.addView(createActionButton("+ Import dictionary (.txt / .tsv / .csv)") {
+        typingBody.addView(createActionButton("+ Import dictionary (.dict / .txt / .tsv)") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -561,6 +643,21 @@ class SettingsActivity : Activity() {
             background = roundedBox(getColor(R.color.key_action_bg), 10)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val personalShortcutInput = EditText(this).apply {
+            hint = "Shortcut (opt.)"
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(getColor(R.color.key_text))
+            setHintTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.75f).apply {
                 marginEnd = dp(8)
             }
         }
@@ -615,14 +712,17 @@ class SettingsActivity : Activity() {
                     ).show()
                     return@setOnClickListener
                 }
-                KiboPrefs.addOrUpdatePersonalWord(this@SettingsActivity, rawWord, selectedLangs)
+                val rawShortcut = personalShortcutInput.text?.toString()?.trim().orEmpty()
+                KiboPrefs.addOrUpdatePersonalWord(this@SettingsActivity, rawWord, selectedLangs, rawShortcut)
                 personalWordInput.setText("")
+                personalShortcutInput.setText("")
                 refreshPersonalWordsList()
                 KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
             }
         }
 
         personalInputRow.addView(personalWordInput)
+        personalInputRow.addView(personalShortcutInput)
         personalInputRow.addView(addPersonalBtn)
         typingBody.addView(personalInputRow)
         typingBody.addView(langCheckRow)
@@ -642,6 +742,17 @@ class SettingsActivity : Activity() {
             }
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_IMPORT_PERSONAL)
+        })
+
+        typingBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
+            val tsv = KiboPrefs.exportPersonalWordsTsv(this)
+            if (tsv.isEmpty()) {
+                android.widget.Toast.makeText(this, "Personal dictionary is empty", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo Personal Dictionary", tsv))
+                android.widget.Toast.makeText(this, "Copied TSV to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+            }
         })
         typingBody.addView(divider())
 
@@ -683,6 +794,7 @@ class SettingsActivity : Activity() {
             KiboPrefs.setHapticEnabled(this, checked)
             applyHapticSubRowsState(checked)
         })
+
         typingBody.addView(divider())
         typingBody.addView(hapticMuteDndRow)
         typingBody.addView(divider())
@@ -926,45 +1038,69 @@ class SettingsActivity : Activity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
 
-        if (requestCode == REQ_IMPORT_DICT) {
-            val displayName = queryFileDisplayName(uri)
-            showLanguageSelectionDialog("Assign languages to $displayName", setOf("IT", "EN", "ES")) { langs ->
-                val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName, langs)
-                if (imported != null) {
-                    refreshImportedDictionariesList()
-                    KiboDictionaryLoader.reloadAllAsync(this)
-                    android.widget.Toast.makeText(
-                        this,
-                        "Imported ${imported.displayName} (${imported.wordCount} words)",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    android.widget.Toast.makeText(
-                        this,
-                        "Could not read dictionary file",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+        when (requestCode) {
+            REQ_IMPORT_DICT -> {
+                val displayName = queryFileDisplayName(uri)
+                showLanguageSelectionDialog("Assign languages to $displayName", setOf("IT", "EN", "ES")) { langs ->
+                    val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName, langs)
+                    if (imported != null) {
+                        refreshImportedDictionariesList()
+                        KiboDictionaryLoader.reloadAllAsync(this)
+                        val detail = if (imported.isBinaryDict) "binary .dict" else "${imported.wordCount} words"
+                        android.widget.Toast.makeText(
+                            this,
+                            "Imported ${imported.displayName} ($detail)",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        android.widget.Toast.makeText(
+                            this,
+                            "Could not read dictionary file",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
-        } else if (requestCode == REQ_IMPORT_PERSONAL) {
-            showLanguageSelectionDialog("Assign languages to personal list", setOf("IT", "EN", "ES")) { langs ->
-                val count = KiboPrefs.importPersonalWordsFromUri(this, uri, langs)
-                if (count > 0) {
-                    refreshPersonalWordsList()
-                    KiboDictionaryLoader.reloadAllAsync(this)
-                    android.widget.Toast.makeText(
-                        this,
-                        "Added $count personal words",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    android.widget.Toast.makeText(
-                        this,
-                        "No valid words found in file",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+
+            REQ_IMPORT_PERSONAL -> {
+                showLanguageSelectionDialog("Assign languages to personal list", setOf("IT", "EN", "ES")) { langs ->
+                    val count = KiboPrefs.importPersonalWordsFromUri(this, uri, langs)
+                    if (count > 0) {
+                        refreshPersonalWordsList()
+                        KiboDictionaryLoader.reloadAllAsync(this)
+                        android.widget.Toast.makeText(
+                            this,
+                            "Added $count personal words",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        android.widget.Toast.makeText(
+                            this,
+                            "No valid words found in file",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
+
+            REQ_IMPORT_NATIVE_LIB -> {
+                val ok = KiboPrefs.importGlideNativeLibFromUri(this, uri)
+                refreshNativeLibStatus()
+                android.widget.Toast.makeText(
+                    this,
+                    if (ok) "libjni_latinimegoogle.so imported" else "Invalid .so binary (expected ARM64 ELF)",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    private fun refreshNativeLibStatus() {
+        val label = nativeLibStatusLabel ?: return
+        label.text = if (KiboPrefs.isGlideNativeLibInstalled(this)) {
+            "Loaded: libjni_latinimegoogle.so (active)"
+        } else {
+            "Not installed — using built-in Krust engine"
         }
     }
 
@@ -991,7 +1127,7 @@ class SettingsActivity : Activity() {
             }
 
             row.addView(TextView(this).apply {
-                text = entry.word
+                text = if (entry.shortcut.isNotEmpty()) "${entry.word}  (${entry.shortcut})" else entry.word
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(getColor(R.color.key_text))
@@ -1081,8 +1217,9 @@ class SettingsActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(getColor(R.color.key_text))
             })
+            val countLabel = if (dict.isBinaryDict) "Binary .dict" else "${dict.wordCount} words"
             infoCol.addView(TextView(this).apply {
-                text = "${dict.wordCount} words • ${dict.languages.joinToString(" · ")}"
+                text = "$countLabel • ${dict.languages.joinToString(" · ")}"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(getColor(R.color.key_text))
                 alpha = 0.65f
@@ -1161,9 +1298,9 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.6.6"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.9.0"
         } catch (_: Exception) {
-            "0.6.6"
+            "0.9.0"
         }
 
     private fun createKeyLayoutEditorSection(): LinearLayout {

@@ -373,7 +373,8 @@ class SettingsActivity : Activity() {
                 }
             )
         )
-// Collega container alla ScrollView esistente (root)
+
+        // Link container to existing ScrollView (root)
         root.addView(container)
         root.clipToPadding = false
         root.layoutParams = LinearLayout.LayoutParams(
@@ -382,39 +383,64 @@ class SettingsActivity : Activity() {
             1f
         )
 
+        // Hide redundant system ActionBar to remove empty header gap
+        actionBar?.hide()
+
+        // Avoid duplicate top padding on ScrollView (root) and container
+        root.addView(container)
+        root.setPadding(0, 0, 0, 0)
+        root.clipToPadding = false
+        root.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
+        container.setPadding(
+            container.paddingLeft,
+            dp(12),
+            container.paddingRight,
+            dp(16)
+        )
+
         val isDark = (resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-        val footerBgColor = if (isDark) android.graphics.Color.parseColor("#16181D")
-        else android.graphics.Color.parseColor("#F3F4F6")
-        val inputBgColor = if (isDark) android.graphics.Color.parseColor("#23262E")
+        // Neutral monochrome palette matching SettingsActivity cards and buttons
+        val footerSurfaceColor = if (isDark) android.graphics.Color.parseColor("#1C1C1C")
+        else android.graphics.Color.parseColor("#F0F0F0")
+        val inputSurfaceColor = if (isDark) android.graphics.Color.parseColor("#2A2A2A")
         else android.graphics.Color.WHITE
-        val borderColor = if (isDark) android.graphics.Color.parseColor("#2E323C")
-        else android.graphics.Color.parseColor("#D1D5DB")
-        val textColor = if (isDark) android.graphics.Color.parseColor("#F3F4F6")
-        else android.graphics.Color.parseColor("#111827")
-        val hintColor = if (isDark) android.graphics.Color.parseColor("#9CA3AF")
-        else android.graphics.Color.parseColor("#6B7280")
+        val dividerColor = if (isDark) android.graphics.Color.parseColor("#292929")
+        else android.graphics.Color.parseColor("#E0E0E0")
+        val inputTextColor = if (isDark) android.graphics.Color.parseColor("#F2F2F2")
+        else android.graphics.Color.parseColor("#141414")
+        val hintTextColor = if (isDark) android.graphics.Color.parseColor("#8E8E8E")
+        else android.graphics.Color.parseColor("#757575")
+        val pillBgColor = if (isDark) android.graphics.Color.parseColor("#D4D4D4")
+        else android.graphics.Color.parseColor("#222222")
+        val pillFgColor = if (isDark) android.graphics.Color.parseColor("#141414")
+        else android.graphics.Color.WHITE
 
-        val topLine = android.graphics.drawable.GradientDrawable().apply {
+        val topDivider = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(borderColor)
+            setColor(dividerColor)
         }
-        val fill = android.graphics.drawable.GradientDrawable().apply {
+        val footerFill = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(footerBgColor)
+            setColor(footerSurfaceColor)
         }
-        val stickyBg = android.graphics.drawable.LayerDrawable(arrayOf(topLine, fill)).apply {
+        val stickyFooterBg = android.graphics.drawable.LayerDrawable(arrayOf(topDivider, footerFill)).apply {
             setLayerInset(1, 0, dp(1), 0, 0)
         }
 
         val stickyFooter = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            background = stickyBg
-            elevation = dp(8).toFloat()
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = stickyFooterBg
+            elevation = dp(6).toFloat()
+            // 16dp horizontal padding to align flush with the cards above
+            setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -423,26 +449,25 @@ class SettingsActivity : Activity() {
 
         val testInput = android.widget.EditText(this).apply {
             hint = "Test Kibo here..."
-            setTextColor(textColor)
-            setHintTextColor(hintColor)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(inputTextColor)
+            setHintTextColor(hintTextColor)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f)
             maxLines = 2
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(inputBgColor)
-                setStroke(dp(1), borderColor)
+                cornerRadius = dp(14).toFloat()
+                setColor(inputSurfaceColor)
             }
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f
             ).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(10)
             }
         }
 
@@ -451,16 +476,15 @@ class SettingsActivity : Activity() {
             isAllCaps = false
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(textColor)
+            setTextColor(pillFgColor)
             minimumWidth = 0
             minimumHeight = 0
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(inputBgColor)
-                setStroke(dp(1), borderColor)
+                cornerRadius = dp(14).toFloat()
+                setColor(pillBgColor)
             }
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -475,6 +499,8 @@ class SettingsActivity : Activity() {
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isFocusableInTouchMode = true
             layoutParams = android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -483,6 +509,7 @@ class SettingsActivity : Activity() {
             addView(stickyFooter)
         }
 
+        // Keep sticky footer above navigation bar when closed and docked above Kibo when open
         rootLayout.setOnApplyWindowInsetsListener { v, insets ->
             val sysBars = insets.getInsets(
                 android.view.WindowInsets.Type.systemBars() or

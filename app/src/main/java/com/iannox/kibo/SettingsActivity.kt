@@ -31,9 +31,11 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQ_IMPORT_DICT = 204
+        private const val REQ_IMPORT_PERSONAL = 205
     }
 
     private var importedDictsListContainer: LinearLayout? = null
+    private var personalWordsListContainer: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -522,6 +524,127 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
 
+        // Personal Dictionary Section (Maximum Priority & Exact Case)
+        typingBody.addView(TextView(this).apply {
+            text = "Personal dictionary (highest priority)"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+        })
+        typingBody.addView(TextView(this).apply {
+            text = "Exact-case words (e.g. 'lorenzo') that override standard dictionaries for selected languages"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(getColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(8))
+        })
+
+        val personalInputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(6)
+            }
+        }
+
+        val personalWordInput = EditText(this).apply {
+            hint = "Add word (exact case)..."
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(getColor(R.color.key_text))
+            setHintTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val langCheckRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        val personalLangBoxes = LinkedHashMap<String, CheckBox>()
+        for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
+            val cb = CheckBox(this).apply {
+                text = lang
+                isChecked = true
+                setTextColor(getColor(R.color.key_text))
+                buttonTintList = ColorStateList.valueOf(getColor(R.color.key_enter_bg))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = dp(12)
+                }
+            }
+            personalLangBoxes[lang] = cb
+            langCheckRow.addView(cb)
+        }
+
+        val addPersonalBtn = Button(this).apply {
+            text = "Add"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_enter_text))
+            background = roundedBox(getColor(R.color.key_enter_bg), 10)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener {
+                val rawWord = personalWordInput.text?.toString()?.trim().orEmpty()
+                if (rawWord.isEmpty()) return@setOnClickListener
+                val selectedLangs = personalLangBoxes.filterValues { it.isChecked }.keys.toSet()
+                if (selectedLangs.isEmpty()) {
+                    android.widget.Toast.makeText(
+                        this@SettingsActivity,
+                        "Select at least one language",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
+                KiboPrefs.addOrUpdatePersonalWord(this@SettingsActivity, rawWord, selectedLangs)
+                personalWordInput.setText("")
+                refreshPersonalWordsList()
+                KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+            }
+        }
+
+        personalInputRow.addView(personalWordInput)
+        personalInputRow.addView(addPersonalBtn)
+        typingBody.addView(personalInputRow)
+        typingBody.addView(langCheckRow)
+
+        val pBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        personalWordsListContainer = pBox
+        typingBody.addView(pBox)
+        refreshPersonalWordsList()
+
+        typingBody.addView(createActionButton("+ Import personal word list (.txt / .tsv)") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(picker, REQ_IMPORT_PERSONAL)
+        })
+        typingBody.addView(divider())
+
         val hapticMuteDndRow = createSwitchRow(
             title = "Disable in Do Not Disturb",
             subtitle = "Mute haptic feedback when DND interruption filter is active",
@@ -773,28 +896,140 @@ class SettingsActivity : Activity() {
         rootLayout.requestApplyInsets()
     }
 
+    private fun showLanguageSelectionDialog(
+        title: String,
+        initialSelected: Set<String>,
+        onConfirm: (Set<String>) -> Unit
+    ) {
+        val langs = KiboPrefs.SUPPORTED_LANGUAGES.toTypedArray()
+        val checked = BooleanArray(langs.size) { idx -> langs[idx] in initialSelected }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(langs, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Apply") { _, _ ->
+                val chosen = langs.indices.filter { checked[it] }.map { langs[it] }.toSet()
+                if (chosen.isEmpty()) {
+                    android.widget.Toast.makeText(this, "Select at least one language", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    onConfirm(chosen)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_IMPORT_DICT && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+
+        if (requestCode == REQ_IMPORT_DICT) {
             val displayName = queryFileDisplayName(uri)
-            val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName)
-            if (imported != null) {
-                refreshImportedDictionariesList()
-                KiboDictionaryLoader.reloadAllAsync(this)
-                android.widget.Toast.makeText(
-                    this,
-                    "Imported ${imported.displayName} (${imported.wordCount} words)",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                android.widget.Toast.makeText(
-                    this,
-                    "Could not read dictionary file",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+            showLanguageSelectionDialog("Assign languages to $displayName", setOf("IT", "EN", "ES")) { langs ->
+                val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName, langs)
+                if (imported != null) {
+                    refreshImportedDictionariesList()
+                    KiboDictionaryLoader.reloadAllAsync(this)
+                    android.widget.Toast.makeText(
+                        this,
+                        "Imported ${imported.displayName} (${imported.wordCount} words)",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Could not read dictionary file",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
+        } else if (requestCode == REQ_IMPORT_PERSONAL) {
+            showLanguageSelectionDialog("Assign languages to personal list", setOf("IT", "EN", "ES")) { langs ->
+                val count = KiboPrefs.importPersonalWordsFromUri(this, uri, langs)
+                if (count > 0) {
+                    refreshPersonalWordsList()
+                    KiboDictionaryLoader.reloadAllAsync(this)
+                    android.widget.Toast.makeText(
+                        this,
+                        "Added $count personal words",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    android.widget.Toast.makeText(
+                        this,
+                        "No valid words found in file",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun refreshPersonalWordsList() {
+        val box = personalWordsListContainer ?: return
+        box.removeAllViews()
+        val entries = KiboPrefs.getPersonalWords(this)
+        if (entries.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "No personal words saved yet"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(getColor(R.color.key_text))
+                alpha = 0.6f
+                setPadding(0, dp(2), 0, dp(6))
+            })
+            return
+        }
+
+        for (entry in entries) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+
+            row.addView(TextView(this).apply {
+                text = entry.word
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+
+            row.addView(TextView(this).apply {
+                text = entry.languages.joinToString(" · ")
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_enter_bg))
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            })
+
+            row.addView(Button(this).apply {
+                text = "✕"
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                background = roundedBox(getColor(R.color.key_bg), 8)
+                minimumWidth = 0
+                minimumHeight = 0
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(6)
+                }
+                setOnClickListener {
+                    KiboPrefs.deletePersonalWord(this@SettingsActivity, entry.id)
+                    refreshPersonalWordsList()
+                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+                }
+            })
+
+            box.addView(row)
         }
     }
 
@@ -847,12 +1082,38 @@ class SettingsActivity : Activity() {
                 setTextColor(getColor(R.color.key_text))
             })
             infoCol.addView(TextView(this).apply {
-                text = "${dict.wordCount} words"
+                text = "${dict.wordCount} words • ${dict.languages.joinToString(" · ")}"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(getColor(R.color.key_text))
                 alpha = 0.65f
             })
             row.addView(infoCol)
+
+            val langBtn = Button(this).apply {
+                text = "Lang"
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                background = roundedBox(getColor(R.color.key_action_bg), 8)
+                minimumWidth = 0
+                minimumHeight = 0
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = dp(6)
+                }
+                setOnClickListener {
+                    showLanguageSelectionDialog("Languages for ${dict.displayName}", dict.languages) { updated ->
+                        KiboPrefs.setImportedDictionaryLanguages(this@SettingsActivity, dict.id, updated)
+                        refreshImportedDictionariesList()
+                        KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+                    }
+                }
+            }
+            row.addView(langBtn)
 
             val toggle = android.widget.Switch(this).apply {
                 isChecked = dict.enabled

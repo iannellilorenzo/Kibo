@@ -10,6 +10,8 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 
 class KiboImeService : InputMethodService() {
 
@@ -55,10 +57,10 @@ class KiboImeService : InputMethodService() {
     private fun resetWordPrediction() {
         lastPredictedWord = ""
         lastGlidedWordLen = 0
+        lastGlidedCommittedWithSpace = false
         keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
     }
-
     private fun syncWordPredictionFromCursor() {
         if (!KiboPrefs.isSuggestionsEnabled(this)) {
             keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
@@ -318,12 +320,30 @@ class KiboImeService : InputMethodService() {
         super.onDestroy()
     }
 
-    private var lastGlidedWordLen = 0
-
     private fun applyShiftToWord(word: String, shiftState: Int): String = when {
         shiftState == KrustBridge.SHIFT_CAPS -> word.uppercase()
         shiftState > KrustBridge.SHIFT_OFF -> word.replaceFirstChar { it.uppercaseChar() }
         else -> word
+    }
+
+    private var lastGlidedWordLen = 0
+    private var lastGlidedCommittedWithSpace = false
+
+    private fun syncLanguageFromSystemSubtype(subtype: InputMethodSubtype?) {
+        val locale = subtype?.locale ?: return
+        val resolved = KiboPrefs.normalizeLangCode(locale)
+        if (KiboPrefs.getActiveLanguage(this) != resolved) {
+            KiboPrefs.setActiveLanguage(this, resolved)
+            KiboDictionaryLoader.reloadAllAsync(this) {
+                keyboardView?.post { keyboardView?.renderLayout() }
+            }
+        }
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        syncLanguageFromSystemSubtype(newSubtype)
+        keyboardView?.renderLayout()
     }
 
     private fun handleGlideResult(
@@ -370,6 +390,7 @@ class KiboImeService : InputMethodService() {
         }
 
         lastGlidedWordLen = formattedTop.length
+        lastGlidedCommittedWithSpace = true
         KiboPrefs.recordLearnedWord(this, formattedTop, 200)
         keyboardView?.clearLetterTaps()
 
@@ -410,6 +431,11 @@ class KiboImeService : InputMethodService() {
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)
         }
 
+        view.onSpaceLongPress = {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+        }
+
         keyboardView = view
         return view
     }
@@ -425,6 +451,8 @@ class KiboImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)
         selectionModeActive = false
         selectionAnchor = -1
         captureCurrentClipboard()
@@ -488,11 +516,26 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
+                val ch = text.firstOrNull()
                 if (text == " ") {
+                    lastGlidedCommittedWithSpace = false
                     if (!handleSpaceWithAutoCorrect()) {
                         ic.commitText(" ", 1)
                     }
+                } else if (lastGlidedCommittedWithSpace && ch != null && ch in ".,!?;:") {
+                    ic.beginBatchEdit()
+                    try {
+                        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+                        if (before == " ") {
+                            ic.deleteSurroundingText(1, 0)
+                        }
+                        ic.commitText("$ch ", 1)
+                    } finally {
+                        ic.endBatchEdit()
+                    }
+                    resetWordPrediction()
                 } else {
+                    lastGlidedCommittedWithSpace = false
                     ic.commitText(text, 1)
                     if (Character.isLetter(payload)) {
                         syncWordPredictionFromCursor()
@@ -504,6 +547,14 @@ class KiboImeService : InputMethodService() {
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
+                if (lastGlidedCommittedWithSpace && lastGlidedWordLen > 0) {
+                    val before = ic.getTextBeforeCursor(lastGlidedWordLen + 1, 0)?.toString().orEmpty()
+                    if (before.length == lastGlidedWordLen + 1 && before.endsWith(" ")) {
+                        ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
+                        resetWordPrediction()
+                        return true
+                    }
+                }
                 val deleted = deleteSingleCharBeforeCursor(ic)
                 syncWordPredictionFromCursor()
                 deleted

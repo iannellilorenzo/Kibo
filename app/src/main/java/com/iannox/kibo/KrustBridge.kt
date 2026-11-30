@@ -52,12 +52,23 @@ object KrustBridge {
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeClearDictionary()
     external fun nativeMergeDictionary(dictText: String)
+    external fun nativeClearPersonalWords()
+    external fun nativeAddPersonalWord(word: String)
+
     fun safeClearDictionary() {
         try { nativeClearDictionary() } catch (_: Throwable) {}
     }
 
     fun safeMergeDictionary(dictText: String) {
         try { nativeMergeDictionary(dictText) } catch (_: Throwable) {}
+    }
+
+    fun safeClearPersonalWords() {
+        try { nativeClearPersonalWords() } catch (_: Throwable) {}
+    }
+
+    fun safeAddPersonalWord(word: String) {
+        try { nativeAddPersonalWord(word) } catch (_: Throwable) {}
     }
 
     fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) {

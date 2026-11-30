@@ -916,3 +916,28 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
 
     out_arr.into_raw()
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeClearPersonalWords<'local>(
+    _env: JNIEnv<'local>,
+    _class: JObject<'local>,
+) {
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.clear_personal_words();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+) {
+    let text: String = match env.get_string(&word) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.add_personal_word(&text);
+    }
+}

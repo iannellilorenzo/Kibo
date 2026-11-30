@@ -106,16 +106,45 @@ object KiboPrefs {
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
+
+    private const val KEY_ACTIVE_LANGUAGE = "active_language_code"
     private const val KEY_BASE_DICT_ENABLED = "base_dict_enabled"
-    private const val KEY_IMPORTED_DICTS = "imported_dicts_v1"
+    private const val KEY_IMPORTED_DICTS = "imported_dicts_v2"
+    private const val KEY_PERSONAL_WORDS = "personal_words_v1"
+
+    val SUPPORTED_LANGUAGES = listOf("IT", "EN", "ES")
 
     data class ImportedDictionary(
         val id: String,
         val displayName: String,
         val fileName: String,
         val wordCount: Int,
-        val enabled: Boolean
+        val enabled: Boolean,
+        val languages: Set<String> = setOf("IT", "EN", "ES")
     )
+
+    data class PersonalWordEntry(
+        val id: String,
+        val word: String,
+        val languages: Set<String>
+    )
+
+    fun normalizeLangCode(raw: String?): String {
+        val upper = raw?.trim()?.uppercase().orEmpty()
+        return when {
+            upper.startsWith("IT") -> "IT"
+            upper.startsWith("EN") -> "EN"
+            upper.startsWith("ES") -> "ES"
+            else -> "IT"
+        }
+    }
+
+    fun getActiveLanguage(context: Context): String =
+        normalizeLangCode(prefs(context).getString(KEY_ACTIVE_LANGUAGE, "IT"))
+
+    fun setActiveLanguage(context: Context, langCode: String) {
+        prefs(context).edit().putString(KEY_ACTIVE_LANGUAGE, normalizeLangCode(langCode)).apply()
+    }
 
     fun isBaseDictionaryEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_BASE_DICT_ENABLED, true)
@@ -130,15 +159,26 @@ object KiboPrefs {
         return dir
     }
 
+    private fun parseLanguagesSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return setOf("IT", "EN", "ES")
+        val set = raw.split(',').mapNotNull { token ->
+            val clean = token.trim().uppercase()
+            if (clean in SUPPORTED_LANGUAGES) clean else null
+        }.toSet()
+        return if (set.isEmpty()) setOf("IT", "EN", "ES") else set
+    }
+
     fun getImportedDictionaries(context: Context): MutableList<ImportedDictionary> {
-        val raw = prefs(context).getString(KEY_IMPORTED_DICTS, null) ?: return mutableListOf()
+        val sp = prefs(context)
+        val raw = sp.getString(KEY_IMPORTED_DICTS, null) ?: sp.getString("imported_dicts_v1", null)
+        ?: return mutableListOf()
         val list = ArrayList<ImportedDictionary>()
         val dir = getDictionariesDir(context)
         var dirty = false
 
         for (chunk in raw.split(ENTRY_SEP)) {
-            val parts = chunk.split(SEP, limit = 5)
-            if (parts.size != 5) {
+            val parts = chunk.split(SEP)
+            if (parts.size < 5) {
                 dirty = true
                 continue
             }
@@ -147,14 +187,16 @@ object KiboPrefs {
             val fileName = parts[2]
             val count = parts[3].toIntOrNull() ?: 0
             val enabled = parts[4] == "1"
+            val langs = if (parts.size >= 6) parseLanguagesSet(parts[5]) else setOf("IT", "EN", "ES")
             if (!File(dir, fileName).exists()) {
                 dirty = true
                 continue
             }
-            list.add(ImportedDictionary(id, name, fileName, count, enabled))
+            list.add(ImportedDictionary(id, name, fileName, count, enabled, langs))
         }
-        if (dirty) {
+        if (dirty || sp.contains("imported_dicts_v1")) {
             saveImportedDictionaries(context, list)
+            sp.edit().remove("imported_dicts_v1").apply()
         }
         return list
     }
@@ -165,9 +207,180 @@ object KiboPrefs {
             return
         }
         val serialized = list.joinToString(ENTRY_SEP) { d ->
-            "${d.id}$SEP${d.displayName}$SEP${d.fileName}$SEP${d.wordCount}$SEP${if (d.enabled) "1" else "0"}"
+            val langsStr = d.languages.joinToString(",")
+            "${d.id}$SEP${d.displayName}$SEP${d.fileName}$SEP${d.wordCount}$SEP${if (d.enabled) "1" else "0"}$SEP$langsStr"
         }
         prefs(context).edit().putString(KEY_IMPORTED_DICTS, serialized).apply()
+    }
+
+    @Synchronized
+    fun importDictionaryFromUri(
+        context: Context,
+        uri: Uri,
+        displayName: String,
+        languages: Set<String> = setOf("IT", "EN", "ES")
+    ): ImportedDictionary? {
+        return try {
+            val id = System.currentTimeMillis().toString()
+            val fileName = "dict_$id.txt"
+            val outFile = File(getDictionariesDir(context), fileName)
+            var validWordLines = 0
+
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    reader.forEachLine { line ->
+                        val trimmed = line.trim()
+                        if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                            writer.write(trimmed)
+                            writer.newLine()
+                            validWordLines++
+                        }
+                    }
+                }
+            } ?: return null
+
+            if (validWordLines == 0) {
+                outFile.delete()
+                return null
+            }
+
+            val entry = ImportedDictionary(
+                id = id,
+                displayName = displayName.ifBlank { "Dictionary $id" },
+                fileName = fileName,
+                wordCount = validWordLines,
+                enabled = true,
+                languages = languages.ifEmpty { setOf("IT", "EN", "ES") }
+            )
+            val current = getImportedDictionaries(context)
+            current.add(entry)
+            saveImportedDictionaries(context, current)
+            entry
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    @Synchronized
+    fun setImportedDictionaryLanguages(context: Context, id: String, languages: Set<String>) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        current[idx] = current[idx].copy(languages = languages.ifEmpty { setOf("IT", "EN", "ES") })
+        saveImportedDictionaries(context, current)
+    }
+
+    @Synchronized
+    fun toggleImportedDictionary(context: Context, id: String) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val item = current[idx]
+        current[idx] = item.copy(enabled = !item.enabled)
+        saveImportedDictionaries(context, current)
+    }
+
+    @Synchronized
+    fun deleteImportedDictionary(context: Context, id: String) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val removed = current.removeAt(idx)
+        File(getDictionariesDir(context), removed.fileName).delete()
+        saveImportedDictionaries(context, current)
+    }
+
+    fun getPersonalWords(context: Context): MutableList<PersonalWordEntry> {
+        val raw = prefs(context).getString(KEY_PERSONAL_WORDS, null) ?: return mutableListOf()
+        val list = ArrayList<PersonalWordEntry>()
+        for (chunk in raw.split(ENTRY_SEP)) {
+            val parts = chunk.split(SEP, limit = 3)
+            if (parts.size != 3) continue
+            val id = parts[0]
+            val word = parts[1]
+            val langs = parseLanguagesSet(parts[2])
+            if (word.isNotEmpty()) {
+                list.add(PersonalWordEntry(id, word, langs))
+            }
+        }
+        return list
+    }
+
+    private fun savePersonalWords(context: Context, list: List<PersonalWordEntry>) {
+        if (list.isEmpty()) {
+            prefs(context).edit().remove(KEY_PERSONAL_WORDS).apply()
+            return
+        }
+        val serialized = list.joinToString(ENTRY_SEP) { p ->
+            "${p.id}$SEP${p.word}$SEP${p.languages.joinToString(",")}"
+        }
+        prefs(context).edit().putString(KEY_PERSONAL_WORDS, serialized).apply()
+    }
+
+    @Synchronized
+    fun addOrUpdatePersonalWord(
+        context: Context,
+        rawWord: String,
+        languages: Set<String> = setOf("IT", "EN", "ES")
+    ): PersonalWordEntry? {
+        val clean = rawWord.trim()
+        if (clean.isEmpty()) return null
+        val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
+        val current = getPersonalWords(context)
+        current.removeAll { it.word.equals(clean, ignoreCase = true) }
+        val entry = PersonalWordEntry(
+            id = nextClipboardId().toString(),
+            word = clean,
+            languages = targetLangs
+        )
+        current.add(0, entry)
+        savePersonalWords(context, current)
+        return entry
+    }
+
+    @Synchronized
+    fun deletePersonalWord(context: Context, id: String) {
+        val current = getPersonalWords(context)
+        if (current.removeAll { it.id == id }) {
+            savePersonalWords(context, current)
+        }
+    }
+
+    @Synchronized
+    fun importPersonalWordsFromUri(
+        context: Context,
+        uri: Uri,
+        languages: Set<String> = setOf("IT", "EN", "ES")
+    ): Int {
+        val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
+        val current = getPersonalWords(context)
+        var added = 0
+        try {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                reader.forEachLine { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachLine
+                    val wordToken = trimmed.split(Regex("[\\s,;]+"), limit = 2).firstOrNull()?.trim().orEmpty()
+                    if (wordToken.isNotEmpty()) {
+                        current.removeAll { it.word.equals(wordToken, ignoreCase = true) }
+                        current.add(
+                            0,
+                            PersonalWordEntry(
+                                id = nextClipboardId().toString(),
+                                word = wordToken,
+                                languages = targetLangs
+                            )
+                        )
+                        added++
+                    }
+                }
+            }
+            if (added > 0) {
+                savePersonalWords(context, current)
+            }
+        } catch (_: Throwable) {
+        }
+        return added
     }
 
     @Synchronized
@@ -210,26 +423,6 @@ object KiboPrefs {
         } catch (_: Throwable) {
             null
         }
-    }
-
-    @Synchronized
-    fun toggleImportedDictionary(context: Context, id: String) {
-        val current = getImportedDictionaries(context)
-        val idx = current.indexOfFirst { it.id == id }
-        if (idx == -1) return
-        val item = current[idx]
-        current[idx] = item.copy(enabled = !item.enabled)
-        saveImportedDictionaries(context, current)
-    }
-
-    @Synchronized
-    fun deleteImportedDictionary(context: Context, id: String) {
-        val current = getImportedDictionaries(context)
-        val idx = current.indexOfFirst { it.id == id }
-        if (idx == -1) return
-        val removed = current.removeAt(idx)
-        File(getDictionariesDir(context), removed.fileName).delete()
-        saveImportedDictionaries(context, current)
     }
 
     fun isSuggestionsEnabled(context: Context): Boolean =

@@ -52,19 +52,25 @@ struct BeamState {
 }
 
 pub struct PredictorEngine {
-    nodes: Vec<TrieNode>,
-    key_coords: HashMap<char, (f32, f32)>,
-}
+     nodes: Vec<TrieNode>,
+     key_coords: HashMap<char, (f32, f32)>,
+     personal_words: Vec<String>,
+ }
 
-impl PredictorEngine {
-    pub fn new() -> Self {
-        let mut engine = Self {
-            nodes: vec![TrieNode::new()],
-            key_coords: HashMap::new(),
-        };
-        engine.install_default_qwerty_geometry();
-        engine
-    }
+ impl PredictorEngine {
+     pub fn new() -> Self {
+         let mut engine = Self {
+             nodes: vec![TrieNode::new()],
+             key_coords: HashMap::new(),
+             personal_words: Vec::new(),
+         };
+         engine.install_default_qwerty_geometry();
+         engine
+     }
+
+     pub fn clear_personal_words(&mut self) {
+         self.personal_words.clear();
+     }
 
     /// Installs normalized [0.0, 1.0] QWERTY coordinates as baseline fallback
     /// until KeyboardView pushes exact measured key centers.
@@ -447,7 +453,8 @@ impl PredictorEngine {
 
             let mut ranked: Vec<(String, f32)> = scored.into_iter().collect();
             ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-            ranked.into_iter().take(max_results).map(|(w, _)| w).collect()
+            let raw_ranked: Vec<String> = ranked.into_iter().take(max_results).map(|(w, _)| w).collect();
+            self.apply_personal_override(raw_ranked, max_results)
         }
 
     fn base_char(ch: char) -> char {
@@ -657,7 +664,8 @@ impl PredictorEngine {
             .collect();
 
         ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-        ranked.into_iter().take(max_results).map(|(w, _)| w).collect()
+        let raw_ranked: Vec<String> = ranked.into_iter().take(max_results).map(|(w, _)| w).collect();
+        self.apply_personal_override(raw_ranked, max_results)
     }
 
     fn collect_completions(
@@ -707,6 +715,37 @@ impl PredictorEngine {
                 out,
             );
         }
+    }
+
+    pub fn add_personal_word(&mut self, raw_word: &str) {
+        let clean = raw_word.trim();
+        if clean.is_empty() {
+            return;
+        }
+        self.personal_words.retain(|w| !w.eq_ignore_ascii_case(clean));
+        self.personal_words.push(clean.to_string());
+        // Also insert into Trie with maximum priority so beam search always surfaces it
+        self.insert_word(clean, 50_000_000);
+    }
+
+    fn apply_personal_override(&self, candidates: Vec<String>, max_results: usize) -> Vec<String> {
+        if self.personal_words.is_empty() {
+            return candidates;
+        }
+        let mut out: Vec<String> = Vec::with_capacity(max_results);
+        for cand in candidates {
+            let exact_personal = self
+                .personal_words
+                .iter()
+                .find(|pw| pw.eq_ignore_ascii_case(&cand))
+                .cloned()
+                .unwrap_or(cand);
+            if !out.contains(&exact_personal) {
+                out.push(exact_personal);
+            }
+        }
+        out.truncate(max_results);
+        out
     }
 }
 

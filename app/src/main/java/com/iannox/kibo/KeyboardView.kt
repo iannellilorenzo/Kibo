@@ -135,6 +135,19 @@ class KeyboardView(
 
     var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
 
+    var onSpaceLongPress: (() -> Unit)? = null
+    private var spaceHoldPointerId = -1
+    private var spaceHoldDownX = 0f
+    private var spaceHoldDownY = 0f
+    private val spaceHoldTrigger = Runnable {
+        if (spaceHoldPointerId != -1) {
+            spaceHoldPointerId = -1
+            cancelActiveTouches()
+            triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+            onSpaceLongPress?.invoke()
+        }
+    }
+
     private var glideTypingEnabled = true
     private var glideTrailEnabled = true
 
@@ -604,6 +617,14 @@ class KeyboardView(
                     continue
                 }
 
+                val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
+                val displayLabel = if (isSpaceLetterKey) KiboPrefs.getActiveLanguage(context) else spec.label
+                val resolvedTextSp = when {
+                    isSpaceLetterKey -> 12.5f
+                    spec.label.length > 1 -> actionTextSp
+                    else -> charTextSp
+                }
+
                 val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && shiftState > KrustBridge.SHIFT_OFF) {
                     STYLE_ENTER
                 } else {
@@ -624,16 +645,21 @@ class KeyboardView(
                         layoutParams = keyParams
                     }
                 } else {
+                    val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
+                    val displayLabel = if (isSpaceLetterKey) KiboPrefs.getActiveLanguage(context) else spec.label
+                    val resolvedTextSp = when {
+                        isSpaceLetterKey -> 12.5f
+                        spec.label.length > 1 -> actionTextSp
+                        else -> charTextSp
+                    }
                     TextView(context).apply {
-                        text = spec.label
+                        text = displayLabel
                         gravity = Gravity.CENTER
                         isAllCaps = false
-                        setTextSize(
-                            TypedValue.COMPLEX_UNIT_SP,
-                            if (spec.label.length > 1) actionTextSp else charTextSp
-                        )
-                        typeface = if (effectiveStyle != STYLE_NORMAL) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, resolvedTextSp)
+                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                         setTextColor(fgColor)
+                        alpha = if (isSpaceLetterKey) 0.65f else 1f
                         background = bgDrawable
                         layoutParams = keyParams
                     }
@@ -1434,6 +1460,17 @@ class KeyboardView(
                 }
                 dispatchPackedCommand(packed)
 
+                if (keyIdx in keySpecs.indices &&
+                    keySpecs[keyIdx].code == ' '.code &&
+                    activePointers.size() == 1
+                ) {
+                    spaceHoldPointerId = pointerId
+                    spaceHoldDownX = x
+                    spaceHoldDownY = y
+                    mainHandler.removeCallbacks(spaceHoldTrigger)
+                    mainHandler.postDelayed(spaceHoldTrigger, 420L)
+                }
+
                 // Arm glide tracking when a single finger touches down on a letter key in letters layout
                 if (glideTypingEnabled &&
                     !numpadOverrideActive &&
@@ -1471,6 +1508,13 @@ class KeyboardView(
                     val pointerId = event.getPointerId(i)
                     val x = event.getX(i)
                     val y = event.getY(i)
+                    if (pointerId == spaceHoldPointerId &&
+                        hypot(x - spaceHoldDownX, y - spaceHoldDownY) > dp(10).toFloat()
+                    ) {
+                        spaceHoldPointerId = -1
+                        mainHandler.removeCallbacks(spaceHoldTrigger)
+                    }
+
                     if (pointerId == symbolsHoldPointerId) {
                         if (hypot(x - symbolsHoldDownX, y - symbolsHoldDownY) > maxNumpadDriftPx) {
                             cancelSymbolsHoldTimer()
@@ -1532,6 +1576,11 @@ class KeyboardView(
                 dismissKeyPreview()
                 if (altPopup != null && pointerId == altPointerId) {
                     commitSelectedAltChar()
+                }
+
+                if (pointerId == spaceHoldPointerId) {
+                    spaceHoldPointerId = -1
+                    mainHandler.removeCallbacks(spaceHoldTrigger)
                 }
                 val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
                 releasePointer(pointerId)

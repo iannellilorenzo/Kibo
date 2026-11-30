@@ -32,6 +32,9 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Hide redundant system ActionBar so the custom Kibo header sits flush at the top
+        actionBar?.hide()
+
         if (intent?.getBooleanExtra("request_media_permission", false) == true &&
             !KiboPrefs.hasScreenshotReadPermission(this)
         ) {
@@ -48,19 +51,18 @@ class SettingsActivity : Activity() {
         val root = ScrollView(this).apply {
             setBackgroundColor(getColor(R.color.kb_background))
             isFillViewport = true
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
         }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = dp(20)
-            setPadding(pad, pad, pad, pad)
-        }
-
-        container.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            val pad = dp(20)
-            v.setPadding(pad, pad + bars.top, pad, pad + bars.bottom)
-            insets
+            val hPad = dp(16)
+            setPadding(hPad, dp(12), hPad, dp(16))
         }
 
         val titleRow = LinearLayout(this).apply {
@@ -374,33 +376,8 @@ class SettingsActivity : Activity() {
             )
         )
 
-        // Link container to existing ScrollView (root)
+        // Attach container once to ScrollView
         root.addView(container)
-        root.clipToPadding = false
-        root.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-
-        // Hide redundant system ActionBar to remove empty header gap
-        actionBar?.hide()
-
-        // Avoid duplicate top padding on ScrollView (root) and container
-        root.addView(container)
-        root.setPadding(0, 0, 0, 0)
-        root.clipToPadding = false
-        root.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-        container.setPadding(
-            container.paddingLeft,
-            dp(12),
-            container.paddingRight,
-            dp(16)
-        )
 
         val isDark = (resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -436,7 +413,7 @@ class SettingsActivity : Activity() {
 
         val stickyFooter = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
             background = stickyFooterBg
             elevation = dp(6).toFloat()
             // 16dp horizontal padding to align flush with the cards above
@@ -451,7 +428,7 @@ class SettingsActivity : Activity() {
             hint = "Test Kibo here..."
             setTextColor(inputTextColor)
             setHintTextColor(hintTextColor)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             maxLines = 2
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -474,8 +451,8 @@ class SettingsActivity : Activity() {
         val clearBtn = android.widget.Button(this).apply {
             text = "✕"
             isAllCaps = false
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(pillFgColor)
             minimumWidth = 0
             minimumHeight = 0
@@ -501,6 +478,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             isFocusable = true
             isFocusableInTouchMode = true
+            setBackgroundColor(getColor(R.color.kb_background))
             layoutParams = android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -512,10 +490,10 @@ class SettingsActivity : Activity() {
         // Keep sticky footer above navigation bar when closed and docked above Kibo when open
         rootLayout.setOnApplyWindowInsetsListener { v, insets ->
             val sysBars = insets.getInsets(
-                android.view.WindowInsets.Type.systemBars() or
-                        android.view.WindowInsets.Type.displayCutout()
+                WindowInsets.Type.systemBars() or
+                        WindowInsets.Type.displayCutout()
             )
-            val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+            val ime = insets.getInsets(WindowInsets.Type.ime())
             v.setPadding(
                 sysBars.left,
                 sysBars.top,

@@ -1748,7 +1748,7 @@ class KeyboardView(
                 }
             }
             if (chars.isNotEmpty()) {
-                KrustBridge.nativeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
+                KrustBridge.safeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
             }
         }
     }

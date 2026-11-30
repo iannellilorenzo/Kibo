@@ -74,7 +74,7 @@ class KiboImeService : InputMethodService() {
         val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
             ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
 
-        val predictions = KrustBridge.nativePredictWord(
+        val predictions = KrustBridge.safePredictWord(
             typedWord = word,
             tapXs = tapXs,
             tapYs = tapYs,
@@ -110,7 +110,13 @@ class KiboImeService : InputMethodService() {
             val top = keyboardView?.getPrimarySuggestion()
             val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
                 ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
-            val exactInDict = KrustBridge.nativePredictWord(typed, tapXs, tapYs, 3)
+            val predictions = KrustBridge.safePredictWord(
+                typedWord = typed,
+                tapXs = tapXs,
+                tapYs = tapYs,
+                maxResults = 3
+            ).filter { it.isNotBlank() }
+            val exactInDict = KrustBridge.safePredictWord(typed, tapXs, tapYs, 3)
                 .any { it.equals(typed, ignoreCase = true) }
 
             if (top != null &&
@@ -125,6 +131,7 @@ class KiboImeService : InputMethodService() {
                 return true
             }
         }
+
         if (typed.length >= 2) {
             KiboPrefs.recordLearnedWord(this, typed, 80)
         }

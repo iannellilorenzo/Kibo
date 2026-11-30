@@ -16,13 +16,13 @@ object KiboDictionaryLoader {
         val appCtx = context.applicationContext
         Thread {
             try {
-                KrustBridge.nativeClearDictionary()
+                KrustBridge.safeClearDictionary()
 
                 if (KiboPrefs.isBaseDictionaryEnabled(appCtx)) {
                     val baseTsv = appCtx.assets.open("kibo_dict.tsv")
                         .bufferedReader(Charsets.UTF_8)
                         .use { it.readText() }
-                    KrustBridge.nativeMergeDictionary(baseTsv)
+                    KrustBridge.safeMergeDictionary(baseTsv)
                 }
 
                 val dictDir = KiboPrefs.getDictionariesDir(appCtx)
@@ -31,12 +31,12 @@ object KiboDictionaryLoader {
                     val file = File(dictDir, dict.fileName)
                     if (file.exists()) {
                         val content = file.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        KrustBridge.nativeMergeDictionary(content)
+                        KrustBridge.safeMergeDictionary(content)
                     }
                 }
 
                 for ((word, freq) in KiboPrefs.getLearnedWords(appCtx)) {
-                    KrustBridge.nativeLearnWord(word, freq)
+                    KrustBridge.safeLearnWord(word, freq)
                 }
             } catch (_: Throwable) {
                 initialLoaded.set(false)

@@ -276,7 +276,7 @@ object KiboPrefs {
         val serialized = trimmed.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
         sp.edit().putString(KEY_LEARNED_WORDS, serialized).apply()
 
-        KrustBridge.nativeLearnWord(clean, boost)
+        KrustBridge.safeLearnWord(clean, boost)
     }
 
     data class ClipboardEntry(

@@ -322,8 +322,7 @@ class KiboImeService : InputMethodService() {
             }
         )
 
-        keyboardView?.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
-
+        view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
         keyboardView = view
         return view
     }

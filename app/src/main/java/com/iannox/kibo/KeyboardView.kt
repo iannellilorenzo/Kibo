@@ -1920,7 +1920,7 @@ class KeyboardView(
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(34))
-            visibility = if (KiboPrefs.isSuggestionsEnabled(context)) VISIBLE else GONE
+            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen) VISIBLE else GONE
         }
 
         for (slotIdx in 0 until 3) {
@@ -1933,15 +1933,7 @@ class KeyboardView(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 14.5f else 13.5f)
                 typeface = if (isPrimary) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 setTextColor(if (isPrimary) palette.keyEnterBg else palette.keyText)
-                background = if (isPrimary) {
-                    GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(8).toFloat()
-                        setColor(palette.keyBg)
-                    }
-                } else {
-                    null
-                }
+                background = null
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
                     if (slotIdx > 0) marginStart = dp(4)
@@ -1964,7 +1956,7 @@ class KeyboardView(
 
     fun updateSuggestions(candidates: List<String>) {
         currentSuggestions = candidates
-        val enabled = KiboPrefs.isSuggestionsEnabled(context)
+        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen
         suggestionBarContainer?.visibility = if (enabled) VISIBLE else GONE
         if (!enabled || suggestionSlots.size < 3) return
 
@@ -1975,8 +1967,21 @@ class KeyboardView(
             candidates.getOrNull(2).orEmpty()
         )
         for (i in 0 until 3) {
-            suggestionSlots[i].text = slotOrder[i]
-            suggestionSlots[i].isClickable = slotOrder[i].isNotEmpty()
+            val slotView = suggestionSlots[i]
+            val word = slotOrder[i]
+            slotView.text = word
+            slotView.isClickable = word.isNotEmpty()
+            if (i == 1) {
+                slotView.background = if (word.isNotEmpty()) {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(8).toFloat()
+                        setColor(palette.keyBg)
+                    }
+                } else {
+                    null
+                }
+            }
         }
     }
 

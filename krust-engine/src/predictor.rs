@@ -95,25 +95,51 @@ impl PredictorEngine {
     }
 
     /// Loads TSV/space-separated dictionary lines: `word\tfrequency`
-    pub fn load_dictionary(&mut self, raw_tsv: &str) {
+    pub fn load_dictionary(&mut self, raw_text: &str) {
+        self.clear_dictionary();
+        self.merge_dictionary(raw_text);
+    }
+
+    pub fn clear_dictionary(&mut self) {
         self.nodes.clear();
         self.nodes.push(TrieNode::new());
+    }
 
-        for line in raw_tsv.lines() {
+    /// Merges lines formatted as `word freq`, `word\tfreq`, `word,freq`, or plain `word`.
+    pub fn merge_dictionary(&mut self, raw_text: &str) {
+        if self.nodes.is_empty() {
+            self.nodes.push(TrieNode::new());
+        }
+        let mut rank_fallback: u32 = 50_000;
+
+        for line in raw_text.lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
-            let mut parts = trimmed.split_whitespace();
+            let mut parts = trimmed.split(|c: char| c.is_whitespace() || c == ',' || c == ';');
             let word = match parts.next() {
-                Some(w) => w,
-                None => continue,
+                Some(w) if !w.is_empty() => w,
+                _ => continue,
             };
-            let freq = parts
-                .next()
-                .and_then(|f| f.parse::<u32>().ok())
-                .unwrap_or(100);
-            self.insert_word(word, freq);
+
+            let parsed_freq: u32 = match parts.next().and_then(|f| f.parse::<u64>().ok()) {
+                Some(raw_val) => {
+                    // Normalize large corpus counts (e.g. 10^10) safely into u32 range
+                    if raw_val > 10_000_000 {
+                        (10_000_000 + (raw_val / 1_000).min(u32::MAX as u64 - 10_000_000)) as u32
+                    } else {
+                        raw_val.max(1) as u32
+                    }
+                }
+                None => {
+                    let f = rank_fallback;
+                    rank_fallback = rank_fallback.saturating_sub(1).max(10);
+                    f
+                }
+            };
+
+            self.insert_word(word, parsed_freq);
         }
     }
 

@@ -1319,6 +1319,16 @@ class KeyboardView(
                 if (keyIdx in keyViews.indices) {
                     activePointers.put(pointerId, keyIdx)
                     val code = keySpecs[keyIdx].code
+
+                    if (code > 0 && code.toChar().isLetter() && width > 0 && height > 0) {
+                        recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
+                        recentTapYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                    } else if (code == KrustBridge.KEY_BACKSPACE) {
+                        popLastLetterTap()
+                    } else if (code == ' '.code || code == KrustBridge.KEY_ENTER) {
+                        clearLetterTaps()
+                    }
+
                     val deferHaptic = code == KrustBridge.KEY_BACKSPACE && action == KrustBridge.ACTION_BACKSPACE
                     pressKeyVisual(keyIdx, x, y, emitHaptic = !deferHaptic)
                     when {
@@ -1717,7 +1727,30 @@ class KeyboardView(
             bounds[b + 2] = tempRect.right.toFloat()
             bounds[b + 3] = tempRect.bottom.toFloat()
         }
+
         KrustBridge.updateKeyMap(ids, codes, bounds)
+
+        if (width > 0 && height > 0) {
+            val chars = StringBuilder()
+            val xs = ArrayList<Float>(26)
+            val ys = ArrayList<Float>(26)
+            val wF = width.toFloat()
+            val hF = height.toFloat()
+            for (i in 0 until count) {
+                val c = keySpecs[i].code
+                if (c > 0 && c.toChar().isLetter()) {
+                    val b = i * 4
+                    val cx = (bounds[b] + bounds[b + 2]) * 0.5f
+                    val cy = (bounds[b + 1] + bounds[b + 3]) * 0.5f
+                    chars.append(c.toChar().lowercaseChar())
+                    xs.add((cx / wF).coerceIn(0f, 1f))
+                    ys.add((cy / hF).coerceIn(0f, 1f))
+                }
+            }
+            if (chars.isNotEmpty()) {
+                KrustBridge.nativeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
+            }
+        }
     }
 
     private fun enterIconRes(): Int =
@@ -1948,4 +1981,24 @@ class KeyboardView(
     }
 
     fun getPrimarySuggestion(): String? = currentSuggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
+
+    private val recentTapXs = ArrayList<Float>(32)
+    private val recentTapYs = ArrayList<Float>(32)
+
+    fun clearLetterTaps() {
+        recentTapXs.clear()
+        recentTapYs.clear()
+    }
+
+    fun popLastLetterTap() {
+        if (recentTapXs.isNotEmpty()) recentTapXs.removeAt(recentTapXs.size - 1)
+        if (recentTapYs.isNotEmpty()) recentTapYs.removeAt(recentTapYs.size - 1)
+    }
+
+    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> {
+        if (wordLen <= 0 || recentTapXs.size != wordLen || recentTapYs.size != wordLen) {
+            return FloatArray(wordLen) { -1f } to FloatArray(wordLen) { -1f }
+        }
+        return recentTapXs.toFloatArray() to recentTapYs.toFloatArray()
+    }
 }

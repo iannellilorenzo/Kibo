@@ -45,11 +45,91 @@ class KiboImeService : InputMethodService() {
     private val activeTapXs = ArrayList<Float>(32)
     private val activeTapYs = ArrayList<Float>(32)
 
+    private var lastPredictedWord = ""
+
+    private fun currentWordBeforeCursor(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return ""
+        return before.takeLastWhile { it.isLetter() }
+    }
+
     private fun resetWordPrediction() {
-        activeWordBuffer.setLength(0)
-        activeTapXs.clear()
-        activeTapYs.clear()
+        lastPredictedWord = ""
+        keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
+    }
+
+    private fun syncWordPredictionFromCursor() {
+        if (!KiboPrefs.isSuggestionsEnabled(this)) {
+            keyboardView?.updateSuggestions(emptyList())
+            return
+        }
+        val word = currentWordBeforeCursor()
+        if (word.isEmpty()) {
+            lastPredictedWord = ""
+            keyboardView?.clearLetterTaps()
+            keyboardView?.updateSuggestions(emptyList())
+            return
+        }
+        lastPredictedWord = word
+        val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
+            ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
+
+        val predictions = KrustBridge.nativePredictWord(
+            typedWord = word,
+            tapXs = tapXs,
+            tapYs = tapYs,
+            maxResults = 3
+        ).filter { it.isNotBlank() }
+
+        val finalSlots = if (predictions.isNotEmpty() && !predictions[0].equals(word, ignoreCase = true)) {
+            listOfNotNull(predictions.getOrNull(0), predictions.getOrNull(1), word)
+        } else {
+            predictions
+        }
+        keyboardView?.updateSuggestions(finalSlots)
+    }
+
+    private fun applySuggestionFromBar(chosenWord: String) {
+        val ic = currentInputConnection ?: return
+        val typed = currentWordBeforeCursor()
+        if (typed.isNotEmpty()) {
+            ic.deleteSurroundingText(typed.length, 0)
+        }
+        ic.commitText("$chosenWord ", 1)
+        KiboPrefs.recordLearnedWord(this, chosenWord, 250)
+        resetWordPrediction()
+    }
+
+    private fun handleSpaceWithAutoCorrect(): Boolean {
+        val ic = currentInputConnection ?: return false
+        val typed = currentWordBeforeCursor()
+        if (typed.length >= 2 &&
+            KiboPrefs.isSuggestionsEnabled(this) &&
+            KiboPrefs.isAutoCorrectEnabled(this)
+        ) {
+            val top = keyboardView?.getPrimarySuggestion()
+            val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
+                ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
+            val exactInDict = KrustBridge.nativePredictWord(typed, tapXs, tapYs, 3)
+                .any { it.equals(typed, ignoreCase = true) }
+
+            if (top != null &&
+                !exactInDict &&
+                !top.equals(typed, ignoreCase = true) &&
+                kotlin.math.abs(top.length - typed.length) <= 1
+            ) {
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText("$top ", 1)
+                KiboPrefs.recordLearnedWord(this, top, 150)
+                resetWordPrediction()
+                return true
+            }
+        }
+        if (typed.length >= 2) {
+            KiboPrefs.recordLearnedWord(this, typed, 80)
+        }
+        resetWordPrediction()
+        return false
     }
 
     private fun onLetterCommitted(ch: Char, normX: Float = -1f, normY: Float = -1f) {
@@ -91,50 +171,6 @@ class KiboImeService : InputMethodService() {
             predictions
         }
         keyboardView?.updateSuggestions(finalSlots)
-    }
-
-    private fun applySuggestionFromBar(chosenWord: String) {
-        val ic = currentInputConnection ?: return
-        val typedLen = activeWordBuffer.length
-        if (typedLen > 0) {
-            ic.deleteSurroundingText(typedLen, 0)
-        }
-        ic.commitText("$chosenWord ", 1)
-        KiboPrefs.recordLearnedWord(this, chosenWord, 250)
-        resetWordPrediction()
-    }
-
-    /**
-     * Applies safe auto-correction when Space is pressed:
-     * only replaces clear typos (same length or +/- 1 char) and never overwrites
-     * short valid words with longer prefix completions.
-     */
-    private fun handleSpaceWithAutoCorrect(): Boolean {
-        val ic = currentInputConnection ?: return false
-        val typed = activeWordBuffer.toString()
-        if (typed.length >= 2 &&
-            KiboPrefs.isSuggestionsEnabled(this) &&
-            KiboPrefs.isAutoCorrectEnabled(this)
-        ) {
-            val top = keyboardView?.getPrimarySuggestion()
-            val isExactMatchInList = currentSuggestionsContainExact(typed)
-            if (top != null &&
-                !isExactMatchInList &&
-                !top.equals(typed, ignoreCase = true) &&
-                kotlin.math.abs(top.length - typed.length) <= 1
-            ) {
-                ic.deleteSurroundingText(typed.length, 0)
-                ic.commitText("$top ", 1)
-                KiboPrefs.recordLearnedWord(this, top, 150)
-                resetWordPrediction()
-                return true
-            }
-        }
-        if (typed.length >= 2) {
-            KiboPrefs.recordLearnedWord(this, typed, 80)
-        }
-        resetWordPrediction()
-        return false
     }
 
     private fun currentSuggestionsContainExact(typed: String): Boolean {
@@ -309,6 +345,19 @@ class KiboImeService : InputMethodService() {
         keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
+        syncWordPredictionFromCursor()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        syncWordPredictionFromCursor()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -346,20 +395,40 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
-                ic.commitText(text, 1)
+                if (text == " ") {
+                    if (!handleSpaceWithAutoCorrect()) {
+                        ic.commitText(" ", 1)
+                    }
+                } else {
+                    ic.commitText(text, 1)
+                    if (Character.isLetter(payload)) {
+                        syncWordPredictionFromCursor()
+                    } else {
+                        resetWordPrediction()
+                    }
+                }
                 true
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
-                deleteSingleCharBeforeCursor(ic)
+                val deleted = deleteSingleCharBeforeCursor(ic)
+                syncWordPredictionFromCursor()
+                deleted
             }
             KrustBridge.ACTION_DELETE_WORD -> {
                 clearSelectionMode()
-                deleteWordBeforeCursor(ic)
+                val deleted = deleteWordBeforeCursor(ic)
+                syncWordPredictionFromCursor()
+                deleted
             }
-            KrustBridge.ACTION_MOVE_CURSOR -> moveCursorClamped(ic, payload, extendSelection = selectionModeActive)
+            KrustBridge.ACTION_MOVE_CURSOR -> {
+                val moved = moveCursorClamped(ic, payload, extendSelection = selectionModeActive)
+                syncWordPredictionFromCursor()
+                moved
+            }
             KrustBridge.ACTION_ENTER -> {
                 clearSelectionMode()
+                resetWordPrediction()
                 val resolvedAction = KrustBridge.getImeAction()
                 if (resolvedAction != 0) {
                     ic.performEditorAction(resolvedAction)

@@ -50,4 +50,6 @@ object KrustBridge {
         maxResults: Int = 3
     ): Array<String>
     external fun nativeLearnWord(word: String, boost: Int = 250)
+    external fun nativeClearDictionary()
+    external fun nativeMergeDictionary(dictText: String)
 }

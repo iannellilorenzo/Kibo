@@ -106,6 +106,132 @@ object KiboPrefs {
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
+    private const val KEY_BASE_DICT_ENABLED = "base_dict_enabled"
+    private const val KEY_IMPORTED_DICTS = "imported_dicts_v1"
+
+    data class ImportedDictionary(
+        val id: String,
+        val displayName: String,
+        val fileName: String,
+        val wordCount: Int,
+        val enabled: Boolean
+    )
+
+    fun isBaseDictionaryEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BASE_DICT_ENABLED, true)
+
+    fun setBaseDictionaryEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BASE_DICT_ENABLED, enabled).apply()
+    }
+
+    fun getDictionariesDir(context: Context): File {
+        val dir = File(context.createDeviceProtectedStorageContext().filesDir, "dictionaries")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun getImportedDictionaries(context: Context): MutableList<ImportedDictionary> {
+        val raw = prefs(context).getString(KEY_IMPORTED_DICTS, null) ?: return mutableListOf()
+        val list = ArrayList<ImportedDictionary>()
+        val dir = getDictionariesDir(context)
+        var dirty = false
+
+        for (chunk in raw.split(ENTRY_SEP)) {
+            val parts = chunk.split(SEP, limit = 5)
+            if (parts.size != 5) {
+                dirty = true
+                continue
+            }
+            val id = parts[0]
+            val name = parts[1]
+            val fileName = parts[2]
+            val count = parts[3].toIntOrNull() ?: 0
+            val enabled = parts[4] == "1"
+            if (!File(dir, fileName).exists()) {
+                dirty = true
+                continue
+            }
+            list.add(ImportedDictionary(id, name, fileName, count, enabled))
+        }
+        if (dirty) {
+            saveImportedDictionaries(context, list)
+        }
+        return list
+    }
+
+    private fun saveImportedDictionaries(context: Context, list: List<ImportedDictionary>) {
+        if (list.isEmpty()) {
+            prefs(context).edit().remove(KEY_IMPORTED_DICTS).apply()
+            return
+        }
+        val serialized = list.joinToString(ENTRY_SEP) { d ->
+            "${d.id}$SEP${d.displayName}$SEP${d.fileName}$SEP${d.wordCount}$SEP${if (d.enabled) "1" else "0"}"
+        }
+        prefs(context).edit().putString(KEY_IMPORTED_DICTS, serialized).apply()
+    }
+
+    @Synchronized
+    fun importDictionaryFromUri(context: Context, uri: Uri, displayName: String): ImportedDictionary? {
+        return try {
+            val id = System.currentTimeMillis().toString()
+            val fileName = "dict_$id.txt"
+            val outFile = File(getDictionariesDir(context), fileName)
+            var validWordLines = 0
+
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    reader.forEachLine { line ->
+                        val trimmed = line.trim()
+                        if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                            writer.write(trimmed)
+                            writer.newLine()
+                            validWordLines++
+                        }
+                    }
+                }
+            } ?: return null
+
+            if (validWordLines == 0) {
+                outFile.delete()
+                return null
+            }
+
+            val entry = ImportedDictionary(
+                id = id,
+                displayName = displayName.ifBlank { "Dictionary $id" },
+                fileName = fileName,
+                wordCount = validWordLines,
+                enabled = true
+            )
+            val current = getImportedDictionaries(context)
+            current.add(entry)
+            saveImportedDictionaries(context, current)
+            entry
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    @Synchronized
+    fun toggleImportedDictionary(context: Context, id: String) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val item = current[idx]
+        current[idx] = item.copy(enabled = !item.enabled)
+        saveImportedDictionaries(context, current)
+    }
+
+    @Synchronized
+    fun deleteImportedDictionary(context: Context, id: String) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val removed = current.removeAt(idx)
+        File(getDictionariesDir(context), removed.fileName).delete()
+        saveImportedDictionaries(context, current)
+    }
+
     fun isSuggestionsEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SUGGESTIONS_ENABLED, true)
 

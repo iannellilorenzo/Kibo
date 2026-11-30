@@ -29,6 +29,12 @@ import android.widget.TextView
 
 class SettingsActivity : Activity() {
 
+    companion object {
+        private const val REQ_IMPORT_DICT = 204
+    }
+
+    private var importedDictsListContainer: LinearLayout? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -275,6 +281,34 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
         typingBody.addView(autoCorrectRow)
+        typingBody.addView(divider())
+
+        typingBody.addView(createSwitchRow(
+            title = "Built-in IT + EN dictionary",
+            subtitle = "Use Kibo's bundled core vocabulary alongside imported dictionaries",
+            initialValue = KiboPrefs.isBaseDictionaryEnabled(this)
+        ) { checked ->
+            KiboPrefs.setBaseDictionaryEnabled(this, checked)
+            KiboDictionaryLoader.reloadAllAsync(this)
+        })
+        typingBody.addView(divider())
+
+        val dictsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        importedDictsListContainer = dictsBox
+        typingBody.addView(dictsBox)
+        refreshImportedDictionariesList()
+
+        typingBody.addView(createActionButton("+ Import dictionary (.txt / .tsv / .csv)") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(picker, REQ_IMPORT_DICT)
+        })
         typingBody.addView(divider())
 
         val hapticMuteDndRow = createSwitchRow(
@@ -525,6 +559,124 @@ class SettingsActivity : Activity() {
 
         setContentView(rootLayout)
         rootLayout.requestApplyInsets()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMPORT_DICT && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val displayName = queryFileDisplayName(uri)
+            val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName)
+            if (imported != null) {
+                refreshImportedDictionariesList()
+                KiboDictionaryLoader.reloadAllAsync(this)
+                android.widget.Toast.makeText(
+                    this,
+                    "Imported ${imported.displayName} (${imported.wordCount} words)",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                android.widget.Toast.makeText(
+                    this,
+                    "Could not read dictionary file",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    private fun queryFileDisplayName(uri: android.net.Uri): String {
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c ->
+                    if (c.moveToFirst()) {
+                        val name = c.getString(0)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+        } catch (_: Throwable) {
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "dictionary.txt"
+    }
+
+    private fun refreshImportedDictionariesList() {
+        val box = importedDictsListContainer ?: return
+        box.removeAllViews()
+        val dicts = KiboPrefs.getImportedDictionaries(this)
+        if (dicts.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "No external dictionaries imported yet"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(getColor(R.color.key_text))
+                alpha = 0.6f
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            return
+        }
+
+        for (dict in dicts) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            infoCol.addView(TextView(this).apply {
+                text = dict.displayName
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+            })
+            infoCol.addView(TextView(this).apply {
+                text = "${dict.wordCount} words"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(getColor(R.color.key_text))
+                alpha = 0.65f
+            })
+            row.addView(infoCol)
+
+            val toggle = android.widget.Switch(this).apply {
+                isChecked = dict.enabled
+                setOnCheckedChangeListener { _, _ ->
+                    KiboPrefs.toggleImportedDictionary(this@SettingsActivity, dict.id)
+                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+                }
+            }
+            row.addView(toggle)
+
+            val delBtn = android.widget.Button(this).apply {
+                text = "✕"
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                background = roundedBox(getColor(R.color.key_bg), 8)
+                minimumWidth = 0
+                minimumHeight = 0
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = dp(8)
+                }
+                setOnClickListener {
+                    KiboPrefs.deleteImportedDictionary(this@SettingsActivity, dict.id)
+                    refreshImportedDictionariesList()
+                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+                }
+            }
+            row.addView(delBtn)
+
+            box.addView(row)
+        }
     }
 
     private fun formatDurationMinutes(minutes: Int): String =

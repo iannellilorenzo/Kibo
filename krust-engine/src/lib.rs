@@ -843,3 +843,28 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnWord<'local>(
         engine.insert_word(&text, boost.max(1) as u32);
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeClearDictionary<'local>(
+    _env: JNIEnv<'local>,
+    _class: JObject<'local>,
+) {
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.clear_dictionary();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    dict_text: JString<'local>,
+) {
+    let text: String = match env.get_string(&dict_text) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.merge_dictionary(&text);
+    }
+}

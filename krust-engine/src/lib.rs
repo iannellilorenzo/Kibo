@@ -1,6 +1,7 @@
 use jni::objects::{JClass, JFloatArray, JIntArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
+use jni::objects::JObject;
 use std::sync::{Mutex, OnceLock};
 
 mod predictor;

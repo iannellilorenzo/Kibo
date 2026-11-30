@@ -649,6 +649,43 @@ object KiboPrefs {
         return true
     }
 
+    fun findRecentScreenshotUri(context: Context): Uri? {
+        return try {
+            val cutoffSec = (System.currentTimeMillis() - 15_000L) / 1000L
+            val projection = arrayOf(
+                android.provider.MediaStore.Images.Media._ID,
+                android.provider.MediaStore.Images.Media.DATE_ADDED,
+                android.provider.MediaStore.Images.Media.RELATIVE_PATH
+            )
+            context.contentResolver.query(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${android.provider.MediaStore.Images.Media.DATE_ADDED} >= ?",
+                arrayOf(cutoffSec.toString()),
+                "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media._ID)
+                val pathCol = cursor.getColumnIndex(android.provider.MediaStore.Images.Media.RELATIVE_PATH)
+                while (cursor.moveToNext()) {
+                    val relPath = if (pathCol != -1) cursor.getString(pathCol) ?: "" else ""
+                    if (relPath.contains("Screenshot", ignoreCase = true) ||
+                        relPath.contains("Pictures", ignoreCase = true) ||
+                        relPath.contains("DCIM", ignoreCase = true)
+                    ) {
+                        val id = cursor.getLong(idCol)
+                        return android.content.ContentUris.withAppendedId(
+                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            id
+                        )
+                    }
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun recordClipboardImage(context: Context, sourceUri: Uri): Boolean {
         val bitmap = decodeBoundedBitmapWithRetry(context, sourceUri, 1080) ?: return false
         try {

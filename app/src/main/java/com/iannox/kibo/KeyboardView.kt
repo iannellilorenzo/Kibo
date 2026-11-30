@@ -192,7 +192,6 @@ class KeyboardView(
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
-    // Dedicated state for ?123 key: tap -> Symbols, hold -> Numpad
     private var symbolsHoldPointerId = -1
     private var symbolsHoldDownX = 0f
     private var symbolsHoldDownY = 0f
@@ -233,9 +232,14 @@ class KeyboardView(
     }
 
     fun resetTransientModes() {
+        val hadOverride = numpadOverrideActive
         numpadOverrideActive = false
+        clipboardPanelOpen = false
         expandedClipboardId = null
         cancelSymbolsHoldTimer()
+        if (hadOverride) {
+            renderLayout()
+        }
     }
 
     fun reloadPreferences() {
@@ -609,6 +613,7 @@ class KeyboardView(
                     clipboardPanelOpen = !clipboardPanelOpen
                     expandedClipboardId = null
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
                     mainHandler.post { renderLayout() }
                 } else {
                     val ok = onToolbarCommand(tool.cmd, null)
@@ -800,7 +805,6 @@ class KeyboardView(
             return
         }
 
-        // 2 items per row; each card wraps vertically across multiple lines as needed
         for (pair in entries.chunked(2)) {
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -1231,8 +1235,10 @@ class KeyboardView(
                 val localKeyIdx = findKeyIndexAt(x, y)
                 val localCode = if (localKeyIdx in keySpecs.indices) keySpecs[localKeyIdx].code else 0
 
-                // Handle ?123 locally on press: wait for hold (Numpad) vs quick release (Symbols)
-                if (localCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive) {
+                // Defer ?123 switch so quick tap -> Symbols and hold -> Numpad
+                if (localCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive &&
+                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
+                ) {
                     activePointers.put(pointerId, localKeyIdx)
                     pressKeyVisual(localKeyIdx, x, y, emitHaptic = true)
                     dismissKeyPreview()
@@ -1299,11 +1305,22 @@ class KeyboardView(
                 val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
                 releasePointer(pointerId)
 
-                // Quick tap on ?123 before numpad timer fired -> switch to ?123 Symbols
-                if (releasedCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive) {
+                // Quick tap on ?123 -> switch Rust engine to Symbols layout cleanly
+                if (releasedCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive &&
+                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
+                ) {
                     cancelSymbolsHoldTimer()
-                    val packedSym = KrustBridge.onDirectChar(KrustBridge.KEY_TO_SYMBOLS)
-                    dispatchPackedCommand(packedSym)
+                    if (keyIdx in keyViews.indices) {
+                        val v = keyViews[keyIdx]
+                        tempRect.set(0, 0, v.width, v.height)
+                        offsetDescendantRectToMyCoords(v, tempRect)
+                        val cx = tempRect.exactCenterX()
+                        val cy = tempRect.exactCenterY()
+                        val downPacked = KrustBridge.onPointerDown(pointerId, cx, cy, event.eventTime)
+                        dispatchPackedCommand(downPacked)
+                        val upPacked = KrustBridge.onPointerUp(pointerId)
+                        dispatchPackedCommand(upPacked)
+                    }
                     return true
                 }
 
@@ -1733,7 +1750,7 @@ class KeyboardView(
                 rows
             }
             KrustBridge.LAYOUT_NUMPAD -> {
-                val backToLettersKey = if (numpadOverrideActive) {
+                val bottomLeftKey = if (numpadOverrideActive) {
                     val exitCode = if (KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS) {
                         KrustBridge.KEY_TO_LETTERS
                     } else {
@@ -1745,10 +1762,10 @@ class KeyboardView(
                 }
                 listOf(
                     rowChars("123") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
-                    rowChars("456") + listOf(backToLettersKey),
+                    rowChars("456") + listOf(KeySpec(",", ','.code, 1f, STYLE_ACTION)),
                     rowChars("789") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION)),
                     listOf(
-                        KeySpec(",", ','.code, 1f, STYLE_ACTION),
+                        bottomLeftKey,
                         KeySpec("0", '0'.code, 1f),
                         KeySpec(".", '.'.code, 1f, STYLE_ACTION),
                         KeySpec("", KrustBridge.KEY_ENTER, 1f, STYLE_ENTER, iconRes = enterIconRes())

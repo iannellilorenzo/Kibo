@@ -53,27 +53,29 @@ class KiboImeService : InputMethodService() {
             if (clip.itemCount <= 0) return
 
             val item = clip.getItemAt(0) ?: return
-            val uri = item.uri
-            if (uri != null) {
-                val mime = try { contentResolver.getType(uri) } catch (_: Throwable) { null }
-                val descHasImage = clip.description?.hasMimeType("image/*") == true
-                val looksLikeImageUri = uri.scheme == "content" && (
-                        descHasImage ||
-                                mime?.startsWith("image/") == true ||
-                                uri.toString().contains("screenshot", ignoreCase = true) ||
-                                uri.toString().contains("image", ignoreCase = true) ||
-                                uri.toString().contains("media", ignoreCase = true)
-                        )
-                if (looksLikeImageUri) {
-                    val appCtx = applicationContext
-                    Thread {
-                        val saved = KiboPrefs.recordClipboardImage(appCtx, uri)
-                        if (saved && notifyPanel) {
-                            keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+            val uri = item.uri ?: item.intent?.data
+            val desc = clip.description
+            val hasImageMime = desc?.hasMimeType("image/*") == true ||
+                    (0 until (desc?.mimeTypeCount ?: 0)).any { desc.getMimeType(it).startsWith("image/") }
+
+            if (uri != null || hasImageMime) {
+                val appCtx = applicationContext
+                Thread {
+                    var saved = false
+                    if (uri != null) {
+                        saved = KiboPrefs.recordClipboardImage(appCtx, uri)
+                    }
+                    if (!saved) {
+                        val recentUri = KiboPrefs.findRecentScreenshotUri(appCtx)
+                        if (recentUri != null) {
+                            saved = KiboPrefs.recordClipboardImage(appCtx, recentUri)
                         }
-                    }.start()
-                    return
-                }
+                    }
+                    if (saved && notifyPanel) {
+                        keyboardView?.post { keyboardView?.refreshClipboardPanel() }
+                    }
+                }.start()
+                return
             }
 
             val coerced = item.coerceToText(this)?.toString() ?: return
@@ -151,13 +153,13 @@ class KiboImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        keyboardView?.cancelActiveTouches()
-
-        if (finishingInput) {
-            keyboardView?.resetTransientModes()
-        }
-
         super.onFinishInputView(finishingInput)
+        keyboardView?.resetTransientModes()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        keyboardView?.resetTransientModes()
     }
 
     private fun captureCurrentClipboard() {

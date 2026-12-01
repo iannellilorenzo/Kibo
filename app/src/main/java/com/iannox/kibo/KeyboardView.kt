@@ -158,7 +158,10 @@ class KeyboardView(
     private var glideInitialCharCommitted = false
     private var glideStartShiftState = KrustBridge.SHIFT_OFF
     private var lastLiveGlideDecodeMs = 0L
-
+    private val glideDecodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "KiboGlideDecode").apply { isDaemon = true }
+    }
+    private val glideDecodeGen = java.util.concurrent.atomic.AtomicInteger(0)
     private val glideRawXs = ArrayList<Float>(128)
     private val glideRawYs = ArrayList<Float>(128)
     private val glideNormXs = ArrayList<Float>(128)
@@ -392,6 +395,7 @@ class KeyboardView(
     }
 
     private fun resetGlideGesture(fadeOut: Boolean) {
+        glideDecodeGen.incrementAndGet()
         glidePointerId = -1
         glideActive = false
         glideInitialCharCommitted = false
@@ -615,14 +619,6 @@ class KeyboardView(
                     }
                     rowLayout.addView(spacer)
                     continue
-                }
-
-                val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
-                val displayLabel = if (isSpaceLetterKey) KiboPrefs.getActiveLanguage(context) else spec.label
-                val resolvedTextSp = when {
-                    isSpaceLetterKey -> 12.5f
-                    spec.label.length > 1 -> actionTextSp
-                    else -> charTextSp
                 }
 
                 val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && shiftState > KrustBridge.SHIFT_OFF) {
@@ -1334,34 +1330,6 @@ class KeyboardView(
         return true
     }
 
-    private fun syncLetterGeometryToPredictor(
-        keyViews: List<View>,
-        keyLabels: List<String>,
-        areaWidth: Float,
-        areaHeight: Float
-    ) {
-        if (areaWidth <= 1f || areaHeight <= 1f) return
-        val chars = StringBuilder()
-        val xs = ArrayList<Float>(26)
-        val ys = ArrayList<Float>(26)
-        val rect = android.graphics.Rect()
-
-        val count = minOf(keyViews.size, keyLabels.size)
-        for (i in 0 until count) {
-            val label = keyLabels[i]
-            if (label.length == 1 && label[0].isLetter()) {
-                rect.set(0, 0, keyViews[i].width, keyViews[i].height)
-                offsetDescendantRectToMyCoords(keyViews[i], rect)
-                chars.append(label[0].lowercaseChar())
-                xs.add((rect.exactCenterX() / areaWidth).coerceIn(0f, 1f))
-                ys.add((rect.exactCenterY() / areaHeight).coerceIn(0f, 1f))
-            }
-        }
-        if (chars.isNotEmpty()) {
-            KrustBridge.nativeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
-        }
-    }
-
     private fun findKeyIndexAt(x: Float, y: Float): Int {
         val ix = x.toInt()
         val iy = y.toInt()
@@ -1527,6 +1495,7 @@ class KeyboardView(
                         if (!glideActive && hypot(x - glideDownX, y - glideDownY) > startSlop) {
                             glideActive = true
                             trailFadeAlpha = 1f
+                            popLastLetterTap()
                             dismissKeyPreview()
                             cancelLongPressTimer()
                             val startIdx = activePointers.get(pointerId, -1)
@@ -1545,13 +1514,25 @@ class KeyboardView(
                             val now = android.os.SystemClock.uptimeMillis()
                             if (now - lastLiveGlideDecodeMs >= 45L && glideNormXs.size >= 4) {
                                 lastLiveGlideDecodeMs = now
-                                val live = KrustBridge.safeDecodeGlide(
-                                    glideNormXs.toFloatArray(),
-                                    glideNormYs.toFloatArray(),
-                                    maxResults = 3
-                                ).filter { it.isNotBlank() }
-                                if (live.isNotEmpty()) {
-                                    onGlideCandidates?.invoke(live, glideInitialCharCommitted, glideStartShiftState, false)
+                                val xsSnapshot = glideNormXs.toFloatArray()
+                                val ysSnapshot = glideNormYs.toFloatArray()
+                                val hadInitial = glideInitialCharCommitted
+                                val startShift = glideStartShiftState
+                                val gen = glideDecodeGen.incrementAndGet()
+                                glideDecodeExecutor.execute {
+                                    if (glideDecodeGen.get() != gen) return@execute
+                                    val live = KrustBridge.safeDecodeGlide(
+                                        xsSnapshot,
+                                        ysSnapshot,
+                                        maxResults = 3
+                                    ).filter { it.isNotBlank() }
+                                    if (live.isNotEmpty() && glideDecodeGen.get() == gen) {
+                                        mainHandler.post {
+                                            if (glideActive && glideDecodeGen.get() == gen) {
+                                                onGlideCandidates?.invoke(live, hadInitial, startShift, false)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

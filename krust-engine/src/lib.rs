@@ -811,11 +811,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
         Ok(c) => c,
         Err(_) => return std::ptr::null_mut(),
     };
-    let empty_str = match env.new_string("") {
-        Ok(s) => s,
-        Err(_) => return std::ptr::null_mut(),
-    };
-    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, &empty_str) {
+    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, JObject::null()) {
         Ok(a) => a,
         Err(_) => return std::ptr::null_mut(),
     };
@@ -923,11 +919,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
         Ok(c) => c,
         Err(_) => return std::ptr::null_mut(),
     };
-    let empty_str = match env.new_string("") {
-        Ok(s) => s,
-        Err(_) => return std::ptr::null_mut(),
-    };
-    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, &empty_str) {
+    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, JObject::null()) {
         Ok(a) => a,
         Err(_) => return std::ptr::null_mut(),
     };

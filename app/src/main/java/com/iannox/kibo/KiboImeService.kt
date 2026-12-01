@@ -43,24 +43,21 @@ class KiboImeService : InputMethodService() {
     private val clipboardHistory = ArrayList<String>(24)
     private var clipboardManager: ClipboardManager? = null
 
-    private val activeWordBuffer = StringBuilder()
-    private val activeTapXs = ArrayList<Float>(32)
-    private val activeTapYs = ArrayList<Float>(32)
+    private var lastSyncedWord = ""
+    private var lastSyncedToken = ""
+    private var lastSyncedLang = ""
 
-    private var lastPredictedWord = ""
-
-    private fun currentWordBeforeCursor(): String {
-        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return ""
-        return before.takeLastWhile { it.isLetter() }
-    }
-
-    private fun currentTokenBeforeCursor(): String {
-        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return ""
-        return before.takeLastWhile { !it.isWhitespace() }
+    private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
+        val word = before.takeLastWhile { it.isLetter() }
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        return word to token
     }
 
     private fun resetWordPrediction() {
-        lastPredictedWord = ""
+        lastSyncedWord = ""
+        lastSyncedToken = ""
+        lastSyncedLang = ""
         lastGlidedWordLen = 0
         lastGlidedCommittedWithSpace = false
         keyboardView?.clearLetterTaps()
@@ -74,11 +71,18 @@ class KiboImeService : InputMethodService() {
         }
 
         val activeLang = KiboPrefs.getActiveLanguage(this)
-        val token = currentTokenBeforeCursor()
+        val (word, token) = extractWordAndTokenBeforeCursor()
+
+        if (word == lastSyncedWord && token == lastSyncedToken && activeLang == lastSyncedLang) {
+            return
+        }
+        lastSyncedWord = word
+        lastSyncedToken = token
+        lastSyncedLang = activeLang
+
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         if (shortcutMatch != null) {
             lastGlidedWordLen = 0
-            lastPredictedWord = token
             keyboardView?.updateSuggestions(
                 listOf(shortcutMatch.word, token),
                 willAutoReplace = true
@@ -86,9 +90,7 @@ class KiboImeService : InputMethodService() {
             return
         }
 
-        val word = currentWordBeforeCursor()
         if (word.isEmpty()) {
-            lastPredictedWord = ""
             keyboardView?.clearLetterTaps()
             if (lastGlidedWordLen == 0) {
                 keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
@@ -96,7 +98,6 @@ class KiboImeService : InputMethodService() {
             return
         }
         lastGlidedWordLen = 0
-        lastPredictedWord = word
 
         val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
             ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
@@ -125,9 +126,8 @@ class KiboImeService : InputMethodService() {
     private fun applySuggestionFromBar(chosenWord: String) {
         val ic = currentInputConnection ?: return
         val activeLang = KiboPrefs.getActiveLanguage(this)
-        val token = currentTokenBeforeCursor()
+        val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
-        val typed = currentWordBeforeCursor()
 
         ic.beginBatchEdit()
         try {
@@ -154,7 +154,7 @@ class KiboImeService : InputMethodService() {
     private fun handleSpaceWithAutoCorrect(): Boolean {
         val ic = currentInputConnection ?: return false
         val activeLang = KiboPrefs.getActiveLanguage(this)
-        val token = currentTokenBeforeCursor()
+        val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         if (shortcutMatch != null) {
             ic.beginBatchEdit()
@@ -169,21 +169,20 @@ class KiboImeService : InputMethodService() {
             return true
         }
 
-        val typed = currentWordBeforeCursor()
         if (typed.length >= 2 &&
             KiboPrefs.isSuggestionsEnabled(this) &&
             KiboPrefs.isAutoCorrectEnabled(this)
         ) {
-            val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
-                ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
-            val predictions = KrustBridge.safePredictWord(
-                typedWord = typed,
-                tapXs = tapXs,
-                tapYs = tapYs,
-                maxResults = 3
-            ).filter { it.isNotBlank() }
-
-            val top = keyboardView?.getPrimarySuggestion() ?: predictions.firstOrNull()
+            val top = keyboardView?.getPrimarySuggestion() ?: run {
+                val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
+                    ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
+                KrustBridge.safePredictWord(
+                    typedWord = typed,
+                    tapXs = tapXs,
+                    tapYs = tapYs,
+                    maxResults = 3
+                ).firstOrNull { it.isNotBlank() }
+            }
             if (top != null && !top.equals(typed, ignoreCase = true)) {
                 ic.beginBatchEdit()
                 try {
@@ -203,57 +202,6 @@ class KiboImeService : InputMethodService() {
         }
         resetWordPrediction()
         return false
-    }
-
-    private fun onLetterCommitted(ch: Char, normX: Float = -1f, normY: Float = -1f) {
-        if (!KiboPrefs.isSuggestionsEnabled(this)) return
-        activeWordBuffer.append(ch)
-        activeTapXs.add(normX)
-        activeTapYs.add(normY)
-        refreshWordPredictions()
-    }
-
-    private fun onBackspacePressed() {
-        if (activeWordBuffer.isNotEmpty()) {
-            activeWordBuffer.deleteCharAt(activeWordBuffer.length - 1)
-            if (activeTapXs.isNotEmpty()) activeTapXs.removeAt(activeTapXs.size - 1)
-            if (activeTapYs.isNotEmpty()) activeTapYs.removeAt(activeTapYs.size - 1)
-            refreshWordPredictions()
-        } else {
-            keyboardView?.updateSuggestions(emptyList())
-        }
-    }
-
-    private fun refreshWordPredictions() {
-        val word = activeWordBuffer.toString()
-        if (word.isEmpty() || !KiboPrefs.isSuggestionsEnabled(this)) {
-            keyboardView?.updateSuggestions(emptyList())
-            return
-        }
-        val predictions = KrustBridge.nativePredictWord(
-            typedWord = word,
-            tapXs = activeTapXs.toFloatArray(),
-            tapYs = activeTapYs.toFloatArray(),
-            maxResults = 3
-        ).filter { it.isNotBlank() }
-
-        // Keep exact typed word available in the 3rd slot when top candidate differs
-        val finalSlots = if (predictions.isNotEmpty() && !predictions[0].equals(word, ignoreCase = true)) {
-            listOfNotNull(predictions.getOrNull(0), predictions.getOrNull(1), word)
-        } else {
-            predictions
-        }
-        keyboardView?.updateSuggestions(finalSlots)
-    }
-
-    private fun currentSuggestionsContainExact(typed: String): Boolean {
-        val candidates = KrustBridge.nativePredictWord(
-            typedWord = typed,
-            tapXs = activeTapXs.toFloatArray(),
-            tapYs = activeTapYs.toFloatArray(),
-            maxResults = 3
-        )
-        return candidates.any { it.equals(typed, ignoreCase = true) }
     }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -347,8 +295,6 @@ class KiboImeService : InputMethodService() {
             true,
             screenshotObserver
         )
-
-        captureCurrentClipboard()
     }
 
     override fun onDestroy() {
@@ -486,7 +432,6 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowShown() {
         super.onWindowShown()
-        captureCurrentClipboard()
         KiboPrefs.syncToRust(this)
         keyboardView?.reloadPreferences()
         keyboardView?.refreshInsets()
@@ -498,7 +443,6 @@ class KiboImeService : InputMethodService() {
         syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)
         selectionModeActive = false
         selectionAnchor = -1
-        captureCurrentClipboard()
         KiboPrefs.syncToRust(this)
         val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
@@ -532,25 +476,6 @@ class KiboImeService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         keyboardView?.resetTransientModes()
-    }
-
-    private fun captureCurrentClipboard() {
-        val cm = clipboardManager ?: return
-        val clip = cm.primaryClip ?: return
-        if (clip.itemCount <= 0) return
-        val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
-        if (text.isEmpty()) return
-        clipboardHistory.remove(text)
-        clipboardHistory.add(0, text)
-        if (clipboardHistory.size > 20) {
-            clipboardHistory.removeAt(clipboardHistory.lastIndex)
-        }
-        keyboardView?.refreshClipboardPanel()
-    }
-
-    private fun getClipboardEntries(): List<String> {
-        captureCurrentClipboard()
-        return clipboardHistory.toList()
     }
 
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
@@ -662,8 +587,6 @@ class KiboImeService : InputMethodService() {
                 val selected = ic.getSelectedText(0)?.toString()
                 val ok = ic.performContextMenuAction(android.R.id.cut)
                 if (ok && !selected.isNullOrEmpty()) {
-                    clipboardHistory.remove(selected)
-                    clipboardHistory.add(0, selected)
                     keyboardView?.refreshClipboardPanel()
                 }
                 clearSelectionMode()
@@ -673,8 +596,6 @@ class KiboImeService : InputMethodService() {
                 val selected = ic.getSelectedText(0)?.toString()
                 val ok = ic.performContextMenuAction(android.R.id.copy)
                 if (ok && !selected.isNullOrEmpty()) {
-                    clipboardHistory.remove(selected)
-                    clipboardHistory.add(0, selected)
                     keyboardView?.refreshClipboardPanel()
                 }
                 ok
@@ -684,13 +605,11 @@ class KiboImeService : InputMethodService() {
                 ic.performContextMenuAction(android.R.id.paste)
             }
             CMD_PASTE_TEXT -> {
-                val ic = currentInputConnection ?: return false
                 val text = textArg ?: return false
                 ic.commitText(text, 1)
                 true
             }
             CMD_PASTE_IMAGE -> {
-                val ic = currentInputConnection ?: return false
                 val fileName = textArg ?: return false
                 val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
                 if (!file.exists()) return false

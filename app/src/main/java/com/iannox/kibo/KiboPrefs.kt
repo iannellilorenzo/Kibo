@@ -177,52 +177,6 @@ object KiboPrefs {
         return dir
     }
 
-    fun getNativeLibsDir(context: Context): File {
-        val dir = File(context.createDeviceProtectedStorageContext().filesDir, "libs")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
-    }
-
-    fun getGlideNativeLibFile(context: Context): File =
-        File(getNativeLibsDir(context), "libjni_latinimegoogle.so")
-
-    fun isGlideNativeLibInstalled(context: Context): Boolean {
-        val f = getGlideNativeLibFile(context)
-        return f.exists() && f.length() > 1024L
-    }
-
-    @Synchronized
-    fun importGlideNativeLibFromUri(context: Context, uri: Uri): Boolean {
-        return try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return false
-            // Verifica header ELF (\x7FELF)
-            if (bytes.size < 64 ||
-                bytes[0] != 0x7F.toByte() ||
-                bytes[1] != 'E'.code.toByte() ||
-                bytes[2] != 'L'.code.toByte() ||
-                bytes[3] != 'F'.code.toByte()
-            ) {
-                return false
-            }
-            val outFile = getGlideNativeLibFile(context)
-            val tmpFile = File(getNativeLibsDir(context), "libjni_latinimegoogle.so.tmp")
-            tmpFile.writeBytes(bytes)
-            tmpFile.setReadable(true, true)
-            tmpFile.setExecutable(true, true)
-            if (outFile.exists()) outFile.delete()
-            tmpFile.renameTo(outFile)
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    @Synchronized
-    fun deleteGlideNativeLib(context: Context): Boolean {
-        val f = getGlideNativeLibFile(context)
-        return !f.exists() || f.delete()
-    }
-
     private fun parseLanguagesSet(raw: String?): Set<String> {
         if (raw.isNullOrBlank() || raw.equals("ALL", ignoreCase = true)) {
             return setOf("IT", "EN", "ES")

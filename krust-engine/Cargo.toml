@@ -1,6 +1,6 @@
 [package]
 name = "krust-engine"
-version = "0.8.3"
+version = "0.9.1"
 edition = "2021"
 
 [lib]
@@ -11,8 +11,8 @@ crate-type = ["cdylib"]
 jni = "0.21"
 
 [profile.release]
-opt-level = "z"     # Ottimizza per dimensione minima del binario
+opt-level = 3     # Ottimizza performance di decoder DTW e beam search
 lto = true          # Link-Time Optimization
 codegen-units = 1   # Massima ottimizzazione cross-crate
 strip = true        # Rimuove simboli di debug dal .so finale
-panic = "abort"     # Elimina overhead di unwinding
+panic = "unwind"    # Consente catch_unwind ai confini JNI senza uccidere l'IME

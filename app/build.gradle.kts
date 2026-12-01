@@ -1,8 +1,54 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
 
+fun resolveNdkDir(): File? {
+    System.getenv("ANDROID_NDK_HOME")?.takeIf { it.isNotBlank() }?.let { path ->
+        val f = File(path)
+        if (f.isDirectory) return f
+    }
+    System.getenv("NDK_HOME")?.takeIf { it.isNotBlank() }?.let { path ->
+        val f = File(path)
+        if (f.isDirectory) return f
+    }
+
+    val props = Properties()
+    val localPropsFile = rootProject.file("local.properties")
+    if (localPropsFile.isFile) {
+        localPropsFile.inputStream().use { props.load(it) }
+    }
+
+    props.getProperty("ndk.dir")?.takeIf { it.isNotBlank() }?.let { path ->
+        val f = File(path)
+        if (f.isDirectory) return f
+    }
+
+    val sdkPath = props.getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_HOME")
+        ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: "${System.getenv("LOCALAPPDATA")}\\Android\\Sdk"
+
+    val ndkRoot = File(sdkPath, "ndk")
+    return ndkRoot.listFiles()
+        ?.filter { it.isDirectory && File(it, "source.properties").isFile }
+        ?.maxByOrNull { it.name }
+}
+
+val detectedNdkDir = resolveNdkDir()
+
 android {
+    if (detectedNdkDir != null) {
+        ndkVersion = detectedNdkDir.name
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
     namespace = "com.iannox.kibo"
     compileSdk {
         version = release(36) {
@@ -14,8 +60,8 @@ android {
         applicationId = "com.iannox.kibo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.8.5"
+        versionCode = 32
+        versionName = "0.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -37,4 +83,44 @@ android {
 
 dependencies {
     // Intentionally empty: zero third-party runtime dependencies.
+}
+
+val buildRustJni by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Compiles krust-engine native libraries with cargo-ndk (16 KB page aligned)"
+    val rustDir = rootProject.file("krust-engine")
+    val outJniDir = file("src/main/jniLibs")
+    val ndkDir = detectedNdkDir
+    workingDir = rustDir
+
+    val customTargets = (project.findProperty("rustTargets") as? String)
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+    val targets = if (!customTargets.isNullOrEmpty()) customTargets else listOf("arm64-v8a")
+
+    doFirst {
+        if (ndkDir == null) {
+            throw GradleException(
+                "Nessun Android NDK trovato. Installa 'NDK (Side by side)' da Android Studio -> SDK Manager -> SDK Tools oppure imposta ANDROID_NDK_HOME."
+            )
+        }
+        environment["ANDROID_NDK_HOME"] = ndkDir.absolutePath
+        environment.remove("RUSTFLAGS")
+        environment.remove("CARGO_ENCODED_RUSTFLAGS")
+    }
+
+    val cmd = mutableListOf("cargo", "ndk")
+    for (t in targets) {
+        cmd.add("-t")
+        cmd.add(t)
+    }
+    cmd.addAll(listOf("-o", outJniDir.absolutePath, "build", "--release"))
+    commandLine(cmd)
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    if (!project.hasProperty("skipRustBuild")) {
+        dependsOn(buildRustJni)
+    }
 }

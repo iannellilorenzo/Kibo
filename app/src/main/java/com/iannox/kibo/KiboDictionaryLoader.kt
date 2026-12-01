@@ -67,8 +67,14 @@ object KiboDictionaryLoader {
                     }
                 }
 
-                for ((word, freq) in KiboPrefs.getLearnedWords(appCtx)) {
-                    KrustBridge.safeLearnWord(word, freq)
+                val learned = KiboPrefs.getLearnedWords(appCtx)
+                if (learned.isNotEmpty()) {
+                    val learnedTsv = buildString(learned.size * 16) {
+                        for ((word, freq) in learned) {
+                            append(word).append('\t').append(freq).append('\n')
+                        }
+                    }
+                    KrustBridge.safeMergeDictionary(learnedTsv, activeMask)
                 }
 
                 for (personal in KiboPrefs.getPersonalWords(appCtx)) {

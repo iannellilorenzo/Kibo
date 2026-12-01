@@ -32,12 +32,10 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQ_IMPORT_DICT = 204
         private const val REQ_IMPORT_PERSONAL = 205
-        private const val REQ_IMPORT_NATIVE_LIB = 206
     }
 
     private var importedDictsListContainer: LinearLayout? = null
     private var personalWordsListContainer: LinearLayout? = null
-    private var nativeLibStatusLabel: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -484,86 +482,6 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
         typingBody.addView(glideTrailRow)
-        typingBody.addView(divider())
-
-        val nativeLibRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        val nativeLibInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
-            }
-        }
-        nativeLibInfo.addView(TextView(this).apply {
-            text = "External glide engine (.so)"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-        })
-        val statusTv = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.7f
-            setPadding(0, dp(2), 0, 0)
-        }
-        nativeLibStatusLabel = statusTv
-        nativeLibInfo.addView(statusTv)
-
-        val importSoBtn = Button(this).apply {
-            text = "Import .so"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_enter_text))
-            background = roundedBox(getColor(R.color.key_enter_bg), 8)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            setOnClickListener {
-                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(picker, REQ_IMPORT_NATIVE_LIB)
-            }
-        }
-
-        val removeSoBtn = Button(this).apply {
-            text = "✕"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_bg), 8)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = dp(6)
-            }
-            setOnClickListener {
-                KiboPrefs.deleteGlideNativeLib(this@SettingsActivity)
-                refreshNativeLibStatus()
-                android.widget.Toast.makeText(
-                    this@SettingsActivity,
-                    "External glide library removed",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
-        nativeLibRow.addView(nativeLibInfo)
-        nativeLibRow.addView(importSoBtn)
-        nativeLibRow.addView(removeSoBtn)
-        typingBody.addView(nativeLibRow)
-        refreshNativeLibStatus()
         typingBody.addView(divider())
 
         typingBody.addView(createSwitchRow(
@@ -1061,49 +979,8 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
-
-            REQ_IMPORT_PERSONAL -> {
-                showLanguageSelectionDialog("Assign languages to personal list", setOf("IT", "EN", "ES")) { langs ->
-                    val count = KiboPrefs.importPersonalWordsFromUri(this, uri, langs)
-                    if (count > 0) {
-                        refreshPersonalWordsList()
-                        KiboDictionaryLoader.reloadAllAsync(this)
-                        android.widget.Toast.makeText(
-                            this,
-                            "Added $count personal words",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        android.widget.Toast.makeText(
-                            this,
-                            "No valid words found in file",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
-
-            REQ_IMPORT_NATIVE_LIB -> {
-                val ok = KiboPrefs.importGlideNativeLibFromUri(this, uri)
-                refreshNativeLibStatus()
-                android.widget.Toast.makeText(
-                    this,
-                    if (ok) "libjni_latinimegoogle.so imported" else "Invalid .so binary (expected ARM64 ELF)",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
         }
     }
-
-    private fun refreshNativeLibStatus() {
-        val label = nativeLibStatusLabel ?: return
-        label.text = if (KiboPrefs.isGlideNativeLibInstalled(this)) {
-            "Loaded: libjni_latinimegoogle.so (active)"
-        } else {
-            "Not installed — using built-in Krust engine"
-        }
-    }
-
     private fun refreshPersonalWordsList() {
         val box = personalWordsListContainer ?: return
         box.removeAllViews()

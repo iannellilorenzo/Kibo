@@ -54,6 +54,11 @@ class KiboImeService : InputMethodService() {
         return before.takeLastWhile { it.isLetter() }
     }
 
+    private fun currentTokenBeforeCursor(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return ""
+        return before.takeLastWhile { !it.isWhitespace() }
+    }
+
     private fun resetWordPrediction() {
         lastPredictedWord = ""
         lastGlidedWordLen = 0
@@ -61,11 +66,26 @@ class KiboImeService : InputMethodService() {
         keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
     }
+
     private fun syncWordPredictionFromCursor() {
         if (!KiboPrefs.isSuggestionsEnabled(this)) {
             keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
+
+        val activeLang = KiboPrefs.getActiveLanguage(this)
+        val token = currentTokenBeforeCursor()
+        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        if (shortcutMatch != null) {
+            lastGlidedWordLen = 0
+            lastPredictedWord = token
+            keyboardView?.updateSuggestions(
+                listOf(shortcutMatch.word, token),
+                willAutoReplace = true
+            )
+            return
+        }
+
         val word = currentWordBeforeCursor()
         if (word.isEmpty()) {
             lastPredictedWord = ""
@@ -94,7 +114,6 @@ class KiboImeService : InputMethodService() {
                 top != null &&
                 !top.equals(word, ignoreCase = true)
 
-        // Keep exact typed word available in the 3rd slot when top candidate differs
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
             listOfNotNull(top, predictions.getOrNull(1), word)
         } else {
@@ -105,14 +124,20 @@ class KiboImeService : InputMethodService() {
 
     private fun applySuggestionFromBar(chosenWord: String) {
         val ic = currentInputConnection ?: return
+        val activeLang = KiboPrefs.getActiveLanguage(this)
+        val token = currentTokenBeforeCursor()
+        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         val typed = currentWordBeforeCursor()
+
         ic.beginBatchEdit()
         try {
-            if (typed.isNotEmpty()) {
+            if (shortcutMatch != null && shortcutMatch.word == chosenWord) {
+                ic.deleteSurroundingText(token.length, 0)
+                ic.commitText("$chosenWord ", 1)
+            } else if (typed.isNotEmpty()) {
                 ic.deleteSurroundingText(typed.length, 0)
                 ic.commitText("$chosenWord ", 1)
             } else if (lastGlidedWordLen > 0) {
-                // Replace the just-committed glide word + trailing space
                 ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
                 ic.commitText("$chosenWord ", 1)
             } else {
@@ -128,6 +153,22 @@ class KiboImeService : InputMethodService() {
 
     private fun handleSpaceWithAutoCorrect(): Boolean {
         val ic = currentInputConnection ?: return false
+        val activeLang = KiboPrefs.getActiveLanguage(this)
+        val token = currentTokenBeforeCursor()
+        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        if (shortcutMatch != null) {
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(token.length, 0)
+                ic.commitText("${shortcutMatch.word} ", 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            KiboPrefs.recordLearnedWord(this, shortcutMatch.word, 250)
+            resetWordPrediction()
+            return true
+        }
+
         val typed = currentWordBeforeCursor()
         if (typed.length >= 2 &&
             KiboPrefs.isSuggestionsEnabled(this) &&
@@ -330,8 +371,10 @@ class KiboImeService : InputMethodService() {
     private var lastGlidedCommittedWithSpace = false
 
     private fun syncLanguageFromSystemSubtype(subtype: InputMethodSubtype?) {
-        val locale = subtype?.locale ?: return
-        val resolved = KiboPrefs.normalizeLangCode(locale)
+        val tag = subtype?.languageTag?.takeIf { it.isNotBlank() }
+            ?: @Suppress("DEPRECATION") subtype?.locale
+            ?: return
+        val resolved = KiboPrefs.normalizeLangCode(tag)
         if (KiboPrefs.getActiveLanguage(this) != resolved) {
             KiboPrefs.setActiveLanguage(this, resolved)
             KiboDictionaryLoader.reloadAllAsync(this) {

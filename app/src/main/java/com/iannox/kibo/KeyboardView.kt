@@ -403,6 +403,13 @@ class KeyboardView(
         }
     }
 
+    private fun addGlidePoint(x: Float, y: Float) {
+        glideRawXs.add(x)
+        glideRawYs.add(y)
+        glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
+        glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+    }
+
     private fun resetGlideGesture(fadeOut: Boolean) {
         glideDecodeGen.incrementAndGet()
         glidePointerId = -1
@@ -1496,10 +1503,7 @@ class KeyboardView(
                     glideRawYs.clear()
                     glideNormXs.clear()
                     glideNormYs.clear()
-                    glideRawXs.add(x)
-                    glideRawYs.add(y)
-                    glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
-                    glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                    addGlidePoint(x, y)
                 } else if (activePointers.size() > 1) {
                     // Multi-touch fast chord typing cancels single-finger glide
                     resetGlideGesture(fadeOut = false)
@@ -1539,10 +1543,12 @@ class KeyboardView(
                             }
                         }
                         if (glideActive) {
-                            glideRawXs.add(x)
-                            glideRawYs.add(y)
-                            glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
-                            glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
+                            // Android batches touch samples per frame; on fast swipes the
+                            // in-between ones carry the corners the decoder needs.
+                            for (h in 0 until event.historySize) {
+                                addGlidePoint(event.getHistoricalX(i, h), event.getHistoricalY(i, h))
+                            }
+                            addGlidePoint(x, y)
                             if (glideTrailEnabled) {
                                 invalidate()
                             }

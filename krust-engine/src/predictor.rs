@@ -6,7 +6,138 @@ pub const LANG_IT: u8 = 1 << 0;
 pub const LANG_EN: u8 = 1 << 1;
 pub const LANG_ES: u8 = 1 << 2;
 pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES;
-pub const DEFAULT_GLIDE_BUCKET_TOP_K: usize = 450;
+
+#[cfg(test)]
+mod glide_eval;
+
+const GLIDE_SAMPLE_STEP: f32 = 0.26;
+/// Keeps every per-key visit set in one `u64`.
+const GLIDE_MAX_SAMPLES: usize = 52;
+const GLIDE_MAX_LETTERS_PER_STEP: usize = 3;
+const GLIDE_ENDPOINT_RADIUS_SQ: f32 = 1.9 * 1.9;
+const GLIDE_PERSONAL_BONUS: f32 = 5.5;
+const GLIDE_MISSING_KEY: (f32, f32) = (1.0e3, 1.0e3);
+
+/// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
+#[derive(Clone, Copy, Debug)]
+struct GlideParams {
+    /// Aim error of a letter the trace passes by.
+    hit_w: f32,
+    /// Deviation of the trace from the straight stroke between two letters, per key travelled.
+    path_w: f32,
+    /// Trace moving against the direction of the stroke it is aligned to, per key travelled.
+    dir_w: f32,
+    start_w: f32,
+    end_w: f32,
+    /// Weight of ln(frequency), the unigram language model.
+    lm_w: f32,
+    /// A word is decoded only if every letter is this close to the trace, in order.
+    near_radius: f32,
+}
+
+impl Default for GlideParams {
+    fn default() -> Self {
+        Self {
+            hit_w: 1.5,
+            path_w: 5.0,
+            dir_w: 8.0,
+            start_w: 2.5,
+            end_w: 2.5,
+            lm_w: 0.85,
+            near_radius: 1.5,
+        }
+    }
+}
+
+#[derive(Default)]
+struct GlideScratch {
+    dp: Vec<f32>,
+    keys: Vec<(f32, f32)>,
+    seg_dirs: Vec<(f32, f32)>,
+}
+
+/// Per-gesture data shared by every candidate.
+struct GlideTrace {
+    pts: Vec<(f32, f32)>,
+    /// `steps[t]` = arc length between samples t-1 and t (`steps[0]` = 0).
+    steps: Vec<f32>,
+    /// Unit direction of the step ending at sample t.
+    dirs: Vec<(f32, f32)>,
+    len: f32,
+    /// Bit t set when sample t lies within `near_radius` of the key.
+    near: [u64; 26],
+    /// Squared distance from each key to the closest point of the trace polyline.
+    min_hit: [f32; 26],
+}
+
+impl GlideTrace {
+    fn new(pts: Vec<(f32, f32)>, key_pos: &[(f32, f32); 26], near_radius: f32) -> Self {
+        let mut steps = vec![0.0f32; pts.len()];
+        let mut dirs = vec![(0.0f32, 0.0f32); pts.len()];
+        for t in 1..pts.len() {
+            let (dx, dy) = (pts[t].0 - pts[t - 1].0, pts[t].1 - pts[t - 1].1);
+            steps[t] = (dx * dx + dy * dy).sqrt();
+            let inv = 1.0 / steps[t].max(1e-6);
+            dirs[t] = (dx * inv, dy * inv);
+        }
+        let near_sq = near_radius * near_radius;
+        let mut near = [0u64; 26];
+        let mut min_hit = [f32::INFINITY; 26];
+        for (k, &kp) in key_pos.iter().enumerate() {
+            for (t, &pt) in pts.iter().enumerate().take(64) {
+                if dist_sq(pt, kp) <= near_sq {
+                    near[k] |= 1 << t;
+                }
+            }
+            min_hit[k] = pts
+                .windows(2)
+                .fold(f32::INFINITY, |m, w| m.min(seg_dist_sq(kp, w[0], w[1])));
+        }
+        Self {
+            len: steps.iter().sum(),
+            pts,
+            steps,
+            dirs,
+            near,
+            min_hit,
+        }
+    }
+
+    /// Cheap necessary condition: the trace passes near every letter in the word's order.
+    #[inline]
+    fn visits_in_order(&self, keys: &[u8]) -> bool {
+        let mut allowed = u64::MAX;
+        for &k in keys {
+            let hits = self.near[k as usize] & allowed;
+            if hits == 0 {
+                return false;
+            }
+            allowed = u64::MAX << hits.trailing_zeros();
+        }
+        true
+    }
+}
+
+#[inline]
+fn dist_sq(a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (a.0 - b.0, a.1 - b.1);
+    dx * dx + dy * dy
+}
+
+/// Squared distance from `p` to the segment `a`-`b`.
+#[inline]
+fn seg_dist_sq(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+    let (apx, apy) = (p.0 - a.0, p.1 - a.1);
+    let len_sq = abx * abx + aby * aby;
+    let t = if len_sq > 1e-8 {
+        ((apx * abx + apy * aby) / len_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (dx, dy) = (apx - abx * t, apy - aby * t);
+    dx * dx + dy * dy
+}
 
 #[derive(Clone, Debug)]
 struct TrieNode {
@@ -47,11 +178,62 @@ impl TrieNode {
 #[derive(Clone, Debug)]
 struct DictEntry {
     word: String,
+    /// Sum over every language; buckets are sorted by it.
     freq: u32,
     lang_mask: u8,
+    /// Frequency contributed by each language bit (IT, EN, ES).
+    lang_freqs: [u32; 3],
     is_personal: bool,
-    key_seq: Box<[(f32, f32)]>,
+    /// Letter indices with consecutive repeats collapsed (a double letter is one key).
+    keys: Box<[u8]>,
     ideal_len: f32,
+}
+
+impl DictEntry {
+    fn new(
+        word: String,
+        keys: Box<[u8]>,
+        ideal_len: f32,
+        is_personal: bool,
+        freq: u32,
+        lang_mask: u8,
+    ) -> Self {
+        let mut entry = Self {
+            word,
+            freq: 0,
+            lang_mask: 0,
+            lang_freqs: [0; 3],
+            is_personal,
+            keys,
+            ideal_len,
+        };
+        entry.add_freq(freq, lang_mask);
+        entry
+    }
+
+    fn add_freq(&mut self, freq: u32, lang_mask: u8) {
+        self.freq = self.freq.saturating_add(freq);
+        self.lang_mask |= lang_mask;
+        for (bit, lf) in self.lang_freqs.iter_mut().enumerate() {
+            if lang_mask & (1 << bit) != 0 {
+                *lf = lf.saturating_add(freq);
+            }
+        }
+    }
+
+    /// Frequency under the active languages only, so a word common in an inactive language
+    /// ("mesa" in Spanish) does not outrank its look-alikes in the active one ("messa").
+    /// Never above `freq`, which keeps the bucket order a valid pruning bound.
+    fn active_freq(&self, active_mask: u8) -> u32 {
+        if self.is_personal {
+            return self.freq;
+        }
+        (0..3)
+            .filter(|&bit| active_mask & (1 << bit) != 0)
+            .map(|bit| self.lang_freqs[bit])
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -72,7 +254,7 @@ struct PredictorState {
     personal_words: Vec<(String, u8)>,
     active_lang_mask: u8,
     total_words_indexed: usize,
-    glide_bucket_top_k: usize,
+    glide_params: GlideParams,
 }
 
 #[derive(Clone)]
@@ -91,7 +273,7 @@ impl PredictorEngine {
             personal_words: Vec::new(),
             active_lang_mask: LANG_IT,
             total_words_indexed: 0,
-            glide_bucket_top_k: DEFAULT_GLIDE_BUCKET_TOP_K,
+            glide_params: GlideParams::default(),
         };
 
         Self::install_default_qwerty_geometry(&mut state);
@@ -253,21 +435,23 @@ impl PredictorEngine {
         inv_sx: f32,
         inv_sy: f32,
         word: &str,
-    ) -> (Box<[(f32, f32)]>, f32) {
-        let mut seq = Vec::with_capacity(word.len());
-        for ch in word.chars() {
-            if let Some(idx) = Self::letter_index(ch) {
-                if let Some(pos) = key_coords[idx] {
-                    seq.push(pos);
-                }
-            }
-        }
+    ) -> (Box<[u8]>, f32) {
+        let mut keys: Vec<u8> = Vec::with_capacity(word.len());
         let mut ideal_len = 0.0f32;
-        for j in 1..seq.len() {
-            ideal_len +=
-                Self::key_dist(seq[j - 1].0, seq[j - 1].1, seq[j].0, seq[j].1, inv_sx, inv_sy);
+        let mut prev: Option<(f32, f32)> = None;
+        for ch in word.chars() {
+            let Some(idx) = Self::letter_index(ch) else { continue };
+            let Some(pos) = key_coords[idx] else { continue };
+            if keys.last() == Some(&(idx as u8)) {
+                continue;
+            }
+            if let Some(pp) = prev {
+                ideal_len += Self::key_dist(pp.0, pp.1, pos.0, pos.1, inv_sx, inv_sy);
+            }
+            keys.push(idx as u8);
+            prev = Some(pos);
         }
-        (seq.into_boxed_slice(), ideal_len)
+        (keys.into_boxed_slice(), ideal_len)
     }
 
     pub fn update_key_geometry(&mut self, chars: &str, xs: &[f32], ys: &[f32]) {
@@ -306,7 +490,7 @@ impl PredictorEngine {
             for entry in bucket.iter_mut() {
                 let (seq, ideal_len) =
                     Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &entry.word);
-                entry.key_seq = seq;
+                entry.keys = seq;
                 entry.ideal_len = ideal_len;
             }
         }
@@ -407,9 +591,13 @@ impl PredictorEngine {
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
         let mut staged_buckets: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
+        let glide_freqs = Self::fold_italian_accent_variants(&deduped);
 
-        for (word, freq) in deduped {
+        for ((word, freq), glide_freq) in deduped.into_iter().zip(glide_freqs) {
             Self::insert_trie_only(s, &word, freq, effective_mask);
+            if glide_freq == 0 {
+                continue;
+            }
             let mut first_ch = None;
             let mut last_ch = None;
             let mut alpha_count = 0usize;
@@ -429,16 +617,11 @@ impl PredictorEngine {
                     .personal_words
                     .iter()
                     .any(|(pw, _)| pw.eq_ignore_ascii_case(&word));
-                let (key_seq, ideal_len) =
+                let (keys, ideal_len) =
                     Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
-                staged_buckets.entry(bucket_key).or_default().push(DictEntry {
-                    word,
-                    freq,
-                    lang_mask: effective_mask,
-                    is_personal,
-                    key_seq,
-                    ideal_len,
-                });
+                let entry =
+                    DictEntry::new(word, keys, ideal_len, is_personal, glide_freq, effective_mask);
+                staged_buckets.entry(bucket_key).or_default().push(entry);
             }
         }
 
@@ -462,6 +645,9 @@ impl PredictorEngine {
                                 let n_val = new_iter.next().unwrap();
                                 o_val.freq = o_val.freq.saturating_add(n_val.freq);
                                 o_val.lang_mask |= n_val.lang_mask;
+                                for (o, n) in o_val.lang_freqs.iter_mut().zip(n_val.lang_freqs) {
+                                    *o = o.saturating_add(n);
+                                }
                                 o_val.is_personal |= n_val.is_personal;
                                 merged.push(o_val);
                             }
@@ -481,6 +667,45 @@ impl PredictorEngine {
                 *bucket = merged;
             }
         }
+    }
+
+    /// Glide frequency of each word, 0 when it is folded into another spelling.
+    ///
+    /// Subtitle-derived Italian lists spell many words both with and without the accent
+    /// ("perche"/"perché", "piu'"/"più"). A gesture cannot tell them apart, so the less frequent
+    /// spellings are folded into the dominant accented one, unless the plain word is clearly a
+    /// different, more common word ("la"/"là", "si"/"sì"). Only Italian orthography (grave
+    /// accents, "-ché") qualifies: Spanish acute pairs like "esta"/"está" are distinct words.
+    fn fold_italian_accent_variants(words: &[(String, u32)]) -> Vec<u32> {
+        let mut glide_freqs: Vec<u32> = words.iter().map(|w| w.1).collect();
+        let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, (w, _)) in words.iter().enumerate() {
+            if w.is_ascii() && !w.ends_with('\'') {
+                continue;
+            }
+            let base: String = w.chars().filter(|&c| c != '\'').map(Self::base_char).collect();
+            groups.entry(base).or_default().push(i);
+        }
+        for (base, mut idxs) in groups {
+            if let Ok(plain) = words.binary_search_by(|(w, _)| w.as_str().cmp(&base)) {
+                idxs.push(plain);
+            }
+            let Some(&acc) = idxs
+                .iter()
+                .filter(|&&i| words[i].0.chars().any(|c| "àèìòù".contains(c)) || words[i].0.ends_with("ché"))
+                .max_by_key(|&&i| words[i].1)
+            else {
+                continue;
+            };
+            let limit = words[acc].1.saturating_add(words[acc].1 / 2);
+            for i in idxs {
+                if i != acc && words[i].1 <= limit {
+                    glide_freqs[acc] = glide_freqs[acc].saturating_add(glide_freqs[i]);
+                    glide_freqs[i] = 0;
+                }
+            }
+        }
+        glide_freqs
     }
 
     pub fn insert_word(&mut self, raw_word: &str, freq: u32) {
@@ -560,22 +785,14 @@ impl PredictorEngine {
                     .any(|(pw, _)| pw.eq_ignore_ascii_case(&word));
             let inv_sx = 1.0 / s.scale_x;
             let inv_sy = 1.0 / s.scale_y;
-            let (key_seq, ideal_len) =
+            let (keys, ideal_len) =
                 Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
             let bucket = s.glide_buckets.entry(bucket_key).or_default();
             if let Some(existing) = bucket.iter_mut().find(|e| e.word == word) {
-                existing.freq = existing.freq.saturating_add(freq);
-                existing.lang_mask |= effective_mask;
+                existing.add_freq(freq, effective_mask);
                 existing.is_personal |= is_personal;
             } else {
-                bucket.push(DictEntry {
-                    word,
-                    freq,
-                    lang_mask: effective_mask,
-                    is_personal,
-                    key_seq,
-                    ideal_len,
-                });
+                bucket.push(DictEntry::new(word, keys, ideal_len, is_personal, freq, effective_mask));
             }
             bucket.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
         }
@@ -609,484 +826,251 @@ impl PredictorEngine {
         }
     }
 
+    /// Cleans the raw normalized trace and resamples it at equal arc-length steps, in key units.
     fn preprocess_glide_path(
-            raw_xs: &[f32],
-            raw_ys: &[f32],
-            inv_sx: f32,
-            inv_sy: f32,
-        ) -> (Vec<(f32, f32)>, Vec<f32>) {
-            let count = raw_xs.len().min(raw_ys.len());
-            if count < 2 {
-                return (Vec::new(), Vec::new());
-            }
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        inv_sx: f32,
+        inv_sy: f32,
+    ) -> Vec<(f32, f32)> {
+        let count = raw_xs.len().min(raw_ys.len());
+        if count < 2 {
+            return Vec::new();
+        }
+        let to_keys = |i: usize| (raw_xs[i].clamp(0.0, 1.0) * inv_sx, raw_ys[i].clamp(0.0, 1.0) * inv_sy);
 
-            // Misura densità locale dei campioni grezzi (a 120Hz = inversa della velocità del dito -> dwell weight)
-            let mut raw_dwell = vec![0.0f32; count];
-            let dwell_radius_sq = 0.22f32 * 0.22f32;
-            for i in 0..count {
-                let x0 = raw_xs[i].clamp(0.0, 1.0);
-                let y0 = raw_ys[i].clamp(0.0, 1.0);
-                let mut neighbors = 0u32;
-                let lo = i.saturating_sub(8);
-                let hi = (i + 9).min(count);
-                for j in lo..hi {
-                    if i == j {
-                        continue;
-                    }
-                    let x1 = raw_xs[j].clamp(0.0, 1.0);
-                    let y1 = raw_ys[j].clamp(0.0, 1.0);
-                    if Self::key_dist_sq(x0, y0, x1, y1, inv_sx, inv_sy) <= dwell_radius_sq {
-                        neighbors += 1;
-                    }
-                }
-                raw_dwell[i] = (neighbors as f32 / 7.0).clamp(0.0, 1.0);
-            }
-
-            let min_step_sq = 0.065f32 * 0.065f32;
-            let mut filtered: Vec<(f32, f32)> = Vec::with_capacity(count);
-            let mut filtered_dwell: Vec<f32> = Vec::with_capacity(count);
-            filtered.push((raw_xs[0].clamp(0.0, 1.0), raw_ys[0].clamp(0.0, 1.0)));
-            filtered_dwell.push(raw_dwell[0]);
-
-            for i in 1..count {
-                let pt = (raw_xs[i].clamp(0.0, 1.0), raw_ys[i].clamp(0.0, 1.0));
-                let prev = *filtered.last().unwrap();
-                if Self::key_dist_sq(prev.0, prev.1, pt.0, pt.1, inv_sx, inv_sy) >= min_step_sq {
+        let min_step_sq = 0.065f32 * 0.065f32;
+        let mut filtered: Vec<(f32, f32)> = Vec::with_capacity(count);
+        filtered.push(to_keys(0));
+        for i in 1..count {
+            let pt = to_keys(i);
+            if let Some(&prev) = filtered.last() {
+                if dist_sq(prev, pt) >= min_step_sq {
                     filtered.push(pt);
-                    filtered_dwell.push(raw_dwell[i]);
-                } else if let Some(last_dw) = filtered_dwell.last_mut() {
-                    if raw_dwell[i] > *last_dw {
-                        *last_dw = raw_dwell[i];
-                    }
                 }
             }
+        }
+        let lift = to_keys(count - 1);
+        if filtered.last() != Some(&lift) {
+            filtered.push(lift);
+        }
+        if filtered.len() < 2 {
+            return Vec::new();
+        }
 
-            if filtered.len() < 2 {
-                return (filtered, filtered_dwell);
-            }
-
-            // Smoothing leggero che preserva i vertici netti
-            let mut smoothed = filtered.clone();
-            if filtered.len() >= 5 {
-                for i in 1..filtered.len() - 1 {
-                    smoothed[i] = (
-                        0.12 * filtered[i - 1].0 + 0.76 * filtered[i].0 + 0.12 * filtered[i + 1].0,
-                        0.12 * filtered[i - 1].1 + 0.76 * filtered[i].1 + 0.12 * filtered[i + 1].1,
-                    );
-                }
-            }
-
-            let mut cum_len = vec![0.0f32; smoothed.len()];
-            for i in 1..smoothed.len() {
-                let d = Self::key_dist(
-                    smoothed[i - 1].0,
-                    smoothed[i - 1].1,
-                    smoothed[i].0,
-                    smoothed[i].1,
-                    inv_sx,
-                    inv_sy,
+        // Light smoothing that keeps sharp vertices
+        let mut smoothed = filtered.clone();
+        if filtered.len() >= 5 {
+            for i in 1..filtered.len() - 1 {
+                smoothed[i] = (
+                    0.12 * filtered[i - 1].0 + 0.76 * filtered[i].0 + 0.12 * filtered[i + 1].0,
+                    0.12 * filtered[i - 1].1 + 0.76 * filtered[i].1 + 0.12 * filtered[i + 1].1,
                 );
-                cum_len[i] = cum_len[i - 1] + d;
             }
-
-            let total_len = *cum_len.last().unwrap_or(&0.0);
-            if total_len < 0.22 {
-                return (vec![smoothed[0]], vec![1.0]);
-            }
-
-            let target_samples = ((total_len / 0.26).round() as usize).clamp(8, 52);
-            let mut resampled = Vec::with_capacity(target_samples);
-            let mut resampled_dwell = Vec::with_capacity(target_samples);
-            resampled.push(smoothed[0]);
-            resampled_dwell.push(1.0);
-
-            let mut seg_idx = 1usize;
-            for s in 1..target_samples - 1 {
-                let target_d = total_len * (s as f32) / ((target_samples - 1) as f32);
-                while seg_idx + 1 < cum_len.len() && cum_len[seg_idx] < target_d {
-                    seg_idx += 1;
-                }
-                let d0 = cum_len[seg_idx - 1];
-                let d1 = cum_len[seg_idx];
-                let span = (d1 - d0).max(1e-5);
-                let t = ((target_d - d0) / span).clamp(0.0, 1.0);
-                let p0 = smoothed[seg_idx - 1];
-                let p1 = smoothed[seg_idx];
-                resampled.push((p0.0 + (p1.0 - p0.0) * t, p0.1 + (p1.1 - p0.1) * t));
-                let dw = filtered_dwell[seg_idx - 1] * (1.0 - t) + filtered_dwell[seg_idx] * t;
-                resampled_dwell.push(dw);
-            }
-
-            resampled.push(*smoothed.last().unwrap());
-            resampled_dwell.push(1.0);
-            (resampled, resampled_dwell)
         }
 
-        fn compute_corner_weights(
-            pts: &[(f32, f32)],
-            dwell_weights: &[f32],
-            inv_sx: f32,
-            inv_sy: f32,
-        ) -> Vec<f32> {
-            let n = pts.len();
-            let mut weights = vec![0.0f32; n];
-            if n < 2 {
-                return weights;
-            }
-            weights[0] = 1.0;
-            weights[n - 1] = 1.0;
-            if n < 3 {
-                return weights;
-            }
-
-            for i in 1..n - 1 {
-                let mut max_turn = 0.0f32;
-                for span in [1usize, 2usize, 3usize] {
-                    if i >= span && i + span < n {
-                        let v1x = (pts[i].0 - pts[i - span].0) * inv_sx;
-                        let v1y = (pts[i].1 - pts[i - span].1) * inv_sy;
-                        let v2x = (pts[i + span].0 - pts[i].0) * inv_sx;
-                        let v2y = (pts[i + span].1 - pts[i].1) * inv_sy;
-                        let l1_sq = v1x * v1x + v1y * v1y;
-                        let l2_sq = v2x * v2x + v2y * v2y;
-                        if l1_sq > 1e-8 && l2_sq > 1e-8 {
-                            let cos_theta =
-                                ((v1x * v2x + v1y * v2y) / (l1_sq * l2_sq).sqrt()).clamp(-1.0, 1.0);
-                            let turn = ((1.0 - cos_theta) * 0.62).clamp(0.0, 1.0);
-                            if turn > max_turn {
-                                max_turn = turn;
-                            }
-                        }
-                    }
-                }
-                let dwell = dwell_weights.get(i).copied().unwrap_or(0.0);
-                let combined = (max_turn * 0.82 + dwell * 0.38).clamp(0.0, 1.0);
-                if combined >= 0.14 {
-                    weights[i] = combined;
-                }
-            }
-            weights
+        let mut cum_len = vec![0.0f32; smoothed.len()];
+        for i in 1..smoothed.len() {
+            cum_len[i] = cum_len[i - 1] + dist_sq(smoothed[i - 1], smoothed[i]).sqrt();
+        }
+        let total_len = cum_len[cum_len.len() - 1];
+        if total_len < 0.22 {
+            return Vec::new();
         }
 
-        #[allow(clippy::too_many_arguments)]
-        fn score_glide_entry(
-            state: &PredictorState,
-            entry: &DictEntry,
-            pts: &[(f32, f32)],
-            corner_weights: &[f32],
-            seg_dirs: &[(f32, f32)],
-            total_path_key_len: f32,
-            dp_buf: &mut Vec<f32>,
-        ) -> Option<f32> {
-            let key_seq = &entry.key_seq;
-            let m = key_seq.len();
-            let t_len = pts.len();
-            if m < 2 || t_len < 2 {
-                return None;
+        let target_samples = ((total_len / GLIDE_SAMPLE_STEP).round() as usize).clamp(8, GLIDE_MAX_SAMPLES);
+        let mut resampled = Vec::with_capacity(target_samples);
+        resampled.push(smoothed[0]);
+        let mut seg_idx = 1usize;
+        for s in 1..target_samples - 1 {
+            let target_d = total_len * (s as f32) / ((target_samples - 1) as f32);
+            while seg_idx + 1 < cum_len.len() && cum_len[seg_idx] < target_d {
+                seg_idx += 1;
             }
-
-            let inv_sx = 1.0 / state.scale_x;
-            let inv_sy = 1.0 / state.scale_y;
-
-            let start_err_sq =
-                Self::key_dist_sq(pts[0].0, pts[0].1, key_seq[0].0, key_seq[0].1, inv_sx, inv_sy);
-            let end_err_sq = Self::key_dist_sq(
-                pts[t_len - 1].0,
-                pts[t_len - 1].1,
-                key_seq[m - 1].0,
-                key_seq[m - 1].1,
-                inv_sx,
-                inv_sy,
-            );
-            let max_start_err = if entry.is_personal { 2.25f32 } else { 1.95f32 };
-            let max_end_err = if entry.is_personal { 2.40f32 } else { 2.15f32 };
-            if start_err_sq > max_start_err * max_start_err || end_err_sq > max_end_err * max_end_err {
-                return None;
-            }
-
-            // Soft waypoint reachability (tollera il taglio d'angolo sugli swipe rapidi senza eliminare parole lunghe)
-            let max_waypoint_err = if entry.is_personal { 2.45f32 } else { 2.20f32 };
-            let max_waypoint_err_sq = max_waypoint_err * max_waypoint_err;
-            let warn_waypoint_sq = 0.68f32 * 0.68f32;
-            let mut waypoint_penalty = 0.0f32;
-            for &(kx, ky) in key_seq.iter() {
-                let mut min_d_sq = f32::INFINITY;
-                for &(px, py) in pts {
-                    let d_sq = Self::key_dist_sq(px, py, kx, ky, inv_sx, inv_sy);
-                    if d_sq < min_d_sq {
-                        min_d_sq = d_sq;
-                    }
-                }
-                if min_d_sq > max_waypoint_err_sq {
-                    return None;
-                }
-                if min_d_sq > warn_waypoint_sq {
-                    let excess = min_d_sq.sqrt() - 0.68;
-                    waypoint_penalty += excess * excess * 1.15;
-                }
-            }
-
-            let inf = 1e9f32;
-            if dp_buf.len() < 2 * m {
-                dp_buf.resize(2 * m, inf);
-            }
-            let (mut prev_row, mut curr_row) = dp_buf[..2 * m].split_at_mut(m);
-            prev_row.fill(inf);
-            prev_row[0] = start_err_sq * 2.0;
-
-            for t in 1..t_len {
-                curr_row.fill(inf);
-                let pt = pts[t];
-                let (svx, svy) = seg_dirs[t];
-                let c_weight = corner_weights[t];
-
-                for j in 0..m {
-                    let kpos = key_seq[j];
-                    let d_sq = Self::key_dist_sq(pt.0, pt.1, kpos.0, kpos.1, inv_sx, inv_sy);
-                    let mut best = inf;
-
-                    let stay_prev = prev_row[j];
-                    if stay_prev < inf {
-                        // Sui segmenti rettilinei ad alta velocità costa pochissimo restare sul tasto precedente
-                        let stay_weight = if c_weight > 0.25 { 0.55 } else { 0.26 };
-                        let cand = stay_prev + d_sq * stay_weight;
-                        if cand < best {
-                            best = cand;
-                        }
-                    }
-
-                    if j > 0 && prev_row[j - 1] < inf {
-                        let prev_k = key_seq[j - 1];
-                        let is_double =
-                            (kpos.0 - prev_k.0).abs() < 1e-4 && (kpos.1 - prev_k.1).abs() < 1e-4;
-
-                        let dir_penalty = if !is_double {
-                            let kvx = (kpos.0 - prev_k.0) * inv_sx;
-                            let kvy = (kpos.1 - prev_k.1) * inv_sy;
-                            let klen = (kvx * kvx + kvy * kvy).sqrt().max(1e-5);
-                            let cos_sim = ((svx * kvx + svy * kvy) / klen).clamp(-1.0, 1.0);
-                            (1.0 - cos_sim) * 0.42
-                        } else if c_weight > 0.16 {
-                            0.06
-                        } else {
-                            0.28
-                        };
-
-                        let corner_discount = if c_weight > 0.18 && d_sq < 1.35 {
-                            -0.36 * c_weight
-                        } else {
-                            0.0
-                        };
-
-                        let step_cost = (d_sq * 1.02 + dir_penalty + corner_discount).max(0.015);
-                        let cand = prev_row[j - 1] + step_cost;
-                        if cand < best {
-                            best = cand;
-                        }
-                    }
-
-                    if j >= 2 && m >= 5 && prev_row[j - 2] < inf {
-                        let skip_cost = d_sq * 1.35 + 1.45;
-                        let cand = prev_row[j - 2] + skip_cost;
-                        if cand < best {
-                            best = cand;
-                        }
-                    }
-
-                    curr_row[j] = best;
-                }
-
-                std::mem::swap(&mut prev_row, &mut curr_row);
-            }
-
-            let align_cost = prev_row[m - 1];
-            if align_cost >= inf * 0.5 {
-                return None;
-            }
-
-            // Penalità per svolte/soste intenzionali della traccia lontano dalle lettere della parola
-            let mut missed_corner_penalty = 0.0f32;
-            for t in 1..t_len - 1 {
-                let cw = corner_weights[t];
-                if cw >= 0.20 {
-                    let pt = pts[t];
-                    let mut min_k_dist_sq = f32::INFINITY;
-                    for &(kx, ky) in key_seq.iter() {
-                        let d_sq = Self::key_dist_sq(pt.0, pt.1, kx, ky, inv_sx, inv_sy);
-                        if d_sq < min_k_dist_sq {
-                            min_k_dist_sq = d_sq;
-                        }
-                    }
-                    if min_k_dist_sq > 0.85 {
-                        let miss = min_k_dist_sq.sqrt() - 0.92;
-                        missed_corner_penalty += miss * cw * 4.4;
-                    }
-                }
-            }
-
-            let len_diff = (total_path_key_len - entry.ideal_len).abs();
-            let len_penalty = (len_diff - 1.35).max(0.0) * 0.34;
-
-            let norm_denom = (t_len as f32 + (m as f32) * 0.5).max(5.0);
-            let norm_align = align_cost / norm_denom;
-            let end_anchor_cost = start_err_sq * 1.45 + end_err_sq * 1.25;
-
-            let freq_prior = (entry.freq.max(1) as f32 + 1.0).ln() * 0.40;
-            let lang_offset = Self::language_score_offset(state.active_lang_mask, entry.lang_mask);
-            let personal_bonus = if entry.is_personal { 5.5 } else { 0.0 };
-
-            let total_score = freq_prior + lang_offset + personal_bonus
-                - (norm_align * 2.25
-                    + end_anchor_cost
-                    + missed_corner_penalty
-                    + len_penalty
-                    + waypoint_penalty);
-
-            Some(total_score)
+            let d0 = cum_len[seg_idx - 1];
+            let span = (cum_len[seg_idx] - d0).max(1e-5);
+            let t = ((target_d - d0) / span).clamp(0.0, 1.0);
+            let p0 = smoothed[seg_idx - 1];
+            let p1 = smoothed[seg_idx];
+            resampled.push((p0.0 + (p1.0 - p0.0) * t, p0.1 + (p1.1 - p0.1) * t));
         }
+        resampled.push(smoothed[smoothed.len() - 1]);
+        resampled
+    }
 
-        pub fn decode_glide(
-            &self,
-            raw_xs: &[f32],
-            raw_ys: &[f32],
-            max_results: usize,
-        ) -> Vec<String> {
-            let s = &self.inner;
-            if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
-                return Vec::new();
-            }
+    /// Negative log-likelihood of the trace given the word's key path (lower is better).
+    ///
+    /// Each trace point is aligned monotonically to the segment between two consecutive
+    /// letters and pays its squared distance from that segment, weighted by the arc length it
+    /// covers. Moving on to the next letter(s) between two samples pays the squared distance of
+    /// those keys from the trace step. Unlike key-center DTW this does not punish long straight
+    /// strokes, and corners the word needs but the trace lacks (or vice versa) cost naturally.
+    /// Returns early with `f32::INFINITY` once every alignment exceeds `budget`.
+    fn glide_geo_cost(
+        p: &GlideParams,
+        trace: &GlideTrace,
+        key_pos: &[(f32, f32); 26],
+        keys: &[u8],
+        budget: f32,
+        scratch: &mut GlideScratch,
+    ) -> f32 {
+        let n = keys.len();
+        let pts = &trace.pts;
+        let t_len = pts.len();
+        if n < 2 || t_len < 2 {
+            return f32::INFINITY;
+        }
+        scratch.keys.clear();
+        scratch.keys.extend(keys.iter().map(|&k| key_pos[k as usize]));
+        let kp = &scratch.keys;
+        scratch.seg_dirs.clear();
+        scratch.seg_dirs.extend(kp.windows(2).map(|w| {
+            let (dx, dy) = (w[1].0 - w[0].0, w[1].1 - w[0].1);
+            let inv = 1.0 / (dx * dx + dy * dy).sqrt().max(1e-6);
+            (dx * inv, dy * inv)
+        }));
+        let seg_dirs = &scratch.seg_dirs;
+        if scratch.dp.len() < 2 * n {
+            scratch.dp.resize(2 * n, f32::INFINITY);
+        }
+        let (mut prev, mut cur) = scratch.dp[..2 * n].split_at_mut(n);
+        prev.fill(f32::INFINITY);
+        prev[0] = p.start_w * dist_sq(pts[0], kp[0]);
 
-            let inv_sx = 1.0 / s.scale_x;
-            let inv_sy = 1.0 / s.scale_y;
-
-            let (pts, dwell_weights) = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
-            if pts.len() < 2 {
-                return Vec::new();
-            }
-
-            let corner_weights = Self::compute_corner_weights(&pts, &dwell_weights, inv_sx, inv_sy);
-            let mut total_path_key_len = 0.0f32;
-            let mut seg_dirs = vec![(0.0f32, 0.0f32); pts.len()];
-            for i in 1..pts.len() {
-                let svx = (pts[i].0 - pts[i - 1].0) * inv_sx;
-                let svy = (pts[i].1 - pts[i - 1].1) * inv_sy;
-                let slen = (svx * svx + svy * svy).sqrt().max(1e-5);
-                total_path_key_len += slen;
-                seg_dirs[i] = (svx / slen, svy / slen);
-            }
-
-            let start_pt = pts[0];
-            let end_pt = *pts.last().unwrap();
-            let max_start_dist_sq = 2.05f32 * 2.05f32;
-            let max_end_dist_sq = 2.25f32 * 2.25f32;
-
-            let mut start_keys: Vec<(char, f32)> = Vec::with_capacity(8);
-            let mut end_keys: Vec<(char, f32)> = Vec::with_capacity(8);
-            for (idx, pos_opt) in s.key_coords.iter().enumerate() {
-                if let Some((kx, ky)) = *pos_opt {
-                    let ch = (b'a' + idx as u8) as char;
-                    let ds_sq = Self::key_dist_sq(start_pt.0, start_pt.1, kx, ky, inv_sx, inv_sy);
-                    if ds_sq <= max_start_dist_sq {
-                        start_keys.push((ch, ds_sq));
-                    }
-                    let de_sq = Self::key_dist_sq(end_pt.0, end_pt.1, kx, ky, inv_sx, inv_sy);
-                    if de_sq <= max_end_dist_sq {
-                        end_keys.push((ch, de_sq));
-                    }
+        for t in 1..t_len {
+            let (a, b) = (pts[t - 1], pts[t]);
+            let path_w = p.path_w * trace.steps[t];
+            let dir_w = p.dir_w * trace.steps[t];
+            let (ux, uy) = trace.dirs[t];
+            let mut row_min = f32::INFINITY;
+            for j in 0..n {
+                let mut best = prev[j];
+                let mut acc = 0.0f32;
+                for back in 1..=GLIDE_MAX_LETTERS_PER_STEP.min(j) {
+                    acc += p.hit_w * seg_dist_sq(kp[j + 1 - back], a, b);
+                    best = best.min(prev[j - back] + acc);
                 }
+                let (dev, misalign) = if j + 1 < n {
+                    let (sx, sy) = seg_dirs[j];
+                    (seg_dist_sq(b, kp[j], kp[j + 1]), 1.0 - (ux * sx + uy * sy))
+                } else {
+                    (dist_sq(b, kp[j]), 1.0)
+                };
+                cur[j] = best + path_w * dev + dir_w * misalign;
+                row_min = row_min.min(cur[j]);
             }
-            start_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-            start_keys.truncate(5);
-            end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-            end_keys.truncate(6);
+            if row_min > budget {
+                return f32::INFINITY;
+            }
+            std::mem::swap(&mut prev, &mut cur);
+        }
+        prev[n - 1] + p.end_w * dist_sq(pts[t_len - 1], kp[n - 1])
+    }
 
-            let mut dp_buf: Vec<f32> = Vec::with_capacity(64);
-            let mut scored: HashMap<&str, f32> = HashMap::with_capacity(48);
-            let mut top_scores: Vec<f32> = Vec::with_capacity(max_results + 1);
+    pub fn decode_glide(&self, raw_xs: &[f32], raw_ys: &[f32], max_results: usize) -> Vec<String> {
+        let s = &self.inner;
+        if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
+            return Vec::new();
+        }
+        let inv_sx = 1.0 / s.scale_x;
+        let inv_sy = 1.0 / s.scale_y;
+        let pts = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
+        if pts.len() < 2 {
+            return Vec::new();
+        }
+        let p = &s.glide_params;
+        let key_pos = s
+            .key_coords
+            .map(|c| c.map_or(GLIDE_MISSING_KEY, |(x, y)| (x * inv_sx, y * inv_sy)));
+        let trace = GlideTrace::new(pts, &key_pos, p.near_radius);
+        let start_pt = trace.pts[0];
+        let end_pt = trace.pts[trace.pts.len() - 1];
 
-            let push_top_score = |top_scores: &mut Vec<f32>, sc: f32| {
-                if top_scores.len() < max_results {
-                    top_scores.push(sc);
-                    top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-                } else if let Some(last) = top_scores.last_mut() {
-                    if sc > *last {
-                        *last = sc;
-                        top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-                    }
-                }
-            };
+        let mut start_keys: Vec<(u8, f32)> = Vec::with_capacity(8);
+        let mut end_keys: Vec<(u8, f32)> = Vec::with_capacity(8);
+        for (idx, &kp) in key_pos.iter().enumerate() {
+            let ds = dist_sq(start_pt, kp);
+            if ds <= GLIDE_ENDPOINT_RADIUS_SQ {
+                start_keys.push((idx as u8, ds));
+            }
+            let de = dist_sq(end_pt, kp);
+            if de <= GLIDE_ENDPOINT_RADIUS_SQ {
+                end_keys.push((idx as u8, de));
+            }
+        }
+        start_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+        start_keys.truncate(4);
+        end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+        end_keys.truncate(5);
 
-            let top_k = s.glide_bucket_top_k;
-            for &(sc, _) in &start_keys {
-                for &(ec, _) in &end_keys {
-                    let Some(entries) = s.glide_buckets.get(&(sc, ec)) else {
+        let mut scratch = GlideScratch::default();
+        let mut top: Vec<(f32, &DictEntry)> = Vec::with_capacity(max_results + 1);
+        let worst_of = |top: &Vec<(f32, &DictEntry)>| {
+            if top.len() >= max_results {
+                top[top.len() - 1].0
+            } else {
+                f32::NEG_INFINITY
+            }
+        };
+
+        for &(sc, start_d) in &start_keys {
+            for &(ec, end_d) in &end_keys {
+                let bucket_key = ((b'a' + sc) as char, (b'a' + ec) as char);
+                let Some(entries) = s.glide_buckets.get(&bucket_key) else {
+                    continue;
+                };
+                let anchor_cost = p.start_w * start_d + p.end_w * end_d;
+                for entry in entries {
+                    if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
                         continue;
-                    };
-                    let mut valid_evaluated = 0usize;
-                    for (idx, entry) in entries.iter().enumerate() {
-                        if idx >= top_k && !entry.is_personal {
-                            continue;
-                        }
-                        if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
-                            continue;
-                        }
-                        let len_diff = (total_path_key_len - entry.ideal_len).abs();
-                        let max_len_diff = if entry.is_personal {
-                            5.0
-                        } else {
-                            3.8 + entry.ideal_len * 0.38
-                        };
-                        if len_diff > max_len_diff {
-                            continue;
-                        }
-
-                        if !entry.is_personal
-                            && valid_evaluated >= 32
-                            && top_scores.len() >= max_results
-                        {
-                            let upper_bound = (entry.freq.max(1) as f32 + 1.0).ln() * 0.40 + 1.65;
-                            if upper_bound < *top_scores.last().unwrap() {
-                                break;
-                            }
-                        }
-
-                        if let Some(score) = Self::score_glide_entry(
-                            s,
-                            entry,
-                            &pts,
-                            &corner_weights,
-                            &seg_dirs,
-                            total_path_key_len,
-                            &mut dp_buf,
-                        ) {
-                            valid_evaluated += 1;
-                            push_top_score(&mut top_scores, score);
-                            scored
-                                .entry(entry.word.as_str())
-                                .and_modify(|prev| {
-                                    if score > *prev {
-                                        *prev = score;
-                                    }
-                                })
-                                .or_insert(score);
-                        }
                     }
+                    let lang_offset = Self::language_score_offset(s.active_lang_mask, entry.lang_mask);
+                    let worst = worst_of(&top);
+                    // Buckets are sorted by total frequency, an upper bound of the active one:
+                    // no later entry can beat the current top.
+                    if !entry.is_personal
+                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset - anchor_cost <= worst
+                    {
+                        break;
+                    }
+                    let prior = p.lm_w * (entry.active_freq(s.active_lang_mask).max(1) as f32).ln()
+                        + lang_offset
+                        + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
+                    if prior - anchor_cost <= worst {
+                        continue;
+                    }
+                    let len_diff = (trace.len - entry.ideal_len).abs();
+                    let max_len_diff = if entry.is_personal { 5.0 } else { 3.8 + entry.ideal_len * 0.38 };
+                    if entry.keys.len() < 2
+                        || len_diff > max_len_diff
+                        || !trace.visits_in_order(&entry.keys)
+                    {
+                        continue;
+                    }
+                    let lower_bound = anchor_cost
+                        + p.hit_w
+                            * entry.keys[1..entry.keys.len() - 1]
+                                .iter()
+                                .map(|&k| trace.min_hit[k as usize])
+                                .sum::<f32>();
+                    if prior - lower_bound <= worst {
+                        continue;
+                    }
+                    let cost = Self::glide_geo_cost(p, &trace, &key_pos, &entry.keys, prior - worst, &mut scratch);
+                    let score = prior - cost;
+                    if score <= worst {
+                        continue;
+                    }
+                    let pos = top.partition_point(|&(sc, _)| sc >= score);
+                    top.insert(pos, (score, entry));
+                    top.truncate(max_results);
                 }
             }
-
-            let mut ranked: Vec<(String, f32)> = scored
-                .into_iter()
-                .map(|(w, sc)| (w.to_string(), sc))
-                .collect();
-            ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-            let raw_ranked: Vec<String> = ranked
-                .into_iter()
-                .take(max_results)
-                .map(|(w, _)| w)
-                .collect();
-
-            self.apply_personal_override(raw_ranked, max_results)
         }
+
+        let ranked: Vec<String> = top.into_iter().map(|(_, e)| e.word.clone()).collect();
+        self.apply_personal_override(ranked, max_results)
+    }
 
     fn base_char(ch: char) -> char {
         match ch.to_lowercase().next().unwrap_or(ch) {
@@ -1373,7 +1357,7 @@ mod tests {
             "er", "es", "os",
         ];
 
-        let mut make_lang = |salt: usize| -> String {
+        let make_lang = |salt: usize| -> String {
             let mut out = String::with_capacity(words_per_lang * 12);
             for i in 0..words_per_lang {
                 let p = prefixes[(i + salt) % prefixes.len()];
@@ -1471,5 +1455,182 @@ mod tests {
             p95,
             max
         );
+    }
+
+    const IT_DICT: &str = "che\t9800\nnon\t9500\nper\t9200\ncon\t8700\ncome\t8300\ncosa\t5200\ncose\t4100\n\
+casa\t4000\nchi\t3900\ncerto\t2600\ncarne\t900\ncane\t1100\nchiede\t700\ncapire\t1300\ncomune\t1500\n\
+comunque\t1400\nquello\t3200\nquella\t3100\nquelli\t1500\nquesto\t3500\nquesta\t3400\nquesti\t1800\n\
+quanto\t2400\nquando\t4300\nqui\t3000\nmio\t3300\nmodo\t2900\nmondo\t2500\nmolto\t4200\nmeglio\t2100\n\
+messaggio\t900\nmessaggi\t700\nmassaggio\t300\nmaggio\t800\nmese\t1200\ntra\t6100\ntanta\t1200\n\
+testa\t1500\nterra\t1700\ntastiera\t250\ntastiere\t120\ntutta\t2300\nperché\t6000\npare\t1400\n\
+parte\t3000\npesce\t800\npreme\t200\nprende\t1100\npersone\t1900\npotere\t1300\nanno\t3600\n\
+altro\t3700\nattraverso\t700\nadesso\t2000\nanche\t7000\nora\t3800\n";
+
+    const EN_DICT: &str = "the\t9900\nthat\t8800\nthis\t8600\nthey\t7000\nthen\t6500\nthrough\t1400\n\
+though\t1300\nthought\t1200\ntough\t400\nthorough\t300\ntrough\t60\nthrow\t500\ntruth\t700\n\
+teeth\t300\nmessage\t1100\nmessages\t600\nmassage\t300\nmanage\t600\nmenage\t20\nmore\t7200\n\
+make\t6000\nme\t8000\nmine\t1200\n";
+
+    fn decode_test_engine() -> PredictorEngine {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary(IT_DICT, LANG_IT);
+        engine.merge_dictionary(EN_DICT, LANG_EN);
+        engine.set_active_language_mask(LANG_IT | LANG_EN);
+        engine
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct SwipeStyle {
+        name: &'static str,
+        samples_per_key: f32,
+        offset: (f32, f32),
+        scale: f32,
+        smooth: usize,
+        jitter: f32,
+        seed: u32,
+    }
+
+    const STYLES: [SwipeStyle; 4] = [
+        SwipeStyle { name: "precise", samples_per_key: 8.0, offset: (0.0, 0.0), scale: 1.0, smooth: 1, jitter: 0.004, seed: 11 },
+        SwipeStyle { name: "fast-narrow", samples_per_key: 3.0, offset: (0.006, -0.02), scale: 0.86, smooth: 2, jitter: 0.006, seed: 23 },
+        SwipeStyle { name: "shifted", samples_per_key: 6.0, offset: (0.028, 0.06), scale: 1.0, smooth: 2, jitter: 0.005, seed: 37 },
+        SwipeStyle { name: "sloppy-wide", samples_per_key: 5.0, offset: (-0.02, 0.04), scale: 1.1, smooth: 3, jitter: 0.008, seed: 51 },
+    ];
+
+    fn synth_swipe(engine: &PredictorEngine, word: &str, style: SwipeStyle) -> (Vec<f32>, Vec<f32>) {
+        let s = &engine.inner;
+        let mut centers: Vec<(f32, f32)> = word
+            .chars()
+            .filter_map(|c| PredictorEngine::letter_index(c).and_then(|i| s.key_coords[i]))
+            .collect();
+        centers.dedup();
+        let n = centers.len() as f32;
+        let cx = centers.iter().map(|p| p.0).sum::<f32>() / n;
+        let cy = centers.iter().map(|p| p.1).sum::<f32>() / n;
+        for p in centers.iter_mut() {
+            p.0 = cx + (p.0 - cx) * style.scale + style.offset.0;
+            p.1 = cy + (p.1 - cy) * style.scale + style.offset.1;
+        }
+
+        let mut dense: Vec<(f32, f32)> = Vec::new();
+        for seg in centers.windows(2) {
+            let kx = (seg[1].0 - seg[0].0) / s.scale_x;
+            let ky = (seg[1].1 - seg[0].1) / s.scale_y;
+            let steps = (((kx * kx + ky * ky).sqrt() * style.samples_per_key).ceil() as usize).max(2);
+            for k in 0..steps {
+                let t = k as f32 / steps as f32;
+                dense.push((seg[0].0 + (seg[1].0 - seg[0].0) * t, seg[0].1 + (seg[1].1 - seg[0].1) * t));
+            }
+        }
+        dense.push(*centers.last().unwrap());
+
+        // Moving average cuts corners like a hurried finger; endpoints stay put.
+        let w = style.smooth;
+        let smoothed: Vec<(f32, f32)> = (0..dense.len())
+            .map(|i| {
+                if i == 0 || i + 1 == dense.len() {
+                    return dense[i];
+                }
+                let lo = i.saturating_sub(w);
+                let hi = (i + w + 1).min(dense.len());
+                let k = (hi - lo) as f32;
+                let sx: f32 = dense[lo..hi].iter().map(|p| p.0).sum();
+                let sy: f32 = dense[lo..hi].iter().map(|p| p.1).sum();
+                (sx / k, sy / k)
+            })
+            .collect();
+
+        let mut rng = style.seed.wrapping_mul(2_654_435_761).wrapping_add(word.len() as u32);
+        let mut jitter = || {
+            rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((rng >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * style.jitter
+        };
+        let xs = smoothed.iter().map(|p| (p.0 + jitter()).clamp(0.0, 1.0)).collect();
+        let ys = smoothed.iter().map(|p| (p.1 + jitter() * 1.5).clamp(0.0, 1.0)).collect();
+        (xs, ys)
+    }
+
+    fn assert_glide_top1(words: &[&str]) {
+        let engine = decode_test_engine();
+        let mut failures = Vec::new();
+        for &word in words {
+            for style in STYLES {
+                let (xs, ys) = synth_swipe(&engine, word, style);
+                let res = engine.decode_glide(&xs, &ys, 5);
+                if res.first().map(String::as_str) != Some(word) {
+                    failures.push(format!("{word} [{}] -> {:?}", style.name, res));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "glide top-1 misses:\n{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn glide_italian_long_words_beat_frequent_short_words() {
+        assert_glide_top1(&["comunque", "messaggio", "tastiera", "attraverso"]);
+    }
+
+    #[test]
+    fn glide_italian_q_words() {
+        assert_glide_top1(&["quello", "questo"]);
+    }
+
+    #[test]
+    fn glide_italian_accented_word() {
+        assert_glide_top1(&["perché"]);
+    }
+
+    #[test]
+    fn glide_english_confusable_words() {
+        assert_glide_top1(&["through", "message"]);
+    }
+
+    #[test]
+    fn glide_frequent_short_words_still_win_on_their_own_paths() {
+        assert_glide_top1(&["che", "come", "per", "the"]);
+    }
+
+    fn top1_for(engine: &PredictorEngine, word: &str) -> Option<String> {
+        let (xs, ys) = synth_swipe(engine, word, STYLES[0]);
+        engine.decode_glide(&xs, &ys, 3).into_iter().next()
+    }
+
+    #[test]
+    fn glide_prefers_italian_accented_spelling_over_unaccented_duplicate() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary(
+            "perche\t489341\nperché\t417508\nperchè\t71521\npiu\t394239\npiù\t424219\n\
+piu'\t29996\nla\t3887197\nlà\t43774\n",
+            LANG_IT,
+        );
+        engine.merge_dictionary("esta\t1051900\nestá\t2433246\n", LANG_ES);
+        engine.set_active_language_mask(LANG_ALL);
+        assert_eq!(top1_for(&engine, "perche").as_deref(), Some("perché"));
+        assert_eq!(top1_for(&engine, "piu").as_deref(), Some("più"));
+        assert_eq!(top1_for(&engine, "la").as_deref(), Some("la"));
+        let (xs, ys) = synth_swipe(&engine, "esta", STYLES[0]);
+        let res = engine.decode_glide(&xs, &ys, 3);
+        assert!(res.iter().any(|w| w == "esta") && res.iter().any(|w| w == "está"), "{res:?}");
+    }
+
+    #[test]
+    fn glide_ignores_frequency_from_inactive_languages() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("messa\t9000\nmesa\t300\n", LANG_IT);
+        engine.merge_dictionary("mesa\t900000\n", LANG_ES);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(top1_for(&engine, "messa").as_deref(), Some("messa"));
+    }
+
+    #[test]
+    fn glide_decodes_rare_words_buried_deep_in_a_bucket() {
+        let mut dict = String::new();
+        for i in 0..800 {
+            dict.push_str(&format!("t{}a\t{}\n", ["e", "r", "y", "u"][i % 4].repeat(1 + i / 4 % 3), 90_000 - i));
+        }
+        dict.push_str("tastiera\t40\n");
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary(&dict, LANG_IT);
+        assert_eq!(top1_for(&engine, "tastiera").as_deref(), Some("tastiera"));
     }
 }

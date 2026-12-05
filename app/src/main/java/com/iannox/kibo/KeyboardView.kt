@@ -2127,6 +2127,37 @@ class KeyboardView(
         }
     }
 
+
+    fun getPrimarySuggestion(): String? = currentSuggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
+
+    private val recentTapXs = ArrayList<Float>(32)
+    private val recentTapYs = ArrayList<Float>(32)
+
+    fun clearLetterTaps() {
+        recentTapXs.clear()
+        recentTapYs.clear()
+    }
+
+    fun popLastLetterTap() {
+        if (recentTapXs.isNotEmpty()) recentTapXs.removeAt(recentTapXs.size - 1)
+        if (recentTapYs.isNotEmpty()) recentTapYs.removeAt(recentTapYs.size - 1)
+    }
+
+    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> {
+        if (wordLen <= 0 || recentTapXs.size != wordLen || recentTapYs.size != wordLen) {
+            return FloatArray(wordLen) { -1f } to FloatArray(wordLen) { -1f }
+        }
+        return recentTapXs.toFloatArray() to recentTapYs.toFloatArray()
+    }
+
+    private var revertPillContainer: LinearLayout? = null
+    private var revertWordTextView: TextView? = null
+    private var revertCloseTextView: TextView? = null
+    private var autoCorrectRevertWord: String? = null
+
+    var onRevertAutoCorrect: ((String) -> Unit)? = null
+    var onDismissAutoCorrectRevert: (() -> Unit)? = null
+
     private fun buildSuggestionStrip(): LinearLayout {
         suggestionSlots.clear()
         val bar = LinearLayout(context).apply {
@@ -2137,6 +2168,46 @@ class KeyboardView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(34))
             visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen) VISIBLE else GONE
         }
+
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = GONE
+            setPadding(dp(12), dp(2), dp(6), dp(2))
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        }
+
+        val wordTv = TextView(context).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(2), dp(8), dp(2))
+            setOnClickListener {
+                val w = autoCorrectRevertWord ?: return@setOnClickListener
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                onRevertAutoCorrect?.invoke(w)
+            }
+        }
+
+        val closeTv = TextView(context).apply {
+            text = "✕"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setOnClickListener {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                onDismissAutoCorrectRevert?.invoke()
+            }
+        }
+
+        pill.addView(wordTv)
+        pill.addView(closeTv)
+        bar.addView(pill)
+        revertPillContainer = pill
+        revertWordTextView = wordTv
+        revertCloseTextView = closeTv
 
         for (slotIdx in 0 until 3) {
             val isPrimary = (slotIdx == 1)
@@ -2169,14 +2240,52 @@ class KeyboardView(
         return bar
     }
 
+    fun setAutoCorrectRevertCandidate(originalWord: String?) {
+        autoCorrectRevertWord = originalWord
+        updateSuggestions(currentSuggestions)
+    }
+
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
         currentSuggestions = candidates
         val enabled = KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen
-        suggestionBarContainer?.visibility = if (enabled) VISIBLE else GONE
-        if (!enabled || suggestionSlots.size < 3) return
+        val bar = suggestionBarContainer ?: return
+        bar.visibility = if (enabled) VISIBLE else GONE
+        if (!enabled) return
+
+        val accentColor = resolveSuggestionAccentColor()
+        val revertWord = autoCorrectRevertWord
+        if (!revertWord.isNullOrEmpty()) {
+            bar.gravity = Gravity.CENTER
+            for (slot in suggestionSlots) slot.visibility = GONE
+            revertPillContainer?.apply {
+                visibility = VISIBLE
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(
+                        Color.argb(
+                            38,
+                            Color.red(accentColor),
+                            Color.green(accentColor),
+                            Color.blue(accentColor)
+                        )
+                    )
+                    setStroke(dp(1), accentColor)
+                }
+            }
+            revertWordTextView?.apply {
+                text = "↩ \"$revertWord\""
+                setTextColor(accentColor)
+            }
+            revertCloseTextView?.setTextColor(accentColor)
+            return
+        }
+
+        bar.gravity = Gravity.CENTER_VERTICAL
+        revertPillContainer?.visibility = GONE
+        if (suggestionSlots.size < 3) return
 
         val highlightMode = KiboPrefs.getSuggestionHighlightMode(context)
-        val accentColor = resolveSuggestionAccentColor()
 
         // Place top match in center slot (1), 2nd on left (0), 3rd on right (2)
         val slotOrder = arrayOf(
@@ -2186,6 +2295,7 @@ class KeyboardView(
         )
         for (i in 0 until 3) {
             val slotView = suggestionSlots[i]
+            slotView.visibility = VISIBLE
             val word = slotOrder[i]
             slotView.text = word
             slotView.isClickable = word.isNotEmpty()
@@ -2210,27 +2320,5 @@ class KeyboardView(
                 slotView.background = null
             }
         }
-    }
-
-    fun getPrimarySuggestion(): String? = currentSuggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
-
-    private val recentTapXs = ArrayList<Float>(32)
-    private val recentTapYs = ArrayList<Float>(32)
-
-    fun clearLetterTaps() {
-        recentTapXs.clear()
-        recentTapYs.clear()
-    }
-
-    fun popLastLetterTap() {
-        if (recentTapXs.isNotEmpty()) recentTapXs.removeAt(recentTapXs.size - 1)
-        if (recentTapYs.isNotEmpty()) recentTapYs.removeAt(recentTapYs.size - 1)
-    }
-
-    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> {
-        if (wordLen <= 0 || recentTapXs.size != wordLen || recentTapYs.size != wordLen) {
-            return FloatArray(wordLen) { -1f } to FloatArray(wordLen) { -1f }
-        }
-        return recentTapXs.toFloatArray() to recentTapYs.toFloatArray()
     }
 }

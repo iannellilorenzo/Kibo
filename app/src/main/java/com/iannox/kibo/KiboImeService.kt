@@ -40,12 +40,13 @@ class KiboImeService : InputMethodService() {
     private var keyboardView: KeyboardView? = null
     private var selectionModeActive = false
     private var selectionAnchor = -1
-    private val clipboardHistory = ArrayList<String>(24)
     private var clipboardManager: ClipboardManager? = null
 
     private var lastSyncedWord = ""
     private var lastSyncedToken = ""
     private var lastSyncedLang = ""
+
+    private var ignoreNextAutoCorrectSelection = false
 
     private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
         val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
@@ -184,13 +185,37 @@ class KiboImeService : InputMethodService() {
                 ).firstOrNull { it.isNotBlank() }
             }
             if (top != null && !top.equals(typed, ignoreCase = true)) {
+                val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                val cursorBefore = extracted?.selectionEnd ?: -1
+                val styledTop = buildAutoCorrectedText(top, typed)
+
                 ic.beginBatchEdit()
                 try {
                     ic.deleteSurroundingText(typed.length, 0)
-                    ic.commitText("$top ", 1)
+                    ic.commitText(styledTop, 1)
+                    ic.commitText(" ", 1)
                 } finally {
                     ic.endBatchEdit()
                 }
+
+                if (cursorBefore >= typed.length) {
+                    val wordStart = cursorBefore - typed.length
+                    val wordEnd = wordStart + top.length
+                    if (recentAutoCorrections.size >= 5) {
+                        recentAutoCorrections.removeFirst()
+                    }
+                    recentAutoCorrections.addLast(
+                        AutoCorrectRecord(
+                            original = typed,
+                            replacement = top,
+                            start = wordStart,
+                            end = wordEnd
+                        )
+                    )
+                    ignoreNextAutoCorrectSelection = true
+                    lastKnownCursorPos = wordEnd + 1
+                }
+
                 KiboPrefs.recordLearnedWord(this, top, 150)
                 resetWordPrediction()
                 return true
@@ -202,6 +227,122 @@ class KiboImeService : InputMethodService() {
         }
         resetWordPrediction()
         return false
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+
+        if (ignoreNextAutoCorrectSelection) {
+            ignoreNextAutoCorrectSelection = false
+            lastKnownCursorPos = newSelEnd
+            return
+        }
+
+        if (recentAutoCorrections.isNotEmpty()) {
+            if (oldSelStart >= 0 && oldSelStart == oldSelEnd && newSelStart == newSelEnd) {
+                val delta = newSelStart - oldSelStart
+                val iter = recentAutoCorrections.iterator()
+                while (iter.hasNext()) {
+                    val rec = iter.next()
+                    if (oldSelStart < rec.start) {
+                        rec.start += delta
+                        rec.end += delta
+                        if (rec.start < 0) iter.remove()
+                    } else if (oldSelStart in (rec.start + 1) until rec.end && kotlin.math.abs(delta) == 1) {
+                        iter.remove()
+                    }
+                }
+            }
+
+            if (newSelStart == newSelEnd && newSelStart != oldSelStart) {
+                val hit = recentAutoCorrections.lastOrNull { newSelStart in it.start..it.end }
+                if (hit != null) {
+                    activeRevertRecord = hit
+                    lastKnownCursorPos = newSelStart
+                    keyboardView?.setAutoCorrectRevertCandidate(hit.original)
+                    return
+                }
+            }
+
+            if (activeRevertRecord != null &&
+                (newSelStart != newSelEnd || newSelStart !in activeRevertRecord!!.start..activeRevertRecord!!.end)
+            ) {
+                activeRevertRecord = null
+                keyboardView?.setAutoCorrectRevertCandidate(null)
+            }
+        }
+
+        lastKnownCursorPos = newSelStart
+        if (activeRevertRecord == null) {
+            syncWordPredictionFromCursor()
+        }
+    }
+
+    private fun revertActiveAutoCorrection() {
+        val rec = activeRevertRecord ?: return
+        val ic = currentInputConnection ?: return
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        val cursor = extracted?.selectionStart ?: lastKnownCursorPos
+        if (cursor < rec.start || cursor > rec.end) {
+            dismissActiveAutoCorrection()
+            return
+        }
+
+        val beforeLen = cursor - rec.start
+        val afterLen = rec.end - cursor
+        val oldSpanLen = rec.end - rec.start
+        var netDocShift = rec.original.length - oldSpanLen
+
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(beforeLen, afterLen)
+            val nextChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+            when {
+                nextChar == ' ' -> {
+                    ic.deleteSurroundingText(0, 1)
+                    ic.commitText("${rec.original} ", 1)
+                }
+                nextChar == null || nextChar.isLetterOrDigit() -> {
+                    ic.commitText("${rec.original} ", 1)
+                    netDocShift += 1
+                }
+                else -> {
+                    ic.commitText(rec.original, 1)
+                }
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+
+        for (other in recentAutoCorrections) {
+            if (other !== rec && other.start >= rec.end) {
+                other.start += netDocShift
+                other.end += netDocShift
+            }
+        }
+
+        ignoreNextAutoCorrectSelection = true
+        KiboPrefs.recordLearnedWord(this, rec.original, 500)
+        recentAutoCorrections.remove(rec)
+        activeRevertRecord = null
+        keyboardView?.setAutoCorrectRevertCandidate(null)
+        resetWordPrediction()
+    }
+
+    private fun dismissActiveAutoCorrection() {
+        val rec = activeRevertRecord
+        if (rec != null) {
+            recentAutoCorrections.remove(rec)
+        }
+        activeRevertRecord = null
+        keyboardView?.setAutoCorrectRevertCandidate(null)
     }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -425,6 +566,14 @@ class KiboImeService : InputMethodService() {
             imm?.showInputMethodPicker()
         }
 
+        view.onSpaceLongPress = {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+        }
+
+        view.onRevertAutoCorrect = { revertActiveAutoCorrection() }
+        view.onDismissAutoCorrectRevert = { dismissActiveAutoCorrection() }
+
         keyboardView = view
         return view
     }
@@ -454,18 +603,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         syncWordPredictionFromCursor()
-    }
-
-    override fun onUpdateSelection(
-        oldSelStart: Int,
-        oldSelEnd: Int,
-        newSelStart: Int,
-        newSelEnd: Int,
-        candidatesStart: Int,
-        candidatesEnd: Int
-    ) {
-        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        syncWordPredictionFromCursor()
+        clearAutoCorrectTracking()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -639,6 +777,66 @@ class KiboImeService : InputMethodService() {
             }
             else -> false
         }
+    }
+
+    private data class AutoCorrectRecord(
+        val original: String,
+        val replacement: String,
+        var start: Int,
+        var end: Int
+    )
+
+    private class ColoredUnderlineSpan(
+        private val color: Int,
+        private val thicknessPx: Float
+    ) : android.text.style.CharacterStyle(), android.text.style.UpdateAppearance {
+        override fun updateDrawState(tp: android.text.TextPaint) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                tp.underlineColor = color
+                tp.underlineThickness = thicknessPx
+            } else {
+                tp.isUnderlineText = true
+            }
+        }
+    }
+
+    private val recentAutoCorrections = ArrayDeque<AutoCorrectRecord>()
+    private var activeRevertRecord: AutoCorrectRecord? = null
+    private var lastKnownCursorPos = -1
+
+    private fun buildAutoCorrectedText(replacement: String, original: String): CharSequence {
+        val themeMode = KiboPrefs.getThemeMode(this)
+        val accentColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
+            KeyboardPalette.resolve(this, themeMode).keyEnterBg
+        } else {
+            KiboPrefs.getSuggestionAccentColor(this)
+        }
+        val thickness = resources.displayMetrics.density * 2f
+        val spannable = android.text.SpannableString(replacement)
+        spannable.setSpan(
+            android.text.style.SuggestionSpan(
+                this,
+                arrayOf(original),
+                android.text.style.SuggestionSpan.FLAG_AUTO_CORRECTION
+            ),
+            0,
+            replacement.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        spannable.setSpan(
+            ColoredUnderlineSpan(accentColor, thickness),
+            0,
+            replacement.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return spannable
+    }
+
+    private fun clearAutoCorrectTracking() {
+        recentAutoCorrections.clear()
+        activeRevertRecord = null
+        lastKnownCursorPos = -1
+        keyboardView?.setAutoCorrectRevertCandidate(null)
     }
 
     private fun clearSelectionMode() {

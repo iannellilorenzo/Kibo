@@ -1489,4 +1489,28 @@ object KiboPrefs {
     fun setGlideTrailEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_GLIDE_TRAIL_ENABLED, enabled).apply()
     }
+
+    private const val KEY_GLIDE_TRAIL_STYLE = "glide_trail_style"
+    private const val KEY_GLIDE_TRAIL_COLOR = "glide_trail_color"
+
+    const val GLIDE_TRAIL_STYLE_TAPERED = 0
+    const val GLIDE_TRAIL_STYLE_SMOOTH = 1
+    const val DEFAULT_GLIDE_TRAIL_COLOR = 0xFF4F8EF7.toInt()
+
+    fun getGlideTrailStyle(context: Context): Int =
+        prefs(context).getInt(KEY_GLIDE_TRAIL_STYLE, GLIDE_TRAIL_STYLE_TAPERED)
+            .coerceIn(GLIDE_TRAIL_STYLE_TAPERED, GLIDE_TRAIL_STYLE_SMOOTH)
+
+    fun setGlideTrailStyle(context: Context, style: Int) {
+        prefs(context).edit()
+            .putInt(KEY_GLIDE_TRAIL_STYLE, style.coerceIn(GLIDE_TRAIL_STYLE_TAPERED, GLIDE_TRAIL_STYLE_SMOOTH))
+            .apply()
+    }
+
+    fun getGlideTrailColor(context: Context): Int =
+        prefs(context).getInt(KEY_GLIDE_TRAIL_COLOR, DEFAULT_GLIDE_TRAIL_COLOR)
+
+    fun setGlideTrailColor(context: Context, color: Int) {
+        prefs(context).edit().putInt(KEY_GLIDE_TRAIL_COLOR, color).apply()
+    }
 }

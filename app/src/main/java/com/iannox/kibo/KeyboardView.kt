@@ -150,6 +150,8 @@ class KeyboardView(
 
     private var glideTypingEnabled = true
     private var glideTrailEnabled = true
+    private var glideTrailStyle = KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED
+    private var glideTrailColor = KiboPrefs.DEFAULT_GLIDE_TRAIL_COLOR
 
     private var glidePointerId = -1
     private var glideDownX = 0f
@@ -174,6 +176,7 @@ class KeyboardView(
         strokeCap = android.graphics.Paint.Cap.ROUND
         strokeJoin = android.graphics.Paint.Join.ROUND
     }
+    private val smoothTrailStrokePx = 4.5f * resources.displayMetrics.density
     private val trailFadeStep = object : Runnable {
         override fun run() {
             if (trailFadeAlpha <= 0.04f) {
@@ -347,6 +350,12 @@ class KeyboardView(
 
         glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
         glideTrailEnabled = KiboPrefs.isGlideTrailEnabled(context)
+        glideTrailStyle = KiboPrefs.getGlideTrailStyle(context)
+        glideTrailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
+            palette.keyEnterBg
+        } else {
+            KiboPrefs.getGlideTrailColor(context)
+        }
     }
 
     fun setSelectionModeVisual(active: Boolean) {
@@ -419,10 +428,31 @@ class KeyboardView(
         val totalPts = glideRawXs.size
         if (!glideTrailEnabled || trailFadeAlpha <= 0f || totalPts < 2) return
 
-        val baseColor = resolveSuggestionAccentColor()
-        val rgb = baseColor and 0x00FFFFFF
+        val rgb = glideTrailColor and 0x00FFFFFF
         val maxTailPoints = 26
         val startIdx = (totalPts - maxTailPoints).coerceAtLeast(0)
+
+        if (glideTrailStyle == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH) {
+            // Quadratic segments through the midpoints keep the stroke C1-continuous
+            // even at the coarse touch sampling rate of fast swipes.
+            val lastIdx = totalPts - 1
+            glideTrailPath.rewind()
+            glideTrailPath.moveTo(glideRawXs[startIdx], glideRawYs[startIdx])
+            for (i in (startIdx + 1) until lastIdx) {
+                glideTrailPath.quadTo(
+                    glideRawXs[i],
+                    glideRawYs[i],
+                    (glideRawXs[i] + glideRawXs[i + 1]) * 0.5f,
+                    (glideRawYs[i] + glideRawYs[i + 1]) * 0.5f
+                )
+            }
+            glideTrailPath.lineTo(glideRawXs[lastIdx], glideRawYs[lastIdx])
+            glideTrailPaint.strokeWidth = smoothTrailStrokePx
+            glideTrailPaint.color = rgb or ((trailFadeAlpha * 210f).toInt().coerceIn(0, 255) shl 24)
+            canvas.drawPath(glideTrailPath, glideTrailPaint)
+            return
+        }
+
         val span = (totalPts - 1 - startIdx).coerceAtLeast(1)
         val maxStroke = dp(7).toFloat() * (0.45f + 0.55f * trailFadeAlpha)
         val minStroke = dp(1).toFloat()

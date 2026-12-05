@@ -32,6 +32,16 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQ_IMPORT_DICT = 204
         private const val REQ_IMPORT_PERSONAL = 205
+
+        private val PRESET_SWATCH_COLORS = intArrayOf(
+            0xFF4F8EF7.toInt(), // Cobalt Blue
+            0xFF10B981.toInt(), // Emerald
+            0xFFF59E0B.toInt(), // Amber
+            0xFFEF4444.toInt(), // Coral Red
+            0xFFA855F7.toInt(), // Violet
+            0xFFEC4899.toInt(), // Rose
+            0xFF06B6D4.toInt()  // Cyan
+        )
     }
 
     private var importedDictsListContainer: LinearLayout? = null
@@ -117,10 +127,13 @@ class SettingsActivity : Activity() {
         val appearanceBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        // Assigned once the Typing card exists; theme-dependent pickers re-evaluate on change.
+        var onThemeModeChanged: () -> Unit = {}
         appearanceBody.addView(createThemeSelectorRow(
             initialMode = KiboPrefs.getThemeMode(this)
         ) { selectedMode ->
             KiboPrefs.setThemeMode(this, selectedMode)
+            onThemeModeChanged()
         })
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
@@ -278,109 +291,16 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(8), 0, dp(4))
         }
 
-        val accentSubtitleView = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.7f
-            setPadding(0, dp(2), 0, dp(8))
-        }
-
-        accentPickerSection.addView(TextView(this).apply {
-            text = "Replacement accent color"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-        })
+        val accentSubtitleView = subsectionSubtitle("")
+        accentPickerSection.addView(subsectionTitle("Replacement accent color"))
         accentPickerSection.addView(accentSubtitleView)
 
-        val presetColors = intArrayOf(
-            0xFF4F8EF7.toInt(), // Cobalt Blue
-            0xFF10B981.toInt(), // Emerald
-            0xFFF59E0B.toInt(), // Amber
-            0xFFEF4444.toInt(), // Coral Red
-            0xFFA855F7.toInt(), // Violet
-            0xFFEC4899.toInt(), // Rose
-            0xFF06B6D4.toInt()  // Cyan
+        val swatchesRow = createColorSwatchRow(
+            dialogTitle = "Custom Accent Hex",
+            current = { KiboPrefs.getSuggestionAccentColor(this) },
+            onPick = { KiboPrefs.setSuggestionAccentColor(this, it) }
         )
-        val swatchViews = ArrayList<View>(presetColors.size)
-
-        fun refreshAccentSwatches() {
-            val selected = KiboPrefs.getSuggestionAccentColor(this)
-            for (i in presetColors.indices) {
-                val c = presetColors[i]
-                val isSelected = (c == selected)
-                swatchViews[i].background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(c)
-                    if (isSelected) {
-                        setStroke(dp(3), getColor(R.color.key_text))
-                    } else {
-                        setStroke(dp(1), getColor(R.color.key_bg))
-                    }
-                }
-            }
-        }
-
-        val swatchesRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        for (colorVal in presetColors) {
-            val swatch = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-                    marginEnd = dp(8)
-                }
-                setOnClickListener {
-                    KiboPrefs.setSuggestionAccentColor(this@SettingsActivity, colorVal)
-                    refreshAccentSwatches()
-                }
-            }
-            swatchViews.add(swatch)
-            swatchesRow.addView(swatch)
-        }
-
-        val customHexBtn = android.widget.Button(this).apply {
-            text = "Hex"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_bg), 8)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            setOnClickListener {
-                val input = android.widget.EditText(this@SettingsActivity).apply {
-                    hint = "#4F8EF7"
-                    setText(String.format("#%06X", 0xFFFFFF and KiboPrefs.getSuggestionAccentColor(this@SettingsActivity)))
-                    setSingleLine()
-                }
-                android.app.AlertDialog.Builder(this@SettingsActivity)
-                    .setTitle("Custom Accent Hex")
-                    .setView(input)
-                    .setPositiveButton("Apply") { _, _ ->
-                        val raw = input.text?.toString()?.trim().orEmpty()
-                        val normalized = if (raw.startsWith("#")) raw else "#$raw"
-                        try {
-                            val parsed = android.graphics.Color.parseColor(normalized)
-                            KiboPrefs.setSuggestionAccentColor(this@SettingsActivity, parsed)
-                            refreshAccentSwatches()
-                        } catch (_: Throwable) {
-                            android.widget.Toast.makeText(
-                                this@SettingsActivity,
-                                "Invalid hex color (use #RRGGBB)",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-        }
-        swatchesRow.addView(customHexBtn)
         accentPickerSection.addView(swatchesRow)
-        refreshAccentSwatches()
 
         fun updateAccentPickerState() {
             val suggestionsOn = KiboPrefs.isSuggestionsEnabled(this)
@@ -401,62 +321,20 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(6))
         }
-        highlightSelectorContainer.addView(TextView(this).apply {
-            text = "Replacement highlight style"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-        })
-        highlightSelectorContainer.addView(TextView(this).apply {
-            text = "Visual indicator on the primary suggestion that Space will insert"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.7f
-            setPadding(0, dp(2), 0, dp(8))
-        })
-
-        val modeButtonsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = roundedBox(getColor(R.color.key_bg), 10)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        val modeOptions = listOf(
-            KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to "Bold",
-            KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to "Accent"
+        highlightSelectorContainer.addView(subsectionTitle("Replacement highlight style"))
+        highlightSelectorContainer.addView(
+            subsectionSubtitle("Visual indicator on the primary suggestion that Space will insert")
         )
-        val modeBtns = ArrayList<TextView>(2)
-
-        fun refreshModeButtons() {
-            val current = KiboPrefs.getSuggestionHighlightMode(this)
-            for (i in modeOptions.indices) {
-                val (modeVal, _) = modeOptions[i]
-                val active = (modeVal == current)
-                modeBtns[i].apply {
-                    setTextColor(if (active) getColor(R.color.key_enter_text) else getColor(R.color.key_text))
-                    background = if (active) roundedBox(getColor(R.color.key_enter_bg), 8) else null
-                }
-            }
-        }
-
-        for ((modeVal, label) in modeOptions) {
-            val btn = TextView(this).apply {
-                text = label
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
-                    KiboPrefs.setSuggestionHighlightMode(this@SettingsActivity, modeVal)
-                    refreshModeButtons()
-                    updateAccentPickerState()
-                }
-            }
-            modeBtns.add(btn)
-            modeButtonsRow.addView(btn)
-        }
-        highlightSelectorContainer.addView(modeButtonsRow)
-        refreshModeButtons()
+        highlightSelectorContainer.addView(createSegmentedSelector(
+            options = listOf(
+                KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to "Bold",
+                KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to "Accent"
+            ),
+            current = { KiboPrefs.getSuggestionHighlightMode(this) }
+        ) { modeVal ->
+            KiboPrefs.setSuggestionHighlightMode(this, modeVal)
+            updateAccentPickerState()
+        })
 
         typingBody.addView(highlightSelectorContainer)
         typingBody.addView(divider())
@@ -464,12 +342,61 @@ class SettingsActivity : Activity() {
         typingBody.addView(divider())
         updateAccentPickerState()
 
-        val glideTrailRow = createSwitchRow(
+        val glideTrailStyleSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(6))
+            addView(subsectionTitle("Glide trail style"))
+            addView(subsectionSubtitle("Tapered narrows toward your fingertip, Smooth keeps a uniform stroke"))
+            addView(createSegmentedSelector(
+                options = listOf(
+                    KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED to "Tapered",
+                    KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH to "Smooth"
+                ),
+                current = { KiboPrefs.getGlideTrailStyle(this@SettingsActivity) }
+            ) { styleVal ->
+                KiboPrefs.setGlideTrailStyle(this@SettingsActivity, styleVal)
+            })
+        }
+
+        val glideTrailColorSubtitle = subsectionSubtitle("")
+        val glideTrailSwatches = createColorSwatchRow(
+            dialogTitle = "Custom Trail Hex",
+            current = { KiboPrefs.getGlideTrailColor(this) },
+            onPick = { KiboPrefs.setGlideTrailColor(this, it) }
+        )
+        val glideTrailColorSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+            addView(subsectionTitle("Glide trail color"))
+            addView(glideTrailColorSubtitle)
+            addView(glideTrailSwatches)
+        }
+
+        lateinit var glideTrailRow: LinearLayout
+        fun updateGlideTrailControlsState() {
+            val glideOn = KiboPrefs.isGlideTypingEnabled(this)
+            val trailOn = glideOn && KiboPrefs.isGlideTrailEnabled(this)
+            val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+            glideTrailColorSubtitle.text = if (isDynamicTheme) {
+                "Inherited automatically from Material You wallpaper palette"
+            } else {
+                "Choose trail color for static Dark, AMOLED, and Light themes"
+            }
+            setViewTreeEnabled(glideTrailRow, glideOn)
+            setViewTreeEnabled(glideTrailStyleSection, trailOn)
+            setViewTreeEnabled(glideTrailColorSection, trailOn)
+            if (trailOn && isDynamicTheme) {
+                setViewTreeEnabled(glideTrailSwatches, false)
+            }
+        }
+
+        glideTrailRow = createSwitchRow(
             title = "Show glide trail",
             subtitle = "Render a fading accent trail along your swipe path",
             initialValue = KiboPrefs.isGlideTrailEnabled(this)
         ) { checked ->
             KiboPrefs.setGlideTrailEnabled(this, checked)
+            updateGlideTrailControlsState()
         }
 
         typingBody.addView(createSwitchRow(
@@ -478,11 +405,18 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isGlideTypingEnabled(this)
         ) { checked ->
             KiboPrefs.setGlideTypingEnabled(this, checked)
-            setViewTreeEnabled(glideTrailRow, checked)
+            updateGlideTrailControlsState()
         })
         typingBody.addView(divider())
         typingBody.addView(glideTrailRow)
+        typingBody.addView(glideTrailStyleSection)
+        typingBody.addView(glideTrailColorSection)
         typingBody.addView(divider())
+        updateGlideTrailControlsState()
+        onThemeModeChanged = {
+            updateAccentPickerState()
+            updateGlideTrailControlsState()
+        }
 
         typingBody.addView(createSwitchRow(
             title = "Suggestion strip",
@@ -533,6 +467,8 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(TextView(this).apply {
             text = "Exact-case words (e.g. 'Something') that override standard dictionaries for selected languages"
+
+
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(getColor(R.color.key_text))
             alpha = 0.7f
@@ -1989,6 +1925,144 @@ class SettingsActivity : Activity() {
                 setViewTreeEnabled(view.getChildAt(i), enabled)
             }
         }
+    }
+
+    private fun subsectionTitle(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(getColor(R.color.key_text))
+    }
+
+    private fun subsectionSubtitle(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        setTextColor(getColor(R.color.key_text))
+        alpha = 0.7f
+        setPadding(0, dp(2), 0, dp(8))
+    }
+
+    private fun createSegmentedSelector(
+        options: List<Pair<Int, String>>,
+        current: () -> Int,
+        onSelect: (Int) -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBox(getColor(R.color.key_bg), 10)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val buttons = ArrayList<TextView>(options.size)
+
+        fun refresh() {
+            val selected = current()
+            for (i in options.indices) {
+                val active = options[i].first == selected
+                buttons[i].setTextColor(getColor(if (active) R.color.key_enter_text else R.color.key_text))
+                buttons[i].background = if (active) roundedBox(getColor(R.color.key_enter_bg), 8) else null
+            }
+        }
+
+        for ((value, label) in options) {
+            val btn = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    onSelect(value)
+                    refresh()
+                }
+            }
+            buttons.add(btn)
+            row.addView(btn)
+        }
+        refresh()
+        return row
+    }
+
+    private fun createColorSwatchRow(
+        dialogTitle: String,
+        current: () -> Int,
+        onPick: (Int) -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val swatchViews = ArrayList<View>(PRESET_SWATCH_COLORS.size)
+
+        fun refresh() {
+            val selected = current()
+            for (i in PRESET_SWATCH_COLORS.indices) {
+                val c = PRESET_SWATCH_COLORS[i]
+                swatchViews[i].background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(c)
+                    if (c == selected) {
+                        setStroke(dp(3), getColor(R.color.key_text))
+                    } else {
+                        setStroke(dp(1), getColor(R.color.key_bg))
+                    }
+                }
+            }
+        }
+
+        for (colorVal in PRESET_SWATCH_COLORS) {
+            val swatch = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener {
+                    onPick(colorVal)
+                    refresh()
+                }
+            }
+            swatchViews.add(swatch)
+            row.addView(swatch)
+        }
+
+        row.addView(Button(this).apply {
+            text = "Hex"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_bg), 8)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                val input = EditText(this@SettingsActivity).apply {
+                    hint = "#4F8EF7"
+                    setText(String.format("#%06X", 0xFFFFFF and current()))
+                    setSingleLine()
+                }
+                android.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle(dialogTitle)
+                    .setView(input)
+                    .setPositiveButton("Apply") { _, _ ->
+                        val raw = input.text?.toString()?.trim().orEmpty()
+                        val normalized = if (raw.startsWith("#")) raw else "#$raw"
+                        try {
+                            onPick(android.graphics.Color.parseColor(normalized))
+                            refresh()
+                        } catch (_: Throwable) {
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                "Invalid hex color (use #RRGGBB)",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
+        refresh()
+        return row
     }
 
     private fun divider(): View = View(this).apply {

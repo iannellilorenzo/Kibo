@@ -416,27 +416,32 @@ class KeyboardView(
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
-        if (!glideTrailEnabled || trailFadeAlpha <= 0f || glideRawXs.size < 2) return
+        val totalPts = glideRawXs.size
+        if (!glideTrailEnabled || trailFadeAlpha <= 0f || totalPts < 2) return
 
         val baseColor = resolveSuggestionAccentColor()
-        val alphaInt = (trailFadeAlpha * 185f).toInt().coerceIn(0, 255)
-        glideTrailPaint.color = (baseColor and 0x00FFFFFF) or (alphaInt shl 24)
-        glideTrailPaint.strokeWidth = dp(6).toFloat() * (0.45f + 0.55f * trailFadeAlpha)
+        val rgb = baseColor and 0x00FFFFFF
+        val maxTailPoints = 26
+        val startIdx = (totalPts - maxTailPoints).coerceAtLeast(0)
+        val span = (totalPts - 1 - startIdx).coerceAtLeast(1)
+        val maxStroke = dp(7).toFloat() * (0.45f + 0.55f * trailFadeAlpha)
+        val minStroke = dp(1).toFloat()
 
-        glideTrailPath.reset()
-        glideTrailPath.moveTo(glideRawXs[0], glideRawYs[0])
-        for (i in 1 until glideRawXs.size) {
-            val prevX = glideRawXs[i - 1]
-            val prevY = glideRawYs[i - 1]
-            val curX = glideRawXs[i]
-            val curY = glideRawYs[i]
-            glideTrailPath.quadTo(prevX, prevY, (prevX + curX) * 0.5f, (prevY + curY) * 0.5f)
+        for (i in (startIdx + 1) until totalPts) {
+            val t = (i - startIdx).toFloat() / span.toFloat()
+            val eased = t * t
+            val alphaInt = (trailFadeAlpha * (35f + 175f * eased)).toInt().coerceIn(0, 255)
+            glideTrailPaint.color = rgb or (alphaInt shl 24)
+            glideTrailPaint.strokeWidth = minStroke + (maxStroke - minStroke) * t
+            canvas.drawLine(
+                glideRawXs[i - 1],
+                glideRawYs[i - 1],
+                glideRawXs[i],
+                glideRawYs[i],
+                glideTrailPaint
+            )
         }
-        val lastIdx = glideRawXs.size - 1
-        glideTrailPath.lineTo(glideRawXs[lastIdx], glideRawYs[lastIdx])
-        canvas.drawPath(glideTrailPath, glideTrailPaint)
     }
-
     fun cancelActiveTouches() {
         dismissKeyPreview()
         dismissAltPopup()
@@ -1730,6 +1735,13 @@ class KeyboardView(
         altCells.clear()
         selectedAltIndex = -1
 
+        val anchor = keyViews[keyIdx]
+        tempRect.set(0, 0, anchor.width, anchor.height)
+        offsetDescendantRectToMyCoords(anchor, tempRect)
+        altAnchorY = tempRect.exactCenterY()
+        val anchorCenterX = tempRect.exactCenterX()
+        val isRightSide = width > 0 && anchorCenterX > width * 0.55f
+
         val colsCount = min(alts.length, ALT_MAX_COLS)
         val containerPad = dp(4)
         val cellMargin = dp(2)
@@ -1741,10 +1753,15 @@ class KeyboardView(
         val cellPitch = cellW + cellMargin * 2
         val altFontSp = if (cellW < dp(34)) 17f else 20f
 
-        val rows: List<String> = if (alts.length <= ALT_MAX_COLS) {
+        val rawRows: List<String> = if (alts.length <= ALT_MAX_COLS) {
             listOf(alts)
         } else {
             listOf(alts.substring(ALT_MAX_COLS), alts.substring(0, ALT_MAX_COLS))
+        }
+        val rows: List<String> = if (isRightSide) {
+            rawRows.map { it.reversed() }
+        } else {
+            rawRows
         }
         altRowCount = rows.size
 
@@ -1760,17 +1777,16 @@ class KeyboardView(
             elevation = dp(6).toFloat()
         }
 
-        val anchor = keyViews[keyIdx]
-        tempRect.set(0, 0, anchor.width, anchor.height)
-        offsetDescendantRectToMyCoords(anchor, tempRect)
-        altAnchorY = tempRect.exactCenterY()
-
         val popupW = containerPad * 2 + colsCount * cellPitch
         val popupH = containerPad * 2 + altRowCount * (cellH + cellMargin * 2)
 
         getLocationInWindow(screenLoc)
-        val col0CenterOffset = containerPad + cellPitch / 2
-        val rawX = screenLoc[0] + tempRect.centerX() - col0CenterOffset
+        val anchorColOffset = if (isRightSide) {
+            popupW - containerPad - cellPitch / 2
+        } else {
+            containerPad + cellPitch / 2
+        }
+        val rawX = screenLoc[0] + tempRect.centerX() - anchorColOffset
         val minX = screenLoc[0] + dp(4)
         val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
         val clampedX = rawX.coerceIn(minX, maxX)
@@ -1778,6 +1794,8 @@ class KeyboardView(
         val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
 
         var defaultCellIdx = 0
+        var bestAnchorDist = Float.MAX_VALUE
+
         for (r in rows.indices) {
             val rowStr = rows[r]
             val rowView = LinearLayout(context).apply {
@@ -1798,8 +1816,12 @@ class KeyboardView(
                 }
                 val cellCenterX = localPopupLeft + containerPad + c * cellPitch + cellPitch / 2f
                 val cellIdx = altCells.size
-                if (r == rows.lastIndex && c == 0) {
-                    defaultCellIdx = cellIdx
+                if (r == rows.lastIndex) {
+                    val distToKey = abs(cellCenterX - anchorCenterX)
+                    if (distToKey < bestAnchorDist) {
+                        bestAnchorDist = distToKey
+                        defaultCellIdx = cellIdx
+                    }
                 }
                 altCells.add(AltCell(tv, ch, r, c, cellCenterX))
                 rowView.addView(tv)
@@ -1980,25 +2002,25 @@ class KeyboardView(
         val enter = KeySpec(
             label = "",
             code = KrustBridge.KEY_ENTER,
-            weight = 1.4f,
+            weight = 1.5f,
             style = STYLE_ENTER,
             iconRes = enterIconRes()
         )
         return if (isSplit) {
             listOf(
-                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.4f, STYLE_ACTION),
+                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
                 KeySpec(leftSym.toString(), leftSym.code, 1f),
-                KeySpec(" ", ' '.code, 2.1f),
+                KeySpec(" ", ' '.code, 2.5f),
                 spacer(splitGapWeight),
-                KeySpec(" ", ' '.code, 2.1f),
+                KeySpec(" ", ' '.code, 2.5f),
                 KeySpec(rightSym.toString(), rightSym.code, 1f),
                 enter
             )
         } else {
             listOf(
-                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.4f, STYLE_ACTION),
+                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
                 KeySpec(leftSym.toString(), leftSym.code, 1f),
-                KeySpec(" ", ' '.code, 4.2f),
+                KeySpec(" ", ' '.code, 5.0f),
                 KeySpec(rightSym.toString(), rightSym.code, 1f),
                 enter
             )
@@ -2014,44 +2036,44 @@ class KeyboardView(
     private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean, splitGapWeight: Float): List<List<KeySpec>> {
         return when (layoutMode) {
             KrustBridge.LAYOUT_SYMBOLS -> {
-                val s = customSym1Chars
-                val rows = ArrayList<List<KeySpec>>(4)
-                if (symbolsNumberRowEnabled) {
-                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
-                }
-                rows.add(splitRow(rowChars(s.substring(0, 5)), rowChars(s.substring(5, 9)), isSplit, splitGapWeight))
-                rows.add(
-                    splitRow(
-                        listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.4f, STYLE_ACTION)) +
-                                rowChars(s.substring(9, 13)),
-                        rowChars(s.substring(13, 16)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
-                        isSplit,
-                        splitGapWeight
-                    )
-                )
-                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[16], s[17], isSplit, splitGapWeight))
-                rows
-            }
-            KrustBridge.LAYOUT_SYMBOLS_ALT -> {
-                val s = customSym2Chars
+                val s = if (customSym1Chars.length >= 19) customSym1Chars else KiboPrefs.DEFAULT_SYM1_CHARS
                 val rows = ArrayList<List<KeySpec>>(4)
                 if (symbolsNumberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
                 }
                 rows.add(splitRow(rowChars(s.substring(0, 5)), rowChars(s.substring(5, 10)), isSplit, splitGapWeight))
-                rows.add(splitRow(rowChars(s.substring(10, 15)), rowChars(s.substring(15, 19)), isSplit, splitGapWeight))
                 rows.add(
                     splitRow(
-                        listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.4f, STYLE_ACTION)) +
-                                rowChars(s.substring(19, 23)),
-                        rowChars(s.substring(23, 26)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
+                        listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.5f, STYLE_ACTION)) +
+                                rowChars(s.substring(10, 14)),
+                        rowChars(s.substring(14, 17)) +
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
                         isSplit,
                         splitGapWeight
                     )
                 )
-                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[26], s[27], isSplit, splitGapWeight))
+                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[17], s[18], isSplit, splitGapWeight))
+                rows
+            }
+            KrustBridge.LAYOUT_SYMBOLS_ALT -> {
+                val s = if (customSym2Chars.length >= 29) customSym2Chars else KiboPrefs.DEFAULT_SYM2_CHARS
+                val rows = ArrayList<List<KeySpec>>(5)
+                if (symbolsNumberRowEnabled) {
+                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
+                }
+                rows.add(splitRow(rowChars(s.substring(0, 5)), rowChars(s.substring(5, 10)), isSplit, splitGapWeight))
+                rows.add(splitRow(rowChars(s.substring(10, 15)), rowChars(s.substring(15, 20)), isSplit, splitGapWeight))
+                rows.add(
+                    splitRow(
+                        listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.5f, STYLE_ACTION)) +
+                                rowChars(s.substring(20, 24)),
+                        rowChars(s.substring(24, 27)) +
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
+                        isSplit,
+                        splitGapWeight
+                    )
+                )
+                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[27], s[28], isSplit, splitGapWeight))
                 rows
             }
             KrustBridge.LAYOUT_NUMPAD -> {
@@ -2080,19 +2102,26 @@ class KeyboardView(
             else -> {
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                val l = customLetterChars
+                val l = if (customLetterChars.length >= 26) customLetterChars else KiboPrefs.DEFAULT_LETTER_CHARS
                 val rows = ArrayList<List<KeySpec>>(5)
                 if (numberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
                 }
                 rows.add(splitRow(rowLetters(l.substring(0, 5), upper), rowLetters(l.substring(5, 10), upper), isSplit, splitGapWeight))
-                rows.add(splitRow(rowLetters(l.substring(10, 15), upper), rowLetters(l.substring(15, 19), upper), isSplit, splitGapWeight))
                 rows.add(
                     splitRow(
-                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.4f, STYLE_ACTION)) +
+                        listOf(spacer(0.5f)) + rowLetters(l.substring(10, 15), upper),
+                        rowLetters(l.substring(15, 19), upper) + listOf(spacer(0.5f)),
+                        isSplit,
+                        splitGapWeight
+                    )
+                )
+                rows.add(
+                    splitRow(
+                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.5f, STYLE_ACTION)) +
                                 rowLetters(l.substring(19, 23), upper),
                         rowLetters(l.substring(23, 26), upper) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.4f, STYLE_ACTION)),
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
                         isSplit,
                         splitGapWeight
                     )

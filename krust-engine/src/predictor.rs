@@ -6,7 +6,7 @@ pub const LANG_IT: u8 = 1 << 0;
 pub const LANG_EN: u8 = 1 << 1;
 pub const LANG_ES: u8 = 1 << 2;
 pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES;
-pub const DEFAULT_GLIDE_BUCKET_TOP_K: usize = 120;
+pub const DEFAULT_GLIDE_BUCKET_TOP_K: usize = 450;
 
 #[derive(Clone, Debug)]
 struct TrieNode {
@@ -600,123 +600,6 @@ impl PredictorEngine {
         (dx * dx + dy * dy).sqrt()
     }
 
-    fn preprocess_glide_path(
-        raw_xs: &[f32],
-        raw_ys: &[f32],
-        inv_sx: f32,
-        inv_sy: f32,
-    ) -> Vec<(f32, f32)> {
-        let count = raw_xs.len().min(raw_ys.len());
-        if count < 2 {
-            return Vec::new();
-        }
-
-        let min_step_sq = 0.08f32 * 0.08f32;
-        let mut filtered: Vec<(f32, f32)> = Vec::with_capacity(count);
-        filtered.push((raw_xs[0].clamp(0.0, 1.0), raw_ys[0].clamp(0.0, 1.0)));
-
-        for i in 1..count {
-            let pt = (raw_xs[i].clamp(0.0, 1.0), raw_ys[i].clamp(0.0, 1.0));
-            let prev = *filtered.last().unwrap();
-            if Self::key_dist_sq(prev.0, prev.1, pt.0, pt.1, inv_sx, inv_sy) >= min_step_sq {
-                filtered.push(pt);
-            }
-        }
-
-        if filtered.len() < 2 {
-            return filtered;
-        }
-
-        let mut smoothed = filtered.clone();
-        if filtered.len() >= 4 {
-            for i in 1..filtered.len() - 1 {
-                smoothed[i] = (
-                    0.2 * filtered[i - 1].0 + 0.6 * filtered[i].0 + 0.2 * filtered[i + 1].0,
-                    0.2 * filtered[i - 1].1 + 0.6 * filtered[i].1 + 0.2 * filtered[i + 1].1,
-                );
-            }
-        }
-
-        let mut cum_len = vec![0.0f32; smoothed.len()];
-        for i in 1..smoothed.len() {
-            let d = Self::key_dist(
-                smoothed[i - 1].0,
-                smoothed[i - 1].1,
-                smoothed[i].0,
-                smoothed[i].1,
-                inv_sx,
-                inv_sy,
-            );
-            cum_len[i] = cum_len[i - 1] + d;
-        }
-
-        let total_len = *cum_len.last().unwrap_or(&0.0);
-        if total_len < 0.25 {
-            return vec![smoothed[0]];
-        }
-
-        let target_samples = ((total_len / 0.30).round() as usize).clamp(6, 44);
-        let mut resampled = Vec::with_capacity(target_samples);
-        resampled.push(smoothed[0]);
-
-        let mut seg_idx = 1usize;
-        for s in 1..target_samples - 1 {
-            let target_d = total_len * (s as f32) / ((target_samples - 1) as f32);
-            while seg_idx + 1 < cum_len.len() && cum_len[seg_idx] < target_d {
-                seg_idx += 1;
-            }
-            let d0 = cum_len[seg_idx - 1];
-            let d1 = cum_len[seg_idx];
-            let span = (d1 - d0).max(1e-5);
-            let t = ((target_d - d0) / span).clamp(0.0, 1.0);
-            let p0 = smoothed[seg_idx - 1];
-            let p1 = smoothed[seg_idx];
-            resampled.push((p0.0 + (p1.0 - p0.0) * t, p0.1 + (p1.1 - p0.1) * t));
-        }
-
-        resampled.push(*smoothed.last().unwrap());
-        resampled
-    }
-
-    fn compute_corner_weights(pts: &[(f32, f32)], inv_sx: f32, inv_sy: f32) -> Vec<f32> {
-        let n = pts.len();
-        let mut weights = vec![0.0f32; n];
-        if n < 2 {
-            return weights;
-        }
-        weights[0] = 1.0;
-        weights[n - 1] = 1.0;
-        if n < 3 {
-            return weights;
-        }
-
-        for i in 1..n - 1 {
-            let mut max_turn = 0.0f32;
-            for span in [1usize, 2usize] {
-                if i >= span && i + span < n {
-                    let v1x = (pts[i].0 - pts[i - span].0) * inv_sx;
-                    let v1y = (pts[i].1 - pts[i - span].1) * inv_sy;
-                    let v2x = (pts[i + span].0 - pts[i].0) * inv_sx;
-                    let v2y = (pts[i + span].1 - pts[i].1) * inv_sy;
-                    let l1_sq = v1x * v1x + v1y * v1y;
-                    let l2_sq = v2x * v2x + v2y * v2y;
-                    if l1_sq > 1e-8 && l2_sq > 1e-8 {
-                        let cos_theta =
-                            ((v1x * v2x + v1y * v2y) / (l1_sq * l2_sq).sqrt()).clamp(-1.0, 1.0);
-                        let turn = ((1.0 - cos_theta) * 0.55).clamp(0.0, 1.0);
-                        if turn > max_turn {
-                            max_turn = turn;
-                        }
-                    }
-                }
-            }
-            if max_turn >= 0.16 {
-                weights[i] = max_turn;
-            }
-        }
-        weights
-    }
-
     #[inline]
     fn language_score_offset(active_lang_mask: u8, lang_mask: u8) -> f32 {
         if (lang_mask & active_lang_mask) != 0 {
@@ -726,323 +609,484 @@ impl PredictorEngine {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn score_glide_entry(
-        state: &PredictorState,
-        entry: &DictEntry,
-        pts: &[(f32, f32)],
-        corner_weights: &[f32],
-        seg_dirs: &[(f32, f32)],
-        total_path_key_len: f32,
-        dp_buf: &mut Vec<f32>,
-    ) -> Option<f32> {
-        let key_seq = &entry.key_seq;
-        let m = key_seq.len();
-        let t_len = pts.len();
-        if m < 2 || t_len < 2 {
-            return None;
-        }
+    fn preprocess_glide_path(
+            raw_xs: &[f32],
+            raw_ys: &[f32],
+            inv_sx: f32,
+            inv_sy: f32,
+        ) -> (Vec<(f32, f32)>, Vec<f32>) {
+            let count = raw_xs.len().min(raw_ys.len());
+            if count < 2 {
+                return (Vec::new(), Vec::new());
+            }
 
-        let inv_sx = 1.0 / state.scale_x;
-        let inv_sy = 1.0 / state.scale_y;
+            // Misura densità locale dei campioni grezzi (a 120Hz = inversa della velocità del dito -> dwell weight)
+            let mut raw_dwell = vec![0.0f32; count];
+            let dwell_radius_sq = 0.22f32 * 0.22f32;
+            for i in 0..count {
+                let x0 = raw_xs[i].clamp(0.0, 1.0);
+                let y0 = raw_ys[i].clamp(0.0, 1.0);
+                let mut neighbors = 0u32;
+                let lo = i.saturating_sub(8);
+                let hi = (i + 9).min(count);
+                for j in lo..hi {
+                    if i == j {
+                        continue;
+                    }
+                    let x1 = raw_xs[j].clamp(0.0, 1.0);
+                    let y1 = raw_ys[j].clamp(0.0, 1.0);
+                    if Self::key_dist_sq(x0, y0, x1, y1, inv_sx, inv_sy) <= dwell_radius_sq {
+                        neighbors += 1;
+                    }
+                }
+                raw_dwell[i] = (neighbors as f32 / 7.0).clamp(0.0, 1.0);
+            }
 
-        let start_err_sq =
-            Self::key_dist_sq(pts[0].0, pts[0].1, key_seq[0].0, key_seq[0].1, inv_sx, inv_sy);
-        let end_err_sq = Self::key_dist_sq(
-            pts[t_len - 1].0,
-            pts[t_len - 1].1,
-            key_seq[m - 1].0,
-            key_seq[m - 1].1,
-            inv_sx,
-            inv_sy,
-        );
-        let max_anchor_err = if entry.is_personal { 2.05f32 } else { 1.65f32 };
-        let max_anchor_err_sq = max_anchor_err * max_anchor_err;
-        if start_err_sq > max_anchor_err_sq || end_err_sq > max_anchor_err_sq {
-            return None;
-        }
+            let min_step_sq = 0.065f32 * 0.065f32;
+            let mut filtered: Vec<(f32, f32)> = Vec::with_capacity(count);
+            let mut filtered_dwell: Vec<f32> = Vec::with_capacity(count);
+            filtered.push((raw_xs[0].clamp(0.0, 1.0), raw_ys[0].clamp(0.0, 1.0)));
+            filtered_dwell.push(raw_dwell[0]);
 
-        // Fast waypoint reachability gate using squared distances
-        let max_waypoint_err = if entry.is_personal { 1.75f32 } else { 1.42f32 };
-        let max_waypoint_err_sq = max_waypoint_err * max_waypoint_err;
-        let warn_waypoint_sq = 0.75f32 * 0.75f32;
-        let mut waypoint_penalty = 0.0f32;
-        for &(kx, ky) in key_seq.iter() {
-            let mut min_d_sq = f32::INFINITY;
-            for &(px, py) in pts {
-                let d_sq = Self::key_dist_sq(px, py, kx, ky, inv_sx, inv_sy);
-                if d_sq < min_d_sq {
-                    min_d_sq = d_sq;
+            for i in 1..count {
+                let pt = (raw_xs[i].clamp(0.0, 1.0), raw_ys[i].clamp(0.0, 1.0));
+                let prev = *filtered.last().unwrap();
+                if Self::key_dist_sq(prev.0, prev.1, pt.0, pt.1, inv_sx, inv_sy) >= min_step_sq {
+                    filtered.push(pt);
+                    filtered_dwell.push(raw_dwell[i]);
+                } else if let Some(last_dw) = filtered_dwell.last_mut() {
+                    if raw_dwell[i] > *last_dw {
+                        *last_dw = raw_dwell[i];
+                    }
                 }
             }
-            if min_d_sq > max_waypoint_err_sq {
+
+            if filtered.len() < 2 {
+                return (filtered, filtered_dwell);
+            }
+
+            // Smoothing leggero che preserva i vertici netti
+            let mut smoothed = filtered.clone();
+            if filtered.len() >= 5 {
+                for i in 1..filtered.len() - 1 {
+                    smoothed[i] = (
+                        0.12 * filtered[i - 1].0 + 0.76 * filtered[i].0 + 0.12 * filtered[i + 1].0,
+                        0.12 * filtered[i - 1].1 + 0.76 * filtered[i].1 + 0.12 * filtered[i + 1].1,
+                    );
+                }
+            }
+
+            let mut cum_len = vec![0.0f32; smoothed.len()];
+            for i in 1..smoothed.len() {
+                let d = Self::key_dist(
+                    smoothed[i - 1].0,
+                    smoothed[i - 1].1,
+                    smoothed[i].0,
+                    smoothed[i].1,
+                    inv_sx,
+                    inv_sy,
+                );
+                cum_len[i] = cum_len[i - 1] + d;
+            }
+
+            let total_len = *cum_len.last().unwrap_or(&0.0);
+            if total_len < 0.22 {
+                return (vec![smoothed[0]], vec![1.0]);
+            }
+
+            let target_samples = ((total_len / 0.26).round() as usize).clamp(8, 52);
+            let mut resampled = Vec::with_capacity(target_samples);
+            let mut resampled_dwell = Vec::with_capacity(target_samples);
+            resampled.push(smoothed[0]);
+            resampled_dwell.push(1.0);
+
+            let mut seg_idx = 1usize;
+            for s in 1..target_samples - 1 {
+                let target_d = total_len * (s as f32) / ((target_samples - 1) as f32);
+                while seg_idx + 1 < cum_len.len() && cum_len[seg_idx] < target_d {
+                    seg_idx += 1;
+                }
+                let d0 = cum_len[seg_idx - 1];
+                let d1 = cum_len[seg_idx];
+                let span = (d1 - d0).max(1e-5);
+                let t = ((target_d - d0) / span).clamp(0.0, 1.0);
+                let p0 = smoothed[seg_idx - 1];
+                let p1 = smoothed[seg_idx];
+                resampled.push((p0.0 + (p1.0 - p0.0) * t, p0.1 + (p1.1 - p0.1) * t));
+                let dw = filtered_dwell[seg_idx - 1] * (1.0 - t) + filtered_dwell[seg_idx] * t;
+                resampled_dwell.push(dw);
+            }
+
+            resampled.push(*smoothed.last().unwrap());
+            resampled_dwell.push(1.0);
+            (resampled, resampled_dwell)
+        }
+
+        fn compute_corner_weights(
+            pts: &[(f32, f32)],
+            dwell_weights: &[f32],
+            inv_sx: f32,
+            inv_sy: f32,
+        ) -> Vec<f32> {
+            let n = pts.len();
+            let mut weights = vec![0.0f32; n];
+            if n < 2 {
+                return weights;
+            }
+            weights[0] = 1.0;
+            weights[n - 1] = 1.0;
+            if n < 3 {
+                return weights;
+            }
+
+            for i in 1..n - 1 {
+                let mut max_turn = 0.0f32;
+                for span in [1usize, 2usize, 3usize] {
+                    if i >= span && i + span < n {
+                        let v1x = (pts[i].0 - pts[i - span].0) * inv_sx;
+                        let v1y = (pts[i].1 - pts[i - span].1) * inv_sy;
+                        let v2x = (pts[i + span].0 - pts[i].0) * inv_sx;
+                        let v2y = (pts[i + span].1 - pts[i].1) * inv_sy;
+                        let l1_sq = v1x * v1x + v1y * v1y;
+                        let l2_sq = v2x * v2x + v2y * v2y;
+                        if l1_sq > 1e-8 && l2_sq > 1e-8 {
+                            let cos_theta =
+                                ((v1x * v2x + v1y * v2y) / (l1_sq * l2_sq).sqrt()).clamp(-1.0, 1.0);
+                            let turn = ((1.0 - cos_theta) * 0.62).clamp(0.0, 1.0);
+                            if turn > max_turn {
+                                max_turn = turn;
+                            }
+                        }
+                    }
+                }
+                let dwell = dwell_weights.get(i).copied().unwrap_or(0.0);
+                let combined = (max_turn * 0.82 + dwell * 0.38).clamp(0.0, 1.0);
+                if combined >= 0.14 {
+                    weights[i] = combined;
+                }
+            }
+            weights
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn score_glide_entry(
+            state: &PredictorState,
+            entry: &DictEntry,
+            pts: &[(f32, f32)],
+            corner_weights: &[f32],
+            seg_dirs: &[(f32, f32)],
+            total_path_key_len: f32,
+            dp_buf: &mut Vec<f32>,
+        ) -> Option<f32> {
+            let key_seq = &entry.key_seq;
+            let m = key_seq.len();
+            let t_len = pts.len();
+            if m < 2 || t_len < 2 {
                 return None;
             }
-            if min_d_sq > warn_waypoint_sq {
-                waypoint_penalty += (min_d_sq.sqrt() - 0.75) * 0.9;
-            }
-        }
 
-        // Monotonic DTW alignment with 2-row rolling buffer (zero per-word allocations)
-        let inf = 1e9f32;
-        if dp_buf.len() < 2 * m {
-            dp_buf.resize(2 * m, inf);
-        }
-        let (mut prev_row, mut curr_row) = dp_buf[..2 * m].split_at_mut(m);
-        prev_row.fill(inf);
-        prev_row[0] = start_err_sq * 2.2;
+            let inv_sx = 1.0 / state.scale_x;
+            let inv_sy = 1.0 / state.scale_y;
 
-        for t in 1..t_len {
-            curr_row.fill(inf);
-            let pt = pts[t];
-            let (svx, svy) = seg_dirs[t];
-            let c_weight = corner_weights[t];
-
-            for j in 0..m {
-                let kpos = key_seq[j];
-                let d_sq = Self::key_dist_sq(pt.0, pt.1, kpos.0, kpos.1, inv_sx, inv_sy);
-                let mut best = inf;
-
-                let stay_prev = prev_row[j];
-                if stay_prev < inf {
-                    let cand = stay_prev + d_sq * 0.40;
-                    if cand < best {
-                        best = cand;
-                    }
-                }
-
-                if j > 0 && prev_row[j - 1] < inf {
-                    let prev_k = key_seq[j - 1];
-                    let is_double =
-                        (kpos.0 - prev_k.0).abs() < 1e-4 && (kpos.1 - prev_k.1).abs() < 1e-4;
-
-                    let dir_penalty = if !is_double {
-                        let kvx = (kpos.0 - prev_k.0) * inv_sx;
-                        let kvy = (kpos.1 - prev_k.1) * inv_sy;
-                        let klen = (kvx * kvx + kvy * kvy).sqrt().max(1e-5);
-                        let cos_sim = ((svx * kvx + svy * kvy) / klen).clamp(-1.0, 1.0);
-                        (1.0 - cos_sim) * 0.45
-                    } else if c_weight > 0.18 {
-                        0.10
-                    } else {
-                        0.30
-                    };
-
-                    let corner_discount = if c_weight > 0.20 && d_sq < 1.3225 {
-                        -0.28 * c_weight
-                    } else {
-                        0.0
-                    };
-
-                    let step_cost = (d_sq * 1.10 + dir_penalty + corner_discount).max(0.02);
-                    let cand = prev_row[j - 1] + step_cost;
-                    if cand < best {
-                        best = cand;
-                    }
-                }
-
-                if j >= 2 && m >= 6 && prev_row[j - 2] < inf {
-                    let skip_cost = d_sq * 1.45 + 1.65;
-                    let cand = prev_row[j - 2] + skip_cost;
-                    if cand < best {
-                        best = cand;
-                    }
-                }
-
-                curr_row[j] = best;
+            let start_err_sq =
+                Self::key_dist_sq(pts[0].0, pts[0].1, key_seq[0].0, key_seq[0].1, inv_sx, inv_sy);
+            let end_err_sq = Self::key_dist_sq(
+                pts[t_len - 1].0,
+                pts[t_len - 1].1,
+                key_seq[m - 1].0,
+                key_seq[m - 1].1,
+                inv_sx,
+                inv_sy,
+            );
+            let max_start_err = if entry.is_personal { 2.25f32 } else { 1.95f32 };
+            let max_end_err = if entry.is_personal { 2.40f32 } else { 2.15f32 };
+            if start_err_sq > max_start_err * max_start_err || end_err_sq > max_end_err * max_end_err {
+                return None;
             }
 
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
+            // Soft waypoint reachability (tollera il taglio d'angolo sugli swipe rapidi senza eliminare parole lunghe)
+            let max_waypoint_err = if entry.is_personal { 2.45f32 } else { 2.20f32 };
+            let max_waypoint_err_sq = max_waypoint_err * max_waypoint_err;
+            let warn_waypoint_sq = 0.68f32 * 0.68f32;
+            let mut waypoint_penalty = 0.0f32;
+            for &(kx, ky) in key_seq.iter() {
+                let mut min_d_sq = f32::INFINITY;
+                for &(px, py) in pts {
+                    let d_sq = Self::key_dist_sq(px, py, kx, ky, inv_sx, inv_sy);
+                    if d_sq < min_d_sq {
+                        min_d_sq = d_sq;
+                    }
+                }
+                if min_d_sq > max_waypoint_err_sq {
+                    return None;
+                }
+                if min_d_sq > warn_waypoint_sq {
+                    let excess = min_d_sq.sqrt() - 0.68;
+                    waypoint_penalty += excess * excess * 1.15;
+                }
+            }
 
-        let align_cost = prev_row[m - 1];
-        if align_cost >= inf * 0.5 {
-            return None;
-        }
+            let inf = 1e9f32;
+            if dp_buf.len() < 2 * m {
+                dp_buf.resize(2 * m, inf);
+            }
+            let (mut prev_row, mut curr_row) = dp_buf[..2 * m].split_at_mut(m);
+            prev_row.fill(inf);
+            prev_row[0] = start_err_sq * 2.0;
 
-        // Corner coverage check
-        let mut missed_corner_penalty = 0.0f32;
-        for t in 1..t_len - 1 {
-            let cw = corner_weights[t];
-            if cw >= 0.24 {
+            for t in 1..t_len {
+                curr_row.fill(inf);
                 let pt = pts[t];
-                let mut min_k_dist_sq = f32::INFINITY;
-                for &(kx, ky) in key_seq.iter() {
-                    let d_sq = Self::key_dist_sq(pt.0, pt.1, kx, ky, inv_sx, inv_sy);
-                    if d_sq < min_k_dist_sq {
-                        min_k_dist_sq = d_sq;
-                    }
-                }
-                if min_k_dist_sq > 1.0 {
-                    missed_corner_penalty += (min_k_dist_sq.sqrt() - 1.00) * cw * 3.6;
-                }
-            }
-        }
+                let (svx, svy) = seg_dirs[t];
+                let c_weight = corner_weights[t];
 
-        let len_diff = (total_path_key_len - entry.ideal_len).abs();
-        let len_penalty = (len_diff - 1.15).max(0.0) * 0.38;
+                for j in 0..m {
+                    let kpos = key_seq[j];
+                    let d_sq = Self::key_dist_sq(pt.0, pt.1, kpos.0, kpos.1, inv_sx, inv_sy);
+                    let mut best = inf;
 
-        let norm_align = align_cost / (t_len as f32).max(4.0);
-        let end_anchor_cost = (start_err_sq + end_err_sq) * 1.55;
-
-        let freq_prior = (entry.freq.max(1) as f32 + 1.0).ln() * 0.42;
-        let lang_offset = Self::language_score_offset(state.active_lang_mask, entry.lang_mask);
-        let personal_bonus = if entry.is_personal { 5.5 } else { 0.0 };
-
-        let total_score = freq_prior + lang_offset + personal_bonus
-            - (norm_align * 2.0
-                + end_anchor_cost
-                + missed_corner_penalty
-                + len_penalty
-                + waypoint_penalty);
-
-        Some(total_score)
-    }
-
-    pub fn decode_glide(
-        &self,
-        raw_xs: &[f32],
-        raw_ys: &[f32],
-        max_results: usize,
-    ) -> Vec<String> {
-        let s = &self.inner;
-        if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
-            return Vec::new();
-        }
-
-        let inv_sx = 1.0 / s.scale_x;
-        let inv_sy = 1.0 / s.scale_y;
-
-        let pts = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
-        if pts.len() < 2 {
-            return Vec::new();
-        }
-
-        let corner_weights = Self::compute_corner_weights(&pts, inv_sx, inv_sy);
-        let mut total_path_key_len = 0.0f32;
-        let mut seg_dirs = vec![(0.0f32, 0.0f32); pts.len()];
-        for i in 1..pts.len() {
-            let svx = (pts[i].0 - pts[i - 1].0) * inv_sx;
-            let svy = (pts[i].1 - pts[i - 1].1) * inv_sy;
-            let slen = (svx * svx + svy * svy).sqrt().max(1e-5);
-            total_path_key_len += slen;
-            seg_dirs[i] = (svx / slen, svy / slen);
-        }
-
-        let start_pt = pts[0];
-        let end_pt = *pts.last().unwrap();
-        let max_end_dist_sq = 1.75f32 * 1.75f32;
-
-        let mut start_keys: Vec<(char, f32)> = Vec::with_capacity(6);
-        let mut end_keys: Vec<(char, f32)> = Vec::with_capacity(6);
-        for (idx, pos_opt) in s.key_coords.iter().enumerate() {
-            if let Some((kx, ky)) = *pos_opt {
-                let ch = (b'a' + idx as u8) as char;
-                let ds_sq = Self::key_dist_sq(start_pt.0, start_pt.1, kx, ky, inv_sx, inv_sy);
-                if ds_sq <= max_end_dist_sq {
-                    start_keys.push((ch, ds_sq));
-                }
-                let de_sq = Self::key_dist_sq(end_pt.0, end_pt.1, kx, ky, inv_sx, inv_sy);
-                if de_sq <= max_end_dist_sq {
-                    end_keys.push((ch, de_sq));
-                }
-            }
-        }
-        start_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-        start_keys.truncate(4);
-        end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-        end_keys.truncate(4);
-
-        let mut dp_buf: Vec<f32> = Vec::with_capacity(64);
-        let mut scored: HashMap<&str, f32> = HashMap::with_capacity(32);
-        let mut top_scores: Vec<f32> = Vec::with_capacity(max_results + 1);
-
-        let push_top_score = |top_scores: &mut Vec<f32>, sc: f32| {
-            if top_scores.len() < max_results {
-                top_scores.push(sc);
-                top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-            } else if let Some(last) = top_scores.last_mut() {
-                if sc > *last {
-                    *last = sc;
-                    top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-                }
-            }
-        };
-
-        let top_k = s.glide_bucket_top_k;
-        for &(sc, _) in &start_keys {
-            for &(ec, _) in &end_keys {
-                let Some(entries) = s.glide_buckets.get(&(sc, ec)) else {
-                    continue;
-                };
-                let mut valid_evaluated = 0usize;
-                for (idx, entry) in entries.iter().enumerate() {
-                    if idx >= top_k && !entry.is_personal {
-                        continue;
-                    }
-                    // Pre-DTW filter 1: inactive language mask
-                    if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
-                        continue;
-                    }
-                    // Pre-DTW filter 2: cheap ideal path length check
-                    let len_diff = (total_path_key_len - entry.ideal_len).abs();
-                    let max_len_diff = if entry.is_personal {
-                        4.5
-                    } else {
-                        3.4 + entry.ideal_len * 0.35
-                    };
-                    if len_diff > max_len_diff {
-                        continue;
-                    }
-
-                    // Early-exit when bucket is sorted by freq and remaining entries cannot beat top-N
-                    if !entry.is_personal
-                        && valid_evaluated >= 24
-                        && top_scores.len() >= max_results
-                    {
-                        let upper_bound = (entry.freq.max(1) as f32 + 1.0).ln() * 0.42 + 1.65;
-                        if upper_bound < *top_scores.last().unwrap() {
-                            break;
+                    let stay_prev = prev_row[j];
+                    if stay_prev < inf {
+                        // Sui segmenti rettilinei ad alta velocità costa pochissimo restare sul tasto precedente
+                        let stay_weight = if c_weight > 0.25 { 0.55 } else { 0.26 };
+                        let cand = stay_prev + d_sq * stay_weight;
+                        if cand < best {
+                            best = cand;
                         }
                     }
 
-                    if let Some(score) = Self::score_glide_entry(
-                        s,
-                        entry,
-                        &pts,
-                        &corner_weights,
-                        &seg_dirs,
-                        total_path_key_len,
-                        &mut dp_buf,
-                    ) {
-                        valid_evaluated += 1;
-                        push_top_score(&mut top_scores, score);
-                        scored
-                            .entry(entry.word.as_str())
-                            .and_modify(|prev| {
-                                if score > *prev {
-                                    *prev = score;
-                                }
-                            })
-                            .or_insert(score);
+                    if j > 0 && prev_row[j - 1] < inf {
+                        let prev_k = key_seq[j - 1];
+                        let is_double =
+                            (kpos.0 - prev_k.0).abs() < 1e-4 && (kpos.1 - prev_k.1).abs() < 1e-4;
+
+                        let dir_penalty = if !is_double {
+                            let kvx = (kpos.0 - prev_k.0) * inv_sx;
+                            let kvy = (kpos.1 - prev_k.1) * inv_sy;
+                            let klen = (kvx * kvx + kvy * kvy).sqrt().max(1e-5);
+                            let cos_sim = ((svx * kvx + svy * kvy) / klen).clamp(-1.0, 1.0);
+                            (1.0 - cos_sim) * 0.42
+                        } else if c_weight > 0.16 {
+                            0.06
+                        } else {
+                            0.28
+                        };
+
+                        let corner_discount = if c_weight > 0.18 && d_sq < 1.35 {
+                            -0.36 * c_weight
+                        } else {
+                            0.0
+                        };
+
+                        let step_cost = (d_sq * 1.02 + dir_penalty + corner_discount).max(0.015);
+                        let cand = prev_row[j - 1] + step_cost;
+                        if cand < best {
+                            best = cand;
+                        }
+                    }
+
+                    if j >= 2 && m >= 5 && prev_row[j - 2] < inf {
+                        let skip_cost = d_sq * 1.35 + 1.45;
+                        let cand = prev_row[j - 2] + skip_cost;
+                        if cand < best {
+                            best = cand;
+                        }
+                    }
+
+                    curr_row[j] = best;
+                }
+
+                std::mem::swap(&mut prev_row, &mut curr_row);
+            }
+
+            let align_cost = prev_row[m - 1];
+            if align_cost >= inf * 0.5 {
+                return None;
+            }
+
+            // Penalità per svolte/soste intenzionali della traccia lontano dalle lettere della parola
+            let mut missed_corner_penalty = 0.0f32;
+            for t in 1..t_len - 1 {
+                let cw = corner_weights[t];
+                if cw >= 0.20 {
+                    let pt = pts[t];
+                    let mut min_k_dist_sq = f32::INFINITY;
+                    for &(kx, ky) in key_seq.iter() {
+                        let d_sq = Self::key_dist_sq(pt.0, pt.1, kx, ky, inv_sx, inv_sy);
+                        if d_sq < min_k_dist_sq {
+                            min_k_dist_sq = d_sq;
+                        }
+                    }
+                    if min_k_dist_sq > 0.85 {
+                        let miss = min_k_dist_sq.sqrt() - 0.92;
+                        missed_corner_penalty += miss * cw * 4.4;
                     }
                 }
             }
+
+            let len_diff = (total_path_key_len - entry.ideal_len).abs();
+            let len_penalty = (len_diff - 1.35).max(0.0) * 0.34;
+
+            let norm_denom = (t_len as f32 + (m as f32) * 0.5).max(5.0);
+            let norm_align = align_cost / norm_denom;
+            let end_anchor_cost = start_err_sq * 1.45 + end_err_sq * 1.25;
+
+            let freq_prior = (entry.freq.max(1) as f32 + 1.0).ln() * 0.40;
+            let lang_offset = Self::language_score_offset(state.active_lang_mask, entry.lang_mask);
+            let personal_bonus = if entry.is_personal { 5.5 } else { 0.0 };
+
+            let total_score = freq_prior + lang_offset + personal_bonus
+                - (norm_align * 2.25
+                    + end_anchor_cost
+                    + missed_corner_penalty
+                    + len_penalty
+                    + waypoint_penalty);
+
+            Some(total_score)
         }
 
-        let mut ranked: Vec<(String, f32)> = scored
-            .into_iter()
-            .map(|(w, sc)| (w.to_string(), sc))
-            .collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-        let raw_ranked: Vec<String> = ranked
-            .into_iter()
-            .take(max_results)
-            .map(|(w, _)| w)
-            .collect();
+        pub fn decode_glide(
+            &self,
+            raw_xs: &[f32],
+            raw_ys: &[f32],
+            max_results: usize,
+        ) -> Vec<String> {
+            let s = &self.inner;
+            if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
+                return Vec::new();
+            }
 
-        self.apply_personal_override(raw_ranked, max_results)
-    }
+            let inv_sx = 1.0 / s.scale_x;
+            let inv_sy = 1.0 / s.scale_y;
+
+            let (pts, dwell_weights) = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
+            if pts.len() < 2 {
+                return Vec::new();
+            }
+
+            let corner_weights = Self::compute_corner_weights(&pts, &dwell_weights, inv_sx, inv_sy);
+            let mut total_path_key_len = 0.0f32;
+            let mut seg_dirs = vec![(0.0f32, 0.0f32); pts.len()];
+            for i in 1..pts.len() {
+                let svx = (pts[i].0 - pts[i - 1].0) * inv_sx;
+                let svy = (pts[i].1 - pts[i - 1].1) * inv_sy;
+                let slen = (svx * svx + svy * svy).sqrt().max(1e-5);
+                total_path_key_len += slen;
+                seg_dirs[i] = (svx / slen, svy / slen);
+            }
+
+            let start_pt = pts[0];
+            let end_pt = *pts.last().unwrap();
+            let max_start_dist_sq = 2.05f32 * 2.05f32;
+            let max_end_dist_sq = 2.25f32 * 2.25f32;
+
+            let mut start_keys: Vec<(char, f32)> = Vec::with_capacity(8);
+            let mut end_keys: Vec<(char, f32)> = Vec::with_capacity(8);
+            for (idx, pos_opt) in s.key_coords.iter().enumerate() {
+                if let Some((kx, ky)) = *pos_opt {
+                    let ch = (b'a' + idx as u8) as char;
+                    let ds_sq = Self::key_dist_sq(start_pt.0, start_pt.1, kx, ky, inv_sx, inv_sy);
+                    if ds_sq <= max_start_dist_sq {
+                        start_keys.push((ch, ds_sq));
+                    }
+                    let de_sq = Self::key_dist_sq(end_pt.0, end_pt.1, kx, ky, inv_sx, inv_sy);
+                    if de_sq <= max_end_dist_sq {
+                        end_keys.push((ch, de_sq));
+                    }
+                }
+            }
+            start_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+            start_keys.truncate(5);
+            end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+            end_keys.truncate(6);
+
+            let mut dp_buf: Vec<f32> = Vec::with_capacity(64);
+            let mut scored: HashMap<&str, f32> = HashMap::with_capacity(48);
+            let mut top_scores: Vec<f32> = Vec::with_capacity(max_results + 1);
+
+            let push_top_score = |top_scores: &mut Vec<f32>, sc: f32| {
+                if top_scores.len() < max_results {
+                    top_scores.push(sc);
+                    top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
+                } else if let Some(last) = top_scores.last_mut() {
+                    if sc > *last {
+                        *last = sc;
+                        top_scores.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
+                    }
+                }
+            };
+
+            let top_k = s.glide_bucket_top_k;
+            for &(sc, _) in &start_keys {
+                for &(ec, _) in &end_keys {
+                    let Some(entries) = s.glide_buckets.get(&(sc, ec)) else {
+                        continue;
+                    };
+                    let mut valid_evaluated = 0usize;
+                    for (idx, entry) in entries.iter().enumerate() {
+                        if idx >= top_k && !entry.is_personal {
+                            continue;
+                        }
+                        if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
+                            continue;
+                        }
+                        let len_diff = (total_path_key_len - entry.ideal_len).abs();
+                        let max_len_diff = if entry.is_personal {
+                            5.0
+                        } else {
+                            3.8 + entry.ideal_len * 0.38
+                        };
+                        if len_diff > max_len_diff {
+                            continue;
+                        }
+
+                        if !entry.is_personal
+                            && valid_evaluated >= 32
+                            && top_scores.len() >= max_results
+                        {
+                            let upper_bound = (entry.freq.max(1) as f32 + 1.0).ln() * 0.40 + 1.65;
+                            if upper_bound < *top_scores.last().unwrap() {
+                                break;
+                            }
+                        }
+
+                        if let Some(score) = Self::score_glide_entry(
+                            s,
+                            entry,
+                            &pts,
+                            &corner_weights,
+                            &seg_dirs,
+                            total_path_key_len,
+                            &mut dp_buf,
+                        ) {
+                            valid_evaluated += 1;
+                            push_top_score(&mut top_scores, score);
+                            scored
+                                .entry(entry.word.as_str())
+                                .and_modify(|prev| {
+                                    if score > *prev {
+                                        *prev = score;
+                                    }
+                                })
+                                .or_insert(score);
+                        }
+                    }
+                }
+            }
+
+            let mut ranked: Vec<(String, f32)> = scored
+                .into_iter()
+                .map(|(w, sc)| (w.to_string(), sc))
+                .collect();
+            ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
+            let raw_ranked: Vec<String> = ranked
+                .into_iter()
+                .take(max_results)
+                .map(|(w, _)| w)
+                .collect();
+
+            self.apply_personal_override(raw_ranked, max_results)
+        }
 
     fn base_char(ch: char) -> char {
         match ch.to_lowercase().next().unwrap_or(ch) {

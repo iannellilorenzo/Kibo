@@ -98,8 +98,8 @@ object KiboPrefs {
     const val MAX_WORD_DELETE_MS = 250
     const val DEFAULT_WORD_DELETE_MS = 90
 
-    const val DEFAULT_SYM1_CHARS = "@#€_&-+()*\"':;!?,.";
-    const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>";
+    const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,.";
+    const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>";
     const val DEFAULT_LETTER_CHARS = "qwertyuiopasdfghjklzxcvbnm"
 
     private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
@@ -840,13 +840,21 @@ object KiboPrefs {
     // --- Custom Key Layout with Automatic Swap ---
 
     fun getCustomSym1Chars(context: Context): String {
-        val raw = prefs(context).getString(KEY_CUSTOM_SYM1_CHARS, null)
-        return if (raw != null && raw.length == DEFAULT_SYM1_CHARS.length) raw else DEFAULT_SYM1_CHARS
+        val raw = prefs(context).getString(KEY_CUSTOM_SYM1_CHARS, null) ?: return DEFAULT_SYM1_CHARS
+        if (raw.length == DEFAULT_SYM1_CHARS.length) return raw
+        if (raw == "@#€_&-+()*\"':;!?,. ") {
+            prefs(context).edit().putString(KEY_CUSTOM_SYM1_CHARS, DEFAULT_SYM1_CHARS).apply()
+        }
+        return DEFAULT_SYM1_CHARS
     }
 
     fun getCustomSym2Chars(context: Context): String {
-        val raw = prefs(context).getString(KEY_CUSTOM_SYM2_CHARS, null)
-        return if (raw != null && raw.length == DEFAULT_SYM2_CHARS.length) raw else DEFAULT_SYM2_CHARS
+        val raw = prefs(context).getString(KEY_CUSTOM_SYM2_CHARS, null) ?: return DEFAULT_SYM2_CHARS
+        if (raw.length == DEFAULT_SYM2_CHARS.length) return raw
+        if (raw == "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>") {
+            prefs(context).edit().putString(KEY_CUSTOM_SYM2_CHARS, DEFAULT_SYM2_CHARS).apply()
+        }
+        return DEFAULT_SYM2_CHARS
     }
 
     fun getCustomLetterChars(context: Context): String {

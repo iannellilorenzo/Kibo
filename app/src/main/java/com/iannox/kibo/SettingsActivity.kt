@@ -532,7 +532,7 @@ class SettingsActivity : Activity() {
             setTextColor(getColor(R.color.key_text))
         })
         typingBody.addView(TextView(this).apply {
-            text = "Exact-case words (e.g. 'lorenzo') that override standard dictionaries for selected languages"
+            text = "Exact-case words (e.g. 'Something') that override standard dictionaries for selected languages"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(getColor(R.color.key_text))
             alpha = 0.7f
@@ -1325,18 +1325,18 @@ class SettingsActivity : Activity() {
                 1 -> {
                     chars = KiboPrefs.getCustomSym1Chars(this)
                     rowsIndices = listOf(
-                        (0..8).toList(),
-                        (9..15).toList(),
-                        listOf(16, 17)
+                        (0..9).toList(),
+                        (10..16).toList(),
+                        listOf(17, 18)
                     )
                 }
                 2 -> {
                     chars = KiboPrefs.getCustomSym2Chars(this)
                     rowsIndices = listOf(
                         (0..9).toList(),
-                        (10..18).toList(),
-                        (19..25).toList(),
-                        listOf(26, 27)
+                        (10..19).toList(),
+                        (20..26).toList(),
+                        listOf(27, 28)
                     )
                 }
                 else -> {

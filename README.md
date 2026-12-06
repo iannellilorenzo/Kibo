@@ -1,0 +1,189 @@
+# Kibo
+
+**Kibo** is a lightweight, privacy-first, 100% offline Android keyboard (IME) built with a native Kotlin UI and a high-performance Rust core engine (**Krust**).
+
+Designed for speed, zero bloat, and full local ownership: no internet permission, no telemetry, no cloud sync, and full Direct Boot compatibility.
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Role |
+| :--- | :--- | :--- |
+| **UI & Android IME** | Kotlin, Android SDK Views (`InputMethodService`, `Canvas`, `PopupWindow`) | Zero-XML programmatic UI, custom tapered glide trail rendering, directional accent popups, Material You & OLED `#000000` themes |
+| **Core Engine** | Rust (`cdylib`, `OnceLock`, `RwLock`) | Touch hitbox resolution, shift/caps state machine, Trie beam-search prediction, probabilistic glide typing decoder |
+| **FFI Bridge** | JNI (`KrustBridge` ↔ `krust-engine`) | Bit-packed 64-bit command responses (`Long`) to minimize JNI overhead and allocations on touch events |
+| **Storage & IPC** | `DeviceProtectedStorage`, SQLite/Prefs, `ContentProvider` | Direct Boot support (works before first unlock) and `InputConnectionCompat.commitContent` image pasting |
+| **Build System** | Gradle (Kotlin DSL) + Cargo (`aarch64-linux-android`) | Automatic cross-compilation of `libkrust_engine.so` via `:app:buildRustJni` |
+
+---
+
+## Key Features
+
+### Typing & Prediction Engine (`krust-engine`)
+
+* **Glide Typing (Swipe):** Scores every word of the lexicon as a likelihood of the drawn path plus a language prior (see [How glide typing works](#how-glide-typing-works)), with async live preview while the finger moves and a tapered or smooth trail in a custom color.
+* **Adaptive Context:** Learns which words you actually write and which word usually precedes them, then favors them in later swipes. Words rejected right after a swipe (picked from the suggestion bar instead) are unlearned.
+* **Offline Word Prediction & Spatial Autocorrect:** Prefix-tree (Trie) beam search with spatial tap-distance error modeling, multi-language scoring masks (`IT`, `EN`, `ES`), and adaptive local word learning.
+* **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) that restores the exact input and smartly positions the cursor and trailing space.
+
+### Ergonomic Layouts & Gestures
+
+* **Gboard-Aligned 10-Column Grid:** Standard `QWERTY`, `?123` symbols (with `/` on page 1), `=\<` extended symbols, dedicated Numpad (accessible via long-press on `?123`), and automatic split-keyboard mode in landscape.
+* **Directional Long-Press Accents:** Prioritizes frequent Italian grave accents (`ù, è, à, ò, ì`). Keys on the right half of the screen open popups leftward with reversed order so the primary accented character sits directly above your thumb.
+* **Custom Key Mapping:** Swap any letter or symbol position in Settings with automatic conflict swapping.
+* **Precision Gesture Controls:** Spacebar cursor trackpad, spacebar hold for IME picker, backspace swipe/hold word deletion, and configurable long-press / repeat timings.
+
+### Command Toolbar & Clipboard Manager
+
+* **Customizable Command Toolbar:** Reorderable via drag-and-drop (`Scrollable 1-row` or `Multi-row wrap`) with tools for Clipboard, Undo/Redo, cursor arrows, selection anchor mode, Select Word/All, Cut/Copy/Paste, Forward Delete, and line/word jumps.
+* **Smart Clipboard & Auto-Screenshots:** Captures copied text and automatically detects new screenshots from `MediaStore` without needing to tap system "Copy". Supports pinning, configurable TTL auto-expiration, swipe-to-delete, and direct image insertion into compatible apps.
+
+### Multi-Language, Dictionaries & Themes
+
+* **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, and **Spanish (`ES`)** via the spacebar.
+* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line), each tagged with its languages, alongside a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export). AOSP binary `.dict` files can be imported but are not decoded yet, so they are skipped when loading.
+* **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
+
+---
+
+## Project Architecture
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                    Android App (Kotlin)                     │
+│  KiboImeService ──► KeyboardView (Canvas / Popups / Views)  │
+│        │                 │                                  │
+│        ▼                 ▼                                  │
+│   KiboPrefs      KiboClipboardProvider (commitContent URI)  │
+└────────┬────────────────────────────────────────────────────┘
+         │  JNI (Bit-packed 64-bit commands & float arrays)
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   krust-engine (Rust)                       │
+│  lib.rs (JNI FFI & State Machine)                           │
+│     ├──► Touch hitboxes, Shift/Caps, Layout modes           │
+│     ├──► Directional accent tables                          │
+│     └──► predictor.rs                                       │
+│            ├──► Trie + Spatial Beam Search (Autocorrect)    │
+│            └──► Path-likelihood Glide Decoder + History     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Repository Structure
+
+```text
+Kibo/
+├── app/
+│   └── src/main/
+│       ├── java/com/iannox/kibo/
+│       │   ├── KiboImeService.kt         # InputMethodService lifecycle, text commit & autocorrect tracking
+│       │   ├── KeyboardView.kt           # Programmatic key grid, touch routing, popups & glide trail
+│       │   ├── KrustBridge.kt            # JNI declarations and packed-command constants
+│       │   ├── KiboPrefs.kt              # Direct-boot SharedPreferences, clipboard & dictionary storage
+│       │   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)
+│       │   ├── KiboClipboardProvider.kt  # File/ContentProvider for pasting clipboard images
+│       │   ├── KeyboardTheme.kt          # KeyboardPalette: Material You, Dark, AMOLED, and Light colors
+│       │   ├── SettingsActivity.kt       # Self-contained settings UI & live test sandbox
+│       │   └── dict/PersonalDictManager.kt  # Personal words and shortcuts
+│       └── jniLibs/arm64-v8a/            # Compiled libkrust_engine.so output
+└── krust-engine/
+    ├── Cargo.toml
+    └── src/
+        ├── lib.rs                        # JNI entry points, input state machine & key alternates
+        ├── predictor.rs                  # Trie index, spatial beam search, glide decoder & user history
+        └── predictor/glide_eval.rs       # Offline glide accuracy benchmark (ignored test)
+```
+
+---
+
+## How Glide Typing Works
+
+The decoder lives in `krust-engine/src/predictor.rs` (`decode_glide`). Everything is measured in
+*key units* (one key width / one row height), so it is independent of screen size.
+
+1. **Trace preprocessing:** raw touch samples (including the batched historical ones Android
+   delivers per frame) are de-jittered, lightly smoothed and resampled every 0.26 keys. The number
+   of raw samples absorbed at each point tells where the finger slowed down.
+2. **Candidate generation:** words are bucketed by first/last letter; only buckets near the
+   touch-down and lift points are visited. A 64-bit "visited in order" mask per key rejects most
+   words with a few bit operations, so the whole lexicon stays reachable without a frequency cutoff.
+3. **Scoring:** a monotone dynamic-programming alignment of the trace to the word's straight
+   strokes between letters. Its cost adds up the distance from each stroke, moving against its
+   direction, letters missed by the trace, pausing away from a letter, and touch-down/lift error.
+   The prior is `ln(frequency)` in the active languages, plus a bounded bonus for words (and word
+   pairs) the user writes more often than the corpus predicts.
+4. **Pruning:** buckets are sorted by frequency and every candidate has a cheap lower bound on its
+   cost, so the search stops as soon as nothing left can enter the top results.
+
+Spellings that only differ by Italian accents ("perche" / "perché", "piu'" / "più") draw the same
+gesture, so the dominant accented spelling absorbs the others at load time.
+
+### Accuracy benchmark
+
+`predictor/glide_eval.rs` synthesizes swipes (Gaussian aim noise per letter, minimum-jerk speed
+profile, corner rounding, touch sampling rate) for words drawn from real frequency lists and
+reports top-1 / top-3 accuracy for careful, normal and fast styles:
+
+```powershell
+$env:KIBO_DICT_IT = "path\to\it_50k.txt"; $env:KIBO_DICT_EN = "path\to\en_50k.txt"; $env:KIBO_DICT_ES = "path\to\es_50k.txt"
+cd krust-engine
+cargo test --release --lib glide_eval -- --ignored --nocapture
+```
+
+Optional variables: `KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight sets,
+`KIBO_EVAL_MISSES=1` lists failures, `KIBO_EVAL_HISTORY=1` adds a simulated typing history.
+
+---
+
+## Building from Source
+
+### Prerequisites
+
+* **JDK 17+** & **Android SDK** (API 34+)
+* **Android NDK** (configured in `local.properties` or `ANDROID_NDK_HOME`)
+* **Rust toolchain** with the Android ARM64 target installed:
+
+  ```bash
+  rustup target add aarch64-linux-android
+  ```
+
+### Tests
+
+```bash
+cd krust-engine && cargo test --lib     # decoder and scoring unit tests
+./gradlew compileDebugKotlin            # full Kotlin + Rust JNI build check
+```
+
+### Build & Install via ADB
+
+Gradle automatically invokes Cargo (`:app:buildRustJni`) before compiling Kotlin:
+
+```bash
+./gradlew installDebug
+```
+
+On Windows PowerShell:
+
+```powershell
+.\gradlew installDebug
+```
+
+---
+
+## Versioning
+
+Releases follow SemVer and keep three places in sync: `versionCode` / `versionName` in
+`app/build.gradle.kts`, `version` in `krust-engine/Cargo.toml` (plus `Cargo.lock`), and an
+annotated `vX.Y.Z` git tag on the release commit.
+
+---
+
+## Privacy & Security
+
+* **Zero Network Access:** `AndroidManifest.xml` does not request `INTERNET` or `ACCESS_NETWORK_STATE`.
+* **100% On-Device Learning:** Learned words, word-pair history, clipboard history, and personal shortcuts never leave `DeviceProtectedStorage`.
+* **No Learning in Sensitive Fields:** Nothing is learned in password fields or when an app requests incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
+* **Ephemeral Clipboard:** Unpinned and pinned clipboard items are automatically purged after user-defined TTL intervals.

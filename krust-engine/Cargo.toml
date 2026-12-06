@@ -11,8 +11,8 @@ crate-type = ["cdylib"]
 jni = "0.21"
 
 [profile.release]
-opt-level = 3     # Ottimizza performance di decoder DTW e beam search
-lto = true          # Link-Time Optimization
-codegen-units = 1   # Massima ottimizzazione cross-crate
-strip = true        # Rimuove simboli di debug dal .so finale
-panic = "unwind"    # Consente catch_unwind ai confini JNI senza uccidere l'IME
+opt-level = 3     # Glide decoder and beam search run on every touch frame
+lto = true
+codegen-units = 1   # Whole-crate optimization at the cost of build time
+strip = true        # Drop debug symbols from the shipped .so
+panic = "unwind"    # Lets catch_unwind at JNI boundaries keep the IME alive

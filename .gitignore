@@ -18,7 +18,7 @@ local.properties
 /krust-engine/target/
 **/*.rs.bk
 
-# Binari nativi generati da cargo-ndk
+# Native libraries built by cargo-ndk
 /app/src/main/jniLibs/**/*.so
 
 app/src/main/jniLibs/*/libjni_latinimegoogle.so

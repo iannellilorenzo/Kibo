@@ -141,8 +141,8 @@ class KeyboardView(
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
-    /** Returns true if the long-pressed suggestion was acted on. */
-    var onSuggestionLongPress: ((String) -> Boolean)? = null
+    /** A suggestion the user long-pressed and then confirmed removing. */
+    var onRemoveSuggestion: ((String) -> Unit)? = null
 
     var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
     /** Returns the word before the cursor, ignoring the letter committed by the glide's touch-down. */
@@ -213,6 +213,7 @@ class KeyboardView(
     private var suggestionBarContainer: LinearLayout? = null
     private val suggestionSlots = ArrayList<TextView>(3)
     private var currentSuggestions: List<String> = emptyList()
+    private var currentWillAutoReplace = false
 
     private val clipboardExpiryTicker = object : Runnable {
         override fun run() {
@@ -2271,6 +2272,21 @@ class KeyboardView(
     private var revertCloseTextView: TextView? = null
     private var autoCorrectRevertWord: String? = null
 
+    // Long-press asks before removing: a slightly slow tap must not silently drop a word.
+    private var pendingRemovalWord: String? = null
+    private var removalPillContainer: LinearLayout? = null
+    private var removalLabel: TextView? = null
+    private var removalConfirm: TextView? = null
+    private var removalCancel: TextView? = null
+    private val cancelPendingRemoval = Runnable { setPendingRemoval(null) }
+
+    private fun setPendingRemoval(word: String?) {
+        mainHandler.removeCallbacks(cancelPendingRemoval)
+        pendingRemovalWord = word
+        if (word != null) mainHandler.postDelayed(cancelPendingRemoval, 6_000L)
+        updateSuggestions(currentSuggestions, currentWillAutoReplace)
+    }
+
     var onRevertAutoCorrect: ((String) -> Unit)? = null
     var onDismissAutoCorrectRevert: (() -> Unit)? = null
 
@@ -2325,6 +2341,53 @@ class KeyboardView(
         revertWordTextView = wordTv
         revertCloseTextView = closeTv
 
+        val removalPill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = GONE
+            setPadding(dp(14), dp(2), dp(4), dp(2))
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        }
+        val label = TextView(context).apply {
+            textSize = 14f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(0, 0, dp(10), 0)
+        }
+        val confirm = TextView(context).apply {
+            text = "Remove"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setOnClickListener {
+                val word = pendingRemovalWord ?: return@setOnClickListener
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                setPendingRemoval(null)
+                onRemoveSuggestion?.invoke(word)
+            }
+        }
+        val cancel = TextView(context).apply {
+            text = "\u2715"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            contentDescription = "Keep suggestion"
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            setOnClickListener {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                setPendingRemoval(null)
+            }
+        }
+        removalPill.addView(label)
+        removalPill.addView(confirm)
+        removalPill.addView(cancel)
+        bar.addView(removalPill)
+        removalPillContainer = removalPill
+        removalLabel = label
+        removalConfirm = confirm
+        removalCancel = cancel
+
         for (slotIdx in 0 until 3) {
             val isPrimary = (slotIdx == 1)
             val tv = TextView(context).apply {
@@ -2349,9 +2412,10 @@ class KeyboardView(
                 }
                 setOnLongClickListener {
                     val chosen = text?.toString()?.trim().orEmpty()
-                    val handled = chosen.isNotEmpty() && onSuggestionLongPress?.invoke(chosen) == true
-                    if (handled) triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                    handled
+                    if (chosen.isEmpty() || onRemoveSuggestion == null) return@setOnLongClickListener false
+                    triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                    setPendingRemoval(chosen)
+                    true
                 }
             }
             suggestionSlots.add(tv)
@@ -2364,17 +2428,49 @@ class KeyboardView(
 
     fun setAutoCorrectRevertCandidate(originalWord: String?) {
         autoCorrectRevertWord = originalWord
-        updateSuggestions(currentSuggestions)
+        updateSuggestions(currentSuggestions, currentWillAutoReplace)
     }
 
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
+        // New suggestions mean the user moved on: the removal question no longer applies.
+        if (candidates != currentSuggestions && pendingRemovalWord != null) {
+            mainHandler.removeCallbacks(cancelPendingRemoval)
+            pendingRemovalWord = null
+        }
         currentSuggestions = candidates
+        currentWillAutoReplace = willAutoReplace
         val enabled = KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen
         val bar = suggestionBarContainer ?: return
         bar.visibility = if (enabled) VISIBLE else GONE
         if (!enabled) return
 
         val accentColor = resolveSuggestionAccentColor()
+        val removal = pendingRemovalWord
+        removalPillContainer?.visibility = if (removal != null) VISIBLE else GONE
+        if (removal != null) {
+            bar.gravity = Gravity.CENTER
+            for (slot in suggestionSlots) slot.visibility = GONE
+            revertPillContainer?.visibility = GONE
+            removalPillContainer?.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(palette.keyBg)
+            }
+            removalLabel?.apply {
+                text = "Remove \u201c$removal\u201d from suggestions?"
+                setTextColor(palette.keyText)
+            }
+            removalConfirm?.apply {
+                setTextColor(palette.keyEnterText)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(12).toFloat()
+                    setColor(accentColor)
+                }
+            }
+            removalCancel?.setTextColor(palette.keyText)
+            return
+        }
         val revertWord = autoCorrectRevertWord
         if (!revertWord.isNullOrEmpty()) {
             bar.gravity = Gravity.CENTER

@@ -249,8 +249,8 @@ class KiboImeService : InputMethodService() {
         softSpace = SoftSpace("$chosenWord ", auto = true)
     }
 
-    /** Long-pressing a suggestion removes it for good; Settings > Learned words can restore it. */
-    private fun removeSuggestion(word: String): Boolean {
+    /** A long-pressed, confirmed suggestion goes for good; Settings > Learned words can restore it. */
+    private fun removeSuggestion(word: String) {
         LearnedVocabulary.removeFromSuggestions(this, word)
         keyboardView?.removeSuggestion(word)
         lastSyncedLang = ""
@@ -260,7 +260,6 @@ class KiboImeService : InputMethodService() {
             "\u201c$word\u201d won't be suggested again",
             android.widget.Toast.LENGTH_SHORT
         ).show()
-        return true
     }
 
     /** Picking or reverting to a removed word is a clear sign the user wants it back. */
@@ -741,7 +740,7 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
-        view.onSuggestionLongPress = { word -> removeSuggestion(word) }
+        view.onRemoveSuggestion = { word -> removeSuggestion(word) }
 
         view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)

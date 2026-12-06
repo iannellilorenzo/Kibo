@@ -84,6 +84,8 @@ android {
 dependencies {
     // Zero third-party runtime dependencies; JUnit only runs on the host.
     testImplementation(libs.junit)
+    // android.jar only stubs org.json; host tests need the real parser.
+    testImplementation(libs.org.json)
 }
 
 val buildRustJni by tasks.registering(Exec::class) {

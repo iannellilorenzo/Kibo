@@ -835,6 +835,25 @@ object KiboPrefs {
      * Settings the file leaves out were at their default when exported, so they are reset too.
      */
     fun importSettings(context: Context, json: String): Int? {
+        val parsed = parseSettings(json) ?: return null
+        val editor = prefs(context).edit()
+        for ((key, value) in parsed) {
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is String -> editor.putString(key, value)
+            }
+        }
+        editor.apply()
+        return parsed.values.count { it != null }
+    }
+
+    /**
+     * What [importSettings] would write: a value per setting in the file, null for each one it
+     * leaves out (reset), and no entry for a wrongly typed value, which keeps the current one.
+     */
+    internal fun parseSettings(json: String): Map<String, Any?>? {
         val root = try {
             JSONObject(json)
         } catch (_: JSONException) {
@@ -842,24 +861,20 @@ object KiboPrefs {
         }
         if (root.optString("format") != SETTINGS_FILE_FORMAT) return null
         val values = root.optJSONObject("values") ?: return null
-        val editor = prefs(context).edit()
-        var applied = 0
+        val parsed = HashMap<String, Any?>()
         for ((key, type) in portableSettings()) {
             val value = values.opt(key)
             if (value == null) {
-                editor.remove(key)
+                parsed[key] = null
                 continue
             }
-            val ok = when (type) {
-                'b' -> (value as? Boolean)?.let { editor.putBoolean(key, it) } != null
-                'i' -> (value as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }
-                    ?.let { editor.putInt(key, it.toInt()) } != null
-                else -> (value as? String)?.let { editor.putString(key, it) } != null
-            }
-            if (ok) applied++
+            parsed[key] = when (type) {
+                'b' -> value as? Boolean
+                'i' -> (value as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }?.toInt()
+                else -> value as? String
+            } ?: continue
         }
-        editor.apply()
-        return applied
+        return parsed
     }
 
     fun isAppearanceGroupLocked(context: Context): Boolean =

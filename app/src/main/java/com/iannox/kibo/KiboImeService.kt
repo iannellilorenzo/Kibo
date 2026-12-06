@@ -243,24 +243,29 @@ class KiboImeService : InputMethodService() {
             GlideSampleRecorder.relabel(chosenWord)
         }
         lastGlideCommit = null
+        restoreIfRemoved(chosenWord)
         learnCommittedWord(prevWord, chosenWord, 250)
         resetWordPrediction()
         softSpace = SoftSpace("$chosenWord ", auto = true)
     }
 
-    /** Long-pressing a suggestion the keyboard learned from the user forgets it. */
-    private fun forgetLearnedSuggestion(word: String): Boolean {
-        if (!LearnedVocabulary.contains(this, word)) return false
-        LearnedVocabulary.forget(this, listOf(word))
-        keyboardView?.updateSuggestions(emptyList())
-        LearnedVocabulary.applyToEngine(this) {
-            keyboardView?.post {
-                lastSyncedLang = ""
-                syncWordPredictionFromCursor()
-            }
-        }
-        android.widget.Toast.makeText(this, "Forgot \u201c$word\u201d", android.widget.Toast.LENGTH_SHORT).show()
+    /** Long-pressing a suggestion removes it for good; Settings > Learned words can restore it. */
+    private fun removeSuggestion(word: String): Boolean {
+        LearnedVocabulary.removeFromSuggestions(this, word)
+        keyboardView?.removeSuggestion(word)
+        lastSyncedLang = ""
+        syncWordPredictionFromCursor()
+        android.widget.Toast.makeText(
+            this,
+            "\u201c$word\u201d won't be suggested again",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
         return true
+    }
+
+    /** Picking or reverting to a removed word is a clear sign the user wants it back. */
+    private fun restoreIfRemoved(word: String) {
+        if (LearnedVocabulary.isRemoved(this, word)) LearnedVocabulary.restore(this, listOf(word))
     }
 
     private fun commitSpace(ic: InputConnection, soft: SoftSpace?) {
@@ -499,6 +504,7 @@ class KiboImeService : InputMethodService() {
 
         ignoreNextAutoCorrectSelection = true
         softSpace = null
+        restoreIfRemoved(rec.original)
         if (learningAllowed) {
             KiboPrefs.recordLearnedWord(this, rec.original, 500)
         }
@@ -735,7 +741,7 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
-        view.onSuggestionLongPress = { word -> forgetLearnedSuggestion(word) }
+        view.onSuggestionLongPress = { word -> removeSuggestion(word) }
 
         view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)

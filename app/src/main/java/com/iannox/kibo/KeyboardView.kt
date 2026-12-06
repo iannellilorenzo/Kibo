@@ -2214,6 +2214,9 @@ class KeyboardView(
     }
 
 
+    fun removeSuggestion(word: String) =
+        updateSuggestions(currentSuggestions.filterNot { it.equals(word, ignoreCase = true) })
+
     fun getPrimarySuggestion(): String? = currentSuggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
 
     private val recentTapXs = ArrayList<Float>(32)

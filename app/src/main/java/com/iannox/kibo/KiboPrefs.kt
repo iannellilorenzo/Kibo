@@ -105,6 +105,7 @@ object KiboPrefs {
     private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
     private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
+    private const val KEY_BLOCKED_WORDS = "blocked_words"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
 
@@ -668,6 +669,19 @@ object KiboPrefs {
             .putString(KEY_LEARNED_WORDS, serializeCounts(learned))
             .putString(KEY_WORD_HISTORY, serializeCounts(history))
             .apply()
+    }
+
+    /** Lowercase words removed from suggestions, oldest first. */
+    fun getBlockedWords(context: Context): Set<String> =
+        prefs(context).getString(KEY_BLOCKED_WORDS, null)
+            ?.split('\n')
+            ?.filterTo(LinkedHashSet()) { it.isNotEmpty() }
+            ?: emptySet()
+
+    @Synchronized
+    fun setBlockedWords(context: Context, words: Collection<String>) {
+        prefs(context).edit().putString(KEY_BLOCKED_WORDS, words.joinToString("\n")).apply()
+        KrustBridge.safeSetBlockedWords(words)
     }
 
     @Synchronized

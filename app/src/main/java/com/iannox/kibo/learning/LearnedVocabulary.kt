@@ -21,9 +21,25 @@ object LearnedVocabulary {
         return words.map { Entry(it, uses[it] ?: 0) }.sortedByDescending { it.uses }
     }
 
-    fun contains(context: Context, word: String): Boolean {
+    /** Removed words, newest first. */
+    fun removedWords(context: Context): List<String> = KiboPrefs.getBlockedWords(context).reversed()
+
+    fun isRemoved(context: Context, word: String): Boolean =
+        word.trim().lowercase() in KiboPrefs.getBlockedWords(context)
+
+    /**
+     * Stops suggesting [word] anywhere. Forgetting alone is not enough: a dictionary word would
+     * keep coming back, so the engine also skips it until [restore].
+     */
+    fun removeFromSuggestions(context: Context, word: String) {
         val key = word.trim().lowercase()
-        return key in KiboPrefs.getLearnedWords(context) || key in KiboPrefs.getWordHistoryUses(context)
+        forget(context, listOf(key))
+        KiboPrefs.setBlockedWords(context, KiboPrefs.getBlockedWords(context) + key)
+    }
+
+    fun restore(context: Context, words: Collection<String>) {
+        val keys = words.mapTo(HashSet()) { it.trim().lowercase() }
+        KiboPrefs.setBlockedWords(context, KiboPrefs.getBlockedWords(context) - keys)
     }
 
     fun forget(context: Context, words: Collection<String>) = KiboPrefs.forgetLearnedWords(context, words)

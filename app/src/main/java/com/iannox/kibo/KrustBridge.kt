@@ -63,6 +63,7 @@ object KrustBridge {
     external fun nativeSetActiveLanguageMask(langMask: Int)
     external fun nativeGetIndexedWordCount(): Int
     external fun nativeClearPersonalWords()
+    external fun nativeSetBlockedWords(words: String)
     external fun nativeAddPersonalWord(word: String, langMask: Int)
 
     fun safeClearDictionary() {
@@ -93,6 +94,10 @@ object KrustBridge {
 
     fun safeClearPersonalWords() {
         try { nativeClearPersonalWords() } catch (_: Throwable) {}
+    }
+
+    fun safeSetBlockedWords(words: Collection<String>) {
+        try { nativeSetBlockedWords(words.joinToString("\n")) } catch (_: Throwable) {}
     }
 
     fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) {

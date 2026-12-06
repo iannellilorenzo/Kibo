@@ -85,6 +85,7 @@ object KiboDictionaryLoader {
                 }
 
                 KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(appCtx))
+                KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(appCtx))
             } catch (_: Throwable) {
                 initialLoaded.set(false)
             } finally {

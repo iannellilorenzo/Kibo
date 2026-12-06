@@ -25,19 +25,25 @@ import android.widget.ListView
 import android.widget.TextView
 import com.iannox.kibo.R
 
-/** Lists every learned word with fuzzy search, so single words can be forgotten. */
+/**
+ * Lists learned words, and words removed from suggestions, with fuzzy search: learned words can
+ * be forgotten, removed ones restored.
+ */
 class LearnedWordsActivity : Activity() {
 
     private class Row(val entry: LearnedVocabulary.Entry) {
         val key = FuzzyMatcher.Key(entry.word)
     }
 
+    private var showRemoved = false
     private var rows: List<Row> = emptyList()
     private var visible: List<Row> = emptyList()
     // Forgetting only edits storage; the engine is rebuilt once when the screen is left.
     private var engineStale = false
 
     private lateinit var search: EditText
+    private lateinit var description: TextView
+    private val tabs = ArrayList<TextView>(2)
     private lateinit var summary: TextView
     private lateinit var emptyState: TextView
     private lateinit var forgetAll: Button
@@ -63,23 +69,51 @@ class LearnedWordsActivity : Activity() {
         }
         header.addView(pillButton("←", getColor(R.color.key_bg), getColor(R.color.key_text)) { finish() })
         header.addView(TextView(this).apply {
-            text = "Learned words"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            text = "Your words"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
             setPadding(dp(12), 0, 0, 0)
         })
         content.addView(header)
 
-        content.addView(TextView(this).apply {
-            text = "Words Kibo picked up from your typing, with how often you wrote them. " +
-                "Forgetting a word removes its boost and its sentence context; it is learned " +
-                "again only if you keep using it."
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(getColor(R.color.key_action_bg), 22)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+        }
+        for ((i, label) in listOf("Learned", "Removed").withIndex()) {
+            val tab = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(9), 0, dp(9))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    if (showRemoved != (i == 1)) {
+                        showRemoved = i == 1
+                        search.setText("")
+                        reload()
+                    }
+                }
+            }
+            tabs.add(tab)
+            tabRow.addView(tab)
+        }
+        content.addView(tabRow)
+
+        description = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(getColor(R.color.key_text))
             alpha = 0.7f
-            setPadding(0, dp(8), 0, dp(12))
-        })
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        content.addView(description)
 
         val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -93,8 +127,8 @@ class LearnedWordsActivity : Activity() {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = rounded(getColor(R.color.key_bg), 14)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = rounded(getColor(R.color.key_bg), 28)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -139,11 +173,12 @@ class LearnedWordsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_text))
-            background = rounded(getColor(R.color.key_enter_bg), 12)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            background = rounded(getColor(R.color.key_enter_bg), 26)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
                 topMargin = dp(10)
             }
-            setOnClickListener { confirmForgetAll() }
+            setOnClickListener { if (showRemoved) restore(rows.map { it.entry.word }) else confirmForgetAll() }
         }
         content.addView(forgetAll)
 
@@ -167,7 +202,24 @@ class LearnedWordsActivity : Activity() {
     }
 
     private fun reload() {
-        rows = LearnedVocabulary.entries(this).map(::Row)
+        rows = if (showRemoved) {
+            LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
+        } else {
+            LearnedVocabulary.entries(this).map(::Row)
+        }
+        for ((i, tab) in tabs.withIndex()) {
+            val active = (i == 1) == showRemoved
+            tab.setTextColor(getColor(if (active) R.color.key_enter_text else R.color.key_text))
+            tab.background = if (active) rounded(getColor(R.color.key_enter_bg), 20) else null
+        }
+        description.text = if (showRemoved) {
+            "Words you removed by long-pressing a suggestion. Kibo never suggests them, even if a " +
+                "dictionary has them. Restore one to see it again."
+        } else {
+            "Words Kibo picked up from your typing, with how often you wrote them. Forgetting a " +
+                "word removes its boost and its sentence context; it is learned again only if you keep using it."
+        }
+        forgetAll.text = if (showRemoved) "Restore all removed words" else "Forget all learned words"
         applyFilter()
     }
 
@@ -181,14 +233,23 @@ class LearnedWordsActivity : Activity() {
             else -> "${visible.size} of ${rows.size} words"
         }
         emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
-        emptyState.text = if (rows.isEmpty()) "Nothing learned yet" else "No word matches \"$query\""
+        emptyState.text = when {
+            rows.isNotEmpty() -> "No word matches \"$query\""
+            showRemoved -> "Nothing removed. Long-press a suggestion on the keyboard to remove it."
+            else -> "Nothing learned yet"
+        }
         forgetAll.isEnabled = rows.isNotEmpty()
         forgetAll.alpha = if (rows.isEmpty()) 0.4f else 1f
     }
 
-    private fun forget(entry: LearnedVocabulary.Entry) {
-        LearnedVocabulary.forget(this, listOf(entry.word))
+    private fun forget(word: String) {
+        LearnedVocabulary.forget(this, listOf(word))
         engineStale = true
+        reload()
+    }
+
+    private fun restore(words: List<String>) {
+        LearnedVocabulary.restore(this, words)
         reload()
     }
 
@@ -232,25 +293,29 @@ class LearnedWordsActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         private var bound: LearnedVocabulary.Entry? = null
+        private val action = pillButton("\u2715", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
+            val word = bound?.word ?: return@pillButton
+            if (showRemoved) restore(listOf(word)) else forget(word)
+        }
 
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(6), dp(6), dp(6))
-            background = rounded(getColor(R.color.key_bg), 12)
+            background = rounded(getColor(R.color.key_bg), 18)
             layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             addView(word)
             addView(uses)
-            addView(pillButton("✕", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
-                bound?.let(::forget)
-            })
+            addView(action)
         }
 
         fun bind(entry: LearnedVocabulary.Entry) {
             bound = entry
             word.text = entry.word
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
-            contentDescription = "${entry.word}, used ${entry.uses} times"
+            action.text = if (showRemoved) "Restore" else "\u2715"
+            action.contentDescription = if (showRemoved) "Restore ${entry.word}" else "Forget ${entry.word}"
+            contentDescription = if (showRemoved) entry.word else "${entry.word}, used ${entry.uses} times"
         }
     }
 

@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, RwLock};
 
 pub const LANG_IT: u8 = 1 << 0;
@@ -318,6 +318,8 @@ struct PredictorState {
     lang_totals: [u64; 3],
     /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
     corpus_bigrams: HashMap<String, Vec<CorpusBigram>>,
+    /// Lowercase words the user removed from suggestions; they survive dictionary reloads.
+    blocked_words: HashSet<String>,
     glide_params: GlideParams,
 }
 
@@ -473,6 +475,7 @@ impl PredictorEngine {
             total_words_indexed: 0,
             lang_totals: [0; 3],
             corpus_bigrams: HashMap::new(),
+            blocked_words: HashSet::new(),
             glide_params: GlideParams::default(),
         };
 
@@ -513,6 +516,15 @@ impl PredictorEngine {
 
     pub fn get_indexed_word_count(&self) -> usize {
         self.inner.total_words_indexed
+    }
+
+    pub fn set_blocked_words<'a>(&mut self, words: impl Iterator<Item = &'a str>) {
+        let s = Arc::make_mut(&mut self.inner);
+        s.blocked_words = words
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(|w| w.chars().flat_map(char::to_lowercase).collect())
+            .collect();
     }
 
     pub fn clear_personal_words(&mut self) {
@@ -1424,7 +1436,7 @@ impl PredictorEngine {
                     }
                     let cost = Self::glide_geo_cost(p, &trace, &key_pos, &entry.keys, prior - worst, &mut scratch);
                     let score = prior - cost;
-                    if score <= worst {
+                    if score <= worst || s.blocked_words.contains(entry.word.as_str()) {
                         continue;
                     }
                     let pos = top.partition_point(|&(sc, _)| sc >= score);
@@ -1609,6 +1621,10 @@ impl PredictorEngine {
                 3,
                 &mut scored_candidates,
             );
+        }
+
+        if !s.blocked_words.is_empty() {
+            scored_candidates.retain(|w, _| !s.blocked_words.contains(w));
         }
 
         let preserve_title_case = input_chars
@@ -1986,6 +2002,20 @@ make\t6000\nme\t8000\nmine\t1200\n";
         engine.set_active_language_mask(LANG_EN);
         engine.merge_dictionary("tutto\t1000\ntutti\t1000\n", LANG_EN);
         assert_eq!(engine.decode_glide(&xs, &ys, "siamo", 3).first(), without_context.first());
+    }
+
+    #[test]
+    fn blocked_words_are_never_suggested() {
+        let (mut engine, xs, ys) = ambiguous_tutto_tutti();
+        let before = engine.decode_glide(&xs, &ys, "", 3);
+        let top = before[0].clone();
+        engine.set_blocked_words(["  TUTTO ", top.as_str()].into_iter());
+        let after = engine.decode_glide(&xs, &ys, "", 3);
+        assert!(!after.contains(&top), "{after:?}");
+        assert_eq!(after.first(), before.get(1));
+        assert!(!engine.predict("tutt", &[], &[], 5).contains(&top));
+        engine.set_blocked_words(std::iter::empty());
+        assert_eq!(engine.decode_glide(&xs, &ys, "", 3), before);
     }
 
     #[test]

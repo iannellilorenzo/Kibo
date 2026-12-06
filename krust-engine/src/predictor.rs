@@ -235,7 +235,7 @@ const GLIDE_MAX_KEYS: usize = 30;
 
 /// A word's key sequence stored inline: the decode loop checks it for tens of thousands of
 /// candidates per gesture, and a separate heap allocation per word made each check a cache miss.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct GlideKeys {
     len: u8,
     buf: [u8; GLIDE_MAX_KEYS],
@@ -652,7 +652,7 @@ impl PredictorEngine {
         inv_sy: f32,
         word: &str,
     ) -> (GlideKeys, f32) {
-        let mut keys = GlideKeys { len: 0, buf: [0; GLIDE_MAX_KEYS] };
+        let mut keys = GlideKeys::default();
         let mut ideal_len = 0.0f32;
         let mut prev: Option<(f32, f32)> = None;
         for ch in word.chars() {
@@ -662,7 +662,7 @@ impl PredictorEngine {
                 continue;
             }
             if keys.len() == GLIDE_MAX_KEYS {
-                return (GlideKeys { len: 0, buf: [0; GLIDE_MAX_KEYS] }, 0.0);
+                return (GlideKeys::default(), 0.0);
             }
             if let Some(pp) = prev {
                 ideal_len += Self::key_dist(pp.0, pp.1, pos.0, pos.1, inv_sx, inv_sy);
@@ -1235,7 +1235,6 @@ impl PredictorEngine {
         // Every later letter is charged its hit once, at best its closest approach to the trace,
         // then the lift anchor: aborting on cost + cost-to-go is exact, and drops wrong words
         // samples earlier than the cost alone.
-        scratch.cost_to_go.clear();
         scratch.cost_to_go.resize(n, 0.0);
         let to_go = &mut scratch.cost_to_go;
         to_go[n - 1] = p.end_w * dist_sq(pts[t_len - 1], kp[n - 1]);

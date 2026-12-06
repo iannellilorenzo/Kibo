@@ -194,6 +194,14 @@ class SettingsActivity : Activity() {
             KiboPrefs.setKeyPreviewEnabled(this, checked)
         })
         appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
+            title = "Key hints",
+            subtitle = "Show each letter's first long-press character in its corner, like the 1 on q",
+            initialValue = KiboPrefs.isKeyHintsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setKeyHintsEnabled(this, checked)
+        })
+        appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
         ))
@@ -302,6 +310,20 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setSplitLandscapeEnabled(this, checked)
         })
+        layoutBody.addView(divider())
+        layoutBody.addView(createSwitchRow(
+            title = "One-handed mode",
+            subtitle = "Narrower keys on one side in portrait; the buttons beside them switch sides or " +
+                "go back to full width. Also on the toolbar",
+            initialValue = KiboPrefs.isOneHandedEnabled(this)
+        ) { checked ->
+            KiboPrefs.setOneHandedEnabled(this, checked)
+        })
+        layoutBody.addView(divider())
+        layoutBody.addView(createIntSettingSlider(
+            "One-handed width", "How much of the screen the keys take in one-handed mode",
+            KiboPrefs.ONE_HANDED_WIDTH_PCT, "%"
+        ))
         layoutBody.addView(divider())
         layoutBody.addView(createPrecisionSliderRow(
             title = "Key row height",

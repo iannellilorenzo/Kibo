@@ -11,7 +11,9 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -79,6 +81,7 @@ class KeyboardView(
         private const val STYLE_ENTER = 2
         private const val ALT_MAX_COLS = 5
         const val CMD_CLIPBOARD_PANEL = -500
+        const val CMD_ONE_HANDED = -501
         private const val KEY_EXIT_NUMPAD_OVERRIDE = -910
     }
 
@@ -127,6 +130,11 @@ class KeyboardView(
     private var extraBottomPadPx = 0
     private var glideTrailScale = 1f
     private val letterTypeface = Typeface.create(Typeface.DEFAULT, 500, false)
+    private var keyHintsEnabled = false
+    private var oneHandedEnabled = false
+    private var oneHandedRight = true
+    private var oneHandedWidthPct = 82
+    private var oneHandedControls: View? = null
     private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
     private var hapticMuteDnd = true
     private var hapticMuteVibrate = false
@@ -336,6 +344,10 @@ class KeyboardView(
         palette = KeyboardPalette.resolve(context, themeMode)
         keyBordersEnabled = KiboPrefs.isKeyBordersEnabled(context)
         keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
+        keyHintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
+        oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
+        oneHandedRight = KiboPrefs.isOneHandedRight(context)
+        oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
 
         toolbarEnabled = KiboPrefs.isToolbarEnabled(context)
         toolbarMultiRowEnabled = KiboPrefs.isToolbarMultiRowEnabled(context)
@@ -619,6 +631,7 @@ class KeyboardView(
         selectToggleView = null
         clipboardToggleView = null
         clipboardListContainer = null
+        oneHandedControls = null
         removeAllViews()
 
         val bounds = currentWindowBoundsPx()
@@ -691,6 +704,10 @@ class KeyboardView(
         val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f) * keyLabelScale
         val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f) * keyLabelScale
 
+        // One-handed mode is for reaching across a phone held upright; landscape keeps full width.
+        val keysParent = if (oneHandedEnabled && !isLandscape) buildOneHandedFrame() else this
+        val lang = KiboPrefs.getActiveLanguage(context)
+        val upper = shiftState > KrustBridge.SHIFT_OFF
         for ((rowIdx, row) in rows.withIndex()) {
             val rowLayout = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -706,7 +723,7 @@ class KeyboardView(
                     continue
                 }
 
-                val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && shiftState > KrustBridge.SHIFT_OFF) {
+                val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && upper) {
                     STYLE_ENTER
                 } else {
                     spec.style
@@ -733,7 +750,7 @@ class KeyboardView(
                 } else {
                     val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
                     val displayLabel = if (isSpaceLetterKey) {
-                        KeyboardLayouts.spaceLabel(KiboPrefs.getActiveLanguage(context))
+                        KeyboardLayouts.spaceLabel(lang)
                     } else {
                         spec.label
                     }
@@ -742,7 +759,10 @@ class KeyboardView(
                         spec.label.length > 1 -> actionTextSp
                         else -> charTextSp
                     }
-                    TextView(context).apply {
+                    KeyLabelView(context).apply {
+                        cornerHint = keyHint(spec.code, lang, upper)
+                        hintPaint.textSize = sp(resolvedTextSp * 0.5f)
+                        hintInset = dp(5).toFloat()
                         text = displayLabel
                         gravity = Gravity.CENTER
                         isAllCaps = false
@@ -760,7 +780,7 @@ class KeyboardView(
                 keySpecs.add(spec)
                 rowLayout.addView(keyView)
             }
-            addView(rowLayout)
+            keysParent.addView(rowLayout)
         }
     }
 
@@ -770,7 +790,8 @@ class KeyboardView(
     ): View {
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
-        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen)
+        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen) ||
+            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
 
@@ -828,6 +849,9 @@ class KeyboardView(
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
                     mainHandler.post { renderLayout() }
+                } else if (tool.cmd == CMD_ONE_HANDED) {
+                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    setOneHanded(!oneHandedEnabled)
                 } else {
                     val ok = onToolbarCommand(tool.cmd, null)
                     if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1384,6 +1408,7 @@ class KeyboardView(
     fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val upper = shiftState > KrustBridge.SHIFT_OFF
+        val lang = KiboPrefs.getActiveLanguage(context)
         for (i in keySpecs.indices) {
             val spec = keySpecs[i]
             if (spec.code == KrustBridge.KEY_SHIFT) {
@@ -1400,6 +1425,7 @@ class KeyboardView(
                     val nextLabel = if (upper) ch.uppercaseChar().toString() else ch.toString()
                     if (view.text != nextLabel) {
                         view.text = nextLabel
+                        (view as? KeyLabelView)?.cornerHint = keyHint(spec.code, lang, upper)
                     }
                 }
             }
@@ -1424,6 +1450,12 @@ class KeyboardView(
         val tb = toolbarContainer
         if (tb != null && ev.y <= tb.bottom) {
             return false
+        }
+        val controls = oneHandedControls
+        if (controls != null) {
+            tempRect.set(0, 0, controls.width, controls.height)
+            offsetDescendantRectToMyCoords(controls, tempRect)
+            if (tempRect.contains(ev.x.toInt(), ev.y.toInt())) return false
         }
         return true
     }
@@ -2151,6 +2183,90 @@ class KeyboardView(
         PropertyValuesHolder.ofFloat(View.SCALE_X, scale),
         PropertyValuesHolder.ofFloat(View.SCALE_Y, scale)
     ).setDuration(durationMs)
+
+    private fun keyHint(code: Int, lang: String, upper: Boolean): String? =
+        if (keyHintsEnabled) KeyboardLayouts.letterAlternates(code, lang, upper)?.firstOrNull()?.toString() else null
+
+    private fun setOneHanded(enabled: Boolean) {
+        oneHandedEnabled = enabled
+        KiboPrefs.setOneHandedEnabled(context, enabled)
+        // Rebuilding inside a child's click would remove that child mid-dispatch.
+        mainHandler.post { renderLayout() }
+    }
+
+    /** Adds the one-handed row (keys plus a side column of controls) and returns the keys column. */
+    private fun buildOneHandedFrame(): LinearLayout {
+        val keys = LinearLayout(context).apply {
+            orientation = VERTICAL
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, oneHandedWidthPct.toFloat())
+        }
+        val controls = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, (100 - oneHandedWidthPct).toFloat())
+            addView(oneHandedButton(
+                if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right,
+                "Move keyboard to the other side"
+            ) {
+                oneHandedRight = !oneHandedRight
+                KiboPrefs.setOneHandedRight(context, oneHandedRight)
+                mainHandler.post { renderLayout() }
+            })
+            addView(oneHandedButton(R.drawable.ic_one_handed_exit, "Full-width keyboard") { setOneHanded(false) })
+        }
+        oneHandedControls = controls
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            if (oneHandedRight) {
+                addView(controls)
+                addView(keys)
+            } else {
+                addView(keys)
+                addView(controls)
+            }
+        })
+        return keys
+    }
+
+    private fun oneHandedButton(iconRes: Int, description: String, onClick: () -> Unit) =
+        ImageButton(context).apply {
+            setImageResource(iconRes)
+            imageTintList = ColorStateList.valueOf(palette.keyText)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = description
+            background = keyBackgroundForStyle(STYLE_ACTION)
+            layoutParams = LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) }
+            setOnClickListener {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                onClick()
+            }
+        }
+
+    private fun sp(value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+
+    /** A key label with an optional corner hint: the first character its long-press offers. */
+    private class KeyLabelView(context: Context) : TextView(context) {
+        val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+        var hintInset = 0f
+        // Not named `hint`: that would shadow TextView's empty-text hint.
+        var cornerHint: String? = null
+            set(value) {
+                if (field != value) {
+                    field = value
+                    invalidate()
+                }
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val h = cornerHint ?: return
+            hintPaint.color = currentTextColor
+            hintPaint.alpha = 140
+            canvas.drawText(h, width - hintInset, hintInset - hintPaint.ascent(), hintPaint)
+        }
+    }
 
     private fun shiftIcon(shiftState: Int): Int = when (shiftState) {
         KrustBridge.SHIFT_CAPS -> R.drawable.ic_key_caps_lock

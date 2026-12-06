@@ -94,6 +94,8 @@ object KiboPrefs {
     val KEYBOARD_BOTTOM_PAD_DP = IntSetting("keyboard_bottom_pad_dp", 0, 48, 0)
     val GLIDE_TRAIL_WIDTH_PCT = IntSetting("glide_trail_width_pct", 40, 250, 100)
     val KEY_SOUND_VOLUME_PCT = IntSetting("key_sound_volume_pct", 5, 100, 40)
+    // Capped at 85% so the side column keeps room for its 48dp buttons on a 360dp-wide phone.
+    val ONE_HANDED_WIDTH_PCT = IntSetting("one_handed_width_pct", 60, 85, 80)
 
     /** Each row's height relative to "Key row height", bottom-up: space row, then letters, then numbers. */
     val ROW_HEIGHT_PCT = listOf("space", "lower", "middle", "top", "number").map {
@@ -101,6 +103,27 @@ object KiboPrefs {
     }
 
     private const val KEY_KEY_SOUND = "key_sound_enabled"
+    private const val KEY_KEY_HINTS = "key_hints"
+    private const val KEY_ONE_HANDED = "one_handed"
+    private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
+
+    fun isKeyHintsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_HINTS, false)
+
+    fun setKeyHintsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KEY_HINTS, enabled).apply()
+    }
+
+    fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)
+
+    fun setOneHandedEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ONE_HANDED, enabled).apply()
+    }
+
+    fun isOneHandedRight(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED_RIGHT, true)
+
+    fun setOneHandedRight(context: Context, right: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ONE_HANDED_RIGHT, right).apply()
+    }
 
     fun isKeySoundEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_SOUND, false)
 
@@ -748,6 +771,7 @@ object KiboPrefs {
 
     val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("clipboard", KeyboardView.CMD_CLIPBOARD_PANEL, "Clipboard history", R.drawable.ic_tb_clipboard),
+        ToolbarTool("one_handed", KeyboardView.CMD_ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
         ToolbarTool("undo", KiboImeService.CMD_UNDO, "Undo", R.drawable.ic_tb_undo),
         ToolbarTool("redo", KiboImeService.CMD_REDO, "Redo", R.drawable.ic_tb_redo),
         ToolbarTool("cursor_left", KiboImeService.CMD_CURSOR_LEFT, "Move cursor left", R.drawable.ic_tb_left, repeater = true),
@@ -810,10 +834,11 @@ object KiboPrefs {
         KEY_DOUBLE_SPACE_PERIOD to 'b', KEY_BASE_DICT_ENABLED to 'b',
         KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
-        KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i'
+        KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
+        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b'
     ) + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
-        KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT
+        KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT, ONE_HANDED_WIDTH_PCT
     ).plus(ROW_HEIGHT_PCT).associate { it.key to 'i' }
 
     /** Every setting the user changed, as JSON; untouched ones keep following future defaults. */
@@ -1162,11 +1187,12 @@ object KiboPrefs {
     enum class SettingsGroup { APPEARANCE, LAYOUT, CLIPBOARD, TYPING }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_KEY_BORDERS, KEY_KEY_PREVIEW) +
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS) +
             listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
-            KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key
+            KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key,
+            KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key
         ) + ROW_HEIGHT_PCT.map { it.key }
         SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.

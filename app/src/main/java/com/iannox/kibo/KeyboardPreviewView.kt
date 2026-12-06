@@ -16,7 +16,7 @@ import android.view.View
  */
 class KeyboardPreviewView(context: Context) : View(context) {
 
-    private class Key(val label: String, val weight: Float, val style: Int)
+    private class Key(val label: String, val weight: Float, val style: Int, val hint: String? = null)
 
     private var rows: List<List<Key>> = emptyList()
     private var rowHeights = FloatArray(0)
@@ -29,6 +29,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var gapPx = 0f
     private var bottomPadPx = 0f
     private var labelScale = 1f
+    private var hintsEnabled = false
+    private var oneHandedFraction = 1f
+    private var oneHandedRight = true
     private var trailEnabled = true
     private var trailScale = 1f
     private var trailSmooth = false
@@ -36,6 +39,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val backgrounds = arrayOfNulls<Drawable>(3)
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -53,6 +57,15 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val themeMode = KiboPrefs.getThemeMode(context)
         palette = KeyboardPalette.resolve(context, themeMode)
         rowHeightDp = KiboPrefs.getKeyHeightDp(context)
+        hintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
+        // Like the keyboard, one-handed mode only applies in portrait.
+        val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        oneHandedFraction = if (portrait && KiboPrefs.isOneHandedEnabled(context)) {
+            KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context) / 100f
+        } else {
+            1f
+        }
+        oneHandedRight = KiboPrefs.isOneHandedRight(context)
         rows = buildRows()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
@@ -81,10 +94,10 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val (top, middle, lower) = KeyboardLayouts.letterRows(lang, letters)
         val edge = if (middle.length < 10) listOf(Key("", 0.5f, STYLE_SPACER)) else emptyList()
         return buildList {
-            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890"))
-            add(keys(top))
-            add(edge + keys(middle) + edge)
-            add(listOf(Key("⇧", 1.5f, STYLE_ACTION)) + keys(lower) + Key("⌫", 1.5f, STYLE_ACTION))
+            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890", lang))
+            add(keys(top, lang))
+            add(edge + keys(middle, lang) + edge)
+            add(listOf(Key("⇧", 1.5f, STYLE_ACTION)) + keys(lower, lang) + Key("⌫", 1.5f, STYLE_ACTION))
             add(listOf(
                 Key("?123", 1.5f, STYLE_ACTION),
                 Key(",", 1f, STYLE_NORMAL),
@@ -95,7 +108,10 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
     }
 
-    private fun keys(chars: String) = chars.map { Key(it.toString(), 1f, STYLE_NORMAL) }
+    private fun keys(chars: String, lang: String) = chars.map {
+        val hint = if (hintsEnabled) KeyboardLayouts.letterAlternates(it.code, lang, false)?.firstOrNull()?.toString() else null
+        Key(it.toString(), 1f, STYLE_NORMAL, hint)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -110,8 +126,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val charTextPx = sp((rowHeightDp * 0.40f).coerceIn(15f, 23f) * labelScale)
         val actionTextPx = sp((rowHeightDp * 0.28f).coerceIn(11f, 16f) * labelScale)
         val inset = gapPx / 2f
-        val left = dp(4)
-        val usableWidth = width - 2 * left
+        val fullWidth = width - 2 * dp(4)
+        val usableWidth = fullWidth * oneHandedFraction
+        val left = dp(4) + if (oneHandedRight) fullWidth - usableWidth else 0f
         keyCenters.clear()
 
         var top = dp(4)
@@ -133,6 +150,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
                     textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
                     val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)
+                    if (key.hint != null) {
+                        hintPaint.textSize = charTextPx * 0.5f
+                        hintPaint.color = textPaint.color
+                        hintPaint.alpha = 140
+                        canvas.drawText(key.hint, keyRect.right - dp(5), keyRect.top + dp(5) - hintPaint.ascent(), hintPaint)
+                    }
                     if (isChar) keyCenters[key.label[0]] = keyRect.centerX() to keyRect.centerY()
                 }
                 x += keyWidth

@@ -81,6 +81,12 @@ struct GlideScratch {
     dp: Vec<f32>,
     keys: Vec<(f32, f32)>,
     seg_dirs: Vec<(f32, f32)>,
+    /// Lower bound of the cost still to pay after reaching each letter.
+    cost_to_go: Vec<f32>,
+    /// Per trace step: hit cost of each letter and squared distance of the step's end to it.
+    /// Several DP cells read them, so they are computed once per row.
+    row_hit: Vec<f32>,
+    row_dist: Vec<f32>,
 }
 
 /// Per-gesture data shared by every candidate.
@@ -220,14 +226,33 @@ struct DictEntry {
     lang_freqs: [u32; 3],
     is_personal: bool,
     /// Letter indices with consecutive repeats collapsed (a double letter is one key).
-    keys: Box<[u8]>,
+    keys: GlideKeys,
     ideal_len: f32,
+}
+
+/// Longer words (after collapsing double letters) are left out of glide decoding.
+const GLIDE_MAX_KEYS: usize = 30;
+
+/// A word's key sequence stored inline: the decode loop checks it for tens of thousands of
+/// candidates per gesture, and a separate heap allocation per word made each check a cache miss.
+#[derive(Clone, Copy, Debug)]
+struct GlideKeys {
+    len: u8,
+    buf: [u8; GLIDE_MAX_KEYS],
+}
+
+impl std::ops::Deref for GlideKeys {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.buf[..self.len as usize]
+    }
 }
 
 impl DictEntry {
     fn new(
         word: String,
-        keys: Box<[u8]>,
+        keys: GlideKeys,
         ideal_len: f32,
         is_personal: bool,
         freq: u32,
@@ -626,8 +651,8 @@ impl PredictorEngine {
         inv_sx: f32,
         inv_sy: f32,
         word: &str,
-    ) -> (Box<[u8]>, f32) {
-        let mut keys: Vec<u8> = Vec::with_capacity(word.len());
+    ) -> (GlideKeys, f32) {
+        let mut keys = GlideKeys { len: 0, buf: [0; GLIDE_MAX_KEYS] };
         let mut ideal_len = 0.0f32;
         let mut prev: Option<(f32, f32)> = None;
         for ch in word.chars() {
@@ -636,13 +661,17 @@ impl PredictorEngine {
             if keys.last() == Some(&(idx as u8)) {
                 continue;
             }
+            if keys.len() == GLIDE_MAX_KEYS {
+                return (GlideKeys { len: 0, buf: [0; GLIDE_MAX_KEYS] }, 0.0);
+            }
             if let Some(pp) = prev {
                 ideal_len += Self::key_dist(pp.0, pp.1, pos.0, pos.1, inv_sx, inv_sy);
             }
-            keys.push(idx as u8);
+            keys.buf[keys.len()] = idx as u8;
+            keys.len += 1;
             prev = Some(pos);
         }
-        (keys.into_boxed_slice(), ideal_len)
+        (keys, ideal_len)
     }
 
     pub fn update_key_geometry(&mut self, chars: &str, xs: &[f32], ys: &[f32]) {
@@ -1203,9 +1232,23 @@ impl PredictorEngine {
             (dx * inv, dy * inv)
         }));
         let seg_dirs = &scratch.seg_dirs;
+        // Every later letter is charged its hit once, at best its closest approach to the trace,
+        // then the lift anchor: aborting on cost + cost-to-go is exact, and drops wrong words
+        // samples earlier than the cost alone.
+        scratch.cost_to_go.clear();
+        scratch.cost_to_go.resize(n, 0.0);
+        let to_go = &mut scratch.cost_to_go;
+        to_go[n - 1] = p.end_w * dist_sq(pts[t_len - 1], kp[n - 1]);
+        for j in (0..n - 1).rev() {
+            to_go[j] = to_go[j + 1] + p.hit_w * trace.min_hit[keys[j + 1] as usize];
+        }
+        let to_go = &scratch.cost_to_go;
         if scratch.dp.len() < 2 * n {
             scratch.dp.resize(2 * n, f32::INFINITY);
         }
+        scratch.row_hit.resize(n, 0.0);
+        scratch.row_dist.resize(n, 0.0);
+        let (row_hit, row_dist) = (&mut scratch.row_hit, &mut scratch.row_dist);
         let (mut prev, mut cur) = scratch.dp[..2 * n].split_at_mut(n);
         prev.fill(f32::INFINITY);
         prev[0] = p.start_w * dist_sq(pts[0], kp[0]);
@@ -1217,20 +1260,24 @@ impl PredictorEngine {
             let pause_w = p.pause_w * trace.pause[t];
             let (ux, uy) = trace.dirs[t];
             let mut row_min = f32::INFINITY;
+            for i in 0..n {
+                row_hit[i] = p.hit_w * seg_dist_sq(kp[i], a, b);
+                row_dist[i] = dist_sq(b, kp[i]);
+            }
             for j in 0..n {
                 let mut best = prev[j];
                 let mut acc = 0.0f32;
                 for back in 1..=GLIDE_MAX_LETTERS_PER_STEP.min(j) {
-                    acc += p.hit_w * seg_dist_sq(kp[j + 1 - back], a, b);
+                    acc += row_hit[j + 1 - back];
                     best = best.min(prev[j - back] + acc);
                 }
-                let d_from = dist_sq(b, kp[j]);
+                let d_from = row_dist[j];
                 let (dev, misalign, d_letter) = if j + 1 < n {
                     let (sx, sy) = seg_dirs[j];
                     (
                         seg_dist_sq(b, kp[j], kp[j + 1]),
                         1.0 - (ux * sx + uy * sy),
-                        d_from.min(dist_sq(b, kp[j + 1])),
+                        d_from.min(row_dist[j + 1]),
                     )
                 } else {
                     (d_from, 1.0, d_from)
@@ -1239,7 +1286,7 @@ impl PredictorEngine {
                 // midway along a stroke: this separates "asd" from "ad" when the finger stops on s.
                 let pause_cost = pause_w * d_letter.min(GLIDE_PAUSE_MAX_DIST_SQ);
                 cur[j] = best + path_w * dev + dir_w * misalign + pause_cost;
-                row_min = row_min.min(cur[j]);
+                row_min = row_min.min(cur[j] + to_go[j]);
             }
             if row_min > budget {
                 return f32::INFINITY;
@@ -1316,26 +1363,25 @@ impl PredictorEngine {
                     continue;
                 };
                 let anchor_cost = p.start_w * start_d + p.end_w * end_d;
+                // Buckets are sorted by total frequency, an upper bound of the active one: once
+                // lm_w * ln(freq) cannot lift an active word above the current top, no later entry
+                // can. Kept as a frequency cut so the loop needs no ln() per entry; it only moves
+                // when the top does.
+                let active_offset = Self::language_score_offset(s.active_lang_mask, s.active_lang_mask);
+                let freq_cut_for = |worst: f32| ((worst - active_offset - context_cap + anchor_cost) / p.lm_w).exp();
+                let mut cut_worst = worst_of(&top);
+                let mut freq_cut = freq_cut_for(cut_worst);
                 for entry in entries {
                     if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
                         continue;
                     }
-                    let lang_offset = Self::language_score_offset(s.active_lang_mask, entry.lang_mask);
                     let worst = worst_of(&top);
-                    // Buckets are sorted by total frequency, an upper bound of the active one:
-                    // no later entry can beat the current top.
-                    if !entry.is_personal
-                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset + context_cap - anchor_cost
-                            <= worst
-                    {
-                        break;
+                    if worst != cut_worst {
+                        cut_worst = worst;
+                        freq_cut = freq_cut_for(worst);
                     }
-                    let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
-                    let mut prior = p.lm_w * active_freq.ln()
-                        + lang_offset
-                        + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
-                    if prior + context_cap - anchor_cost <= worst {
-                        continue;
+                    if !entry.is_personal && entry.freq.max(1) as f32 <= freq_cut {
+                        break;
                     }
                     let len_diff = (trace.len - entry.ideal_len).abs();
                     let max_len_diff = if entry.is_personal { 5.0 } else { 3.8 + entry.ideal_len * 0.38 };
@@ -1343,6 +1389,13 @@ impl PredictorEngine {
                         || len_diff > max_len_diff
                         || !trace.visits_in_order(&entry.keys)
                     {
+                        continue;
+                    }
+                    let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
+                    let mut prior = p.lm_w * active_freq.ln()
+                        + Self::language_score_offset(s.active_lang_mask, entry.lang_mask)
+                        + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
+                    if prior + context_cap - anchor_cost <= worst {
                         continue;
                     }
                     if history.max_bonus > 0.0 {
@@ -1358,7 +1411,7 @@ impl PredictorEngine {
                     }
                     let lower_bound = anchor_cost
                         + p.hit_w
-                            * entry.keys[1..entry.keys.len() - 1]
+                            * entry.keys[1..]
                                 .iter()
                                 .map(|&k| trace.min_hit[k as usize])
                                 .sum::<f32>();

@@ -193,7 +193,7 @@ struct Score {
 /// Spellings that differ only by accents or apostrophes draw the same gesture; which one is
 /// shown is a dictionary policy, not a decoding error.
 fn gesture_form(w: &str) -> String {
-    w.chars().filter(|&c| c != '\'').map(PredictorEngine::base_char).collect()
+    skeleton(w).collect()
 }
 
 fn evaluate(engine: &PredictorEngine, words: &[String], style: Style, seed: u64, misses: &mut Vec<String>) -> Score {

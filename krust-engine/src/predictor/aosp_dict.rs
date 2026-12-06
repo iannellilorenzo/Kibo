@@ -48,7 +48,41 @@ struct Walker<'a> {
     pending_bigrams: Vec<(u32, usize, u8)>,
 }
 
-impl Walker<'_> {
+impl<'a> Walker<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        Walker {
+            buf,
+            pos: 4,
+            word: String::with_capacity(48),
+            code_point_table: Vec::new(),
+            nodes_seen: 0,
+            words: Vec::new(),
+            word_at_node: std::collections::HashMap::new(),
+            pending_bigrams: Vec::new(),
+        }
+    }
+
+    /// Checks the format version and reads the header's key/value attributes, up to where the
+    /// node arrays start.
+    fn header(&mut self) -> Result<(usize, Vec<(String, String)>)> {
+        if !matches!(self.uint(2)?, 2 | 201 | 202) {
+            return Err("unsupported AOSP dictionary version (only single-file v2 dictionaries)");
+        }
+        // Format option flags: nothing this reader depends on.
+        self.uint(2)?;
+        let header_size = self.uint(4)?;
+        if header_size < 12 || header_size >= self.buf.len() {
+            return Err("invalid AOSP dictionary header");
+        }
+        let mut attributes = Vec::new();
+        while self.pos < header_size {
+            let key = self.header_string()?;
+            let value = self.header_string()?;
+            attributes.push((key, value));
+        }
+        Ok((header_size, attributes))
+    }
+
     fn byte(&mut self) -> Result<u8> {
         let b = *self.buf.get(self.pos).ok_or(TRUNCATED)?;
         self.pos += 1;
@@ -186,39 +220,24 @@ pub fn is_aosp_dict(bytes: &[u8]) -> bool {
     bytes.len() >= 4 && u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) == MAGIC
 }
 
+/// The dictionary's `locale` header attribute ("it", "en_US"), read without walking the words.
+pub fn locale(bytes: &[u8]) -> Option<String> {
+    if !is_aosp_dict(bytes) {
+        return None;
+    }
+    let (_, attributes) = Walker::new(bytes).header().ok()?;
+    attributes.into_iter().find(|(key, _)| key == "locale").map(|(_, value)| value)
+}
+
 pub fn parse(bytes: &[u8]) -> Result<AospDict> {
     if !is_aosp_dict(bytes) {
         return Err("not an AOSP dictionary");
     }
-    let mut w = Walker {
-        buf: bytes,
-        pos: 4,
-        word: String::with_capacity(48),
-        code_point_table: Vec::new(),
-        nodes_seen: 0,
-        words: Vec::new(),
-        word_at_node: std::collections::HashMap::new(),
-        pending_bigrams: Vec::new(),
-    };
-    if !matches!(w.uint(2)?, 2 | 201 | 202) {
-        return Err("unsupported AOSP dictionary version (only single-file v2 dictionaries)");
+    let mut w = Walker::new(bytes);
+    let (header_size, attributes) = w.header()?;
+    if let Some((_, table)) = attributes.iter().find(|(key, _)| key == "codePointTable") {
+        w.code_point_table = table.chars().map(|c| c as u32).collect();
     }
-    // Format option flags: nothing this reader depends on.
-    w.uint(2)?;
-    let header_size = w.uint(4)?;
-    if header_size < 12 || header_size >= bytes.len() {
-        return Err("invalid AOSP dictionary header");
-    }
-    // Header attributes are key/value string pairs up to the end of the header.
-    let mut table = Vec::new();
-    while w.pos < header_size {
-        let key = w.header_string()?;
-        let value = w.header_string()?;
-        if key == "codePointTable" {
-            table = value.chars().map(|c| c as u32).collect();
-        }
-    }
-    w.code_point_table = table;
     w.walk_array(header_size, 0)?;
 
     // LatinIME's reconstructBigramFrequency: the 4-bit class splits the distance between the
@@ -240,6 +259,21 @@ pub fn parse(bytes: &[u8]) -> Result<AospDict> {
 pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn locale_comes_from_the_header_attributes() {
+        let attributes = b"version\x1F1\x1Flocale\x1Fit\x1F";
+        let header_size = 12 + attributes.len();
+        let mut bytes = MAGIC.to_be_bytes().to_vec();
+        bytes.extend_from_slice(&2u16.to_be_bytes());
+        bytes.extend_from_slice(&0u16.to_be_bytes());
+        bytes.extend_from_slice(&(header_size as u32).to_be_bytes());
+        bytes.extend_from_slice(attributes);
+        bytes.push(0);
+        assert_eq!(locale(&bytes).as_deref(), Some("it"));
+        assert_eq!(locale(&encode(&[("ciao", 200)], &[])), None);
+        assert_eq!(locale(b"word 12"), None);
+    }
 
     #[derive(Default)]
     struct Node {

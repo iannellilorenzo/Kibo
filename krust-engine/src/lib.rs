@@ -927,6 +927,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeCountBinaryDiction
     predictor::aosp_dictionary_word_count(&bytes).map_or(-1, |n| n.min(jint::MAX as usize) as jint)
 }
 
+/// The locale an AOSP dictionary declares in its header, or null.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeBinaryDictionaryLocale<'local>(
+    env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    dict_bytes: JByteArray<'local>,
+) -> jstring {
+    env.convert_byte_array(&dict_bytes)
+        .ok()
+        .and_then(|bytes| predictor::aosp_dictionary_locale(&bytes))
+        .and_then(|locale| env.new_string(locale).ok())
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetActiveLanguageMask<'local>(
     _env: JNIEnv<'local>,

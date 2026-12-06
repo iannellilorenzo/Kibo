@@ -47,6 +47,20 @@ const HISTORY_MAX_BONUS: f32 = 4.0;
 const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
 const CORPUS_BIGRAM_MAX_BONUS: f32 = 2.5;
 
+/// Weight of ln(frequency) in a typed word's score.
+const TYPING_FREQ_W: f32 = 0.65;
+/// Words the typed letters spell exactly, up to accents and apostrophes ("lho" -> "l'ho"), are
+/// what was typed: a correction that needs edits must be about a hundred times as likely.
+const SPELLED_WORD_MARGIN: f32 = TYPING_FREQ_W * 2.0 * std::f32::consts::LN_10;
+/// The literal typed word also beats those variants unless one is about ten times as likely:
+/// Italian "pero" becomes "però", Spanish "esta" stays next to "está".
+const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
+/// An apostrophe the user did not type ("lho" for "l'ho") costs a little, so a word without it
+/// still wins a tie.
+const APOSTROPHE_SKIP_COST: f32 = 0.15;
+/// Trie nodes that end no word.
+const NO_WORD: u32 = u32::MAX;
+
 /// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
 #[derive(Clone, Copy, Debug)]
 struct GlideParams {
@@ -193,18 +207,17 @@ fn seg_dist_sq(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 #[derive(Clone, Debug)]
 struct TrieNode {
     children: Vec<(char, usize)>,
-    freq: u32,
     max_subtree_freq: u32,
-    lang_mask: u8,
+    /// Index into `PredictorState::word_freqs`, or `NO_WORD`.
+    word: u32,
 }
 
 impl TrieNode {
     fn new() -> Self {
         Self {
             children: Vec::new(),
-            freq: 0,
             max_subtree_freq: 0,
-            lang_mask: 0,
+            word: NO_WORD,
         }
     }
 
@@ -226,14 +239,47 @@ impl TrieNode {
     }
 }
 
+/// A word's frequency in each language, so that it only counts in the languages whose
+/// dictionaries hold it: Spanish "pero" must not outrank Italian "però".
+#[derive(Clone, Copy, Debug, Default)]
+struct LangFreqs {
+    by_lang: [u32; LANG_COUNT],
+    mask: u8,
+}
+
+impl LangFreqs {
+    fn add(&mut self, freq: u32, mask: u8) {
+        self.mask |= mask;
+        for (bit, f) in self.by_lang.iter_mut().enumerate() {
+            if mask & (1 << bit) != 0 {
+                *f = f.saturating_add(freq);
+            }
+        }
+    }
+
+    fn merge(&mut self, other: &LangFreqs) {
+        self.mask |= other.mask;
+        for (f, o) in self.by_lang.iter_mut().zip(other.by_lang) {
+            *f = f.saturating_add(o);
+        }
+    }
+
+    /// The highest frequency among the languages in `mask`, 0 when the word is in none of them.
+    fn max_in(&self, mask: u8) -> u32 {
+        (0..LANG_COUNT)
+            .filter(|&bit| mask & (1 << bit) != 0)
+            .map(|bit| self.by_lang[bit])
+            .max()
+            .unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Debug)]
 struct DictEntry {
     word: String,
     /// Sum over every language; buckets are sorted by it.
     freq: u32,
-    lang_mask: u8,
-    /// Frequency contributed by each language bit (IT, EN, ES).
-    lang_freqs: [u32; LANG_COUNT],
+    freqs: LangFreqs,
     is_personal: bool,
     /// Letter indices with consecutive repeats collapsed (a double letter is one key).
     keys: GlideKeys,
@@ -271,8 +317,7 @@ impl DictEntry {
         let mut entry = Self {
             word,
             freq: 0,
-            lang_mask: 0,
-            lang_freqs: [0; LANG_COUNT],
+            freqs: LangFreqs::default(),
             is_personal,
             keys,
             ideal_len,
@@ -283,12 +328,7 @@ impl DictEntry {
 
     fn add_freq(&mut self, freq: u32, lang_mask: u8) {
         self.freq = self.freq.saturating_add(freq);
-        self.lang_mask |= lang_mask;
-        for (bit, lf) in self.lang_freqs.iter_mut().enumerate() {
-            if lang_mask & (1 << bit) != 0 {
-                *lf = lf.saturating_add(freq);
-            }
-        }
+        self.freqs.add(freq, lang_mask);
     }
 
     /// Frequency under the active languages only, so a word common in an inactive language
@@ -298,11 +338,7 @@ impl DictEntry {
         if self.is_personal {
             return self.freq;
         }
-        (0..LANG_COUNT)
-            .filter(|&bit| active_mask & (1 << bit) != 0)
-            .map(|bit| self.lang_freqs[bit])
-            .max()
-            .unwrap_or(0)
+        self.freqs.max_in(active_mask)
     }
 }
 
@@ -317,13 +353,14 @@ struct BeamState {
 #[derive(Clone, Debug)]
 struct PredictorState {
     nodes: Vec<TrieNode>,
+    /// Frequencies of the words the trie ends, indexed by `TrieNode::word`.
+    word_freqs: Vec<LangFreqs>,
     key_coords: [Option<(f32, f32)>; KEY_SLOTS],
     scale_x: f32,
     scale_y: f32,
     glide_buckets: HashMap<(char, char), Vec<DictEntry>>,
     personal_words: Vec<(String, u8)>,
     active_lang_mask: u8,
-    total_words_indexed: usize,
     /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
     lang_totals: [u64; LANG_COUNT],
     /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
@@ -342,9 +379,36 @@ struct CorpusBigram {
     lang_mask: u8,
 }
 
+/// The locale an AOSP binary dictionary declares, such as "it" or "en_US".
+pub fn aosp_dictionary_locale(bytes: &[u8]) -> Option<String> {
+    aosp_dict::locale(bytes)
+}
+
 /// Words in an AOSP binary dictionary, or None if the engine cannot read it.
 pub fn aosp_dictionary_word_count(bytes: &[u8]) -> Option<usize> {
     aosp_dict::parse(bytes).ok().map(|d| d.words.len())
+}
+
+/// Typographic and backtick apostrophes ("don’t", or "don`t" in some word lists) mean the
+/// plain one, which is what the keyboard types.
+fn normalize_apostrophe(c: char) -> char {
+    match c {
+        '\u{2019}' | '\u{2018}' | '\u{02BC}' | '`' | '\u{00B4}' => '\'',
+        other => other,
+    }
+}
+
+/// A word as taps spell it: lowercase base letters, without accents or apostrophes.
+fn skeleton(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars().filter(|&c| c != '\'').map(PredictorEngine::base_char)
+}
+
+/// Word-list tokens worth indexing: letters with inner apostrophes or hyphens. Drops the
+/// tokenizer fragments of subtitle-derived lists ("'s", "don.t", "'perche").
+fn is_lexicon_word(word: &str) -> bool {
+    word.chars().any(char::is_alphabetic)
+        && !word.starts_with('\'')
+        && word.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '-')
 }
 
 /// FNV-1a: stable, allocation-free and good enough to key a few hundred thousand words.
@@ -358,62 +422,76 @@ fn aosp_class_count(class: u8) -> u32 {
     (class as f32 * AOSP_NATS_PER_CLASS).exp().round().max(1.0) as u32
 }
 
-/// What this user actually writes: committed words and the word preceding each one.
-/// Corpus frequencies describe people in general; these counts adapt the glide prior to the
-/// user and to the sentence context. Kept outside `PredictorState` so that recording a word
-/// never triggers a copy-on-write of the whole dictionary.
+/// Times a word was committed, per language it was written in.
+type LangCounts = [u32; LANG_COUNT];
+
+fn count_in(counts: &LangCounts, mask: u8) -> u32 {
+    (0..LANG_COUNT)
+        .filter(|&bit| mask & (1 << bit) != 0)
+        .map(|bit| counts[bit])
+        .sum()
+}
+
+/// What this user actually writes: committed words and the word preceding each one, per
+/// language, so that a word written in Spanish ("pero") is no habit in Italian. Corpus
+/// frequencies describe people in general; these counts adapt the glide prior to the user and
+/// to the sentence context. Kept outside `PredictorState` so that recording a word never
+/// triggers a copy-on-write of the whole dictionary.
 #[derive(Clone, Debug, Default)]
 struct UserHistory {
-    unigrams: HashMap<String, u32>,
-    /// Previous word ("" = start of the text) -> next word -> count.
-    bigrams: HashMap<String, HashMap<String, u32>>,
+    unigrams: HashMap<String, LangCounts>,
+    /// Previous word ("" = start of the text) -> next word -> counts.
+    bigrams: HashMap<String, HashMap<String, LangCounts>>,
 }
 
 impl UserHistory {
-    fn record(&mut self, prev: &str, word: &str, delta: i32) {
-        if word.is_empty() || delta == 0 {
+    fn record(&mut self, prev: &str, word: &str, delta: i32, lang_mask: u8) {
+        if word.is_empty() || delta == 0 || lang_mask == 0 {
             return;
         }
-        Self::bump(&mut self.unigrams, word, delta);
+        Self::bump(&mut self.unigrams, word, delta, lang_mask);
         let next = self.bigrams.entry(prev.to_string()).or_default();
-        Self::bump(next, word, delta);
+        Self::bump(next, word, delta, lang_mask);
         if next.is_empty() {
             self.bigrams.remove(prev);
         }
     }
 
-    fn bump(map: &mut HashMap<String, u32>, key: &str, delta: i32) {
-        match map.get_mut(key) {
-            Some(count) => {
-                let next = (*count as i64 + delta as i64).clamp(0, u32::MAX as i64) as u32;
-                if next == 0 {
-                    map.remove(key);
-                } else {
-                    *count = next;
-                }
+    fn bump(map: &mut HashMap<String, LangCounts>, key: &str, delta: i32, lang_mask: u8) {
+        let counts = match map.get_mut(key) {
+            Some(counts) => counts,
+            None if delta > 0 => map.entry(key.to_string()).or_default(),
+            None => return,
+        };
+        for (bit, count) in counts.iter_mut().enumerate() {
+            if lang_mask & (1 << bit) != 0 {
+                *count = (*count as i64 + delta as i64).clamp(0, u32::MAX as i64) as u32;
             }
-            None if delta > 0 => {
-                map.insert(key.to_string(), delta as u32);
-            }
-            None => {}
+        }
+        if counts.iter().all(|&c| c == 0) {
+            map.remove(key);
         }
     }
 
-    /// Per-gesture totals, computed once so that scoring a candidate costs two hash lookups.
-    fn context(&self, prev: &str) -> HistoryContext<'_> {
+    /// Per-gesture totals in the active languages, computed once so that scoring a candidate
+    /// costs two hash lookups.
+    fn context(&self, prev: &str, lang_mask: u8) -> HistoryContext<'_> {
         let after_prev = self.bigrams.get(prev);
         let (mut total, mut max_uni) = (0u64, 0u32);
-        for &c in self.unigrams.values() {
+        for c in self.unigrams.values() {
+            let c = count_in(c, lang_mask);
             total += c as u64;
             max_uni = max_uni.max(c);
         }
         let (mut prev_total, mut max_bi) = (0u64, 0u32);
-        for &c in after_prev.into_iter().flat_map(|m| m.values()) {
+        for c in after_prev.into_iter().flat_map(|m| m.values()) {
+            let c = count_in(c, lang_mask);
             prev_total += c as u64;
             max_bi = max_bi.max(c);
         }
         HistoryContext {
             after_prev,
+            lang_mask,
             total,
             prev_total,
             // Upper bound of `bonus`, since the expected count in `excess` is never negative.
@@ -431,8 +509,8 @@ impl UserHistory {
     }
 
     fn bonus(&self, ctx: &HistoryContext, word: &str, p_corpus: f32) -> f32 {
-        let unigram = self.unigrams.get(word).copied().unwrap_or(0);
-        let bigram = ctx.after_prev.and_then(|m| m.get(word)).copied().unwrap_or(0);
+        let unigram = self.unigrams.get(word).map_or(0, |c| count_in(c, ctx.lang_mask));
+        let bigram = ctx.after_prev.and_then(|m| m.get(word)).map_or(0, |c| count_in(c, ctx.lang_mask));
         (Self::excess(HISTORY_UNIGRAM_W, unigram, ctx.total, p_corpus)
             + Self::excess(HISTORY_BIGRAM_W, bigram, ctx.prev_total, p_corpus))
         .min(HISTORY_MAX_BONUS)
@@ -440,13 +518,22 @@ impl UserHistory {
 }
 
 struct HistoryContext<'a> {
-    after_prev: Option<&'a HashMap<String, u32>>,
+    after_prev: Option<&'a HashMap<String, LangCounts>>,
+    lang_mask: u8,
     total: u64,
     prev_total: u64,
     max_bonus: f32,
 }
 
 impl PredictorState {
+    /// The frequencies of the word `node` ends, if it ends one.
+    fn word_freqs_of(&self, node: &TrieNode) -> Option<&LangFreqs> {
+        match node.word {
+            NO_WORD => None,
+            id => self.word_freqs.get(id as usize),
+        }
+    }
+
     fn add_lang_total(&mut self, freq: u32, lang_mask: u8) {
         for (bit, total) in self.lang_totals.iter_mut().enumerate() {
             if lang_mask & (1 << bit) != 0 {
@@ -476,13 +563,13 @@ impl PredictorEngine {
     pub fn new() -> Self {
         let mut state = PredictorState {
             nodes: vec![TrieNode::new()],
+            word_freqs: Vec::new(),
             key_coords: [None; KEY_SLOTS],
             scale_x: 0.105,
             scale_y: 0.215,
             glide_buckets: HashMap::new(),
             personal_words: Vec::new(),
             active_lang_mask: LANG_IT,
-            total_words_indexed: 0,
             lang_totals: [0; LANG_COUNT],
             corpus_bigrams: HashMap::new(),
             blocked_words: HashSet::new(),
@@ -497,7 +584,8 @@ impl PredictorEngine {
         }
     }
 
-    /// Replaces the user history with `prev\tword\tcount` lines.
+    /// Replaces the user history with `prev\tword\tcount\tlanguage mask` lines. Lines without
+    /// a mask predate per-language history and count in every language.
     pub fn load_history(&mut self, tsv: &str) {
         self.history = UserHistory::default();
         for line in tsv.lines() {
@@ -505,16 +593,27 @@ impl PredictorEngine {
             let (Some(prev), Some(word), Some(count)) = (cols.next(), cols.next(), cols.next()) else {
                 continue;
             };
+            let mask = cols
+                .next()
+                .and_then(|m| m.trim().parse::<u8>().ok())
+                .map(|m| m & LANG_ALL)
+                .filter(|&m| m != 0)
+                .unwrap_or(LANG_ALL);
             if let Ok(count) = count.trim().parse::<i32>() {
-                self.record_history(prev, word, count);
+                self.record_history_in(prev, word, count, mask);
             }
         }
     }
 
-    /// `delta` is negative when the user rejects a word the decoder committed.
+    /// Counts `word` in the active languages; `delta` is negative when the user rejects a word
+    /// the decoder committed.
     pub fn record_history(&mut self, prev: &str, word: &str, delta: i32) {
-        self.history
-            .record(&prev.trim().to_lowercase(), &word.trim().to_lowercase(), delta);
+        self.record_history_in(prev, word, delta, self.inner.active_lang_mask);
+    }
+
+    fn record_history_in(&mut self, prev: &str, word: &str, delta: i32, lang_mask: u8) {
+        let clean = |w: &str| w.trim().chars().map(normalize_apostrophe).flat_map(char::to_lowercase).collect::<String>();
+        self.history.record(&clean(prev), &clean(word), delta, lang_mask);
     }
 
     pub fn set_active_language_mask(&mut self, mask: u8) {
@@ -525,7 +624,7 @@ impl PredictorEngine {
     }
 
     pub fn get_indexed_word_count(&self) -> usize {
-        self.inner.total_words_indexed
+        self.inner.word_freqs.len()
     }
 
     pub fn set_blocked_words<'a>(&mut self, words: impl Iterator<Item = &'a str>) {
@@ -774,8 +873,8 @@ impl PredictorEngine {
         let s = Arc::make_mut(&mut self.inner);
         s.nodes.clear();
         s.nodes.push(TrieNode::new());
+        s.word_freqs.clear();
         s.glide_buckets.clear();
-        s.total_words_indexed = 0;
         s.lang_totals = [0; LANG_COUNT];
         s.corpus_bigrams.clear();
     }
@@ -851,12 +950,12 @@ impl PredictorEngine {
                 (c0, c1)
             };
 
-            if !word_col.chars().any(|c| c.is_alphabetic()) {
-                continue;
-            }
-
-            let lower_word: String = word_col.chars().flat_map(|c| c.to_lowercase()).collect();
-            if lower_word.is_empty() {
+            let lower_word: String = word_col
+                .chars()
+                .map(normalize_apostrophe)
+                .flat_map(|c| c.to_lowercase())
+                .collect();
+            if !is_lexicon_word(&lower_word) {
                 continue;
             }
 
@@ -902,13 +1001,18 @@ impl PredictorEngine {
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
         let mut staged_buckets: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
-        let glide_freqs = Self::fold_italian_accent_variants(&deduped);
+        // French "ou"/"où" and "a"/"à" are distinct words that a fold would merge.
+        let indexed_freqs = if effective_mask & LANG_IT != 0 {
+            Self::fold_italian_accent_variants(&deduped)
+        } else {
+            deduped.iter().map(|w| w.1).collect()
+        };
 
-        for ((word, freq), glide_freq) in deduped.into_iter().zip(glide_freqs) {
-            Self::insert_trie_only(s, &word, freq, effective_mask);
-            if glide_freq == 0 {
+        for ((word, _), freq) in deduped.into_iter().zip(indexed_freqs) {
+            if freq == 0 {
                 continue;
             }
+            Self::insert_trie_only(s, &word, freq, effective_mask);
             let mut first_ch = None;
             let mut last_ch = None;
             let mut alpha_count = 0usize;
@@ -930,9 +1034,8 @@ impl PredictorEngine {
                     .any(|(pw, _)| pw.eq_ignore_ascii_case(&word));
                 let (keys, ideal_len) =
                     Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
-                let entry =
-                    DictEntry::new(word, keys, ideal_len, is_personal, glide_freq, effective_mask);
-                s.add_lang_total(glide_freq, effective_mask);
+                let entry = DictEntry::new(word, keys, ideal_len, is_personal, freq, effective_mask);
+                s.add_lang_total(freq, effective_mask);
                 staged_buckets.entry(bucket_key).or_default().push(entry);
             }
         }
@@ -956,10 +1059,7 @@ impl PredictorEngine {
                                 let mut o_val = old_iter.next().unwrap();
                                 let n_val = new_iter.next().unwrap();
                                 o_val.freq = o_val.freq.saturating_add(n_val.freq);
-                                o_val.lang_mask |= n_val.lang_mask;
-                                for (o, n) in o_val.lang_freqs.iter_mut().zip(n_val.lang_freqs) {
-                                    *o = o.saturating_add(n);
-                                }
+                                o_val.freqs.merge(&n_val.freqs);
                                 o_val.is_personal |= n_val.is_personal;
                                 merged.push(o_val);
                             }
@@ -981,7 +1081,8 @@ impl PredictorEngine {
         }
     }
 
-    /// Glide frequency of each word, 0 when it is folded into another spelling.
+    /// Frequency each word is indexed with, 0 when it is folded into another spelling: the folded
+    /// spelling then is no word for typing either, so autocorrect writes the dominant one.
     ///
     /// Subtitle-derived Italian lists spell many words both with and without the accent
     /// ("perche"/"perché", "piu'"/"più"). A gesture cannot tell them apart, so the less frequent
@@ -992,7 +1093,9 @@ impl PredictorEngine {
         let mut glide_freqs: Vec<u32> = words.iter().map(|w| w.1).collect();
         let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, (w, _)) in words.iter().enumerate() {
-            if w.is_ascii() && !w.ends_with('\'') {
+            // An inner apostrophe makes another word ("c'è" is not "ce"); only a trailing one
+            // stands for an accent.
+            if (w.is_ascii() && !w.ends_with('\'')) || w.trim_end_matches('\'').contains('\'') {
                 continue;
             }
             let base: String = w.chars().filter(|&c| c != '\'').map(Self::base_char).collect();
@@ -1046,15 +1149,26 @@ impl PredictorEngine {
                 s.nodes[curr].max_subtree_freq = freq;
             }
         }
-        let was_new = s.nodes[curr].freq == 0;
-        s.nodes[curr].freq = s.nodes[curr].freq.saturating_add(freq);
-        s.nodes[curr].lang_mask |= effective_mask;
-        if s.nodes[curr].freq > s.nodes[curr].max_subtree_freq {
-            s.nodes[curr].max_subtree_freq = s.nodes[curr].freq;
+        if s.nodes[curr].word == NO_WORD {
+            s.nodes[curr].word = s.word_freqs.len() as u32;
+            s.word_freqs.push(LangFreqs::default());
         }
-        if was_new {
-            s.total_words_indexed += 1;
+        let freqs = &mut s.word_freqs[s.nodes[curr].word as usize];
+        freqs.add(freq, effective_mask);
+        let best = freqs.max_in(LANG_ALL);
+        if best > s.nodes[curr].max_subtree_freq {
+            s.nodes[curr].max_subtree_freq = best;
         }
+    }
+
+    /// The frequencies of `word` (lowercase) if the trie holds it.
+    fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
+        let s = &self.inner;
+        let mut node = 0usize;
+        for ch in word.chars() {
+            node = s.nodes[node].find_child(ch)?;
+        }
+        s.word_freqs_of(&s.nodes[node])
     }
 
     fn insert_word_internal(
@@ -1386,7 +1500,7 @@ impl PredictorEngine {
         Self::keep_nearest_buckets(&mut end_keys, 5);
 
         let prev_word = prev_word.trim().to_lowercase();
-        let history = self.history.context(&prev_word);
+        let history = self.history.context(&prev_word, s.active_lang_mask);
         let corpus_next = s.corpus_bigrams.get(&prev_word);
         // Upper bound of everything the sentence context can add, used by the pruning below.
         let context_cap = history.max_bonus + corpus_next.map_or(0.0, |_| CORPUS_BIGRAM_MAX_BONUS);
@@ -1418,7 +1532,7 @@ impl PredictorEngine {
                 let mut cut_worst = worst_of(&top);
                 let mut freq_cut = freq_cut_for(cut_worst);
                 for entry in entries {
-                    if !entry.is_personal && (entry.lang_mask & s.active_lang_mask) == 0 {
+                    if !entry.is_personal && (entry.freqs.mask & s.active_lang_mask) == 0 {
                         continue;
                     }
                     let worst = worst_of(&top);
@@ -1439,7 +1553,7 @@ impl PredictorEngine {
                     }
                     let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
                     let mut prior = p.lm_w * active_freq.ln()
-                        + Self::language_score_offset(s.active_lang_mask, entry.lang_mask)
+                        + Self::language_score_offset(s.active_lang_mask, entry.freqs.mask)
                         + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
                     if prior + context_cap - anchor_cost <= worst {
                         continue;
@@ -1554,7 +1668,7 @@ impl PredictorEngine {
             return Vec::new();
         }
 
-        let input_chars: Vec<char> = typed_word.chars().collect();
+        let input_chars: Vec<char> = typed_word.chars().map(normalize_apostrophe).collect();
         if input_chars.is_empty() {
             return Vec::new();
         }
@@ -1579,6 +1693,23 @@ impl PredictorEngine {
             } else {
                 None
             };
+
+            // Apostrophes are as optional as accents: "lho" also walks the trie as "l'ho".
+            if step > 0 && typed_ch != '\'' {
+                for i in 0..beam.len() {
+                    let Some(apostrophe) = s.nodes[beam[i].node_idx].find_child('\'') else {
+                        continue;
+                    };
+                    let mut word = beam[i].word.clone();
+                    word.push('\'');
+                    beam.push(BeamState {
+                        node_idx: apostrophe,
+                        word,
+                        cost: beam[i].cost + APOSTROPHE_SKIP_COST,
+                        edits: beam[i].edits,
+                    });
+                }
+            }
 
             let mut next_beam: Vec<BeamState> = Vec::with_capacity(beam.len() * 4);
 
@@ -1675,6 +1806,26 @@ impl PredictorEngine {
             scored_candidates.retain(|w, _| !s.blocked_words.contains(w));
         }
 
+        let typed_lower: String = input_chars.iter().flat_map(|c| c.to_lowercase()).collect();
+        let mut spells_a_word = false;
+        for (word, score) in scored_candidates.iter_mut() {
+            if !skeleton(word).eq(skeleton(&typed_lower))
+                || !self.lexicon_freqs(word).is_some_and(|f| f.mask & s.active_lang_mask != 0)
+            {
+                continue;
+            }
+            spells_a_word = true;
+            *score += SPELLED_WORD_MARGIN;
+            if *word == typed_lower {
+                *score += TYPED_WORD_MARGIN;
+            }
+        }
+        if !spells_a_word {
+            if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
+                return elided;
+            }
+        }
+
         let preserve_title_case = input_chars
             .first()
             .map(|c| c.is_uppercase())
@@ -1711,6 +1862,30 @@ impl PredictorEngine {
         self.apply_personal_override(raw_ranked, max_results)
     }
 
+    /// A typed apostrophe that spells no word is an elision ("dell'acqua", "j'aime"): only the
+    /// word after it is predicted, so the article in front is never corrected away.
+    fn predict_after_elision(
+        &self,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        max_results: usize,
+    ) -> Option<Vec<String>> {
+        let (at, apostrophe) = typed_word
+            .char_indices()
+            .filter(|&(_, c)| normalize_apostrophe(c) == '\'')
+            .last()?;
+        let (head, tail) = typed_word.split_at(at + apostrophe.len_utf8());
+        if tail.is_empty() {
+            return None;
+        }
+        let head_taps = head.chars().count();
+        let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
+        let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
+        let words = self.predict(tail, tail_xs, tail_ys, max_results);
+        Some(words.into_iter().map(|w| format!("{head}{w}")).collect())
+    }
+
     fn collect_completions(
         &self,
         node_idx: usize,
@@ -1722,9 +1897,14 @@ impl PredictorEngine {
     ) {
         let s = &self.inner;
         let node = &s.nodes[node_idx];
-        if node.freq > 0 {
-            let freq_bonus = (node.freq as f32 + 1.0).ln() * 0.65;
-            let lang_bonus = Self::language_score_offset(s.active_lang_mask, node.lang_mask);
+        if let Some(freqs) = s.word_freqs_of(node) {
+            // A word of an inactive language still shows, with its own frequency and a penalty.
+            let freq = match freqs.max_in(s.active_lang_mask) {
+                0 => freqs.max_in(LANG_ALL),
+                f => f,
+            };
+            let freq_bonus = (freq as f32 + 1.0).ln() * TYPING_FREQ_W;
+            let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
             let completion_penalty = (depth as f32) * 0.38;
             let total_score =
                 freq_bonus + lang_bonus - accumulated_cost * 1.45 - completion_penalty;
@@ -2085,10 +2265,10 @@ make\t6000\nme\t8000\nmine\t1200\n";
         engine.load_history(&format!("sono\t{runner_up}\t1\n"));
         let h = &engine.history;
         let p_corpus = 1000.0 / engine.inner.active_total();
-        let after_sono = h.bonus(&h.context("sono"), &runner_up, p_corpus);
-        let elsewhere = h.bonus(&h.context("era"), &runner_up, p_corpus);
+        let after_sono = h.bonus(&h.context("sono", LANG_IT), &runner_up, p_corpus);
+        let elsewhere = h.bonus(&h.context("era", LANG_IT), &runner_up, p_corpus);
         assert!(after_sono > elsewhere && elsewhere > 0.0);
-        assert!(after_sono <= h.context("sono").max_bonus);
+        assert!(after_sono <= h.context("sono", LANG_IT).max_bonus);
     }
 
     #[test]
@@ -2097,7 +2277,7 @@ make\t6000\nme\t8000\nmine\t1200\n";
         engine.merge_dictionary("che\t500000\nchi\t500000\n", LANG_IT);
         engine.load_history("\tche\t50\n\tchi\t50\n");
         let h = &engine.history;
-        assert_eq!(h.bonus(&h.context(""), "che", 0.5), 0.0);
+        assert_eq!(h.bonus(&h.context("", LANG_IT), "che", 0.5), 0.0);
     }
 
     fn top1_for(engine: &PredictorEngine, word: &str) -> Option<String> {
@@ -2153,6 +2333,70 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         }
     }
 
+    fn typed_top(engine: &PredictorEngine, typed: &str) -> Option<String> {
+        engine.predict(typed, &[], &[], 3).into_iter().next()
+    }
+
+    #[test]
+    fn typing_writes_accents_and_apostrophes_the_letters_leave_out() {
+        let mut engine = PredictorEngine::new();
+        // AOSP-like ratios: "lo" is ~270 times "l'ho", yet "lho" spells only "l'ho".
+        engine.merge_dictionary("però\t300000\npero\t900\nl'ho\t300\nlo\t80000\nperché\t250000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "pero").as_deref(), Some("però"));
+        assert_eq!(typed_top(&engine, "perche").as_deref(), Some("perché"));
+        assert_eq!(typed_top(&engine, "lho").as_deref(), Some("l'ho"));
+        assert_eq!(typed_top(&engine, "lo").as_deref(), Some("lo"));
+    }
+
+    #[test]
+    fn typed_words_keep_their_spelling_unless_a_variant_is_far_more_common() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("esta\t1051900\nestá\t2433246\n", LANG_ES);
+        engine.merge_dictionary("its\t300000\nit's\t900000\ncant\t500\ncan't\t90000\n", LANG_EN);
+        engine.set_active_language_mask(LANG_ES);
+        let esta = engine.predict("esta", &[], &[], 3);
+        assert_eq!(esta.first().map(String::as_str), Some("esta"));
+        assert!(esta.iter().any(|w| w == "está"), "{esta:?}");
+        engine.set_active_language_mask(LANG_EN);
+        assert_eq!(typed_top(&engine, "its").as_deref(), Some("its"));
+        assert_eq!(typed_top(&engine, "cant").as_deref(), Some("can't"));
+    }
+
+    #[test]
+    fn a_word_counts_only_in_the_languages_whose_dictionaries_hold_it() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("però\t40149\npero\t28057\n", LANG_IT);
+        engine.merge_dictionary("pero\t2369484\n", LANG_ES);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "pero").as_deref(), Some("però"));
+        assert_eq!(top1_for(&engine, "però").as_deref(), Some("però"));
+        engine.set_active_language_mask(LANG_ES);
+        assert_eq!(typed_top(&engine, "pero").as_deref(), Some("pero"));
+    }
+
+    #[test]
+    fn habits_stay_in_the_language_they_were_written_in() {
+        let mut engine = PredictorEngine::new();
+        engine.load_history("\tpero\t50\t4\n");
+        engine.set_active_language_mask(LANG_ES);
+        engine.record_history("", "pero", 5);
+        let h = &engine.history;
+        assert!(h.bonus(&h.context("", LANG_ES), "pero", 1e-4) > 0.0);
+        assert_eq!(h.bonus(&h.context("", LANG_IT), "pero", 1e-4), 0.0);
+    }
+
+    #[test]
+    fn word_lists_lose_tokenizer_fragments_and_odd_apostrophes() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("don`t\t500\nit’s\t700\n's\t9000\ndon.t\t40\n'perche\t30\n", LANG_EN);
+        assert!(engine.lexicon_freqs("don't").is_some());
+        assert!(engine.lexicon_freqs("it's").is_some());
+        for fragment in ["'s", "s", "don.t", "'perche", "perche"] {
+            assert!(engine.lexicon_freqs(fragment).is_none(), "{fragment}");
+        }
+    }
+
     #[test]
     fn glide_ignores_frequency_from_inactive_languages() {
         let mut engine = PredictorEngine::new();
@@ -2172,5 +2416,30 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         let mut engine = PredictorEngine::new();
         engine.merge_dictionary(&dict, LANG_IT);
         assert_eq!(top1_for(&engine, "tastiera").as_deref(), Some("tastiera"));
+    }
+
+    #[test]
+    fn elisions_keep_their_article_and_french_accents_stay_apart() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("acqua	40000
+amico	50000
+l'ho	300
+della	90000
+ce	70000
+c'è	50000
+", LANG_IT);
+        engine.merge_dictionary("ou	300000
+où	250000
+homme	5000
+ho	10
+", LANG_FR);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "dell'acqua").as_deref(), Some("dell'acqua"));
+        assert_eq!(typed_top(&engine, "l'acqua").as_deref(), Some("l'acqua"));
+        assert_eq!(typed_top(&engine, "L'amcio").as_deref(), Some("L'amico"));
+        assert_eq!(typed_top(&engine, "ce").as_deref(), Some("ce"));
+        engine.set_active_language_mask(LANG_FR);
+        assert_eq!(typed_top(&engine, "l'homme").as_deref(), Some("l'homme"));
+        assert_eq!(typed_top(&engine, "ou").as_deref(), Some("ou"));
     }
 }

@@ -36,6 +36,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Per-Language Layouts & Accents:** Like Gboard, long-press puts the key's top-row digit first, then the accents of the active language (Italian grave accents first, Spanish acute ones first). Spanish adds `ñ` to the middle row, and the space bar names the language. Keys on the right half open popups leftward with reversed order so the primary character sits directly above your thumb.
 * **Custom Key Mapping:** Swap any letter or symbol position in Settings with automatic conflict swapping.
 * **Precision Gesture Controls:** Spacebar cursor trackpad, spacebar hold for IME picker, backspace swipe/hold word deletion, and configurable long-press / repeat timings.
+* **One-Handed Mode:** In portrait the keys shrink to one side (width adjustable); buttons beside them switch sides or restore full width. Toggle it from Settings or the toolbar.
 
 ### Command Toolbar & Clipboard Manager
 
@@ -47,7 +48,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, and **Spanish (`ES`)** via the spacebar.
 * **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's), validated at import with their word count shown in Settings. Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
-* **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, the height of each row on its own, and an optional key click with its own volume. Keys sink slightly while pressed.
+* **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, the height of each row on its own, and an optional key click with its own volume. Keys sink slightly while pressed, and optional key hints show each letter's first long-press character in its corner.
 * **Settings You Can Search:** A setup card that tracks whether Kibo is enabled and active, fuzzy search across every setting, section shortcuts, and numeric settings that take a typed value (clamped to their range, with a one-tap reset to default).
 * **Live Preview & Backup:** Each card's ⋮ menu holds its preview, reset (asks first) and lock. The preview redraws as you change theme, key style, number row, language, row heights or padding. All settings export to a JSON file and import back on any device; learned words, dictionaries, shortcuts and clipboard are never included.
 

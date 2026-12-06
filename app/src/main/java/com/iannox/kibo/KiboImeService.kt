@@ -43,6 +43,8 @@ class KiboImeService : InputMethodService() {
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
         private const val WORD_END_PUNCTUATION = ".,!?;:"
+        // Characters that join words into one token (URLs, emails, file names, paths).
+        private const val TOKEN_JOINERS = "./@:_#\\"
     }
 
     private var keyboardView: KeyboardView? = null
@@ -300,8 +302,12 @@ class KiboImeService : InputMethodService() {
         softSpace = if (before.endsWith(' ') && token.isNotEmpty()) SoftSpace("$token ", auto = false) else null
     }
 
-    /** Backspace right after an autocorrection's space brings back what was typed. */
-    private fun undoAutoCorrectBeforeCursor(ic: InputConnection): Boolean {
+    /**
+     * Puts back what was typed before the autocorrection that just ended a word. Backspace drops
+     * the separator with it; text typed straight after punctuation ([keepSeparator]) means the
+     * word was part of a token such as "kibo.rs", which is not corrected.
+     */
+    private fun revertLastAutoCorrection(ic: InputConnection, keepSeparator: Boolean): Boolean {
         val rec = recentAutoCorrections.lastOrNull() ?: return false
         val expected = rec.replacement + rec.separator
         if (lastKnownCursorPos != rec.end + rec.separator.length ||
@@ -312,7 +318,7 @@ class KiboImeService : InputMethodService() {
         ic.beginBatchEdit()
         try {
             ic.deleteSurroundingText(expected.length, 0)
-            ic.commitText(rec.original, 1)
+            ic.commitText(if (keepSeparator) rec.original + rec.separator else rec.original, 1)
         } finally {
             ic.endBatchEdit()
         }
@@ -349,7 +355,10 @@ class KiboImeService : InputMethodService() {
             return true
         }
 
+        // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
+        val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
         if (typed.length >= 2 &&
+            !insideToken &&
             typed != blockedWord &&
             KiboPrefs.isSuggestionsEnabled(this) &&
             KiboPrefs.isAutoCorrectEnabled(this)
@@ -405,7 +414,7 @@ class KiboImeService : InputMethodService() {
             }
         }
 
-        if (typed.length >= 2) {
+        if (typed.length >= 2 && !insideToken) {
             learnCommittedWord(prevWord, typed, 80)
         }
         resetWordPrediction()
@@ -861,6 +870,11 @@ class KiboImeService : InputMethodService() {
                     lastGlidedCommittedWithSpace = false
                 } else {
                     lastGlidedCommittedWithSpace = false
+                    if (armed && Character.isLetterOrDigit(payload) &&
+                        recentAutoCorrections.lastOrNull()?.separator != " "
+                    ) {
+                        revertLastAutoCorrection(ic, keepSeparator = true)
+                    }
                     ic.commitText(text, 1)
                     if (Character.isLetter(payload)) {
                         syncWordPredictionFromCursor()
@@ -872,7 +886,7 @@ class KiboImeService : InputMethodService() {
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
-                if (armed && KiboPrefs.isUndoAutoCorrectEnabled(this) && undoAutoCorrectBeforeCursor(ic)) {
+                if (armed && KiboPrefs.isUndoAutoCorrectEnabled(this) && revertLastAutoCorrection(ic, keepSeparator = false)) {
                     syncWordPredictionFromCursor()
                     return true
                 }

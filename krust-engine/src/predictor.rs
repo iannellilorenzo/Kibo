@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, RwLock};
@@ -342,12 +343,80 @@ impl DictEntry {
     }
 }
 
-#[derive(Clone, Debug)]
+/// Typed-word beam width and how many letters a completion may add.
+const PREDICT_BEAM_WIDTH: usize = 56;
+const PREDICT_COMPLETION_CHARS: usize = 3;
+/// `PredictScratch::paths` index of the empty prefix.
+const ROOT_PATH: u32 = u32::MAX;
+
+#[derive(Clone, Copy, Debug)]
 struct BeamState {
     node_idx: usize,
-    word: String,
+    /// The prefix spelled so far, as an index into `PredictScratch::paths`.
+    path: u32,
     cost: f32,
+    /// Beam order: cost against how frequent the words below this node are.
+    rank: f32,
     edits: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Candidate {
+    node_idx: usize,
+    path: u32,
+    score: f32,
+}
+
+struct Prediction {
+    words: Vec<String>,
+    /// Some candidate is what the letters spell up to accents and apostrophes.
+    spells_a_word: bool,
+}
+
+/// `predict` runs on every key press, so its buffers live per thread and keep their capacity.
+#[derive(Default)]
+struct PredictScratch {
+    input: Vec<char>,
+    typed_lower: String,
+    /// Prefix spellings as (parent path, last character) links, shared by all states.
+    paths: Vec<(u32, char)>,
+    beam: Vec<BeamState>,
+    next: Vec<BeamState>,
+    candidates: Vec<Candidate>,
+    chars: Vec<char>,
+    word: String,
+}
+
+impl PredictScratch {
+    fn clear(&mut self) {
+        self.input.clear();
+        self.typed_lower.clear();
+        self.paths.clear();
+        self.beam.clear();
+        self.next.clear();
+        self.candidates.clear();
+    }
+
+    fn extend_path(&mut self, parent: u32, ch: char) -> u32 {
+        self.paths.push((parent, ch));
+        (self.paths.len() - 1) as u32
+    }
+
+    /// Writes the prefix `path` spells into `self.word`.
+    fn spell(&mut self, mut path: u32) {
+        self.chars.clear();
+        while path != ROOT_PATH {
+            let (parent, ch) = self.paths[path as usize];
+            self.chars.push(ch);
+            path = parent;
+        }
+        self.word.clear();
+        self.word.extend(self.chars.iter().rev());
+    }
+}
+
+thread_local! {
+    static PREDICT_SCRATCH: RefCell<PredictScratch> = RefCell::new(PredictScratch::default());
 }
 
 #[derive(Clone, Debug)]
@@ -1162,6 +1231,7 @@ impl PredictorEngine {
     }
 
     /// The frequencies of `word` (lowercase) if the trie holds it.
+    #[cfg(test)]
     fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
         let s = &self.inner;
         let mut node = 0usize;
@@ -1663,31 +1733,48 @@ impl PredictorEngine {
         tap_ys: &[f32],
         max_results: usize,
     ) -> Vec<String> {
+        // Never panics across JNI: a call that finds the buffers in use gets fresh ones.
+        let prediction = PREDICT_SCRATCH.with(|cell| match cell.try_borrow_mut() {
+            Ok(mut scratch) => self.predict_with(&mut scratch, typed_word, tap_xs, tap_ys, max_results),
+            Err(_) => {
+                self.predict_with(&mut PredictScratch::default(), typed_word, tap_xs, tap_ys, max_results)
+            }
+        });
+        if !prediction.spells_a_word {
+            if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
+                return elided;
+            }
+        }
+        self.apply_personal_override(prediction.words, max_results)
+    }
+
+    /// Beam search over the trie, one typed character per step, then short completions of the
+    /// surviving prefixes. States carry an index into `sc.paths` instead of their spelling, so
+    /// the search allocates nothing once the buffers have grown; only the results are spelled.
+    fn predict_with(
+        &self,
+        sc: &mut PredictScratch,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        max_results: usize,
+    ) -> Prediction {
         let s = &self.inner;
-        if max_results == 0 || s.nodes.len() <= 1 {
-            return Vec::new();
+        sc.clear();
+        sc.input.extend(typed_word.chars().map(normalize_apostrophe));
+        if max_results == 0 || s.nodes.len() <= 1 || sc.input.is_empty() {
+            return Prediction { words: Vec::new(), spells_a_word: true };
         }
 
-        let input_chars: Vec<char> = typed_word.chars().map(normalize_apostrophe).collect();
-        if input_chars.is_empty() {
-            return Vec::new();
-        }
-
-        let max_edits: u8 = match input_chars.len() {
+        let max_edits: u8 = match sc.input.len() {
             1..=2 => 0,
             3..=5 => 1,
             _ => 2,
         };
-        let beam_width = 56usize;
+        sc.beam.push(BeamState { node_idx: 0, path: ROOT_PATH, cost: 0.0, rank: 0.0, edits: 0 });
 
-        let mut beam = vec![BeamState {
-            node_idx: 0,
-            word: String::new(),
-            cost: 0.0,
-            edits: 0,
-        }];
-
-        for (step, &typed_ch) in input_chars.iter().enumerate() {
+        for step in 0..sc.input.len() {
+            let typed_ch = sc.input[step];
             let tap = if step < tap_xs.len() && step < tap_ys.len() && tap_xs[step] >= 0.0 {
                 Some((tap_xs[step], tap_ys[step]))
             } else {
@@ -1696,69 +1783,55 @@ impl PredictorEngine {
 
             // Apostrophes are as optional as accents: "lho" also walks the trie as "l'ho".
             if step > 0 && typed_ch != '\'' {
-                for i in 0..beam.len() {
-                    let Some(apostrophe) = s.nodes[beam[i].node_idx].find_child('\'') else {
-                        continue;
-                    };
-                    let mut word = beam[i].word.clone();
-                    word.push('\'');
-                    beam.push(BeamState {
-                        node_idx: apostrophe,
-                        word,
-                        cost: beam[i].cost + APOSTROPHE_SKIP_COST,
-                        edits: beam[i].edits,
-                    });
+                for i in 0..sc.beam.len() {
+                    let state = sc.beam[i];
+                    if let Some(apostrophe) = s.nodes[state.node_idx].find_child('\'') {
+                        let path = sc.extend_path(state.path, '\'');
+                        sc.beam.push(BeamState {
+                            node_idx: apostrophe,
+                            path,
+                            cost: state.cost + APOSTROPHE_SKIP_COST,
+                            ..state
+                        });
+                    }
                 }
             }
 
-            let mut next_beam: Vec<BeamState> = Vec::with_capacity(beam.len() * 4);
-
-            for state in &beam {
+            sc.next.clear();
+            for i in 0..sc.beam.len() {
+                let state = sc.beam[i];
                 let node = &s.nodes[state.node_idx];
-
                 for &(edge_ch, child_idx) in &node.children {
                     let is_same = Self::base_char(typed_ch) == Self::base_char(edge_ch);
-                    let next_edits = if is_same {
-                        state.edits
-                    } else {
-                        state.edits.saturating_add(1)
-                    };
-                    if next_edits > max_edits {
+                    let edits = if is_same { state.edits } else { state.edits.saturating_add(1) };
+                    if edits > max_edits {
                         continue;
                     }
-
                     let sub_cost = self.spatial_cost(tap, typed_ch, edge_ch);
                     let pos_weight = if step == 0 && !is_same { 1.35 } else { 1.0 };
-                    let mut next_word = state.word.clone();
-                    next_word.push(edge_ch);
-
-                    next_beam.push(BeamState {
+                    let path = sc.extend_path(state.path, edge_ch);
+                    sc.next.push(BeamState {
                         node_idx: child_idx,
-                        word: next_word,
+                        path,
                         cost: state.cost + sub_cost * pos_weight,
-                        edits: next_edits,
+                        rank: 0.0,
+                        edits,
                     });
                 }
 
                 if state.edits < max_edits && step > 0 {
-                    next_beam.push(BeamState {
-                        node_idx: state.node_idx,
-                        word: state.word.clone(),
-                        cost: state.cost + 1.25,
-                        edits: state.edits + 1,
-                    });
-                }
-
-                if state.edits < max_edits && step > 0 {
+                    // The typed character is extra: stay on this node.
+                    sc.next.push(BeamState { cost: state.cost + 1.25, edits: state.edits + 1, ..state });
+                    // Two characters typed in swapped order.
                     for &(edge_ch, child_idx) in &node.children {
                         if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
-                            let mut next_word = state.word.clone();
-                            next_word.push(edge_ch);
-                            next_word.push(typed_ch);
-                            next_beam.push(BeamState {
+                            let via = sc.extend_path(state.path, edge_ch);
+                            let path = sc.extend_path(via, typed_ch);
+                            sc.next.push(BeamState {
                                 node_idx: grandchild_idx,
-                                word: next_word,
+                                path,
                                 cost: state.cost + 1.30,
+                                rank: 0.0,
                                 edits: state.edits + 1,
                             });
                         }
@@ -1766,100 +1839,76 @@ impl PredictorEngine {
                 }
             }
 
-            if next_beam.is_empty() {
+            if sc.next.is_empty() {
                 break;
             }
 
-            next_beam.sort_by(|a, b| {
-                a.node_idx
-                    .cmp(&b.node_idx)
-                    .then_with(|| a.cost.partial_cmp(&b.cost).unwrap_or(Ordering::Equal))
-            });
-            next_beam.dedup_by_key(|st| st.node_idx);
-
-            next_beam.sort_by(|a, b| {
-                let score_a =
-                    a.cost - (s.nodes[a.node_idx].max_subtree_freq as f32 + 1.0).ln() * 0.22;
-                let score_b =
-                    b.cost - (s.nodes[b.node_idx].max_subtree_freq as f32 + 1.0).ln() * 0.22;
-                score_a.partial_cmp(&score_b).unwrap_or(Ordering::Equal)
-            });
-            if next_beam.len() > beam_width {
-                next_beam.truncate(beam_width);
+            // One state per node (the same node always spells the same prefix): the cheapest.
+            sc.next.sort_unstable_by(|a, b| a.node_idx.cmp(&b.node_idx).then(a.cost.total_cmp(&b.cost)));
+            sc.next.dedup_by_key(|st| st.node_idx);
+            for state in sc.next.iter_mut() {
+                state.rank = state.cost - (s.nodes[state.node_idx].max_subtree_freq as f32 + 1.0).ln() * 0.22;
             }
-            beam = next_beam;
+            if sc.next.len() > PREDICT_BEAM_WIDTH {
+                sc.next.select_nth_unstable_by(PREDICT_BEAM_WIDTH - 1, |a, b| {
+                    a.rank.total_cmp(&b.rank).then(a.node_idx.cmp(&b.node_idx))
+                });
+                sc.next.truncate(PREDICT_BEAM_WIDTH);
+            }
+            std::mem::swap(&mut sc.beam, &mut sc.next);
         }
 
-        let mut scored_candidates: HashMap<String, f32> = HashMap::new();
-        for state in &beam {
-            self.collect_completions(
-                state.node_idx,
-                &state.word,
-                state.cost,
-                0,
-                3,
-                &mut scored_candidates,
-            );
+        for i in 0..sc.beam.len() {
+            let state = sc.beam[i];
+            self.collect_completions(sc, state.node_idx, state.path, state.cost, 0);
         }
+        // A word reached from several states keeps its best score.
+        sc.candidates.sort_unstable_by(|a, b| a.node_idx.cmp(&b.node_idx).then(b.score.total_cmp(&a.score)));
+        sc.candidates.dedup_by_key(|c| c.node_idx);
 
-        if !s.blocked_words.is_empty() {
-            scored_candidates.retain(|w, _| !s.blocked_words.contains(w));
-        }
-
-        let typed_lower: String = input_chars.iter().flat_map(|c| c.to_lowercase()).collect();
+        sc.typed_lower.extend(sc.input.iter().flat_map(|c| c.to_lowercase()));
         let mut spells_a_word = false;
-        for (word, score) in scored_candidates.iter_mut() {
-            if !skeleton(word).eq(skeleton(&typed_lower))
-                || !self.lexicon_freqs(word).is_some_and(|f| f.mask & s.active_lang_mask != 0)
-            {
+        for i in 0..sc.candidates.len() {
+            let candidate = sc.candidates[i];
+            sc.spell(candidate.path);
+            if s.blocked_words.contains(sc.word.as_str()) {
+                sc.candidates[i].score = f32::NEG_INFINITY;
+                continue;
+            }
+            let active = s
+                .word_freqs_of(&s.nodes[candidate.node_idx])
+                .is_some_and(|f| f.mask & s.active_lang_mask != 0);
+            if !active || !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
                 continue;
             }
             spells_a_word = true;
-            *score += SPELLED_WORD_MARGIN;
-            if *word == typed_lower {
-                *score += TYPED_WORD_MARGIN;
+            let mut margin = SPELLED_WORD_MARGIN;
+            if sc.word == sc.typed_lower {
+                margin += TYPED_WORD_MARGIN;
             }
-        }
-        if !spells_a_word {
-            if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
-                return elided;
-            }
+            sc.candidates[i].score += margin;
         }
 
-        let preserve_title_case = input_chars
-            .first()
-            .map(|c| c.is_uppercase())
-            .unwrap_or(false);
-        let preserve_all_caps = input_chars.len() > 1
-            && input_chars
-                .iter()
-                .all(|c| !c.is_alphabetic() || c.is_uppercase());
-
-        let mut ranked: Vec<(String, f32)> = scored_candidates
-            .into_iter()
-            .map(|(w, score)| {
-                let cased = if preserve_all_caps {
-                    w.to_uppercase()
-                } else if preserve_title_case {
-                    let mut chars = w.chars();
-                    match chars.next() {
-                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                        None => w,
-                    }
-                } else {
-                    w
-                };
-                (cased, score)
-            })
-            .collect();
-
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-        let raw_ranked: Vec<String> = ranked
-            .into_iter()
-            .take(max_results)
-            .map(|(w, _)| w)
-            .collect();
-        self.apply_personal_override(raw_ranked, max_results)
+        sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
+        let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
+        let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
+        let mut words = Vec::with_capacity(max_results);
+        for i in 0..sc.candidates.len() {
+            let candidate = sc.candidates[i];
+            if words.len() == max_results || candidate.score == f32::NEG_INFINITY {
+                break;
+            }
+            sc.spell(candidate.path);
+            words.push(if all_caps {
+                sc.word.to_uppercase()
+            } else if title_case {
+                let mut chars = sc.word.chars();
+                chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+            } else {
+                sc.word.clone()
+            });
+        }
+        Prediction { words, spells_a_word }
     }
 
     /// A typed apostrophe that spells no word is an elision ("dell'acqua", "j'aime"): only the
@@ -1873,8 +1922,7 @@ impl PredictorEngine {
     ) -> Option<Vec<String>> {
         let (at, apostrophe) = typed_word
             .char_indices()
-            .filter(|&(_, c)| normalize_apostrophe(c) == '\'')
-            .last()?;
+            .rfind(|&(_, c)| normalize_apostrophe(c) == '\'')?;
         let (head, tail) = typed_word.split_at(at + apostrophe.len_utf8());
         if tail.is_empty() {
             return None;
@@ -1886,15 +1934,9 @@ impl PredictorEngine {
         Some(words.into_iter().map(|w| format!("{head}{w}")).collect())
     }
 
-    fn collect_completions(
-        &self,
-        node_idx: usize,
-        prefix: &str,
-        accumulated_cost: f32,
-        depth: usize,
-        max_extra_chars: usize,
-        out: &mut HashMap<String, f32>,
-    ) {
+    /// Scores the word at `node_idx` and the words up to `PREDICT_COMPLETION_CHARS` letters
+    /// further down its three most frequent branches.
+    fn collect_completions(&self, sc: &mut PredictScratch, node_idx: usize, path: u32, cost: f32, depth: usize) {
         let s = &self.inner;
         let node = &s.nodes[node_idx];
         if let Some(freqs) = s.word_freqs_of(node) {
@@ -1905,42 +1947,29 @@ impl PredictorEngine {
             };
             let freq_bonus = (freq as f32 + 1.0).ln() * TYPING_FREQ_W;
             let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
-            let completion_penalty = (depth as f32) * 0.38;
-            let total_score =
-                freq_bonus + lang_bonus - accumulated_cost * 1.45 - completion_penalty;
-            out.entry(prefix.to_string())
-                .and_modify(|existing| {
-                    if total_score > *existing {
-                        *existing = total_score;
-                    }
-                })
-                .or_insert(total_score);
+            let completion_penalty = depth as f32 * 0.38;
+            let score = freq_bonus + lang_bonus - cost * 1.45 - completion_penalty;
+            sc.candidates.push(Candidate { node_idx, path, score });
         }
-
-        if depth >= max_extra_chars {
+        if depth >= PREDICT_COMPLETION_CHARS {
             return;
         }
 
-        let mut branches: Vec<(char, usize, u32)> = node
-            .children
-            .iter()
-            .map(|&(c, idx)| (c, idx, s.nodes[idx].max_subtree_freq))
-            .collect();
-        branches.sort_by(|a, b| b.2.cmp(&a.2));
-
-        for (ch, child_idx, _) in branches.into_iter().take(3) {
-            let mut next_prefix = prefix.to_string();
-            next_prefix.push(ch);
-            self.collect_completions(
-                child_idx,
-                &next_prefix,
-                accumulated_cost,
-                depth + 1,
-                max_extra_chars,
-                out,
-            );
+        // Most frequent subtrees first; on ties the earlier child, as a stable sort would.
+        let mut best: [Option<(u32, usize, char)>; 3] = [None; 3];
+        for &(ch, child_idx) in &node.children {
+            let freq = s.nodes[child_idx].max_subtree_freq;
+            if let Some(at) = best.iter().position(|b| b.is_none_or(|(f, _, _)| freq > f)) {
+                best.copy_within(at..2, at + 1);
+                best[at] = Some((freq, child_idx, ch));
+            }
+        }
+        for (_, child_idx, ch) in best.into_iter().flatten() {
+            let child_path = sc.extend_path(path, ch);
+            self.collect_completions(sc, child_idx, child_path, cost, depth + 1);
         }
     }
+
 }
 
 static PREDICTOR: OnceLock<RwLock<PredictorEngine>> = OnceLock::new();

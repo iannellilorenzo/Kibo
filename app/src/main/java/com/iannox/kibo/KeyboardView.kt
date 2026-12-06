@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import com.iannox.kibo.learning.GlideSampleRecorder
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -162,6 +163,10 @@ class KeyboardView(
     private var glideInitialCharCommitted = false
     private var glideStartShiftState = KrustBridge.SHIFT_OFF
     private var glidePrevWord = ""
+    private var keyGeometry: Triple<String, FloatArray, FloatArray>? = null
+    /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
+    var lastGlideTrace: GlideSampleRecorder.Trace? = null
+        private set
     private var lastLiveGlideDecodeMs = 0L
     private val glideDecodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "KiboGlideDecode").apply { isDaemon = true }
@@ -1631,6 +1636,9 @@ class KeyboardView(
                             prevWord,
                             maxResults = 3
                         ).filter { it.isNotBlank() }
+                        lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
+                            GlideSampleRecorder.Trace(normXsCopy, normYsCopy, chars, kxs, kys)
+                        }
                         onGlideCandidates?.invoke(finalCandidates, hadInitialChar, startShift, true)
                         return true
                     }
@@ -2021,7 +2029,9 @@ class KeyboardView(
                 }
             }
             if (chars.isNotEmpty()) {
-                KrustBridge.safeUpdateKeyGeometry(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
+                val geometry = Triple(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
+                keyGeometry = geometry
+                KrustBridge.safeUpdateKeyGeometry(geometry.first, geometry.second, geometry.third)
             }
         }
     }

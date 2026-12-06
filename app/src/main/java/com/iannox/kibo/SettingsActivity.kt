@@ -26,12 +26,16 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.learning.LearnedWordsActivity
 
 class SettingsActivity : Activity() {
 
     companion object {
         private const val REQ_IMPORT_DICT = 204
         private const val REQ_IMPORT_PERSONAL = 205
+        private const val REQ_EXPORT_GLIDE_SAMPLES = 206
 
         private val PRESET_SWATCH_COLORS = intArrayOf(
             0xFF4F8EF7.toInt(), // Cobalt Blue
@@ -46,6 +50,8 @@ class SettingsActivity : Activity() {
 
     private var importedDictsListContainer: LinearLayout? = null
     private var personalWordsListContainer: LinearLayout? = null
+    private var learnedWordsButton: Button? = null
+    private var glideSamplesSubtitle: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -610,6 +616,38 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
 
+        typingBody.addView(subsectionTitle("Learned words"))
+        typingBody.addView(subsectionSubtitle("Search and forget the words Kibo learned from your typing"))
+        learnedWordsButton = createActionButton("Manage learned words") {
+            startActivity(Intent(this, LearnedWordsActivity::class.java))
+        }
+        typingBody.addView(learnedWordsButton)
+        typingBody.addView(divider())
+
+        typingBody.addView(createSwitchRow(
+            title = "Record swipes for tuning",
+            subtitle = "Keep your swipes with the word you kept, to tune glide typing offline. Never in password or incognito fields",
+            initialValue = KiboPrefs.isGlideRecordingEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideRecordingEnabled(this, checked)
+        })
+        glideSamplesSubtitle = subsectionSubtitle("")
+        typingBody.addView(glideSamplesSubtitle)
+        typingBody.addView(createActionButton("Export recorded swipes") {
+            val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/tab-separated-values"
+                putExtra(Intent.EXTRA_TITLE, "kibo_glide_samples.tsv")
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(picker, REQ_EXPORT_GLIDE_SAMPLES)
+        })
+        typingBody.addView(createActionButton("Delete recorded swipes") {
+            GlideSampleRecorder.clear(this)
+            glideSamplesSubtitle?.text = "0 swipes recorded"
+        })
+        typingBody.addView(divider())
+
         val hapticMuteDndRow = createSwitchRow(
             title = "Disable in Do Not Disturb",
             subtitle = "Mute haptic feedback when DND interruption filter is active",
@@ -862,6 +900,12 @@ class SettingsActivity : Activity() {
         rootLayout.requestApplyInsets()
     }
 
+    override fun onResume() {
+        super.onResume()
+        learnedWordsButton?.text = "Manage learned words (${LearnedVocabulary.entries(this).size})"
+        glideSamplesSubtitle?.text = "${GlideSampleRecorder.count(this)} swipes recorded"
+    }
+
     private fun showLanguageSelectionDialog(
         title: String,
         initialSelected: Set<String>,
@@ -893,6 +937,18 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
 
         when (requestCode) {
+            REQ_EXPORT_GLIDE_SAMPLES -> {
+                val ok = try {
+                    contentResolver.openOutputStream(uri)?.use { GlideSampleRecorder.exportTo(this, it) } != null
+                } catch (_: Exception) {
+                    false
+                }
+                android.widget.Toast.makeText(
+                    this,
+                    if (ok) "Swipes exported" else "Could not write the file",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
                 showLanguageSelectionDialog("Assign languages to $displayName", setOf("IT", "EN", "ES")) { langs ->

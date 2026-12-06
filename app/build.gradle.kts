@@ -82,7 +82,8 @@ android {
 }
 
 dependencies {
-    // Intentionally empty: zero third-party runtime dependencies.
+    // Zero third-party runtime dependencies; JUnit only runs on the host.
+    testImplementation(libs.junit)
 }
 
 val buildRustJni by tasks.registering(Exec::class) {
@@ -102,7 +103,7 @@ val buildRustJni by tasks.registering(Exec::class) {
     doFirst {
         if (ndkDir == null) {
             throw GradleException(
-                "Nessun Android NDK trovato. Installa 'NDK (Side by side)' da Android Studio -> SDK Manager -> SDK Tools oppure imposta ANDROID_NDK_HOME."
+                "No Android NDK found. Install 'NDK (Side by side)' from Android Studio -> SDK Manager -> SDK Tools or set ANDROID_NDK_HOME."
             )
         }
         environment["ANDROID_NDK_HOME"] = ndkDir.absolutePath

@@ -13,6 +13,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import com.iannox.kibo.learning.GlideSampleRecorder
 
 class KiboImeService : InputMethodService() {
 
@@ -61,6 +62,14 @@ class KiboImeService : InputMethodService() {
         val text = before.dropLast(skip).trimEnd(' ')
         if (text.isEmpty() || text.last() in ".!?\n") return ""
         return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
+    }
+
+    /** The user deleted the word the last glide wrote: its pair count and sample go too. */
+    private fun retractLastGlide() {
+        val (prevWord, word) = lastGlideCommit ?: return
+        lastGlideCommit = null
+        if (learningAllowed) KiboPrefs.recordWordHistory(this, prevWord, word, -1)
+        GlideSampleRecorder.discard()
     }
 
     private fun learnCommittedWord(prevWord: String, word: String, boost: Int) {
@@ -179,6 +188,7 @@ class KiboImeService : InputMethodService() {
         lastGlidedWordLen = 0
         if (replacedGlide != null && learningAllowed) {
             KiboPrefs.recordWordHistory(this, replacedGlide.first, replacedGlide.second, -1)
+            GlideSampleRecorder.relabel(chosenWord)
         }
         lastGlideCommit = null
         learnCommittedWord(prevWord, chosenWord, 250)
@@ -560,6 +570,10 @@ class KiboImeService : InputMethodService() {
         lastGlidedCommittedWithSpace = true
         learnCommittedWord(prevWord, formattedTop, 200)
         lastGlideCommit = prevWord to formattedTop
+        val trace = keyboardView?.lastGlideTrace
+        if (trace != null && learningAllowed && KiboPrefs.isGlideRecordingEnabled(this)) {
+            GlideSampleRecorder.begin(this, prevWord, formattedTop, trace)
+        }
         keyboardView?.clearLetterTaps()
 
         val postSlots = candidates.map { applyShiftToWord(it, shiftState) }
@@ -646,6 +660,7 @@ class KiboImeService : InputMethodService() {
         }
         learningAllowed = !isPassword && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
         lastGlideCommit = null
+        GlideSampleRecorder.flush(this)
         syncSystemClipboard(notifyPanel = false)
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
@@ -706,6 +721,7 @@ class KiboImeService : InputMethodService() {
                     val before = ic.getTextBeforeCursor(lastGlidedWordLen + 1, 0)?.toString().orEmpty()
                     if (before.length == lastGlidedWordLen + 1 && before.endsWith(" ")) {
                         ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
+                        retractLastGlide()
                         resetWordPrediction()
                         return true
                     }

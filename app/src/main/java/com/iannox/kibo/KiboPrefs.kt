@@ -240,7 +240,7 @@ object KiboPrefs {
         val b1 = rawBytes[1].toInt() and 0xFF
         val b2 = rawBytes[2].toInt() and 0xFF
         val b3 = rawBytes[3].toInt() and 0xFF
-        // Magic header AOSP BinaryDictionary (v2/v4)
+        // AOSP BinaryDictionary magic numbers (v2+ and the legacy v1)
         return (b0 == 0x9B && b1 == 0xC1 && b2 == 0x3A && b3 == 0xFE) ||
                 (b0 == 0x78 && b1 == 0xB1)
     }
@@ -564,11 +564,19 @@ object KiboPrefs {
         current[clean] = updatedFreq
 
         // Keep the 300 most recently reinforced words
-        val trimmed = current.entries.toList().takeLast(300)
-        val serialized = trimmed.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
-        sp.edit().putString(KEY_LEARNED_WORDS, serialized).apply()
+        val trimmed = current.entries.toList().takeLast(300).associate { it.key to it.value }
+        sp.edit().putString(KEY_LEARNED_WORDS, serializeCounts(trimmed)).apply()
 
         KrustBridge.safeLearnWord(clean, boost)
+    }
+
+    private const val KEY_GLIDE_RECORDING = "glide_recording_enabled"
+
+    fun isGlideRecordingEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GLIDE_RECORDING, false)
+
+    fun setGlideRecordingEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GLIDE_RECORDING, enabled).apply()
     }
 
     private const val KEY_WORD_HISTORY = "word_history_v1"
@@ -615,9 +623,45 @@ object KiboPrefs {
         while (map.size > MAX_WORD_HISTORY_PAIRS) {
             map.remove(map.keys.first())
         }
-        val serialized = map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
-        prefs(context).edit().putString(KEY_WORD_HISTORY, serialized).apply()
+        prefs(context).edit().putString(KEY_WORD_HISTORY, serializeCounts(map)).apply()
         KrustBridge.safeRecordWordHistory(p, w, delta)
+    }
+
+    private fun serializeCounts(map: Map<String, Int>): String =
+        map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
+
+    /** How many times each word was committed, summed over the words that preceded it. */
+    @Synchronized
+    fun getWordHistoryUses(context: Context): Map<String, Int> {
+        val uses = HashMap<String, Int>()
+        for ((key, count) in wordHistory(context)) {
+            val word = key.substringAfter(SEP)
+            uses[word] = (uses[word] ?: 0) + count
+        }
+        return uses
+    }
+
+    /**
+     * Forgets [words] as learned words and from every history pair, as previous word too.
+     * The engine keeps them until the next [KiboDictionaryLoader.reloadAllAsync].
+     */
+    @Synchronized
+    fun forgetLearnedWords(context: Context, words: Collection<String>) {
+        val doomed = words.mapTo(HashSet()) { it.trim().lowercase() }
+        val learned = LinkedHashMap(getLearnedWords(context))
+        learned.keys.removeAll(doomed)
+        val history = wordHistory(context)
+        history.keys.removeAll { it.substringBefore(SEP) in doomed || it.substringAfter(SEP) in doomed }
+        prefs(context).edit()
+            .putString(KEY_LEARNED_WORDS, serializeCounts(learned))
+            .putString(KEY_WORD_HISTORY, serializeCounts(history))
+            .apply()
+    }
+
+    @Synchronized
+    fun clearLearnedWords(context: Context) {
+        wordHistory(context).clear()
+        prefs(context).edit().remove(KEY_LEARNED_WORDS).remove(KEY_WORD_HISTORY).apply()
     }
 
     data class ClipboardEntry(

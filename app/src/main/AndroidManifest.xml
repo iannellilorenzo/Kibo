@@ -19,6 +19,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".learning.LearnedWordsActivity"
+            android:directBootAware="true"
+            android:exported="false"
+            android:label="Learned words"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".KiboImeService"
             android:directBootAware="true"

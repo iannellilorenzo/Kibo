@@ -14,6 +14,9 @@
 use super::*;
 use std::time::Instant;
 
+// No layout: every letter maps to its a-z base key, enough to tell which words are glideable.
+const NO_KEYS: [Option<(f32, f32)>; KEY_SLOTS] = [None; KEY_SLOTS];
+
 struct Rng(u64);
 
 impl Rng {
@@ -57,7 +60,7 @@ fn synth(engine: &PredictorEngine, word: &str, style: Style, rng: &mut Rng) -> O
     let s = &engine.inner;
     let mut centers: Vec<(f32, f32)> = Vec::new();
     for c in word.chars() {
-        let p = s.key_coords[PredictorEngine::letter_index(c)?]?;
+        let p = s.key_coords[PredictorEngine::letter_index(&s.key_coords, c)?]?;
         if centers.last() != Some(&p) {
             centers.push(p);
         }
@@ -136,7 +139,7 @@ fn read_dict(var: &str) -> Option<EvalDict> {
         .iter()
         .filter(|&&(prev, _, _)| common(prev))
         .map(|&(prev, next, _)| (dict.words[prev as usize].0.to_lowercase(), dict.words[next as usize].0.to_lowercase()))
-        .filter(|(_, next)| next.chars().count() >= 2 && next.chars().all(|c| PredictorEngine::letter_index(c).is_some()))
+        .filter(|(_, next)| next.chars().count() >= 2 && next.chars().all(|c| PredictorEngine::letter_index(&NO_KEYS, c).is_some()))
         .collect();
     let mut words = dict.words;
     words.sort_by(|a, b| b.1.cmp(&a.1));
@@ -153,7 +156,7 @@ fn parse_words(text: &str, limit: usize) -> Vec<(String, u64)> {
             let mut it = l.split_whitespace();
             let w = it.next()?.to_lowercase();
             let f = it.next()?.parse::<u64>().ok()?;
-            let letters = w.chars().filter(|c| PredictorEngine::letter_index(*c).is_some()).count();
+            let letters = w.chars().filter(|c| PredictorEngine::letter_index(&NO_KEYS, *c).is_some()).count();
             (letters >= 2 && w.chars().all(|c| c.is_alphabetic())).then_some((w, f))
         })
         .take(limit)

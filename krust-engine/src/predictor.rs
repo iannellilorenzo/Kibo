@@ -5,7 +5,11 @@ use std::sync::{Arc, OnceLock, RwLock};
 pub const LANG_IT: u8 = 1 << 0;
 pub const LANG_EN: u8 = 1 << 1;
 pub const LANG_ES: u8 = 1 << 2;
-pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES;
+pub const LANG_DE: u8 = 1 << 3;
+pub const LANG_FR: u8 = 1 << 4;
+pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES | LANG_DE | LANG_FR;
+/// One frequency slot per language bit above.
+const LANG_COUNT: usize = 5;
 
 mod aosp_dict;
 #[cfg(test)]
@@ -18,6 +22,12 @@ const GLIDE_MAX_LETTERS_PER_STEP: usize = 3;
 const GLIDE_ENDPOINT_RADIUS_SQ: f32 = 1.9 * 1.9;
 const GLIDE_PERSONAL_BONUS: f32 = 5.5;
 const GLIDE_MISSING_KEY: (f32, f32) = (1.0e3, 1.0e3);
+/// Letters that may have a key of their own after a-z (Spanish ñ, German umlauts, ...). A word's
+/// letter only uses that slot when the layout has the key; otherwise it falls back to its base
+/// letter's key (ñ -> n), as accented letters always do. Each needs an a-z base letter, since glide
+/// buckets are keyed by base letters.
+const EXTRA_KEYS: [char; 5] = ['ñ', 'ä', 'ö', 'ü', 'ç'];
+const KEY_SLOTS: usize = 26 + EXTRA_KEYS.len();
 /// Half-width (keys of arc length) of the window used to measure local sample density.
 const GLIDE_PAUSE_WINDOW: f32 = 0.3;
 /// A stretch drawn this many times slower than the gesture's median counts as a full pause.
@@ -100,16 +110,16 @@ struct GlideTrace {
     pause: Vec<f32>,
     len: f32,
     /// Bit t set when sample t lies within `near_radius` of the key.
-    near: [u64; 26],
+    near: [u64; KEY_SLOTS],
     /// Squared distance from each key to the closest point of the trace polyline.
-    min_hit: [f32; 26],
+    min_hit: [f32; KEY_SLOTS],
 }
 
 impl GlideTrace {
     fn new(
         pts: Vec<(f32, f32)>,
         pause: Vec<f32>,
-        key_pos: &[(f32, f32); 26],
+        key_pos: &[(f32, f32); KEY_SLOTS],
         near_radius: f32,
     ) -> Self {
         let mut steps = vec![0.0f32; pts.len()];
@@ -121,8 +131,8 @@ impl GlideTrace {
             dirs[t] = (dx * inv, dy * inv);
         }
         let near_sq = near_radius * near_radius;
-        let mut near = [0u64; 26];
-        let mut min_hit = [f32::INFINITY; 26];
+        let mut near = [0u64; KEY_SLOTS];
+        let mut min_hit = [f32::INFINITY; KEY_SLOTS];
         for (k, &kp) in key_pos.iter().enumerate() {
             for (t, &pt) in pts.iter().enumerate().take(64) {
                 if dist_sq(pt, kp) <= near_sq {
@@ -223,7 +233,7 @@ struct DictEntry {
     freq: u32,
     lang_mask: u8,
     /// Frequency contributed by each language bit (IT, EN, ES).
-    lang_freqs: [u32; 3],
+    lang_freqs: [u32; LANG_COUNT],
     is_personal: bool,
     /// Letter indices with consecutive repeats collapsed (a double letter is one key).
     keys: GlideKeys,
@@ -262,7 +272,7 @@ impl DictEntry {
             word,
             freq: 0,
             lang_mask: 0,
-            lang_freqs: [0; 3],
+            lang_freqs: [0; LANG_COUNT],
             is_personal,
             keys,
             ideal_len,
@@ -288,7 +298,7 @@ impl DictEntry {
         if self.is_personal {
             return self.freq;
         }
-        (0..3)
+        (0..LANG_COUNT)
             .filter(|&bit| active_mask & (1 << bit) != 0)
             .map(|bit| self.lang_freqs[bit])
             .max()
@@ -307,7 +317,7 @@ struct BeamState {
 #[derive(Clone, Debug)]
 struct PredictorState {
     nodes: Vec<TrieNode>,
-    key_coords: [Option<(f32, f32)>; 26],
+    key_coords: [Option<(f32, f32)>; KEY_SLOTS],
     scale_x: f32,
     scale_y: f32,
     glide_buckets: HashMap<(char, char), Vec<DictEntry>>,
@@ -315,7 +325,7 @@ struct PredictorState {
     active_lang_mask: u8,
     total_words_indexed: usize,
     /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
-    lang_totals: [u64; 3],
+    lang_totals: [u64; LANG_COUNT],
     /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
     corpus_bigrams: HashMap<String, Vec<CorpusBigram>>,
     /// Lowercase words the user removed from suggestions; they survive dictionary reloads.
@@ -447,7 +457,7 @@ impl PredictorState {
 
     /// Denominator matching `DictEntry::active_freq`, which also takes the max over languages.
     fn active_total(&self) -> f32 {
-        (0..3)
+        (0..LANG_COUNT)
             .filter(|&bit| self.active_lang_mask & (1 << bit) != 0)
             .map(|bit| self.lang_totals[bit])
             .max()
@@ -466,14 +476,14 @@ impl PredictorEngine {
     pub fn new() -> Self {
         let mut state = PredictorState {
             nodes: vec![TrieNode::new()],
-            key_coords: [None; 26],
+            key_coords: [None; KEY_SLOTS],
             scale_x: 0.105,
             scale_y: 0.215,
             glide_buckets: HashMap::new(),
             personal_words: Vec::new(),
             active_lang_mask: LANG_IT,
             total_words_indexed: 0,
-            lang_totals: [0; 3],
+            lang_totals: [0; LANG_COUNT],
             corpus_bigrams: HashMap::new(),
             blocked_words: HashSet::new(),
             glide_params: GlideParams::default(),
@@ -578,13 +588,31 @@ impl PredictorEngine {
         out
     }
 
+    /// The slot of a key labeled `ch` (lowercase), if it is one the engine tracks.
     #[inline]
-    fn letter_index(ch: char) -> Option<usize> {
-        let b = Self::base_char(ch);
-        if b.is_ascii_lowercase() {
-            Some((b as u8 - b'a') as usize)
-        } else {
-            None
+    fn key_slot(ch: char) -> Option<usize> {
+        if ch.is_ascii_lowercase() {
+            return Some((ch as u8 - b'a') as usize);
+        }
+        EXTRA_KEYS.iter().position(|&e| e == ch).map(|i| 26 + i)
+    }
+
+    /// The key a word's letter is typed on: its own key when the layout has one, else its base letter's.
+    #[inline]
+    fn letter_index(key_coords: &[Option<(f32, f32)>; KEY_SLOTS], ch: char) -> Option<usize> {
+        let lower = ch.to_lowercase().next().unwrap_or(ch);
+        match Self::key_slot(lower) {
+            Some(slot) if slot < 26 || key_coords[slot].is_some() => Some(slot),
+            _ => Self::key_slot(Self::base_char(lower)),
+        }
+    }
+
+    /// Glide buckets are keyed by base letters, so a ñ key opens the same bucket as n.
+    #[inline]
+    fn slot_bucket_char(slot: u8) -> char {
+        match (slot as usize).checked_sub(26) {
+            Some(extra) => Self::base_char(EXTRA_KEYS[extra]),
+            None => (b'a' + slot) as char,
         }
     }
 
@@ -597,7 +625,7 @@ impl PredictorEngine {
         for (chars, y, x_offset) in rows {
             for (i, ch) in chars.chars().enumerate() {
                 let x = x_offset + (i as f32) * 0.10;
-                if let Some(idx) = Self::letter_index(ch) {
+                if let Some(idx) = Self::key_slot(ch) {
                     state.key_coords[idx] = Some((x, y));
                 }
             }
@@ -664,7 +692,7 @@ impl PredictorEngine {
     }
 
     fn build_key_seq_and_len(
-        key_coords: &[Option<(f32, f32)>; 26],
+        key_coords: &[Option<(f32, f32)>; KEY_SLOTS],
         inv_sx: f32,
         inv_sy: f32,
         word: &str,
@@ -673,7 +701,7 @@ impl PredictorEngine {
         let mut ideal_len = 0.0f32;
         let mut prev: Option<(f32, f32)> = None;
         for ch in word.chars() {
-            let Some(idx) = Self::letter_index(ch) else { continue };
+            let Some(idx) = Self::letter_index(key_coords, ch) else { continue };
             let Some(pos) = key_coords[idx] else { continue };
             if keys.last() == Some(&(idx as u8)) {
                 continue;
@@ -696,9 +724,13 @@ impl PredictorEngine {
         if count == 0 {
             return;
         }
-        let mut next_coords = [None; 26];
+        let mut next_coords = [None; KEY_SLOTS];
         for (idx, ch) in chars.chars().take(count).enumerate() {
-            if let Some(kidx) = Self::letter_index(ch) {
+            let lower = ch.to_lowercase().next().unwrap_or(ch);
+            // An untracked accented key (say "é") only stands in for its base letter if that is missing.
+            let slot = Self::key_slot(lower)
+                .or_else(|| Self::key_slot(Self::base_char(lower)).filter(|&b| next_coords[b].is_none()));
+            if let Some(kidx) = slot {
                 next_coords[kidx] = Some((xs[idx], ys[idx]));
             }
         }
@@ -744,7 +776,7 @@ impl PredictorEngine {
         s.nodes.push(TrieNode::new());
         s.glide_buckets.clear();
         s.total_words_indexed = 0;
-        s.lang_totals = [0; 3];
+        s.lang_totals = [0; LANG_COUNT];
         s.corpus_bigrams.clear();
     }
 
@@ -1228,7 +1260,7 @@ impl PredictorEngine {
     fn glide_geo_cost(
         p: &GlideParams,
         trace: &GlideTrace,
-        key_pos: &[(f32, f32); 26],
+        key_pos: &[(f32, f32); KEY_SLOTS],
         keys: &[u8],
         budget: f32,
         scratch: &mut GlideScratch,
@@ -1350,10 +1382,8 @@ impl PredictorEngine {
                 end_keys.push((idx as u8, de));
             }
         }
-        start_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-        start_keys.truncate(4);
-        end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-        end_keys.truncate(5);
+        Self::keep_nearest_buckets(&mut start_keys, 4);
+        Self::keep_nearest_buckets(&mut end_keys, 5);
 
         let prev_word = prev_word.trim().to_lowercase();
         let history = self.history.context(&prev_word);
@@ -1374,7 +1404,7 @@ impl PredictorEngine {
 
         for &(sc, start_d) in &start_keys {
             for &(ec, end_d) in &end_keys {
-                let bucket_key = ((b'a' + sc) as char, (b'a' + ec) as char);
+                let bucket_key = (Self::slot_bucket_char(sc), Self::slot_bucket_char(ec));
                 let Some(entries) = s.glide_buckets.get(&bucket_key) else {
                     continue;
                 };
@@ -1464,6 +1494,24 @@ impl PredictorEngine {
         }
     }
 
+    /// Keeps the `limit` closest endpoint keys, in place. A ñ key and the n key share a bucket,
+    /// so only the closer of the two stays and no bucket is scored twice.
+    fn keep_nearest_buckets(keys: &mut Vec<(u8, f32)>, limit: usize) {
+        keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
+        let mut kept = 0;
+        for i in 0..keys.len() {
+            let c = Self::slot_bucket_char(keys[i].0);
+            if keys[..kept].iter().all(|k| Self::slot_bucket_char(k.0) != c) {
+                keys[kept] = keys[i];
+                kept += 1;
+                if kept == limit {
+                    break;
+                }
+            }
+        }
+        keys.truncate(kept);
+    }
+
     fn spatial_cost(&self, tap: Option<(f32, f32)>, typed_ch: char, target_ch: char) -> f32 {
         let s = &self.inner;
         let base_target = Self::base_char(target_ch);
@@ -1473,7 +1521,7 @@ impl PredictorEngine {
             return 0.0;
         }
 
-        let target_pos = Self::letter_index(base_target).and_then(|i| s.key_coords[i]);
+        let target_pos = Self::letter_index(&s.key_coords, target_ch).and_then(|i| s.key_coords[i]);
         if let (Some((tx, ty)), Some((kx, ky))) = (tap, target_pos) {
             let dist = Self::raw_dist(tx, ty, kx, ky);
             if dist <= 0.19 {
@@ -1482,7 +1530,7 @@ impl PredictorEngine {
             return 1.35 + dist * 4.0;
         }
 
-        let typed_pos = Self::letter_index(base_typed).and_then(|i| s.key_coords[i]);
+        let typed_pos = Self::letter_index(&s.key_coords, typed_ch).and_then(|i| s.key_coords[i]);
         if let (Some((ax, ay)), Some((bx, by))) = (typed_pos, target_pos) {
             let dist = Self::raw_dist(ax, ay, bx, by);
             if dist <= 0.19 {
@@ -1799,7 +1847,7 @@ mod tests {
             let coords: Vec<(f32, f32)> = w
                 .chars()
                 .filter_map(|c| {
-                    PredictorEngine::letter_index(c).and_then(|idx| engine.inner.key_coords[idx])
+                    PredictorEngine::letter_index(&engine.inner.key_coords, c).and_then(|idx| engine.inner.key_coords[idx])
                 })
                 .collect();
             for seg in coords.windows(2) {
@@ -1883,7 +1931,7 @@ make\t6000\nme\t8000\nmine\t1200\n";
         let s = &engine.inner;
         let mut centers: Vec<(f32, f32)> = word
             .chars()
-            .filter_map(|c| PredictorEngine::letter_index(c).and_then(|i| s.key_coords[i]))
+            .filter_map(|c| PredictorEngine::letter_index(&s.key_coords, c).and_then(|i| s.key_coords[i]))
             .collect();
         centers.dedup();
         let n = centers.len() as f32;
@@ -2073,6 +2121,36 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         let (xs, ys) = synth_swipe(&engine, "esta", STYLES[0]);
         let res = engine.decode_glide(&xs, &ys, "", 3);
         assert!(res.iter().any(|w| w == "esta") && res.iter().any(|w| w == "está"), "{res:?}");
+    }
+
+    #[test]
+    fn glide_tells_an_enye_key_apart_from_n() {
+        let mut engine = PredictorEngine::new();
+        // Spanish Gboard rows: ñ closes the middle row, as KeyboardView lays it out.
+        let mut chars = String::new();
+        let (mut xs, mut ys) = (Vec::new(), Vec::new());
+        for (row, y, x0) in [("qwertyuiop", 0.16f32, 0.05f32), ("asdfghjklñ", 0.50, 0.05), ("zxcvbnm", 0.84, 0.20)] {
+            for (i, c) in row.chars().enumerate() {
+                chars.push(c);
+                xs.push(x0 + i as f32 * 0.10);
+                ys.push(y);
+            }
+        }
+        engine.update_key_geometry(&chars, &xs, &ys);
+        engine.merge_dictionary("año\t3000\nano\t9000\nsueño\t2000\n", LANG_ES);
+        engine.set_active_language_mask(LANG_ES);
+        for word in ["año", "ano", "sueño"] {
+            let (xs, ys) = synth_swipe(&engine, word, STYLES[0]);
+            let res = engine.decode_glide(&xs, &ys, "", 3);
+            assert_eq!(res.first().map(String::as_str), Some(word), "{word}: {res:?}");
+        }
+    }
+
+    #[test]
+    fn extra_keys_share_an_a_to_z_bucket() {
+        for ch in EXTRA_KEYS {
+            assert!(PredictorEngine::base_char(ch).is_ascii_lowercase(), "{ch}");
+        }
     }
 
     #[test]

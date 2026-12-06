@@ -23,7 +23,8 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 ### Typing & Prediction Engine (`krust-engine`)
 
 * **Glide Typing (Swipe):** Scores every word of the lexicon as a likelihood of the drawn path plus a language prior (see [How glide typing works](#how-glide-typing-works)), with async live preview while the finger moves and a tapered or smooth trail in a custom color.
-* **Adaptive Context:** Learns which words you actually write and which word usually precedes them, then favors them in later swipes. Words rejected right after a swipe (picked from the suggestion bar instead) are unlearned.
+* **Adaptive Context:** Learns which words you actually write and which word usually precedes them, then favors them in later swipes. Words rejected right after a swipe (picked from the suggestion bar instead, or deleted with backspace) are unlearned. Word pairs shipped in AOSP `.dict` files add sentence context from day one.
+* **Learned Words Manager:** Lists every learned word with how often you used it, with a fuzzy search that ignores case, accents and punctuation, tolerates typos and works in any script; forget single words or everything.
 * **Offline Word Prediction & Spatial Autocorrect:** Prefix-tree (Trie) beam search with spatial tap-distance error modeling, multi-language scoring masks (`IT`, `EN`, `ES`), and adaptive local word learning.
 * **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) that restores the exact input and smartly positions the cursor and trailing space.
 
@@ -42,7 +43,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 ### Multi-Language, Dictionaries & Themes
 
 * **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, and **Spanish (`ES`)** via the spacebar.
-* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line), each tagged with its languages, alongside a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export). AOSP binary `.dict` files can be imported but are not decoded yet, so they are skipped when loading.
+* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's). Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
 
 ---
@@ -87,14 +88,20 @@ Kibo/
 │       │   ├── KiboClipboardProvider.kt  # File/ContentProvider for pasting clipboard images
 │       │   ├── KeyboardTheme.kt          # KeyboardPalette: Material You, Dark, AMOLED, and Light colors
 │       │   ├── SettingsActivity.kt       # Self-contained settings UI & live test sandbox
-│       │   └── dict/PersonalDictManager.kt  # Personal words and shortcuts
+│       │   ├── dict/PersonalDictManager.kt  # Personal words and shortcuts
+│       │   └── learning/
+│       │       ├── LearnedWordsActivity.kt  # Learned words list, search and forget
+│       │       ├── LearnedVocabulary.kt     # Learned words + word-pair history as one model
+│       │       ├── FuzzyMatcher.kt          # Accent/typo-tolerant, script-agnostic search
+│       │       └── GlideSampleRecorder.kt   # Opt-in recording of real swipes for tuning
 │       └── jniLibs/arm64-v8a/            # Compiled libkrust_engine.so output
 └── krust-engine/
     ├── Cargo.toml
     └── src/
         ├── lib.rs                        # JNI entry points, input state machine & key alternates
         ├── predictor.rs                  # Trie index, spatial beam search, glide decoder & user history
-        └── predictor/glide_eval.rs       # Offline glide accuracy benchmark (ignored test)
+        ├── predictor/aosp_dict.rs        # AOSP LatinIME binary dictionary reader
+        └── predictor/glide_eval.rs       # Offline glide accuracy benchmarks (ignored tests)
 ```
 
 ---
@@ -114,7 +121,8 @@ The decoder lives in `krust-engine/src/predictor.rs` (`decode_glide`). Everythin
    strokes between letters. Its cost adds up the distance from each stroke, moving against its
    direction, letters missed by the trace, pausing away from a letter, and touch-down/lift error.
    The prior is `ln(frequency)` in the active languages, plus a bounded bonus for words (and word
-   pairs) the user writes more often than the corpus predicts.
+   pairs) the user writes more often than the corpus predicts, plus the log-lift of the
+   dictionary's word pairs after the previous word, when an AOSP `.dict` provides them.
 4. **Pruning:** buckets are sorted by frequency and every candidate has a cheap lower bound on its
    cost, so the search stops as soon as nothing left can enter the top results.
 
@@ -133,8 +141,23 @@ cd krust-engine
 cargo test --release --lib glide_eval -- --ignored --nocapture
 ```
 
-Optional variables: `KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight sets,
-`KIBO_EVAL_MISSES=1` lists failures, `KIBO_EVAL_HISTORY=1` adds a simulated typing history.
+The dictionaries may be `.txt` lists or AOSP `.dict` files. Optional variables:
+`KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight sets, `KIBO_EVAL_MISSES=1` lists
+failures, `KIBO_EVAL_HISTORY=1` adds a simulated typing history, `KIBO_EVAL_PREV=the` decodes
+after a fixed previous word.
+
+### Tuning on your own swipes
+
+Enable *Settings > Typing & Gestures > Record swipes for tuning*, type normally for a while, then
+*Export recorded swipes*. Each line holds the trace, the word you kept (a pick from the suggestion
+bar relabels it, deleting it drops the sample) and the key geometry it was drawn on. Replay them
+with the same dictionaries and compare weight sets:
+
+```powershell
+$env:KIBO_GLIDE_SAMPLES = "path\to\kibo_glide_samples.tsv"
+$env:KIBO_GLIDE_PARAMS = "dir=8;dir=6;pause=1"
+cargo test --release --lib glide_eval_recorded_swipes -- --ignored --nocapture
+```
 
 ---
 
@@ -153,7 +176,8 @@ Optional variables: `KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight se
 ### Tests
 
 ```bash
-cd krust-engine && cargo test --lib     # decoder and scoring unit tests
+cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring unit tests
+./gradlew testDebugUnitTest             # Kotlin unit tests (fuzzy search)
 ./gradlew compileDebugKotlin            # full Kotlin + Rust JNI build check
 ```
 
@@ -185,5 +209,6 @@ annotated `vX.Y.Z` git tag on the release commit.
 
 * **Zero Network Access:** `AndroidManifest.xml` does not request `INTERNET` or `ACCESS_NETWORK_STATE`.
 * **100% On-Device Learning:** Learned words, word-pair history, clipboard history, and personal shortcuts never leave `DeviceProtectedStorage`.
-* **No Learning in Sensitive Fields:** Nothing is learned in password fields or when an app requests incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
+* **No Learning in Sensitive Fields:** Nothing is learned or recorded in password fields or when an app requests incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
+* **Swipe Recording Is Opt-In:** Off by default; recorded swipes stay in device-protected storage until you export or delete them.
 * **Ephemeral Clipboard:** Unpinned and pinned clipboard items are automatically purged after user-defined TTL intervals.

@@ -95,6 +95,11 @@ object KiboPrefs {
     val GLIDE_TRAIL_WIDTH_PCT = IntSetting("glide_trail_width_pct", 40, 250, 100)
     val KEY_SOUND_VOLUME_PCT = IntSetting("key_sound_volume_pct", 5, 100, 40)
 
+    /** Each row's height relative to "Key row height", bottom-up: space row, then letters, then numbers. */
+    val ROW_HEIGHT_PCT = listOf("space", "lower", "middle", "top", "number").map {
+        IntSetting("row_height_${it}_pct", 60, 160, 100)
+    }
+
     private const val KEY_KEY_SOUND = "key_sound_enabled"
 
     fun isKeySoundEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_SOUND, false)
@@ -809,7 +814,7 @@ object KiboPrefs {
     ) + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
         KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT
-    ).associate { it.key to 'i' }
+    ).plus(ROW_HEIGHT_PCT).associate { it.key to 'i' }
 
     /** Every setting the user changed, as JSON; untouched ones keep following future defaults. */
     fun exportSettings(context: Context): String {
@@ -1136,6 +1141,33 @@ object KiboPrefs {
         prefs(context).edit()
             .putString(KEY_CUSTOM_LETTER_CHARS, String(arr))
             .apply()
+    }
+
+    /** The settings each Settings card owns, for its "Reset to defaults". */
+    enum class SettingsGroup { APPEARANCE, LAYOUT, CLIPBOARD, TYPING }
+
+    private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_KEY_BORDERS, KEY_KEY_PREVIEW) +
+            listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
+        SettingsGroup.LAYOUT -> listOf(
+            KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
+            KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key
+        ) + ROW_HEIGHT_PCT.map { it.key }
+        SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
+        // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
+        SettingsGroup.TYPING -> listOf(
+            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
+            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR,
+            KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
+            KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,
+            KEY_HAPTIC_ENABLED, KEY_HAPTIC_MUTE_DND, KEY_HAPTIC_MUTE_VIBRATE, KEY_HAPTIC_MUTE_SILENT,
+            KEY_KEY_SOUND, KEY_SOUND_VOLUME_PCT.key,
+            KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR
+        )
+    }
+
+    fun resetGroup(context: Context, group: SettingsGroup) {
+        prefs(context).edit().apply { groupKeys(group).forEach(::remove) }.apply()
     }
 
     fun resetCustomLayouts(context: Context) {

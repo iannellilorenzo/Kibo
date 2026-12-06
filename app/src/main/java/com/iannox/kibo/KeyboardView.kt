@@ -2,6 +2,9 @@ package com.iannox.kibo
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.StateListAnimator
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.ColorStateList
@@ -123,6 +126,8 @@ class KeyboardView(
     private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
     private var glideTrailScale = 1f
+    private val letterTypeface = Typeface.create(Typeface.DEFAULT, 500, false)
+    private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
     private var hapticMuteDnd = true
     private var hapticMuteVibrate = false
     private var hapticMuteSilent = true
@@ -360,6 +365,7 @@ class KeyboardView(
         keyLabelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         glideTrailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
+        rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
         hapticMuteDnd = KiboPrefs.isHapticMuteDndEnabled(context)
         hapticMuteVibrate = KiboPrefs.isHapticMuteVibrateEnabled(context)
         hapticMuteSilent = KiboPrefs.isHapticMuteSilentEnabled(context)
@@ -651,7 +657,9 @@ class KeyboardView(
 
         val maxKeyboardRatio = if (isLandscape) 0.58f else 0.52f
         val availableKeysHeightDp = (windowHeightDp * maxKeyboardRatio - totalToolbarHeightDp).coerceAtLeast(124f)
-        val maxSafeRowHeightDp = (availableKeysHeightDp / rowCount).toInt().coerceAtLeast(31)
+        // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
+        val rowScales = FloatArray(rows.size) { i -> rowHeightScales.getOrElse(rows.size - 1 - i) { 1f } }
+        val maxSafeRowHeightDp = (availableKeysHeightDp / rowScales.sum().coerceAtLeast(1f)).toInt().coerceAtLeast(31)
         val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
@@ -670,12 +678,12 @@ class KeyboardView(
             addView(tbView)
         }
 
-        val rowHeight = dp(effectiveHeightDp)
+        val rowHeights = IntArray(rows.size) { dp(Math.round(effectiveHeightDp * rowScales[it])) }
         // Each key takes half the gap on every side, so neighbours end up keyGapDp apart.
         val keyMargin = dp(keyGapDp) / 2
 
         if (clipboardPanelOpen) {
-            addView(buildClipboardPanel(rowHeight * rowCount))
+            addView(buildClipboardPanel(rowHeights.sum()))
             mainHandler.postDelayed(clipboardExpiryTicker, 15_000L)
             return
         }
@@ -683,10 +691,10 @@ class KeyboardView(
         val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f) * keyLabelScale
         val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f) * keyLabelScale
 
-        for (row in rows) {
+        for ((rowIdx, row) in rows.withIndex()) {
             val rowLayout = LinearLayout(context).apply {
                 orientation = HORIZONTAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeight)
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeights[rowIdx])
             }
 
             for (spec in row) {
@@ -714,12 +722,21 @@ class KeyboardView(
                         setImageResource(spec.iconRes)
                         imageTintList = ColorStateList.valueOf(fgColor)
                         scaleType = ImageView.ScaleType.CENTER
+                        contentDescription = when (spec.code) {
+                            KrustBridge.KEY_SHIFT -> "Shift"
+                            KrustBridge.KEY_BACKSPACE -> "Delete"
+                            else -> null
+                        }
                         background = bgDrawable
                         layoutParams = keyParams
                     }
                 } else {
                     val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
-                    val displayLabel = if (isSpaceLetterKey) KiboPrefs.getActiveLanguage(context) else spec.label
+                    val displayLabel = if (isSpaceLetterKey) {
+                        KeyboardLayouts.spaceLabel(KiboPrefs.getActiveLanguage(context))
+                    } else {
+                        spec.label
+                    }
                     val resolvedTextSp = when {
                         isSpaceLetterKey -> 12.5f
                         spec.label.length > 1 -> actionTextSp
@@ -730,7 +747,7 @@ class KeyboardView(
                         gravity = Gravity.CENTER
                         isAllCaps = false
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, resolvedTextSp)
-                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) Typeface.DEFAULT_BOLD else letterTypeface
                         setTextColor(fgColor)
                         alpha = if (isSpaceLetterKey) 0.65f else 1f
                         background = bgDrawable
@@ -738,6 +755,7 @@ class KeyboardView(
                     }
                 }
 
+                keyView.stateListAnimator = keyPressAnimator()
                 keyViews.add(keyView)
                 keySpecs.add(spec)
                 rowLayout.addView(keyView)
@@ -1368,12 +1386,15 @@ class KeyboardView(
         val upper = shiftState > KrustBridge.SHIFT_OFF
         for (i in keySpecs.indices) {
             val spec = keySpecs[i]
-            val view = keyViews[i] as? TextView ?: continue
             if (spec.code == KrustBridge.KEY_SHIFT) {
-                view.text = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                view.setTextColor(if (upper) palette.keyEnterText else palette.keyText)
-                view.background = keyBackgroundForStyle(if (upper) STYLE_ENTER else STYLE_ACTION)
-            } else if (spec.code > 0 && spec.code != ' '.code) {
+                val icon = keyViews[i] as? ImageView ?: continue
+                icon.setImageResource(shiftIcon(shiftState))
+                icon.imageTintList = ColorStateList.valueOf(if (upper) palette.keyEnterText else palette.keyText)
+                icon.background = keyBackgroundForStyle(if (upper) STYLE_ENTER else STYLE_ACTION)
+                continue
+            }
+            val view = keyViews[i] as? TextView ?: continue
+            if (spec.code > 0 && spec.code != ' '.code) {
                 val ch = spec.code.toChar()
                 if (ch.isLetter()) {
                     val nextLabel = if (upper) ch.uppercaseChar().toString() else ch.toString()
@@ -1803,7 +1824,10 @@ class KeyboardView(
 
     private fun showAltPopup(keyIdx: Int, pointerId: Int) {
         val spec = keySpecs[keyIdx]
-        val alts = KrustBridge.getAlternates(spec.code)
+        val upper = KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
+            KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
+        val alts = KeyboardLayouts.letterAlternates(spec.code, KiboPrefs.getActiveLanguage(context), upper)
+            ?: KrustBridge.getAlternates(spec.code)
         if (alts.isEmpty()) return
 
         dismissKeyPreview()
@@ -2115,6 +2139,25 @@ class KeyboardView(
     private fun spacer(weight: Float): KeySpec =
         KeySpec(label = "", code = 0, weight = weight, isSpacer = true)
 
+    // Keys sink a little while held, a press cue that stays visible around the thumb covering the key.
+    // Hitboxes come from layout bounds, not transforms, so the scale never moves them.
+    private fun keyPressAnimator() = StateListAnimator().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), keyScale(0.94f, 40L))
+        addState(IntArray(0), keyScale(1f, 120L))
+    }
+
+    private fun keyScale(scale: Float, durationMs: Long) = ObjectAnimator.ofPropertyValuesHolder(
+        null as Any?,
+        PropertyValuesHolder.ofFloat(View.SCALE_X, scale),
+        PropertyValuesHolder.ofFloat(View.SCALE_Y, scale)
+    ).setDuration(durationMs)
+
+    private fun shiftIcon(shiftState: Int): Int = when (shiftState) {
+        KrustBridge.SHIFT_CAPS -> R.drawable.ic_key_caps_lock
+        KrustBridge.SHIFT_OFF -> R.drawable.ic_key_shift
+        else -> R.drawable.ic_key_shift_on
+    }
+
     private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean, splitGapWeight: Float): List<List<KeySpec>> {
         return when (layoutMode) {
             KrustBridge.LAYOUT_SYMBOLS -> {
@@ -2129,7 +2172,7 @@ class KeyboardView(
                         listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.5f, STYLE_ACTION)) +
                                 rowChars(s.substring(10, 14)),
                         rowChars(s.substring(14, 17)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                         isSplit,
                         splitGapWeight
                     )
@@ -2150,7 +2193,7 @@ class KeyboardView(
                         listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.5f, STYLE_ACTION)) +
                                 rowChars(s.substring(20, 24)),
                         rowChars(s.substring(24, 27)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                         isSplit,
                         splitGapWeight
                     )
@@ -2172,7 +2215,7 @@ class KeyboardView(
                 listOf(
                     rowChars("123") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
                     rowChars("456") + listOf(KeySpec(",", ','.code, 1f, STYLE_ACTION)),
-                    rowChars("789") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION)),
+                    rowChars("789") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                     listOf(
                         bottomLeftKey,
                         KeySpec("0", '0'.code, 1f),
@@ -2185,25 +2228,28 @@ class KeyboardView(
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
                 val l = if (customLetterChars.length >= 26) customLetterChars else KiboPrefs.DEFAULT_LETTER_CHARS
+                val (top, middle, lower) = KeyboardLayouts.letterRows(KiboPrefs.getActiveLanguage(context), l)
                 val rows = ArrayList<List<KeySpec>>(5)
                 if (numberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
                 }
-                rows.add(splitRow(rowLetters(l.substring(0, 5), upper), rowLetters(l.substring(5, 10), upper), isSplit, splitGapWeight))
+                rows.add(splitRow(rowLetters(top.substring(0, 5), upper), rowLetters(top.substring(5), upper), isSplit, splitGapWeight))
+                // Nine keys sit centered between half-key gaps; a tenth (Spanish ñ) fills the row.
+                val edge = if (middle.length < 10) listOf(spacer(0.5f)) else emptyList()
                 rows.add(
                     splitRow(
-                        listOf(spacer(0.5f)) + rowLetters(l.substring(10, 15), upper),
-                        rowLetters(l.substring(15, 19), upper) + listOf(spacer(0.5f)),
+                        edge + rowLetters(middle.substring(0, 5), upper),
+                        rowLetters(middle.substring(5), upper) + edge,
                         isSplit,
                         splitGapWeight
                     )
                 )
                 rows.add(
                     splitRow(
-                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.5f, STYLE_ACTION)) +
-                                rowLetters(l.substring(19, 23), upper),
-                        rowLetters(l.substring(23, 26), upper) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION)),
+                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.5f, STYLE_ACTION, iconRes = shiftIcon(shiftState))) +
+                                rowLetters(lower.substring(0, 4), upper),
+                        rowLetters(lower.substring(4), upper) +
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                         isSplit,
                         splitGapWeight
                     )

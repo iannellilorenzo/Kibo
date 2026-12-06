@@ -659,27 +659,8 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getAlternates(
     _class: JClass,
     code: jint,
 ) -> jstring {
-    let s = state().lock().unwrap_or_else(|e| e.into_inner());
-    let upper = s.layout_mode == LAYOUT_LETTERS && s.shift_state > SHIFT_OFF;
+    // Letters get per-language lists from KeyboardLayouts on the Kotlin side; these are symbols.
     let alts = match char::from_u32(code as u32) {
-        Some('a') => "àáâäæãå4",
-        Some('e') => "èéêë€3",
-        Some('i') => "ìíîï8",
-        Some('o') => "òóôöøõœ0",
-        Some('u') => "ùúûü7",
-        Some('c') => "çćč",
-        Some('d') => "đð",
-        Some('g') => "ğ",
-        Some('l') => "ł",
-        Some('n') => "ñń",
-        Some('s') => "ßśš$",
-        Some('y') => "ýÿ6",
-        Some('z') => "žźż",
-        Some('q') => "1",
-        Some('w') => "2",
-        Some('r') => "4",
-        Some('t') => "5",
-        Some('p') => "0",
         Some('.') => "?!/\\-_:;@",
         Some(',') => "'\"()&",
         Some('-') => "_–—",
@@ -697,13 +678,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getAlternates(
         _ => "",
     };
 
-    let formatted = if upper {
-        alts.to_uppercase()
-    } else {
-        alts.to_string()
-    };
-
-    env.new_string(formatted)
+    env.new_string(alts)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }

@@ -26,7 +26,9 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Adaptive Context:** Learns which words you actually write and which word usually precedes them, then favors them in later swipes. Words rejected right after a swipe (picked from the suggestion bar instead, or deleted with backspace) are unlearned. Word pairs shipped in AOSP `.dict` files add sentence context from day one.
 * **Learned Words Manager:** Lists every learned word with how often you used it, with a fuzzy search that ignores case, accents and punctuation, tolerates typos and works in any script; forget single words or everything.
 * **Offline Word Prediction & Spatial Autocorrect:** Prefix-tree (Trie) beam search with spatial tap-distance error modeling, multi-language scoring masks (`IT`, `EN`, `ES`), and adaptive local word learning.
-* **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) that restores the exact input and smartly positions the cursor and trailing space.
+* **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) that restores the exact input and smartly positions the cursor and trailing space. Backspace right after a correction undoes it too, and the restored word is not corrected again.
+* **Smart Spacing & Capitalization:** Punctuation typed after a space moves in front of it (`word ,` → `word, `), a Space tapped after a glide or a suggestion pick confirms the inserted space instead of doubling it, and a quick double Space ends the sentence (`word. `, can be turned off). Auto-capitalization follows the editor's own caps mode wherever the cursor lands and stays off in email, URL and password fields.
+* **Forget from the bar:** Long-press a suggestion the keyboard learned from you to forget it on the spot.
 
 ### Ergonomic Layouts & Gestures
 

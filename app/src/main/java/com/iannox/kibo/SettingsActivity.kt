@@ -27,9 +27,9 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -47,6 +47,9 @@ class SettingsActivity : Activity() {
         private const val REQ_EXPORT_GLIDE_SAMPLES = 206
         private const val REQ_EXPORT_SETTINGS = 207
         private const val REQ_IMPORT_SETTINGS = 208
+        private const val ITEM_PREVIEW = 1
+        private const val ITEM_RESET = 2
+        private const val ITEM_LOCK = 3
 
         private const val DIVIDER_TAG = "divider"
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -166,7 +169,6 @@ class SettingsActivity : Activity() {
         val appearanceBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        appearanceBody.addView(createKeyboardPreview())
         // Assigned once the Typing card exists; theme-dependent pickers re-evaluate on change.
         var onThemeModeChanged: () -> Unit = {}
         appearanceBody.addView(createThemeSelectorRow(
@@ -213,6 +215,8 @@ class SettingsActivity : Activity() {
                 groupTitle = "Appearance & Theme",
                 initialLocked = KiboPrefs.isAppearanceGroupLocked(this),
                 body = appearanceBody,
+                group = KiboPrefs.SettingsGroup.APPEARANCE,
+                withPreview = true,
                 onLockChanged = { locked -> KiboPrefs.setAppearanceGroupLocked(this, locked) },
                 onApplyExtraState = {}
             )
@@ -265,6 +269,7 @@ class SettingsActivity : Activity() {
                 groupTitle = "Clipboard",
                 initialLocked = KiboPrefs.isClipboardGroupLocked(this),
                 body = clipboardBody,
+                group = KiboPrefs.SettingsGroup.CLIPBOARD,
                 onLockChanged = { locked -> KiboPrefs.setClipboardGroupLocked(this, locked) },
                 onApplyExtraState = {}
             )
@@ -274,7 +279,6 @@ class SettingsActivity : Activity() {
         val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        layoutBody.addView(createKeyboardPreview())
         layoutBody.addView(createSwitchRow(
             title = "Number row (letters)",
             subtitle = "Pin a dedicated 1-0 row above ABC letters",
@@ -317,6 +321,22 @@ class SettingsActivity : Activity() {
             "dp"
         ))
         layoutBody.addView(divider())
+        layoutBody.addView(subsectionSubtitle(
+            "Row heights, relative to Key row height: make the rows your thumbs reach most taller"
+        ))
+        val rowNames = listOf(
+            "Space bar row" to "?123, comma, space, period and Enter",
+            "Bottom letter row" to "Between Shift and Backspace",
+            "Middle letter row" to "The second row of letters",
+            "Top letter row" to "The first row of letters",
+            "Number row" to "Only shown while the number row is on"
+        )
+        for (i in rowNames.indices.reversed()) {
+            layoutBody.addView(createIntSettingSlider(
+                rowNames[i].first, rowNames[i].second, KiboPrefs.ROW_HEIGHT_PCT[i], "%"
+            ))
+        }
+        layoutBody.addView(divider())
         layoutBody.addView(createKeyLayoutEditorSection())
 
         container.addView(
@@ -324,6 +344,8 @@ class SettingsActivity : Activity() {
                 groupTitle = "Layout & Geometry",
                 initialLocked = KiboPrefs.isLayoutGroupLocked(this),
                 body = layoutBody,
+                group = KiboPrefs.SettingsGroup.LAYOUT,
+                withPreview = true,
                 onLockChanged = { locked -> KiboPrefs.setLayoutGroupLocked(this, locked) },
                 onApplyExtraState = {}
             )
@@ -841,6 +863,7 @@ class SettingsActivity : Activity() {
                 groupTitle = "Typing & Gestures",
                 initialLocked = KiboPrefs.isTypingGroupLocked(this),
                 body = typingBody,
+                group = KiboPrefs.SettingsGroup.TYPING,
                 onLockChanged = { locked -> KiboPrefs.setTypingGroupLocked(this, locked) },
                 onApplyExtraState = { locked ->
                     if (!locked) {
@@ -1001,7 +1024,7 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun createKeyboardPreview(): View = KeyboardPreviewView(this).apply {
+    private fun createKeyboardPreview(): KeyboardPreviewView = KeyboardPreviewView(this).apply {
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1766,10 +1789,17 @@ class SettingsActivity : Activity() {
         }
 
         resetLayoutBtn.setOnClickListener {
-            KiboPrefs.resetCustomLayouts(this)
-            selectedSlot = -1
-            editorBar.visibility = View.GONE
-            rebuildPreview()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Reset key layout?")
+                .setMessage("Letters and both symbol pages go back to the standard order.")
+                .setPositiveButton("Reset") { _, _ ->
+                    KiboPrefs.resetCustomLayouts(this)
+                    selectedSlot = -1
+                    editorBar.visibility = View.GONE
+                    rebuildPreview()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         refreshTabs()
@@ -1788,28 +1818,7 @@ class SettingsActivity : Activity() {
         val header = createCardHeader()
         header.addView(cardTitle("Command toolbar"))
 
-        val resetBtn = Button(this).apply {
-            text = "Reset"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_action_bg), 10)
-            setPadding(dp(12), 0, dp(12), 0)
-            minimumWidth = 0
-            minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                marginEnd = dp(8)
-            }
-        }
-
-        val lockBtn = ImageButton(this).apply {
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-        }
-
-        header.addView(resetBtn)
-        header.addView(lockBtn)
+        lateinit var menu: CardMenu
         card.addView(header)
 
         val body = LinearLayout(this).apply {
@@ -1866,35 +1875,29 @@ class SettingsActivity : Activity() {
         body.addView(subtitleHint)
         body.addView(listContainer)
 
-        resetBtn.setOnClickListener {
-            if (!locked) {
-                items = KiboPrefs.resetToolbarConfig(this)
-                rebuildRows()
-            }
-        }
-
         fun renderLockState() {
             setViewTreeEnabled(body, !locked)
-            resetBtn.isEnabled = !locked
-            resetBtn.alpha = if (locked) 0.45f else 1f
             if (!locked) {
                 applySubControlsState(KiboPrefs.isToolbarEnabled(this))
             }
-            lockBtn.setImageResource(if (locked) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
-            lockBtn.imageTintList = ColorStateList.valueOf(
-                getColor(if (locked) R.color.key_enter_text else R.color.key_text)
-            )
-            lockBtn.background = roundedBox(
-                getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
-                18
-            )
+            menu.renderLock(locked)
         }
 
-        lockBtn.setOnClickListener {
-            locked = !locked
-            KiboPrefs.setToolbarGroupLocked(this, locked)
-            renderLockState()
-        }
+        menu = CardMenu(
+            title = "Command toolbar",
+            previewHost = null,
+            isLocked = { locked },
+            onToggleLock = {
+                locked = !locked
+                KiboPrefs.setToolbarGroupLocked(this, locked)
+                renderLockState()
+            },
+            onReset = {
+                items = KiboPrefs.resetToolbarConfig(this)
+                rebuildRows()
+            }
+        )
+        header.addView(menu.view)
 
         rebuildRows()
         renderLockState()
@@ -2205,6 +2208,8 @@ class SettingsActivity : Activity() {
         groupTitle: String,
         initialLocked: Boolean,
         body: LinearLayout,
+        group: KiboPrefs.SettingsGroup,
+        withPreview: Boolean = false,
         onLockChanged: (Boolean) -> Unit,
         onApplyExtraState: (Boolean) -> Unit
     ): LinearLayout {
@@ -2213,36 +2218,121 @@ class SettingsActivity : Activity() {
         val header = createCardHeader()
         header.addView(cardTitle(groupTitle))
 
-        val lockBtn = ImageButton(this).apply {
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-        }
-
+        lateinit var menu: CardMenu
         fun renderLockState() {
             setViewTreeEnabled(body, !locked)
             onApplyExtraState(locked)
-            lockBtn.setImageResource(if (locked) R.drawable.ic_lock_closed else R.drawable.ic_lock_open)
-            lockBtn.imageTintList = ColorStateList.valueOf(
-                getColor(if (locked) R.color.key_enter_text else R.color.key_text)
-            )
-            lockBtn.background = roundedBox(
-                getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
-                18
-            )
+            menu.renderLock(locked)
         }
-
-        lockBtn.setOnClickListener {
-            locked = !locked
-            onLockChanged(locked)
-            renderLockState()
-        }
+        menu = CardMenu(
+            title = groupTitle,
+            previewHost = if (withPreview) body else null,
+            isLocked = { locked },
+            onToggleLock = {
+                locked = !locked
+                onLockChanged(locked)
+                renderLockState()
+            },
+            onReset = {
+                KiboPrefs.resetGroup(this, group)
+                KiboPrefs.syncToRust(this)
+                // Every row on screen was built from the old values.
+                recreate()
+            }
+        )
 
         renderLockState()
-        header.addView(lockBtn)
+        header.addView(menu.view)
         card.addView(header)
         card.addView(body)
         sections.add(Section(groupTitle, card, body))
         return card
+    }
+
+    /**
+     * A card's header controls: a lock badge while the card is locked (tap to unlock) and a ⋮ menu
+     * with the keyboard preview, reset and lock, so the header stays one button wide.
+     */
+    private inner class CardMenu(
+        private val title: String,
+        private val previewHost: LinearLayout?,
+        private val isLocked: () -> Boolean,
+        private val onToggleLock: () -> Unit,
+        private val onReset: () -> Unit
+    ) {
+        private var preview: KeyboardPreviewView? = null
+
+        private val badge = ImageView(this@SettingsActivity).apply {
+            setImageResource(R.drawable.ic_lock_closed)
+            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(getColor(R.color.key_enter_text))
+            background = roundedBox(getColor(R.color.key_enter_bg), 16)
+            contentDescription = "Unlock $title"
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(4) }
+            setOnClickListener { onToggleLock() }
+        }
+
+        private val more = TextView(this@SettingsActivity).apply {
+            text = "\u22EE"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = rippleBackground(18)
+            contentDescription = "$title options"
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            setOnClickListener { showMenu(it) }
+        }
+
+        val view: View = LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(badge)
+            addView(more)
+        }
+
+        fun renderLock(locked: Boolean) {
+            badge.visibility = if (locked) View.VISIBLE else View.GONE
+        }
+
+        private fun showMenu(anchor: View) {
+            val popup = PopupMenu(this@SettingsActivity, anchor)
+            if (previewHost != null) {
+                popup.menu.add(0, ITEM_PREVIEW, 0, if (preview == null) "Show preview" else "Hide preview")
+            }
+            popup.menu.add(0, ITEM_RESET, 1, "Reset to defaults\u2026").isEnabled = !isLocked()
+            popup.menu.add(0, ITEM_LOCK, 2, if (isLocked()) "Unlock section" else "Lock section")
+            popup.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    ITEM_PREVIEW -> togglePreview()
+                    ITEM_RESET -> confirmReset()
+                    ITEM_LOCK -> onToggleLock()
+                }
+                true
+            }
+            popup.show()
+        }
+
+        private fun togglePreview() {
+            val host = previewHost ?: return
+            val shown = preview
+            if (shown != null) {
+                host.removeView(shown)
+                keyboardPreviews.remove(shown)
+                preview = null
+            } else {
+                preview = createKeyboardPreview().also { host.addView(it, 0) }
+            }
+        }
+
+        private fun confirmReset() {
+            android.app.AlertDialog.Builder(this@SettingsActivity)
+                .setTitle("Reset $title?")
+                .setMessage("Every setting in this section goes back to its default.")
+                .setPositiveButton("Reset") { _, _ -> onReset() }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
     }
 
     private fun createCardContainer() = LinearLayout(this).apply {

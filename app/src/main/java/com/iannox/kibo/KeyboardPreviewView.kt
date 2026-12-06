@@ -18,20 +18,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private class Key(val label: String, val weight: Float, val style: Int)
 
-    private val rows = listOf(
-        "qwertyuiop".map { Key(it.toString(), 1f, STYLE_NORMAL) },
-        listOf(Key("", 0.5f, STYLE_SPACER)) + "asdfghjkl".map { Key(it.toString(), 1f, STYLE_NORMAL) } +
-            Key("", 0.5f, STYLE_SPACER),
-        listOf(Key("⇧", 1.5f, STYLE_ACTION)) + "zxcvbnm".map { Key(it.toString(), 1f, STYLE_NORMAL) } +
-            Key("⌫", 1.5f, STYLE_ACTION),
-        listOf(
-            Key("?123", 1.5f, STYLE_ACTION),
-            Key(",", 1f, STYLE_NORMAL),
-            Key("", 5f, STYLE_NORMAL),
-            Key(".", 1f, STYLE_NORMAL),
-            Key("⏎", 1.5f, STYLE_ENTER)
-        )
-    )
+    private var rows: List<List<Key>> = emptyList()
+    private var rowHeights = FloatArray(0)
 
     // A short swipe over c-i-a-o, to show the trail width and color.
     private val trailWord = "ciao"
@@ -54,6 +42,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRect = RectF()
+    private val letterTypeface = Typeface.create(Typeface.DEFAULT, 500, false)
     private val keyCenters = HashMap<Char, Pair<Float, Float>>()
 
     init {
@@ -64,6 +53,11 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val themeMode = KiboPrefs.getThemeMode(context)
         palette = KeyboardPalette.resolve(context, themeMode)
         rowHeightDp = KiboPrefs.getKeyHeightDp(context)
+        rows = buildRows()
+        // Same bottom-up mapping as KeyboardView: index 0 is the space row.
+        rowHeights = FloatArray(rows.size) { i ->
+            dp(rowHeightDp) * KiboPrefs.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
+        }
         gapPx = dp(KiboPrefs.KEY_GAP_DP.get(context))
         bottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
@@ -81,9 +75,31 @@ class KeyboardPreviewView(context: Context) : View(context) {
         invalidate()
     }
 
+    private fun buildRows(): List<List<Key>> {
+        val lang = KiboPrefs.getActiveLanguage(context)
+        val letters = KiboPrefs.getCustomLetterChars(context).takeIf { it.length >= 26 } ?: KiboPrefs.DEFAULT_LETTER_CHARS
+        val (top, middle, lower) = KeyboardLayouts.letterRows(lang, letters)
+        val edge = if (middle.length < 10) listOf(Key("", 0.5f, STYLE_SPACER)) else emptyList()
+        return buildList {
+            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890"))
+            add(keys(top))
+            add(edge + keys(middle) + edge)
+            add(listOf(Key("⇧", 1.5f, STYLE_ACTION)) + keys(lower) + Key("⌫", 1.5f, STYLE_ACTION))
+            add(listOf(
+                Key("?123", 1.5f, STYLE_ACTION),
+                Key(",", 1f, STYLE_NORMAL),
+                Key(KeyboardLayouts.spaceLabel(lang), 5f, STYLE_NORMAL),
+                Key(".", 1f, STYLE_NORMAL),
+                Key("⏎", 1.5f, STYLE_ENTER)
+            ))
+        }
+    }
+
+    private fun keys(chars: String) = chars.map { Key(it.toString(), 1f, STYLE_NORMAL) }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = dp(4) + rows.size * dp(rowHeightDp) + dp(6) + bottomPadPx
+        val height = dp(4) + rowHeights.sum() + dp(6) + bottomPadPx
         setMeasuredDimension(width, height.toInt())
     }
 
@@ -91,7 +107,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
         backgroundPaint.color = palette.background
         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(16), dp(16), backgroundPaint)
 
-        val rowHeight = dp(rowHeightDp)
         val charTextPx = sp((rowHeightDp * 0.40f).coerceIn(15f, 23f) * labelScale)
         val actionTextPx = sp((rowHeightDp * 0.28f).coerceIn(11f, 16f) * labelScale)
         val inset = gapPx / 2f
@@ -100,7 +115,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         keyCenters.clear()
 
         var top = dp(4)
-        for (row in rows) {
+        for ((rowIdx, row) in rows.withIndex()) {
+            val rowHeight = rowHeights[rowIdx]
             val unit = usableWidth / row.sumOf { it.weight.toDouble() }.toFloat()
             var x = left
             for (key in row) {
@@ -113,7 +129,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                     }
                     val isChar = key.label.length == 1 && key.label[0].isLetterOrDigit()
                     textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
-                    textPaint.typeface = if (key.style == STYLE_NORMAL) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+                    textPaint.typeface = if (key.style == STYLE_NORMAL) letterTypeface else Typeface.DEFAULT_BOLD
                     textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
                     val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)

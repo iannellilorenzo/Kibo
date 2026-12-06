@@ -32,6 +32,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var hintsEnabled = false
     private var oneHandedFraction = 1f
     private var oneHandedRight = true
+    private var sideIcons: List<Drawable> = emptyList()
     private var trailEnabled = true
     private var trailScale = 1f
     private var trailSmooth = false
@@ -60,14 +61,20 @@ class KeyboardPreviewView(context: Context) : View(context) {
         palette = KeyboardPalette.resolve(context, themeMode)
         rowHeightDp = KiboPrefs.getKeyHeightDp(context)
         hintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
-        // Like the keyboard, one-handed mode only applies in portrait.
-        val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        oneHandedFraction = if (portrait && KiboPrefs.isOneHandedEnabled(context)) {
+        // Like the keyboard, a landscape split layout wins over one-handed mode.
+        val config = resources.configuration
+        val split = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            KiboPrefs.isSplitLandscapeEnabled(context) && config.screenWidthDp >= 560
+        oneHandedFraction = if (!split && KiboPrefs.isOneHandedEnabled(context)) {
             KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context) / 100f
         } else {
             1f
         }
         oneHandedRight = KiboPrefs.isOneHandedRight(context)
+        sideIcons = listOfNotNull(
+            context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
+            context.getDrawable(R.drawable.ic_one_handed_exit)
+        ).onEach { it.setTint(palette.keyText) }
         rows = buildRows()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
@@ -170,7 +177,31 @@ class KeyboardPreviewView(context: Context) : View(context) {
             top += rowHeight
         }
 
+        if (oneHandedFraction < 1f) {
+            drawOneHandedControls(canvas, if (oneHandedRight) dp(4) else left + usableWidth, fullWidth - usableWidth)
+        }
         if (trailEnabled) drawTrail(canvas)
+    }
+
+    /** The switch-side and full-width buttons, centered in the strip the keys leave free. */
+    private fun drawOneHandedControls(canvas: Canvas, x: Float, stripWidth: Float) {
+        val size = dp(36)
+        val gap = dp(12)
+        val cx = x + stripWidth / 2f
+        var top = (height - bottomPadPx - sideIcons.size * size - (sideIcons.size - 1) * gap) / 2f
+        for (icon in sideIcons) {
+            backgrounds[STYLE_ACTION]?.apply {
+                setBounds((cx - size / 2f).toInt(), top.toInt(), (cx + size / 2f).toInt(), (top + size).toInt())
+                draw(canvas)
+            }
+            val iw = icon.intrinsicWidth
+            val ih = icon.intrinsicHeight
+            val il = (cx - iw / 2f).toInt()
+            val iconTop = (top + (size - ih) / 2f).toInt()
+            icon.setBounds(il, iconTop, il + iw, iconTop + ih)
+            icon.draw(canvas)
+            top += size + gap
+        }
     }
 
     /** Same two styles as the keyboard: even width, or tapered from thin to full at the finger. */

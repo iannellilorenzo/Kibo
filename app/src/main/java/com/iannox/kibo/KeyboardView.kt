@@ -706,8 +706,8 @@ class KeyboardView(
         val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f) * keyLabelScale
         val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f) * keyLabelScale
 
-        // One-handed mode is for reaching across a phone held upright; landscape keeps full width.
-        val keysParent = if (oneHandedEnabled && !isLandscape) buildOneHandedFrame() else this
+        // A split keyboard already puts the keys under both thumbs, so it takes precedence.
+        val keysParent = if (oneHandedEnabled && !isSplit) buildOneHandedFrame() else this
         val lang = KiboPrefs.getActiveLanguage(context)
         val upper = shiftState > KrustBridge.SHIFT_OFF
         for ((rowIdx, row) in rows.withIndex()) {

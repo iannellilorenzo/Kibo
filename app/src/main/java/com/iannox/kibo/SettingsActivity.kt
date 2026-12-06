@@ -314,8 +314,8 @@ class SettingsActivity : Activity() {
         layoutBody.addView(divider())
         layoutBody.addView(createSwitchRow(
             title = "One-handed mode",
-            subtitle = "Narrower keys on one side in portrait; the buttons beside them switch sides or " +
-                "go back to full width. Also on the toolbar",
+            subtitle = "Narrower keys on one side; the buttons beside them switch sides or go back to " +
+                "full width. Also on the toolbar. A landscape split layout takes precedence",
             initialValue = KiboPrefs.isOneHandedEnabled(this)
         ) { checked ->
             KiboPrefs.setOneHandedEnabled(this, checked)

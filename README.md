@@ -36,7 +36,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Per-Language Layouts & Accents:** Like Gboard, long-press puts the key's top-row digit first, then the accents of the active language (Italian grave accents first, Spanish acute ones first). Every language has its own letter layout, starting from Gboard's (Spanish adds `ñ` to the middle row): edit any of them key by key and copy one onto another. The space bar names the language. Keys on the right half open popups leftward with reversed order so the primary character sits directly above your thumb.
 * **Custom Key Mapping:** Swap any letter or symbol position in Settings with automatic conflict swapping.
 * **Precision Gesture Controls:** Spacebar cursor trackpad, spacebar hold for IME picker, backspace swipe/hold word deletion, and configurable long-press / repeat timings.
-* **One-Handed Mode:** In portrait the keys shrink to one side (width adjustable); buttons beside them switch sides or restore full width. Toggle it from Settings or the toolbar.
+* **One-Handed Mode:** The keys shrink to one side (width adjustable); buttons beside them switch sides or restore full width. Toggle it from Settings or the toolbar; in landscape a split layout takes precedence.
 
 ### Command Toolbar & Clipboard Manager
 

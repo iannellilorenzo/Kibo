@@ -1,4 +1,4 @@
-use jni::objects::{JClass, JFloatArray, JIntArray, JString};
+use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use jni::objects::JObject;
@@ -896,6 +896,26 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
     };
     if let Ok(mut engine) = predictor::global_predictor().write() {
         engine.merge_dictionary(&text, lang_mask.max(0) as u8);
+    }
+}
+
+/// Returns the number of words read, or -1 if the file is not a readable AOSP dictionary.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeBinaryDictionary<'local>(
+    env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    dict_bytes: JByteArray<'local>,
+    lang_mask: jint,
+) -> jint {
+    let Ok(bytes) = env.convert_byte_array(&dict_bytes) else {
+        return -1;
+    };
+    let Ok(mut engine) = predictor::global_predictor().write() else {
+        return -1;
+    };
+    match engine.merge_aosp_dictionary(&bytes, lang_mask.max(0) as u8) {
+        Ok(words) => words.min(jint::MAX as usize) as jint,
+        Err(_) => -1,
     }
 }
 

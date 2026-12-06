@@ -7,6 +7,7 @@ pub const LANG_EN: u8 = 1 << 1;
 pub const LANG_ES: u8 = 1 << 2;
 pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES;
 
+mod aosp_dict;
 #[cfg(test)]
 mod glide_eval;
 
@@ -31,6 +32,11 @@ const HISTORY_BIGRAM_W: f32 = 1.1;
 /// Habit can tip close calls but never outweigh a clearly better-matching gesture.
 const HISTORY_MAX_BONUS: f32 = 4.0;
 
+/// AOSP probability classes span 0..=255 on a log scale; mapping the full range onto 1..10^7
+/// lines them up with the counts of the text frequency lists.
+const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
+const CORPUS_BIGRAM_MAX_BONUS: f32 = 2.5;
+
 /// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
 #[derive(Clone, Copy, Debug)]
 struct GlideParams {
@@ -46,6 +52,10 @@ struct GlideParams {
     pause_w: f32,
     /// Weight of ln(frequency), the unigram language model.
     lm_w: f32,
+    /// Share of a dictionary word pair's log-lift, ln P(word | prev) - ln P(word), added to the
+    /// prior. A full bigram model would use `lm_w`; the pair lists only keep each word's top
+    /// successors, so the bonus is also capped.
+    bigram_w: f32,
     /// A word is decoded only if every letter is this close to the trace, in order.
     near_radius: f32,
 }
@@ -60,6 +70,7 @@ impl Default for GlideParams {
             end_w: 2.5,
             pause_w: 0.75,
             lm_w: 0.85,
+            bigram_w: 0.85,
             near_radius: 1.5,
         }
     }
@@ -280,7 +291,29 @@ struct PredictorState {
     total_words_indexed: usize,
     /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
     lang_totals: [u64; 3],
+    /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
+    corpus_bigrams: HashMap<String, Vec<CorpusBigram>>,
     glide_params: GlideParams,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct CorpusBigram {
+    /// `word_hash` of the next word: a pair list then costs a few bytes per entry, not a String.
+    next_hash: u64,
+    /// ln P(next | prev) - ln P(next), in nats.
+    lift: f32,
+    lang_mask: u8,
+}
+
+/// FNV-1a: stable, allocation-free and good enough to key a few hundred thousand words.
+fn word_hash(word: &str) -> u64 {
+    word.bytes()
+        .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The frequency-list count equivalent to an AOSP probability class.
+fn aosp_class_count(class: u8) -> u32 {
+    (class as f32 * AOSP_NATS_PER_CLASS).exp().round().max(1.0) as u32
 }
 
 /// What this user actually writes: committed words and the word preceding each one.
@@ -409,6 +442,7 @@ impl PredictorEngine {
             active_lang_mask: LANG_IT,
             total_words_indexed: 0,
             lang_totals: [0; 3],
+            corpus_bigrams: HashMap::new(),
             glide_params: GlideParams::default(),
         };
 
@@ -665,6 +699,47 @@ impl PredictorEngine {
         s.glide_buckets.clear();
         s.total_words_indexed = 0;
         s.lang_totals = [0; 3];
+        s.corpus_bigrams.clear();
+    }
+
+    /// Merges an AOSP binary dictionary: its words like a frequency list, plus its word pairs as
+    /// sentence context for glide. Returns the number of words read.
+    pub fn merge_aosp_dictionary(&mut self, bytes: &[u8], lang_mask: u8) -> Result<usize, &'static str> {
+        let dict = aosp_dict::parse(bytes)?;
+        let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
+        let mut tsv = String::with_capacity(dict.words.len() * 16);
+        for (word, class) in &dict.words {
+            // merge_dictionary splits columns on these characters.
+            if word.contains(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+                continue;
+            }
+            tsv.push_str(word);
+            tsv.push('\t');
+            tsv.push_str(&aosp_class_count(*class).to_string());
+            tsv.push('\n');
+        }
+        self.merge_dictionary(&tsv, effective_mask);
+
+        let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
+        let s = Arc::make_mut(&mut self.inner);
+        for &(prev, next, lift) in &dict.bigrams {
+            s.corpus_bigrams.entry(lower[prev as usize].clone()).or_default().push(CorpusBigram {
+                next_hash: word_hash(&lower[next as usize]),
+                lift: lift * AOSP_NATS_PER_CLASS,
+                lang_mask: effective_mask,
+            });
+        }
+        for list in s.corpus_bigrams.values_mut() {
+            list.sort_unstable_by(|a, b| a.next_hash.cmp(&b.next_hash).then(b.lift.total_cmp(&a.lift)));
+            list.dedup_by(|dup, kept| {
+                let same = dup.next_hash == kept.next_hash;
+                if same {
+                    kept.lang_mask |= dup.lang_mask;
+                }
+                same
+            });
+        }
+        Ok(dict.words.len())
     }
 
     /// Merges lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or plain `word`.
@@ -1219,7 +1294,9 @@ impl PredictorEngine {
 
         let prev_word = prev_word.trim().to_lowercase();
         let history = self.history.context(&prev_word);
-        let history_cap = history.max_bonus;
+        let corpus_next = s.corpus_bigrams.get(&prev_word);
+        // Upper bound of everything the sentence context can add, used by the pruning below.
+        let context_cap = history.max_bonus + corpus_next.map_or(0.0, |_| CORPUS_BIGRAM_MAX_BONUS);
         let inv_corpus_total = 1.0 / s.active_total();
 
         let mut scratch = GlideScratch::default();
@@ -1248,7 +1325,7 @@ impl PredictorEngine {
                     // Buckets are sorted by total frequency, an upper bound of the active one:
                     // no later entry can beat the current top.
                     if !entry.is_personal
-                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset + history_cap - anchor_cost
+                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset + context_cap - anchor_cost
                             <= worst
                     {
                         break;
@@ -1257,7 +1334,7 @@ impl PredictorEngine {
                     let mut prior = p.lm_w * active_freq.ln()
                         + lang_offset
                         + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
-                    if prior + history_cap - anchor_cost <= worst {
+                    if prior + context_cap - anchor_cost <= worst {
                         continue;
                     }
                     let len_diff = (trace.len - entry.ideal_len).abs();
@@ -1268,8 +1345,16 @@ impl PredictorEngine {
                     {
                         continue;
                     }
-                    if history_cap > 0.0 {
+                    if history.max_bonus > 0.0 {
                         prior += self.history.bonus(&history, &entry.word, active_freq * inv_corpus_total);
+                    }
+                    if let Some(next) = corpus_next {
+                        let hash = word_hash(&entry.word);
+                        if let Ok(i) = next.binary_search_by(|b| b.next_hash.cmp(&hash)) {
+                            if next[i].lang_mask & s.active_lang_mask != 0 {
+                                prior += (p.bigram_w * next[i].lift).min(CORPUS_BIGRAM_MAX_BONUS);
+                            }
+                        }
                     }
                     let lower_bound = anchor_cost
                         + p.hit_w
@@ -1824,6 +1909,26 @@ make\t6000\nme\t8000\nmine\t1200\n";
             *last = (o.0 + i.0) * 0.5;
         }
         (engine, xs, ys)
+    }
+
+    #[test]
+    fn glide_uses_word_pairs_from_binary_dictionaries() {
+        let (plain, xs, ys) = ambiguous_tutto_tutti();
+        let without_context = plain.decode_glide(&xs, &ys, "", 3);
+        let runner_up = without_context[1].clone();
+
+        let mut engine = PredictorEngine::new();
+        let dict = aosp_dict::tests::encode(
+            &[("tutto", 120), ("tutti", 120), ("siamo", 200), ("che", 230)],
+            &[("siamo", runner_up.as_str(), 12)],
+        );
+        assert_eq!(engine.merge_aosp_dictionary(&dict, LANG_IT), Ok(4));
+        assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first(), without_context.first());
+        assert_eq!(engine.decode_glide(&xs, &ys, "Siamo", 3).first(), Some(&runner_up));
+
+        engine.set_active_language_mask(LANG_EN);
+        engine.merge_dictionary("tutto\t1000\ntutti\t1000\n", LANG_EN);
+        assert_eq!(engine.decode_glide(&xs, &ys, "siamo", 3).first(), without_context.first());
     }
 
     #[test]

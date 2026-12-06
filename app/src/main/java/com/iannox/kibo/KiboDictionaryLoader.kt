@@ -54,18 +54,15 @@ object KiboDictionaryLoader {
 
                 val dictDir = KiboPrefs.getDictionariesDir(appCtx)
                 for (dict in KiboPrefs.getImportedDictionaries(appCtx)) {
-                    // No parser for the AOSP binary trie format yet: read as text it would
-                    // flood the lexicon with byte garbage.
-                    if (!dict.enabled || dict.isBinaryDict) continue
+                    if (!dict.enabled) continue
                     val file = File(dictDir, dict.fileName)
-                    if (file.exists()) {
+                    if (!file.exists()) continue
+                    val langMask = KiboPrefs.languagesToMask(dict.languages)
+                    if (dict.isBinaryDict) {
+                        KrustBridge.safeMergeBinaryDictionary(file.readBytes(), langMask)
+                    } else {
                         val content = readFileTolerant(file)
-                        if (content.isNotEmpty()) {
-                            KrustBridge.safeMergeDictionary(
-                                content,
-                                KiboPrefs.languagesToMask(dict.languages)
-                            )
-                        }
+                        if (content.isNotEmpty()) KrustBridge.safeMergeDictionary(content, langMask)
                     }
                 }
 

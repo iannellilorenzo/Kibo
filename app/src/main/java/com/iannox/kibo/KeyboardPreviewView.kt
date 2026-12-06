@@ -105,13 +105,13 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val action = ((width - lower.length) / 2f).coerceAtLeast(1f)
         fun padded(row: String): List<Key> {
             val edge = if (row.length < width) listOf(Key("", (width - row.length) / 2f, STYLE_SPACER)) else emptyList()
-            return edge + keys(row, lang) + edge
+            return edge + keys(row, lang, top) + edge
         }
         return buildList {
-            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890", lang))
+            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890", lang, top))
             add(padded(top))
             add(padded(middle))
-            add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang) + Key("⌫", action, STYLE_ACTION))
+            add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang, top) + Key("⌫", action, STYLE_ACTION))
             add(listOf(
                 Key("?123", 1.5f, STYLE_ACTION),
                 Key(",", 1f, STYLE_NORMAL),
@@ -122,8 +122,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
     }
 
-    private fun keys(chars: String, lang: String) = chars.map {
-        val hint = if (hintsEnabled) KeyboardLayouts.letterAlternates(it.code, lang, false)?.firstOrNull()?.toString() else null
+    private fun keys(chars: String, lang: String, topRow: String) = chars.map {
+        val hint = if (hintsEnabled) KeyboardLayouts.letterAlternates(it.code, lang, false, topRow)?.firstOrNull()?.toString() else null
         Key(it.toString(), 1f, STYLE_NORMAL, hint)
     }
 

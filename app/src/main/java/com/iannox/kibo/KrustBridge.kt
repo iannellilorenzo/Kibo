@@ -27,7 +27,9 @@ object KrustBridge {
     const val LANG_MASK_IT = 1
     const val LANG_MASK_EN = 2
     const val LANG_MASK_ES = 4
-    const val LANG_MASK_ALL = LANG_MASK_IT or LANG_MASK_EN or LANG_MASK_ES
+    const val LANG_MASK_DE = 8
+    const val LANG_MASK_FR = 16
+    const val LANG_MASK_ALL = LANG_MASK_IT or LANG_MASK_EN or LANG_MASK_ES or LANG_MASK_DE or LANG_MASK_FR
 
     init {
         System.loadLibrary("krust")

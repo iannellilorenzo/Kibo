@@ -33,7 +33,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 ### Ergonomic Layouts & Gestures
 
 * **Gboard-Aligned 10-Column Grid:** Standard `QWERTY`, `?123` symbols (with `/` on page 1), `=\<` extended symbols, dedicated Numpad (accessible via long-press on `?123`), and automatic split-keyboard mode in landscape.
-* **Per-Language Layouts & Accents:** Like Gboard, long-press puts the key's top-row digit first, then the accents of the active language (Italian grave accents first, Spanish acute ones first). Every language has its own letter layout, starting from Gboard's (Spanish adds `ñ` to the middle row): edit any of them key by key and copy one onto another. The space bar names the language. Keys on the right half open popups leftward with reversed order so the primary character sits directly above your thumb.
+* **Per-Language Layouts & Accents:** Like Gboard, long-press puts the digit of the key's top-row position first, then the accents of the active language (Italian grave accents first, Spanish acute ones first). Every language has its own letter layout, starting from Gboard's (QWERTY, Spanish with `ñ`, German QWERTZ with `ü ö ä`, French AZERTY): edit any of them key by key and copy one onto another. The space bar names the language. Letters with a key of their own (`ñ`, `ä`, `ö`, `ü`, ...) are glided over that key, not their base letter's. Keys on the right half open popups leftward with reversed order so the primary character sits directly above your thumb.
 * **Custom Key Mapping:** Swap any letter or symbol position in Settings with automatic conflict swapping.
 * **Precision Gesture Controls:** Spacebar cursor trackpad, spacebar hold for IME picker, backspace swipe/hold word deletion, and configurable long-press / repeat timings.
 * **One-Handed Mode:** The keys shrink to one side (width adjustable); buttons beside them switch sides or restore full width. Toggle it from Settings or the toolbar; in landscape a split layout takes precedence.
@@ -45,7 +45,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 
 ### Multi-Language, Dictionaries & Themes
 
-* **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, and **Spanish (`ES`)** via the spacebar.
+* **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, **Spanish (`ES`)**, **German (`DE`)** and **French (`FR`)** via the spacebar; German and French need an imported dictionary.
 * **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's), validated at import with their word count shown in Settings. Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
 * **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, the height of each row on its own, and an optional key click with its own volume. Keys sink slightly while pressed, and optional key hints show each letter's first long-press character in its corner.

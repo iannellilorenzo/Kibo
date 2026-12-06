@@ -24,4 +24,18 @@
         android:isAsciiCapable="true"
         android:label="Español (ES)" />
 
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="de_DE"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="Deutsch (DE)" />
+
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="fr_FR"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="Français (FR)" />
+
 </input-method>

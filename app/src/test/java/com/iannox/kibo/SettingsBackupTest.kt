@@ -53,7 +53,7 @@ class SettingsBackupTest {
         assertEquals(listOf("Kibo", "ciao"), words.map { it.word })
         assertEquals(setOf("IT", "ES"), words[0].languages)
         assertEquals("kb", words[0].shortcut)
-        assertEquals(setOf("IT", "EN", "ES"), words[1].languages)
+        assertEquals(KiboPrefs.ALL_LANGUAGES, words[1].languages)
         assertTrue(KiboPrefs.parsePersonalWords(file("")).isEmpty())
     }
 

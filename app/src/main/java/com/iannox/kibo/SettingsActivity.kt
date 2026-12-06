@@ -658,12 +658,8 @@ class SettingsActivity : Activity() {
                 isChecked = true
                 setTextColor(getColor(R.color.key_text))
                 buttonTintList = ColorStateList.valueOf(getColor(R.color.key_enter_bg))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginEnd = dp(12)
-                }
+                // Equal shares keep all five languages on narrow phones.
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             personalLangBoxes[lang] = cb
             langCheckRow.addView(cb)
@@ -1367,7 +1363,7 @@ class SettingsActivity : Activity() {
             }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
-                showLanguageSelectionDialog("Assign languages to $displayName", setOf("IT", "EN", "ES")) { langs ->
+                showLanguageSelectionDialog("Assign languages to $displayName", KiboPrefs.ALL_LANGUAGES) { langs ->
                     val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName, langs)
                     if (imported != null) {
                         refreshImportedDictionariesList()

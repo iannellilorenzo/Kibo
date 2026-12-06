@@ -169,7 +169,8 @@ object KiboPrefs {
     private const val KEY_IMPORTED_DICTS = "imported_dicts_v2"
     private const val KEY_PERSONAL_WORDS = "personal_words_v1"
 
-    val SUPPORTED_LANGUAGES = listOf("IT", "EN", "ES")
+    val SUPPORTED_LANGUAGES = listOf("IT", "EN", "ES", "DE", "FR")
+    val ALL_LANGUAGES: Set<String> = SUPPORTED_LANGUAGES.toSet()
 
     data class ImportedDictionary(
         val id: String,
@@ -178,7 +179,7 @@ object KiboPrefs {
         // Binary .dict: -1 until counted (imports older than 0.11.0), 0 if the engine cannot read it.
         val wordCount: Int,
         val enabled: Boolean,
-        val languages: Set<String> = setOf("IT", "EN", "ES")
+        val languages: Set<String> = ALL_LANGUAGES
     ) {
         val isBinaryDict: Boolean get() = fileName.endsWith(".dict", ignoreCase = true) || wordCount < 0
     }
@@ -190,20 +191,15 @@ object KiboPrefs {
         val shortcut: String = ""
     )
 
-    fun normalizeLangCode(raw: String?): String {
-        val upper = raw?.trim()?.uppercase().orEmpty()
-        return when {
-            upper.startsWith("IT") -> "IT"
-            upper.startsWith("EN") -> "EN"
-            upper.startsWith("ES") -> "ES"
-            else -> "IT"
-        }
-    }
+    fun normalizeLangCode(raw: String?): String =
+        raw?.trim()?.uppercase()?.take(2)?.takeIf { it in SUPPORTED_LANGUAGES } ?: "IT"
 
     fun languageToMask(langCode: String): Int = when (normalizeLangCode(langCode)) {
         "IT" -> KrustBridge.LANG_MASK_IT
         "EN" -> KrustBridge.LANG_MASK_EN
         "ES" -> KrustBridge.LANG_MASK_ES
+        "DE" -> KrustBridge.LANG_MASK_DE
+        "FR" -> KrustBridge.LANG_MASK_FR
         else -> KrustBridge.LANG_MASK_IT
     }
 
@@ -237,13 +233,13 @@ object KiboPrefs {
 
     private fun parseLanguagesSet(raw: String?): Set<String> {
         if (raw.isNullOrBlank() || raw.equals("ALL", ignoreCase = true)) {
-            return setOf("IT", "EN", "ES")
+            return ALL_LANGUAGES
         }
         val set = raw.split(',', '-').mapNotNull { token ->
             val clean = token.trim().uppercase().take(2)
             if (clean in SUPPORTED_LANGUAGES) clean else null
         }.toSet()
-        return if (set.isEmpty()) setOf("IT", "EN", "ES") else set
+        return if (set.isEmpty()) ALL_LANGUAGES else set
     }
 
     fun getImportedDictionaries(context: Context): MutableList<ImportedDictionary> {
@@ -265,7 +261,7 @@ object KiboPrefs {
             val fileName = parts[2]
             val count = parts[3].toIntOrNull() ?: 0
             val enabled = parts[4] == "1"
-            val langs = if (parts.size >= 6) parseLanguagesSet(parts[5]) else setOf("IT", "EN", "ES")
+            val langs = if (parts.size >= 6) parseLanguagesSet(parts[5]) else ALL_LANGUAGES
             if (!File(dir, fileName).exists()) {
                 dirty = true
                 continue
@@ -307,7 +303,7 @@ object KiboPrefs {
         context: Context,
         uri: Uri,
         displayName: String,
-        languages: Set<String> = setOf("IT", "EN", "ES")
+        languages: Set<String> = ALL_LANGUAGES
     ): ImportedDictionary? {
         val rawBytes = try {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -346,7 +342,7 @@ object KiboPrefs {
                     fileName = fileName,
                     wordCount = words,
                     enabled = true,
-                    languages = languages.ifEmpty { setOf("IT", "EN", "ES") }
+                    languages = languages.ifEmpty { ALL_LANGUAGES }
                 )
                 val current = getImportedDictionaries(context)
                 current.add(entry)
@@ -390,7 +386,7 @@ object KiboPrefs {
                 fileName = fileName,
                 wordCount = validWordLines,
                 enabled = true,
-                languages = languages.ifEmpty { setOf("IT", "EN", "ES") }
+                languages = languages.ifEmpty { ALL_LANGUAGES }
             )
             val current = getImportedDictionaries(context)
             current.add(entry)
@@ -406,7 +402,7 @@ object KiboPrefs {
         val current = getImportedDictionaries(context)
         val idx = current.indexOfFirst { it.id == id }
         if (idx == -1) return
-        current[idx] = current[idx].copy(languages = languages.ifEmpty { setOf("IT", "EN", "ES") })
+        current[idx] = current[idx].copy(languages = languages.ifEmpty { ALL_LANGUAGES })
         saveImportedDictionaries(context, current)
     }
 
@@ -474,13 +470,13 @@ object KiboPrefs {
     fun addOrUpdatePersonalWord(
         context: Context,
         rawWord: String,
-        languages: Set<String> = setOf("IT", "EN", "ES"),
+        languages: Set<String> = ALL_LANGUAGES,
         rawShortcut: String = ""
     ): PersonalWordEntry? {
         val clean = rawWord.trim()
         if (clean.isEmpty()) return null
         val cleanShortcut = cleanEntryField(rawShortcut)
-        val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
+        val targetLangs = languages.ifEmpty { ALL_LANGUAGES }
         val current = getPersonalWords(context)
         current.removeAll { it.word.equals(clean, ignoreCase = true) }
         val entry = PersonalWordEntry(
@@ -527,9 +523,9 @@ object KiboPrefs {
     fun importPersonalWordsFromUri(
         context: Context,
         uri: Uri,
-        defaultLanguages: Set<String> = setOf("IT", "EN", "ES")
+        defaultLanguages: Set<String> = ALL_LANGUAGES
     ): Int {
-        val fallbackLangs = defaultLanguages.ifEmpty { setOf("IT", "EN", "ES") }
+        val fallbackLangs = defaultLanguages.ifEmpty { ALL_LANGUAGES }
         val current = getPersonalWords(context)
         var added = 0
         try {
@@ -1274,10 +1270,12 @@ object KiboPrefs {
         val legacy = sp.getString(KEY_CUSTOM_LETTER_CHARS, null) ?: return
         val editor = sp.edit().remove(KEY_CUSTOM_LETTER_CHARS)
         if (legacy.length == 26) {
+            val qwerty = KeyboardLayouts.defaultLetterRows("EN")
             val rows = listOf(legacy.substring(0, 10), legacy.substring(10, 19), legacy.substring(19))
             KeyboardLayouts.decodeRows(KeyboardLayouts.encodeRows(rows))?.let { valid ->
                 for (lang in SUPPORTED_LANGUAGES) {
-                    if (KeyboardLayouts.defaultLetterRows(lang).sumOf { it.length } == 26 && !sp.contains(letterRowsKey(lang))) {
+                    // The old single layout was edited from QWERTY, so only QWERTY languages inherit it.
+                    if (KeyboardLayouts.defaultLetterRows(lang) == qwerty && !sp.contains(letterRowsKey(lang))) {
                         editor.putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(valid))
                     }
                 }

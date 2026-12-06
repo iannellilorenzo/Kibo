@@ -8,11 +8,6 @@ import java.util.Locale
  */
 object KeyboardLayouts {
 
-    private val TOP_ROW_DIGITS = mapOf(
-        'q' to '1', 'w' to '2', 'e' to '3', 'r' to '4', 't' to '5',
-        'y' to '6', 'u' to '7', 'i' to '8', 'o' to '9', 'p' to '0'
-    )
-
     private val DEFAULT_ACCENTS = mapOf(
         'a' to "àáâäæãåā", 'c' to "ç", 'e' to "èéêëē", 'i' to "îïíīì",
         'n' to "ñ", 'o' to "ôöòóœøōõ", 's' to "ß", 'u' to "ûüùúū"
@@ -27,14 +22,26 @@ object KeyboardLayouts {
         "ES" to mapOf(
             'a' to "áàäâãåąæāª", 'c' to "çćč", 'e' to "éèëêęėē", 'i' to "íïìîįī",
             'n' to "ñń", 'o' to "óòöôõøœōº", 'u' to "úüùûū"
+        ),
+        "DE" to mapOf(
+            'a' to "äâàáæãåā", 'e' to "éèêëė", 'o' to "öôòóõœøō", 's' to "ßśš",
+            'u' to "üûùúū", 'n' to "ñń"
+        ),
+        "FR" to mapOf(
+            'a' to "àâæáäãåāª", 'c' to "çćč", 'e' to "éèêëęėē", 'i' to "îïìíįī",
+            'n' to "ñń", 'o' to "ôœöòóõøōº", 'u' to "ùûüúū", 'y' to "ÿ"
         )
     )
 
     private const val MAX_ROW_KEYS = 12
 
-    /** Gboard's letter rows for [lang]: QWERTY everywhere, with ñ closing the Spanish middle row. */
-    fun defaultLetterRows(lang: String): List<String> =
-        listOf("qwertyuiop", if (lang == "ES") "asdfghjklñ" else "asdfghjkl", "zxcvbnm")
+    /** Gboard's letter rows for [lang]: QWERTY with ñ in Spanish, QWERTZ in German, AZERTY in French. */
+    fun defaultLetterRows(lang: String): List<String> = when (lang) {
+        "ES" -> listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
+        "DE" -> listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm")
+        "FR" -> listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
+        else -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    }
 
     fun encodeRows(rows: List<String>): String = rows.joinToString("\n")
 
@@ -62,13 +69,17 @@ object KeyboardLayouts {
         return rows.map { row -> String(flat, start, row.length).also { start += row.length } }
     }
 
-    /** Long-press keys for a letter, its top-row digit first as on Gboard; null for non-letters. */
-    fun letterAlternates(code: Int, lang: String, upper: Boolean): String? {
+    /**
+     * Long-press keys for a letter, null for non-letters. As on Gboard the digit comes first and
+     * follows the key's place in [topRow], not the letter, so AZERTY's "a" gets the 1.
+     */
+    fun letterAlternates(code: Int, lang: String, upper: Boolean, topRow: String): String? {
         val ch = code.toChar().lowercaseChar()
         if (ch !in 'a'..'z') return null
         val accents = LANGUAGE_ACCENTS[lang]?.get(ch) ?: DEFAULT_ACCENTS[ch].orEmpty()
         val cased = if (upper) String(CharArray(accents.length) { accents[it].uppercaseChar() }) else accents
-        return TOP_ROW_DIGITS[ch]?.toString().orEmpty() + cased
+        val digit = topRow.indexOf(ch).takeIf { it in 0..9 }?.let { "1234567890"[it].toString() }
+        return digit.orEmpty() + cased
     }
 
     /** The language's own name for the space bar, e.g. "Italiano". */

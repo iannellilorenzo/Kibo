@@ -134,6 +134,8 @@ class KeyboardView(
     private val letterTypeface = Typeface.create(keyFont, 500, false)
     private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
+    // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
+    private var letterTopRow = ""
     private var oneHandedEnabled = false
     private var oneHandedRight = true
     private var oneHandedWidthPct = 82
@@ -1860,7 +1862,7 @@ class KeyboardView(
         val spec = keySpecs[keyIdx]
         val upper = KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
             KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-        val alts = KeyboardLayouts.letterAlternates(spec.code, KiboPrefs.getActiveLanguage(context), upper)
+        val alts = KeyboardLayouts.letterAlternates(spec.code, KiboPrefs.getActiveLanguage(context), upper, letterTopRow)
             ?: KrustBridge.getAlternates(spec.code)
         if (alts.isEmpty()) return
 
@@ -2186,8 +2188,11 @@ class KeyboardView(
         PropertyValuesHolder.ofFloat(View.SCALE_Y, scale)
     ).setDuration(durationMs)
 
-    private fun keyHint(code: Int, lang: String, upper: Boolean): String? =
-        if (keyHintsEnabled) KeyboardLayouts.letterAlternates(code, lang, upper)?.firstOrNull()?.toString() else null
+    private fun keyHint(code: Int, lang: String, upper: Boolean): String? = if (keyHintsEnabled) {
+        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.firstOrNull()?.toString()
+    } else {
+        null
+    }
 
     private fun setOneHanded(enabled: Boolean) {
         oneHandedEnabled = enabled
@@ -2346,6 +2351,7 @@ class KeyboardView(
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
                 val (top, middle, lower) = KiboPrefs.getLetterRows(context, KiboPrefs.getActiveLanguage(context))
+                letterTopRow = top
                 // Rows are measured against the wider of the top two: a shorter one gets equal gaps at
                 // its edges (asdf…l), and Shift and Backspace take what the bottom letters leave.
                 val width = maxOf(top.length, middle.length)

@@ -42,6 +42,7 @@ class KiboImeService : InputMethodService() {
 
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
+        private const val WORD_END_PUNCTUATION = ".,!?;:"
     }
 
     private var keyboardView: KeyboardView? = null
@@ -267,6 +268,9 @@ class KiboImeService : InputMethodService() {
         if (LearnedVocabulary.isRemoved(this, word)) LearnedVocabulary.restore(this, listOf(word))
     }
 
+    // Set by a correction and cleared by the next key, so only an immediate Backspace undoes it.
+    private var undoArmed = false
+
     private fun commitSpace(ic: InputConnection, soft: SoftSpace?) {
         lastGlidedCommittedWithSpace = false
         if (soft?.auto == true) {
@@ -288,7 +292,7 @@ class KiboImeService : InputMethodService() {
             resetWordPrediction()
             return
         }
-        if (!handleSpaceWithAutoCorrect()) {
+        if (!handleWordEndWithAutoCorrect(" ")) {
             ic.commitText(" ", 1)
         }
         val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
@@ -299,8 +303,8 @@ class KiboImeService : InputMethodService() {
     /** Backspace right after an autocorrection's space brings back what was typed. */
     private fun undoAutoCorrectBeforeCursor(ic: InputConnection): Boolean {
         val rec = recentAutoCorrections.lastOrNull() ?: return false
-        val expected = "${rec.replacement} "
-        if (lastKnownCursorPos != rec.end + 1 ||
+        val expected = rec.replacement + rec.separator
+        if (lastKnownCursorPos != rec.end + rec.separator.length ||
             ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected
         ) {
             return false
@@ -319,7 +323,12 @@ class KiboImeService : InputMethodService() {
         return true
     }
 
-    private fun handleSpaceWithAutoCorrect(): Boolean {
+    /**
+     * Ends the word before the cursor with [separator] (a space or punctuation), replacing it with
+     * a shortcut or a clear correction first. False when nothing was committed: the caller then
+     * types the separator itself.
+     */
+    private fun handleWordEndWithAutoCorrect(separator: String): Boolean {
         val ic = currentInputConnection ?: return false
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
@@ -331,7 +340,7 @@ class KiboImeService : InputMethodService() {
             ic.beginBatchEdit()
             try {
                 ic.deleteSurroundingText(token.length, 0)
-                ic.commitText("${shortcutMatch.word} ", 1)
+                ic.commitText(shortcutMatch.word + separator, 1)
             } finally {
                 ic.endBatchEdit()
             }
@@ -364,7 +373,7 @@ class KiboImeService : InputMethodService() {
                 try {
                     ic.deleteSurroundingText(typed.length, 0)
                     ic.commitText(styledTop, 1)
-                    ic.commitText(" ", 1)
+                    ic.commitText(separator, 1)
                 } finally {
                     ic.endBatchEdit()
                 }
@@ -380,12 +389,14 @@ class KiboImeService : InputMethodService() {
                             original = typed,
                             replacement = top,
                             prevWord = prevWord,
+                            separator = separator,
                             start = wordStart,
                             end = wordEnd
                         )
                     )
                     ignoreNextAutoCorrectSelection = true
-                    lastKnownCursorPos = wordEnd + 1
+                    lastKnownCursorPos = wordEnd + separator.length
+                    undoArmed = true
                 }
 
                 learnCommittedWord(prevWord, top, 150)
@@ -503,6 +514,7 @@ class KiboImeService : InputMethodService() {
 
         ignoreNextAutoCorrectSelection = true
         softSpace = null
+        undoArmed = false
         restoreIfRemoved(rec.original)
         if (learningAllowed) {
             KiboPrefs.recordLearnedWord(this, rec.original, 500)
@@ -796,6 +808,7 @@ class KiboImeService : InputMethodService() {
         capsRequest = autoCapsRequest(inputType)
         lastGlideCommit = null
         softSpace = null
+        undoArmed = false
         autoCorrectBlockedWord = null
         GlideSampleRecorder.flush(this)
         syncSystemClipboard(notifyPanel = false)
@@ -822,6 +835,8 @@ class KiboImeService : InputMethodService() {
         val ic = currentInputConnection ?: return false
         val pendingSoftSpace = softSpace
         softSpace = null
+        val armed = undoArmed
+        undoArmed = false
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
@@ -842,6 +857,8 @@ class KiboImeService : InputMethodService() {
                     }
                     resetWordPrediction()
                     softSpace = SoftSpace(soft.tail.dropLast(1) + "$ch ", auto = true)
+                } else if (ch != null && ch in WORD_END_PUNCTUATION && handleWordEndWithAutoCorrect(text)) {
+                    lastGlidedCommittedWithSpace = false
                 } else {
                     lastGlidedCommittedWithSpace = false
                     ic.commitText(text, 1)
@@ -855,7 +872,7 @@ class KiboImeService : InputMethodService() {
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
-                if (pendingSoftSpace?.isBeforeCursor(ic) == true && undoAutoCorrectBeforeCursor(ic)) {
+                if (armed && KiboPrefs.isUndoAutoCorrectEnabled(this) && undoAutoCorrectBeforeCursor(ic)) {
                     syncWordPredictionFromCursor()
                     return true
                 }
@@ -909,6 +926,7 @@ class KiboImeService : InputMethodService() {
 
         val ic = currentInputConnection ?: return false
         softSpace = null
+        undoArmed = false
         return when (cmd) {
             CMD_UNDO -> ic.performContextMenuAction(android.R.id.undo)
             CMD_REDO -> ic.performContextMenuAction(android.R.id.redo)
@@ -991,6 +1009,7 @@ class KiboImeService : InputMethodService() {
         val original: String,
         val replacement: String,
         val prevWord: String,
+        val separator: String,
         var start: Int,
         var end: Int
     )

@@ -119,7 +119,6 @@ class KeyboardView(
 
     private var customSym1Chars = KiboPrefs.DEFAULT_SYM1_CHARS
     private var customSym2Chars = KiboPrefs.DEFAULT_SYM2_CHARS
-    private var customLetterChars = KiboPrefs.DEFAULT_LETTER_CHARS
 
     private var hapticEnabled = true
     private var keySoundEnabled = false
@@ -129,7 +128,11 @@ class KeyboardView(
     private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
     private var glideTrailScale = 1f
-    private val letterTypeface = Typeface.create(Typeface.DEFAULT, 500, false)
+    // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
+    // the lookup falls back to the default sans-serif.
+    private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
+    private val letterTypeface = Typeface.create(keyFont, 500, false)
+    private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
     private var oneHandedEnabled = false
     private var oneHandedRight = true
@@ -225,6 +228,7 @@ class KeyboardView(
 
     private var suggestionBarContainer: LinearLayout? = null
     private val suggestionSlots = ArrayList<TextView>(3)
+    private val suggestionDividers = ArrayList<View>(2)
     private var currentSuggestions: List<String> = emptyList()
     private var currentWillAutoReplace = false
 
@@ -271,9 +275,9 @@ class KeyboardView(
 
     private val previewText = TextView(context).apply {
         gravity = Gravity.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-        elevation = dp(6).toFloat()
+        typeface = letterTypeface
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+        elevation = dp(8).toFloat()
     }
     private val previewPopup = PopupWindow(previewText, dp(48), dp(54), false).apply {
         isTouchable = false
@@ -367,7 +371,6 @@ class KeyboardView(
 
         customSym1Chars = KiboPrefs.getCustomSym1Chars(context)
         customSym2Chars = KiboPrefs.getCustomSym2Chars(context)
-        customLetterChars = KiboPrefs.getCustomLetterChars(context)
 
         hapticEnabled = KiboPrefs.isHapticEnabled(context)
         keySoundEnabled = KiboPrefs.isKeySoundEnabled(context)
@@ -387,9 +390,8 @@ class KeyboardView(
         previewText.setTextColor(palette.keyText)
         previewText.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(14).toFloat()
             setColor(palette.popupBg)
-            setStroke(dp(1), palette.borderColor)
         }
 
         glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
@@ -767,7 +769,7 @@ class KeyboardView(
                         gravity = Gravity.CENTER
                         isAllCaps = false
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, resolvedTextSp)
-                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) Typeface.DEFAULT_BOLD else letterTypeface
+                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) labelTypeface else letterTypeface
                         setTextColor(fgColor)
                         alpha = if (isSpaceLetterKey) 0.65f else 1f
                         background = bgDrawable
@@ -1805,8 +1807,8 @@ class KeyboardView(
         offsetDescendantRectToMyCoords(anchor, tempRect)
         getLocationInWindow(screenLoc)
 
-        val popW = (anchor.width + dp(12)).coerceIn(dp(42), dp(64))
-        val popH = (anchor.height + dp(8)).coerceIn(dp(46), dp(62))
+        val popW = (anchor.width + dp(16)).coerceIn(dp(44), dp(72))
+        val popH = (anchor.height * 1.2f).toInt().coerceIn(dp(52), dp(76))
         val rawX = screenLoc[0] + tempRect.centerX() - popW / 2
         val minX = screenLoc[0] + dp(2)
         val maxX = (screenLoc[0] + width - popW - dp(2)).coerceAtLeast(minX)
@@ -2343,29 +2345,34 @@ class KeyboardView(
             else -> {
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                val l = if (customLetterChars.length >= 26) customLetterChars else KiboPrefs.DEFAULT_LETTER_CHARS
-                val (top, middle, lower) = KeyboardLayouts.letterRows(KiboPrefs.getActiveLanguage(context), l)
+                val (top, middle, lower) = KiboPrefs.getLetterRows(context, KiboPrefs.getActiveLanguage(context))
+                // Rows are measured against the wider of the top two: a shorter one gets equal gaps at
+                // its edges (asdf…l), and Shift and Backspace take what the bottom letters leave.
+                val width = maxOf(top.length, middle.length)
+                val actionWeight = ((width - lower.length) / 2f).coerceAtLeast(1f)
                 val rows = ArrayList<List<KeySpec>>(5)
                 if (numberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
                 }
-                rows.add(splitRow(rowLetters(top.substring(0, 5), upper), rowLetters(top.substring(5), upper), isSplit, splitGapWeight))
-                // Nine keys sit centered between half-key gaps; a tenth (Spanish ñ) fills the row.
-                val edge = if (middle.length < 10) listOf(spacer(0.5f)) else emptyList()
-                rows.add(
-                    splitRow(
-                        edge + rowLetters(middle.substring(0, 5), upper),
-                        rowLetters(middle.substring(5), upper) + edge,
-                        isSplit,
-                        splitGapWeight
+                for (row in listOf(top, middle)) {
+                    val edge = if (row.length < width) listOf(spacer((width - row.length) / 2f)) else emptyList()
+                    val half = (row.length + 1) / 2
+                    rows.add(
+                        splitRow(
+                            edge + rowLetters(row.substring(0, half), upper),
+                            rowLetters(row.substring(half), upper) + edge,
+                            isSplit,
+                            splitGapWeight
+                        )
                     )
-                )
+                }
+                val lowerHalf = (lower.length + 1) / 2
                 rows.add(
                     splitRow(
-                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, 1.5f, STYLE_ACTION, iconRes = shiftIcon(shiftState))) +
-                                rowLetters(lower.substring(0, 4), upper),
-                        rowLetters(lower.substring(4), upper) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
+                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, actionWeight, STYLE_ACTION, iconRes = shiftIcon(shiftState))) +
+                                rowLetters(lower.substring(0, lowerHalf), upper),
+                        rowLetters(lower.substring(lowerHalf), upper) +
+                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, actionWeight, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                         isSplit,
                         splitGapWeight
                     )
@@ -2451,12 +2458,13 @@ class KeyboardView(
 
     private fun buildSuggestionStrip(): LinearLayout {
         suggestionSlots.clear()
+        suggestionDividers.clear()
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(34))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(40))
             visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen) VISIBLE else GONE
         }
 
@@ -2549,13 +2557,20 @@ class KeyboardView(
 
         for (slotIdx in 0 until 3) {
             val isPrimary = (slotIdx == 1)
+            if (slotIdx > 0) {
+                bar.addView(View(context).apply {
+                    setBackgroundColor(palette.keyText)
+                    alpha = 0.14f
+                    layoutParams = LayoutParams(dp(1), dp(18))
+                }.also { suggestionDividers.add(it) })
+            }
             val tv = TextView(context).apply {
                 text = ""
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 14.5f else 13.5f)
-                typeface = Typeface.DEFAULT
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 16f else 15f)
+                typeface = keyFont
                 setTextColor(palette.keyText)
                 background = null
                 setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -2609,6 +2624,7 @@ class KeyboardView(
         if (removal != null) {
             bar.gravity = Gravity.CENTER
             for (slot in suggestionSlots) slot.visibility = GONE
+            for (divider in suggestionDividers) divider.visibility = GONE
             revertPillContainer?.visibility = GONE
             removalPillContainer?.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -2634,6 +2650,7 @@ class KeyboardView(
         if (!revertWord.isNullOrEmpty()) {
             bar.gravity = Gravity.CENTER
             for (slot in suggestionSlots) slot.visibility = GONE
+            for (divider in suggestionDividers) divider.visibility = GONE
             revertPillContainer?.apply {
                 visibility = VISIBLE
                 background = GradientDrawable().apply {
@@ -2661,6 +2678,7 @@ class KeyboardView(
         bar.gravity = Gravity.CENTER_VERTICAL
         revertPillContainer?.visibility = GONE
         if (suggestionSlots.size < 3) return
+        for (divider in suggestionDividers) divider.visibility = VISIBLE
 
         val highlightMode = KiboPrefs.getSuggestionHighlightMode(context)
 
@@ -2678,7 +2696,7 @@ class KeyboardView(
             slotView.isClickable = word.isNotEmpty()
 
             if (i == 1 && word.isNotEmpty() && willAutoReplace) {
-                slotView.typeface = Typeface.DEFAULT_BOLD
+                slotView.typeface = labelTypeface
                 slotView.setTextColor(
                     if (highlightMode == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT) {
                         accentColor
@@ -2688,11 +2706,11 @@ class KeyboardView(
                 )
                 slotView.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(8).toFloat()
+                    cornerRadius = dp(16).toFloat()
                     setColor(palette.keyBg)
                 }
             } else {
-                slotView.typeface = Typeface.DEFAULT
+                slotView.typeface = keyFont
                 slotView.setTextColor(palette.keyText)
                 slotView.background = null
             }

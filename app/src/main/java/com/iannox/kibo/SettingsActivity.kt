@@ -283,6 +283,14 @@ class SettingsActivity : Activity() {
             KiboPrefs.setAutoCapsEnabled(this, checked)
         })
         typingBody.addView(divider())
+        typingBody.addView(createSwitchRow(
+            title = "Double-space period",
+            subtitle = "Tap Space twice quickly after a word to end the sentence",
+            initialValue = KiboPrefs.isDoubleSpacePeriodEnabled(this)
+        ) { checked ->
+            KiboPrefs.setDoubleSpacePeriodEnabled(this, checked)
+        })
+        typingBody.addView(divider())
 
         val autoCorrectRow = createSwitchRow(
             title = "Auto-correction on space",

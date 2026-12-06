@@ -134,6 +134,9 @@ class KeyboardView(
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
+    /** Returns true if the long-pressed suggestion was acted on. */
+    var onSuggestionLongPress: ((String) -> Boolean)? = null
+
     var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
     /** Returns the word before the cursor, ignoring the letter committed by the glide's touch-down. */
     var glideContextProvider: ((initialCharCommitted: Boolean) -> String)? = null
@@ -1336,7 +1339,7 @@ class KeyboardView(
         mainHandler.removeCallbacks(toolbarRepeater)
     }
 
-    private fun updateShiftVisuals() {
+    fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val upper = shiftState > KrustBridge.SHIFT_OFF
         for (i in keySpecs.indices) {
@@ -2313,6 +2316,12 @@ class KeyboardView(
                         triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                         onSuggestionPicked?.invoke(chosen)
                     }
+                }
+                setOnLongClickListener {
+                    val chosen = text?.toString()?.trim().orEmpty()
+                    val handled = chosen.isNotEmpty() && onSuggestionLongPress?.invoke(chosen) == true
+                    if (handled) triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                    handled
                 }
             }
             suggestionSlots.add(tv)

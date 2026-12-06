@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -14,6 +15,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
 
 class KiboImeService : InputMethodService() {
 
@@ -37,6 +39,9 @@ class KiboImeService : InputMethodService() {
         const val CMD_OPEN_SETTINGS = 117
         const val CMD_SET_SELECT_MODE = 118
         const val CMD_PASTE_IMAGE = 119
+
+        // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
+        private const val DOUBLE_SPACE_WINDOW_MS = 900L
     }
 
     private var keyboardView: KeyboardView? = null
@@ -55,6 +60,52 @@ class KiboImeService : InputMethodService() {
 
     /** (previous word, word) of the last glide commit, retracted if the user swaps it from the bar. */
     private var lastGlideCommit: Pair<String, String>? = null
+
+    /**
+     * The space after a word, while the keyboard may still rework it: punctuation moves in front
+     * of it and a quick second Space turns it into ". ". [auto] spaces were inserted by the
+     * keyboard (glide, bar pick), so Space confirms them instead of doubling them. [tail] is the
+     * text expected before the cursor: any key consumes the soft space, and a cursor jump voids it.
+     */
+    private class SoftSpace(val tail: String, val auto: Boolean, val atMs: Long = SystemClock.uptimeMillis())
+
+    private var softSpace: SoftSpace? = null
+
+    private fun SoftSpace.isBeforeCursor(ic: InputConnection): Boolean =
+        ic.getTextBeforeCursor(tail.length, 0)?.toString() == tail
+
+    /** Restored by Backspace right after its autocorrection, so the next Space keeps it. */
+    private var autoCorrectBlockedWord: String? = null
+
+    /** Caps modes to ask the editor for, from the field's input type; 0 for addresses and passwords. */
+    private var capsRequest = 0
+
+    private fun autoCapsRequest(inputType: Int): Int {
+        if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return 0
+        when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> return 0
+        }
+        val requested = inputType and (InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        // Many plain text fields declare no caps mode; sentence caps is what users expect there.
+        return if (requested != 0) requested else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    }
+
+    /**
+     * Mirrors the editor's caps mode into the one-shot shift wherever the cursor lands: after a
+     * tap into the text, a deletion back to a sentence start, or text the keyboard committed.
+     */
+    private fun updateAutoShift() {
+        if (!KiboPrefs.isAutoCapsEnabled(this)) return
+        val capitalize = capsRequest != 0 &&
+            (currentInputConnection?.getCursorCapsMode(capsRequest) ?: 0) != 0
+        if (KrustBridge.setAutoShift(capitalize)) keyboardView?.updateShiftVisuals()
+    }
 
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
     private fun previousWord(skip: Int): String {
@@ -143,6 +194,7 @@ class KiboImeService : InputMethodService() {
         val top = predictions.firstOrNull()
         val willReplace = KiboPrefs.isAutoCorrectEnabled(this) &&
                 word.length >= 2 &&
+                word != autoCorrectBlockedWord &&
                 top != null &&
                 !top.equals(word, ignoreCase = true)
 
@@ -193,6 +245,74 @@ class KiboImeService : InputMethodService() {
         lastGlideCommit = null
         learnCommittedWord(prevWord, chosenWord, 250)
         resetWordPrediction()
+        softSpace = SoftSpace("$chosenWord ", auto = true)
+    }
+
+    /** Long-pressing a suggestion the keyboard learned from the user forgets it. */
+    private fun forgetLearnedSuggestion(word: String): Boolean {
+        if (!LearnedVocabulary.contains(this, word)) return false
+        LearnedVocabulary.forget(this, listOf(word))
+        keyboardView?.updateSuggestions(emptyList())
+        LearnedVocabulary.applyToEngine(this) {
+            keyboardView?.post {
+                lastSyncedLang = ""
+                syncWordPredictionFromCursor()
+            }
+        }
+        android.widget.Toast.makeText(this, "Forgot \u201c$word\u201d", android.widget.Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun commitSpace(ic: InputConnection, soft: SoftSpace?) {
+        lastGlidedCommittedWithSpace = false
+        if (soft?.auto == true) {
+            softSpace = SoftSpace(soft.tail, auto = false)
+            return
+        }
+        if (soft != null &&
+            SystemClock.uptimeMillis() - soft.atMs <= DOUBLE_SPACE_WINDOW_MS &&
+            soft.tail.length >= 2 && soft.tail[soft.tail.length - 2].isLetterOrDigit() &&
+            KiboPrefs.isDoubleSpacePeriodEnabled(this)
+        ) {
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(". ", 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            resetWordPrediction()
+            return
+        }
+        if (!handleSpaceWithAutoCorrect()) {
+            ic.commitText(" ", 1)
+        }
+        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val token = before.removeSuffix(" ").takeLastWhile { !it.isWhitespace() }
+        softSpace = if (before.endsWith(' ') && token.isNotEmpty()) SoftSpace("$token ", auto = false) else null
+    }
+
+    /** Backspace right after an autocorrection's space brings back what was typed. */
+    private fun undoAutoCorrectBeforeCursor(ic: InputConnection): Boolean {
+        val rec = recentAutoCorrections.lastOrNull() ?: return false
+        val expected = "${rec.replacement} "
+        if (lastKnownCursorPos != rec.end + 1 ||
+            ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected
+        ) {
+            return false
+        }
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(expected.length, 0)
+            ic.commitText(rec.original, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        recentAutoCorrections.removeLast()
+        if (activeRevertRecord === rec) dismissActiveAutoCorrection()
+        if (learningAllowed) KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
+        autoCorrectBlockedWord = rec.original
+        return true
     }
 
     private fun handleSpaceWithAutoCorrect(): Boolean {
@@ -201,6 +321,8 @@ class KiboImeService : InputMethodService() {
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         val prevWord = if (learningAllowed) previousWord(token.length) else ""
+        val blockedWord = autoCorrectBlockedWord
+        autoCorrectBlockedWord = null
         if (shortcutMatch != null) {
             ic.beginBatchEdit()
             try {
@@ -215,6 +337,7 @@ class KiboImeService : InputMethodService() {
         }
 
         if (typed.length >= 2 &&
+            typed != blockedWord &&
             KiboPrefs.isSuggestionsEnabled(this) &&
             KiboPrefs.isAutoCorrectEnabled(this)
         ) {
@@ -252,6 +375,7 @@ class KiboImeService : InputMethodService() {
                         AutoCorrectRecord(
                             original = typed,
                             replacement = top,
+                            prevWord = prevWord,
                             start = wordStart,
                             end = wordEnd
                         )
@@ -282,6 +406,7 @@ class KiboImeService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (newSelStart == newSelEnd) updateAutoShift()
 
         if (ignoreNextAutoCorrectSelection) {
             ignoreNextAutoCorrectSelection = false
@@ -373,6 +498,7 @@ class KiboImeService : InputMethodService() {
         }
 
         ignoreNextAutoCorrectSelection = true
+        softSpace = null
         if (learningAllowed) {
             KiboPrefs.recordLearnedWord(this, rec.original, 500)
         }
@@ -568,6 +694,7 @@ class KiboImeService : InputMethodService() {
 
         lastGlidedWordLen = formattedTop.length
         lastGlidedCommittedWithSpace = true
+        softSpace = SoftSpace("$formattedTop ", auto = true)
         learnCommittedWord(prevWord, formattedTop, 200)
         lastGlideCommit = prevWord to formattedTop
         val trace = keyboardView?.lastGlideTrace
@@ -608,16 +735,12 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
+        view.onSuggestionLongPress = { word -> forgetLearnedSuggestion(word) }
 
         view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)
         }
         view.glideContextProvider = { initialCharCommitted -> previousWord(if (initialCharCommitted) 1 else 0) }
-
-        view.onSpaceLongPress = {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showInputMethodPicker()
-        }
 
         view.onSpaceLongPress = {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -659,7 +782,10 @@ class KiboImeService : InputMethodService() {
             else -> false
         }
         learningAllowed = !isPassword && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        capsRequest = autoCapsRequest(inputType)
         lastGlideCommit = null
+        softSpace = null
+        autoCorrectBlockedWord = null
         GlideSampleRecorder.flush(this)
         syncSystemClipboard(notifyPanel = false)
         keyboardView?.reloadPreferences()
@@ -668,6 +794,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.refreshInsets()
         syncWordPredictionFromCursor()
         clearAutoCorrectTracking()
+        updateAutoShift()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -682,28 +809,28 @@ class KiboImeService : InputMethodService() {
 
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
         val ic = currentInputConnection ?: return false
+        val pendingSoftSpace = softSpace
+        softSpace = null
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
                 val ch = text.firstOrNull()
+                // ";" and ":" stay after a space the user typed: " :)" is a smiley, not punctuation.
+                val swapsWithSpace = ch != null && ch in (if (pendingSoftSpace?.auto == true) ".,!?;:" else ".,!?")
+                val soft = pendingSoftSpace?.takeIf { (text == " " || swapsWithSpace) && it.isBeforeCursor(ic) }
                 if (text == " ") {
-                    lastGlidedCommittedWithSpace = false
-                    if (!handleSpaceWithAutoCorrect()) {
-                        ic.commitText(" ", 1)
-                    }
-                } else if (lastGlidedCommittedWithSpace && ch != null && ch in ".,!?;:") {
+                    commitSpace(ic, soft)
+                } else if (soft != null) {
                     ic.beginBatchEdit()
                     try {
-                        val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
-                        if (before == " ") {
-                            ic.deleteSurroundingText(1, 0)
-                        }
+                        ic.deleteSurroundingText(1, 0)
                         ic.commitText("$ch ", 1)
                     } finally {
                         ic.endBatchEdit()
                     }
                     resetWordPrediction()
+                    softSpace = SoftSpace(soft.tail.dropLast(1) + "$ch ", auto = true)
                 } else {
                     lastGlidedCommittedWithSpace = false
                     ic.commitText(text, 1)
@@ -717,6 +844,10 @@ class KiboImeService : InputMethodService() {
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
+                if (pendingSoftSpace?.isBeforeCursor(ic) == true && undoAutoCorrectBeforeCursor(ic)) {
+                    syncWordPredictionFromCursor()
+                    return true
+                }
                 if (lastGlidedCommittedWithSpace && lastGlidedWordLen > 0) {
                     val before = ic.getTextBeforeCursor(lastGlidedWordLen + 1, 0)?.toString().orEmpty()
                     if (before.length == lastGlidedWordLen + 1 && before.endsWith(" ")) {
@@ -766,6 +897,7 @@ class KiboImeService : InputMethodService() {
         }
 
         val ic = currentInputConnection ?: return false
+        softSpace = null
         return when (cmd) {
             CMD_UNDO -> ic.performContextMenuAction(android.R.id.undo)
             CMD_REDO -> ic.performContextMenuAction(android.R.id.redo)
@@ -847,6 +979,7 @@ class KiboImeService : InputMethodService() {
     private data class AutoCorrectRecord(
         val original: String,
         val replacement: String,
+        val prevWord: String,
         var start: Int,
         var end: Int
     )

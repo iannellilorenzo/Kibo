@@ -45,6 +45,7 @@ object KrustBridge {
     external fun getAlternates(code: Int): String
     external fun getLayoutMode(): Int
     external fun getShiftState(): Int
+    external fun setAutoShift(capitalize: Boolean): Boolean
     external fun getImeAction(): Int
     external fun nativeLoadDictionary(dictTsv: String)
     external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)

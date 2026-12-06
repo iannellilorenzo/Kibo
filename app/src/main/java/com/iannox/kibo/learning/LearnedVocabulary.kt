@@ -21,10 +21,16 @@ object LearnedVocabulary {
         return words.map { Entry(it, uses[it] ?: 0) }.sortedByDescending { it.uses }
     }
 
+    fun contains(context: Context, word: String): Boolean {
+        val key = word.trim().lowercase()
+        return key in KiboPrefs.getLearnedWords(context) || key in KiboPrefs.getWordHistoryUses(context)
+    }
+
     fun forget(context: Context, words: Collection<String>) = KiboPrefs.forgetLearnedWords(context, words)
 
     fun forgetAll(context: Context) = KiboPrefs.clearLearnedWords(context)
 
     /** Rebuilds the engine, which still holds the boosts of forgotten words. */
-    fun applyToEngine(context: Context) = KiboDictionaryLoader.reloadAllAsync(context)
+    fun applyToEngine(context: Context, onComplete: (() -> Unit)? = null) =
+        KiboDictionaryLoader.reloadAllAsync(context, onComplete)
 }

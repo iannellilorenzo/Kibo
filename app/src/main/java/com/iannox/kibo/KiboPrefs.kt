@@ -104,6 +104,7 @@ object KiboPrefs {
 
     private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
+    private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
 
@@ -513,6 +514,13 @@ object KiboPrefs {
 
     fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
+    }
+
+    fun isDoubleSpacePeriodEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
+
+    fun setDoubleSpacePeriodEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DOUBLE_SPACE_PERIOD, enabled).apply()
     }
 
     private const val KEY_SUGGESTION_HIGHLIGHT_MODE = "suggestion_highlight_mode"

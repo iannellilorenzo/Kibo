@@ -1,5 +1,5 @@
 use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray, JString};
-use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use jni::objects::JObject;
 use std::sync::{Mutex, OnceLock};
@@ -722,6 +722,26 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getShiftState(
     _class: JClass,
 ) -> jint {
     state().lock().unwrap_or_else(|e| e.into_inner()).shift_state
+}
+
+/// Applies the editor's caps mode to the one-shot shift. Caps lock is the user's choice and is
+/// never overridden. Returns whether the shift state changed.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_setAutoShift(
+    _env: JNIEnv,
+    _class: JClass,
+    capitalize: jboolean,
+) -> jboolean {
+    let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+    if !s.auto_caps || s.is_password || s.layout_mode != LAYOUT_LETTERS || s.shift_state == SHIFT_CAPS {
+        return JNI_FALSE;
+    }
+    let next = if capitalize == JNI_TRUE { SHIFT_ONCE } else { SHIFT_OFF };
+    if s.shift_state == next {
+        return JNI_FALSE;
+    }
+    s.shift_state = next;
+    JNI_TRUE
 }
 
 #[no_mangle]

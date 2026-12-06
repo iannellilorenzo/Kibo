@@ -54,7 +54,9 @@ object KiboDictionaryLoader {
 
                 val dictDir = KiboPrefs.getDictionariesDir(appCtx)
                 for (dict in KiboPrefs.getImportedDictionaries(appCtx)) {
-                    if (!dict.enabled) continue
+                    // No parser for the AOSP binary trie format yet: read as text it would
+                    // flood the lexicon with byte garbage.
+                    if (!dict.enabled || dict.isBinaryDict) continue
                     val file = File(dictDir, dict.fileName)
                     if (file.exists()) {
                         val content = readFileTolerant(file)

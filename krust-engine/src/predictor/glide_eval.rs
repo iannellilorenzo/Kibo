@@ -1,8 +1,11 @@
 //! Offline glide accuracy benchmark on real frequency dictionaries.
 //!
-//! `KIBO_DICT_IT`, `KIBO_DICT_EN`, `KIBO_DICT_ES` point at `word freq` lists (the ones imported
-//! on device). Run with:
+//! `KIBO_DICT_IT`, `KIBO_DICT_EN`, `KIBO_DICT_ES` point at `word freq` lists or AOSP binary
+//! `.dict` files (the ones imported on device). Run with:
 //! `cargo test --release --lib glide_eval -- --ignored --nocapture`
+//!
+//! `glide_eval_recorded_swipes` replays real swipes exported from the app (Settings > Record
+//! swipes for tuning) instead: `KIBO_GLIDE_SAMPLES=path\to\kibo_glide_samples.tsv`.
 //!
 //! Swipes are synthesized in key units: every letter target gets Gaussian aim noise, the
 //! finger follows a blended constant-velocity/minimum-jerk profile between targets, a temporal
@@ -106,8 +109,42 @@ fn synth(engine: &PredictorEngine, word: &str, style: Style, rng: &mut Rng) -> O
     Some((xs, ys))
 }
 
-fn read_dict(var: &str) -> Option<String> {
-    std::fs::read_to_string(std::env::var(var).ok()?).ok()
+struct EvalDict {
+    /// `word freq` lines, most frequent first: the vocabulary test words are drawn from.
+    text: String,
+    aosp: Option<Vec<u8>>,
+    /// (previous word, word) pairs of an AOSP dictionary whose previous word is common.
+    pairs: Vec<(String, String)>,
+}
+
+fn read_dict(var: &str) -> Option<EvalDict> {
+    let bytes = std::fs::read(std::env::var(var).ok()?).ok()?;
+    if !aosp_dict::is_aosp_dict(&bytes) {
+        return Some(EvalDict { text: String::from_utf8_lossy(&bytes).into_owned(), aosp: None, pairs: Vec::new() });
+    }
+    let t0 = Instant::now();
+    let dict = aosp_dict::parse(&bytes).expect("readable AOSP dictionary");
+    println!(
+        "{var}: {} AOSP words, {} word pairs parsed in {:.0} ms",
+        dict.words.len(),
+        dict.bigrams.len(),
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
+    let common = |i: u32| dict.words[i as usize].1 >= 180;
+    let pairs = dict
+        .bigrams
+        .iter()
+        .filter(|&&(prev, _, _)| common(prev))
+        .map(|&(prev, next, _)| (dict.words[prev as usize].0.to_lowercase(), dict.words[next as usize].0.to_lowercase()))
+        .filter(|(_, next)| next.chars().count() >= 2 && next.chars().all(|c| PredictorEngine::letter_index(c).is_some()))
+        .collect();
+    let mut words = dict.words;
+    words.sort_by(|a, b| b.1.cmp(&a.1));
+    let text = words
+        .iter()
+        .map(|(w, class)| format!("{w} {}\n", aosp_class_count(*class)))
+        .collect();
+    Some(EvalDict { text, aosp: Some(bytes), pairs })
 }
 
 fn parse_words(text: &str, limit: usize) -> Vec<(String, u64)> {
@@ -159,9 +196,11 @@ fn gesture_form(w: &str) -> String {
 fn evaluate(engine: &PredictorEngine, words: &[String], style: Style, seed: u64, misses: &mut Vec<String>) -> Score {
     let mut rng = Rng(seed);
     let mut sc = Score { top1: 0, top3: 0, n: 0 };
+    // An unrelated previous word measures what context lookups cost and that they do no harm.
+    let prev = std::env::var("KIBO_EVAL_PREV").unwrap_or_default();
     for w in words {
         let Some((xs, ys)) = synth(engine, w, style, &mut rng) else { continue };
-        let res = engine.decode_glide(&xs, &ys, "", 3);
+        let res = engine.decode_glide(&xs, &ys, &prev, 3);
         sc.n += 1;
         let target = gesture_form(w);
         if res.first().map(|r| gesture_form(r)) == Some(target.clone()) {
@@ -176,12 +215,17 @@ fn evaluate(engine: &PredictorEngine, words: &[String], style: Style, seed: u64,
     sc
 }
 
-fn build_engine(it: &str, en: &str, es: &str, split_langs: bool) -> PredictorEngine {
+fn build_engine(it: &EvalDict, en: &EvalDict, es: &EvalDict, split_langs: bool) -> PredictorEngine {
     let mut engine = PredictorEngine::new();
     let (mi, me, ms) = if split_langs { (LANG_IT, LANG_EN, LANG_ES) } else { (LANG_ALL, LANG_ALL, LANG_ALL) };
-    engine.merge_dictionary(es, ms);
-    engine.merge_dictionary(en, me);
-    engine.merge_dictionary(it, mi);
+    for (dict, mask) in [(es, ms), (en, me), (it, mi)] {
+        match &dict.aosp {
+            Some(bytes) => {
+                engine.merge_aosp_dictionary(bytes, mask).expect("readable AOSP dictionary");
+            }
+            None => engine.merge_dictionary(&dict.text, mask),
+        }
+    }
     engine.set_active_language_mask(if split_langs { LANG_IT | LANG_EN } else { LANG_IT });
     engine
 }
@@ -205,6 +249,7 @@ fn param_sets() -> Vec<(String, GlideParams)> {
                     "end" => p.end_w = v,
                     "pause" => p.pause_w = v,
                     "lm" => p.lm_w = v,
+                    "bigram" => p.bigram_w = v,
                     "near" => p.near_radius = v,
                     _ => panic!("unknown param {k}"),
                 }
@@ -221,8 +266,8 @@ fn glide_eval_real_dictionaries() {
         println!("KIBO_DICT_IT/EN/ES not set, skipping");
         return;
     };
-    let it_vocab = parse_words(&it, 30_000);
-    let en_vocab = parse_words(&en, 30_000);
+    let it_vocab = parse_words(&it.text, 30_000);
+    let en_vocab = parse_words(&en.text, 30_000);
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let (it_freq, it_uniform) = sample_words(&it_vocab, 300, 300, &mut rng);
     let (en_freq, _) = sample_words(&en_vocab, 150, 0, &mut rng);
@@ -239,8 +284,7 @@ fn glide_eval_real_dictionaries() {
             let tsv: String = typed.iter().map(|w| format!("\t{w}\t1\n")).collect();
             engine.load_history(&tsv);
         }
-        println!("
-=== langs {} ===", if split { "IT|EN active, ES separate" } else { "all dicts tagged IT+EN+ES (device config)" });
+        println!("\n=== langs {} ===", if split { "IT|EN active, ES separate" } else { "all dicts tagged IT+EN+ES (device config)" });
         for (label, params) in &sets {
             Arc::make_mut(&mut engine.inner).glide_params = *params;
             let mut misses = Vec::new();
@@ -270,6 +314,28 @@ fn glide_eval_real_dictionaries() {
                 per_set.push_str(&format!(" {set_name} {:.1}", 100.0 * set_hits.0 as f32 / set_hits.1 as f32));
             }
             let ms_per = t0.elapsed().as_secs_f64() * 1000.0 / agg.2 as f64;
+            // Word pairs drawn from the dictionary's own lists: how much context recovers when
+            // the user does write a likely continuation (an upper bound on real text).
+            if !en.pairs.is_empty() && split {
+                let mut rng = Rng(99);
+                let (mut with_ctx, mut without, mut n) = (0usize, 0usize, 0usize);
+                for _ in 0..600 {
+                    let (prev, word) = &en.pairs[rng.next_u32() as usize % en.pairs.len()];
+                    let style = STYLES[1 + n % 2];
+                    let Some((xs, ys)) = synth(&engine, word, style, &mut rng) else { continue };
+                    let hit = |prev: &str| {
+                        engine.decode_glide(&xs, &ys, prev, 3).first().map(|t| gesture_form(t)) == Some(gesture_form(word))
+                    };
+                    with_ctx += hit(prev) as usize;
+                    without += hit("") as usize;
+                    n += 1;
+                }
+                per_set.push_str(&format!(
+                    " | en-pairs {:.1} (no ctx {:.1})",
+                    100.0 * with_ctx as f32 / n as f32,
+                    100.0 * without as f32 / n as f32
+                ));
+            }
             println!(
                 "OVERALL top1 {:.1}%  top3 {:.1}%  fast-top1 {:.1}% |{per_set} | {:.2} ms  [{label}]",
                 100.0 * agg.0 as f32 / agg.2 as f32,
@@ -284,4 +350,117 @@ fn glide_eval_real_dictionaries() {
             }
         }
     }
+}
+
+/// One line of the app's `GlideSampleRecorder` export.
+struct RecordedSwipe {
+    word: String,
+    prev: String,
+    xs: Vec<f32>,
+    ys: Vec<f32>,
+    key_chars: String,
+    key_xs: Vec<f32>,
+    key_ys: Vec<f32>,
+}
+
+fn parse_recorded(line: &str) -> Option<RecordedSwipe> {
+    let cols: Vec<&str> = line.trim_end_matches(['\r', '\n']).split('\t').collect();
+    let [word, prev, xs, ys, key_chars, key_xs, key_ys] = cols[..] else {
+        return None;
+    };
+    let floats = |s: &str| s.split(',').map(|v| v.trim().parse::<f32>().ok()).collect::<Option<Vec<f32>>>();
+    let swipe = RecordedSwipe {
+        word: word.to_string(),
+        prev: prev.to_string(),
+        xs: floats(xs)?,
+        ys: floats(ys)?,
+        key_chars: key_chars.to_string(),
+        key_xs: floats(key_xs)?,
+        key_ys: floats(key_ys)?,
+    };
+    (!swipe.word.is_empty() && swipe.xs.len() == swipe.ys.len() && swipe.xs.len() >= 2).then_some(swipe)
+}
+
+/// (top-1, top-3) hits over the swipes, decoding each on the keyboard geometry it was drawn on.
+fn replay(engine: &mut PredictorEngine, swipes: &[RecordedSwipe], use_context: bool, misses: &mut Vec<String>) -> (usize, usize) {
+    let (mut top1, mut top3) = (0, 0);
+    for s in swipes {
+        engine.update_key_geometry(&s.key_chars, &s.key_xs, &s.key_ys);
+        let prev = if use_context { s.prev.as_str() } else { "" };
+        let res = engine.decode_glide(&s.xs, &s.ys, prev, 3);
+        let target = gesture_form(&s.word);
+        if res.first().map(|w| gesture_form(w)) == Some(target.clone()) {
+            top1 += 1;
+        } else if use_context && misses.len() < 60 {
+            misses.push(format!("{} (after '{}') -> {:?}", s.word, s.prev, res));
+        }
+        if res.iter().any(|w| gesture_form(w) == target) {
+            top3 += 1;
+        }
+    }
+    (top1, top3)
+}
+
+#[test]
+#[ignore]
+fn glide_eval_recorded_swipes() {
+    let Some(text) = std::env::var("KIBO_GLIDE_SAMPLES").ok().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        println!("KIBO_GLIDE_SAMPLES not set, skipping");
+        return;
+    };
+    let (Some(it), Some(en), Some(es)) = (read_dict("KIBO_DICT_IT"), read_dict("KIBO_DICT_EN"), read_dict("KIBO_DICT_ES")) else {
+        println!("KIBO_DICT_IT/EN/ES not set, skipping");
+        return;
+    };
+    let swipes: Vec<RecordedSwipe> = text.lines().filter_map(parse_recorded).collect();
+    println!("{} recorded swipes", swipes.len());
+    let mut engine = build_engine(&it, &en, &es, true);
+    let sets = param_sets();
+    for (label, params) in &sets {
+        Arc::make_mut(&mut engine.inner).glide_params = *params;
+        let mut misses = Vec::new();
+        let t0 = Instant::now();
+        let (top1, top3) = replay(&mut engine, &swipes, true, &mut misses);
+        let ms_per = t0.elapsed().as_secs_f64() * 1000.0 / swipes.len().max(1) as f64;
+        let (plain1, _) = replay(&mut engine, &swipes, false, &mut Vec::new());
+        let pct = |n: usize| 100.0 * n as f32 / swipes.len().max(1) as f32;
+        println!(
+            "RECORDED top1 {:.1}%  top3 {:.1}%  (without context {:.1}%) | {ms_per:.2} ms  [{label}]",
+            pct(top1),
+            pct(top3),
+            pct(plain1)
+        );
+        if sets.len() == 1 && std::env::var("KIBO_EVAL_MISSES").is_ok() {
+            for m in &misses {
+                println!("  miss: {m}");
+            }
+        }
+    }
+}
+
+#[test]
+fn recorded_swipe_lines_replay_on_their_own_geometry() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("ciao\t5000\ncome\t9000\ncasa\t7000\n", LANG_IT);
+    let (xs, ys) = synth(&engine, "ciao", STYLES[0], &mut Rng(3)).expect("ciao is drawable");
+    let csv = |v: &[f32]| v.iter().map(|f| format!("{f:.4}")).collect::<Vec<_>>().join(",");
+    let keys: Vec<(char, (f32, f32))> = engine
+        .inner
+        .key_coords
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| c.map(|p| ((b'a' + i as u8) as char, p)))
+        .collect();
+    let line = format!(
+        "ciao\tsono\t{}\t{}\t{}\t{}\t{}\n",
+        csv(&xs),
+        csv(&ys),
+        keys.iter().map(|k| k.0).collect::<String>(),
+        csv(&keys.iter().map(|k| k.1 .0).collect::<Vec<_>>()),
+        csv(&keys.iter().map(|k| k.1 .1).collect::<Vec<_>>()),
+    );
+    let swipe = parse_recorded(&line).expect("well-formed line");
+    assert_eq!((swipe.word.as_str(), swipe.prev.as_str()), ("ciao", "sono"));
+    assert_eq!(replay(&mut engine, &[swipe], true, &mut Vec::new()), (1, 1));
+    assert!(parse_recorded("ciao\tsono\t0.1,abc\t0.2\tq\t0.1\t0.1").is_none());
 }

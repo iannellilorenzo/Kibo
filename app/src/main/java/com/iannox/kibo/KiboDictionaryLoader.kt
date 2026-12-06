@@ -85,6 +85,8 @@ object KiboDictionaryLoader {
                         KiboPrefs.languagesToMask(personal.languages)
                     )
                 }
+
+                KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(appCtx))
             } catch (_: Throwable) {
                 initialLoaded.set(false)
             } finally {

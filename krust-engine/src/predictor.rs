@@ -17,6 +17,19 @@ const GLIDE_MAX_LETTERS_PER_STEP: usize = 3;
 const GLIDE_ENDPOINT_RADIUS_SQ: f32 = 1.9 * 1.9;
 const GLIDE_PERSONAL_BONUS: f32 = 5.5;
 const GLIDE_MISSING_KEY: (f32, f32) = (1.0e3, 1.0e3);
+/// Half-width (keys of arc length) of the window used to measure local sample density.
+const GLIDE_PAUSE_WINDOW: f32 = 0.3;
+/// A stretch drawn this many times slower than the gesture's median counts as a full pause.
+const GLIDE_PAUSE_FULL_RATIO: f32 = 4.0;
+/// Caps the pause penalty: past ~1 key the pause clearly belongs to another letter.
+const GLIDE_PAUSE_MAX_DIST_SQ: f32 = 1.5 * 1.5;
+
+/// Weight of ln(1 + times the user committed the word).
+const HISTORY_UNIGRAM_W: f32 = 0.7;
+/// Weight of ln(1 + times the user committed the word right after the current previous word).
+const HISTORY_BIGRAM_W: f32 = 1.1;
+/// Habit can tip close calls but never outweigh a clearly better-matching gesture.
+const HISTORY_MAX_BONUS: f32 = 4.0;
 
 /// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
 #[derive(Clone, Copy, Debug)]
@@ -29,6 +42,8 @@ struct GlideParams {
     dir_w: f32,
     start_w: f32,
     end_w: f32,
+    /// Finger slowing down away from the letters of the stroke it is aligned to.
+    pause_w: f32,
     /// Weight of ln(frequency), the unigram language model.
     lm_w: f32,
     /// A word is decoded only if every letter is this close to the trace, in order.
@@ -43,6 +58,7 @@ impl Default for GlideParams {
             dir_w: 8.0,
             start_w: 2.5,
             end_w: 2.5,
+            pause_w: 0.75,
             lm_w: 0.85,
             near_radius: 1.5,
         }
@@ -63,6 +79,8 @@ struct GlideTrace {
     steps: Vec<f32>,
     /// Unit direction of the step ending at sample t.
     dirs: Vec<(f32, f32)>,
+    /// 0..1, how much the finger slowed down around sample t.
+    pause: Vec<f32>,
     len: f32,
     /// Bit t set when sample t lies within `near_radius` of the key.
     near: [u64; 26],
@@ -71,7 +89,12 @@ struct GlideTrace {
 }
 
 impl GlideTrace {
-    fn new(pts: Vec<(f32, f32)>, key_pos: &[(f32, f32); 26], near_radius: f32) -> Self {
+    fn new(
+        pts: Vec<(f32, f32)>,
+        pause: Vec<f32>,
+        key_pos: &[(f32, f32); 26],
+        near_radius: f32,
+    ) -> Self {
         let mut steps = vec![0.0f32; pts.len()];
         let mut dirs = vec![(0.0f32, 0.0f32); pts.len()];
         for t in 1..pts.len() {
@@ -98,6 +121,7 @@ impl GlideTrace {
             pts,
             steps,
             dirs,
+            pause,
             near,
             min_hit,
         }
@@ -254,12 +278,123 @@ struct PredictorState {
     personal_words: Vec<(String, u8)>,
     active_lang_mask: u8,
     total_words_indexed: usize,
+    /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
+    lang_totals: [u64; 3],
     glide_params: GlideParams,
+}
+
+/// What this user actually writes: committed words and the word preceding each one.
+/// Corpus frequencies describe people in general; these counts adapt the glide prior to the
+/// user and to the sentence context. Kept outside `PredictorState` so that recording a word
+/// never triggers a copy-on-write of the whole dictionary.
+#[derive(Clone, Debug, Default)]
+struct UserHistory {
+    unigrams: HashMap<String, u32>,
+    /// Previous word ("" = start of the text) -> next word -> count.
+    bigrams: HashMap<String, HashMap<String, u32>>,
+}
+
+impl UserHistory {
+    fn record(&mut self, prev: &str, word: &str, delta: i32) {
+        if word.is_empty() || delta == 0 {
+            return;
+        }
+        Self::bump(&mut self.unigrams, word, delta);
+        let next = self.bigrams.entry(prev.to_string()).or_default();
+        Self::bump(next, word, delta);
+        if next.is_empty() {
+            self.bigrams.remove(prev);
+        }
+    }
+
+    fn bump(map: &mut HashMap<String, u32>, key: &str, delta: i32) {
+        match map.get_mut(key) {
+            Some(count) => {
+                let next = (*count as i64 + delta as i64).clamp(0, u32::MAX as i64) as u32;
+                if next == 0 {
+                    map.remove(key);
+                } else {
+                    *count = next;
+                }
+            }
+            None if delta > 0 => {
+                map.insert(key.to_string(), delta as u32);
+            }
+            None => {}
+        }
+    }
+
+    /// Per-gesture totals, computed once so that scoring a candidate costs two hash lookups.
+    fn context(&self, prev: &str) -> HistoryContext<'_> {
+        let after_prev = self.bigrams.get(prev);
+        let (mut total, mut max_uni) = (0u64, 0u32);
+        for &c in self.unigrams.values() {
+            total += c as u64;
+            max_uni = max_uni.max(c);
+        }
+        let (mut prev_total, mut max_bi) = (0u64, 0u32);
+        for &c in after_prev.into_iter().flat_map(|m| m.values()) {
+            prev_total += c as u64;
+            max_bi = max_bi.max(c);
+        }
+        HistoryContext {
+            after_prev,
+            total,
+            prev_total,
+            // Upper bound of `bonus`, since the expected count in `excess` is never negative.
+            max_bonus: (HISTORY_UNIGRAM_W * (max_uni as f32).ln_1p()
+                + HISTORY_BIGRAM_W * (max_bi as f32).ln_1p())
+            .min(HISTORY_MAX_BONUS),
+        }
+    }
+
+    /// `weight * ln((1 + count) / (1 + expected))`, where `expected` is how often the corpus
+    /// predicts the word among `total` words. Common words used at their usual rate get
+    /// nothing: habit only lifts what the user writes more than people in general.
+    fn excess(weight: f32, count: u32, total: u64, p_corpus: f32) -> f32 {
+        weight * ((1.0 + count as f32) / (1.0 + total as f32 * p_corpus)).ln().max(0.0)
+    }
+
+    fn bonus(&self, ctx: &HistoryContext, word: &str, p_corpus: f32) -> f32 {
+        let unigram = self.unigrams.get(word).copied().unwrap_or(0);
+        let bigram = ctx.after_prev.and_then(|m| m.get(word)).copied().unwrap_or(0);
+        (Self::excess(HISTORY_UNIGRAM_W, unigram, ctx.total, p_corpus)
+            + Self::excess(HISTORY_BIGRAM_W, bigram, ctx.prev_total, p_corpus))
+        .min(HISTORY_MAX_BONUS)
+    }
+}
+
+struct HistoryContext<'a> {
+    after_prev: Option<&'a HashMap<String, u32>>,
+    total: u64,
+    prev_total: u64,
+    max_bonus: f32,
+}
+
+impl PredictorState {
+    fn add_lang_total(&mut self, freq: u32, lang_mask: u8) {
+        for (bit, total) in self.lang_totals.iter_mut().enumerate() {
+            if lang_mask & (1 << bit) != 0 {
+                *total += freq as u64;
+            }
+        }
+    }
+
+    /// Denominator matching `DictEntry::active_freq`, which also takes the max over languages.
+    fn active_total(&self) -> f32 {
+        (0..3)
+            .filter(|&bit| self.active_lang_mask & (1 << bit) != 0)
+            .map(|bit| self.lang_totals[bit])
+            .max()
+            .unwrap_or(0)
+            .max(1) as f32
+    }
 }
 
 #[derive(Clone)]
 pub struct PredictorEngine {
     inner: Arc<PredictorState>,
+    history: UserHistory,
 }
 
 impl PredictorEngine {
@@ -273,6 +408,7 @@ impl PredictorEngine {
             personal_words: Vec::new(),
             active_lang_mask: LANG_IT,
             total_words_indexed: 0,
+            lang_totals: [0; 3],
             glide_params: GlideParams::default(),
         };
 
@@ -280,7 +416,28 @@ impl PredictorEngine {
         Self::recompute_scales(&mut state);
         Self {
             inner: Arc::new(state),
+            history: UserHistory::default(),
         }
+    }
+
+    /// Replaces the user history with `prev\tword\tcount` lines.
+    pub fn load_history(&mut self, tsv: &str) {
+        self.history = UserHistory::default();
+        for line in tsv.lines() {
+            let mut cols = line.split('\t');
+            let (Some(prev), Some(word), Some(count)) = (cols.next(), cols.next(), cols.next()) else {
+                continue;
+            };
+            if let Ok(count) = count.trim().parse::<i32>() {
+                self.record_history(prev, word, count);
+            }
+        }
+    }
+
+    /// `delta` is negative when the user rejects a word the decoder committed.
+    pub fn record_history(&mut self, prev: &str, word: &str, delta: i32) {
+        self.history
+            .record(&prev.trim().to_lowercase(), &word.trim().to_lowercase(), delta);
     }
 
     pub fn set_active_language_mask(&mut self, mask: u8) {
@@ -507,6 +664,7 @@ impl PredictorEngine {
         s.nodes.push(TrieNode::new());
         s.glide_buckets.clear();
         s.total_words_indexed = 0;
+        s.lang_totals = [0; 3];
     }
 
     /// Merges lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or plain `word`.
@@ -621,6 +779,7 @@ impl PredictorEngine {
                     Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
                 let entry =
                     DictEntry::new(word, keys, ideal_len, is_personal, glide_freq, effective_mask);
+                s.add_lang_total(glide_freq, effective_mask);
                 staged_buckets.entry(bucket_key).or_default().push(entry);
             }
         }
@@ -787,6 +946,9 @@ impl PredictorEngine {
             let inv_sy = 1.0 / s.scale_y;
             let (keys, ideal_len) =
                 Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
+            if !force_personal {
+                s.add_lang_total(freq, effective_mask);
+            }
             let bucket = s.glide_buckets.entry(bucket_key).or_default();
             if let Some(existing) = bucket.iter_mut().find(|e| e.word == word) {
                 existing.add_freq(freq, effective_mask);
@@ -827,35 +989,43 @@ impl PredictorEngine {
     }
 
     /// Cleans the raw normalized trace and resamples it at equal arc-length steps, in key units.
+    /// Also returns, per resampled point, how much the finger slowed down there (0..1).
     fn preprocess_glide_path(
         raw_xs: &[f32],
         raw_ys: &[f32],
         inv_sx: f32,
         inv_sy: f32,
-    ) -> Vec<(f32, f32)> {
+    ) -> (Vec<(f32, f32)>, Vec<f32>) {
         let count = raw_xs.len().min(raw_ys.len());
         if count < 2 {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         let to_keys = |i: usize| (raw_xs[i].clamp(0.0, 1.0) * inv_sx, raw_ys[i].clamp(0.0, 1.0) * inv_sy);
 
+        // Touch samples arrive at a fixed rate, so the number of raw samples absorbed by a
+        // filtered point measures how long the finger lingered there.
         let min_step_sq = 0.065f32 * 0.065f32;
         let mut filtered: Vec<(f32, f32)> = Vec::with_capacity(count);
+        let mut absorbed: Vec<f32> = Vec::with_capacity(count);
         filtered.push(to_keys(0));
+        absorbed.push(1.0);
         for i in 1..count {
             let pt = to_keys(i);
-            if let Some(&prev) = filtered.last() {
-                if dist_sq(prev, pt) >= min_step_sq {
-                    filtered.push(pt);
-                }
+            let n = filtered.len();
+            if dist_sq(filtered[n - 1], pt) >= min_step_sq {
+                filtered.push(pt);
+                absorbed.push(1.0);
+            } else {
+                absorbed[n - 1] += 1.0;
             }
         }
         let lift = to_keys(count - 1);
         if filtered.last() != Some(&lift) {
             filtered.push(lift);
+            absorbed.push(1.0);
         }
         if filtered.len() < 2 {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
 
         // Light smoothing that keeps sharp vertices
@@ -875,7 +1045,7 @@ impl PredictorEngine {
         }
         let total_len = cum_len[cum_len.len() - 1];
         if total_len < 0.22 {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
 
         let target_samples = ((total_len / GLIDE_SAMPLE_STEP).round() as usize).clamp(8, GLIDE_MAX_SAMPLES);
@@ -895,7 +1065,35 @@ impl PredictorEngine {
             resampled.push((p0.0 + (p1.0 - p0.0) * t, p0.1 + (p1.1 - p0.1) * t));
         }
         resampled.push(smoothed[smoothed.len() - 1]);
-        resampled
+        let pause = Self::pause_profile(&cum_len, &absorbed, total_len, resampled.len());
+        (resampled, pause)
+    }
+
+    /// Raw samples per key of arc length around each resampled point, mapped to 0..1 relative
+    /// to the gesture's median speed (so it does not depend on the touch sampling rate).
+    fn pause_profile(cum_len: &[f32], absorbed: &[f32], total_len: f32, n: usize) -> Vec<f32> {
+        let mut density = vec![0.0f32; n];
+        let (mut lo, mut hi, mut sum) = (0usize, 0usize, 0.0f32);
+        for (t, d) in density.iter_mut().enumerate() {
+            let at = total_len * t as f32 / (n - 1) as f32;
+            while hi < cum_len.len() && cum_len[hi] <= at + GLIDE_PAUSE_WINDOW {
+                sum += absorbed[hi];
+                hi += 1;
+            }
+            while lo < hi && cum_len[lo] < at - GLIDE_PAUSE_WINDOW {
+                sum -= absorbed[lo];
+                lo += 1;
+            }
+            *d = sum;
+        }
+        let mut sorted = density.clone();
+        sorted.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        let median = sorted[n / 2].max(1.0);
+        let inv_full = 1.0 / GLIDE_PAUSE_FULL_RATIO.ln();
+        density
+            .iter()
+            .map(|&d| ((d / median).ln() * inv_full).clamp(0.0, 1.0))
+            .collect()
     }
 
     /// Negative log-likelihood of the trace given the word's key path (lower is better).
@@ -941,6 +1139,7 @@ impl PredictorEngine {
             let (a, b) = (pts[t - 1], pts[t]);
             let path_w = p.path_w * trace.steps[t];
             let dir_w = p.dir_w * trace.steps[t];
+            let pause_w = p.pause_w * trace.pause[t];
             let (ux, uy) = trace.dirs[t];
             let mut row_min = f32::INFINITY;
             for j in 0..n {
@@ -950,13 +1149,21 @@ impl PredictorEngine {
                     acc += p.hit_w * seg_dist_sq(kp[j + 1 - back], a, b);
                     best = best.min(prev[j - back] + acc);
                 }
-                let (dev, misalign) = if j + 1 < n {
+                let d_from = dist_sq(b, kp[j]);
+                let (dev, misalign, d_letter) = if j + 1 < n {
                     let (sx, sy) = seg_dirs[j];
-                    (seg_dist_sq(b, kp[j], kp[j + 1]), 1.0 - (ux * sx + uy * sy))
+                    (
+                        seg_dist_sq(b, kp[j], kp[j + 1]),
+                        1.0 - (ux * sx + uy * sy),
+                        d_from.min(dist_sq(b, kp[j + 1])),
+                    )
                 } else {
-                    (dist_sq(b, kp[j]), 1.0)
+                    (d_from, 1.0, d_from)
                 };
-                cur[j] = best + path_w * dev + dir_w * misalign;
+                // A pause is expected on a letter (the one just passed or the next one), not
+                // midway along a stroke: this separates "asd" from "ad" when the finger stops on s.
+                let pause_cost = pause_w * d_letter.min(GLIDE_PAUSE_MAX_DIST_SQ);
+                cur[j] = best + path_w * dev + dir_w * misalign + pause_cost;
                 row_min = row_min.min(cur[j]);
             }
             if row_min > budget {
@@ -967,14 +1174,21 @@ impl PredictorEngine {
         prev[n - 1] + p.end_w * dist_sq(pts[t_len - 1], kp[n - 1])
     }
 
-    pub fn decode_glide(&self, raw_xs: &[f32], raw_ys: &[f32], max_results: usize) -> Vec<String> {
+    /// `prev_word` is the word before the cursor ("" at the start of the text).
+    pub fn decode_glide(
+        &self,
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+    ) -> Vec<String> {
         let s = &self.inner;
         if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
             return Vec::new();
         }
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
-        let pts = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
+        let (pts, pause) = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
         if pts.len() < 2 {
             return Vec::new();
         }
@@ -982,7 +1196,7 @@ impl PredictorEngine {
         let key_pos = s
             .key_coords
             .map(|c| c.map_or(GLIDE_MISSING_KEY, |(x, y)| (x * inv_sx, y * inv_sy)));
-        let trace = GlideTrace::new(pts, &key_pos, p.near_radius);
+        let trace = GlideTrace::new(pts, pause, &key_pos, p.near_radius);
         let start_pt = trace.pts[0];
         let end_pt = trace.pts[trace.pts.len() - 1];
 
@@ -1002,6 +1216,11 @@ impl PredictorEngine {
         start_keys.truncate(4);
         end_keys.sort_unstable_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
         end_keys.truncate(5);
+
+        let prev_word = prev_word.trim().to_lowercase();
+        let history = self.history.context(&prev_word);
+        let history_cap = history.max_bonus;
+        let inv_corpus_total = 1.0 / s.active_total();
 
         let mut scratch = GlideScratch::default();
         let mut top: Vec<(f32, &DictEntry)> = Vec::with_capacity(max_results + 1);
@@ -1029,14 +1248,16 @@ impl PredictorEngine {
                     // Buckets are sorted by total frequency, an upper bound of the active one:
                     // no later entry can beat the current top.
                     if !entry.is_personal
-                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset - anchor_cost <= worst
+                        && p.lm_w * (entry.freq.max(1) as f32).ln() + lang_offset + history_cap - anchor_cost
+                            <= worst
                     {
                         break;
                     }
-                    let prior = p.lm_w * (entry.active_freq(s.active_lang_mask).max(1) as f32).ln()
+                    let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
+                    let mut prior = p.lm_w * active_freq.ln()
                         + lang_offset
                         + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
-                    if prior - anchor_cost <= worst {
+                    if prior + history_cap - anchor_cost <= worst {
                         continue;
                     }
                     let len_diff = (trace.len - entry.ideal_len).abs();
@@ -1046,6 +1267,9 @@ impl PredictorEngine {
                         || !trace.visits_in_order(&entry.keys)
                     {
                         continue;
+                    }
+                    if history_cap > 0.0 {
+                        prior += self.history.bonus(&history, &entry.word, active_freq * inv_corpus_total);
                     }
                     let lower_bound = anchor_cost
                         + p.hit_w
@@ -1433,13 +1657,13 @@ mod tests {
         }
 
         for (xs, ys) in paths.iter().take(20) {
-            let _ = engine.decode_glide(xs, ys, 3);
+            let _ = engine.decode_glide(xs, ys, "", 3);
         }
 
         let mut latencies_us = Vec::with_capacity(paths.len());
         for (xs, ys) in &paths {
             let t0 = Instant::now();
-            let res = engine.decode_glide(xs, ys, 3);
+            let res = engine.decode_glide(xs, ys, "", 3);
             std::hint::black_box(res);
             latencies_us.push(t0.elapsed().as_nanos() as f64 / 1_000.0);
         }
@@ -1556,7 +1780,7 @@ make\t6000\nme\t8000\nmine\t1200\n";
         for &word in words {
             for style in STYLES {
                 let (xs, ys) = synth_swipe(&engine, word, style);
-                let res = engine.decode_glide(&xs, &ys, 5);
+                let res = engine.decode_glide(&xs, &ys, "", 5);
                 if res.first().map(String::as_str) != Some(word) {
                     failures.push(format!("{word} [{}] -> {:?}", style.name, res));
                 }
@@ -1590,9 +1814,55 @@ make\t6000\nme\t8000\nmine\t1200\n";
         assert_glide_top1(&["che", "come", "per", "the"]);
     }
 
+    /// A swipe for "tutto" whose last point sits halfway between `o` and `i`.
+    fn ambiguous_tutto_tutti() -> (PredictorEngine, Vec<f32>, Vec<f32>) {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("tutto\t1000\ntutti\t1000\nche\t900000\nnon\t800000\n", LANG_IT);
+        let (mut xs, ys) = synth_swipe(&engine, "tutto", STYLES[0]);
+        let (o, i) = (engine.inner.key_coords[14].unwrap(), engine.inner.key_coords[8].unwrap());
+        if let Some(last) = xs.last_mut() {
+            *last = (o.0 + i.0) * 0.5;
+        }
+        (engine, xs, ys)
+    }
+
+    #[test]
+    fn glide_history_promotes_the_word_the_user_keeps_choosing() {
+        let (mut engine, xs, ys) = ambiguous_tutto_tutti();
+        let before = engine.decode_glide(&xs, &ys, "", 3);
+        assert!(before.len() >= 2, "{before:?}");
+        let runner_up = before[1].clone();
+        engine.record_history("", &runner_up, 3);
+        assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first(), Some(&runner_up));
+        engine.record_history("", &runner_up, -3);
+        assert_eq!(engine.decode_glide(&xs, &ys, "", 3), before);
+    }
+
+    #[test]
+    fn glide_history_context_applies_only_after_its_previous_word() {
+        let (mut engine, xs, ys) = ambiguous_tutto_tutti();
+        let runner_up = engine.decode_glide(&xs, &ys, "", 3)[1].clone();
+        engine.load_history(&format!("sono\t{runner_up}\t1\n"));
+        let h = &engine.history;
+        let p_corpus = 1000.0 / engine.inner.active_total();
+        let after_sono = h.bonus(&h.context("sono"), &runner_up, p_corpus);
+        let elsewhere = h.bonus(&h.context("era"), &runner_up, p_corpus);
+        assert!(after_sono > elsewhere && elsewhere > 0.0);
+        assert!(after_sono <= h.context("sono").max_bonus);
+    }
+
+    #[test]
+    fn glide_history_does_not_boost_common_words_used_at_their_usual_rate() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("che\t500000\nchi\t500000\n", LANG_IT);
+        engine.load_history("\tche\t50\n\tchi\t50\n");
+        let h = &engine.history;
+        assert_eq!(h.bonus(&h.context(""), "che", 0.5), 0.0);
+    }
+
     fn top1_for(engine: &PredictorEngine, word: &str) -> Option<String> {
         let (xs, ys) = synth_swipe(engine, word, STYLES[0]);
-        engine.decode_glide(&xs, &ys, 3).into_iter().next()
+        engine.decode_glide(&xs, &ys, "", 3).into_iter().next()
     }
 
     #[test]
@@ -1609,7 +1879,7 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         assert_eq!(top1_for(&engine, "piu").as_deref(), Some("più"));
         assert_eq!(top1_for(&engine, "la").as_deref(), Some("la"));
         let (xs, ys) = synth_swipe(&engine, "esta", STYLES[0]);
-        let res = engine.decode_glide(&xs, &ys, 3);
+        let res = engine.decode_glide(&xs, &ys, "", 3);
         assert!(res.iter().any(|w| w == "esta") && res.iter().any(|w| w == "está"), "{res:?}");
     }
 

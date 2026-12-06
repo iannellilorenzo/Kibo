@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -47,6 +48,26 @@ class KiboImeService : InputMethodService() {
     private var lastSyncedLang = ""
 
     private var ignoreNextAutoCorrectSelection = false
+
+    // False in password fields and when the app requests incognito typing.
+    private var learningAllowed = true
+
+    /** (previous word, word) of the last glide commit, retracted if the user swaps it from the bar. */
+    private var lastGlideCommit: Pair<String, String>? = null
+
+    /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
+    private fun previousWord(skip: Int): String {
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: return ""
+        val text = before.dropLast(skip).trimEnd(' ')
+        if (text.isEmpty() || text.last() in ".!?\n") return ""
+        return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
+    }
+
+    private fun learnCommittedWord(prevWord: String, word: String, boost: Int) {
+        if (!learningAllowed) return
+        KiboPrefs.recordLearnedWord(this, word, boost)
+        KiboPrefs.recordWordHistory(this, prevWord, word, 1)
+    }
 
     private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
         val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
@@ -129,10 +150,18 @@ class KiboImeService : InputMethodService() {
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
+        val replacedGlide = lastGlideCommit.takeIf { !usesShortcut && typed.isEmpty() && lastGlidedWordLen > 0 }
+        val prevWord = when {
+            usesShortcut -> previousWord(token.length)
+            typed.isNotEmpty() -> previousWord(typed.length)
+            replacedGlide != null -> replacedGlide.first
+            else -> previousWord(0)
+        }
 
         ic.beginBatchEdit()
         try {
-            if (shortcutMatch != null && shortcutMatch.word == chosenWord) {
+            if (usesShortcut) {
                 ic.deleteSurroundingText(token.length, 0)
                 ic.commitText("$chosenWord ", 1)
             } else if (typed.isNotEmpty()) {
@@ -148,7 +177,11 @@ class KiboImeService : InputMethodService() {
             ic.endBatchEdit()
         }
         lastGlidedWordLen = 0
-        KiboPrefs.recordLearnedWord(this, chosenWord, 250)
+        if (replacedGlide != null && learningAllowed) {
+            KiboPrefs.recordWordHistory(this, replacedGlide.first, replacedGlide.second, -1)
+        }
+        lastGlideCommit = null
+        learnCommittedWord(prevWord, chosenWord, 250)
         resetWordPrediction()
     }
 
@@ -157,6 +190,7 @@ class KiboImeService : InputMethodService() {
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        val prevWord = if (learningAllowed) previousWord(token.length) else ""
         if (shortcutMatch != null) {
             ic.beginBatchEdit()
             try {
@@ -165,7 +199,7 @@ class KiboImeService : InputMethodService() {
             } finally {
                 ic.endBatchEdit()
             }
-            KiboPrefs.recordLearnedWord(this, shortcutMatch.word, 250)
+            learnCommittedWord(prevWord, shortcutMatch.word, 250)
             resetWordPrediction()
             return true
         }
@@ -216,14 +250,14 @@ class KiboImeService : InputMethodService() {
                     lastKnownCursorPos = wordEnd + 1
                 }
 
-                KiboPrefs.recordLearnedWord(this, top, 150)
+                learnCommittedWord(prevWord, top, 150)
                 resetWordPrediction()
                 return true
             }
         }
 
         if (typed.length >= 2) {
-            KiboPrefs.recordLearnedWord(this, typed, 80)
+            learnCommittedWord(prevWord, typed, 80)
         }
         resetWordPrediction()
         return false
@@ -329,7 +363,9 @@ class KiboImeService : InputMethodService() {
         }
 
         ignoreNextAutoCorrectSelection = true
-        KiboPrefs.recordLearnedWord(this, rec.original, 500)
+        if (learningAllowed) {
+            KiboPrefs.recordLearnedWord(this, rec.original, 500)
+        }
         recentAutoCorrections.remove(rec)
         activeRevertRecord = null
         keyboardView?.setAutoCorrectRevertCandidate(null)
@@ -505,6 +541,7 @@ class KiboImeService : InputMethodService() {
         }
 
         val formattedTop = applyShiftToWord(top, shiftState)
+        val prevWord = previousWord(if (initialCharCommitted) 1 else 0)
 
         ic.beginBatchEdit()
         try {
@@ -521,7 +558,8 @@ class KiboImeService : InputMethodService() {
 
         lastGlidedWordLen = formattedTop.length
         lastGlidedCommittedWithSpace = true
-        KiboPrefs.recordLearnedWord(this, formattedTop, 200)
+        learnCommittedWord(prevWord, formattedTop, 200)
+        lastGlideCommit = prevWord to formattedTop
         keyboardView?.clearLetterTaps()
 
         val postSlots = candidates.map { applyShiftToWord(it, shiftState) }
@@ -560,6 +598,7 @@ class KiboImeService : InputMethodService() {
         view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)
         }
+        view.glideContextProvider = { initialCharCommitted -> previousWord(if (initialCharCommitted) 1 else 0) }
 
         view.onSpaceLongPress = {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -597,6 +636,16 @@ class KiboImeService : InputMethodService() {
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val isPassword = when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+        learningAllowed = !isPassword && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        lastGlideCommit = null
         syncSystemClipboard(notifyPanel = false)
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)

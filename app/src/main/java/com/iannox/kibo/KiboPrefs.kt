@@ -563,6 +563,55 @@ object KiboPrefs {
         KrustBridge.safeLearnWord(clean, boost)
     }
 
+    private const val KEY_WORD_HISTORY = "word_history_v1"
+    // Keeps the persisted string around 60 KB; the least recently used pairs go first.
+    private const val MAX_WORD_HISTORY_PAIRS = 3000
+
+    // Parsed once per process, so recording a word does not re-parse the whole history.
+    private var wordHistoryCache: LinkedHashMap<String, Int>? = null
+
+    /** Keys are `prev + SEP + word`, ordered from least to most recently used. */
+    private fun wordHistory(context: Context): LinkedHashMap<String, Int> {
+        wordHistoryCache?.let { return it }
+        val map = LinkedHashMap<String, Int>()
+        prefs(context).getString(KEY_WORD_HISTORY, null)?.split(ENTRY_SEP)?.forEach { entry ->
+            val countAt = entry.lastIndexOf(SEP)
+            val count = entry.substring(countAt + 1).toIntOrNull()
+            if (countAt > 0 && count != null) map[entry.substring(0, countAt)] = count
+        }
+        wordHistoryCache = map
+        return map
+    }
+
+    /** `prev\tword\tcount` lines for [KrustBridge.safeLoadWordHistory]. */
+    @Synchronized
+    fun getWordHistoryTsv(context: Context): String = buildString {
+        for ((key, count) in wordHistory(context)) {
+            append(key.replace(SEP, "\t")).append('\t').append(count).append('\n')
+        }
+    }
+
+    /**
+     * Counts [word] as committed right after [prevWord] ("" at the start of a sentence).
+     * A negative [delta] retracts a word the user rejected just after the keyboard wrote it.
+     */
+    @Synchronized
+    fun recordWordHistory(context: Context, prevWord: String, word: String, delta: Int) {
+        val w = word.trim().lowercase()
+        if (w.length < 2 || !w.all { it.isLetter() || it == '\'' }) return
+        val p = prevWord.trim().lowercase()
+        val key = p + SEP + w
+        val map = wordHistory(context)
+        val count = (map.remove(key) ?: 0) + delta
+        if (count > 0) map[key] = count
+        while (map.size > MAX_WORD_HISTORY_PAIRS) {
+            map.remove(map.keys.first())
+        }
+        val serialized = map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
+        prefs(context).edit().putString(KEY_WORD_HISTORY, serialized).apply()
+        KrustBridge.safeRecordWordHistory(p, w, delta)
+    }
+
     data class ClipboardEntry(
         val id: Long,
         val text: String,

@@ -110,16 +110,28 @@ object KrustBridge {
     external fun nativeDecodeGlide(
         xs: FloatArray,
         ys: FloatArray,
+        prevWord: String,
         maxResults: Int = 3
     ): Array<String>
+    external fun nativeRecordWordHistory(prevWord: String, word: String, delta: Int)
+    external fun nativeLoadWordHistory(historyTsv: String)
 
     fun safeDecodeGlide(
         xs: FloatArray,
         ys: FloatArray,
+        prevWord: String = "",
         maxResults: Int = 3
     ): Array<String> = try {
-        nativeDecodeGlide(xs, ys, maxResults)
+        nativeDecodeGlide(xs, ys, prevWord, maxResults)
     } catch (_: Throwable) {
         emptyArray()
+    }
+
+    fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) {
+        try { nativeRecordWordHistory(prevWord, word, delta) } catch (_: Throwable) {}
+    }
+
+    fun safeLoadWordHistory(historyTsv: String) {
+        try { nativeLoadWordHistory(historyTsv) } catch (_: Throwable) {}
     }
 }

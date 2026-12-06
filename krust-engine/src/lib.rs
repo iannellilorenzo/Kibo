@@ -842,6 +842,38 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnWord<'local>(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeRecordWordHistory<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    prev_word: JString<'local>,
+    word: JString<'local>,
+    delta: jint,
+) {
+    let (Ok(prev), Ok(word)) = (env.get_string(&prev_word), env.get_string(&word)) else {
+        return;
+    };
+    let (prev, word): (String, String) = (prev.into(), word.into());
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.record_history(&prev, &word, delta);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLoadWordHistory<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    history_tsv: JString<'local>,
+) {
+    let Ok(text) = env.get_string(&history_tsv) else {
+        return;
+    };
+    let text: String = text.into();
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.load_history(&text);
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeClearDictionary<'local>(
     _env: JNIEnv<'local>,
     _class: JObject<'local>,
@@ -896,8 +928,10 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
     _class: JObject<'local>,
     xs: jni::objects::JFloatArray<'local>,
     ys: jni::objects::JFloatArray<'local>,
+    prev_word: JString<'local>,
     max_results: jni::sys::jint,
 ) -> jni::sys::jobjectArray {
+    let prev: String = env.get_string(&prev_word).map(Into::into).unwrap_or_default();
     let len_x = env.get_array_length(&xs).unwrap_or(0).max(0) as usize;
     let len_y = env.get_array_length(&ys).unwrap_or(0).max(0) as usize;
     let count = len_x.min(len_y);
@@ -910,7 +944,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
     }
 
     let results = if let Ok(engine) = predictor::global_predictor().read() {
-        engine.decode_glide(&x_buf, &y_buf, max_results.max(0) as usize)
+        engine.decode_glide(&x_buf, &y_buf, &prev, max_results.max(0) as usize)
     } else {
         Vec::new()
     };

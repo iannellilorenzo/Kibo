@@ -134,6 +134,8 @@ class KeyboardView(
     var onSuggestionPicked: ((String) -> Unit)? = null
 
     var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
+    /** Returns the word before the cursor, ignoring the letter committed by the glide's touch-down. */
+    var glideContextProvider: ((initialCharCommitted: Boolean) -> String)? = null
 
     var onSpaceLongPress: (() -> Unit)? = null
     private var spaceHoldPointerId = -1
@@ -159,6 +161,7 @@ class KeyboardView(
     private var glideActive = false
     private var glideInitialCharCommitted = false
     private var glideStartShiftState = KrustBridge.SHIFT_OFF
+    private var glidePrevWord = ""
     private var lastLiveGlideDecodeMs = 0L
     private val glideDecodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "KiboGlideDecode").apply { isDaemon = true }
@@ -1541,6 +1544,7 @@ class KeyboardView(
                             if (startIdx in keyViews.indices) {
                                 keyViews[startIdx].isPressed = false
                             }
+                            glidePrevWord = glideContextProvider?.invoke(glideInitialCharCommitted).orEmpty()
                         }
                         if (glideActive) {
                             // Android batches touch samples per frame; on fast swipes the
@@ -1559,12 +1563,14 @@ class KeyboardView(
                                 val ysSnapshot = glideNormYs.toFloatArray()
                                 val hadInitial = glideInitialCharCommitted
                                 val startShift = glideStartShiftState
+                                val prevWord = glidePrevWord
                                 val gen = glideDecodeGen.incrementAndGet()
                                 glideDecodeExecutor.execute {
                                     if (glideDecodeGen.get() != gen) return@execute
                                     val live = KrustBridge.safeDecodeGlide(
                                         xsSnapshot,
                                         ysSnapshot,
+                                        prevWord,
                                         maxResults = 3
                                     ).filter { it.isNotBlank() }
                                     if (live.isNotEmpty() && glideDecodeGen.get() == gen) {
@@ -1610,6 +1616,7 @@ class KeyboardView(
                 if (pointerId == glidePointerId) {
                     val wasGliding = glideActive
                     val hadInitialChar = glideInitialCharCommitted
+                    val prevWord = glidePrevWord
                     val startShift = glideStartShiftState
                     val normXsCopy = glideNormXs.toFloatArray()
                     val normYsCopy = glideNormYs.toFloatArray()
@@ -1621,6 +1628,7 @@ class KeyboardView(
                         val finalCandidates = KrustBridge.safeDecodeGlide(
                             normXsCopy,
                             normYsCopy,
+                            prevWord,
                             maxResults = 3
                         ).filter { it.isNotBlank() }
                         onGlideCandidates?.invoke(finalCandidates, hadInitialChar, startShift, true)

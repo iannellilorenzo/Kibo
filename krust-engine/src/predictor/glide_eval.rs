@@ -161,7 +161,7 @@ fn evaluate(engine: &PredictorEngine, words: &[String], style: Style, seed: u64,
     let mut sc = Score { top1: 0, top3: 0, n: 0 };
     for w in words {
         let Some((xs, ys)) = synth(engine, w, style, &mut rng) else { continue };
-        let res = engine.decode_glide(&xs, &ys, 3);
+        let res = engine.decode_glide(&xs, &ys, "", 3);
         sc.n += 1;
         let target = gesture_form(w);
         if res.first().map(|r| gesture_form(r)) == Some(target.clone()) {
@@ -203,6 +203,7 @@ fn param_sets() -> Vec<(String, GlideParams)> {
                     "dir" => p.dir_w = v,
                     "start" => p.start_w = v,
                     "end" => p.end_w = v,
+                    "pause" => p.pause_w = v,
                     "lm" => p.lm_w = v,
                     "near" => p.near_radius = v,
                     _ => panic!("unknown param {k}"),
@@ -231,6 +232,13 @@ fn glide_eval_real_dictionaries() {
 
     for &split in splits {
         let mut engine = build_engine(&it, &en, &es, split);
+        // A typical user: 5000 committed words drawn from the corpus distribution. Their history
+        // must not hurt decoding (and costs latency through weaker pruning).
+        if std::env::var("KIBO_EVAL_HISTORY").is_ok() {
+            let (typed, _) = sample_words(&it_vocab, 5000, 0, &mut Rng(7));
+            let tsv: String = typed.iter().map(|w| format!("\t{w}\t1\n")).collect();
+            engine.load_history(&tsv);
+        }
         println!("
 === langs {} ===", if split { "IT|EN active, ES separate" } else { "all dicts tagged IT+EN+ES (device config)" });
         for (label, params) in &sets {

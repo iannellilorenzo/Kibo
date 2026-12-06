@@ -30,12 +30,37 @@ object KeyboardLayouts {
         )
     )
 
-    /** Letter rows for [lang] from the user's 26-letter order; Spanish ends the middle row with ñ. */
-    fun letterRows(lang: String, letters: String): List<String> = listOf(
-        letters.substring(0, 10),
-        letters.substring(10, 19) + if (lang == "ES") "ñ" else "",
-        letters.substring(19, 26)
-    )
+    private const val MAX_ROW_KEYS = 12
+
+    /** Gboard's letter rows for [lang]: QWERTY everywhere, with ñ closing the Spanish middle row. */
+    fun defaultLetterRows(lang: String): List<String> =
+        listOf("qwertyuiop", if (lang == "ES") "asdfghjklñ" else "asdfghjkl", "zxcvbnm")
+
+    fun encodeRows(rows: List<String>): String = rows.joinToString("\n")
+
+    /** Stored rows, or null when they are not three non-empty rows of distinct lowercase letters. */
+    fun decodeRows(raw: String?): List<String>? {
+        val rows = raw?.split('\n') ?: return null
+        if (rows.size != 3 || rows.any { it.isEmpty() || it.length > MAX_ROW_KEYS }) return null
+        val letters = rows.joinToString("")
+        if (letters.any { !it.isLetter() || it != it.lowercaseChar() }) return null
+        return rows.takeIf { letters.toSet().size == letters.length }
+    }
+
+    /**
+     * Puts [ch] at flat position [slot]; if [ch] is already on the layout the two keys trade
+     * places, so every letter stays reachable. Row lengths never change.
+     */
+    fun swapLetter(rows: List<String>, slot: Int, ch: Char): List<String> {
+        val flat = rows.joinToString("").toCharArray()
+        val lower = ch.lowercaseChar()
+        if (slot !in flat.indices || !lower.isLetter() || flat[slot] == lower) return rows
+        val existing = flat.indexOf(lower)
+        if (existing != -1) flat[existing] = flat[slot]
+        flat[slot] = lower
+        var start = 0
+        return rows.map { row -> String(flat, start, row.length).also { start += row.length } }
+    }
 
     /** Long-press keys for a letter, its top-row digit first as on Gboard; null for non-letters. */
     fun letterAlternates(code: Int, lang: String, upper: Boolean): String? {

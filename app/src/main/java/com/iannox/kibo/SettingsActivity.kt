@@ -29,7 +29,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -47,9 +47,6 @@ class SettingsActivity : Activity() {
         private const val REQ_EXPORT_GLIDE_SAMPLES = 206
         private const val REQ_EXPORT_SETTINGS = 207
         private const val REQ_IMPORT_SETTINGS = 208
-        private const val ITEM_PREVIEW = 1
-        private const val ITEM_RESET = 2
-        private const val ITEM_LOCK = 3
 
         private const val DIVIDER_TAG = "divider"
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -75,6 +72,10 @@ class SettingsActivity : Activity() {
     private var setupCard: LinearLayout? = null
 
     private val keyboardPreviews = ArrayList<KeyboardPreviewView>()
+    // Export choices wait here while the system file picker is open.
+    private var exportPersonalWords = true
+    private var exportDictionaries = true
+    private var openCardMenu: PopupWindow? = null
     // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         for (preview in keyboardPreviews) preview.refresh()
@@ -395,8 +396,8 @@ class SettingsActivity : Activity() {
         typingBody.addView(divider())
 
         val autoCorrectRow = createSwitchRow(
-            title = "Auto-correction on space",
-            subtitle = "Replace clear typos with the primary suggestion when pressing Space",
+            title = "Auto-correction",
+            subtitle = "Replace clear typos with the primary suggestion when a word ends with Space or punctuation",
             initialValue = KiboPrefs.isAutoCorrectEnabled(this)
         ) { checked ->
             KiboPrefs.setAutoCorrectEnabled(this, checked)
@@ -544,6 +545,14 @@ class SettingsActivity : Activity() {
         })
         typingBody.addView(divider())
         typingBody.addView(autoCorrectRow)
+        typingBody.addView(divider())
+        typingBody.addView(createSwitchRow(
+            title = "Backspace undoes a correction",
+            subtitle = "Right after an auto-correction, Backspace brings back what you typed",
+            initialValue = KiboPrefs.isUndoAutoCorrectEnabled(this)
+        ) { checked ->
+            KiboPrefs.setUndoAutoCorrectEnabled(this, checked)
+        })
         typingBody.addView(divider())
 
         typingBody.addView(createSwitchRow(
@@ -1043,7 +1052,26 @@ class SettingsActivity : Activity() {
 
     override fun onDestroy() {
         KiboPrefs.unregisterChangeListener(this, previewRefresher)
+        openCardMenu?.dismiss()
         super.onDestroy()
+    }
+
+    private fun onSettingsImported(result: KiboPrefs.ImportResult?) {
+        if (isDestroyed) return
+        if (result == null) {
+            android.widget.Toast.makeText(this, "Not a Kibo settings file", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        KiboPrefs.syncToRust(this)
+        KiboDictionaryLoader.reloadAllAsync(this)
+        val summary = buildList {
+            add("${result.settings} settings")
+            if (result.personalWords > 0) add("${result.personalWords} personal words")
+            if (result.dictionaries > 0) add("${result.dictionaries} dictionaries")
+        }.joinToString(", ")
+        android.widget.Toast.makeText(this, "Imported $summary", android.widget.Toast.LENGTH_SHORT).show()
+        // Every row was built from the old values.
+        recreate()
     }
 
     private fun createKeyboardPreview(): KeyboardPreviewView = KeyboardPreviewView(this).apply {
@@ -1060,17 +1088,31 @@ class SettingsActivity : Activity() {
         card.addView(createCardHeader().apply { addView(cardTitle("Backup & restore")) })
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(subsectionSubtitle(
-            "Save theme, key style, layout, toolbar and typing settings to a file, or load them on " +
-                "another phone. Learned words, dictionaries, shortcuts and clipboard stay out."
+            "Save theme, key style, layouts, toolbar and typing settings to a file, or load them on " +
+                "another phone. You choose whether your personal and imported dictionaries come along; " +
+                "learned words and the clipboard always stay out."
         ))
         body.addView(createActionButton("Export settings") {
-            val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "kibo_settings.json")
-            }
-            @Suppress("DEPRECATION")
-            startActivityForResult(picker, REQ_EXPORT_SETTINGS)
+            val choices = booleanArrayOf(true, true)
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Also include")
+                .setMultiChoiceItems(
+                    arrayOf("Personal dictionary and shortcuts", "Imported dictionaries"),
+                    choices
+                ) { _, which, isChecked -> choices[which] = isChecked }
+                .setPositiveButton("Choose file") { _, _ ->
+                    exportPersonalWords = choices[0]
+                    exportDictionaries = choices[1]
+                    val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "kibo_settings.json")
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(picker, REQ_EXPORT_SETTINGS)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         })
         body.addView(createActionButton("Import settings") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1279,36 +1321,37 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
 
         when (requestCode) {
+            // Dictionaries can make the file several MB: encode, decode and copy off the main thread.
             REQ_EXPORT_SETTINGS -> {
-                val ok = try {
-                    contentResolver.openOutputStream(uri)?.use {
-                        it.write(KiboPrefs.exportSettings(this).toByteArray(Charsets.UTF_8))
-                    } != null
-                } catch (_: Exception) {
-                    false
-                }
-                android.widget.Toast.makeText(
-                    this,
-                    if (ok) "Settings exported" else "Could not write the file",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                val withWords = exportPersonalWords
+                val withDicts = exportDictionaries
+                Thread {
+                    val ok = try {
+                        contentResolver.openOutputStream(uri)?.use {
+                            it.write(KiboPrefs.exportSettings(this, withWords, withDicts).toByteArray(Charsets.UTF_8))
+                        } != null
+                    } catch (_: Exception) {
+                        false
+                    }
+                    runOnUiThread {
+                        android.widget.Toast.makeText(
+                            this,
+                            if (ok) "Settings exported" else "Could not write the file",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }.start()
             }
             REQ_IMPORT_SETTINGS -> {
-                val json = try {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                } catch (_: Exception) {
-                    null
-                }
-                val applied = json?.let { KiboPrefs.importSettings(this, it) }
-                if (applied == null) {
-                    android.widget.Toast.makeText(this, "Not a Kibo settings file", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    KiboPrefs.syncToRust(this)
-                    KiboDictionaryLoader.reloadAllAsync(this)
-                    android.widget.Toast.makeText(this, "Imported $applied settings", android.widget.Toast.LENGTH_SHORT).show()
-                    // Every row was built from the old values.
-                    recreate()
-                }
+                Thread {
+                    val json = try {
+                        contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val result = json?.let { KiboPrefs.importSettings(this, it) }
+                    runOnUiThread { onSettingsImported(result) }
+                }.start()
             }
             REQ_EXPORT_GLIDE_SAMPLES -> {
                 val ok = try {
@@ -1553,6 +1596,7 @@ class SettingsActivity : Activity() {
     private fun createKeyLayoutEditorSection(): LinearLayout {
         var activePage = 1
         var selectedSlot = -1
+        var editLang = KiboPrefs.getActiveLanguage(this)
 
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1578,7 +1622,8 @@ class SettingsActivity : Activity() {
         })
 
         labelCol.addView(TextView(this).apply {
-            text = "Tap any key below and type its replacement (existing keys swap automatically)"
+            text = "Tap any key below and type its replacement (existing keys swap automatically). " +
+                "Each language has its own letter layout"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(getColor(R.color.key_text))
             alpha = 0.7f
@@ -1615,6 +1660,16 @@ class SettingsActivity : Activity() {
 
         val tabOptions = listOf(1 to "?123", 2 to "=\\<", 0 to "ABC")
         val tabButtons = ArrayList<Button>(tabOptions.size)
+
+        val langBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+        val langButtons = ArrayList<Button>(KiboPrefs.SUPPORTED_LANGUAGES.size)
 
         val previewGrid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1672,7 +1727,17 @@ class SettingsActivity : Activity() {
         editorBar.addView(charInput)
         editorBar.addView(applyBtn)
 
+        fun refreshLangBar() {
+            langBar.visibility = if (activePage == 0) View.VISIBLE else View.GONE
+            for ((i, lang) in KiboPrefs.SUPPORTED_LANGUAGES.withIndex()) {
+                val sel = lang == editLang
+                langButtons[i].setTextColor(getColor(if (sel) R.color.key_enter_text else R.color.key_text))
+                langButtons[i].background = roundedBox(getColor(if (sel) R.color.key_enter_bg else R.color.key_bg), 16)
+            }
+        }
+
         fun refreshTabs() {
+            refreshLangBar()
             for (i in tabOptions.indices) {
                 val (pageId, _) = tabOptions[i]
                 val sel = pageId == activePage
@@ -1710,12 +1775,10 @@ class SettingsActivity : Activity() {
                     )
                 }
                 else -> {
-                    chars = KiboPrefs.getCustomLetterChars(this)
-                    rowsIndices = listOf(
-                        (0..9).toList(),
-                        (10..18).toList(),
-                        (19..25).toList()
-                    )
+                    val rows = KiboPrefs.getLetterRows(this, editLang)
+                    chars = rows.joinToString("")
+                    var start = 0
+                    rowsIndices = rows.map { row -> (start until start + row.length).toList().also { start += row.length } }
                 }
             }
 
@@ -1771,7 +1834,13 @@ class SettingsActivity : Activity() {
                 val newChar = entered[0]
                 if (!newChar.isWhitespace()) {
                     if (activePage == 0) {
-                        KiboPrefs.assignLetterWithSwap(this, selectedSlot, newChar)
+                        if (newChar.isLetter()) {
+                            KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
+                        } else {
+                            android.widget.Toast.makeText(
+                                this, "Letter keys take letters only", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     } else {
                         KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
                     }
@@ -1813,7 +1882,7 @@ class SettingsActivity : Activity() {
         resetLayoutBtn.setOnClickListener {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Reset key layout?")
-                .setMessage("Letters and both symbol pages go back to the standard order.")
+                .setMessage("Every language's letters and both symbol pages go back to the standard order.")
                 .setPositiveButton("Reset") { _, _ ->
                     KiboPrefs.resetCustomLayouts(this)
                     selectedSlot = -1
@@ -1824,9 +1893,66 @@ class SettingsActivity : Activity() {
                 .show()
         }
 
+        for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
+            val btn = Button(this).apply {
+                text = KeyboardLayouts.spaceLabel(lang)
+                isAllCaps = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                minimumWidth = 0
+                minimumHeight = 0
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                    marginEnd = dp(6)
+                }
+                setOnClickListener {
+                    if (editLang != lang) {
+                        editLang = lang
+                        selectedSlot = -1
+                        editorBar.visibility = View.GONE
+                        refreshLangBar()
+                        rebuildPreview()
+                    }
+                }
+            }
+            langButtons.add(btn)
+            langBar.addView(btn)
+        }
+        langBar.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        langBar.addView(TextView(this).apply {
+            text = "Copy to\u2026"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.key_text))
+            background = rippleBackground(14)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                val targets = KiboPrefs.SUPPORTED_LANGUAGES.filter { it != editLang }
+                val names = targets.map { KeyboardLayouts.spaceLabel(it) }.toTypedArray()
+                val checked = BooleanArray(targets.size)
+                android.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("Copy the ${KeyboardLayouts.spaceLabel(editLang)} letters to")
+                    .setMultiChoiceItems(names, checked) { _, which, isChecked -> checked[which] = isChecked }
+                    .setPositiveButton("Copy") { _, _ ->
+                        val chosen = targets.filterIndexed { i, _ -> checked[i] }
+                        if (chosen.isNotEmpty()) {
+                            KiboPrefs.copyLetterRows(this@SettingsActivity, editLang, chosen)
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                "Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
+
         refreshTabs()
         rebuildPreview()
         wrapper.addView(tabsBar)
+        wrapper.addView(langBar)
         wrapper.addView(previewGrid)
         wrapper.addView(editorBar)
         return wrapper
@@ -2317,22 +2443,42 @@ class SettingsActivity : Activity() {
             badge.visibility = if (locked) View.VISIBLE else View.GONE
         }
 
+        // A plain PopupWindow opens noticeably faster than PopupMenu, which inflates a themed list.
         private fun showMenu(anchor: View) {
-            val popup = PopupMenu(this@SettingsActivity, anchor)
-            if (previewHost != null) {
-                popup.menu.add(0, ITEM_PREVIEW, 0, if (preview == null) "Show preview" else "Hide preview")
+            val list = LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
             }
-            popup.menu.add(0, ITEM_RESET, 1, "Reset to defaults\u2026").isEnabled = !isLocked()
-            popup.menu.add(0, ITEM_LOCK, 2, if (isLocked()) "Unlock section" else "Lock section")
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    ITEM_PREVIEW -> togglePreview()
-                    ITEM_RESET -> confirmReset()
-                    ITEM_LOCK -> onToggleLock()
-                }
+            val popup = PopupWindow(
+                list,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 true
+            ).apply {
+                setBackgroundDrawable(roundedBox(getColor(R.color.key_action_bg), 16))
+                elevation = dp(8).toFloat()
             }
-            popup.show()
+            fun item(label: String, enabled: Boolean = true, action: () -> Unit) {
+                list.addView(TextView(this@SettingsActivity).apply {
+                    text = label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(getColor(R.color.key_text))
+                    minWidth = dp(200)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    background = rippleBackground(0)
+                    isEnabled = enabled
+                    alpha = if (enabled) 1f else 0.4f
+                    setOnClickListener {
+                        popup.dismiss()
+                        action()
+                    }
+                })
+            }
+            if (previewHost != null) item(if (preview == null) "Show preview" else "Hide preview", action = ::togglePreview)
+            item("Reset to defaults…", enabled = !isLocked(), action = ::confirmReset)
+            item(if (isLocked()) "Unlock section" else "Lock section", action = onToggleLock)
+            openCardMenu = popup
+            popup.showAsDropDown(anchor, 0, 0, Gravity.END)
         }
 
         private fun togglePreview() {

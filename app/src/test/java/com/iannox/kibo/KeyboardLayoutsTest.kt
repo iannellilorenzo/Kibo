@@ -6,12 +6,33 @@ import org.junit.Test
 
 class KeyboardLayoutsTest {
 
-    private val qwerty = KiboPrefs.DEFAULT_LETTER_CHARS
+    @Test
+    fun defaultsFollowGboardPerLanguage() {
+        assertEquals(listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm"), KeyboardLayouts.defaultLetterRows("ES"))
+        assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), KeyboardLayouts.defaultLetterRows("IT"))
+        assertEquals(KeyboardLayouts.defaultLetterRows("IT"), KeyboardLayouts.defaultLetterRows("EN"))
+    }
 
     @Test
-    fun spanishAddsEnyeToTheMiddleRow() {
-        assertEquals(listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm"), KeyboardLayouts.letterRows("ES", qwerty))
-        assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), KeyboardLayouts.letterRows("IT", qwerty))
+    fun storedRowsRoundTripAndBrokenOnesAreRejected() {
+        val es = KeyboardLayouts.defaultLetterRows("ES")
+        assertEquals(es, KeyboardLayouts.decodeRows(KeyboardLayouts.encodeRows(es)))
+        assertNull(KeyboardLayouts.decodeRows(null))
+        assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl"))
+        assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl\nzxcvbnq"))
+        assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl\nzxcvbn1"))
+        assertNull(KeyboardLayouts.decodeRows("Qwertyuiop\nasdfghjkl\nzxcvbnm"))
+    }
+
+    @Test
+    fun swappingKeepsEveryLetterAndEveryRowLength() {
+        val qwerty = KeyboardLayouts.defaultLetterRows("IT")
+        val azerty = KeyboardLayouts.swapLetter(KeyboardLayouts.swapLetter(qwerty, 0, 'A'), 1, 'z')
+        assertEquals(listOf("azertyuiop", "qsdfghjkl", "wxcvbnm"), azerty)
+        assertEquals(listOf("ñwertyuiop", "asdfghjklq", "zxcvbnm"),
+            KeyboardLayouts.swapLetter(KeyboardLayouts.defaultLetterRows("ES"), 0, 'ñ'))
+        assertEquals(qwerty, KeyboardLayouts.swapLetter(qwerty, 0, '1'))
+        assertEquals(qwerty, KeyboardLayouts.swapLetter(qwerty, 99, 'a'))
     }
 
     @Test

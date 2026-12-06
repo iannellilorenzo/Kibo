@@ -46,6 +46,25 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun personalWordsAreReadCleanedAndBlankOnesDropped() {
+        val json = """{"format":"kibo-settings","version":2,"values":{},"personalWords":[""" +
+            """{"word":" Kibo ","languages":"IT,ES","shortcut":"kb"},{"word":"  "},{"word":"ciao"}]}"""
+        val words = KiboPrefs.parsePersonalWords(json)
+        assertEquals(listOf("Kibo", "ciao"), words.map { it.word })
+        assertEquals(setOf("IT", "ES"), words[0].languages)
+        assertEquals("kb", words[0].shortcut)
+        assertEquals(setOf("IT", "EN", "ES"), words[1].languages)
+        assertTrue(KiboPrefs.parsePersonalWords(file("")).isEmpty())
+    }
+
+    @Test
+    fun perLanguageLayoutsTravelWithTheSettings() {
+        val parsed = KiboPrefs.parseSettings(file(""""letter_rows_ES":"qwertyuiop\nasdfghjklñ\nzxcvbnm""""))!!
+        assertEquals("qwertyuiop\nasdfghjklñ\nzxcvbnm", parsed["letter_rows_ES"])
+        assertTrue(parsed.containsKey("letter_rows_IT"))
+    }
+
+    @Test
     fun userDataInTheFileIsIgnored() {
         val parsed = KiboPrefs.parseSettings(file(
             """"learned_words_v1":"ciao","clipboard_history_v4":"secret","blocked_words":"x""""

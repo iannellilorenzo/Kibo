@@ -46,7 +46,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRect = RectF()
-    private val letterTypeface = Typeface.create(Typeface.DEFAULT, 500, false)
+    // Same faces as KeyboardView: Google Sans Text where the system has it.
+    private val letterTypeface = Typeface.create(Typeface.create("google-sans-text", Typeface.NORMAL), 500, false)
+    private val labelTypeface = Typeface.create(letterTypeface, 600, false)
     private val keyCenters = HashMap<Char, Pair<Float, Float>>()
 
     init {
@@ -90,14 +92,19 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private fun buildRows(): List<List<Key>> {
         val lang = KiboPrefs.getActiveLanguage(context)
-        val letters = KiboPrefs.getCustomLetterChars(context).takeIf { it.length >= 26 } ?: KiboPrefs.DEFAULT_LETTER_CHARS
-        val (top, middle, lower) = KeyboardLayouts.letterRows(lang, letters)
-        val edge = if (middle.length < 10) listOf(Key("", 0.5f, STYLE_SPACER)) else emptyList()
+        val (top, middle, lower) = KiboPrefs.getLetterRows(context, lang)
+        // Same proportions as KeyboardView.buildRows.
+        val width = maxOf(top.length, middle.length)
+        val action = ((width - lower.length) / 2f).coerceAtLeast(1f)
+        fun padded(row: String): List<Key> {
+            val edge = if (row.length < width) listOf(Key("", (width - row.length) / 2f, STYLE_SPACER)) else emptyList()
+            return edge + keys(row, lang) + edge
+        }
         return buildList {
             if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890", lang))
-            add(keys(top, lang))
-            add(edge + keys(middle, lang) + edge)
-            add(listOf(Key("⇧", 1.5f, STYLE_ACTION)) + keys(lower, lang) + Key("⌫", 1.5f, STYLE_ACTION))
+            add(padded(top))
+            add(padded(middle))
+            add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang) + Key("⌫", action, STYLE_ACTION))
             add(listOf(
                 Key("?123", 1.5f, STYLE_ACTION),
                 Key(",", 1f, STYLE_NORMAL),
@@ -146,7 +153,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                     }
                     val isChar = key.label.length == 1 && key.label[0].isLetterOrDigit()
                     textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
-                    textPaint.typeface = if (key.style == STYLE_NORMAL) letterTypeface else Typeface.DEFAULT_BOLD
+                    textPaint.typeface = if (key.style == STYLE_NORMAL) letterTypeface else labelTypeface
                     textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
                     val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)

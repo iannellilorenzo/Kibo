@@ -10,11 +10,13 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.Base64
 
 object KiboPrefs {
     private const val PREFS_NAME = "kibo_prefs"
@@ -153,11 +155,11 @@ object KiboPrefs {
 
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,.";
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>";
-    const val DEFAULT_LETTER_CHARS = "qwertyuiopasdfghjklzxcvbnm"
 
     private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
     private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
+    private const val KEY_UNDO_AUTOCORRECT = "undo_autocorrect_backspace"
     private const val KEY_BLOCKED_WORDS = "blocked_words"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
@@ -301,17 +303,30 @@ object KiboPrefs {
                 (b0 == 0x78 && b1 == 0xB1)
     }
 
-    @Synchronized
     fun importDictionaryFromUri(
         context: Context,
         uri: Uri,
         displayName: String,
         languages: Set<String> = setOf("IT", "EN", "ES")
     ): ImportedDictionary? {
+        val rawBytes = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return importDictionaryBytes(context, rawBytes, displayName, languages)
+    }
+
+    @Synchronized
+    fun importDictionaryBytes(
+        context: Context,
+        rawBytes: ByteArray,
+        displayName: String,
+        languages: Set<String>
+    ): ImportedDictionary? {
         return try {
-            val id = System.currentTimeMillis().toString()
-            val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return null
+            // Unique even for several imports in the same millisecond, as a settings restore does.
+            val id = nextClipboardId().toString()
             if (rawBytes.isEmpty()) return null
 
             val safeName = displayName
@@ -441,6 +456,9 @@ object KiboPrefs {
         return list
     }
 
+    // The separators would split the stored entry apart.
+    private fun cleanEntryField(raw: String): String = raw.trim().replace(SEP, "").replace(ENTRY_SEP, "")
+
     private fun savePersonalWords(context: Context, list: List<PersonalWordEntry>) {
         if (list.isEmpty()) {
             prefs(context).edit().remove(KEY_PERSONAL_WORDS).apply()
@@ -461,7 +479,7 @@ object KiboPrefs {
     ): PersonalWordEntry? {
         val clean = rawWord.trim()
         if (clean.isEmpty()) return null
-        val cleanShortcut = rawShortcut.trim().replace(SEP, "").replace(ENTRY_SEP, "")
+        val cleanShortcut = cleanEntryField(rawShortcut)
         val targetLangs = languages.ifEmpty { setOf("IT", "EN", "ES") }
         val current = getPersonalWords(context)
         current.removeAll { it.word.equals(clean, ignoreCase = true) }
@@ -568,6 +586,13 @@ object KiboPrefs {
 
     fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
+    }
+
+    fun isUndoAutoCorrectEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_UNDO_AUTOCORRECT, true)
+
+    fun setUndoAutoCorrectEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_UNDO_AUTOCORRECT, enabled).apply()
     }
 
     fun isDoubleSpacePeriodEnabled(context: Context): Boolean =
@@ -835,32 +860,68 @@ object KiboPrefs {
         KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b'
-    ) + listOf(
+        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b',
+        KEY_UNDO_AUTOCORRECT to 'b'
+    ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
         KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT, ONE_HANDED_WIDTH_PCT
     ).plus(ROW_HEIGHT_PCT).associate { it.key to 'i' }
 
-    /** Every setting the user changed, as JSON; untouched ones keep following future defaults. */
-    fun exportSettings(context: Context): String {
+    /**
+     * Every setting the user changed, as JSON; untouched ones keep following future defaults.
+     * Personal words and imported dictionaries ride along only when asked for.
+     */
+    fun exportSettings(context: Context, includePersonalWords: Boolean, includeDictionaries: Boolean): String {
+        migrateLegacyLetters(context)
         val stored = prefs(context).all
         val values = JSONObject()
         for (key in portableSettings().keys) {
             stored[key]?.let { values.put(key, it) }
         }
-        return JSONObject()
+        val root = JSONObject()
             .put("format", SETTINGS_FILE_FORMAT)
-            .put("version", 1)
+            .put("version", 2)
             .put("values", values)
-            .toString(2)
+        if (includePersonalWords) {
+            root.put("personalWords", JSONArray().apply {
+                for (p in getPersonalWords(context)) {
+                    put(JSONObject()
+                        .put("word", p.word)
+                        .put("languages", p.languages.joinToString(","))
+                        .put("shortcut", p.shortcut))
+                }
+            })
+        }
+        if (includeDictionaries) {
+            val dir = getDictionariesDir(context)
+            root.put("dictionaries", JSONArray().apply {
+                for (d in getImportedDictionaries(context)) {
+                    val bytes = try {
+                        File(dir, d.fileName).readBytes()
+                    } catch (_: Exception) {
+                        continue
+                    }
+                    put(JSONObject()
+                        .put("name", d.displayName)
+                        .put("languages", d.languages.joinToString(","))
+                        .put("enabled", d.enabled)
+                        .put("data", Base64.getEncoder().encodeToString(bytes)))
+                }
+            })
+        }
+        return root.toString(2)
     }
 
+    data class ImportResult(val settings: Int, val personalWords: Int, val dictionaries: Int)
+
     /**
-     * Applies a file from [exportSettings]: the number of settings set, or null if it is not one.
-     * Settings the file leaves out were at their default when exported, so they are reset too.
+     * Applies a file from [exportSettings], or returns null if it is not one. Settings the file
+     * leaves out were at their default when exported, so they are reset too; personal words and
+     * dictionaries are added to the ones already here.
      */
-    fun importSettings(context: Context, json: String): Int? {
-        val parsed = parseSettings(json) ?: return null
+    fun importSettings(context: Context, json: String): ImportResult? {
+        val root = parseRoot(json) ?: return null
+        val parsed = parseValues(root.getJSONObject("values"))
         val editor = prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -871,21 +932,28 @@ object KiboPrefs {
             }
         }
         editor.apply()
-        return parsed.values.count { it != null }
+        val words = parsePersonalWords(root)
+        if (words.isNotEmpty()) mergePersonalWords(context, words)
+        return ImportResult(parsed.values.count { it != null }, words.size, importBackupDictionaries(context, root))
+    }
+
+    private fun parseRoot(json: String): JSONObject? {
+        val root = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            return null
+        }
+        return root.takeIf { it.optString("format") == SETTINGS_FILE_FORMAT && it.optJSONObject("values") != null }
     }
 
     /**
      * What [importSettings] would write: a value per setting in the file, null for each one it
      * leaves out (reset), and no entry for a wrongly typed value, which keeps the current one.
      */
-    internal fun parseSettings(json: String): Map<String, Any?>? {
-        val root = try {
-            JSONObject(json)
-        } catch (_: JSONException) {
-            return null
-        }
-        if (root.optString("format") != SETTINGS_FILE_FORMAT) return null
-        val values = root.optJSONObject("values") ?: return null
+    internal fun parseSettings(json: String): Map<String, Any?>? =
+        parseRoot(json)?.let { parseValues(it.getJSONObject("values")) }
+
+    private fun parseValues(values: JSONObject): Map<String, Any?> {
         val parsed = HashMap<String, Any?>()
         for ((key, type) in portableSettings()) {
             val value = values.opt(key)
@@ -900,6 +968,57 @@ object KiboPrefs {
             } ?: continue
         }
         return parsed
+    }
+
+    internal fun parsePersonalWords(json: String): List<PersonalWordEntry> =
+        parseRoot(json)?.let(::parsePersonalWords).orEmpty()
+
+    private fun parsePersonalWords(root: JSONObject): List<PersonalWordEntry> {
+        val array = root.optJSONArray("personalWords") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val obj = array.optJSONObject(i) ?: return@mapNotNull null
+            val word = cleanEntryField(obj.optString("word"))
+            if (word.isEmpty()) return@mapNotNull null
+            PersonalWordEntry(
+                id = "",
+                word = word,
+                languages = parseLanguagesSet(obj.optString("languages")),
+                shortcut = cleanEntryField(obj.optString("shortcut"))
+            )
+        }
+    }
+
+    @Synchronized
+    private fun mergePersonalWords(context: Context, incoming: List<PersonalWordEntry>) {
+        val current = getPersonalWords(context)
+        // Inserted at the top one by one, so walk backwards to keep the exported order.
+        for (entry in incoming.asReversed()) {
+            current.removeAll { it.word.equals(entry.word, ignoreCase = true) }
+            current.add(0, entry.copy(id = nextClipboardId().toString()))
+        }
+        savePersonalWords(context, current)
+    }
+
+    /** A dictionary whose name is already imported is skipped, so importing twice adds nothing. */
+    private fun importBackupDictionaries(context: Context, root: JSONObject): Int {
+        val array = root.optJSONArray("dictionaries") ?: return 0
+        val existing = getImportedDictionaries(context).mapTo(HashSet()) { it.displayName }
+        var imported = 0
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val name = obj.optString("name")
+            if (name.isBlank() || !existing.add(name)) continue
+            val bytes = try {
+                Base64.getDecoder().decode(obj.optString("data"))
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            val dict = importDictionaryBytes(context, bytes, name, parseLanguagesSet(obj.optString("languages")))
+                ?: continue
+            if (!obj.optBoolean("enabled", true)) toggleImportedDictionary(context, dict.id)
+            imported++
+        }
+        return imported
     }
 
     fun isAppearanceGroupLocked(context: Context): Boolean =
@@ -1137,9 +1256,39 @@ object KiboPrefs {
         return DEFAULT_SYM2_CHARS
     }
 
-    fun getCustomLetterChars(context: Context): String {
-        val raw = prefs(context).getString(KEY_CUSTOM_LETTER_CHARS, null)
-        return if (raw != null && raw.length == DEFAULT_LETTER_CHARS.length) raw else DEFAULT_LETTER_CHARS
+    private fun letterRowsKey(lang: String) = "letter_rows_$lang"
+
+    /** The letter rows the keyboard shows for [lang]. */
+    fun getLetterRows(context: Context, lang: String): List<String> {
+        migrateLegacyLetters(context)
+        return KeyboardLayouts.decodeRows(prefs(context).getString(letterRowsKey(lang), null))
+            ?: KeyboardLayouts.defaultLetterRows(lang)
+    }
+
+    /**
+     * Before layouts were per language, one 26-letter order applied everywhere: it becomes the
+     * layout of every 26-letter language, so it keeps working and travels with exports.
+     */
+    private fun migrateLegacyLetters(context: Context) {
+        val sp = prefs(context)
+        val legacy = sp.getString(KEY_CUSTOM_LETTER_CHARS, null) ?: return
+        val editor = sp.edit().remove(KEY_CUSTOM_LETTER_CHARS)
+        if (legacy.length == 26) {
+            val rows = listOf(legacy.substring(0, 10), legacy.substring(10, 19), legacy.substring(19))
+            KeyboardLayouts.decodeRows(KeyboardLayouts.encodeRows(rows))?.let { valid ->
+                for (lang in SUPPORTED_LANGUAGES) {
+                    if (KeyboardLayouts.defaultLetterRows(lang).sumOf { it.length } == 26 && !sp.contains(letterRowsKey(lang))) {
+                        editor.putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(valid))
+                    }
+                }
+            }
+        }
+        editor.apply()
+    }
+
+    fun copyLetterRows(context: Context, from: String, to: Collection<String>) {
+        val encoded = KeyboardLayouts.encodeRows(getLetterRows(context, from))
+        prefs(context).edit().apply { to.forEach { putString(letterRowsKey(it), encoded) } }.apply()
     }
 
     fun assignSymbolWithSwap(context: Context, page: Int, slotIndex: Int, newChar: Char) {
@@ -1165,22 +1314,9 @@ object KiboPrefs {
             .apply()
     }
 
-    fun assignLetterWithSwap(context: Context, slotIndex: Int, newChar: Char) {
-        val lower = newChar.lowercaseChar()
-        val arr = getCustomLetterChars(context).toCharArray()
-        if (slotIndex !in arr.indices) return
-        val oldChar = arr[slotIndex]
-        if (oldChar == lower) return
-
-        val existingIdx = arr.indexOf(lower)
-        if (existingIdx != -1) {
-            arr[existingIdx] = oldChar
-        }
-        arr[slotIndex] = lower
-
-        prefs(context).edit()
-            .putString(KEY_CUSTOM_LETTER_CHARS, String(arr))
-            .apply()
+    fun assignLetterWithSwap(context: Context, lang: String, slotIndex: Int, newChar: Char) {
+        val rows = KeyboardLayouts.swapLetter(getLetterRows(context, lang), slotIndex, newChar)
+        prefs(context).edit().putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(rows)).apply()
     }
 
     /** The settings each Settings card owns, for its "Reset to defaults". */
@@ -1193,11 +1329,11 @@ object KiboPrefs {
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
             KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key,
             KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key
-        ) + ROW_HEIGHT_PCT.map { it.key }
+        ) + ROW_HEIGHT_PCT.map { it.key } + SUPPORTED_LANGUAGES.map(::letterRowsKey)
         SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
         SettingsGroup.TYPING -> listOf(
-            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
+            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
             KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR,
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
             KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,
@@ -1216,6 +1352,7 @@ object KiboPrefs {
             .remove(KEY_CUSTOM_SYM1_CHARS)
             .remove(KEY_CUSTOM_SYM2_CHARS)
             .remove(KEY_CUSTOM_LETTER_CHARS)
+            .apply { SUPPORTED_LANGUAGES.forEach { remove(letterRowsKey(it)) } }
             .apply()
     }
 

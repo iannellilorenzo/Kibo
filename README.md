@@ -43,7 +43,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 ### Multi-Language, Dictionaries & Themes
 
 * **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, and **Spanish (`ES`)** via the spacebar.
-* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's). Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
+* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's), validated at import with their word count shown in Settings. Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
 
 ---
@@ -123,8 +123,10 @@ The decoder lives in `krust-engine/src/predictor.rs` (`decode_glide`). Everythin
    The prior is `ln(frequency)` in the active languages, plus a bounded bonus for words (and word
    pairs) the user writes more often than the corpus predicts, plus the log-lift of the
    dictionary's word pairs after the previous word, when an AOSP `.dict` provides them.
-4. **Pruning:** buckets are sorted by frequency and every candidate has a cheap lower bound on its
-   cost, so the search stops as soon as nothing left can enter the top results.
+4. **Pruning:** buckets are sorted by frequency, so a single frequency threshold (moved only when
+   the top results change) ends each bucket early. Every candidate has a cheap lower bound on its
+   cost, and the alignment stops as soon as its cost plus a lower bound of the cost still to pay
+   (remaining letters, lift point) cannot enter the top results.
 
 Spellings that only differ by Italian accents ("perche" / "perché", "piu'" / "più") draw the same
 gesture, so the dominant accented spelling absorbs the others at load time.

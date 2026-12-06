@@ -78,6 +78,29 @@ object KiboPrefs {
     const val THEME_LIGHT = 2
     const val THEME_DYNAMIC = 3
 
+    /** A bounded integer setting: one place holds its key, range and default. */
+    class IntSetting(private val key: String, val min: Int, val max: Int, val default: Int) {
+        fun get(context: Context): Int = prefs(context).getInt(key, default).coerceIn(min, max)
+        fun set(context: Context, value: Int) {
+            prefs(context).edit().putInt(key, value.coerceIn(min, max)).apply()
+        }
+    }
+
+    val KEY_CORNER_RADIUS_DP = IntSetting("key_corner_radius_dp", 0, 24, 8)
+    val KEY_GAP_DP = IntSetting("key_gap_dp", 0, 16, 6)
+    val KEY_LABEL_SCALE_PCT = IntSetting("key_label_scale_pct", 70, 150, 100)
+    val KEYBOARD_BOTTOM_PAD_DP = IntSetting("keyboard_bottom_pad_dp", 0, 48, 0)
+    val GLIDE_TRAIL_WIDTH_PCT = IntSetting("glide_trail_width_pct", 40, 250, 100)
+    val KEY_SOUND_VOLUME_PCT = IntSetting("key_sound_volume_pct", 5, 100, 40)
+
+    private const val KEY_KEY_SOUND = "key_sound_enabled"
+
+    fun isKeySoundEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_SOUND, false)
+
+    fun setKeySoundEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KEY_SOUND, enabled).apply()
+    }
+
     const val MIN_KEY_HEIGHT_DP = 38
     const val MAX_KEY_HEIGHT_DP = 66
     const val DEFAULT_KEY_HEIGHT_DP = 52

@@ -116,6 +116,13 @@ class KeyboardView(
     private var customLetterChars = KiboPrefs.DEFAULT_LETTER_CHARS
 
     private var hapticEnabled = true
+    private var keySoundEnabled = false
+    private var keySoundVolume = 0.4f
+    private var keyCornerRadiusDp = 8
+    private var keyGapDp = 6
+    private var keyLabelScale = 1f
+    private var extraBottomPadPx = 0
+    private var glideTrailScale = 1f
     private var hapticMuteDnd = true
     private var hapticMuteVibrate = false
     private var hapticMuteSilent = true
@@ -345,6 +352,13 @@ class KeyboardView(
         customLetterChars = KiboPrefs.getCustomLetterChars(context)
 
         hapticEnabled = KiboPrefs.isHapticEnabled(context)
+        keySoundEnabled = KiboPrefs.isKeySoundEnabled(context)
+        keySoundVolume = KiboPrefs.KEY_SOUND_VOLUME_PCT.get(context) / 100f
+        keyCornerRadiusDp = KiboPrefs.KEY_CORNER_RADIUS_DP.get(context)
+        keyGapDp = KiboPrefs.KEY_GAP_DP.get(context)
+        keyLabelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
+        extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
+        glideTrailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         hapticMuteDnd = KiboPrefs.isHapticMuteDndEnabled(context)
         hapticMuteVibrate = KiboPrefs.isHapticMuteVibrateEnabled(context)
         hapticMuteSilent = KiboPrefs.isHapticMuteSilentEnabled(context)
@@ -408,6 +422,17 @@ class KeyboardView(
         return true
     }
 
+    private fun playKeyClick(code: Int) {
+        if (!keySoundEnabled) return
+        val effect = when (code) {
+            ' '.code -> AudioManager.FX_KEYPRESS_SPACEBAR
+            KrustBridge.KEY_BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
+            KrustBridge.KEY_ENTER -> AudioManager.FX_KEYPRESS_RETURN
+            else -> AudioManager.FX_KEYPRESS_STANDARD
+        }
+        audioManager?.playSoundEffect(effect, keySoundVolume)
+    }
+
     private fun triggerHaptic(constant: Int) {
         if (shouldAllowHaptic()) {
             performHapticFeedback(constant)
@@ -465,15 +490,15 @@ class KeyboardView(
                 )
             }
             glideTrailPath.lineTo(glideRawXs[lastIdx], glideRawYs[lastIdx])
-            glideTrailPaint.strokeWidth = smoothTrailStrokePx
+            glideTrailPaint.strokeWidth = smoothTrailStrokePx * glideTrailScale
             glideTrailPaint.color = rgb or ((trailFadeAlpha * 210f).toInt().coerceIn(0, 255) shl 24)
             canvas.drawPath(glideTrailPath, glideTrailPaint)
             return
         }
 
         val span = (totalPts - 1 - startIdx).coerceAtLeast(1)
-        val maxStroke = dp(7).toFloat() * (0.45f + 0.55f * trailFadeAlpha)
-        val minStroke = dp(1).toFloat()
+        val maxStroke = dp(7).toFloat() * (0.45f + 0.55f * trailFadeAlpha) * glideTrailScale
+        val minStroke = dp(1).toFloat() * glideTrailScale
 
         for (i in (startIdx + 1) until totalPts) {
             val t = (i - startIdx).toFloat() / span.toFloat()
@@ -554,7 +579,7 @@ class KeyboardView(
                 WindowInsets.Type.displayCutout()
         val localBottom = insets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
         val rootBottom = rootWindowInsets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
-        val targetBottom = baseBottomPad + maxOf(localBottom, rootBottom)
+        val targetBottom = baseBottomPad + extraBottomPadPx + maxOf(localBottom, rootBottom)
 
         val bounds = currentWindowBoundsPx()
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
@@ -572,7 +597,7 @@ class KeyboardView(
     }
 
     private fun keyBackgroundForStyle(style: Int): android.graphics.drawable.Drawable {
-        val radiusPx = dp(8).toFloat()
+        val radiusPx = dp(keyCornerRadiusDp).toFloat()
         val borderPx = if (keyBordersEnabled) dp(1) else 0
         return when (style) {
             STYLE_ENTER -> palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radiusPx, 0)
@@ -648,7 +673,8 @@ class KeyboardView(
         }
 
         val rowHeight = dp(effectiveHeightDp)
-        val keyMargin = dp(if (windowWidthDp < 360f) 2 else 3)
+        // Each key takes half the gap on every side, so neighbours end up keyGapDp apart.
+        val keyMargin = dp(keyGapDp) / 2
 
         if (clipboardPanelOpen) {
             addView(buildClipboardPanel(rowHeight * rowCount))
@@ -656,8 +682,8 @@ class KeyboardView(
             return
         }
 
-        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f)
-        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f)
+        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f) * keyLabelScale
+        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f) * keyLabelScale
 
         for (row in rows) {
             val rowLayout = LinearLayout(context).apply {
@@ -1962,6 +1988,7 @@ class KeyboardView(
         view.isPressed = true
         if (emitHaptic) {
             triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            playKeyClick(keySpecs[keyIdx].code)
         }
     }
 

@@ -5,9 +5,13 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -15,10 +19,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWordsActivity
@@ -37,6 +45,9 @@ class SettingsActivity : Activity() {
         private const val REQ_IMPORT_PERSONAL = 205
         private const val REQ_EXPORT_GLIDE_SAMPLES = 206
 
+        private const val DIVIDER_TAG = "divider"
+        private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+
         private val PRESET_SWATCH_COLORS = intArrayOf(
             0xFF4F8EF7.toInt(), // Cobalt Blue
             0xFF10B981.toInt(), // Emerald
@@ -47,6 +58,15 @@ class SettingsActivity : Activity() {
             0xFF06B6D4.toInt()  // Cyan
         )
     }
+
+    /** A card the settings search filters row by row through the children of [body]. */
+    private class Section(val title: String, val card: View, val body: ViewGroup)
+
+    private val sections = ArrayList<Section>()
+    // Visibility each view had before the search hid it, restored when the query changes.
+    private val hiddenBySearch = HashMap<View, Int>()
+    private var scrollRoot: ScrollView? = null
+    private var setupCard: LinearLayout? = null
 
     private var importedDictsListContainer: LinearLayout? = null
     private var personalWordsListContainer: LinearLayout? = null
@@ -92,12 +112,13 @@ class SettingsActivity : Activity() {
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(12), dp(4), 0)
         }
 
         titleRow.addView(TextView(this).apply {
             text = "Kibo"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(getColor(R.color.key_text))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -107,27 +128,30 @@ class SettingsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_bg))
-            background = roundedBox(getColor(R.color.key_bg), 8)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = roundedBox(withAlpha(getColor(R.color.key_enter_bg), 0x26), 12)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
         })
         container.addView(titleRow)
 
         container.addView(TextView(this).apply {
-            text = "Lightweight local keyboard powered by Krust"
+            text = "Your keyboard, offline and on your terms"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(getColor(R.color.key_text))
             alpha = 0.7f
-            setPadding(0, dp(2), 0, dp(20))
+            setPadding(dp(4), dp(2), dp(4), dp(16))
         })
 
-        container.addView(createActionButton("1. Enable Kibo in System Settings") {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        })
+        setupCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }.also { container.addView(it) }
+        refreshSetupCard()
 
-        container.addView(createActionButton("2. Select Active Keyboard") {
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showInputMethodPicker()
-        })
+        container.addView(createSettingsSearchBar())
+        val sectionChipsIndex = container.childCount
 
         // Group 1: Appearance & Theme
         val appearanceBody = LinearLayout(this).apply {
@@ -157,6 +181,22 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setKeyPreviewEnabled(this, checked)
         })
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createIntSettingSlider(
+            "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
+        ))
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createIntSettingSlider(
+            "Key spacing", "Gap between neighbouring keys", KiboPrefs.KEY_GAP_DP, "dp"
+        ))
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createIntSettingSlider(
+            "Key label size", "Scale of letters and key labels", KiboPrefs.KEY_LABEL_SCALE_PCT, "%"
+        ))
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createIntSettingSlider(
+            "Glide trail width", "Thickness of the trail drawn while swiping", KiboPrefs.GLIDE_TRAIL_WIDTH_PCT, "%"
+        ))
 
         container.addView(
             createLockableGroupCard(
@@ -258,6 +298,13 @@ class SettingsActivity : Activity() {
         ) { valueDp ->
             KiboPrefs.setKeyHeightDp(this, valueDp)
         })
+        layoutBody.addView(divider())
+        layoutBody.addView(createIntSettingSlider(
+            "Bottom padding",
+            "Extra space under the keyboard, so the bottom row sits where your thumbs rest",
+            KiboPrefs.KEYBOARD_BOTTOM_PAD_DP,
+            "dp"
+        ))
         layoutBody.addView(divider())
         layoutBody.addView(createKeyLayoutEditorSection())
 
@@ -625,8 +672,10 @@ class SettingsActivity : Activity() {
         typingBody.addView(divider())
 
         typingBody.addView(subsectionTitle("Learned words"))
-        typingBody.addView(subsectionSubtitle("Search and forget the words Kibo learned from your typing"))
-        learnedWordsButton = createActionButton("Manage learned words") {
+        typingBody.addView(subsectionSubtitle(
+            "Search and forget the words Kibo learned from your typing. Long-press a suggestion on the keyboard to stop seeing it"
+        ))
+        learnedWordsButton = createActionButton("Manage learned and removed words") {
             startActivity(Intent(this, LearnedWordsActivity::class.java))
         }
         typingBody.addView(learnedWordsButton)
@@ -703,6 +752,21 @@ class SettingsActivity : Activity() {
         typingBody.addView(hapticMuteSilentRow)
         typingBody.addView(divider())
 
+        val keySoundVolumeRow = createIntSettingSlider(
+            "Key sound volume", "Loudness of the click, on the system sounds volume", KiboPrefs.KEY_SOUND_VOLUME_PCT, "%"
+        )
+        typingBody.addView(createSwitchRow(
+            title = "Key press sound",
+            subtitle = "Play a click on every key press",
+            initialValue = KiboPrefs.isKeySoundEnabled(this)
+        ) { checked ->
+            KiboPrefs.setKeySoundEnabled(this, checked)
+            setViewTreeEnabled(keySoundVolumeRow, checked)
+        })
+        typingBody.addView(divider())
+        typingBody.addView(keySoundVolumeRow)
+        typingBody.addView(divider())
+
         typingBody.addView(createPrecisionSliderRow(
             title = "Long-press delay (accents)",
             subtitle = "Hold duration before accented character popup opens",
@@ -772,12 +836,14 @@ class SettingsActivity : Activity() {
                         applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
                         setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
                         setViewTreeEnabled(glideTrailRow, KiboPrefs.isGlideTypingEnabled(this))
+                        setViewTreeEnabled(keySoundVolumeRow, KiboPrefs.isKeySoundEnabled(this))
                     }
                 }
             )
         )
 
-        // Attach container once to ScrollView
+        container.addView(createSectionChips(), sectionChipsIndex)
+        scrollRoot = root
         root.addView(container)
 
         val isDark = (resources.configuration.uiMode and
@@ -910,10 +976,173 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        learnedWordsButton?.text = "Manage learned words (${LearnedVocabulary.entries(this).size})"
+        learnedWordsButton?.text = "Manage learned and removed words (${LearnedVocabulary.entries(this).size})"
+        refreshSetupCard()
         glideSamplesSubtitle?.text = "${GlideSampleRecorder.count(this)} swipes recorded"
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionariesList()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The input method picker is a dialog: closing it refocuses this window without onResume.
+        if (hasFocus) refreshSetupCard()
+    }
+
+    private fun refreshSetupCard() {
+        val card = setupCard ?: return
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.startsWith("$packageName/") == true
+        card.removeAllViews()
+        val accent = getColor(R.color.key_enter_bg)
+        if (enabled && selected) {
+            card.background = roundedBox(withAlpha(accent, 0x1F), 20)
+            card.setPadding(dp(16), dp(12), dp(16), dp(12))
+            card.addView(TextView(this).apply {
+                text = "\u2713  Kibo is your active keyboard"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(accent)
+            })
+            return
+        }
+        card.background = roundedBox(getColor(R.color.key_bg), 24)
+        card.setPadding(dp(18), dp(16), dp(18), dp(10))
+        card.addView(cardTitle("Get started").apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(4) }
+        })
+        card.addView(createSetupStep(1, "Enable Kibo", "Turn it on in the system keyboard list", enabled) {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
+        card.addView(createSetupStep(2, "Switch to Kibo", "Make it the keyboard you type with", selected) {
+            imm.showInputMethodPicker()
+        })
+    }
+
+    private fun createSetupStep(number: Int, title: String, subtitle: String, done: Boolean, onClick: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            val accent = getColor(R.color.key_enter_bg)
+            addView(TextView(this@SettingsActivity).apply {
+                text = if (done) "\u2713" else "$number"
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (done) accent else getColor(R.color.key_enter_text))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (done) withAlpha(accent, 0x26) else accent)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(14) }
+            })
+            addView(LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(subsectionTitle(title))
+                addView(subsectionSubtitle(if (done) "Done" else subtitle).apply { setPadding(0, dp(2), 0, 0) })
+            })
+            if (!done) {
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "\u203A"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                    setTextColor(accent)
+                })
+                background = rippleBackground(16)
+                setOnClickListener { onClick() }
+            } else {
+                alpha = 0.75f
+            }
+        }
+
+    private fun createSettingsSearchBar(): View = EditText(this).apply {
+        hint = "\uD83D\uDD0D  Search settings"
+        setTextColor(getColor(R.color.key_text))
+        setHintTextColor(withAlpha(getColor(R.color.key_text), 0x80))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        isSingleLine = true
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        background = roundedBox(getColor(R.color.key_bg), 28)
+        setPadding(dp(18), dp(13), dp(18), dp(13))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) }
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = applySettingsSearch(s?.toString().orEmpty())
+        })
+    }
+
+    /** Hides every row whose text does not contain all query words; a matching card title keeps its card. */
+    private fun applySettingsSearch(query: String) {
+        for ((view, visibility) in hiddenBySearch) view.visibility = visibility
+        hiddenBySearch.clear()
+        val tokens = query.split(' ').filter { it.isNotBlank() }.map(FuzzyMatcher::Key)
+        if (tokens.isEmpty()) return
+
+        fun hide(view: View) {
+            hiddenBySearch[view] = view.visibility
+            view.visibility = View.GONE
+        }
+        fun matches(text: String): Boolean {
+            val words = text.split(NON_WORD).filter { it.isNotEmpty() }.map(FuzzyMatcher::Key)
+            // Below 400 FuzzyMatcher only finds scattered letters, too loose for labels.
+            return tokens.all { t -> words.any { (FuzzyMatcher.score(t, it) ?: 0) >= 400 } }
+        }
+
+        for (section in sections) {
+            if (matches(section.title)) continue
+            var anyVisible = false
+            for (i in 0 until section.body.childCount) {
+                val row = section.body.getChildAt(i)
+                if (row.visibility == View.GONE) continue
+                if (row.tag == DIVIDER_TAG || !matches(collectText(row))) hide(row) else anyVisible = true
+            }
+            if (!anyVisible) hide(section.card)
+        }
+        scrollRoot?.scrollTo(0, 0)
+    }
+
+    private fun collectText(view: View): String = when (view) {
+        is EditText -> view.hint?.toString().orEmpty()
+        is TextView -> view.text?.toString().orEmpty()
+        is ViewGroup -> (0 until view.childCount).joinToString(" ") { collectText(view.getChildAt(it)) }
+        else -> ""
+    }
+
+    private fun createSectionChips(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(6))
+        }
+        for (section in sections) {
+            row.addView(TextView(this).apply {
+                text = section.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(R.color.key_text))
+                background = rippleBackground(18, getColor(R.color.key_bg))
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                setOnClickListener { scrollRoot?.smoothScrollTo(0, (section.card.top - dp(8)).coerceAtLeast(0)) }
+            })
+        }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
     }
 
     private fun showLanguageSelectionDialog(
@@ -1466,40 +1695,9 @@ class SettingsActivity : Activity() {
         var locked = KiboPrefs.isToolbarGroupLocked(this)
         var items = KiboPrefs.getToolbarConfig(this)
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = roundedBox(getColor(R.color.key_bg), 14)
-            val p = dp(16)
-            setPadding(p, p, p, p)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(12)
-            }
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(12)
-            }
-        }
-
-        header.addView(TextView(this).apply {
-            text = "COMMAND TOOLBAR"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.08f
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.65f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
+        val card = createCardContainer()
+        val header = createCardHeader()
+        header.addView(cardTitle("Command toolbar"))
 
         val resetBtn = Button(this).apply {
             text = "Reset"
@@ -1508,7 +1706,7 @@ class SettingsActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
             background = roundedBox(getColor(R.color.key_action_bg), 10)
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(12), 0, dp(12), 0)
             minimumWidth = 0
             minimumHeight = 0
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply {
@@ -1599,7 +1797,7 @@ class SettingsActivity : Activity() {
             )
             lockBtn.background = roundedBox(
                 getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
-                10
+                18
             )
         }
 
@@ -1612,6 +1810,7 @@ class SettingsActivity : Activity() {
         rebuildRows()
         renderLockState()
         card.addView(body)
+        sections.add(Section("Command toolbar", card, body))
         return card
     }
 
@@ -1877,7 +2076,7 @@ class SettingsActivity : Activity() {
                     setTextColor(getColor(if (selected) R.color.key_enter_text else R.color.key_text))
                     background = roundedBox(
                         getColor(if (selected) R.color.key_enter_bg else R.color.key_action_bg),
-                        10
+                        20
                     )
                 }
             }
@@ -1921,41 +2120,9 @@ class SettingsActivity : Activity() {
         onApplyExtraState: (Boolean) -> Unit
     ): LinearLayout {
         var locked = initialLocked
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = roundedBox(getColor(R.color.key_bg), 14)
-            val p = dp(16)
-            setPadding(p, p, p, p)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(12)
-            }
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(12)
-            }
-        }
-
-        header.addView(TextView(this).apply {
-            text = groupTitle.uppercase()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.08f
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.65f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
+        val card = createCardContainer()
+        val header = createCardHeader()
+        header.addView(cardTitle(groupTitle))
 
         val lockBtn = ImageButton(this).apply {
             scaleType = ImageView.ScaleType.CENTER
@@ -1971,7 +2138,7 @@ class SettingsActivity : Activity() {
             )
             lockBtn.background = roundedBox(
                 getColor(if (locked) R.color.key_enter_bg else R.color.key_action_bg),
-                10
+                18
             )
         }
 
@@ -1985,7 +2152,49 @@ class SettingsActivity : Activity() {
         header.addView(lockBtn)
         card.addView(header)
         card.addView(body)
+        sections.add(Section(groupTitle, card, body))
         return card
+    }
+
+    private fun createCardContainer() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundedBox(getColor(R.color.key_bg), 24)
+        setPadding(dp(18), dp(16), dp(18), dp(18))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(10)
+        }
+    }
+
+    private fun createCardHeader() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(14) }
+    }
+
+    private fun cardTitle(label: String) = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setTextColor(getColor(R.color.key_text))
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    private fun rippleBackground(radiusDp: Int, fill: Int = android.graphics.Color.TRANSPARENT): RippleDrawable {
+        val shape = roundedBox(fill, radiusDp)
+        return RippleDrawable(
+            ColorStateList.valueOf(withAlpha(getColor(R.color.key_text), 0x1F)),
+            shape,
+            roundedBox(android.graphics.Color.WHITE, radiusDp)
+        )
     }
 
     private fun setViewTreeEnabled(view: View, enabled: Boolean) {
@@ -2020,7 +2229,7 @@ class SettingsActivity : Activity() {
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = roundedBox(getColor(R.color.key_bg), 10)
+            background = roundedBox(getColor(R.color.key_action_bg), 22)
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         val buttons = ArrayList<TextView>(options.size)
@@ -2030,7 +2239,7 @@ class SettingsActivity : Activity() {
             for (i in options.indices) {
                 val active = options[i].first == selected
                 buttons[i].setTextColor(getColor(if (active) R.color.key_enter_text else R.color.key_text))
-                buttons[i].background = if (active) roundedBox(getColor(R.color.key_enter_bg), 8) else null
+                buttons[i].background = if (active) roundedBox(getColor(R.color.key_enter_bg), 20) else null
             }
         }
 
@@ -2137,14 +2346,15 @@ class SettingsActivity : Activity() {
     }
 
     private fun divider(): View = View(this).apply {
+        tag = DIVIDER_TAG
         setBackgroundColor(getColor(R.color.key_text))
-        alpha = 0.12f
+        alpha = 0.08f
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(1)
         ).apply {
-            topMargin = dp(14)
-            bottomMargin = dp(14)
+            topMargin = dp(12)
+            bottomMargin = dp(12)
         }
     }
 
@@ -2155,10 +2365,11 @@ class SettingsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_text))
-            background = roundedBox(getColor(R.color.key_enter_bg), 12)
+            background = roundedBox(getColor(R.color.key_enter_bg), 26)
+            stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(48)
+                dp(50)
             ).apply {
                 bottomMargin = dp(10)
             }
@@ -2198,13 +2409,23 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(2), 0, 0)
         })
 
+        val accent = getColor(R.color.key_enter_bg)
+        val checkedStates = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         val toggle = Switch(this).apply {
             isChecked = initialValue
+            thumbTintList = ColorStateList(checkedStates, intArrayOf(accent, getColor(R.color.key_action_bg)))
+            trackTintList = ColorStateList(
+                checkedStates,
+                intArrayOf(withAlpha(accent, 0x80), withAlpha(getColor(R.color.key_text), 0x33))
+            )
             setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
         }
 
         row.addView(labels)
         row.addView(toggle)
+        row.background = rippleBackground(14)
+        row.setPadding(dp(6), dp(6), dp(2), dp(6))
+        row.setOnClickListener { if (toggle.isEnabled) toggle.toggle() }
         return row
     }
 
@@ -2217,6 +2438,7 @@ class SettingsActivity : Activity() {
         unit: String,
         step: Int = 1,
         formatValue: ((Int) -> String)? = null,
+        defaultValue: Int? = null,
         onValueChanged: (Int) -> Unit
     ): LinearLayout {
         var current = initial.coerceIn(min, max)
@@ -2241,9 +2463,12 @@ class SettingsActivity : Activity() {
 
         val valueText = TextView(this).apply {
             text = display(current)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_bg))
+            background = rippleBackground(14, withAlpha(getColor(R.color.key_enter_bg), 0x1F))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            contentDescription = "$title: tap to type a value"
         }
         header.addView(valueText)
         wrapper.addView(header)
@@ -2262,6 +2487,10 @@ class SettingsActivity : Activity() {
         }
 
         val seekBar = SeekBar(this).apply {
+            val accent = ColorStateList.valueOf(getColor(R.color.key_enter_bg))
+            progressTintList = accent
+            thumbTintList = accent
+            progressBackgroundTintList = ColorStateList.valueOf(withAlpha(getColor(R.color.key_text), 0x40))
             this.max = (max - min) / step
             progress = (current - min) / step
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -2286,8 +2515,11 @@ class SettingsActivity : Activity() {
             }
         }
 
-        val decBtn = createStepButton("<") { updateValue(current - step) }
-        val incBtn = createStepButton(">") { updateValue(current + step) }
+        val decBtn = createStepButton("\u2212") { updateValue(current - step) }
+        val incBtn = createStepButton("+") { updateValue(current + step) }
+        valueText.setOnClickListener {
+            promptNumber(title, min, max, step, unit, current, defaultValue) { updateValue(it) }
+        }
 
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -2312,13 +2544,92 @@ class SettingsActivity : Activity() {
         return wrapper
     }
 
+    private fun createIntSettingSlider(
+        title: String,
+        subtitle: String,
+        setting: KiboPrefs.IntSetting,
+        unit: String
+    ) = createPrecisionSliderRow(
+        title = title,
+        subtitle = subtitle,
+        min = setting.min,
+        max = setting.max,
+        initial = setting.get(this),
+        unit = unit,
+        defaultValue = setting.default
+    ) { setting.set(this, it) }
+
+    /** Typed entry for a slider: out-of-range values are clamped and snapped to [step], never rejected. */
+    private fun promptNumber(
+        title: String,
+        min: Int,
+        max: Int,
+        step: Int,
+        unit: String,
+        current: Int,
+        defaultValue: Int?,
+        onPick: (Int) -> Unit
+    ) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or (if (min < 0) InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setText(current.toString())
+            selectAll()
+            hint = "$min\u2013$max"
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(input)
+            addView(subsectionSubtitle(
+                "Between $min and $max $unit" + if (step > 1) ", in steps of $step" else ""
+            ))
+        }
+
+        fun commit() {
+            val typed = input.text?.toString()?.trim()?.toIntOrNull()
+            if (typed == null) {
+                android.widget.Toast.makeText(this, "Enter a whole number", android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            val snapped = (min + Math.round((typed.coerceIn(min, max) - min) / step.toFloat()) * step).coerceIn(min, max)
+            if (snapped != typed) {
+                android.widget.Toast.makeText(this, "Set to $snapped $unit (allowed $min\u2013$max)", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            onPick(snapped)
+        }
+
+        val builder = android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("Set") { _, _ -> commit() }
+            .setNegativeButton("Cancel", null)
+        if (defaultValue != null) {
+            builder.setNeutralButton("Default ($defaultValue)") { _, _ -> onPick(defaultValue) }
+        }
+        val dialog = builder.create()
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                commit()
+                dialog.dismiss()
+                true
+            } else {
+                false
+            }
+        }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        input.requestFocus()
+    }
+
     private fun createStepButton(symbol: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = symbol
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_action_bg), 8)
+            background = roundedBox(getColor(R.color.key_action_bg), 18)
+            stateListAnimator = null
             setPadding(0, 0, 0, 0)
             minimumWidth = 0
             minimumHeight = 0

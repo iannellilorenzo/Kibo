@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.app.Activity
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -44,6 +45,8 @@ class SettingsActivity : Activity() {
         private const val REQ_IMPORT_DICT = 204
         private const val REQ_IMPORT_PERSONAL = 205
         private const val REQ_EXPORT_GLIDE_SAMPLES = 206
+        private const val REQ_EXPORT_SETTINGS = 207
+        private const val REQ_IMPORT_SETTINGS = 208
 
         private const val DIVIDER_TAG = "divider"
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -67,6 +70,12 @@ class SettingsActivity : Activity() {
     private val hiddenBySearch = HashMap<View, Int>()
     private var scrollRoot: ScrollView? = null
     private var setupCard: LinearLayout? = null
+
+    private val keyboardPreviews = ArrayList<KeyboardPreviewView>()
+    // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
+    private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        for (preview in keyboardPreviews) preview.refresh()
+    }
 
     private var importedDictsListContainer: LinearLayout? = null
     private var personalWordsListContainer: LinearLayout? = null
@@ -157,6 +166,7 @@ class SettingsActivity : Activity() {
         val appearanceBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        appearanceBody.addView(createKeyboardPreview())
         // Assigned once the Typing card exists; theme-dependent pickers re-evaluate on change.
         var onThemeModeChanged: () -> Unit = {}
         appearanceBody.addView(createThemeSelectorRow(
@@ -264,6 +274,7 @@ class SettingsActivity : Activity() {
         val layoutBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        layoutBody.addView(createKeyboardPreview())
         layoutBody.addView(createSwitchRow(
             title = "Number row (letters)",
             subtitle = "Pin a dedicated 1-0 row above ABC letters",
@@ -842,6 +853,7 @@ class SettingsActivity : Activity() {
             )
         )
 
+        container.addView(createBackupCard())
         container.addView(createSectionChips(), sectionChipsIndex)
         scrollRoot = root
         root.addView(container)
@@ -971,6 +983,7 @@ class SettingsActivity : Activity() {
         }
 
         setContentView(rootLayout)
+        KiboPrefs.registerChangeListener(this, previewRefresher)
         rootLayout.requestApplyInsets()
     }
 
@@ -981,6 +994,51 @@ class SettingsActivity : Activity() {
         glideSamplesSubtitle?.text = "${GlideSampleRecorder.count(this)} swipes recorded"
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionariesList()
+    }
+
+    override fun onDestroy() {
+        KiboPrefs.unregisterChangeListener(this, previewRefresher)
+        super.onDestroy()
+    }
+
+    private fun createKeyboardPreview(): View = KeyboardPreviewView(this).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(14) }
+        contentDescription = "Keyboard preview"
+        keyboardPreviews.add(this)
+    }
+
+    private fun createBackupCard(): View {
+        val card = createCardContainer()
+        card.addView(createCardHeader().apply { addView(cardTitle("Backup & restore")) })
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(subsectionSubtitle(
+            "Save theme, key style, layout, toolbar and typing settings to a file, or load them on " +
+                "another phone. Learned words, dictionaries, shortcuts and clipboard stay out."
+        ))
+        body.addView(createActionButton("Export settings") {
+            val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "kibo_settings.json")
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(picker, REQ_EXPORT_SETTINGS)
+        })
+        body.addView(createActionButton("Import settings") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                // Some file managers report .json as text/plain or octet-stream.
+                type = "*/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(picker, REQ_IMPORT_SETTINGS)
+        })
+        card.addView(body)
+        sections.add(Section("Backup & restore", card, body))
+        return card
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1176,6 +1234,37 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
 
         when (requestCode) {
+            REQ_EXPORT_SETTINGS -> {
+                val ok = try {
+                    contentResolver.openOutputStream(uri)?.use {
+                        it.write(KiboPrefs.exportSettings(this).toByteArray(Charsets.UTF_8))
+                    } != null
+                } catch (_: Exception) {
+                    false
+                }
+                android.widget.Toast.makeText(
+                    this,
+                    if (ok) "Settings exported" else "Could not write the file",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            REQ_IMPORT_SETTINGS -> {
+                val json = try {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                } catch (_: Exception) {
+                    null
+                }
+                val applied = json?.let { KiboPrefs.importSettings(this, it) }
+                if (applied == null) {
+                    android.widget.Toast.makeText(this, "Not a Kibo settings file", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    KiboPrefs.syncToRust(this)
+                    KiboDictionaryLoader.reloadAllAsync(this)
+                    android.widget.Toast.makeText(this, "Imported $applied settings", android.widget.Toast.LENGTH_SHORT).show()
+                    // Every row was built from the old values.
+                    recreate()
+                }
+            }
             REQ_EXPORT_GLIDE_SAMPLES -> {
                 val ok = try {
                     contentResolver.openOutputStream(uri)?.use { GlideSampleRecorder.exportTo(this, it) } != null

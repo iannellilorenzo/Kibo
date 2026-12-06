@@ -10,6 +10,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import org.json.JSONException
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -79,7 +81,7 @@ object KiboPrefs {
     const val THEME_DYNAMIC = 3
 
     /** A bounded integer setting: one place holds its key, range and default. */
-    class IntSetting(private val key: String, val min: Int, val max: Int, val default: Int) {
+    class IntSetting(val key: String, val min: Int, val max: Int, val default: Int) {
         fun get(context: Context): Int = prefs(context).getInt(key, default).coerceIn(min, max)
         fun set(context: Context, value: Int) {
             prefs(context).edit().putInt(key, value.coerceIn(min, max)).apply()
@@ -771,6 +773,89 @@ object KiboPrefs {
     private fun prefs(context: Context): SharedPreferences =
         context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** SharedPreferences keeps listeners weakly: the caller must hold [listener] while registered. */
+    fun registerChangeListener(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs(context).registerOnSharedPreferenceChangeListener(listener)
+
+    fun unregisterChangeListener(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
+
+    private const val SETTINGS_FILE_FORMAT = "kibo-settings"
+
+    /**
+     * Settings carried by export/import, with the type they are stored as ('b'oolean, 'i'nt,
+     * 's'tring). Learned words, dictionaries, shortcuts and clipboard are user data and stay out.
+     * Import checks each value against this type, since a mismatch would make the getter throw.
+     */
+    private fun portableSettings(): Map<String, Char> = mapOf(
+        KEY_APPEARANCE_LOCKED to 'b', KEY_TOOLBAR_LOCKED to 'b', KEY_CLIPBOARD_LOCKED to 'b',
+        KEY_LAYOUT_LOCKED to 'b', KEY_TYPING_LOCKED to 'b',
+        KEY_THEME_MODE to 'i', KEY_KEY_BORDERS to 'b', KEY_KEY_PREVIEW to 'b',
+        KEY_TOOLBAR_ENABLED to 'b', KEY_TOOLBAR_MULTI_ROW to 'b', KEY_TOOLBAR_ITEMS to 's',
+        KEY_AUTO_CAPS to 'b', KEY_NUMBER_ROW to 'b', KEY_SYMBOLS_NUMBER_ROW to 'b',
+        KEY_KEY_HEIGHT_DP to 'i', KEY_SPLIT_LANDSCAPE to 'b',
+        KEY_BACKSPACE_CHAR_SPEED_MS to 'i', KEY_BACKSPACE_BY_WORD to 'b', KEY_BACKSPACE_WORD_SPEED_MS to 'i',
+        KEY_LONG_PRESS_DELAY_MS to 'i', KEY_NUMPAD_LONG_PRESS_MS to 'i',
+        KEY_HAPTIC_ENABLED to 'b', KEY_HAPTIC_MUTE_DND to 'b', KEY_HAPTIC_MUTE_VIBRATE to 'b',
+        KEY_HAPTIC_MUTE_SILENT to 'b',
+        KEY_CUSTOM_SYM1_CHARS to 's', KEY_CUSTOM_SYM2_CHARS to 's', KEY_CUSTOM_LETTER_CHARS to 's',
+        KEY_CLIPBOARD_MAX_ITEMS to 'i', KEY_CLIPBOARD_TTL_MINUTES to 'i', KEY_CLIPBOARD_PINNED_TTL_MINUTES to 'i',
+        KEY_KEY_SOUND to 'b', KEY_SUGGESTIONS_ENABLED to 'b', KEY_AUTO_CORRECT_ENABLED to 'b',
+        KEY_DOUBLE_SPACE_PERIOD to 'b', KEY_BASE_DICT_ENABLED to 'b',
+        KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
+        KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
+        KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i'
+    ) + listOf(
+        KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
+        KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT
+    ).associate { it.key to 'i' }
+
+    /** Every setting the user changed, as JSON; untouched ones keep following future defaults. */
+    fun exportSettings(context: Context): String {
+        val stored = prefs(context).all
+        val values = JSONObject()
+        for (key in portableSettings().keys) {
+            stored[key]?.let { values.put(key, it) }
+        }
+        return JSONObject()
+            .put("format", SETTINGS_FILE_FORMAT)
+            .put("version", 1)
+            .put("values", values)
+            .toString(2)
+    }
+
+    /**
+     * Applies a file from [exportSettings]: the number of settings set, or null if it is not one.
+     * Settings the file leaves out were at their default when exported, so they are reset too.
+     */
+    fun importSettings(context: Context, json: String): Int? {
+        val root = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            return null
+        }
+        if (root.optString("format") != SETTINGS_FILE_FORMAT) return null
+        val values = root.optJSONObject("values") ?: return null
+        val editor = prefs(context).edit()
+        var applied = 0
+        for ((key, type) in portableSettings()) {
+            val value = values.opt(key)
+            if (value == null) {
+                editor.remove(key)
+                continue
+            }
+            val ok = when (type) {
+                'b' -> (value as? Boolean)?.let { editor.putBoolean(key, it) } != null
+                'i' -> (value as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }
+                    ?.let { editor.putInt(key, it.toInt()) } != null
+                else -> (value as? String)?.let { editor.putString(key, it) } != null
+            }
+            if (ok) applied++
+        }
+        editor.apply()
+        return applied
+    }
 
     fun isAppearanceGroupLocked(context: Context): Boolean =
         prefs(context).getBoolean(KEY_APPEARANCE_LOCKED, false)

@@ -1,0 +1,167 @@
+package com.iannox.kibo
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.util.TypedValue
+import android.view.View
+
+/**
+ * A still sketch of the keyboard drawn from the saved settings, so Settings can show a style
+ * change while a slider moves instead of the next time the keyboard opens. It mirrors the sizing
+ * rules of [KeyboardView.renderLayout] but never touches the engine.
+ */
+class KeyboardPreviewView(context: Context) : View(context) {
+
+    private class Key(val label: String, val weight: Float, val style: Int)
+
+    private val rows = listOf(
+        "qwertyuiop".map { Key(it.toString(), 1f, STYLE_NORMAL) },
+        listOf(Key("", 0.5f, STYLE_SPACER)) + "asdfghjkl".map { Key(it.toString(), 1f, STYLE_NORMAL) } +
+            Key("", 0.5f, STYLE_SPACER),
+        listOf(Key("⇧", 1.5f, STYLE_ACTION)) + "zxcvbnm".map { Key(it.toString(), 1f, STYLE_NORMAL) } +
+            Key("⌫", 1.5f, STYLE_ACTION),
+        listOf(
+            Key("?123", 1.5f, STYLE_ACTION),
+            Key(",", 1f, STYLE_NORMAL),
+            Key("", 5f, STYLE_NORMAL),
+            Key(".", 1f, STYLE_NORMAL),
+            Key("⏎", 1.5f, STYLE_ENTER)
+        )
+    )
+
+    // A short swipe over c-i-a-o, to show the trail width and color.
+    private val trailWord = "ciao"
+
+    private lateinit var palette: KeyboardPalette
+    private var rowHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var gapPx = 0f
+    private var bottomPadPx = 0f
+    private var labelScale = 1f
+    private var trailEnabled = true
+    private var trailScale = 1f
+    private var trailSmooth = false
+    private var trailColor = 0
+    private val backgrounds = arrayOfNulls<Drawable>(3)
+
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val keyRect = RectF()
+    private val keyCenters = HashMap<Char, Pair<Float, Float>>()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        val themeMode = KiboPrefs.getThemeMode(context)
+        palette = KeyboardPalette.resolve(context, themeMode)
+        rowHeightDp = KiboPrefs.getKeyHeightDp(context)
+        gapPx = dp(KiboPrefs.KEY_GAP_DP.get(context))
+        bottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
+        labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
+        trailEnabled = KiboPrefs.isGlideTypingEnabled(context) && KiboPrefs.isGlideTrailEnabled(context)
+        trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
+        trailSmooth = KiboPrefs.getGlideTrailStyle(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
+        trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.getGlideTrailColor(context)
+
+        val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
+        val border = if (KiboPrefs.isKeyBordersEnabled(context)) dp(1).toInt() else 0
+        backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
+        backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
+        backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
+        requestLayout()
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = dp(4) + rows.size * dp(rowHeightDp) + dp(6) + bottomPadPx
+        setMeasuredDimension(width, height.toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        backgroundPaint.color = palette.background
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(16), dp(16), backgroundPaint)
+
+        val rowHeight = dp(rowHeightDp)
+        val charTextPx = sp((rowHeightDp * 0.40f).coerceIn(15f, 23f) * labelScale)
+        val actionTextPx = sp((rowHeightDp * 0.28f).coerceIn(11f, 16f) * labelScale)
+        val inset = gapPx / 2f
+        val left = dp(4)
+        val usableWidth = width - 2 * left
+        keyCenters.clear()
+
+        var top = dp(4)
+        for (row in rows) {
+            val unit = usableWidth / row.sumOf { it.weight.toDouble() }.toFloat()
+            var x = left
+            for (key in row) {
+                val keyWidth = key.weight * unit
+                if (key.style != STYLE_SPACER) {
+                    keyRect.set(x + inset, top + inset, x + keyWidth - inset, top + rowHeight - inset)
+                    backgrounds[key.style]?.apply {
+                        setBounds(keyRect.left.toInt(), keyRect.top.toInt(), keyRect.right.toInt(), keyRect.bottom.toInt())
+                        draw(canvas)
+                    }
+                    val isChar = key.label.length == 1 && key.label[0].isLetterOrDigit()
+                    textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
+                    textPaint.typeface = if (key.style == STYLE_NORMAL) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
+                    textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
+                    val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                    canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)
+                    if (isChar) keyCenters[key.label[0]] = keyRect.centerX() to keyRect.centerY()
+                }
+                x += keyWidth
+            }
+            top += rowHeight
+        }
+
+        if (trailEnabled) drawTrail(canvas)
+    }
+
+    /** Same two styles as the keyboard: even width, or tapered from thin to full at the finger. */
+    private fun drawTrail(canvas: Canvas) {
+        val points = trailWord.mapNotNull { keyCenters[it] }
+        if (points.size < 2) return
+        val steps = 10
+        val total = (points.size - 1) * steps
+        val maxStroke = dp(7) * trailScale
+        val minStroke = dp(1) * trailScale
+        val rgb = trailColor and 0x00FFFFFF
+        var prev = points[0]
+        for (i in 1..total) {
+            val seg = minOf((i - 1) / steps, points.size - 2)
+            val t = (i - seg * steps) / steps.toFloat()
+            val (ax, ay) = points[seg]
+            val (bx, by) = points[seg + 1]
+            val next = ax + (bx - ax) * t to ay + (by - ay) * t
+            val progress = if (trailSmooth) 1f else i / total.toFloat()
+            trailPaint.strokeWidth = if (trailSmooth) dp(4.5f) * trailScale else minStroke + (maxStroke - minStroke) * progress
+            trailPaint.color = rgb or ((35 + 175 * progress * progress).toInt().coerceIn(0, 255) shl 24)
+            canvas.drawLine(prev.first, prev.second, next.first, next.second, trailPaint)
+            prev = next
+        }
+    }
+
+    private fun dp(value: Int): Float = value * resources.displayMetrics.density
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
+    private fun sp(value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+
+    private companion object {
+        const val STYLE_NORMAL = 0
+        const val STYLE_ACTION = 1
+        const val STYLE_ENTER = 2
+        const val STYLE_SPACER = -1
+    }
+}

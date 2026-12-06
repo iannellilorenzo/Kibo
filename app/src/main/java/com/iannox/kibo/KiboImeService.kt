@@ -602,6 +602,12 @@ class KiboImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Without this the IME window stops at a landscape notch and leaves a bare strip there.
+        window?.window?.let { w ->
+            w.attributes = w.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
         KiboPrefs.syncToRust(this)
         KiboDictionaryLoader.ensureLoadedAsync(this)
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {

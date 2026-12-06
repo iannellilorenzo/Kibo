@@ -582,18 +582,15 @@ class KeyboardView(
         val rootBottom = rootWindowInsets?.getInsetsIgnoringVisibility(mask)?.bottom ?: 0
         val targetBottom = baseBottomPad + extraBottomPadPx + maxOf(localBottom, rootBottom)
 
-        val bounds = currentWindowBoundsPx()
-        val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        val screenWidthDp = bounds.width() / density
-        val maxContentWidthDp = 760f
-        val horizontalCenterPad = if (screenWidthDp > maxContentWidthDp) {
-            (((screenWidthDp - maxContentWidthDp) / 2f) * density).toInt()
-        } else {
-            dp(4)
-        }
+        // The window spans the whole width, notch strip included, so the background fills it;
+        // only the keys step aside from a cutout or a side navigation bar in landscape.
+        val sideMask = WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars()
+        val side = (insets ?: rootWindowInsets)?.getInsetsIgnoringVisibility(sideMask)
+        val targetLeft = dp(4) + (side?.left ?: 0)
+        val targetRight = dp(4) + (side?.right ?: 0)
 
-        if (paddingBottom != targetBottom || paddingLeft != horizontalCenterPad || paddingRight != horizontalCenterPad) {
-            setPadding(horizontalCenterPad, paddingTop, horizontalCenterPad, targetBottom)
+        if (paddingBottom != targetBottom || paddingLeft != targetLeft || paddingRight != targetRight) {
+            setPadding(targetLeft, paddingTop, targetRight, targetBottom)
         }
     }
 
@@ -622,7 +619,7 @@ class KeyboardView(
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val windowWidthDp = bounds.width() / density
         val windowHeightDp = bounds.height() / density
-        val effectiveContentWidthDp = min(windowWidthDp, 760f)
+        val effectiveContentWidthDp = windowWidthDp
 
         val rustLayoutMode = KrustBridge.getLayoutMode()
         val effectiveLayoutMode = if (numpadOverrideActive) KrustBridge.LAYOUT_NUMPAD else rustLayoutMode

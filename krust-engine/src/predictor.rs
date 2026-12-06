@@ -330,6 +330,11 @@ struct CorpusBigram {
     lang_mask: u8,
 }
 
+/// Words in an AOSP binary dictionary, or None if the engine cannot read it.
+pub fn aosp_dictionary_word_count(bytes: &[u8]) -> Option<usize> {
+    aosp_dict::parse(bytes).ok().map(|d| d.words.len())
+}
+
 /// FNV-1a: stable, allocation-free and good enough to key a few hundred thousand words.
 fn word_hash(word: &str) -> u64 {
     word.bytes()

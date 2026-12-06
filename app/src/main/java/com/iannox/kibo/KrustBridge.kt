@@ -58,6 +58,7 @@ object KrustBridge {
     external fun nativeClearDictionary()
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
+    external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
     external fun nativeSetActiveLanguageMask(langMask: Int)
     external fun nativeGetIndexedWordCount(): Int
     external fun nativeClearPersonalWords()
@@ -74,6 +75,10 @@ object KrustBridge {
     /** Merges an AOSP `.dict` file; returns the words read, or -1 if it cannot be decoded. */
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =
         try { nativeMergeBinaryDictionary(dictBytes, langMask) } catch (_: Throwable) { -1 }
+
+    /** Words in an AOSP `.dict` file without loading it, or -1 if the engine cannot read it. */
+    fun safeCountBinaryDictionary(dictBytes: ByteArray): Int =
+        try { nativeCountBinaryDictionary(dictBytes) } catch (_: Throwable) { -1 }
 
     fun safeSetActiveLanguageMask(langMask: Int) {
         try { nativeSetActiveLanguageMask(langMask) } catch (_: Throwable) {}

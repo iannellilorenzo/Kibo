@@ -59,7 +59,8 @@ object KiboDictionaryLoader {
                     if (!file.exists()) continue
                     val langMask = KiboPrefs.languagesToMask(dict.languages)
                     if (dict.isBinaryDict) {
-                        KrustBridge.safeMergeBinaryDictionary(file.readBytes(), langMask)
+                        val words = KrustBridge.safeMergeBinaryDictionary(file.readBytes(), langMask)
+                        KiboPrefs.setImportedDictionaryWordCount(appCtx, dict.id, words.coerceAtLeast(0))
                     } else {
                         val content = readFileTolerant(file)
                         if (content.isNotEmpty()) KrustBridge.safeMergeDictionary(content, langMask)

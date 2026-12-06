@@ -118,7 +118,8 @@ object KiboPrefs {
         val id: String,
         val displayName: String,
         val fileName: String,
-        val wordCount: Int, // -1 for AOSP binary dictionaries, counted only when loaded
+        // Binary .dict: -1 until counted (imports older than 0.11.0), 0 if the engine cannot read it.
+        val wordCount: Int,
         val enabled: Boolean,
         val languages: Set<String> = setOf("IT", "EN", "ES")
     ) {
@@ -245,13 +246,6 @@ object KiboPrefs {
                 (b0 == 0x78 && b1 == 0xB1)
     }
 
-    /** The engine reads single-file dictionaries of format 2, 201 and 202 (AOSP `main_xx.dict`). */
-    private fun isReadableAospDict(rawBytes: ByteArray): Boolean {
-        if (rawBytes.size < 12 || (rawBytes[0].toInt() and 0xFF) != 0x9B) return false
-        val version = ((rawBytes[4].toInt() and 0xFF) shl 8) or (rawBytes[5].toInt() and 0xFF)
-        return version == 2 || version == 201 || version == 202
-    }
-
     @Synchronized
     fun importDictionaryFromUri(
         context: Context,
@@ -271,7 +265,8 @@ object KiboPrefs {
                 .ifBlank { "Dictionary $id" }
 
             if (isBinaryLatinImeDict(displayName, rawBytes)) {
-                if (!isReadableAospDict(rawBytes)) return null
+                val words = KrustBridge.safeCountBinaryDictionary(rawBytes)
+                if (words <= 0) return null
                 val fileName = "dict_$id.dict"
                 val outFile = File(getDictionariesDir(context), fileName)
                 outFile.writeBytes(rawBytes)
@@ -279,7 +274,7 @@ object KiboPrefs {
                     id = id,
                     displayName = safeName,
                     fileName = fileName,
-                    wordCount = -1,
+                    wordCount = words,
                     enabled = true,
                     languages = languages.ifEmpty { setOf("IT", "EN", "ES") }
                 )
@@ -342,6 +337,15 @@ object KiboPrefs {
         val idx = current.indexOfFirst { it.id == id }
         if (idx == -1) return
         current[idx] = current[idx].copy(languages = languages.ifEmpty { setOf("IT", "EN", "ES") })
+        saveImportedDictionaries(context, current)
+    }
+
+    @Synchronized
+    fun setImportedDictionaryWordCount(context: Context, id: String, wordCount: Int) {
+        val current = getImportedDictionaries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1 || current[idx].wordCount == wordCount) return
+        current[idx] = current[idx].copy(wordCount = wordCount)
         saveImportedDictionaries(context, current)
     }
 

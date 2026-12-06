@@ -904,6 +904,8 @@ class SettingsActivity : Activity() {
         super.onResume()
         learnedWordsButton?.text = "Manage learned words (${LearnedVocabulary.entries(this).size})"
         glideSamplesSubtitle?.text = "${GlideSampleRecorder.count(this)} swipes recorded"
+        // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
+        refreshImportedDictionariesList()
     }
 
     private fun showLanguageSelectionDialog(
@@ -956,18 +958,18 @@ class SettingsActivity : Activity() {
                     if (imported != null) {
                         refreshImportedDictionariesList()
                         KiboDictionaryLoader.reloadAllAsync(this)
-                        val detail = if (imported.isBinaryDict) "binary .dict" else "${imported.wordCount} words"
                         android.widget.Toast.makeText(
                             this,
-                            "Imported ${imported.displayName} ($detail)",
+                            "Imported ${imported.displayName} (${imported.wordCount} words)",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     } else {
-                        android.widget.Toast.makeText(
-                            this,
-                            "Could not read dictionary file",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        val reason = if (displayName.endsWith(".dict", ignoreCase = true)) {
+                            "Unsupported .dict: only AOSP main dictionaries (format 2) can be read"
+                        } else {
+                            "Could not read dictionary file"
+                        }
+                        android.widget.Toast.makeText(this, reason, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -1086,7 +1088,12 @@ class SettingsActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(getColor(R.color.key_text))
             })
-            val countLabel = if (dict.isBinaryDict) "Binary .dict" else "${dict.wordCount} words"
+            val countLabel = when {
+                !dict.isBinaryDict -> "${dict.wordCount} words"
+                dict.wordCount > 0 -> "${dict.wordCount} words (.dict)"
+                dict.wordCount == 0 -> "Unreadable .dict, not loaded"
+                else -> "Binary .dict"
+            }
             infoCol.addView(TextView(this).apply {
                 text = "$countLabel • ${dict.languages.joinToString(" · ")}"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)

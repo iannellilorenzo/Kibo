@@ -919,6 +919,19 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeBinaryDiction
     }
 }
 
+/// Validates an AOSP dictionary without loading it: its word count, or -1 if unreadable.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeCountBinaryDictionary<'local>(
+    env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    dict_bytes: JByteArray<'local>,
+) -> jint {
+    let Ok(bytes) = env.convert_byte_array(&dict_bytes) else {
+        return -1;
+    };
+    predictor::aosp_dictionary_word_count(&bytes).map_or(-1, |n| n.min(jint::MAX as usize) as jint)
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetActiveLanguageMask<'local>(
     _env: JNIEnv<'local>,

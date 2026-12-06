@@ -14,7 +14,7 @@ class KeyboardLayoutsTest {
         assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), KeyboardLayouts.defaultLetterRows("IT"))
         assertEquals(KeyboardLayouts.defaultLetterRows("IT"), KeyboardLayouts.defaultLetterRows("EN"))
         assertEquals(listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm"), KeyboardLayouts.defaultLetterRows("DE"))
-        assertEquals(listOf("azertyuiop", "qsdfghjklm", "wxcvbn"), KeyboardLayouts.defaultLetterRows("FR"))
+        assertEquals(listOf("azertyuiop", "qsdfghjklm", "wxcvbn'"), KeyboardLayouts.defaultLetterRows("FR"))
         for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
             val rows = KeyboardLayouts.defaultLetterRows(lang)
             assertEquals(lang, rows, KeyboardLayouts.decodeRows(KeyboardLayouts.encodeRows(rows)))
@@ -29,6 +29,7 @@ class KeyboardLayoutsTest {
         assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl"))
         assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl\nzxcvbnq"))
         assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl\nzxcvbn1"))
+        assertNull(KeyboardLayouts.decodeRows("qwertyuiop\nasdfghjkl\nzxcvbn''"))
         assertNull(KeyboardLayouts.decodeRows("Qwertyuiop\nasdfghjkl\nzxcvbnm"))
     }
 

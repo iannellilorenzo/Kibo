@@ -67,15 +67,17 @@ object KiboDictionaryLoader {
                     }
                 }
 
-                val learned = KiboPrefs.getLearnedWords(appCtx)
-                if (learned.isNotEmpty()) {
-                    val learnedTsv = buildString(learned.size * 16) {
-                        for ((word, freq) in learned) {
-                            append(word).append('\t').append(freq).append('\n')
+                // Each learned word only joins the languages it was written in.
+                KiboPrefs.getLearnedWords(appCtx).entries
+                    .groupBy { KiboPrefs.languagesToMask(it.value.languages) }
+                    .forEach { (mask, words) ->
+                        val learnedTsv = buildString(words.size * 16) {
+                            for ((word, learned) in words) {
+                                append(word).append('\t').append(learned.freq).append('\n')
+                            }
                         }
+                        KrustBridge.safeMergeDictionary(learnedTsv, mask)
                     }
-                    KrustBridge.safeMergeDictionary(learnedTsv, activeMask)
-                }
 
                 for (personal in KiboPrefs.getPersonalWords(appCtx)) {
                     KrustBridge.safeAddPersonalWord(

@@ -43,6 +43,8 @@ class KiboImeService : InputMethodService() {
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
         private const val WORD_END_PUNCTUATION = ".,!?;:"
+        // Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one.
+        private const val WORD_APOSTROPHES = "'\u2019"
         // Characters that join words into one token (URLs, emails, file names, paths).
         private const val TOKEN_JOINERS = "./@:_#\\"
     }
@@ -134,10 +136,24 @@ class KiboImeService : InputMethodService() {
 
     private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
         val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
-        val word = before.takeLastWhile { it.isLetter() }
         val token = before.takeLastWhile { !it.isWhitespace() }
-        return word to token
+        return wordAtEnd(before) to token
     }
+
+    /**
+     * The word [text] ends with: letters and the apostrophes in them ("l'ho", or "l'" while the
+     * next letters are still to come). A leading apostrophe is a quote, not part of the word.
+     */
+    private fun wordAtEnd(text: String): String =
+        text.takeLastWhile { it.isLetter() || it in WORD_APOSTROPHES }.trimStart { it in WORD_APOSTROPHES }
+
+    /**
+     * Whether autocorrect would change [typed] into [top] beyond case or the apostrophe's style.
+     * A word ending in an apostrophe is left as written: "po'" is complete, "dell'" unfinished.
+     */
+    private fun correctionChanges(typed: String, top: String?): Boolean =
+        top != null && typed.lastOrNull()?.let { it in WORD_APOSTROPHES } == false &&
+            !top.equals(typed.replace('’', '\''), ignoreCase = true)
 
     private fun resetWordPrediction() {
         lastSyncedWord = ""
@@ -198,8 +214,7 @@ class KiboImeService : InputMethodService() {
         val willReplace = KiboPrefs.isAutoCorrectEnabled(this) &&
                 word.length >= 2 &&
                 word != autoCorrectBlockedWord &&
-                top != null &&
-                !top.equals(word, ignoreCase = true)
+                correctionChanges(word, top)
 
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
             listOfNotNull(top, predictions.getOrNull(1), word)
@@ -373,7 +388,7 @@ class KiboImeService : InputMethodService() {
                     maxResults = 3
                 ).firstOrNull { it.isNotBlank() }
             }
-            if (top != null && !top.equals(typed, ignoreCase = true)) {
+            if (top != null && correctionChanges(typed, top)) {
                 val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
                 val styledTop = buildAutoCorrectedText(top, typed)
@@ -876,7 +891,8 @@ class KiboImeService : InputMethodService() {
                         revertLastAutoCorrection(ic, keepSeparator = true)
                     }
                     ic.commitText(text, 1)
-                    if (Character.isLetter(payload)) {
+                    // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
+                    if (Character.isLetter(payload) || (ch != null && ch in WORD_APOSTROPHES)) {
                         syncWordPredictionFromCursor()
                     } else {
                         resetWordPrediction()

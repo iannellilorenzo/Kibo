@@ -62,6 +62,7 @@ object KrustBridge {
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
+    external fun nativeBinaryDictionaryLocale(dictBytes: ByteArray): String?
     external fun nativeSetActiveLanguageMask(langMask: Int)
     external fun nativeGetIndexedWordCount(): Int
     external fun nativeClearPersonalWords()
@@ -83,6 +84,10 @@ object KrustBridge {
     /** Words in an AOSP `.dict` file without loading it, or -1 if the engine cannot read it. */
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int =
         try { nativeCountBinaryDictionary(dictBytes) } catch (_: Throwable) { -1 }
+
+    /** The locale an AOSP dictionary declares ("it", "en_US"); null for word lists. */
+    fun safeBinaryDictionaryLocale(dictBytes: ByteArray): String? =
+        try { nativeBinaryDictionaryLocale(dictBytes) } catch (_: Throwable) { null }
 
     fun safeSetActiveLanguageMask(langMask: Int) {
         try { nativeSetActiveLanguageMask(langMask) } catch (_: Throwable) {}

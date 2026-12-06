@@ -191,17 +191,26 @@ object KiboPrefs {
         val shortcut: String = ""
     )
 
-    fun normalizeLangCode(raw: String?): String =
-        raw?.trim()?.uppercase()?.take(2)?.takeIf { it in SUPPORTED_LANGUAGES } ?: "IT"
+    /** The supported language a locale or language code names ("it_IT", "es"), if any. */
+    fun supportedLanguageOf(raw: String?): String? =
+        raw?.trim()?.uppercase()?.take(2)?.takeIf { it in SUPPORTED_LANGUAGES }
 
-    fun languageToMask(langCode: String): Int = when (normalizeLangCode(langCode)) {
-        "IT" -> KrustBridge.LANG_MASK_IT
-        "EN" -> KrustBridge.LANG_MASK_EN
-        "ES" -> KrustBridge.LANG_MASK_ES
-        "DE" -> KrustBridge.LANG_MASK_DE
-        "FR" -> KrustBridge.LANG_MASK_FR
-        else -> KrustBridge.LANG_MASK_IT
-    }
+    fun normalizeLangCode(raw: String?): String = supportedLanguageOf(raw) ?: "IT"
+
+    /** [SUPPORTED_LANGUAGES] is in the engine's bit order: IT = 1, EN = 2, ES = 4, ... */
+    fun languageToMask(langCode: String): Int = 1 shl SUPPORTED_LANGUAGES.indexOf(normalizeLangCode(langCode))
+
+    /** Letters with apostrophes only inside them ("l'ho"): what is worth learning as a word. */
+    fun isWordSpelling(word: String): Boolean =
+        word.isNotEmpty() && word.first().isLetter() && word.last().isLetter() &&
+            word.all { it.isLetter() || it == '\'' }
+
+    /**
+     * The language a dictionary file is for: an AOSP dictionary names it in its header, a plain
+     * word list is taken to be for the keyboard's current language.
+     */
+    fun dictionaryLanguage(context: Context, bytes: ByteArray): String =
+        supportedLanguageOf(KrustBridge.safeBinaryDictionaryLocale(bytes)) ?: getActiveLanguage(context)
 
     fun languagesToMask(langs: Set<String>): Int {
         var mask = 0
@@ -297,20 +306,6 @@ object KiboPrefs {
         // AOSP BinaryDictionary magic numbers (v2+ and the legacy v1)
         return (b0 == 0x9B && b1 == 0xC1 && b2 == 0x3A && b3 == 0xFE) ||
                 (b0 == 0x78 && b1 == 0xB1)
-    }
-
-    fun importDictionaryFromUri(
-        context: Context,
-        uri: Uri,
-        displayName: String,
-        languages: Set<String> = ALL_LANGUAGES
-    ): ImportedDictionary? {
-        val rawBytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        return importDictionaryBytes(context, rawBytes, displayName, languages)
     }
 
     @Synchronized
@@ -625,34 +620,43 @@ object KiboPrefs {
         prefs(context).edit().putInt(KEY_SUGGESTION_ACCENT_COLOR, color).apply()
     }
 
-    fun getLearnedWords(context: Context): Map<String, Int> {
+    /** A word the user writes: how strongly it is learned and in which languages it was written. */
+    data class LearnedWord(val freq: Int, val languages: Set<String>)
+
+    /** Least recently reinforced first. */
+    fun getLearnedWords(context: Context): Map<String, LearnedWord> {
         val raw = prefs(context).getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
-        val result = LinkedHashMap<String, Int>()
+        val result = LinkedHashMap<String, LearnedWord>()
         for (entry in raw.split(ENTRY_SEP)) {
             val parts = entry.split(SEP)
-            if (parts.size == 2) {
-                val w = parts[0]
-                val f = parts[1].toIntOrNull() ?: continue
-                if (w.isNotEmpty()) result[w] = f
-            }
+            val freq = parts.getOrNull(1)?.toIntOrNull() ?: continue
+            // Words learned before their language was recorded count in every language.
+            if (parts[0].isNotEmpty()) result[parts[0]] = LearnedWord(freq, parseLanguagesSet(parts.getOrNull(2)))
         }
         return result
     }
 
+    private fun serializeLearnedWords(words: Map<String, LearnedWord>): String =
+        words.entries.joinToString(ENTRY_SEP) { (word, learned) ->
+            "$word$SEP${learned.freq}$SEP${learned.languages.joinToString(",")}"
+        }
+
+    /** Learns [rawWord] in the active language, where it alone will be suggested and glided. */
     @Synchronized
     fun recordLearnedWord(context: Context, rawWord: String, boost: Int = 250) {
         val clean = rawWord.trim().lowercase()
-        if (clean.length < 2 || !clean.all { it.isLetter() }) return
+        if (clean.length < 2 || !isWordSpelling(clean)) return
 
-        val sp = prefs(context)
         val current = LinkedHashMap(getLearnedWords(context))
-        val updatedFreq = ((current[clean] ?: 400) + boost).coerceAtMost(25_000)
-        current.remove(clean)
-        current[clean] = updatedFreq
+        val previous = current.remove(clean)
+        current[clean] = LearnedWord(
+            freq = ((previous?.freq ?: 400) + boost).coerceAtMost(25_000),
+            languages = previous?.languages.orEmpty() + getActiveLanguage(context)
+        )
 
         // Keep the 300 most recently reinforced words
         val trimmed = current.entries.toList().takeLast(300).associate { it.key to it.value }
-        sp.edit().putString(KEY_LEARNED_WORDS, serializeCounts(trimmed)).apply()
+        prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(trimmed)).apply()
 
         KrustBridge.safeLearnWord(clean, boost)
     }
@@ -673,7 +677,10 @@ object KiboPrefs {
     // Parsed once per process, so recording a word does not re-parse the whole history.
     private var wordHistoryCache: LinkedHashMap<String, Int>? = null
 
-    /** Keys are `prev + SEP + word`, ordered from least to most recently used. */
+    /**
+     * Keys are `language + SEP + prev + SEP + word`, ordered from least to most recently used.
+     * Pairs recorded before languages were tracked have no language part and count in every language.
+     */
     private fun wordHistory(context: Context): LinkedHashMap<String, Int> {
         wordHistoryCache?.let { return it }
         val map = LinkedHashMap<String, Int>()
@@ -686,11 +693,25 @@ object KiboPrefs {
         return map
     }
 
-    /** `prev\tword\tcount` lines for [KrustBridge.safeLoadWordHistory]. */
+    private class HistoryPair(val language: String?, val prev: String, val word: String)
+
+    private fun parseHistoryKey(key: String): HistoryPair {
+        val parts = key.split(SEP)
+        return if (parts.size >= 3) {
+            HistoryPair(parts[0], parts[1], parts[2])
+        } else {
+            HistoryPair(null, parts[0], parts.getOrElse(1) { "" })
+        }
+    }
+
+    /** `prev\tword\tcount\tlanguage mask` lines for [KrustBridge.safeLoadWordHistory]. */
     @Synchronized
     fun getWordHistoryTsv(context: Context): String = buildString {
         for ((key, count) in wordHistory(context)) {
-            append(key.replace(SEP, "\t")).append('\t').append(count).append('\n')
+            val pair = parseHistoryKey(key)
+            val mask = pair.language?.let(::languageToMask) ?: KrustBridge.LANG_MASK_ALL
+            append(pair.prev).append('\t').append(pair.word).append('\t')
+                .append(count).append('\t').append(mask).append('\n')
         }
     }
 
@@ -701,10 +722,14 @@ object KiboPrefs {
     @Synchronized
     fun recordWordHistory(context: Context, prevWord: String, word: String, delta: Int) {
         val w = word.trim().lowercase()
-        if (w.length < 2 || !w.all { it.isLetter() || it == '\'' }) return
+        if (w.length < 2 || !isWordSpelling(w)) return
         val p = prevWord.trim().lowercase()
-        val key = p + SEP + w
         val map = wordHistory(context)
+        val languageKey = getActiveLanguage(context) + SEP + p + SEP + w
+        val legacyKey = p + SEP + w
+        // A rejection must also retract a pair counted before languages were recorded, or it
+        // comes back on the next history load.
+        val key = if (delta < 0 && languageKey !in map && legacyKey in map) legacyKey else languageKey
         val count = (map.remove(key) ?: 0) + delta
         if (count > 0) map[key] = count
         while (map.size > MAX_WORD_HISTORY_PAIRS) {
@@ -722,7 +747,7 @@ object KiboPrefs {
     fun getWordHistoryUses(context: Context): Map<String, Int> {
         val uses = HashMap<String, Int>()
         for ((key, count) in wordHistory(context)) {
-            val word = key.substringAfter(SEP)
+            val word = key.substringAfterLast(SEP)
             uses[word] = (uses[word] ?: 0) + count
         }
         return uses
@@ -738,9 +763,9 @@ object KiboPrefs {
         val learned = LinkedHashMap(getLearnedWords(context))
         learned.keys.removeAll(doomed)
         val history = wordHistory(context)
-        history.keys.removeAll { it.substringBefore(SEP) in doomed || it.substringAfter(SEP) in doomed }
+        history.keys.removeAll { key -> parseHistoryKey(key).let { it.prev in doomed || it.word in doomed } }
         prefs(context).edit()
-            .putString(KEY_LEARNED_WORDS, serializeCounts(learned))
+            .putString(KEY_LEARNED_WORDS, serializeLearnedWords(learned))
             .putString(KEY_WORD_HISTORY, serializeCounts(history))
             .apply()
     }

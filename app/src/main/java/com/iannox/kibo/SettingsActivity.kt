@@ -1363,8 +1363,16 @@ class SettingsActivity : Activity() {
             }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
-                showLanguageSelectionDialog("Assign languages to $displayName", KiboPrefs.ALL_LANGUAGES) { langs ->
-                    val imported = KiboPrefs.importDictionaryFromUri(this, uri, displayName, langs)
+                val bytes = try {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } catch (_: Exception) {
+                    null
+                } ?: ByteArray(0)
+                // A dictionary tagged with every language mixes them up ("pero" in Italian), so the
+                // dialog starts from the one it is for.
+                val suggested = setOf(KiboPrefs.dictionaryLanguage(this, bytes))
+                showLanguageSelectionDialog("Assign languages to $displayName", suggested) { langs ->
+                    val imported = KiboPrefs.importDictionaryBytes(this, bytes, displayName, langs)
                     if (imported != null) {
                         refreshImportedDictionariesList()
                         KiboDictionaryLoader.reloadAllAsync(this)
@@ -1830,11 +1838,11 @@ class SettingsActivity : Activity() {
                 val newChar = entered[0]
                 if (!newChar.isWhitespace()) {
                     if (activePage == 0) {
-                        if (newChar.isLetter()) {
+                        if (KeyboardLayouts.isLetterKey(newChar)) {
                             KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
                         } else {
                             android.widget.Toast.makeText(
-                                this, "Letter keys take letters only", android.widget.Toast.LENGTH_SHORT
+                                this, "Letter keys take letters or an apostrophe", android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
                     } else {

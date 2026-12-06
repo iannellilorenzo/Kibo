@@ -35,22 +35,28 @@ object KeyboardLayouts {
 
     private const val MAX_ROW_KEYS = 12
 
-    /** Gboard's letter rows for [lang]: QWERTY with ñ in Spanish, QWERTZ in German, AZERTY in French. */
+    /**
+     * Gboard's letter rows for [lang]: QWERTY with ñ in Spanish, QWERTZ in German, AZERTY in French
+     * with the apostrophe its elisions need ("l'", "j'", "c'est").
+     */
     fun defaultLetterRows(lang: String): List<String> = when (lang) {
         "ES" -> listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
         "DE" -> listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm")
-        "FR" -> listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
+        "FR" -> listOf("azertyuiop", "qsdfghjklm", "wxcvbn'")
         else -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     }
 
     fun encodeRows(rows: List<String>): String = rows.joinToString("\n")
 
-    /** Stored rows, or null when they are not three non-empty rows of distinct lowercase letters. */
+    /** What a letter-row key may hold: a letter, or the apostrophe that belongs inside words. */
+    fun isLetterKey(ch: Char): Boolean = ch.isLetter() || ch == '\''
+
+    /** Stored rows, or null when they are not three non-empty rows of distinct lowercase letter keys. */
     fun decodeRows(raw: String?): List<String>? {
         val rows = raw?.split('\n') ?: return null
         if (rows.size != 3 || rows.any { it.isEmpty() || it.length > MAX_ROW_KEYS }) return null
         val letters = rows.joinToString("")
-        if (letters.any { !it.isLetter() || it != it.lowercaseChar() }) return null
+        if (letters.any { !isLetterKey(it) || it != it.lowercaseChar() }) return null
         return rows.takeIf { letters.toSet().size == letters.length }
     }
 
@@ -61,7 +67,7 @@ object KeyboardLayouts {
     fun swapLetter(rows: List<String>, slot: Int, ch: Char): List<String> {
         val flat = rows.joinToString("").toCharArray()
         val lower = ch.lowercaseChar()
-        if (slot !in flat.indices || !lower.isLetter() || flat[slot] == lower) return rows
+        if (slot !in flat.indices || !isLetterKey(lower) || flat[slot] == lower) return rows
         val existing = flat.indexOf(lower)
         if (existing != -1) flat[existing] = flat[slot]
         flat[slot] = lower

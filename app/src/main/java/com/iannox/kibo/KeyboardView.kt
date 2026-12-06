@@ -1536,7 +1536,8 @@ class KeyboardView(
                     activePointers.put(pointerId, keyIdx)
                     val code = keySpecs[keyIdx].code
 
-                    if (code > 0 && code.toChar().isLetter() && width > 0 && height > 0) {
+                    // Apostrophes are taps of the word too ("l'ho"), so taps and letters stay aligned.
+                    if (code > 0 && KeyboardLayouts.isLetterKey(code.toChar()) && width > 0 && height > 0) {
                         recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
                         recentTapYs.add((y / height.toFloat()).coerceIn(0f, 1f))
                     } else if (code == KrustBridge.KEY_BACKSPACE) {

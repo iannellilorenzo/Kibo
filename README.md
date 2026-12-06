@@ -28,7 +28,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Offline Word Prediction & Spatial Autocorrect:** Prefix-tree (Trie) beam search with spatial tap-distance error modeling, multi-language scoring masks (`IT`, `EN`, `ES`), and adaptive local word learning.
 * **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) that restores the exact input and smartly positions the cursor and trailing space. Backspace right after a correction undoes it too, and the restored word is not corrected again.
 * **Smart Spacing & Capitalization:** Punctuation typed after a space moves in front of it (`word ,` → `word, `), a Space tapped after a glide or a suggestion pick confirms the inserted space instead of doubling it, and a quick double Space ends the sentence (`word. `, can be turned off). Auto-capitalization follows the editor's own caps mode wherever the cursor lands and stays off in email, URL and password fields.
-* **Remove from the bar:** Long-press any suggestion to stop seeing it, dictionary words included. Removed words are listed next to the learned ones in Settings and can be restored there, or by picking them from the bar.
+* **Remove from the bar:** Long-press any suggestion and confirm to stop seeing it, dictionary words included. Removed words are listed next to the learned ones in Settings and can be restored there, or by picking them from the bar.
 
 ### Ergonomic Layouts & Gestures
 
@@ -49,6 +49,7 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
 * **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, and an optional key click with its own volume.
 * **Settings You Can Search:** A setup card that tracks whether Kibo is enabled and active, fuzzy search across every setting, section shortcuts, and numeric settings that take a typed value (clamped to their range, with a one-tap reset to default).
+* **Live Preview & Backup:** A keyboard preview in Settings redraws as you change theme, key style, height or padding. All settings export to a JSON file and import back on any device; learned words, dictionaries, shortcuts and clipboard are never included.
 
 ---
 
@@ -86,6 +87,7 @@ Kibo/
 │       ├── java/com/iannox/kibo/
 │       │   ├── KiboImeService.kt         # InputMethodService lifecycle, text commit & autocorrect tracking
 │       │   ├── KeyboardView.kt           # Programmatic key grid, touch routing, popups & glide trail
+│       │   ├── KeyboardPreviewView.kt    # Settings sketch of the keyboard, redrawn from saved style
 │       │   ├── KrustBridge.kt            # JNI declarations and packed-command constants
 │       │   ├── KiboPrefs.kt              # Direct-boot SharedPreferences, clipboard & dictionary storage
 │       │   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)

@@ -288,6 +288,8 @@ struct LangFreqs {
     /// curated, or by the user writing the word. Frequency lists cut from text by a tokenizer also
     /// hold its debris ("lho" for "l'ho"), which must not stand against a vouched spelling.
     vouched: u8,
+    /// Some dictionary lists the word: it is not only something the user wrote.
+    listed: bool,
 }
 
 impl LangFreqs {
@@ -303,6 +305,7 @@ impl LangFreqs {
     fn merge(&mut self, other: &LangFreqs) {
         self.mask |= other.mask;
         self.vouched |= other.vouched;
+        self.listed |= other.listed;
         for (f, o) in self.by_lang.iter_mut().zip(other.by_lang) {
             *f = f.saturating_add(o);
         }
@@ -1020,7 +1023,7 @@ impl PredictorEngine {
             tsv.push_str(&aosp_class_count(*class).to_string());
             tsv.push('\n');
         }
-        self.merge_words(&tsv, effective_mask, true);
+        self.merge_words(&tsv, effective_mask, true, true);
 
         let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
         let s = Arc::make_mut(&mut self.inner);
@@ -1179,15 +1182,15 @@ impl PredictorEngine {
     /// Merges a word list: lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or
     /// plain `word`.
     pub fn merge_dictionary(&mut self, raw_text: &str, lang_mask: u8) {
-        self.merge_words(raw_text, lang_mask, false);
+        self.merge_words(raw_text, lang_mask, false, true);
     }
 
     /// Merges words the user wrote, in `merge_dictionary`'s format: their spellings are vouched for.
     pub fn merge_learned_words(&mut self, raw_text: &str, lang_mask: u8) {
-        self.merge_words(raw_text, lang_mask, true);
+        self.merge_words(raw_text, lang_mask, true, false);
     }
 
-    fn merge_words(&mut self, raw_text: &str, lang_mask: u8, vouched: bool) {
+    fn merge_words(&mut self, raw_text: &str, lang_mask: u8, vouched: bool, listed: bool) {
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
         let mut rank_fallback: u32 = 60_000;
         let mut parsed_entries: Vec<(String, u32)> = Vec::with_capacity(raw_text.len() / 12 + 16);
@@ -1279,7 +1282,7 @@ impl PredictorEngine {
             if freq == 0 {
                 continue;
             }
-            Self::insert_trie_only(s, &word, freq, effective_mask, vouched);
+            Self::insert_trie_only(s, &word, freq, effective_mask, vouched, listed);
             let mut first_ch = None;
             let mut last_ch = None;
             let mut alpha_count = 0usize;
@@ -1400,7 +1403,7 @@ impl PredictorEngine {
         Self::insert_word_internal(s, raw_word, freq, lang_mask, false);
     }
 
-    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, vouched: bool) {
+    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, vouched: bool, listed: bool) {
         let mut curr = 0usize;
         if freq > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = freq;
@@ -1425,6 +1428,7 @@ impl PredictorEngine {
         if vouched {
             freqs.vouched |= effective_mask;
         }
+        freqs.listed |= listed;
         let best = freqs.max_in(LANG_ALL);
         if best > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = best;
@@ -1439,6 +1443,38 @@ impl PredictorEngine {
             node = s.nodes[node].find_child(ch)?;
         }
         s.word_freqs_of(&s.nodes[node])
+    }
+
+    /// Learned words that look like slips: listed in no dictionary, one key or letter away from
+    /// a dictionary word autocorrect would confidently have written instead, as `word\tfix`.
+    /// Off the typing path, for the learned-words screen.
+    pub fn likely_typos(&self, words: &str) -> Vec<String> {
+        let s = &self.inner;
+        let threshold = self.unknown_word_score();
+        let mut sc = PredictScratch::default();
+        let mut found = Vec::new();
+        for word in words.lines().map(str::trim).filter(|w| w.chars().count() >= 2) {
+            let word = word.to_lowercase();
+            if self.lexicon_freqs(&word).is_some_and(|f| f.listed) {
+                continue;
+            }
+            self.predict_with(&mut sc, &word, &[], &[], "", 3);
+            for i in 0..sc.candidates.len() {
+                let candidate = sc.candidates[i];
+                if candidate.score < threshold {
+                    break;
+                }
+                if !s.word_freqs_of(&s.nodes[candidate.node_idx]).is_some_and(|f| f.listed) {
+                    continue;
+                }
+                sc.spell(candidate.path);
+                if sc.word != word && one_slip_apart(&word, &sc.word) {
+                    found.push(format!("{word}\t{}", sc.word));
+                    break;
+                }
+            }
+        }
+        found
     }
 
     /// What learning a written word records. An elision no dictionary holds ("dell'acqua") is an
@@ -1471,7 +1507,7 @@ impl PredictorEngine {
             return;
         }
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
-        Self::insert_trie_only(s, &word, freq, effective_mask, true);
+        Self::insert_trie_only(s, &word, freq, effective_mask, true, false);
 
         let mut first_ch = None;
         let mut last_ch = None;
@@ -2311,6 +2347,21 @@ pub fn global_predictor() -> &'static RwLock<PredictorEngine> {
     PREDICTOR.get_or_init(|| RwLock::new(PredictorEngine::new()))
 }
 
+/// One letter replaced, left out, added or swapped with its neighbour.
+fn one_slip_apart(a: &str, b: &str) -> bool {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[same..], &b[same..]);
+    match (a.len(), b.len()) {
+        (0, 0) => false,
+        (x, y) if x == y => a[1..] == b[1..] || (x >= 2 && a[0] == b[1] && a[1] == b[0] && a[2..] == b[2..]),
+        (x, y) if x == y + 1 => a[1..] == *b,
+        (x, y) if y == x + 1 => *a == b[1..],
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2744,6 +2795,29 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         // "b" sits above the space bar: hit instead of Space.
         assert_eq!(typed_top(&engine, "ciaobcome").as_deref(), Some("ciao come"));
         assert_eq!(typed_top(&engine, "come").as_deref(), Some("come"));
+    }
+
+    #[test]
+    fn learned_slips_of_dictionary_words_are_flagged() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t9000000\nciao\t400\nkilo\t20\nquando\t5000\ncome\t3000\n", LANG_IT);
+        engine.merge_learned_words("cjao\t560\nkibo\t900\ncome\t600\nqundo\t560\nxyzzy\t560\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        let typos = engine.likely_typos("cjao\nkibo\ncome\nqundo\nxyzzy\nxiao\n");
+        // "come" is a dictionary word, "kibo" too far from a common one, "xyzzy" near nothing;
+        // "xiao" was only typed once, so the engine never learned it, and is a slip all the same.
+        assert_eq!(typos, ["cjao\tciao", "qundo\tquando", "xiao\tciao"]);
+    }
+
+    #[test]
+    fn one_slip_covers_each_kind_of_typo() {
+        assert!(one_slip_apart("cjao", "ciao"));
+        assert!(one_slip_apart("qundo", "quando"));
+        assert!(one_slip_apart("ciaoo", "ciao"));
+        assert!(one_slip_apart("caio", "ciao"));
+        assert!(!one_slip_apart("ciao", "ciao"));
+        assert!(!one_slip_apart("cjso", "ciao"));
+        assert!(!one_slip_apart("ciaone", "ciao"));
     }
 
     #[test]

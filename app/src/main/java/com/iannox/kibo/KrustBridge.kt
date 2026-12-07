@@ -65,6 +65,7 @@ object KrustBridge {
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
+    external fun nativeLikelyTypos(words: String): Array<String>
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
     external fun nativeBinaryDictionaryLocale(dictBytes: ByteArray): String?
@@ -147,6 +148,15 @@ object KrustBridge {
     /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */
     fun safeExplainPrediction(typedWord: String, prevWord: String): String =
         try { nativeExplainPrediction(typedWord, prevWord).orEmpty() } catch (_: Throwable) { "" }
+
+    /** Each of [words] that looks like a slip of a dictionary word, mapped to that word. */
+    fun safeLikelyTypos(words: Collection<String>): Map<String, String> = try {
+        nativeLikelyTypos(words.joinToString("\n")).mapNotNull { line ->
+            line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
+        }.toMap()
+    } catch (_: Throwable) {
+        emptyMap()
+    }
 
     /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
     fun safeLearnableWord(word: String): String =

@@ -1100,3 +1100,17 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeExplainPrediction<
     env.new_string(engine.explain(&typed, &prev))
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLikelyTypos<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    words: JString<'local>,
+) -> jni::sys::jobjectArray {
+    let words: String = env.get_string(&words).map(String::from).unwrap_or_default();
+    let found = match predictor::global_predictor().read() {
+        Ok(engine) => engine.likely_typos(&words),
+        Err(_) => Vec::new(),
+    };
+    to_java_strings(&mut env, &found)
+}

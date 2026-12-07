@@ -18,6 +18,9 @@ object KiboDictionaryLoader {
         reloadAllAsync(context)
     }
 
+    /** Runs [block] off the main thread once the load queued before it is done. */
+    fun runAfterLoad(block: () -> Unit) = loaderExecutor.execute(block)
+
     fun readFileTolerant(file: File): String {
         val bytes = file.readBytes()
         if (bytes.isEmpty()) return ""

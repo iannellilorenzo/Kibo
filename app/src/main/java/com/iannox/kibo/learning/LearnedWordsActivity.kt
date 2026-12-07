@@ -23,6 +23,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import com.iannox.kibo.KiboDictionaryLoader
+import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 
 /**
@@ -31,7 +33,8 @@ import com.iannox.kibo.R
  */
 class LearnedWordsActivity : Activity() {
 
-    private class Row(val entry: LearnedVocabulary.Entry) {
+    /** [typoOf] is the dictionary word this learned one looks like a slip of. */
+    private class Row(val entry: LearnedVocabulary.Entry, val typoOf: String? = null) {
         val key = FuzzyMatcher.Key(entry.word)
     }
 
@@ -40,11 +43,14 @@ class LearnedWordsActivity : Activity() {
     private var visible: List<Row> = emptyList()
     // Forgetting only edits storage; the engine is rebuilt once when the screen is left.
     private var engineStale = false
+    private var typos: Map<String, String> = emptyMap()
 
     private lateinit var search: EditText
     private lateinit var description: TextView
     private val tabs = ArrayList<TextView>(2)
     private lateinit var summary: TextView
+    private lateinit var typoBar: LinearLayout
+    private lateinit var typoLabel: TextView
     private lateinit var emptyState: TextView
     private lateinit var forgetAll: Button
     private val adapter = WordsAdapter()
@@ -150,6 +156,27 @@ class LearnedWordsActivity : Activity() {
         }
         content.addView(summary)
 
+        typoLabel = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(getColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        typoBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(getColor(R.color.key_action_bg), 18)
+            setPadding(dp(14), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            addView(typoLabel)
+            addView(pillButton("Forget them", getColor(R.color.key_enter_bg), getColor(R.color.key_enter_text)) {
+                confirmForgetTypos()
+            })
+        }
+        content.addView(typoBar)
+
         emptyState = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setTextColor(getColor(R.color.key_text))
@@ -191,6 +218,21 @@ class LearnedWordsActivity : Activity() {
         }
         setContentView(root)
         reload()
+        findTypos()
+    }
+
+    /** Asks the engine, once it holds the dictionaries, which learned words look like slips. */
+    private fun findTypos() {
+        val words = LearnedVocabulary.entries(this).map { it.word }
+        KiboDictionaryLoader.ensureLoadedAsync(this)
+        KiboDictionaryLoader.runAfterLoad {
+            val found = KrustBridge.safeLikelyTypos(words)
+            runOnUiThread {
+                if (isDestroyed || found.isEmpty()) return@runOnUiThread
+                typos = found
+                if (!showRemoved) reload()
+            }
+        }
     }
 
     override fun onPause() {
@@ -205,8 +247,19 @@ class LearnedWordsActivity : Activity() {
         rows = if (showRemoved) {
             LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
         } else {
-            LearnedVocabulary.entries(this).map(::Row)
+            // Likely typos first: they are the ones worth a look.
+            LearnedVocabulary.entries(this)
+                .map { Row(it, typos[it.word]) }
+                .sortedByDescending { it.typoOf != null }
         }
+        val typoCount = rows.count { it.typoOf != null }
+        typoBar.visibility = if (typoCount > 0) View.VISIBLE else View.GONE
+        typoLabel.text = if (typoCount == 1) {
+            "1 word looks like a typo of a dictionary word"
+        } else {
+            "$typoCount words look like typos of dictionary words"
+        }
+
         for ((i, tab) in tabs.withIndex()) {
             val active = (i == 1) == showRemoved
             tab.setTextColor(getColor(if (active) R.color.key_enter_text else R.color.key_text))
@@ -253,6 +306,23 @@ class LearnedWordsActivity : Activity() {
         reload()
     }
 
+    private fun confirmForgetTypos() {
+        val slips = rows.filter { it.typoOf != null }
+        AlertDialog.Builder(this)
+            .setTitle("Forget likely typos?")
+            .setMessage(
+                slips.joinToString("\n") { "${it.entry.word} → ${it.typoOf}" } +
+                    "\n\nAutocorrect will fix them again the next time you type them."
+            )
+            .setPositiveButton("Forget") { _, _ ->
+                LearnedVocabulary.forget(this, slips.map { it.entry.word })
+                engineStale = true
+                reload()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun confirmForgetAll() {
         AlertDialog.Builder(this)
             .setTitle("Forget all learned words?")
@@ -273,7 +343,7 @@ class LearnedWordsActivity : Activity() {
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val row = convertView as? WordRowView ?: WordRowView()
-            row.bind(visible[position].entry)
+            row.bind(visible[position])
             return row
         }
     }
@@ -284,7 +354,11 @@ class LearnedWordsActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
             isSingleLine = true
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        private val typoHint = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(getColor(R.color.key_enter_bg))
+            isSingleLine = true
         }
         private val uses = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -304,14 +378,22 @@ class LearnedWordsActivity : Activity() {
             setPadding(dp(14), dp(6), dp(6), dp(6))
             background = rounded(getColor(R.color.key_bg), 18)
             layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            addView(word)
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                addView(word)
+                addView(typoHint)
+            })
             addView(uses)
             addView(action)
         }
 
-        fun bind(entry: LearnedVocabulary.Entry) {
+        fun bind(row: Row) {
+            val entry = row.entry
             bound = entry
             word.text = entry.word
+            typoHint.text = row.typoOf?.let { "typo of $it?" }.orEmpty()
+            typoHint.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
             action.text = if (showRemoved) "Restore" else "\u2715"
             action.contentDescription = if (showRemoved) "Restore ${entry.word}" else "Forget ${entry.word}"

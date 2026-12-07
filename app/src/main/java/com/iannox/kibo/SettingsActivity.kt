@@ -2746,8 +2746,26 @@ class SettingsActivity : Activity() {
         fun refresh() {
             val typed = wordInput.text?.toString()?.trim().orEmpty()
             val prev = prevInput.text?.toString()?.trim()?.lowercase().orEmpty()
-            output.text = if (typed.isEmpty()) "" else KrustBridge.safeExplainPrediction(typed, prev)
+            if (typed.isEmpty()) {
+                output.text = ""
+                return
+            }
+            val learned = KiboPrefs.getLearnedWords(this)[KrustBridge.safeLearnableWord(typed.lowercase())]
+            val learnedState = when {
+                learned == null -> "no"
+                learned.confirmed -> "yes (${learned.freq})"
+                else -> "pending, needs another use (${learned.freq})"
+            }
+            output.text = "typed: $typed  after: ${prev.ifEmpty { "-" }}\nlearned from you: $learnedState\n" +
+                KrustBridge.safeExplainPrediction(typed, prev)
         }
+        section.addView(createActionButton("Copy result") {
+            val text = output.text?.toString().orEmpty()
+            if (text.isEmpty()) return@createActionButton
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo autocorrect diagnostics", text))
+            android.widget.Toast.makeText(this, "Copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+        })
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}

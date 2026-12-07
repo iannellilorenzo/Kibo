@@ -699,7 +699,17 @@ object KiboPrefs {
     }
 
     /** A word the user writes: how strongly it is learned and in which languages it was written. */
-    data class LearnedWord(val freq: Int, val languages: Set<String>)
+    data class LearnedWord(val freq: Int, val languages: Set<String>) {
+        /**
+         * A word typed and left as it is only reaches the engine the second time, as on Gboard:
+         * a typo that slipped past autocorrect once must not become a word autocorrect keeps.
+         * Picking a word on purpose (from the bar, or by undoing a correction) is enough at once.
+         */
+        val confirmed get() = freq >= CONFIRMED_LEARNED_FREQ
+    }
+
+    private const val NEW_LEARNED_FREQ = 400
+    private const val CONFIRMED_LEARNED_FREQ = 550
 
     /** Least recently reinforced first. */
     fun getLearnedWords(context: Context): Map<String, LearnedWord> {
@@ -727,16 +737,19 @@ object KiboPrefs {
 
         val current = LinkedHashMap(getLearnedWords(context))
         val previous = current.remove(clean)
-        current[clean] = LearnedWord(
-            freq = ((previous?.freq ?: 400) + boost).coerceAtMost(25_000),
+        val learned = LearnedWord(
+            freq = ((previous?.freq ?: NEW_LEARNED_FREQ) + boost).coerceAtMost(25_000),
             languages = previous?.languages.orEmpty() + getActiveLanguage(context)
         )
+        current[clean] = learned
 
         // Keep the 300 most recently reinforced words
         val trimmed = current.entries.toList().takeLast(300).associate { it.key to it.value }
         prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(trimmed)).apply()
 
-        KrustBridge.safeLearnWord(clean, boost)
+        if (!learned.confirmed) return
+        // The engine gets the whole frequency once, as a reload would, then each boost.
+        KrustBridge.safeLearnWord(clean, if (previous?.confirmed == true) boost else learned.freq)
     }
 
     private const val KEY_GLIDE_RECORDING = "glide_recording_enabled"

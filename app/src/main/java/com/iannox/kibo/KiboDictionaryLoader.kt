@@ -69,6 +69,7 @@ object KiboDictionaryLoader {
 
                 // Each learned word only joins the languages it was written in.
                 KiboPrefs.getLearnedWords(appCtx).entries
+                    .filter { it.value.confirmed }
                     .groupBy { KiboPrefs.languagesToMask(it.value.languages) }
                     .forEach { (mask, words) ->
                         val learnedTsv = buildString(words.size * 16) {

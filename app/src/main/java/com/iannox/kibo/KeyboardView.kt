@@ -2119,7 +2119,9 @@ class KeyboardView(
 
     private fun buildEmojiPanel(totalHeightPx: Int): View {
         val recent = KiboPrefs.getRecentEmoji(context)
-        val sections = listOf(EmojiData.Category("Recent", "\uD83D\uDD58", recent.map { listOf(it) })) +
+        // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
+        val recentForms = recent.map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
+        val sections = listOf(EmojiData.Category("Recent", "\uD83D\uDD58", recentForms)) +
             EmojiData.categories(context)
         val panel = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -2455,7 +2457,7 @@ class KeyboardView(
         val results = emojiSearchResults ?: return
         results.removeAllViews()
         val found = if (query.isBlank()) {
-            KiboPrefs.getRecentEmoji(context)
+            KiboPrefs.getRecentEmoji(context).map { EmojiData.toned(context, it) }.distinct()
         } else {
             EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query).map { EmojiData.toned(context, it) }
         }

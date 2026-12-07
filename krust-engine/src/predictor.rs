@@ -2769,6 +2769,8 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         // "j" for "i" is a diagonal neighbour, as near as "x" for "c" on the same row.
         assert_eq!(typed_top(&engine, "cjao").as_deref(), Some("ciao"));
         assert_eq!(typed_top(&engine, "xiao").as_deref(), Some("ciao"));
+        // At a sentence start the slip comes capitalized, and so does the correction.
+        assert_eq!(engine.predict("Xiao", &[], &[], "", 1).first().map(String::as_str), Some("Ciao"));
         assert_eq!(typed_top(&engine, "quabdo").as_deref(), Some("quando"));
         // A name one far key away from a rare word stays, with the word offered beside it.
         let kibo = engine.predict("Kibo", &[], &[], "", 3);

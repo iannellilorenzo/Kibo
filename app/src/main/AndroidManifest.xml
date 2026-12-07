@@ -23,6 +23,7 @@
         <activity
             android:name=".learning.LearnedWordsActivity"
             android:directBootAware="true"
+            android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:label="Learned words"
             android:windowSoftInputMode="adjustResize" />

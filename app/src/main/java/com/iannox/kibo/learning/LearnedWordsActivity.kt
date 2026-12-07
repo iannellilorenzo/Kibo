@@ -2,10 +2,12 @@ package com.iannox.kibo.learning
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -20,6 +22,7 @@ import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -36,6 +39,10 @@ class LearnedWordsActivity : Activity() {
     /** [typoOf] is the dictionary word this learned one looks like a slip of. */
     private class Row(val entry: LearnedVocabulary.Entry, val typoOf: String? = null) {
         val key = FuzzyMatcher.Key(entry.word)
+    }
+
+    private companion object {
+        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private var showRemoved = false
@@ -73,13 +80,12 @@ class LearnedWordsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(pillButton("←", getColor(R.color.key_bg), getColor(R.color.key_text)) { finish() })
+        header.addView(iconButton(R.drawable.ic_set_back, "Back") { finish() })
         header.addView(TextView(this).apply {
             text = "Your words"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setTextColor(getColor(R.color.key_text))
-            setPadding(dp(12), 0, 0, 0)
+            setPadding(dp(6), 0, 0, 0)
         })
         content.addView(header)
 
@@ -97,8 +103,8 @@ class LearnedWordsActivity : Activity() {
                 text = label
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(9), 0, dp(9))
+                typeface = MEDIUM
+                setPadding(0, dp(10), 0, dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     if (showRemoved != (i == 1)) {
@@ -126,15 +132,20 @@ class LearnedWordsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         search = EditText(this).apply {
-            hint = "Search (typos and accents are fine)"
+            hint = "Search words"
             setTextColor(getColor(R.color.key_text))
-            setHintTextColor(getColor(R.color.key_text) and 0x00FFFFFF or 0x80000000.toInt())
+            setHintTextColor(withAlpha(getColor(R.color.key_text), 0x99))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                getDrawable(R.drawable.ic_set_search)?.mutate()?.apply { setTint(withAlpha(getColor(R.color.key_text), 0xB3)) },
+                null, null, null
+            )
+            compoundDrawablePadding = dp(12)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             background = rounded(getColor(R.color.key_bg), 28)
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setPadding(dp(18), dp(14), dp(18), dp(14))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -143,9 +154,9 @@ class LearnedWordsActivity : Activity() {
             })
         }
         searchRow.addView(search)
-        searchRow.addView(pillButton("✕", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
+        searchRow.addView(iconButton(R.drawable.ic_set_close, "Clear search") {
             search.setText("")
-        }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8) })
+        }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
         content.addView(searchRow)
 
         summary = TextView(this).apply {
@@ -189,7 +200,7 @@ class LearnedWordsActivity : Activity() {
         content.addView(ListView(this).apply {
             adapter = this@LearnedWordsActivity.adapter
             divider = ColorDrawable(Color.TRANSPARENT)
-            dividerHeight = dp(6)
+            dividerHeight = dp(2)
             isVerticalScrollBarEnabled = true
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         })
@@ -200,9 +211,9 @@ class LearnedWordsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_text))
-            background = rounded(getColor(R.color.key_enter_bg), 26)
+            background = ripple(getColor(R.color.key_enter_bg), 24)
             stateListAnimator = null
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(10)
             }
             setOnClickListener { if (showRemoved) restore(rows.map { it.entry.word }) else confirmForgetAll() }
@@ -351,14 +362,20 @@ class LearnedWordsActivity : Activity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val row = convertView as? WordRowView ?: WordRowView()
             row.bind(visible[position])
+            // The group's outer corners are round, the ones between rows nearly square.
+            row.background = rounded(
+                getColor(R.color.key_bg),
+                if (position == 0) 24 else 6,
+                if (position == visible.lastIndex) 24 else 6
+            )
             return row
         }
     }
 
     private inner class WordRowView : LinearLayout(this@LearnedWordsActivity) {
         private val word = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = MEDIUM
             setTextColor(getColor(R.color.key_text))
             isSingleLine = true
         }
@@ -389,7 +406,7 @@ class LearnedWordsActivity : Activity() {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(6), dp(6), dp(6))
-            background = rounded(getColor(R.color.key_bg), 18)
+            minimumHeight = dp(60)
             layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
@@ -422,7 +439,8 @@ class LearnedWordsActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(fg)
-        background = rounded(bg, 12)
+        background = ripple(bg, 18)
+        stateListAnimator = null
         minimumWidth = 0
         minimumHeight = 0
         setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -433,9 +451,29 @@ class LearnedWordsActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
-        cornerRadius = dp(radiusDp).toFloat()
+    private fun rounded(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp) = GradientDrawable().apply {
+        val top = dp(radiusDp).toFloat()
+        val bottom = dp(bottomRadiusDp).toFloat()
+        cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
         setColor(color)
+    }
+
+    private fun ripple(fill: Int, radiusDp: Int) = RippleDrawable(
+        ColorStateList.valueOf(withAlpha(getColor(R.color.key_text), 0x1F)),
+        rounded(fill, radiusDp),
+        rounded(Color.WHITE, radiusDp)
+    )
+
+    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    private fun iconButton(icon: Int, label: String, onClick: () -> Unit) = ImageView(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+        scaleType = ImageView.ScaleType.CENTER
+        background = ripple(Color.TRANSPARENT, 22)
+        contentDescription = label
+        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        setOnClickListener { onClick() }
     }
 
     private fun dp(value: Int): Int =

@@ -23,11 +23,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -35,6 +37,8 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.learning.FuzzyMatcher
@@ -54,6 +58,8 @@ class SettingsActivity : Activity() {
         private const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
         private const val STATE_PAGE = "page"
+        // Material 3's "emphasized decelerate": quick to start, long to settle.
+        private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
         private val PRESET_SWATCH_COLORS = intArrayOf(
@@ -193,9 +199,7 @@ class SettingsActivity : Activity() {
         val categoriesIndex = container.childCount
 
         // Group 1: Appearance & Theme
-        val appearanceBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val appearanceBody = verticalBody()
         // Assigned once the Typing card exists; theme-dependent pickers re-evaluate on change.
         var onThemeModeChanged: () -> Unit = {}
         appearanceBody.addView(createThemeSelectorRow(
@@ -250,12 +254,9 @@ class SettingsActivity : Activity() {
                 groupTitle = "Appearance & Theme",
                 icon = R.drawable.ic_set_palette,
                 summary = "Theme, key style, glide trail",
-                initialLocked = KiboPrefs.isAppearanceGroupLocked(this),
                 body = appearanceBody,
                 group = KiboPrefs.SettingsGroup.APPEARANCE,
-                withPreview = true,
-                onLockChanged = { locked -> KiboPrefs.setAppearanceGroupLocked(this, locked) },
-                onApplyExtraState = {}
+                withPreview = true
             )
         )
 
@@ -263,9 +264,7 @@ class SettingsActivity : Activity() {
         container.addView(createToolbarCustomizationCard())
 
         // Group 3: Clipboard
-        val clipboardBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val clipboardBody = verticalBody()
         clipboardBody.addView(createPrecisionSliderRow(
             title = "Clipboard history limit",
             subtitle = "Maximum number of saved items (oldest unpinned are removed first)",
@@ -306,18 +305,13 @@ class SettingsActivity : Activity() {
                 groupTitle = "Clipboard",
                 icon = R.drawable.ic_tb_clipboard,
                 summary = "History size and auto-delete",
-                initialLocked = KiboPrefs.isClipboardGroupLocked(this),
                 body = clipboardBody,
-                group = KiboPrefs.SettingsGroup.CLIPBOARD,
-                onLockChanged = { locked -> KiboPrefs.setClipboardGroupLocked(this, locked) },
-                onApplyExtraState = {}
+                group = KiboPrefs.SettingsGroup.CLIPBOARD
             )
         )
 
         // Group 4: Layout & Geometry
-        val layoutBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val layoutBody = verticalBody()
         layoutBody.addView(createSwitchRow(
             title = "Number row (letters)",
             subtitle = "Pin a dedicated 1-0 row above ABC letters",
@@ -464,36 +458,14 @@ class SettingsActivity : Activity() {
                 groupTitle = "Layout & Geometry",
                 icon = R.drawable.ic_set_keyboard,
                 summary = "Number rows, one-handed, layouts",
-                initialLocked = KiboPrefs.isLayoutGroupLocked(this),
                 body = layoutBody,
                 group = KiboPrefs.SettingsGroup.LAYOUT,
-                withPreview = true,
-                onLockChanged = { locked -> KiboPrefs.setLayoutGroupLocked(this, locked) },
-                onApplyExtraState = {}
+                withPreview = true
             )
         )
 
-        // Group 5: Typing & Gestures
-        val typingBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        typingBody.addView(createSwitchRow(
-            title = "Auto-capitalization",
-            subtitle = "Capitalize first word and after sentence punctuation",
-            initialValue = KiboPrefs.isAutoCapsEnabled(this)
-        ) { checked ->
-            KiboPrefs.setAutoCapsEnabled(this, checked)
-        })
-        typingBody.addView(divider())
-        typingBody.addView(createSwitchRow(
-            title = "Double-space period",
-            subtitle = "Tap Space twice quickly after a word to end the sentence",
-            initialValue = KiboPrefs.isDoubleSpacePeriodEnabled(this)
-        ) { checked ->
-            KiboPrefs.setDoubleSpacePeriodEnabled(this, checked)
-        })
-        typingBody.addView(divider())
-
+        // Group 5: Text correction
+        val correctionBody = verticalBody()
         val autoCorrectRow = createSwitchRow(
             title = "Auto-correction",
             subtitle = "Replace clear typos with the primary suggestion when a word ends with Space or punctuation",
@@ -552,119 +524,78 @@ class SettingsActivity : Activity() {
             updateAccentPickerState()
         })
 
-        typingBody.addView(highlightSelectorContainer)
-        typingBody.addView(divider())
-        typingBody.addView(accentPickerSection)
-        typingBody.addView(divider())
-        updateAccentPickerState()
-
-        val glideTrailStyleSection = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(6))
-            addView(subsectionTitle("Glide trail style"))
-            addView(subsectionSubtitle("Tapered narrows toward your fingertip, Smooth keeps a uniform stroke"))
-            addView(createSegmentedSelector(
-                options = listOf(
-                    KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED to "Tapered",
-                    KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH to "Smooth"
-                ),
-                current = { KiboPrefs.getGlideTrailStyle(this@SettingsActivity) }
-            ) { styleVal ->
-                KiboPrefs.setGlideTrailStyle(this@SettingsActivity, styleVal)
-            })
-        }
-
-        val glideTrailColorSubtitle = subsectionSubtitle("")
-        val glideTrailSwatches = createColorSwatchRow(
-            dialogTitle = "Custom Trail Hex",
-            current = { KiboPrefs.getGlideTrailColor(this) },
-            onPick = { KiboPrefs.setGlideTrailColor(this, it) }
-        )
-        val glideTrailColorSection = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(4))
-            addView(subsectionTitle("Glide trail color"))
-            addView(glideTrailColorSubtitle)
-            addView(glideTrailSwatches)
-        }
-
-        lateinit var glideTrailRow: LinearLayout
-        fun updateGlideTrailControlsState() {
-            val glideOn = KiboPrefs.isGlideTypingEnabled(this)
-            val trailOn = glideOn && KiboPrefs.isGlideTrailEnabled(this)
-            val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
-            glideTrailColorSubtitle.text = if (isDynamicTheme) {
-                "Inherited automatically from Material You wallpaper palette"
-            } else {
-                "Choose trail color for static Dark, AMOLED, and Light themes"
-            }
-            setViewTreeEnabled(glideTrailRow, glideOn)
-            setViewTreeEnabled(glideTrailStyleSection, trailOn)
-            setViewTreeEnabled(glideTrailColorSection, trailOn)
-            if (trailOn && isDynamicTheme) {
-                setViewTreeEnabled(glideTrailSwatches, false)
-            }
-        }
-
-        glideTrailRow = createSwitchRow(
-            title = "Show glide trail",
-            subtitle = "Render a fading accent trail along your swipe path",
-            initialValue = KiboPrefs.isGlideTrailEnabled(this)
-        ) { checked ->
-            KiboPrefs.setGlideTrailEnabled(this, checked)
-            updateGlideTrailControlsState()
-        }
-
-        typingBody.addView(createSwitchRow(
-            title = "Glide typing",
-            subtitle = "Slide across letters to type whole words continuously",
-            initialValue = KiboPrefs.isGlideTypingEnabled(this)
-        ) { checked ->
-            KiboPrefs.setGlideTypingEnabled(this, checked)
-            updateGlideTrailControlsState()
-        })
-        typingBody.addView(divider())
-        typingBody.addView(glideTrailRow)
-        typingBody.addView(glideTrailStyleSection)
-        typingBody.addView(glideTrailColorSection)
-        typingBody.addView(divider())
-        updateGlideTrailControlsState()
-        onThemeModeChanged = {
-            updateAccentPickerState()
-            updateGlideTrailControlsState()
-        }
-
-        typingBody.addView(createSwitchRow(
+        correctionBody.addView(createSwitchRow(
             title = "Suggestion strip",
             subtitle = "Show offline word predictions and corrections above the toolbar",
             initialValue = KiboPrefs.isSuggestionsEnabled(this)
         ) { checked ->
             KiboPrefs.setSuggestionsEnabled(this, checked)
             setViewTreeEnabled(autoCorrectRow, checked)
+            updateAccentPickerState()
         })
-        typingBody.addView(divider())
-        typingBody.addView(autoCorrectRow)
-        typingBody.addView(divider())
-        typingBody.addView(createSwitchRow(
+        correctionBody.addView(divider())
+        correctionBody.addView(autoCorrectRow)
+        correctionBody.addView(divider())
+        correctionBody.addView(createSwitchRow(
             title = "Backspace undoes a correction",
             subtitle = "Right after an auto-correction, Backspace brings back what you typed",
             initialValue = KiboPrefs.isUndoAutoCorrectEnabled(this)
         ) { checked ->
             KiboPrefs.setUndoAutoCorrectEnabled(this, checked)
         })
-        typingBody.addView(divider())
-        typingBody.addView(createSwitchRow(
+        correctionBody.addView(divider())
+        correctionBody.addView(createSwitchRow(
             title = "Emoji suggestions",
             subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
             initialValue = KiboPrefs.isEmojiSuggestionsEnabled(this)
         ) { checked ->
             KiboPrefs.setEmojiSuggestionsEnabled(this, checked)
         })
-        typingBody.addView(divider())
-        typingBody.addView(createAutocorrectDiagnostics())
-        typingBody.addView(divider())
+        correctionBody.addView(divider())
 
-        typingBody.addView(createSwitchRow(
+        correctionBody.addView(createSwitchRow(
+            title = "Auto-capitalization",
+            subtitle = "Capitalize first word and after sentence punctuation",
+            initialValue = KiboPrefs.isAutoCapsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setAutoCapsEnabled(this, checked)
+        })
+        correctionBody.addView(divider())
+        correctionBody.addView(createSwitchRow(
+            title = "Double-space period",
+            subtitle = "Tap Space twice quickly after a word to end the sentence",
+            initialValue = KiboPrefs.isDoubleSpacePeriodEnabled(this)
+        ) { checked ->
+            KiboPrefs.setDoubleSpacePeriodEnabled(this, checked)
+        })
+        correctionBody.addView(divider())
+
+        correctionBody.addView(highlightSelectorContainer)
+        correctionBody.addView(divider())
+        correctionBody.addView(accentPickerSection)
+        correctionBody.addView(divider())
+        correctionBody.addView(createAutocorrectDiagnostics())
+        updateAccentPickerState()
+
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Text correction",
+                icon = R.drawable.ic_set_typing,
+                summary = "Autocorrect, suggestions, capitals",
+                body = correctionBody,
+                group = KiboPrefs.SettingsGroup.TYPING,
+                onApplyExtraState = { locked ->
+                    if (!locked) {
+                        updateAccentPickerState()
+                        setViewTreeEnabled(autoCorrectRow, KiboPrefs.isSuggestionsEnabled(this))
+                    }
+                }
+            )
+        )
+
+        // Group 6: Dictionaries
+        val dictionaryBody = verticalBody()
+        dictionaryBody.addView(createSwitchRow(
             title = "Built-in IT + EN dictionary",
             subtitle = "Use Kibo's bundled core vocabulary alongside imported dictionaries",
             initialValue = KiboPrefs.isBaseDictionaryEnabled(this)
@@ -672,17 +603,17 @@ class SettingsActivity : Activity() {
             KiboPrefs.setBaseDictionaryEnabled(this, checked)
             KiboDictionaryLoader.reloadAllAsync(this)
         })
-        typingBody.addView(divider())
+        dictionaryBody.addView(divider())
 
         val dictsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(4))
         }
         importedDictsListContainer = dictsBox
-        typingBody.addView(dictsBox)
+        dictionaryBody.addView(dictsBox)
         refreshImportedDictionariesList()
 
-        typingBody.addView(createActionButton("+ Import dictionary (.dict / .txt / .tsv)") {
+        dictionaryBody.addView(createActionButton("+ Import dictionary (.dict / .txt / .tsv)") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -690,24 +621,13 @@ class SettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_IMPORT_DICT)
         })
-        typingBody.addView(divider())
+        dictionaryBody.addView(divider())
 
         // Personal Dictionary Section (Maximum Priority & Exact Case)
-        typingBody.addView(TextView(this).apply {
-            text = "Personal dictionary (highest priority)"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(getColor(R.color.key_text))
-        })
-        typingBody.addView(TextView(this).apply {
-            text = "Exact-case words (e.g. 'Something') that override standard dictionaries for selected languages"
-
-
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(getColor(R.color.key_text))
-            alpha = 0.7f
-            setPadding(0, dp(2), 0, dp(8))
-        })
+        dictionaryBody.addView(subsectionTitle("Personal dictionary (highest priority)"))
+        dictionaryBody.addView(subsectionSubtitle(
+            "Exact-case words (e.g. 'Something') that override standard dictionaries for selected languages"
+        ))
 
         val personalInputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -727,7 +647,7 @@ class SettingsActivity : Activity() {
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(getColor(R.color.key_text))
-            setHintTextColor(getColor(R.color.key_text))
+            setHintTextColor(withAlpha(getColor(R.color.key_text), 0x99))
             background = roundedBox(getColor(R.color.key_action_bg), 10)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -742,7 +662,7 @@ class SettingsActivity : Activity() {
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(getColor(R.color.key_text))
-            setHintTextColor(getColor(R.color.key_text))
+            setHintTextColor(withAlpha(getColor(R.color.key_text), 0x99))
             background = roundedBox(getColor(R.color.key_action_bg), 10)
             setPadding(dp(10), dp(8), dp(10), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.75f).apply {
@@ -804,18 +724,18 @@ class SettingsActivity : Activity() {
         personalInputRow.addView(personalWordInput)
         personalInputRow.addView(personalShortcutInput)
         personalInputRow.addView(addPersonalBtn)
-        typingBody.addView(personalInputRow)
-        typingBody.addView(langCheckRow)
+        dictionaryBody.addView(personalInputRow)
+        dictionaryBody.addView(langCheckRow)
 
         val pBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(2), 0, dp(6))
         }
         personalWordsListContainer = pBox
-        typingBody.addView(pBox)
+        dictionaryBody.addView(pBox)
         refreshPersonalWordsList()
 
-        typingBody.addView(createActionButton("+ Import personal word list (.txt / .tsv)") {
+        dictionaryBody.addView(createActionButton("+ Import personal word list (.txt / .tsv)") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -824,7 +744,7 @@ class SettingsActivity : Activity() {
             startActivityForResult(picker, REQ_IMPORT_PERSONAL)
         })
 
-        typingBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
+        dictionaryBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
             val tsv = KiboPrefs.exportPersonalWordsTsv(this)
             if (tsv.isEmpty()) {
                 toast("Personal dictionary is empty")
@@ -834,19 +754,93 @@ class SettingsActivity : Activity() {
                 toast("Copied TSV to clipboard")
             }
         })
-        typingBody.addView(divider())
+        dictionaryBody.addView(divider())
 
-        typingBody.addView(subsectionTitle("Learned words"))
-        typingBody.addView(subsectionSubtitle(
-            "Search and forget the words Kibo learned from your typing. Long-press a suggestion on the keyboard to stop seeing it"
+        dictionaryBody.addView(subsectionTitle("Learned words"))
+        dictionaryBody.addView(subsectionSubtitle(
+            "Search and forget the words Kibo learned from your typing. Drag a suggestion on the keyboard up, or long-press it, to stop seeing it"
         ))
         learnedWordsButton = createActionButton("Manage learned and removed words") {
             startActivity(Intent(this, LearnedWordsActivity::class.java))
         }
-        typingBody.addView(learnedWordsButton)
-        typingBody.addView(divider())
+        dictionaryBody.addView(learnedWordsButton)
+        container.addView(createPlainCard("Dictionaries", R.drawable.ic_set_book, "Imported, personal and learned words", dictionaryBody))
 
-        typingBody.addView(createSwitchRow(
+        // Group 7: Glide typing
+        val glideBody = verticalBody()
+        val glideTrailStyleSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(6))
+            addView(subsectionTitle("Glide trail style"))
+            addView(subsectionSubtitle("Tapered narrows toward your fingertip, Smooth keeps a uniform stroke"))
+            addView(createSegmentedSelector(
+                options = listOf(
+                    KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED to "Tapered",
+                    KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH to "Smooth"
+                ),
+                current = { KiboPrefs.getGlideTrailStyle(this@SettingsActivity) }
+            ) { styleVal ->
+                KiboPrefs.setGlideTrailStyle(this@SettingsActivity, styleVal)
+            })
+        }
+
+        val glideTrailColorSubtitle = subsectionSubtitle("")
+        val glideTrailSwatches = createColorSwatchRow(
+            dialogTitle = "Custom Trail Hex",
+            current = { KiboPrefs.getGlideTrailColor(this) },
+            onPick = { KiboPrefs.setGlideTrailColor(this, it) }
+        )
+        val glideTrailColorSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+            addView(subsectionTitle("Glide trail color"))
+            addView(glideTrailColorSubtitle)
+            addView(glideTrailSwatches)
+        }
+
+        lateinit var glideTrailRow: LinearLayout
+        fun updateGlideTrailControlsState() {
+            val glideOn = KiboPrefs.isGlideTypingEnabled(this)
+            val trailOn = glideOn && KiboPrefs.isGlideTrailEnabled(this)
+            val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+            glideTrailColorSubtitle.text = if (isDynamicTheme) {
+                "Inherited automatically from Material You wallpaper palette"
+            } else {
+                "Choose trail color for static Dark, AMOLED, and Light themes"
+            }
+            setViewTreeEnabled(glideTrailRow, glideOn)
+            setViewTreeEnabled(glideTrailStyleSection, trailOn)
+            setViewTreeEnabled(glideTrailColorSection, trailOn)
+            if (trailOn && isDynamicTheme) {
+                setViewTreeEnabled(glideTrailSwatches, false)
+            }
+        }
+
+        glideTrailRow = createSwitchRow(
+            title = "Show glide trail",
+            subtitle = "Render a fading accent trail along your swipe path",
+            initialValue = KiboPrefs.isGlideTrailEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideTrailEnabled(this, checked)
+            updateGlideTrailControlsState()
+        }
+
+        glideBody.addView(createSwitchRow(
+            title = "Glide typing",
+            subtitle = "Slide across letters to type whole words continuously",
+            initialValue = KiboPrefs.isGlideTypingEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideTypingEnabled(this, checked)
+            updateGlideTrailControlsState()
+        })
+        glideBody.addView(divider())
+        glideBody.addView(glideTrailRow)
+        glideBody.addView(glideTrailStyleSection)
+        glideBody.addView(glideTrailColorSection)
+        glideBody.addView(divider())
+        updateGlideTrailControlsState()
+
+        glideBody.addView(createSwitchRow(
             title = "Record swipes for tuning",
             subtitle = "Keep your swipes with the word you kept, to tune glide typing offline. Never in password or incognito fields",
             initialValue = KiboPrefs.isGlideRecordingEnabled(this)
@@ -854,8 +848,8 @@ class SettingsActivity : Activity() {
             KiboPrefs.setGlideRecordingEnabled(this, checked)
         })
         glideSamplesSubtitle = subsectionSubtitle("")
-        typingBody.addView(glideSamplesSubtitle)
-        typingBody.addView(createActionButton("Export recorded swipes") {
+        glideBody.addView(glideSamplesSubtitle)
+        glideBody.addView(createActionButton("Export recorded swipes") {
             val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "text/tab-separated-values"
@@ -864,12 +858,28 @@ class SettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_EXPORT_GLIDE_SAMPLES)
         })
-        typingBody.addView(createActionButton("Delete recorded swipes") {
+        glideBody.addView(createActionButton("Delete recorded swipes") {
             GlideSampleRecorder.clear(this)
             glideSamplesSubtitle?.text = "0 swipes recorded"
         })
-        typingBody.addView(divider())
 
+        container.addView(
+            createLockableGroupCard(
+                groupTitle = "Glide typing",
+                icon = R.drawable.ic_set_gesture,
+                summary = "Swipe to type, the trail it draws",
+                body = glideBody,
+                group = KiboPrefs.SettingsGroup.GLIDE,
+                onApplyExtraState = { locked -> if (!locked) updateGlideTrailControlsState() }
+            )
+        )
+        onThemeModeChanged = {
+            updateAccentPickerState()
+            updateGlideTrailControlsState()
+        }
+
+        // Group 8: Keys & feedback
+        val feedbackBody = verticalBody()
         val hapticMuteDndRow = createSwitchRow(
             title = "Disable in Do Not Disturb",
             subtitle = "Mute haptic feedback when DND interruption filter is active",
@@ -900,7 +910,7 @@ class SettingsActivity : Activity() {
             setViewTreeEnabled(hapticMuteSilentRow, masterHapticOn)
         }
 
-        typingBody.addView(createSwitchRow(
+        feedbackBody.addView(createSwitchRow(
             title = "Haptic feedback",
             subtitle = "Vibrate on key presses and cursor gestures",
             initialValue = KiboPrefs.isHapticEnabled(this)
@@ -909,18 +919,18 @@ class SettingsActivity : Activity() {
             applyHapticSubRowsState(checked)
         })
 
-        typingBody.addView(divider())
-        typingBody.addView(hapticMuteDndRow)
-        typingBody.addView(divider())
-        typingBody.addView(hapticMuteVibrateRow)
-        typingBody.addView(divider())
-        typingBody.addView(hapticMuteSilentRow)
-        typingBody.addView(divider())
+        feedbackBody.addView(divider())
+        feedbackBody.addView(hapticMuteDndRow)
+        feedbackBody.addView(divider())
+        feedbackBody.addView(hapticMuteVibrateRow)
+        feedbackBody.addView(divider())
+        feedbackBody.addView(hapticMuteSilentRow)
+        feedbackBody.addView(divider())
 
         val keySoundVolumeRow = createIntSettingSlider(
             "Key sound volume", "Loudness of the click, on the system sounds volume", KiboPrefs.KEY_SOUND_VOLUME_PCT, "%"
         )
-        typingBody.addView(createSwitchRow(
+        feedbackBody.addView(createSwitchRow(
             title = "Key press sound",
             subtitle = "Play a click on every key press",
             initialValue = KiboPrefs.isKeySoundEnabled(this)
@@ -928,11 +938,11 @@ class SettingsActivity : Activity() {
             KiboPrefs.setKeySoundEnabled(this, checked)
             setViewTreeEnabled(keySoundVolumeRow, checked)
         })
-        typingBody.addView(divider())
-        typingBody.addView(keySoundVolumeRow)
-        typingBody.addView(divider())
+        feedbackBody.addView(divider())
+        feedbackBody.addView(keySoundVolumeRow)
+        feedbackBody.addView(divider())
 
-        typingBody.addView(createPrecisionSliderRow(
+        feedbackBody.addView(createPrecisionSliderRow(
             title = "Long-press delay (accents)",
             subtitle = "Hold duration before accented character popup opens",
             min = KiboPrefs.MIN_LONG_PRESS_MS,
@@ -942,9 +952,9 @@ class SettingsActivity : Activity() {
         ) { valueMs ->
             KiboPrefs.setLongPressDelayMs(this, valueMs)
         })
-        typingBody.addView(divider())
+        feedbackBody.addView(divider())
 
-        typingBody.addView(createPrecisionSliderRow(
+        feedbackBody.addView(createPrecisionSliderRow(
             title = "Numpad long-press delay",
             subtitle = "Hold duration on ?123 key to open dedicated numeric pad",
             min = KiboPrefs.MIN_NUMPAD_LONG_PRESS_MS,
@@ -954,9 +964,9 @@ class SettingsActivity : Activity() {
         ) { valueMs ->
             KiboPrefs.setNumpadLongPressMs(this, valueMs)
         })
-        typingBody.addView(divider())
+        feedbackBody.addView(divider())
 
-        typingBody.addView(createPrecisionSliderRow(
+        feedbackBody.addView(createPrecisionSliderRow(
             title = "Backspace char speed",
             subtitle = "Interval between character deletions while holding backspace",
             min = KiboPrefs.MIN_CHAR_DELETE_MS,
@@ -966,7 +976,7 @@ class SettingsActivity : Activity() {
         ) { valueMs ->
             KiboPrefs.setBackspaceCharSpeedMs(this, valueMs)
         })
-        typingBody.addView(divider())
+        feedbackBody.addView(divider())
 
         val wordSpeedSlider = createPrecisionSliderRow(
             title = "Backspace word speed",
@@ -979,7 +989,7 @@ class SettingsActivity : Activity() {
             KiboPrefs.setBackspaceWordSpeedMs(this, valueMs)
         }
 
-        typingBody.addView(createSwitchRow(
+        feedbackBody.addView(createSwitchRow(
             title = "Backspace by word",
             subtitle = "Delete whole words on long-press escalation or leftward swipe",
             initialValue = KiboPrefs.isBackspaceByWordEnabled(this)
@@ -987,23 +997,20 @@ class SettingsActivity : Activity() {
             KiboPrefs.setBackspaceByWordEnabled(this, checked)
             setViewTreeEnabled(wordSpeedSlider, checked)
         })
-        typingBody.addView(divider())
-        typingBody.addView(wordSpeedSlider)
+        feedbackBody.addView(divider())
+        feedbackBody.addView(wordSpeedSlider)
 
         container.addView(
             createLockableGroupCard(
-                groupTitle = "Typing & Gestures",
-                icon = R.drawable.ic_set_typing,
-                summary = "Autocorrect, glide, dictionaries, feedback",
-                initialLocked = KiboPrefs.isTypingGroupLocked(this),
-                body = typingBody,
-                group = KiboPrefs.SettingsGroup.TYPING,
-                onLockChanged = { locked -> KiboPrefs.setTypingGroupLocked(this, locked) },
+                groupTitle = "Keys & feedback",
+                icon = R.drawable.ic_set_vibration,
+                summary = "Vibration, sound, long-press and backspace",
+                body = feedbackBody,
+                group = KiboPrefs.SettingsGroup.FEEDBACK,
                 onApplyExtraState = { locked ->
                     if (!locked) {
                         applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
                         setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
-                        setViewTreeEnabled(glideTrailRow, KiboPrefs.isGlideTypingEnabled(this))
                         setViewTreeEnabled(keySoundVolumeRow, KiboPrefs.isKeySoundEnabled(this))
                     }
                 }
@@ -1094,7 +1101,7 @@ class SettingsActivity : Activity() {
         rootLayout.requestApplyInsets()
         // A reset or an import recreates the activity: stay on the page it happened on.
         val page = savedInstanceState?.getString(STATE_PAGE)
-        showPage(sections.find { it.title == page })
+        showPage(sections.find { it.title == page }, animate = false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1103,9 +1110,21 @@ class SettingsActivity : Activity() {
     }
 
     /** Shows [section] alone, or the home page with every category for null. */
-    private fun showPage(section: Section?) {
+    private fun showPage(section: Section?, animate: Boolean = true) {
         val scroll = scrollRoot
         if (openSection == null && section != null) homeScrollY = scroll?.scrollY ?: 0
+        if (animate && section !== openSection) {
+            // A page comes in from the right; home comes back from the left.
+            scroll?.getChildAt(0)?.let { content ->
+                content.animate().cancel()
+                content.alpha = 0f
+                content.translationX = dp(if (section != null) 32 else -32).toFloat()
+                content.animate().alpha(1f).translationX(0f)
+                    .setDuration(260)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .start()
+            }
+        }
         openSection = section
         val home = section == null
         for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
@@ -1127,12 +1146,34 @@ class SettingsActivity : Activity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val registered = backToHome
         if (enabled && registered == null) {
-            backToHome = OnBackInvokedCallback { goHome() }.also {
+            backToHome = createBackCallback().also {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
             }
         } else if (!enabled && registered != null) {
             onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
             backToHome = null
+        }
+    }
+
+    /** On Android 14+ the page follows the back gesture before it lets go, as system pages do. */
+    private fun createBackCallback(): OnBackInvokedCallback {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return OnBackInvokedCallback { goHome() }
+        return object : OnBackAnimationCallback {
+            private fun content() = scrollRoot?.getChildAt(0)
+
+            override fun onBackProgressed(backEvent: BackEvent) {
+                val direction = if (backEvent.swipeEdge == BackEvent.EDGE_RIGHT) -1 else 1
+                content()?.apply {
+                    translationX = direction * backEvent.progress * dp(48)
+                    alpha = 1f - 0.4f * backEvent.progress
+                }
+            }
+
+            override fun onBackCancelled() {
+                content()?.animate()?.translationX(0f)?.alpha(1f)?.setDuration(150)?.start()
+            }
+
+            override fun onBackInvoked() = goHome()
         }
     }
 
@@ -1187,10 +1228,18 @@ class SettingsActivity : Activity() {
         keyboardPreviews.add(this)
     }
 
-    private fun createBackupCard(): View {
+    private fun createPlainCard(title: String, icon: Int, summary: String, body: LinearLayout): View {
         val card = createCardContainer()
-        card.addView(createCardHeader().apply { addView(cardTitle("Backup & restore")) })
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(createCardHeader().apply { addView(cardTitle(title)) })
+        card.addView(body)
+        addSection(title, icon, summary, card, body)
+        return card
+    }
+
+    private fun verticalBody() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun createBackupCard(): View {
+        val body = verticalBody()
         body.addView(subsectionSubtitle(
             "Save theme, key style, layouts, toolbar and typing settings to a file, or load them on " +
                 "another phone. You choose whether your personal and imported dictionaries come along; " +
@@ -1227,9 +1276,7 @@ class SettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_IMPORT_SETTINGS)
         })
-        card.addView(body)
-        addSection("Backup & restore", R.drawable.ic_set_backup, "Move your settings to another phone", card, body)
-        return card
+        return createPlainCard("Backup & restore", R.drawable.ic_set_backup, "Move your settings to another phone", body)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -2095,7 +2142,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun createToolbarCustomizationCard(): LinearLayout {
-        var locked = KiboPrefs.isToolbarGroupLocked(this)
+        var locked = KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.TOOLBAR)
         var items = KiboPrefs.getToolbarConfig(this)
 
         val card = createCardContainer()
@@ -2173,7 +2220,7 @@ class SettingsActivity : Activity() {
             isLocked = { locked },
             onToggleLock = {
                 locked = !locked
-                KiboPrefs.setToolbarGroupLocked(this, locked)
+                KiboPrefs.setGroupLocked(this, KiboPrefs.SettingsGroup.TOOLBAR, locked)
                 renderLockState()
             },
             onReset = {
@@ -2492,14 +2539,12 @@ class SettingsActivity : Activity() {
         groupTitle: String,
         icon: Int,
         summary: String,
-        initialLocked: Boolean,
         body: LinearLayout,
         group: KiboPrefs.SettingsGroup,
         withPreview: Boolean = false,
-        onLockChanged: (Boolean) -> Unit,
-        onApplyExtraState: (Boolean) -> Unit
+        onApplyExtraState: (Boolean) -> Unit = {}
     ): LinearLayout {
-        var locked = initialLocked
+        var locked = KiboPrefs.isGroupLocked(this, group)
         val card = createCardContainer()
         val header = createCardHeader()
         header.addView(cardTitle(groupTitle))
@@ -2516,7 +2561,7 @@ class SettingsActivity : Activity() {
             isLocked = { locked },
             onToggleLock = {
                 locked = !locked
-                onLockChanged(locked)
+                KiboPrefs.setGroupLocked(this, group, locked)
                 renderLockState()
             },
             onReset = {
@@ -2868,30 +2913,36 @@ class SettingsActivity : Activity() {
             }
         }
 
+        // Swatches share what the Hex button leaves, so large fonts never squeeze the button.
         for (colorVal in presets) {
             val swatch = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-                    marginEnd = dp(8)
-                }
+                layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
                 setOnClickListener {
                     onPick(colorVal)
                     refresh()
                 }
             }
             swatchViews.add(swatch)
-            row.addView(swatch)
+            row.addView(FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(swatch)
+            })
         }
 
         row.addView(Button(this).apply {
             text = "Hex"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
+            isSingleLine = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = mediumFont
             setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_bg), 8)
+            background = rippleBackground(16, getColor(R.color.key_action_bg))
+            stateListAnimator = null
+            minWidth = 0
+            minHeight = 0
             minimumWidth = 0
             minimumHeight = 0
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             setOnClickListener {
                 val input = EditText(this@SettingsActivity).apply {
                     hint = "#4F8EF7"

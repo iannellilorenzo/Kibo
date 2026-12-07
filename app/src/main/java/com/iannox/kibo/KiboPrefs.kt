@@ -28,6 +28,8 @@ object KiboPrefs {
     private const val KEY_CLIPBOARD_LOCKED = "clipboard_locked"
     private const val KEY_LAYOUT_LOCKED = "layout_locked"
     private const val KEY_TYPING_LOCKED = "typing_locked"
+    private const val KEY_GLIDE_LOCKED = "glide_locked"
+    private const val KEY_FEEDBACK_LOCKED = "feedback_locked"
 
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_KEY_BORDERS = "key_borders"
@@ -974,7 +976,7 @@ object KiboPrefs {
      */
     private fun portableSettings(): Map<String, Char> = mapOf(
         KEY_APPEARANCE_LOCKED to 'b', KEY_TOOLBAR_LOCKED to 'b', KEY_CLIPBOARD_LOCKED to 'b',
-        KEY_LAYOUT_LOCKED to 'b', KEY_TYPING_LOCKED to 'b',
+        KEY_LAYOUT_LOCKED to 'b', KEY_TYPING_LOCKED to 'b', KEY_GLIDE_LOCKED to 'b', KEY_FEEDBACK_LOCKED to 'b',
         KEY_THEME_MODE to 'i', KEY_KEY_BORDERS to 'b', KEY_KEY_PREVIEW to 'b',
         KEY_TOOLBAR_ENABLED to 'b', KEY_TOOLBAR_MULTI_ROW to 'b', KEY_TOOLBAR_ITEMS to 's',
         KEY_AUTO_CAPS to 'b', KEY_NUMBER_ROW to 'b', KEY_SYMBOLS_NUMBER_ROW to 'b',
@@ -1152,39 +1154,11 @@ object KiboPrefs {
         return imported
     }
 
-    fun isAppearanceGroupLocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_APPEARANCE_LOCKED, false)
+    fun isGroupLocked(context: Context, group: SettingsGroup): Boolean =
+        prefs(context).getBoolean(group.lockKey, false)
 
-    fun setAppearanceGroupLocked(context: Context, locked: Boolean) {
-        prefs(context).edit().putBoolean(KEY_APPEARANCE_LOCKED, locked).apply()
-    }
-
-    fun isToolbarGroupLocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_TOOLBAR_LOCKED, false)
-
-    fun setToolbarGroupLocked(context: Context, locked: Boolean) {
-        prefs(context).edit().putBoolean(KEY_TOOLBAR_LOCKED, locked).apply()
-    }
-
-    fun isClipboardGroupLocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_CLIPBOARD_LOCKED, false)
-
-    fun setClipboardGroupLocked(context: Context, locked: Boolean) {
-        prefs(context).edit().putBoolean(KEY_CLIPBOARD_LOCKED, locked).apply()
-    }
-
-    fun isLayoutGroupLocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_LAYOUT_LOCKED, false)
-
-    fun setLayoutGroupLocked(context: Context, locked: Boolean) {
-        prefs(context).edit().putBoolean(KEY_LAYOUT_LOCKED, locked).apply()
-    }
-
-    fun isTypingGroupLocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_TYPING_LOCKED, false)
-
-    fun setTypingGroupLocked(context: Context, locked: Boolean) {
-        prefs(context).edit().putBoolean(KEY_TYPING_LOCKED, locked).apply()
+    fun setGroupLocked(context: Context, group: SettingsGroup, locked: Boolean) {
+        prefs(context).edit().putBoolean(group.lockKey, locked).apply()
     }
 
     fun getThemeMode(context: Context): Int =
@@ -1253,7 +1227,7 @@ object KiboPrefs {
     }
 
     fun resetToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
-        prefs(context).edit().remove(KEY_TOOLBAR_ITEMS).apply()
+        resetGroup(context, SettingsGroup.TOOLBAR)
         return getToolbarConfig(context)
     }
 
@@ -1452,8 +1426,16 @@ object KiboPrefs {
         prefs(context).edit().putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(rows)).apply()
     }
 
-    /** The settings each Settings card owns, for its "Reset to defaults". */
-    enum class SettingsGroup { APPEARANCE, LAYOUT, CLIPBOARD, TYPING }
+    /** A Settings page that locks and resets as a whole; [groupKeys] lists what its reset clears. */
+    enum class SettingsGroup(val lockKey: String) {
+        APPEARANCE(KEY_APPEARANCE_LOCKED),
+        TOOLBAR(KEY_TOOLBAR_LOCKED),
+        LAYOUT(KEY_LAYOUT_LOCKED),
+        CLIPBOARD(KEY_CLIPBOARD_LOCKED),
+        TYPING(KEY_TYPING_LOCKED),
+        GLIDE(KEY_GLIDE_LOCKED),
+        FEEDBACK(KEY_FEEDBACK_LOCKED)
+    }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
         SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS) +
@@ -1465,15 +1447,18 @@ object KiboPrefs {
             KEY_EMOJI_TAB_COLOR, KEY_EMOJI_ABC_COLOR, KEY_EMOJI_DEFAULT_TONE
         ) + ROW_HEIGHT_PCT.map { it.key } + SUPPORTED_LANGUAGES.map(::letterRowsKey)
         SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
+        SettingsGroup.TOOLBAR -> listOf(KEY_TOOLBAR_ITEMS)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
         SettingsGroup.TYPING -> listOf(
             KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
-            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR,
+            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR
+        )
+        SettingsGroup.GLIDE -> listOf(KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR)
+        SettingsGroup.FEEDBACK -> listOf(
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
             KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,
             KEY_HAPTIC_ENABLED, KEY_HAPTIC_MUTE_DND, KEY_HAPTIC_MUTE_VIBRATE, KEY_HAPTIC_MUTE_SILENT,
-            KEY_KEY_SOUND, KEY_SOUND_VOLUME_PCT.key,
-            KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR
+            KEY_KEY_SOUND, KEY_SOUND_VOLUME_PCT.key
         )
     }
 

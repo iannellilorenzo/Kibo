@@ -2796,10 +2796,11 @@ class KeyboardView(
                 } else {
                     KeySpec(" ", ' '.code, 1f, STYLE_ACTION)
                 }
+                // A computer keyboard's numeric pad: 7-8-9 on top, 1-2-3 just above the 0.
                 listOf(
-                    rowChars("123") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
+                    rowChars("789") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
                     rowChars("456") + listOf(KeySpec(",", ','.code, 1f, STYLE_ACTION)),
-                    rowChars("789") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
+                    rowChars("123") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
                     listOf(
                         bottomLeftKey,
                         KeySpec("0", '0'.code, 1f),

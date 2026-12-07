@@ -2214,14 +2214,16 @@ impl PredictorEngine {
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
             sc.spell(candidate.path);
-            if s.blocked_words.contains(sc.word.as_str()) {
+            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            // A removed dictionary word typed out in full is still a word: offered for no other
+            // letters, but never autocorrected away. One only the user wrote is a slip again.
+            if s.blocked_words.contains(sc.word.as_str())
+                && !(sc.word == sc.typed_lower && freqs.is_some_and(|f| f.listed))
+            {
                 sc.candidates[i].score = f32::NEG_INFINITY;
                 continue;
             }
-            let Some(freqs) = s
-                .word_freqs_of(&s.nodes[candidate.node_idx])
-                .filter(|f| f.mask & s.active_lang_mask != 0)
-            else {
+            let Some(freqs) = freqs.filter(|f| f.mask & s.active_lang_mask != 0) else {
                 continue;
             };
             // Only the pair counts: the user's single-word habits are already in the frequencies.
@@ -2659,6 +2661,21 @@ make\t6000\nme\t8000\nmine\t1200\n";
         assert!(!engine.predict("tutt", &[], &[], "", 5).contains(&top));
         engine.set_blocked_words(std::iter::empty());
         assert_eq!(engine.decode_glide(&xs, &ys, "", 3), before);
+    }
+
+    #[test]
+    fn removed_words_typed_in_full_stay_only_if_a_dictionary_lists_them() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t9000000\nsono\t50000\nsonno\t3000\nciao\t400\n", LANG_IT);
+        engine.merge_learned_words("cjao\t900\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        engine.set_blocked_words(["sono", "cjao"].into_iter());
+        // Removing "sono" from the bar must not make autocorrect rewrite it when typed out...
+        assert_eq!(engine.predict("sono", &[], &[], "", 3).first().map(String::as_str), Some("sono"));
+        // ...but it is no longer offered for the letters on the way to it.
+        assert!(!engine.predict("son", &[], &[], "", 3).iter().any(|w| w == "sono"));
+        // A removed word only the user ever wrote is a slip again, and gets fixed.
+        assert_eq!(engine.predict("cjao", &[], &[], "", 3).first().map(String::as_str), Some("ciao"));
     }
 
     #[test]

@@ -223,7 +223,8 @@ class LearnedWordsActivity : Activity() {
 
     /** Asks the engine, once it holds the dictionaries, which learned words look like slips. */
     private fun findTypos() {
-        val words = LearnedVocabulary.entries(this).map { it.word }
+        val kept = LearnedVocabulary.keptWords(this)
+        val words = LearnedVocabulary.entries(this).map { it.word }.filterNot { it in kept }
         KiboDictionaryLoader.ensureLoadedAsync(this)
         KiboDictionaryLoader.runAfterLoad {
             val found = KrustBridge.safeLikelyTypos(words)
@@ -301,6 +302,12 @@ class LearnedWordsActivity : Activity() {
         reload()
     }
 
+    private fun keepAsWritten(word: String) {
+        LearnedVocabulary.keep(this, word)
+        typos = typos - word
+        reload()
+    }
+
     private fun restore(words: List<String>) {
         LearnedVocabulary.restore(this, words)
         reload()
@@ -371,6 +378,12 @@ class LearnedWordsActivity : Activity() {
             val word = bound?.word ?: return@pillButton
             if (showRemoved) restore(listOf(word)) else forget(word)
         }
+        private val keep = pillButton("Keep", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
+            keepAsWritten(bound?.word ?: return@pillButton)
+        }.apply {
+            contentDescription = "Not a typo"
+            (layoutParams as LayoutParams).marginEnd = dp(6)
+        }
 
         init {
             orientation = HORIZONTAL
@@ -385,6 +398,7 @@ class LearnedWordsActivity : Activity() {
                 addView(typoHint)
             })
             addView(uses)
+            addView(keep)
             addView(action)
         }
 
@@ -394,6 +408,7 @@ class LearnedWordsActivity : Activity() {
             word.text = entry.word
             typoHint.text = row.typoOf?.let { "typo of $it?" }.orEmpty()
             typoHint.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
+            keep.visibility = typoHint.visibility
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
             action.text = if (showRemoved) "Restore" else "\u2715"
             action.contentDescription = if (showRemoved) "Restore ${entry.word}" else "Forget ${entry.word}"

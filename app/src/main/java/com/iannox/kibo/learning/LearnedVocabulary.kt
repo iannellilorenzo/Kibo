@@ -42,6 +42,11 @@ object LearnedVocabulary {
         KiboPrefs.setBlockedWords(context, KiboPrefs.getBlockedWords(context) - keys)
     }
 
+    /** Words the user kept as written: never flagged as likely typos again. */
+    fun keptWords(context: Context): Set<String> = KiboPrefs.getKeptWords(context)
+
+    fun keep(context: Context, word: String) = KiboPrefs.addKeptWord(context, word)
+
     fun forget(context: Context, words: Collection<String>) = KiboPrefs.forgetLearnedWords(context, words)
 
     fun forgetAll(context: Context) = KiboPrefs.clearLearnedWords(context)

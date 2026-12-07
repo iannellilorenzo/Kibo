@@ -348,7 +348,8 @@ class KiboImeService : InputMethodService() {
 
     /** A long-pressed, confirmed suggestion goes for good; Settings > Learned words can restore it. */
     private fun removeSuggestion(word: String) {
-        LearnedVocabulary.removeFromSuggestions(this, word)
+        // The engine knows "acqua", not the "dell'acqua" the bar showed.
+        LearnedVocabulary.removeFromSuggestions(this, KrustBridge.safeLearnableWord(word))
         keyboardView?.removeSuggestion(word)
         lastSyncedLang = ""
         syncWordPredictionFromCursor()
@@ -361,7 +362,8 @@ class KiboImeService : InputMethodService() {
 
     /** Picking or reverting to a removed word is a clear sign the user wants it back. */
     private fun restoreIfRemoved(word: String) {
-        if (LearnedVocabulary.isRemoved(this, word)) LearnedVocabulary.restore(this, listOf(word))
+        val learnable = KrustBridge.safeLearnableWord(word)
+        if (LearnedVocabulary.isRemoved(this, learnable)) LearnedVocabulary.restore(this, listOf(learnable))
     }
 
     // Set by a correction and cleared by the next key, so only an immediate Backspace undoes it.

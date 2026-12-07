@@ -229,6 +229,7 @@ object KiboPrefs {
     private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
     private const val KEY_UNDO_AUTOCORRECT = "undo_autocorrect_backspace"
     private const val KEY_BLOCKED_WORDS = "blocked_words"
+    private const val KEY_KEPT_WORDS = "kept_words"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
 
@@ -873,6 +874,19 @@ object KiboPrefs {
     fun setBlockedWords(context: Context, words: Collection<String>) {
         prefs(context).edit().putString(KEY_BLOCKED_WORDS, words.joinToString("\n")).apply()
         KrustBridge.safeSetBlockedWords(words)
+    }
+
+    /** Learned words the user said are spelled as meant, though one slip from a dictionary word. */
+    fun getKeptWords(context: Context): Set<String> =
+        prefs(context).getString(KEY_KEPT_WORDS, null)
+            ?.split('\n')
+            ?.filterTo(LinkedHashSet()) { it.isNotEmpty() }
+            ?: emptySet()
+
+    @Synchronized
+    fun addKeptWord(context: Context, word: String) {
+        val kept = getKeptWords(context) + word.trim().lowercase()
+        prefs(context).edit().putString(KEY_KEPT_WORDS, kept.joinToString("\n")).apply()
     }
 
     @Synchronized

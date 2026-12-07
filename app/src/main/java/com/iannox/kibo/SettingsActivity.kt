@@ -6,7 +6,9 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -26,14 +28,15 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -49,6 +52,8 @@ class SettingsActivity : Activity() {
         private const val REQ_IMPORT_SETTINGS = 208
 
         private const val DIVIDER_TAG = "divider"
+        private const val BACK_TAG = "back"
+        private const val STATE_PAGE = "page"
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
         private val PRESET_SWATCH_COLORS = intArrayOf(
@@ -70,14 +75,25 @@ class SettingsActivity : Activity() {
         )
     }
 
-    /** A card the settings search filters row by row through the children of [body]. */
-    private class Section(val title: String, val card: View, val body: ViewGroup)
+    /**
+     * A settings page: listed on the home page with [icon] and [summary], opened alone, and
+     * filtered row by row through the children of [body] by the search.
+     */
+    private class Section(val title: String, val icon: Int, val summary: String, val card: View, val body: ViewGroup)
 
     private val sections = ArrayList<Section>()
     // Visibility each view had before the search hid it, restored when the query changes.
     private val hiddenBySearch = HashMap<View, Int>()
     private var scrollRoot: ScrollView? = null
     private var setupCard: LinearLayout? = null
+    private var searchBar: EditText? = null
+    private var categoryList: View? = null
+    // The header, setup card, search bar and category list: the home page around the pages.
+    private var homeViews: List<View> = emptyList()
+    private var openSection: Section? = null
+    private var homeScrollY = 0
+    // Registered only while a page or search is open, so Back leaves the app from the home page.
+    private var backToHome: OnBackInvokedCallback? = null
 
     private val keyboardPreviews = ArrayList<KeyboardPreviewView>()
     // Export choices wait here while the system file picker is open.
@@ -140,8 +156,8 @@ class SettingsActivity : Activity() {
 
         titleRow.addView(TextView(this).apply {
             text = "Kibo"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 36f)
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             setTextColor(getColor(R.color.key_text))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -173,8 +189,8 @@ class SettingsActivity : Activity() {
         }.also { container.addView(it) }
         refreshSetupCard()
 
-        container.addView(createSettingsSearchBar())
-        val sectionChipsIndex = container.childCount
+        container.addView(createSettingsSearchBar().also { searchBar = it })
+        val categoriesIndex = container.childCount
 
         // Group 1: Appearance & Theme
         val appearanceBody = LinearLayout(this).apply {
@@ -232,6 +248,8 @@ class SettingsActivity : Activity() {
         container.addView(
             createLockableGroupCard(
                 groupTitle = "Appearance & Theme",
+                icon = R.drawable.ic_set_palette,
+                summary = "Theme, key style, glide trail",
                 initialLocked = KiboPrefs.isAppearanceGroupLocked(this),
                 body = appearanceBody,
                 group = KiboPrefs.SettingsGroup.APPEARANCE,
@@ -286,6 +304,8 @@ class SettingsActivity : Activity() {
         container.addView(
             createLockableGroupCard(
                 groupTitle = "Clipboard",
+                icon = R.drawable.ic_tb_clipboard,
+                summary = "History size and auto-delete",
                 initialLocked = KiboPrefs.isClipboardGroupLocked(this),
                 body = clipboardBody,
                 group = KiboPrefs.SettingsGroup.CLIPBOARD,
@@ -442,6 +462,8 @@ class SettingsActivity : Activity() {
         container.addView(
             createLockableGroupCard(
                 groupTitle = "Layout & Geometry",
+                icon = R.drawable.ic_set_keyboard,
+                summary = "Number rows, one-handed, layouts",
                 initialLocked = KiboPrefs.isLayoutGroupLocked(this),
                 body = layoutBody,
                 group = KiboPrefs.SettingsGroup.LAYOUT,
@@ -767,11 +789,7 @@ class SettingsActivity : Activity() {
                 if (rawWord.isEmpty()) return@setOnClickListener
                 val selectedLangs = personalLangBoxes.filterValues { it.isChecked }.keys.toSet()
                 if (selectedLangs.isEmpty()) {
-                    android.widget.Toast.makeText(
-                        this@SettingsActivity,
-                        "Select at least one language",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    toast("Select at least one language")
                     return@setOnClickListener
                 }
                 val rawShortcut = personalShortcutInput.text?.toString()?.trim().orEmpty()
@@ -809,11 +827,11 @@ class SettingsActivity : Activity() {
         typingBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
             val tsv = KiboPrefs.exportPersonalWordsTsv(this)
             if (tsv.isEmpty()) {
-                android.widget.Toast.makeText(this, "Personal dictionary is empty", android.widget.Toast.LENGTH_SHORT).show()
+                toast("Personal dictionary is empty")
             } else {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo Personal Dictionary", tsv))
-                android.widget.Toast.makeText(this, "Copied TSV to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                toast("Copied TSV to clipboard")
             }
         })
         typingBody.addView(divider())
@@ -975,6 +993,8 @@ class SettingsActivity : Activity() {
         container.addView(
             createLockableGroupCard(
                 groupTitle = "Typing & Gestures",
+                icon = R.drawable.ic_set_typing,
+                summary = "Autocorrect, glide, dictionaries, feedback",
                 initialLocked = KiboPrefs.isTypingGroupLocked(this),
                 body = typingBody,
                 group = KiboPrefs.SettingsGroup.TYPING,
@@ -991,48 +1011,21 @@ class SettingsActivity : Activity() {
         )
 
         container.addView(createBackupCard())
-        container.addView(createSectionChips(), sectionChipsIndex)
+        container.addView(createCategoryList().also { categoryList = it }, categoriesIndex)
+        homeViews = (0..categoriesIndex).map(container::getChildAt)
         scrollRoot = root
         root.addView(container)
 
-        val isDark = (resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-
-        // Neutral monochrome palette matching SettingsActivity cards and buttons
-        val footerSurfaceColor = if (isDark) android.graphics.Color.parseColor("#1C1C1C")
-        else android.graphics.Color.parseColor("#F0F0F0")
-        val inputSurfaceColor = if (isDark) android.graphics.Color.parseColor("#2A2A2A")
-        else android.graphics.Color.WHITE
-        val dividerColor = if (isDark) android.graphics.Color.parseColor("#292929")
-        else android.graphics.Color.parseColor("#E0E0E0")
-        val inputTextColor = if (isDark) android.graphics.Color.parseColor("#F2F2F2")
-        else android.graphics.Color.parseColor("#141414")
-        val hintTextColor = if (isDark) android.graphics.Color.parseColor("#8E8E8E")
-        else android.graphics.Color.parseColor("#757575")
-        val pillBgColor = if (isDark) android.graphics.Color.parseColor("#D4D4D4")
-        else android.graphics.Color.parseColor("#222222")
-        val pillFgColor = if (isDark) android.graphics.Color.parseColor("#141414")
-        else android.graphics.Color.WHITE
-
-        val topDivider = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(dividerColor)
-        }
-        val footerFill = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(footerSurfaceColor)
-        }
-        val stickyFooterBg = android.graphics.drawable.LayerDrawable(arrayOf(topDivider, footerFill)).apply {
-            setLayerInset(1, 0, dp(1), 0, 0)
-        }
-
+        val onSurface = getColor(R.color.key_text)
+        // A 1dp line above the bar: the surface below shows through the layer's top inset.
         val stickyFooter = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = stickyFooterBg
+            background = LayerDrawable(arrayOf(
+                roundedBox(withAlpha(onSurface, 0x1F), 0),
+                roundedBox(getColor(R.color.key_bg), 0)
+            )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
             elevation = dp(6).toFloat()
-            // 16dp horizontal padding to align flush with the cards above
             setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1040,51 +1033,28 @@ class SettingsActivity : Activity() {
             )
         }
 
-        val testInput = android.widget.EditText(this).apply {
-            hint = "Test Kibo here..."
-            setTextColor(inputTextColor)
-            setHintTextColor(hintTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+        val testInput = EditText(this).apply {
+            hint = "Test Kibo here\u2026"
+            setTextColor(onSurface)
+            setHintTextColor(withAlpha(onSurface, 0x99))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             maxLines = 2
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(inputSurfaceColor)
-            }
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f
-            ).apply {
-                marginEnd = dp(10)
-            }
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            background = roundedBox(getColor(R.color.kb_background), 24)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(10) }
         }
 
-        val clearBtn = android.widget.Button(this).apply {
-            text = "✕"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(pillFgColor)
-            minimumWidth = 0
-            minimumHeight = 0
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(pillBgColor)
-            }
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            setOnClickListener {
-                testInput.setText("")
-            }
+        val clearBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_set_close)
+            imageTintList = ColorStateList.valueOf(getColor(R.color.key_enter_text))
+            scaleType = ImageView.ScaleType.CENTER
+            background = rippleBackground(24, getColor(R.color.key_enter_bg))
+            contentDescription = "Clear"
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { testInput.setText("") }
         }
 
         stickyFooter.addView(testInput)
@@ -1122,7 +1092,58 @@ class SettingsActivity : Activity() {
         setContentView(rootLayout)
         KiboPrefs.registerChangeListener(this, previewRefresher)
         rootLayout.requestApplyInsets()
+        // A reset or an import recreates the activity: stay on the page it happened on.
+        val page = savedInstanceState?.getString(STATE_PAGE)
+        showPage(sections.find { it.title == page })
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PAGE, openSection?.title)
+    }
+
+    /** Shows [section] alone, or the home page with every category for null. */
+    private fun showPage(section: Section?) {
+        val scroll = scrollRoot
+        if (openSection == null && section != null) homeScrollY = scroll?.scrollY ?: 0
+        openSection = section
+        val home = section == null
+        for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
+        for (s in sections) {
+            s.card.visibility = if (s === section) View.VISIBLE else View.GONE
+            s.card.findViewWithTag<View>(BACK_TAG)?.visibility = if (home) View.GONE else View.VISIBLE
+        }
+        setBackToHome(!home)
+        scroll?.post { scroll.scrollTo(0, if (home) homeScrollY else 0) }
+    }
+
+    private fun isSearching() = !searchBar?.text.isNullOrBlank()
+
+    private fun goHome() {
+        if (isSearching()) searchBar?.setText("") else showPage(null)
+    }
+
+    private fun setBackToHome(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val registered = backToHome
+        if (enabled && registered == null) {
+            backToHome = OnBackInvokedCallback { goHome() }.also {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+            }
+        } else if (!enabled && registered != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
+            backToHome = null
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Android 12 path: OnBackInvokedCallback needs API 33.
+        if (openSection != null || isSearching()) goHome() else super.onBackPressed()
+    }
+
+    private fun toast(message: String, long: Boolean = false) =
+        Toast.makeText(this, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
     override fun onResume() {
         super.onResume()
@@ -1142,7 +1163,7 @@ class SettingsActivity : Activity() {
     private fun onSettingsImported(result: KiboPrefs.ImportResult?) {
         if (isDestroyed) return
         if (result == null) {
-            android.widget.Toast.makeText(this, "Not a Kibo settings file", android.widget.Toast.LENGTH_LONG).show()
+            toast("Not a Kibo settings file", long = true)
             return
         }
         KiboPrefs.syncToRust(this)
@@ -1152,7 +1173,7 @@ class SettingsActivity : Activity() {
             if (result.personalWords > 0) add("${result.personalWords} personal words")
             if (result.dictionaries > 0) add("${result.dictionaries} dictionaries")
         }.joinToString(", ")
-        android.widget.Toast.makeText(this, "Imported $summary", android.widget.Toast.LENGTH_SHORT).show()
+        toast("Imported $summary")
         // Every row was built from the old values.
         recreate()
     }
@@ -1207,7 +1228,7 @@ class SettingsActivity : Activity() {
             startActivityForResult(picker, REQ_IMPORT_SETTINGS)
         })
         card.addView(body)
-        sections.add(Section("Backup & restore", card, body))
+        addSection("Backup & restore", R.drawable.ic_set_backup, "Move your settings to another phone", card, body)
         return card
     }
 
@@ -1289,8 +1310,13 @@ class SettingsActivity : Activity() {
             }
         }
 
-    private fun createSettingsSearchBar(): View = EditText(this).apply {
-        hint = "\uD83D\uDD0D  Search settings"
+    private fun createSettingsSearchBar(): EditText = EditText(this).apply {
+        hint = "Search settings"
+        setCompoundDrawablesRelativeWithIntrinsicBounds(
+            getDrawable(R.drawable.ic_set_search)?.mutate()?.apply { setTint(withAlpha(getColor(R.color.key_text), 0xB3)) },
+            null, null, null
+        )
+        compoundDrawablePadding = dp(12)
         setTextColor(getColor(R.color.key_text))
         setHintTextColor(withAlpha(getColor(R.color.key_text), 0x80))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -1298,11 +1324,11 @@ class SettingsActivity : Activity() {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         background = roundedBox(getColor(R.color.key_bg), 28)
-        setPadding(dp(18), dp(13), dp(18), dp(13))
+        setPadding(dp(18), dp(14), dp(18), dp(14))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) }
+        ).apply { bottomMargin = dp(16) }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -1315,7 +1341,13 @@ class SettingsActivity : Activity() {
         for ((view, visibility) in hiddenBySearch) view.visibility = visibility
         hiddenBySearch.clear()
         val tokens = query.split(' ').filter { it.isNotBlank() }.map(FuzzyMatcher::Key)
-        if (tokens.isEmpty()) return
+        if (tokens.isEmpty()) {
+            showPage(null)
+            return
+        }
+        categoryList?.visibility = View.GONE
+        for (section in sections) section.card.visibility = View.VISIBLE
+        setBackToHome(true)
 
         fun hide(view: View) {
             hiddenBySearch[view] = view.visibility
@@ -1347,30 +1379,65 @@ class SettingsActivity : Activity() {
         else -> ""
     }
 
-    private fun createSectionChips(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(6))
+    /** The home page's list of pages, one rounded group, as in Android's own settings. */
+    private fun createCategoryList(): View {
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
         }
-        for (section in sections) {
-            row.addView(TextView(this).apply {
-                text = section.title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(R.color.key_text))
-                background = rippleBackground(18, getColor(R.color.key_bg))
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+        val accent = getColor(R.color.key_enter_bg)
+        val onSurface = getColor(R.color.key_text)
+        for ((i, section) in sections.withIndex()) {
+            val top = if (i == 0) 26 else 6
+            val bottom = if (i == sections.lastIndex) 26 else 6
+            list.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(76)
+                setPadding(dp(16), dp(12), dp(12), dp(12))
+                background = rippleBackground(top, getColor(R.color.key_bg), bottom)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(8) }
-                setOnClickListener { scrollRoot?.smoothScrollTo(0, (section.card.top - dp(8)).coerceAtLeast(0)) }
+                ).apply { if (i > 0) topMargin = dp(2) }
+                addView(ImageView(this@SettingsActivity).apply {
+                    setImageResource(section.icon)
+                    imageTintList = ColorStateList.valueOf(accent)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(withAlpha(accent, 0x26))
+                    }
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(16) }
+                })
+                addView(LinearLayout(this@SettingsActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(TextView(this@SettingsActivity).apply {
+                        text = section.title
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+                        typeface = mediumFont
+                        setTextColor(onSurface)
+                    })
+                    addView(TextView(this@SettingsActivity).apply {
+                        text = section.summary
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                        setTextColor(withAlpha(onSurface, 0xB3))
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                })
+                addView(ImageView(this@SettingsActivity).apply {
+                    setImageResource(R.drawable.ic_set_chevron)
+                    imageTintList = ColorStateList.valueOf(withAlpha(onSurface, 0x80))
+                })
+                contentDescription = "${section.title}: ${section.summary}"
+                setOnClickListener { showPage(section) }
             })
         }
-        return HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
+        return list
     }
 
     private fun showLanguageSelectionDialog(
@@ -1388,7 +1455,7 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Apply") { _, _ ->
                 val chosen = langs.indices.filter { checked[it] }.map { langs[it] }.toSet()
                 if (chosen.isEmpty()) {
-                    android.widget.Toast.makeText(this, "Select at least one language", android.widget.Toast.LENGTH_SHORT).show()
+                    toast("Select at least one language")
                 } else {
                     onConfirm(chosen)
                 }
@@ -1417,11 +1484,7 @@ class SettingsActivity : Activity() {
                         false
                     }
                     runOnUiThread {
-                        android.widget.Toast.makeText(
-                            this,
-                            if (ok) "Settings exported" else "Could not write the file",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        toast(if (ok) "Settings exported" else "Could not write the file")
                     }
                 }.start()
             }
@@ -1442,11 +1505,7 @@ class SettingsActivity : Activity() {
                 } catch (_: Exception) {
                     false
                 }
-                android.widget.Toast.makeText(
-                    this,
-                    if (ok) "Swipes exported" else "Could not write the file",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                toast(if (ok) "Swipes exported" else "Could not write the file")
             }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
@@ -1463,18 +1522,14 @@ class SettingsActivity : Activity() {
                     if (imported != null) {
                         refreshImportedDictionariesList()
                         KiboDictionaryLoader.reloadAllAsync(this)
-                        android.widget.Toast.makeText(
-                            this,
-                            "Imported ${imported.displayName} (${imported.wordCount} words)",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        toast("Imported ${imported.displayName} (${imported.wordCount} words)")
                     } else {
                         val reason = if (displayName.endsWith(".dict", ignoreCase = true)) {
                             "Unsupported .dict: only AOSP main dictionaries (format 2) can be read"
                         } else {
                             "Could not read dictionary file"
                         }
-                        android.widget.Toast.makeText(this, reason, android.widget.Toast.LENGTH_LONG).show()
+                        toast(reason, long = true)
                     }
                 }
             }
@@ -1633,14 +1688,10 @@ class SettingsActivity : Activity() {
             }
             row.addView(langBtn)
 
-            val toggle = android.widget.Switch(this).apply {
-                isChecked = dict.enabled
-                setOnCheckedChangeListener { _, _ ->
-                    KiboPrefs.toggleImportedDictionary(this@SettingsActivity, dict.id)
-                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
-                }
-            }
-            row.addView(toggle)
+            row.addView(materialSwitch(dict.enabled) {
+                KiboPrefs.toggleImportedDictionary(this@SettingsActivity, dict.id)
+                KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+            })
 
             val delBtn = android.widget.Button(this).apply {
                 text = "✕"
@@ -1928,9 +1979,7 @@ class SettingsActivity : Activity() {
                         if (KeyboardLayouts.isLetterKey(newChar)) {
                             KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
                         } else {
-                            android.widget.Toast.makeText(
-                                this, "Letter keys take letters or an apostrophe", android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            toast("Letter keys take letters or an apostrophe")
                         }
                     } else {
                         KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
@@ -2028,11 +2077,7 @@ class SettingsActivity : Activity() {
                         val chosen = targets.filterIndexed { i, _ -> checked[i] }
                         if (chosen.isNotEmpty()) {
                             KiboPrefs.copyLetterRows(this@SettingsActivity, editLang, chosen)
-                            android.widget.Toast.makeText(
-                                this@SettingsActivity,
-                                "Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            toast("Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}")
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -2141,7 +2186,7 @@ class SettingsActivity : Activity() {
         rebuildRows()
         renderLockState()
         card.addView(body)
-        sections.add(Section("Command toolbar", card, body))
+        addSection("Command toolbar", R.drawable.ic_set_toolbar, "Which tools show, in what order", card, body)
         return card
     }
 
@@ -2445,6 +2490,8 @@ class SettingsActivity : Activity() {
 
     private fun createLockableGroupCard(
         groupTitle: String,
+        icon: Int,
+        summary: String,
         initialLocked: Boolean,
         body: LinearLayout,
         group: KiboPrefs.SettingsGroup,
@@ -2484,7 +2531,7 @@ class SettingsActivity : Activity() {
         header.addView(menu.view)
         card.addView(header)
         card.addView(body)
-        sections.add(Section(groupTitle, card, body))
+        addSection(groupTitle, icon, summary, card, body)
         return card
     }
 
@@ -2594,46 +2641,63 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun addSection(title: String, icon: Int, summary: String, card: View, body: LinearLayout) {
+        body.background = roundedBox(getColor(R.color.key_bg), 26)
+        body.setPadding(dp(18), dp(16), dp(18), dp(16))
+        sections.add(Section(title, icon, summary, card, body))
+    }
+
     private fun createCardContainer() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedBox(getColor(R.color.key_bg), 24)
-        setPadding(dp(18), dp(16), dp(18), dp(18))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(10)
-        }
+        ).apply { bottomMargin = dp(20) }
     }
 
+    /** The page title row; its back arrow shows while the page is open on its own. */
     private fun createCardHeader() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), 0, 0, 0)
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(14) }
+        ).apply { bottomMargin = dp(12) }
+        addView(ImageView(this@SettingsActivity).apply {
+            tag = BACK_TAG
+            visibility = View.GONE
+            setImageResource(R.drawable.ic_set_back)
+            imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+            scaleType = ImageView.ScaleType.CENTER
+            background = rippleBackground(22)
+            contentDescription = "Back"
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) }
+            setOnClickListener { goHome() }
+        })
     }
 
     private fun cardTitle(label: String) = TextView(this).apply {
         text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setTextColor(getColor(R.color.key_text))
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
     }
 
+    private val mediumFont: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 
-    private fun rippleBackground(radiusDp: Int, fill: Int = android.graphics.Color.TRANSPARENT): RippleDrawable {
-        val shape = roundedBox(fill, radiusDp)
-        return RippleDrawable(
-            ColorStateList.valueOf(withAlpha(getColor(R.color.key_text), 0x1F)),
-            shape,
-            roundedBox(android.graphics.Color.WHITE, radiusDp)
-        )
-    }
+    private fun rippleBackground(
+        radiusDp: Int,
+        fill: Int = android.graphics.Color.TRANSPARENT,
+        bottomRadiusDp: Int = radiusDp
+    ): RippleDrawable = RippleDrawable(
+        ColorStateList.valueOf(withAlpha(getColor(R.color.key_text), 0x1F)),
+        roundedBox(fill, radiusDp, bottomRadiusDp),
+        roundedBox(android.graphics.Color.WHITE, radiusDp, bottomRadiusDp)
+    )
 
     private fun setViewTreeEnabled(view: View, enabled: Boolean) {
         view.isEnabled = enabled
@@ -2648,7 +2712,7 @@ class SettingsActivity : Activity() {
     private fun subsectionTitle(label: String): TextView = TextView(this).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = mediumFont
         setTextColor(getColor(R.color.key_text))
     }
 
@@ -2764,7 +2828,7 @@ class SettingsActivity : Activity() {
             if (text.isEmpty()) return@createActionButton
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo autocorrect diagnostics", text))
-            android.widget.Toast.makeText(this, "Copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+            toast("Copied to clipboard")
         })
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -2844,11 +2908,7 @@ class SettingsActivity : Activity() {
                             onPick(android.graphics.Color.parseColor(normalized))
                             refresh()
                         } catch (_: Throwable) {
-                            android.widget.Toast.makeText(
-                                this@SettingsActivity,
-                                "Invalid hex color (use #RRGGBB)",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            toast("Invalid hex color (use #RRGGBB)")
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -2879,11 +2939,11 @@ class SettingsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_enter_text))
-            background = roundedBox(getColor(R.color.key_enter_bg), 26)
+            background = rippleBackground(24, getColor(R.color.key_enter_bg))
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(50)
+                dp(48)
             ).apply {
                 bottomMargin = dp(10)
             }
@@ -2911,7 +2971,7 @@ class SettingsActivity : Activity() {
         labels.addView(TextView(this).apply {
             text = title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = mediumFont
             setTextColor(getColor(R.color.key_text))
         })
 
@@ -2923,24 +2983,28 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(2), 0, 0)
         })
 
-        val accent = getColor(R.color.key_enter_bg)
-        val checkedStates = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        val toggle = Switch(this).apply {
-            isChecked = initialValue
-            thumbTintList = ColorStateList(checkedStates, intArrayOf(accent, getColor(R.color.key_action_bg)))
-            trackTintList = ColorStateList(
-                checkedStates,
-                intArrayOf(withAlpha(accent, 0x80), withAlpha(getColor(R.color.key_text), 0x33))
-            )
-            setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
-        }
+        val toggle = materialSwitch(initialValue, onToggle)
 
         row.addView(labels)
         row.addView(toggle)
         row.background = rippleBackground(14)
-        row.setPadding(dp(6), dp(6), dp(2), dp(6))
+        row.setPadding(0, dp(6), 0, dp(6))
         row.setOnClickListener { if (toggle.isEnabled) toggle.toggle() }
         return row
+    }
+
+    private fun materialSwitch(checked: Boolean, onToggle: (Boolean) -> Unit): MaterialSwitch {
+        val onSurface = getColor(R.color.key_text)
+        return MaterialSwitch(
+            this,
+            accent = getColor(R.color.key_enter_bg),
+            onAccent = getColor(R.color.key_enter_text),
+            outline = withAlpha(onSurface, 0x99),
+            offTrack = withAlpha(onSurface, 0x14)
+        ).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
+        }
     }
 
     private fun createPrecisionSliderRow(
@@ -3103,12 +3167,12 @@ class SettingsActivity : Activity() {
         fun commit() {
             val typed = input.text?.toString()?.trim()?.toIntOrNull()
             if (typed == null) {
-                android.widget.Toast.makeText(this, "Enter a whole number", android.widget.Toast.LENGTH_SHORT).show()
+                toast("Enter a whole number")
                 return
             }
             val snapped = (min + Math.round((typed.coerceIn(min, max) - min) / step.toFloat()) * step).coerceIn(min, max)
             if (snapped != typed) {
-                android.widget.Toast.makeText(this, "Set to $snapped $unit (allowed $min\u2013$max)", android.widget.Toast.LENGTH_SHORT).show()
+                toast("Set to $snapped $unit (allowed $min\u2013$max)")
             }
             onPick(snapped)
         }
@@ -3142,7 +3206,7 @@ class SettingsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.key_text))
-            background = roundedBox(getColor(R.color.key_action_bg), 18)
+            background = rippleBackground(18, getColor(R.color.key_action_bg))
             stateListAnimator = null
             setPadding(0, 0, 0, 0)
             minimumWidth = 0
@@ -3151,10 +3215,12 @@ class SettingsActivity : Activity() {
             setOnClickListener { onClick() }
         }
 
-    private fun roundedBox(color: Int, radiusDp: Int): GradientDrawable =
+    private fun roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
+            val top = dp(radiusDp).toFloat()
+            val bottom = dp(bottomRadiusDp).toFloat()
+            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
             setColor(color)
         }
 

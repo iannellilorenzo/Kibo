@@ -55,8 +55,8 @@ Designed for speed, zero bloat, and full local ownership: no internet permission
 * **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's), validated at import with their word count shown in Settings. The import starts from the dictionary's own language (from an AOSP header) so that one language's words never leak into another. AOSP dictionaries also bring elided and contracted forms (`l'ho`, `c'era`, `don't`), which plain frequency lists split apart. Their curated spellings, and the words you write yourself, outrank tokenizer debris from frequency lists (`lho` → `l'ho` even with both loaded); an elision no dictionary knows (`dell'acqua`) is learned as its word (`acqua`). Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
 * **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
 * **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, the height of each row on its own, and an optional key click with its own volume. Keys sink slightly while pressed, and optional key hints show each letter's first long-press character in its corner.
-* **Settings You Can Search:** A setup card that tracks whether Kibo is enabled and active, fuzzy search across every setting, section shortcuts, and numeric settings that take a typed value (clamped to their range, with a one-tap reset to default).
-* **Live Preview & Backup:** Each card's ⋮ menu holds its preview, reset (asks first) and lock. The preview redraws as you change theme, key style, number row, language, row heights or padding. All settings, every language's layout included, export to a JSON file and import back on any device. You choose whether the personal dictionary (with shortcuts) and imported dictionaries come along; learned words and the clipboard never do.
+* **Settings You Can Search:** A Material 3 home page (setup card that tracks whether Kibo is enabled and active, then one entry per section with its icon and summary) that opens each section as its own page, Back returning home; fuzzy search across every setting of every page, and numeric settings that take a typed value (clamped to their range, with a one-tap reset to default).
+* **Live Preview & Backup:** Each page's ⋮ menu holds its preview, reset (asks first) and lock. The preview redraws as you change theme, key style, number row, language, row heights or padding. All settings, every language's layout included, export to a JSON file and import back on any device. You choose whether the personal dictionary (with shortcuts) and imported dictionaries come along; learned words and the clipboard never do.
 
 ---
 
@@ -102,6 +102,7 @@ Kibo/
 │       │   ├── KiboClipboardProvider.kt  # File/ContentProvider for pasting clipboard images
 │       │   ├── KeyboardTheme.kt          # KeyboardPalette: Material You, Dark, AMOLED, and Light colors
 │       │   ├── SettingsActivity.kt       # Self-contained settings UI & live test sandbox
+│       │   ├── MaterialSwitch.kt         # Hand-drawn Material 3 switch for the settings rows
 │       │   ├── dict/PersonalDictManager.kt  # Personal words and shortcuts
 │       │   └── learning/
 │       │       ├── LearnedWordsActivity.kt  # Learned words list, search and forget

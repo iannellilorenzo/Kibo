@@ -1896,3 +1896,8 @@
 🏴󠁧󠁢󠁥󠁮󠁧󠁿	flagge: england	flagge|england
 🏴󠁧󠁢󠁳󠁣󠁴󠁿	flagge: schottland	flagge|schottland
 🏴󠁧󠁢󠁷󠁬󠁳󠁿	flagge: wales	flagge|wales
+🏻	helle Hautfarbe	
+🏼	mittelhelle Hautfarbe	
+🏽	mittlere Hautfarbe	
+🏾	mitteldunkle Hautfarbe	
+🏿	dunkle Hautfarbe	

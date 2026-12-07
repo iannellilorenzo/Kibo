@@ -46,8 +46,55 @@ object EmojiData {
         }
     }
 
+    @Volatile
+    private var formsByEmoji: Map<String, List<String>>? = null
+
+    /** All forms of [emoji], default first, whichever of them it is; just itself if it has no tones. */
+    fun formsOf(context: Context, emoji: String): List<String> {
+        val forms = formsByEmoji ?: synchronized(this) {
+            formsByEmoji ?: HashMap<String, List<String>>().also { map ->
+                for (category in categories(context)) for (forms in category.emoji) {
+                    if (forms.size > 1) forms.forEach { map[it] = forms }
+                }
+                formsByEmoji = map
+            }
+        }
+        return forms[emoji] ?: listOf(emoji)
+    }
+
+    /**
+     * The form of an emoji to show and write: the tone last picked for it, else the default
+     * tone (an index into its forms, 0 for none). [forms] are the emoji's forms, default first.
+     */
+    fun toned(forms: List<String>, picked: Map<String, String>, defaultTone: Int): String =
+        picked[forms[0]] ?: forms.getOrNull(defaultTone) ?: forms[0]
+
+    fun toned(context: Context, emoji: String): String =
+        toned(formsOf(context, emoji), KiboPrefs.getEmojiTones(context), KiboPrefs.getDefaultEmojiTone(context))
+
+    private val toneModifiers = 0x1F3FB..0x1F3FF
+
+    /** The CLDR name of [emoji] in [lang], or in English, with its skin tone after a colon. */
+    fun nameOf(context: Context, lang: String, emoji: String): String? {
+        val base = formsOf(context, emoji)[0]
+        val tone = emoji.codePoints().filter { it in toneModifiers }.findFirst()
+        for (l in listOf(lang, "EN").distinct()) {
+            val names = index(context, l).names
+            val name = names[base] ?: continue
+            if (!tone.isPresent) return name
+            val toneName = names[String(Character.toChars(tone.asInt))] ?: return name
+            return "$name: $toneName"
+        }
+        return null
+    }
+
     /** Names and keywords of every emoji in one language, from CLDR, folded for matching. */
-    private class Index(val emoji: List<String>, val terms: List<List<String>>, val exact: Map<String, String>)
+    private class Index(
+        val emoji: List<String>,
+        val terms: List<List<String>>,
+        val exact: Map<String, String>,
+        val names: Map<String, String>,
+    )
 
     private val indexes = ConcurrentHashMap<String, Index>()
     private val loading = ConcurrentHashMap.newKeySet<String>()
@@ -65,11 +112,15 @@ object EmojiData {
         val drawable = categories(context).flatMapTo(HashSet()) { cat -> cat.emoji.map { it[0] } }
         val emoji = ArrayList<String>()
         val terms = ArrayList<List<String>>()
+        val names = HashMap<String, String>()
         try {
             context.assets.open("emoji_keywords/${lang.lowercase()}.txt").bufferedReader().useLines { lines ->
                 for (line in lines) {
                     val cols = line.split('\t')
-                    if (cols.size != 3 || cols[0] !in drawable) continue
+                    if (cols.size != 3) continue
+                    // Skin tone modifiers are named for the tooltips but never offered on their own.
+                    names[cols[0]] = cols[1]
+                    if (cols[0] !in drawable) continue
                     emoji.add(cols[0])
                     terms.add((listOf(cols[1]) + cols[2].split('|')).filter { it.isNotEmpty() }.map(::fold))
                 }
@@ -80,7 +131,7 @@ object EmojiData {
         val exact = HashMap<String, String>()
         for (i in emoji.indices) terms[i].firstOrNull()?.let { exact.putIfAbsent(it, emoji[i]) }
         for (i in emoji.indices) terms[i].drop(1).forEach { exact.putIfAbsent(it, emoji[i]) }
-        return Index(emoji, terms, exact)
+        return Index(emoji, terms, exact, names)
     }
 
     /** Loads [lang]'s keywords off the main thread, for [emojiFor] to answer from then on. */
@@ -139,11 +190,21 @@ class EmojiGridView(context: Context) : View(context) {
 
     var onPick: ((String) -> Unit)? = null
 
-    /** Long press on an emoji with skin tones: its forms and the cell, in this view's coordinates. */
-    var onPickVariant: ((List<String>, Rect) -> Unit)? = null
+    /** Long press on an emoji: its forms (just itself without skin tones) and the cell, in this view's coordinates. */
+    var onLongPress: ((List<String>, Rect) -> Unit)? = null
+
+    /** The finger that long pressed an emoji is lifted. */
+    var onLongPressEnd: (() -> Unit)? = null
 
     /** The skin tone last picked for an emoji, shown and written in place of its default form. */
     var tones: Map<String, String> = emptyMap()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** The skin tone, as an index into an emoji's forms, of emoji no tone was picked for. */
+    var defaultTone = 0
         set(value) {
             field = value
             invalidate()
@@ -177,11 +238,10 @@ class EmojiGridView(context: Context) : View(context) {
     private var downY = 0f
     private var longPressFired = false
     private val longPress = Runnable {
-        val variants = sections.getOrNull(pressedSection)?.emoji?.getOrNull(pressedIndex) ?: return@Runnable
-        if (variants.size < 2) return@Runnable
+        val forms = sections.getOrNull(pressedSection)?.emoji?.getOrNull(pressedIndex) ?: return@Runnable
         longPressFired = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        onPickVariant?.invoke(variants, cellBounds(pressedSection, pressedIndex))
+        onLongPress?.invoke(if (forms.size > 1) forms else listOf(toned(forms)), cellBounds(pressedSection, pressedIndex))
     }
 
     fun setContent(categories: List<EmojiData.Category>, textColor: Int, pressColor: Int, emptyHint: String) {
@@ -194,7 +254,7 @@ class EmojiGridView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun toned(emoji: List<String>): String = tones[emoji[0]] ?: emoji[0]
+    private fun toned(forms: List<String>): String = EmojiData.toned(forms, tones, defaultTone)
 
     fun sectionTop(index: Int): Int = sections.getOrNull(index)?.top ?: 0
 
@@ -267,9 +327,13 @@ class EmojiGridView(context: Context) : View(context) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onPick?.invoke(toned(emoji))
                 }
+                if (longPressFired) onLongPressEnd?.invoke()
                 clearPressed()
             }
-            MotionEvent.ACTION_CANCEL -> clearPressed()
+            MotionEvent.ACTION_CANCEL -> {
+                if (longPressFired) onLongPressEnd?.invoke()
+                clearPressed()
+            }
         }
         return true
     }

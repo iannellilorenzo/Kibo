@@ -1896,3 +1896,8 @@
 🏴󠁧󠁢󠁥󠁮󠁧󠁿	bandiera: inghilterra	bandiera|inghilterra
 🏴󠁧󠁢󠁳󠁣󠁴󠁿	bandiera: scozia	bandiera|scozia
 🏴󠁧󠁢󠁷󠁬󠁳󠁿	bandiera: galles	bandiera|galles
+🏻	carnagione chiara	
+🏼	carnagione abbastanza chiara	
+🏽	carnagione olivastra	
+🏾	carnagione abbastanza scura	
+🏿	carnagione scura	

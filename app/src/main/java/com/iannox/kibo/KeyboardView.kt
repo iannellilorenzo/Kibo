@@ -17,6 +17,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -155,6 +156,11 @@ class KeyboardView(
     private var emojiPanelOpen = false
     private val panelOpen: Boolean get() = clipboardPanelOpen || emojiPanelOpen
     private var emojiVariantPopup: PopupWindow? = null
+    private var tooltipPopup: PopupWindow? = null
+    private val hideTooltip = Runnable {
+        tooltipPopup?.dismiss()
+        tooltipPopup = null
+    }
 
     // Non-null while searching emoji: the letter keys type into this query, not into the app.
     private var emojiSearchQuery: StringBuilder? = null
@@ -878,6 +884,15 @@ class KeyboardView(
                 true
             }
         } else {
+            btnView.setOnLongClickListener {
+                triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                showTooltip(it, Rect(0, 0, it.width, it.height), tool.title)
+                true
+            }
+            btnView.setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) hideTooltipSoon()
+                false
+            }
             btnView.setOnClickListener {
                 if (tool.cmd == CMD_EMOJI_PANEL) {
                     setEmojiPanelOpen(!emojiPanelOpen)
@@ -2113,8 +2128,12 @@ class KeyboardView(
         val grid = EmojiGridView(context).apply {
             setContent(sections, palette.keyText, palette.keyBg, "Emoji you use show up here")
             tones = KiboPrefs.getEmojiTones(context)
+            defaultTone = KiboPrefs.getDefaultEmojiTone(context)
             onPick = { commitEmoji(it) }
-            onPickVariant = { variants, cell -> showEmojiVariants(this, variants, cell) }
+            onLongPress = { forms, cell ->
+                if (forms.size > 1) showEmojiVariants(this, forms, cell) else showEmojiName(this, cell, forms[0])
+            }
+            onLongPressEnd = { hideTooltipSoon() }
         }
         val scroller = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -2216,13 +2235,14 @@ class KeyboardView(
         return panel
     }
 
-    /** The skin tones of a held emoji, in a row above it; a tap writes one. */
+    /** The forms of a held emoji, one per row with its name, above it; a tap writes one. */
     private fun showEmojiVariants(grid: EmojiGridView, variants: List<String>, cell: Rect) {
         dismissEmojiVariants()
-        val size = cell.width()
+        val lang = KiboPrefs.getActiveLanguage(context)
         val pad = dp(4)
-        val row = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+        val rowH = cell.height().coerceAtMost(dp(44))
+        val list = LinearLayout(context).apply {
+            orientation = VERTICAL
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
@@ -2232,11 +2252,30 @@ class KeyboardView(
             elevation = dp(6).toFloat()
         }
         for (variant in variants) {
-            row.addView(TextView(context).apply {
-                text = variant
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, size * 0.55f)
-                layoutParams = LayoutParams(size, size)
+            list.addView(LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, dp(12), 0)
+                background = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(palette.keyBg)
+                    })
+                }
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowH)
+                addView(TextView(context).apply {
+                    text = variant
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, rowH * 0.55f)
+                    layoutParams = LayoutParams(rowH, rowH)
+                })
+                addView(TextView(context).apply {
+                    text = EmojiData.nameOf(context, lang, variant).orEmpty()
+                    setTextColor(palette.keyText)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
                 setOnClickListener {
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     commitEmoji(variant)
@@ -2246,15 +2285,20 @@ class KeyboardView(
                 }
             })
         }
-        val popupW = size * variants.size + pad * 2
-        val popupH = size + pad * 2
+        list.measure(
+            MeasureSpec.makeMeasureSpec(width - dp(8), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
+        val popupW = list.measuredWidth
+        val popupH = list.measuredHeight
         getLocationInWindow(screenLoc)
         val minX = screenLoc[0] + dp(4)
         val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
         val gridLoc = IntArray(2).also { grid.getLocationInWindow(it) }
         val x = (gridLoc[0] + cell.centerX() - popupW / 2).coerceIn(minX, maxX)
-        val y = gridLoc[1] + cell.top - popupH
-        emojiVariantPopup = PopupWindow(row, popupW, popupH, false).apply {
+        // Six rows are taller than the space above most cells: they cover the grid, not leave the keyboard.
+        val y = (gridLoc[1] + cell.top - popupH).coerceAtLeast(screenLoc[1])
+        emojiVariantPopup = PopupWindow(list, popupW, popupH, false).apply {
             isTouchable = true
             isOutsideTouchable = true
             isClippingEnabled = false
@@ -2262,9 +2306,57 @@ class KeyboardView(
         }
     }
 
+    private fun showEmojiName(anchor: View, area: Rect, emoji: String) {
+        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: return
+        showTooltip(anchor, area, name)
+    }
+
+    /** [label] over [area] of [anchor] (in its coordinates), or under it where the keyboard ends above. */
+    private fun showTooltip(anchor: View, area: Rect, label: String) {
+        mainHandler.removeCallbacks(hideTooltip)
+        hideTooltip.run()
+        val bubble = TextView(context).apply {
+            text = label
+            setTextColor(palette.keyText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(palette.popupBg)
+                setStroke(dp(1), palette.borderColor)
+            }
+        }
+        bubble.measure(
+            MeasureSpec.makeMeasureSpec(width - dp(8), MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
+        val w = bubble.measuredWidth
+        val h = bubble.measuredHeight
+        getLocationInWindow(screenLoc)
+        val anchorLoc = IntArray(2).also { anchor.getLocationInWindow(it) }
+        val minX = screenLoc[0] + dp(4)
+        val maxX = (screenLoc[0] + width - w - dp(4)).coerceAtLeast(minX)
+        val x = (anchorLoc[0] + area.centerX() - w / 2).coerceIn(minX, maxX)
+        val above = anchorLoc[1] + area.top - h - dp(4)
+        val y = if (above >= screenLoc[1]) above else anchorLoc[1] + area.bottom + dp(4)
+        tooltipPopup = PopupWindow(bubble, w, h, false).apply {
+            isTouchable = false
+            isClippingEnabled = false
+            showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
+        }
+    }
+
+    /** Left up a moment after the finger lifts, to finish reading. */
+    private fun hideTooltipSoon() {
+        mainHandler.removeCallbacks(hideTooltip)
+        if (tooltipPopup != null) mainHandler.postDelayed(hideTooltip, 1200L)
+    }
+
     private fun dismissEmojiVariants() {
         emojiVariantPopup?.dismiss()
         emojiVariantPopup = null
+        mainHandler.removeCallbacks(hideTooltip)
+        hideTooltip.run()
     }
 
     /** The pressed shade of a custom key color. */
@@ -2365,8 +2457,7 @@ class KeyboardView(
         val found = if (query.isBlank()) {
             KiboPrefs.getRecentEmoji(context)
         } else {
-            val tones = KiboPrefs.getEmojiTones(context)
-            EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query).map { tones[it] ?: it }
+            EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query).map { EmojiData.toned(context, it) }
         }
         for (emoji in found) {
             results.addView(TextView(context).apply {
@@ -2377,6 +2468,15 @@ class KeyboardView(
                 setOnClickListener {
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     commitEmoji(emoji)
+                }
+                setOnLongClickListener {
+                    triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                    showEmojiName(it, Rect(0, 0, it.width, it.height), emoji)
+                    true
+                }
+                setOnTouchListener { _, ev ->
+                    if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) hideTooltipSoon()
+                    false
                 }
             })
         }

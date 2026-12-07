@@ -1084,3 +1084,19 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'l
         engine.add_personal_word(&text, lang_mask.max(0) as u8);
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeExplainPrediction<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    typed_word: JString<'local>,
+    prev_word: JString<'local>,
+) -> jstring {
+    let typed = env.get_string(&typed_word).map(String::from).unwrap_or_default();
+    let prev = env.get_string(&prev_word).map(String::from).unwrap_or_default();
+    let Ok(engine) = predictor::global_predictor().read() else {
+        return std::ptr::null_mut();
+    };
+    env.new_string(engine.explain(&typed, &prev))
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}

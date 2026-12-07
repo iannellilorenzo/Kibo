@@ -262,7 +262,7 @@ class KiboImeService : InputMethodService() {
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
         val emoji = if (fieldKind == FieldKind.TEXT && KiboPrefs.isEmojiSuggestionsEnabled(this)) {
-            EmojiData.emojiFor(this, activeLang, word)?.let { KiboPrefs.getEmojiTones(this)[it] ?: it }
+            EmojiData.emojiFor(this, activeLang, word)?.let { EmojiData.toned(this, it) }
         } else {
             null
         }

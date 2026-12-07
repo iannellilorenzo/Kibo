@@ -1896,3 +1896,8 @@
 🏴󠁧󠁢󠁥󠁮󠁧󠁿	drapeau : angleterre	drapeau|angleterre
 🏴󠁧󠁢󠁳󠁣󠁴󠁿	drapeau : écosse	drapeau|écosse
 🏴󠁧󠁢󠁷󠁬󠁳󠁿	drapeau : pays de galles	drapeau|pays de galles
+🏻	peau claire	
+🏼	peau moyennement claire	
+🏽	peau légèrement mate	
+🏾	peau mate	
+🏿	peau foncée	

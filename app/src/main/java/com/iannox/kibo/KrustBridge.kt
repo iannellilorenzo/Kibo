@@ -64,6 +64,7 @@ object KrustBridge {
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
+    external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
     external fun nativeBinaryDictionaryLocale(dictBytes: ByteArray): String?
@@ -142,6 +143,10 @@ object KrustBridge {
     } catch (_: Throwable) {
         emptyArray()
     }
+
+    /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */
+    fun safeExplainPrediction(typedWord: String, prevWord: String): String =
+        try { nativeExplainPrediction(typedWord, prevWord).orEmpty() } catch (_: Throwable) { "" }
 
     /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
     fun safeLearnableWord(word: String): String =

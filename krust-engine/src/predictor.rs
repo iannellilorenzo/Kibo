@@ -1983,6 +1983,31 @@ impl PredictorEngine {
         self.apply_personal_override(prediction.words, max_results)
     }
 
+    /// How the typed letters are read, for the diagnostics in Settings: the best candidates with
+    /// their scores and dictionary counts, and the score an unknown word is kept at. Not on the
+    /// typing path, so it allocates freely.
+    pub fn explain(&self, typed_word: &str, prev_word: &str) -> String {
+        use std::fmt::Write;
+        let s = &self.inner;
+        let mut sc = PredictScratch::default();
+        let prediction = self.predict_with(&mut sc, typed_word, &[], &[], prev_word, 3);
+        let mut out = String::new();
+        let _ = writeln!(out, "spells a known word: {}", if prediction.spells_a_word { "yes" } else { "no" });
+        let _ = writeln!(out, "unknown word kept below: {:.2}", self.unknown_word_score());
+        let _ = writeln!(out, "candidate          score    count");
+        for i in 0..sc.candidates.len().min(8) {
+            let candidate = sc.candidates[i];
+            if candidate.score == f32::NEG_INFINITY {
+                break;
+            }
+            sc.spell(candidate.path);
+            let count = s.word_freqs_of(&s.nodes[candidate.node_idx]).map_or(0, |f| f.max_in(LANG_ALL));
+            let _ = writeln!(out, "{:<16} {:>7.2} {:>8}", sc.word, candidate.score, count);
+        }
+        let _ = write!(out, "bar: {}", self.predict(typed_word, &[], &[], prev_word, 3).join(" | "));
+        out
+    }
+
     /// The score typed letters spelling no word would have as a word of `UNKNOWN_WORD_P`.
     fn unknown_word_score(&self) -> f32 {
         let s = &self.inner;

@@ -112,6 +112,8 @@ class SettingsActivity : Activity() {
         }
 
         KiboPrefs.syncToRust(this)
+        // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
+        KiboDictionaryLoader.ensureLoadedAsync(this)
 
         val root = ScrollView(this).apply {
             setBackgroundColor(getColor(R.color.kb_background))
@@ -385,6 +387,22 @@ class SettingsActivity : Activity() {
             ))
         })
         layoutBody.addView(divider())
+        layoutBody.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(6))
+            addView(subsectionTitle("Default skin tone"))
+            addView(subsectionSubtitle(
+                "For every emoji that has skin tones; a tone picked by holding an emoji stays its own"
+            ))
+            addView(createSegmentedSelector(
+                options = listOf("", "🏻", "🏼", "🏽", "🏾", "🏿")
+                    .mapIndexed { tone, modifier -> tone to "👋$modifier" },
+                current = { KiboPrefs.getDefaultEmojiTone(this@SettingsActivity) }
+            ) { tone ->
+                KiboPrefs.setDefaultEmojiTone(this@SettingsActivity, tone)
+            })
+        })
+        layoutBody.addView(divider())
         layoutBody.addView(createPrecisionSliderRow(
             title = "Key row height",
             subtitle = "Vertical height of each keyboard row",
@@ -620,6 +638,8 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setEmojiSuggestionsEnabled(this, checked)
         })
+        typingBody.addView(divider())
+        typingBody.addView(createAutocorrectDiagnostics())
         typingBody.addView(divider())
 
         typingBody.addView(createSwitchRow(
@@ -2679,6 +2699,63 @@ class SettingsActivity : Activity() {
         }
         refresh()
         return row
+    }
+
+    /**
+     * Type a word (and the one before it) to see how the engine reads it: its candidates with
+     * scores and counts, and the score below which letters no dictionary knows are kept.
+     */
+    private fun createAutocorrectDiagnostics(): View {
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        section.addView(subsectionTitle("Autocorrect diagnostics"))
+        section.addView(subsectionSubtitle(
+            "Type a word to see the candidates Kibo weighs, with their scores and dictionary counts. " +
+                "A word no dictionary knows stays as typed unless a candidate scores above the bar shown"
+        ))
+        fun input(hintText: String) = EditText(this).apply {
+            hint = hintText
+            setSingleLine()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(getColor(R.color.key_text))
+            background = roundedBox(getColor(R.color.key_action_bg), 10)
+            setHintTextColor(withAlpha(getColor(R.color.key_text), 0x80))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val prevInput = input("Word before (optional)").apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+        }
+        val wordInput = input("Typed word, e.g. cjao")
+        section.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(8))
+            addView(prevInput)
+            addView(wordInput)
+        })
+        val output = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(getColor(R.color.key_text))
+            setTextIsSelectable(true)
+        }
+        section.addView(output)
+        fun refresh() {
+            val typed = wordInput.text?.toString()?.trim().orEmpty()
+            val prev = prevInput.text?.toString()?.trim()?.lowercase().orEmpty()
+            output.text = if (typed.isEmpty()) "" else KrustBridge.safeExplainPrediction(typed, prev)
+        }
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = refresh()
+        }
+        wordInput.addTextChangedListener(watcher)
+        prevInput.addTextChangedListener(watcher)
+        return section
     }
 
     private fun createColorSwatchRow(

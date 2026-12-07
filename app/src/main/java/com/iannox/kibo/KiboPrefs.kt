@@ -131,6 +131,7 @@ object KiboPrefs {
     private const val KEY_RECENT_EMOJI = "recent_emoji"
     private const val KEY_EMOJI_TONES = "emoji_tones"
     private const val KEY_EMOJI_TAB_COLOR = "emoji_tab_color"
+    private const val KEY_EMOJI_DEFAULT_TONE = "emoji_default_tone"
     private const val KEY_EMOJI_ABC_COLOR = "emoji_abc_color"
     const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()
     private const val MAX_RECENT_EMOJI = 32
@@ -165,9 +166,17 @@ object KiboPrefs {
 
     @Synchronized
     fun setEmojiTone(context: Context, base: String, variant: String) {
-        val others = getEmojiTones(context) - base
-        val tones = if (variant == base) others else others + (base to variant)
+        // The default form is kept too: picked by hand, it wins over the default skin tone.
+        val tones = getEmojiTones(context) + (base to variant)
         prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
+    fun getDefaultEmojiTone(context: Context): Int =
+        prefs(context).getInt(KEY_EMOJI_DEFAULT_TONE, 0).coerceIn(0, 5)
+
+    fun setDefaultEmojiTone(context: Context, tone: Int) {
+        prefs(context).edit().putInt(KEY_EMOJI_DEFAULT_TONE, tone.coerceIn(0, 5)).apply()
     }
 
     /** Background of the emoji panel's selected category; Material You themes take the wallpaper's accent. */
@@ -955,7 +964,7 @@ object KiboPrefs {
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
         KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
-        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_SUGGESTIONS to 'b',
+        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b',
         KEY_UNDO_AUTOCORRECT to 'b'
     ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
@@ -1426,7 +1435,7 @@ object KiboPrefs {
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
             KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key,
             KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key, KEY_EMOJI_KEY_PLACEMENT,
-            KEY_EMOJI_TAB_COLOR, KEY_EMOJI_ABC_COLOR
+            KEY_EMOJI_TAB_COLOR, KEY_EMOJI_ABC_COLOR, KEY_EMOJI_DEFAULT_TONE
         ) + ROW_HEIGHT_PCT.map { it.key } + SUPPORTED_LANGUAGES.map(::letterRowsKey)
         SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.

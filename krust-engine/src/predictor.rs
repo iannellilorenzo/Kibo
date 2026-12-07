@@ -56,6 +56,9 @@ const SPELLED_WORD_MARGIN: f32 = TYPING_FREQ_W * 2.0 * std::f32::consts::LN_10;
 /// The literal typed word also beats those variants unless one is about ten times as likely:
 /// Italian "pero" becomes "però", Spanish "esta" stays next to "está".
 const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
+/// What a name typed where a capital proves nothing keeps: a word a neighbouring key away must
+/// be some fifteen times as common to win ("xiao" -> "ciao", while "Gino" stays beside "fino").
+const NAME_MARGIN: f32 = TYPED_WORD_MARGIN * 0.5;
 /// An apostrophe the user did not type ("lho" for "l'ho") costs a little, so a word without it
 /// still wins a tie.
 const APOSTROPHE_SKIP_COST: f32 = 0.15;
@@ -290,6 +293,9 @@ struct LangFreqs {
     vouched: u8,
     /// Some dictionary lists the word: it is not only something the user wrote.
     listed: bool,
+    /// Languages in which some source writes the word in lowercase. AOSP dictionaries keep the
+    /// case of names ("Xiao"), so one never written in lowercase there is a name.
+    lowercase: u8,
 }
 
 impl LangFreqs {
@@ -306,6 +312,7 @@ impl LangFreqs {
         self.mask |= other.mask;
         self.vouched |= other.vouched;
         self.listed |= other.listed;
+        self.lowercase |= other.lowercase;
         for (f, o) in self.by_lang.iter_mut().zip(other.by_lang) {
             *f = f.saturating_add(o);
         }
@@ -319,6 +326,26 @@ impl LangFreqs {
             .max()
             .unwrap_or(0)
     }
+
+    /// Only ever written capitalized in the languages of `mask`. German capitalizes every
+    /// noun, so a capital there tells nothing.
+    fn is_name_in(&self, mask: u8) -> bool {
+        let mask = mask & !LANG_DE;
+        self.mask & mask != 0 && self.lowercase & mask == 0
+    }
+}
+
+/// Where merged words come from, which decides how far their spellings are trusted.
+#[derive(Clone, Copy)]
+struct Source {
+    vouched: bool,
+    listed: bool,
+}
+
+impl Source {
+    const WORD_LIST: Source = Source { vouched: false, listed: true };
+    const AOSP: Source = Source { vouched: true, listed: true };
+    const USER: Source = Source { vouched: true, listed: false };
 }
 
 #[derive(Clone, Debug)]
@@ -1023,7 +1050,7 @@ impl PredictorEngine {
             tsv.push_str(&aosp_class_count(*class).to_string());
             tsv.push('\n');
         }
-        self.merge_words(&tsv, effective_mask, true, true);
+        self.merge_words(&tsv, effective_mask, Source::AOSP);
 
         let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
         let s = Arc::make_mut(&mut self.inner);
@@ -1182,18 +1209,18 @@ impl PredictorEngine {
     /// Merges a word list: lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or
     /// plain `word`.
     pub fn merge_dictionary(&mut self, raw_text: &str, lang_mask: u8) {
-        self.merge_words(raw_text, lang_mask, false, true);
+        self.merge_words(raw_text, lang_mask, Source::WORD_LIST);
     }
 
     /// Merges words the user wrote, in `merge_dictionary`'s format: their spellings are vouched for.
     pub fn merge_learned_words(&mut self, raw_text: &str, lang_mask: u8) {
-        self.merge_words(raw_text, lang_mask, true, false);
+        self.merge_words(raw_text, lang_mask, Source::USER);
     }
 
-    fn merge_words(&mut self, raw_text: &str, lang_mask: u8, vouched: bool, listed: bool) {
+    fn merge_words(&mut self, raw_text: &str, lang_mask: u8, source: Source) {
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
         let mut rank_fallback: u32 = 60_000;
-        let mut parsed_entries: Vec<(String, u32)> = Vec::with_capacity(raw_text.len() / 12 + 16);
+        let mut parsed_entries: Vec<(String, u32, bool)> = Vec::with_capacity(raw_text.len() / 12 + 16);
 
         for raw_line in raw_text.lines() {
             let trimmed = raw_line.trim().trim_start_matches('\u{feff}');
@@ -1244,7 +1271,8 @@ impl PredictorEngine {
                 }
             };
 
-            parsed_entries.push((lower_word, parsed_freq));
+            let lowercase = !word_col.starts_with(char::is_uppercase);
+            parsed_entries.push((lower_word, parsed_freq, lowercase));
         }
 
         if parsed_entries.is_empty() {
@@ -1254,14 +1282,17 @@ impl PredictorEngine {
         // Bulk sort & deduplicate outside O(N^2) bucket scans
         parsed_entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         let mut deduped: Vec<(String, u32)> = Vec::with_capacity(parsed_entries.len());
-        for (w, f) in parsed_entries {
-            if let Some(last) = deduped.last_mut() {
+        let mut written_lowercase: Vec<bool> = Vec::with_capacity(parsed_entries.len());
+        for (w, f, lowercase) in parsed_entries {
+            if let (Some(last), Some(last_lowercase)) = (deduped.last_mut(), written_lowercase.last_mut()) {
                 if last.0 == w {
                     last.1 = last.1.saturating_add(f);
+                    *last_lowercase |= lowercase;
                     continue;
                 }
             }
             deduped.push((w, f));
+            written_lowercase.push(lowercase);
         }
 
         let s = Arc::make_mut(&mut self.inner);
@@ -1278,11 +1309,11 @@ impl PredictorEngine {
             deduped.iter().map(|w| w.1).collect()
         };
 
-        for ((word, _), freq) in deduped.into_iter().zip(indexed_freqs) {
+        for (((word, _), freq), lowercase) in deduped.into_iter().zip(indexed_freqs).zip(written_lowercase) {
             if freq == 0 {
                 continue;
             }
-            Self::insert_trie_only(s, &word, freq, effective_mask, vouched, listed);
+            Self::insert_trie_only(s, &word, freq, effective_mask, source, lowercase);
             let mut first_ch = None;
             let mut last_ch = None;
             let mut alpha_count = 0usize;
@@ -1403,7 +1434,7 @@ impl PredictorEngine {
         Self::insert_word_internal(s, raw_word, freq, lang_mask, false);
     }
 
-    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, vouched: bool, listed: bool) {
+    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, source: Source, lowercase: bool) {
         let mut curr = 0usize;
         if freq > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = freq;
@@ -1425,10 +1456,13 @@ impl PredictorEngine {
         }
         let freqs = &mut s.word_freqs[s.nodes[curr].word as usize];
         freqs.add(freq, effective_mask);
-        if vouched {
+        if source.vouched {
             freqs.vouched |= effective_mask;
         }
-        freqs.listed |= listed;
+        if lowercase {
+            freqs.lowercase |= effective_mask;
+        }
+        freqs.listed |= source.listed;
         let best = freqs.max_in(LANG_ALL);
         if best > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = best;
@@ -1507,7 +1541,7 @@ impl PredictorEngine {
             return;
         }
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
-        Self::insert_trie_only(s, &word, freq, effective_mask, true, false);
+        Self::insert_trie_only(s, &word, freq, effective_mask, Source::USER, true);
 
         let mut first_ch = None;
         let mut last_ch = None;
@@ -2037,8 +2071,10 @@ impl PredictorEngine {
                 break;
             }
             sc.spell(candidate.path);
-            let count = s.word_freqs_of(&s.nodes[candidate.node_idx]).map_or(0, |f| f.max_in(LANG_ALL));
-            let _ = writeln!(out, "{:<16} {:>7.2} {:>8}", sc.word, candidate.score, count);
+            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            let count = freqs.map_or(0, |f| f.max_in(LANG_ALL));
+            let name = if freqs.is_some_and(|f| f.is_name_in(s.active_lang_mask)) { " name" } else { "" };
+            let _ = writeln!(out, "{:<16} {:>7.2} {:>8}{name}", sc.word, candidate.score, count);
         }
         let _ = write!(out, "bar: {}", self.predict(typed_word, &[], &[], prev_word, 3).join(" | "));
         out
@@ -2211,6 +2247,10 @@ impl PredictorEngine {
         let inv_corpus_total = 1.0 / s.active_total();
         let mut spells_a_word = false;
         let mut spells_a_vouched_word = false;
+        let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
+        // A capital mid-sentence says the user means the name; one at a sentence start is the
+        // keyboard's, and lowercase letters spell a name only by chance.
+        let means_a_name = title_case && !prev_word.is_empty();
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
             sc.spell(candidate.path);
@@ -2249,7 +2289,12 @@ impl PredictorEngine {
             let vouched = freqs.vouched & s.active_lang_mask != 0;
             spells_a_vouched_word |= vouched;
             let typed = sc.word == sc.typed_lower;
-            sc.candidates[i].margin = SPELLED_WORD_MARGIN + if typed { TYPED_WORD_MARGIN } else { 0.0 };
+            sc.candidates[i].margin = match (freqs.is_name_in(s.active_lang_mask) && !means_a_name, typed) {
+                (true, true) => NAME_MARGIN,
+                (true, false) => 0.0,
+                (false, true) => SPELLED_WORD_MARGIN + TYPED_WORD_MARGIN,
+                (false, false) => SPELLED_WORD_MARGIN,
+            };
             sc.candidates[i].vouched = vouched;
         }
         // Once a vouched word spells the letters, only vouched words count as spelling them.
@@ -2260,7 +2305,6 @@ impl PredictorEngine {
         }
 
         sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
-        let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
         let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
         let top_score = sc.candidates.first().map_or(f32::NEG_INFINITY, |c| c.score);
         let mut words = Vec::with_capacity(max_results);
@@ -2661,6 +2705,22 @@ make\t6000\nme\t8000\nmine\t1200\n";
         assert!(!engine.predict("tutt", &[], &[], "", 5).contains(&top));
         engine.set_blocked_words(std::iter::empty());
         assert_eq!(engine.decode_glide(&xs, &ys, "", 3), before);
+    }
+
+    #[test]
+    fn names_give_way_to_far_more_common_words_a_slip_away() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t9000000\nciao\t237000\nXiao\t5000\nsono\t237000\nsino\t5000\nfino\t200000\nGino\t20000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        let top = |typed: &str, prev: &str| engine.predict(typed, &[], &[], prev, 3).into_iter().next();
+        assert_eq!(top("xiao", "di").as_deref(), Some("ciao"));
+        assert_eq!(top("Xiao", "").as_deref(), Some("Ciao"));
+        // Capitalized mid-sentence, it is the name the user means.
+        assert_eq!(top("Xiao", "con").as_deref(), Some("Xiao"));
+        // A common word typed correctly stays, however much likelier its neighbour.
+        assert_eq!(top("sino", "di").as_deref(), Some("sino"));
+        // A name holds against a neighbour only ten times as common.
+        assert_eq!(top("Gino", "").as_deref(), Some("Gino"));
     }
 
     #[test]

@@ -55,11 +55,15 @@ object KrustBridge {
         typedWord: String,
         tapXs: FloatArray,
         tapYs: FloatArray,
+        prevWord: String,
         maxResults: Int = 3
     ): Array<String>
+    external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeClearDictionary()
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
+    external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
+    external fun nativeLearnableWord(word: String): String?
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
     external fun nativeBinaryDictionaryLocale(dictBytes: ByteArray): String?
@@ -75,6 +79,11 @@ object KrustBridge {
 
     fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) {
         try { nativeMergeDictionary(dictText, langMask) } catch (_: Throwable) {}
+    }
+
+    /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
+    fun safeMergeLearnedWords(wordsText: String, langMask: Int) {
+        try { nativeMergeLearnedWords(wordsText, langMask) } catch (_: Throwable) {}
     }
 
     /** Merges an AOSP `.dict` file; returns the words read, or -1 if it cannot be decoded. */
@@ -119,12 +128,24 @@ object KrustBridge {
         typedWord: String,
         tapXs: FloatArray,
         tapYs: FloatArray,
+        prevWord: String,
         maxResults: Int = 3
     ): Array<String> = try {
-        nativePredictWord(typedWord, tapXs, tapYs, maxResults)
+        nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults)
     } catch (_: Throwable) {
         emptyArray()
     }
+
+    /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
+    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String> = try {
+        nativePredictNextWords(prevWord, maxResults)
+    } catch (_: Throwable) {
+        emptyArray()
+    }
+
+    /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
+    fun safeLearnableWord(word: String): String =
+        try { nativeLearnableWord(word) ?: word } catch (_: Throwable) { word }
 
     fun safeLearnWord(word: String, boost: Int = 250) {
         try { nativeLearnWord(word, boost) } catch (_: Throwable) {}

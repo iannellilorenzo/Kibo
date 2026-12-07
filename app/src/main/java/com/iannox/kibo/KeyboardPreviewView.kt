@@ -112,10 +112,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
             add(padded(top))
             add(padded(middle))
             add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang, top) + Key("⌫", action, STYLE_ACTION))
-            add(listOf(
+            val emojiKey = KiboPrefs.getEmojiKeyPlacement(context) == KiboPrefs.EMOJI_KEY_OWN
+            add(listOfNotNull(
                 Key("?123", 1.5f, STYLE_ACTION),
+                if (emojiKey) Key("☺", 1f, STYLE_ACTION) else null,
                 Key(",", 1f, STYLE_NORMAL),
-                Key(KeyboardLayouts.spaceLabel(lang), 5f, STYLE_NORMAL),
+                Key(KeyboardLayouts.spaceLabel(lang), if (emojiKey) 4f else 5f, STYLE_NORMAL),
                 Key(".", 1f, STYLE_NORMAL),
                 Key("⏎", 1.5f, STYLE_ENTER)
             ))
@@ -123,7 +125,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     private fun keys(chars: String, lang: String, topRow: String) = chars.map {
-        val hint = if (hintsEnabled) KeyboardLayouts.letterAlternates(it.code, lang, false, topRow)?.firstOrNull()?.toString() else null
+        val hint = if (hintsEnabled) KeyboardLayouts.letterHint(it.code, lang, false, topRow)?.toString() else null
         Key(it.toString(), 1f, STYLE_NORMAL, hint)
     }
 

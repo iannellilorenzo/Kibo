@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.text.InputType
@@ -39,6 +40,7 @@ class KiboImeService : InputMethodService() {
         const val CMD_OPEN_SETTINGS = 117
         const val CMD_SET_SELECT_MODE = 118
         const val CMD_PASTE_IMAGE = 119
+        const val CMD_COMMIT_TEXT = 120
 
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
@@ -62,6 +64,11 @@ class KiboImeService : InputMethodService() {
 
     // False in password fields and when the app requests incognito typing.
     private var learningAllowed = true
+
+    private var fieldKind = FieldKind.TEXT
+
+    // Addresses and passwords are typed as they are, never corrected.
+    private var autoCorrectAllowed = true
 
     /** (previous word, word) of the last glide commit, retracted if the user swaps it from the bar. */
     private var lastGlideCommit: Pair<String, String>? = null
@@ -113,8 +120,10 @@ class KiboImeService : InputMethodService() {
     }
 
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
-    private fun previousWord(skip: Int): String {
-        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: return ""
+    private fun previousWord(skip: Int): String =
+        previousWordIn(currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty(), skip)
+
+    private fun previousWordIn(before: String, skip: Int): String {
         val text = before.dropLast(skip).trimEnd(' ')
         if (text.isEmpty() || text.last() in ".!?\n") return ""
         return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
@@ -156,13 +165,37 @@ class KiboImeService : InputMethodService() {
             !top.equals(typed.replace('’', '\''), ignoreCase = true)
 
     private fun resetWordPrediction() {
-        lastSyncedWord = ""
-        lastSyncedToken = ""
-        lastSyncedLang = ""
+        forgetSyncedWord()
         lastGlidedWordLen = 0
         lastGlidedCommittedWithSpace = false
         keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
+    }
+
+    /** Makes the next [syncWordPredictionFromCursor] recompute the bar. */
+    private fun forgetSyncedWord() {
+        lastSyncedWord = ""
+        lastSyncedToken = ""
+        lastSyncedLang = ""
+    }
+
+    private fun typedPredictions(word: String, prevWord: String, maxResults: Int = 3): List<String> {
+        val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
+            ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
+        return KrustBridge.safePredictWord(word, tapXs, tapYs, prevWord, maxResults).filter { it.isNotBlank() }
+    }
+
+    /**
+     * Gboard-style next words once a word is done: after a space, or at the start of the text.
+     * Not in addresses, and not where the app asks for no personal learning.
+     */
+    private fun nextWordSuggestions(before: String, prevWord: String): List<String> {
+        if (!learningAllowed || fieldKind != FieldKind.TEXT) return emptyList()
+        if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
+        val capitalize = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
+        return KrustBridge.safePredictNextWords(prevWord, 3).map {
+            if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
+        }
     }
 
     private fun syncWordPredictionFromCursor() {
@@ -172,9 +205,12 @@ class KiboImeService : InputMethodService() {
         }
 
         val activeLang = KiboPrefs.getActiveLanguage(this)
-        val (word, token) = extractWordAndTokenBeforeCursor()
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        val word = wordAtEnd(before)
 
-        if (word == lastSyncedWord && token == lastSyncedToken && activeLang == lastSyncedLang) {
+        // Next words depend on the shift state too, and cost little: only typed words are cached.
+        if (word.isNotEmpty() && word == lastSyncedWord && token == lastSyncedToken && activeLang == lastSyncedLang) {
             return
         }
         lastSyncedWord = word
@@ -191,40 +227,61 @@ class KiboImeService : InputMethodService() {
             return
         }
 
+        val prevWord = previousWordIn(before, word.length)
         if (word.isEmpty()) {
             keyboardView?.clearLetterTaps()
+            // After a glide the bar keeps its alternatives, so the swipe can still be swapped.
             if (lastGlidedWordLen == 0) {
-                keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
+                keyboardView?.updateSuggestions(nextWordSuggestions(before, prevWord), willAutoReplace = false)
             }
             return
         }
         lastGlidedWordLen = 0
 
-        val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(word.length)
-            ?: (FloatArray(word.length) { -1f } to FloatArray(word.length) { -1f })
-
-        val predictions = KrustBridge.safePredictWord(
-            typedWord = word,
-            tapXs = tapXs,
-            tapYs = tapYs,
-            maxResults = 3
-        ).filter { it.isNotBlank() }
-
+        val predictions = typedPredictions(word, prevWord)
         val top = predictions.firstOrNull()
-        val willReplace = KiboPrefs.isAutoCorrectEnabled(this) &&
+        val willReplace = autoCorrectAllowed &&
+                KiboPrefs.isAutoCorrectEnabled(this) &&
                 word.length >= 2 &&
                 word != autoCorrectBlockedWord &&
                 correctionChanges(word, top)
 
+        // As on Gboard: the typed word on the left, the word Space will write in the middle.
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
-            listOfNotNull(top, predictions.getOrNull(1), word)
+            (listOf(top, word) + predictions.drop(1)).distinctBy { it.lowercase() }.take(3)
         } else {
             predictions
         }
-        keyboardView?.updateSuggestions(finalSlots, willAutoReplace = willReplace)
+        // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
+        val emoji = if (fieldKind == FieldKind.TEXT && KiboPrefs.isEmojiSuggestionsEnabled(this)) {
+            EmojiData.emojiFor(this, activeLang, word)?.let { KiboPrefs.getEmojiTones(this)[it] ?: it }
+        } else {
+            null
+        }
+        val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
+        keyboardView?.updateSuggestions(slots, willAutoReplace = willReplace)
+    }
+
+    /** An emoji picked from the bar follows the word, which stays as typed. */
+    private fun commitEmojiAfterWord(emoji: String) {
+        val ic = currentInputConnection ?: return
+        val typed = extractWordAndTokenBeforeCursor().first
+        if (typed.length >= 2) learnCommittedWord(previousWord(typed.length), typed, 80)
+        ic.commitText(" $emoji ", 1)
+        KiboPrefs.recordRecentEmoji(this, emoji)
+        resetWordPrediction()
+        softSpace = SoftSpace("$emoji ", auto = true)
     }
 
     private fun applySuggestionFromBar(chosenWord: String) {
+        if (activeRevertRecord != null) {
+            replaceActiveCorrection(chosenWord, reverting = false)
+            return
+        }
+        if (chosenWord.none(Char::isLetter)) {
+            commitEmojiAfterWord(chosenWord)
+            return
+        }
         val ic = currentInputConnection ?: return
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
@@ -375,19 +432,13 @@ class KiboImeService : InputMethodService() {
         if (typed.length >= 2 &&
             !insideToken &&
             typed != blockedWord &&
+            autoCorrectAllowed &&
             KiboPrefs.isSuggestionsEnabled(this) &&
             KiboPrefs.isAutoCorrectEnabled(this)
         ) {
-            val top = keyboardView?.getPrimarySuggestion() ?: run {
-                val (tapXs, tapYs) = keyboardView?.getTapCoordsForWordLength(typed.length)
-                    ?: (FloatArray(typed.length) { -1f } to FloatArray(typed.length) { -1f })
-                KrustBridge.safePredictWord(
-                    typedWord = typed,
-                    tapXs = tapXs,
-                    tapYs = tapYs,
-                    maxResults = 3
-                ).firstOrNull { it.isNotBlank() }
-            }
+            // The bar is reused only while it still belongs to this word, not to the next-word row.
+            val top = keyboardView?.getPrimarySuggestion()?.takeIf { lastSyncedWord == typed }
+                ?: typedPredictions(typed, previousWord(typed.length)).firstOrNull()
             if (top != null && correctionChanges(typed, top)) {
                 val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
@@ -450,6 +501,8 @@ class KiboImeService : InputMethodService() {
         if (ignoreNextAutoCorrectSelection) {
             ignoreNextAutoCorrectSelection = false
             lastKnownCursorPos = newSelEnd
+            // Not a cursor landing on the correction, but the bar still moves on to the next word.
+            syncWordPredictionFromCursor()
             return
         }
 
@@ -471,16 +524,20 @@ class KiboImeService : InputMethodService() {
 
             if (newSelStart == newSelEnd && newSelStart != oldSelStart) {
                 val hit = recentAutoCorrections.lastOrNull { newSelStart in it.start..it.end }
-                if (hit != null) {
+                val ic = currentInputConnection
+                if (hit != null && ic != null && isIntact(ic, hit, newSelStart)) {
                     activeRevertRecord = hit
                     lastKnownCursorPos = newSelStart
-                    keyboardView?.setAutoCorrectRevertCandidate(hit.original)
+                    showRevertOptions(hit)
                     return
                 }
+                // Edited since it was corrected: the word is the user's now, not a correction.
+                if (hit != null) recentAutoCorrections.remove(hit)
             }
 
-            if (activeRevertRecord != null &&
-                (newSelStart != newSelEnd || newSelStart !in activeRevertRecord!!.start..activeRevertRecord!!.end)
+            val active = activeRevertRecord
+            if (active != null &&
+                (newSelStart != newSelEnd || newSelStart !in active.start..active.end || active !in recentAutoCorrections)
             ) {
                 activeRevertRecord = null
                 keyboardView?.setAutoCorrectRevertCandidate(null)
@@ -493,7 +550,46 @@ class KiboImeService : InputMethodService() {
         }
     }
 
+    /**
+     * Whether the corrected word still reads as written, with no letter glued to either side:
+     * the cursor reaching it may offer the original back, an edited word no longer may.
+     */
+    private fun isIntact(ic: InputConnection, rec: AutoCorrectRecord, cursor: Int): Boolean {
+        val beforeLen = cursor - rec.start
+        val afterLen = rec.end - cursor
+        val before = ic.getTextBeforeCursor(beforeLen + 1, 0)?.toString() ?: return false
+        val after = ic.getTextAfterCursor(afterLen + 1, 0)?.toString() ?: return false
+        if (before.takeLast(beforeLen) + after.take(afterLen) != rec.replacement) return false
+        val outsideBefore = before.dropLast(beforeLen).lastOrNull()
+        val outsideAfter = after.drop(afterLen).firstOrNull()
+        return outsideBefore?.isLetterOrDigit() != true && outsideAfter?.isLetterOrDigit() != true
+    }
+
+    /** The pill to restore the original, beside the other readings of what was typed. */
+    private fun showRevertOptions(rec: AutoCorrectRecord) {
+        forgetSyncedWord()
+        val alternatives = KrustBridge.safePredictWord(
+            rec.original,
+            FloatArray(rec.original.length) { -1f },
+            FloatArray(rec.original.length) { -1f },
+            rec.prevWord,
+            4
+        ).filter {
+            it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) && !it.equals(rec.original, ignoreCase = true)
+        }.take(2)
+        keyboardView?.setAutoCorrectRevertCandidate(rec.original, alternatives)
+    }
+
     private fun revertActiveAutoCorrection() {
+        replaceActiveCorrection(activeRevertRecord?.original ?: return, reverting = true)
+    }
+
+    /**
+     * Puts [word] where the active correction is: its original ([reverting]) or another reading
+     * picked from the bar. The cursor ends after the word and one space, which the next Space or
+     * punctuation treats like any soft space, so nothing doubles.
+     */
+    private fun replaceActiveCorrection(word: String, reverting: Boolean) {
         val rec = activeRevertRecord ?: return
         val ic = currentInputConnection ?: return
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
@@ -505,24 +601,27 @@ class KiboImeService : InputMethodService() {
 
         val beforeLen = cursor - rec.start
         val afterLen = rec.end - cursor
-        val oldSpanLen = rec.end - rec.start
-        var netDocShift = rec.original.length - oldSpanLen
+        var netDocShift = word.length - (rec.end - rec.start)
+        var endsWithSpace = true
+        // Read before editing: inside a batch edit Chrome and WebViews still answer with the old
+        // text, so a cursor tapped mid-word would see a letter and add a space before the comma.
+        val nextChar = ic.getTextAfterCursor(afterLen + 1, 0)?.getOrNull(afterLen)
 
         ic.beginBatchEdit()
         try {
             ic.deleteSurroundingText(beforeLen, afterLen)
-            val nextChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
             when {
                 nextChar == ' ' -> {
                     ic.deleteSurroundingText(0, 1)
-                    ic.commitText("${rec.original} ", 1)
+                    ic.commitText("$word ", 1)
                 }
                 nextChar == null || nextChar.isLetterOrDigit() -> {
-                    ic.commitText("${rec.original} ", 1)
+                    ic.commitText("$word ", 1)
                     netDocShift += 1
                 }
                 else -> {
-                    ic.commitText(rec.original, 1)
+                    ic.commitText(word, 1)
+                    endsWithSpace = false
                 }
             }
         } finally {
@@ -537,16 +636,17 @@ class KiboImeService : InputMethodService() {
         }
 
         ignoreNextAutoCorrectSelection = true
-        softSpace = null
         undoArmed = false
-        restoreIfRemoved(rec.original)
         if (learningAllowed) {
-            KiboPrefs.recordLearnedWord(this, rec.original, 500)
+            KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
+            if (reverting) KiboPrefs.recordLearnedWord(this, word, 500) else learnCommittedWord(rec.prevWord, word, 250)
         }
+        restoreIfRemoved(word)
         recentAutoCorrections.remove(rec)
         activeRevertRecord = null
         keyboardView?.setAutoCorrectRevertCandidate(null)
         resetWordPrediction()
+        softSpace = if (endsWithSpace) SoftSpace("$word ", auto = true) else null
     }
 
     private fun dismissActiveAutoCorrection() {
@@ -556,6 +656,8 @@ class KiboImeService : InputMethodService() {
         }
         activeRevertRecord = null
         keyboardView?.setAutoCorrectRevertCandidate(null)
+        forgetSyncedWord()
+        syncWordPredictionFromCursor()
     }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -646,6 +748,10 @@ class KiboImeService : InputMethodService() {
         }
         KiboPrefs.syncToRust(this)
         KiboDictionaryLoader.ensureLoadedAsync(this)
+        // Checking every emoji against the font takes a moment: done before the panel first opens.
+        val appCtx = applicationContext
+        Thread { EmojiData.categories(appCtx) }.start()
+        EmojiData.preload(appCtx, KiboPrefs.getActiveLanguage(appCtx))
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
         }
@@ -758,7 +864,7 @@ class KiboImeService : InputMethodService() {
         syncSystemClipboard(notifyPanel = false)
         val view = KeyboardView(
             context = this,
-            onCommand = { action, payload -> handleRustCommand(action, payload) },
+            sendCommand = { action, payload -> handleRustCommand(action, payload) },
             onToolbarCommand = { cmd, textArg -> handleToolbarCommand(cmd, textArg) },
             clipboardProvider = {
                 KiboPrefs.getClipboardEntries(this)
@@ -794,6 +900,7 @@ class KiboImeService : InputMethodService() {
             imm?.showInputMethodPicker()
         }
 
+        view.setFieldKind(fieldKind)
         view.onRevertAutoCorrect = { revertActiveAutoCorrection() }
         view.onDismissAutoCorrectRevert = { dismissActiveAutoCorrection() }
 
@@ -829,6 +936,9 @@ class KiboImeService : InputMethodService() {
             else -> false
         }
         learningAllowed = !isPassword && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        fieldKind = FieldKind.of(inputType)
+        autoCorrectAllowed = !isPassword && fieldKind == FieldKind.TEXT
+        keyboardView?.setFieldKind(fieldKind)
         capsRequest = autoCapsRequest(inputType)
         lastGlideCommit = null
         softSpace = null
@@ -1001,6 +1111,13 @@ class KiboImeService : InputMethodService() {
             CMD_PASTE_TEXT -> {
                 val text = textArg ?: return false
                 ic.commitText(text, 1)
+                true
+            }
+            CMD_COMMIT_TEXT -> {
+                val text = textArg ?: return false
+                clearSelectionMode()
+                ic.commitText(text, 1)
+                resetWordPrediction()
                 true
             }
             CMD_PASTE_IMAGE -> {
@@ -1251,18 +1368,14 @@ class KiboImeService : InputMethodService() {
             ic.commitText("", 1)
             return true
         }
-        val before = ic.getTextBeforeCursor(2, 0)
+        // Long enough for the longest emoji sequences (a family with skin tones).
+        val before = ic.getTextBeforeCursor(32, 0)?.toString()
         if (before.isNullOrEmpty()) {
             return false
         }
-        val deleteLen = if (before.length >= 2 && Character.isLowSurrogate(before[before.length - 1]) &&
-            Character.isHighSurrogate(before[before.length - 2])
-        ) {
-            2
-        } else {
-            1
-        }
-        ic.deleteSurroundingText(deleteLen, 0)
+        val graphemes = BreakIterator.getCharacterInstance().apply { setText(before) }
+        val start = graphemes.preceding(before.length).takeIf { it != BreakIterator.DONE } ?: 0
+        ic.deleteSurroundingText((before.length - start).coerceAtLeast(1), 0)
         return true
     }
 

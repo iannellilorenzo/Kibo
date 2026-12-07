@@ -60,6 +60,14 @@ class SettingsActivity : Activity() {
             0xFFEC4899.toInt(), // Rose
             0xFF06B6D4.toInt()  // Cyan
         )
+
+        private val DARK_SWATCH_COLORS = intArrayOf(
+            0xFF000000.toInt(),
+            KiboPrefs.DEFAULT_EMOJI_ABC_COLOR,
+            0xFF2D2F33.toInt(),
+            0xFF3C4043.toInt(),
+            0xFF5F6368.toInt()
+        )
     }
 
     /** A card the settings search filters row by row through the children of [body]. */
@@ -326,6 +334,57 @@ class SettingsActivity : Activity() {
             KiboPrefs.ONE_HANDED_WIDTH_PCT, "%"
         ))
         layoutBody.addView(divider())
+        layoutBody.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(6))
+            addView(subsectionTitle("Emoji key"))
+            addView(subsectionSubtitle(
+                "Where the emoji panel opens from: a toolbar button (move it with the other tools), " +
+                    "a long press on the comma, or a key of its own beside the space bar"
+            ))
+            addView(createSegmentedSelector(
+                options = listOf(
+                    KiboPrefs.EMOJI_KEY_TOOLBAR to "Toolbar",
+                    KiboPrefs.EMOJI_KEY_COMMA to "Hold comma",
+                    KiboPrefs.EMOJI_KEY_OWN to "Own key"
+                ),
+                current = { KiboPrefs.getEmojiKeyPlacement(this@SettingsActivity) }
+            ) { placement ->
+                KiboPrefs.setEmojiKeyPlacement(this@SettingsActivity, placement)
+            })
+        })
+        layoutBody.addView(divider())
+        val emojiTabSwatches = createColorSwatchRow(
+            dialogTitle = "Custom Tab Hex",
+            current = { KiboPrefs.getEmojiTabColor(this) },
+            onPick = { KiboPrefs.setEmojiTabColor(this, it) }
+        )
+        val dynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+        setViewTreeEnabled(emojiTabSwatches, !dynamicTheme)
+        layoutBody.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+            addView(subsectionTitle("Emoji category color"))
+            addView(subsectionSubtitle(
+                if (dynamicTheme) "Inherited automatically from Material You wallpaper palette"
+                else "Behind the emoji category you are looking at"
+            ))
+            addView(emojiTabSwatches)
+        })
+        layoutBody.addView(divider())
+        layoutBody.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+            addView(subsectionTitle("Emoji ABC key color"))
+            addView(subsectionSubtitle("The key that leaves the emoji panel, in every theme"))
+            addView(createColorSwatchRow(
+                dialogTitle = "Custom ABC Hex",
+                current = { KiboPrefs.getEmojiAbcColor(this@SettingsActivity) },
+                presets = DARK_SWATCH_COLORS,
+                onPick = { KiboPrefs.setEmojiAbcColor(this@SettingsActivity, it) }
+            ))
+        })
+        layoutBody.addView(divider())
         layoutBody.addView(createPrecisionSliderRow(
             title = "Key row height",
             subtitle = "Vertical height of each keyboard row",
@@ -552,6 +611,14 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isUndoAutoCorrectEnabled(this)
         ) { checked ->
             KiboPrefs.setUndoAutoCorrectEnabled(this, checked)
+        })
+        typingBody.addView(divider())
+        typingBody.addView(createSwitchRow(
+            title = "Emoji suggestions",
+            subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
+            initialValue = KiboPrefs.isEmojiSuggestionsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setEmojiSuggestionsEnabled(this, checked)
         })
         typingBody.addView(divider())
 
@@ -2617,18 +2684,19 @@ class SettingsActivity : Activity() {
     private fun createColorSwatchRow(
         dialogTitle: String,
         current: () -> Int,
+        presets: IntArray = PRESET_SWATCH_COLORS,
         onPick: (Int) -> Unit
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val swatchViews = ArrayList<View>(PRESET_SWATCH_COLORS.size)
+        val swatchViews = ArrayList<View>(presets.size)
 
         fun refresh() {
             val selected = current()
-            for (i in PRESET_SWATCH_COLORS.indices) {
-                val c = PRESET_SWATCH_COLORS[i]
+            for (i in presets.indices) {
+                val c = presets[i]
                 swatchViews[i].background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(c)
@@ -2641,7 +2709,7 @@ class SettingsActivity : Activity() {
             }
         }
 
-        for (colorVal in PRESET_SWATCH_COLORS) {
+        for (colorVal in presets) {
             val swatch = View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                     marginEnd = dp(8)

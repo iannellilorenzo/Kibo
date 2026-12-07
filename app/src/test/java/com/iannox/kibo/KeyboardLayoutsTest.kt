@@ -45,13 +45,16 @@ class KeyboardLayoutsTest {
     }
 
     @Test
-    fun longPressPutsTheTopRowDigitFirstThenLanguageAccents() {
-        assertEquals("3èéêëęėē", KeyboardLayouts.letterAlternates('e'.code, "IT", upper = false, topRow = QWERTY))
-        assertEquals("3éèëêęėē", KeyboardLayouts.letterAlternates('e'.code, "ES", upper = false, topRow = QWERTY))
-        assertEquals("3èéêëē", KeyboardLayouts.letterAlternates('e'.code, "EN", upper = false, topRow = QWERTY))
-        assertEquals("9ÒÓÔÖÕŒØŌº", KeyboardLayouts.letterAlternates('o'.code, "IT", upper = true, topRow = QWERTY))
+    fun longPressPutsTheLanguageAccentsFirstThenTheTopRowDigit() {
+        assertEquals("èéêëęėē3", KeyboardLayouts.letterAlternates('e'.code, "IT", upper = false, topRow = QWERTY))
+        assertEquals("éèëêęėē3", KeyboardLayouts.letterAlternates('e'.code, "ES", upper = false, topRow = QWERTY))
+        assertEquals("éèêëē3", KeyboardLayouts.letterAlternates('e'.code, "EN", upper = false, topRow = QWERTY))
+        assertEquals("ÒÓÔÖÕŒØŌº9", KeyboardLayouts.letterAlternates('o'.code, "IT", upper = true, topRow = QWERTY))
         // AZERTY: the digit follows the key's place, so "a" gets 1 and "q" none.
-        assertEquals("1àâæáäãåāª", KeyboardLayouts.letterAlternates('a'.code, "FR", upper = false, topRow = "azertyuiop"))
+        assertEquals("àâæáäãåāª1", KeyboardLayouts.letterAlternates('a'.code, "FR", upper = false, topRow = "azertyuiop"))
+        assertEquals('1', KeyboardLayouts.letterHint('a'.code, "FR", upper = false, topRow = "azertyuiop"))
+        assertEquals('à', KeyboardLayouts.letterHint('a'.code, "IT", upper = false, topRow = QWERTY))
+        assertNull(KeyboardLayouts.letterHint('\''.code, "FR", upper = false, topRow = "'zertyuiop"))
         assertEquals("", KeyboardLayouts.letterAlternates('q'.code, "FR", upper = false, topRow = "azertyuiop"))
     }
 
@@ -61,6 +64,24 @@ class KeyboardLayoutsTest {
         assertEquals("", KeyboardLayouts.letterAlternates('k'.code, "IT", upper = false, topRow = QWERTY))
         assertNull(KeyboardLayouts.letterAlternates('.'.code, "IT", upper = false, topRow = QWERTY))
         assertNull(KeyboardLayouts.letterAlternates('ñ'.code, "ES", upper = false, topRow = QWERTY))
+    }
+
+    @Test
+    fun addressFieldsGetTheirOwnKeys() {
+        val text = android.text.InputType.TYPE_CLASS_TEXT
+        assertEquals(FieldKind.URL, FieldKind.of(text or android.text.InputType.TYPE_TEXT_VARIATION_URI))
+        assertEquals(FieldKind.EMAIL, FieldKind.of(text or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+        assertEquals(FieldKind.TEXT, FieldKind.of(text or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES))
+        assertEquals(FieldKind.TEXT, FieldKind.of(android.text.InputType.TYPE_CLASS_NUMBER))
+
+        val url = KeyboardLayouts.periodAlternates(FieldKind.URL, "IT")!!
+        assertEquals(listOf(".com", ".it", ".net", ".org", ".info"), url.take(5))
+        assertEquals(".com", KeyboardLayouts.periodAlternates(FieldKind.EMAIL, "DE")?.first())
+        assertEquals(".de", KeyboardLayouts.periodAlternates(FieldKind.EMAIL, "DE")?.get(1))
+        assertNull(KeyboardLayouts.periodAlternates(FieldKind.TEXT, "IT"))
+        assertEquals('/', KeyboardLayouts.commaKey(FieldKind.URL))
+        assertEquals('@', KeyboardLayouts.commaKey(FieldKind.EMAIL))
+        assertEquals(',', KeyboardLayouts.commaKey(FieldKind.TEXT))
     }
 
     @Test

@@ -59,6 +59,26 @@ const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
 /// An apostrophe the user did not type ("lho" for "l'ho") costs a little, so a word without it
 /// still wins a tie.
 const APOSTROPHE_SKIP_COST: f32 = 0.15;
+/// A typed letter that belongs to no letter of the word: at least this, more when it is no slip.
+const EXTRA_LETTER_COST: f32 = 1.25;
+/// Share of the glide's sentence context a typed word gets. Capped below `SPELLED_WORD_MARGIN`,
+/// so context ranks the corrections of a typo but never overrides a word typed correctly.
+const TYPING_CONTEXT_W: f32 = TYPING_FREQ_W / 0.85;
+const TYPING_CONTEXT_MAX: f32 = TYPED_WORD_MARGIN;
+/// Reading a typo as two words run together ("ciaocome") costs this much, plus
+/// `SPLIT_SLIP_COST` when a key above the space bar stood in for it ("ciaobcome").
+const SPLIT_COST: f32 = 0.8;
+const SPLIT_SLIP_COST: f32 = 0.6;
+/// Likeliest next words kept per previous word of a binary dictionary.
+const CORPUS_SUCCESSORS_KEPT: usize = 4;
+/// A word the user wrote after the previous word before outranks the dictionary's guesses.
+const USER_SUCCESSOR_BONUS: f32 = 2.0;
+/// A next word both the user and the dictionary pairs back is likelier than either says alone.
+const AGREED_SUCCESSOR_BONUS: f32 = 0.5;
+/// How likely a word no dictionary knows is taken to be (a name, slang): typed letters spelling
+/// nothing are kept unless a correction beats such a word. A frequent word then wins over a slip
+/// or two, a rare one only over a near miss, as on Gboard.
+const UNKNOWN_WORD_P: f32 = 1e-7;
 /// Trie nodes that end no word.
 const NO_WORD: u32 = u32::MAX;
 
@@ -128,6 +148,11 @@ struct GlideTrace {
     near: [u64; KEY_SLOTS],
     /// Squared distance from each key to the closest point of the trace polyline.
     min_hit: [f32; KEY_SLOTS],
+    /// `seg_hit[t * KEY_SLOTS + k]`: squared distance from key k to the step ending at sample t,
+    /// `pt_dist[t * KEY_SLOTS + k]`: to sample t itself. Every candidate word reads them, so the
+    /// gesture computes them once.
+    seg_hit: Vec<f32>,
+    pt_dist: Vec<f32>,
 }
 
 impl GlideTrace {
@@ -148,15 +173,21 @@ impl GlideTrace {
         let near_sq = near_radius * near_radius;
         let mut near = [0u64; KEY_SLOTS];
         let mut min_hit = [f32::INFINITY; KEY_SLOTS];
+        let mut seg_hit = vec![f32::INFINITY; pts.len() * KEY_SLOTS];
+        let mut pt_dist = vec![0.0f32; pts.len() * KEY_SLOTS];
         for (k, &kp) in key_pos.iter().enumerate() {
-            for (t, &pt) in pts.iter().enumerate().take(64) {
-                if dist_sq(pt, kp) <= near_sq {
+            for (t, &pt) in pts.iter().enumerate() {
+                let d = dist_sq(pt, kp);
+                pt_dist[t * KEY_SLOTS + k] = d;
+                if t < 64 && d <= near_sq {
                     near[k] |= 1 << t;
                 }
+                if t > 0 {
+                    let hit = seg_dist_sq(kp, pts[t - 1], pt);
+                    seg_hit[t * KEY_SLOTS + k] = hit;
+                    min_hit[k] = min_hit[k].min(hit);
+                }
             }
-            min_hit[k] = pts
-                .windows(2)
-                .fold(f32::INFINITY, |m, w| m.min(seg_dist_sq(kp, w[0], w[1])));
         }
         Self {
             len: steps.iter().sum(),
@@ -166,6 +197,8 @@ impl GlideTrace {
             pause,
             near,
             min_hit,
+            seg_hit,
+            pt_dist,
         }
     }
 
@@ -246,6 +279,10 @@ impl TrieNode {
 struct LangFreqs {
     by_lang: [u32; LANG_COUNT],
     mask: u8,
+    /// Languages in which the spelling is vouched for: by an AOSP dictionary, whose spellings are
+    /// curated, or by the user writing the word. Frequency lists cut from text by a tokenizer also
+    /// hold its debris ("lho" for "l'ho"), which must not stand against a vouched spelling.
+    vouched: u8,
 }
 
 impl LangFreqs {
@@ -260,6 +297,7 @@ impl LangFreqs {
 
     fn merge(&mut self, other: &LangFreqs) {
         self.mask |= other.mask;
+        self.vouched |= other.vouched;
         for (f, o) in self.by_lang.iter_mut().zip(other.by_lang) {
             *f = f.saturating_add(o);
         }
@@ -365,12 +403,17 @@ struct Candidate {
     node_idx: usize,
     path: u32,
     score: f32,
+    /// What the candidate earns by spelling the typed letters (`SPELLED_WORD_MARGIN`...).
+    margin: f32,
+    vouched: bool,
 }
 
 struct Prediction {
     words: Vec<String>,
     /// Some candidate is what the letters spell up to accents and apostrophes.
     spells_a_word: bool,
+    /// Score of `words[0]`, or -inf when there is none.
+    top_score: f32,
 }
 
 /// `predict` runs on every key press, so its buffers live per thread and keep their capacity.
@@ -434,6 +477,10 @@ struct PredictorState {
     lang_totals: [u64; LANG_COUNT],
     /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
     corpus_bigrams: HashMap<String, Vec<CorpusBigram>>,
+    /// The likeliest words after a previous word, best first: (index in `successor_words`,
+    /// ln P(next | prev), languages). Only these few are spelled out, for next-word suggestions.
+    corpus_successors: HashMap<String, Vec<(u32, f32, u8)>>,
+    successor_words: Vec<Box<str>>,
     /// Lowercase words the user removed from suggestions; they survive dictionary reloads.
     blocked_words: HashSet<String>,
     glide_params: GlideParams,
@@ -641,6 +688,8 @@ impl PredictorEngine {
             active_lang_mask: LANG_IT,
             lang_totals: [0; LANG_COUNT],
             corpus_bigrams: HashMap::new(),
+            corpus_successors: HashMap::new(),
+            successor_words: Vec::new(),
             blocked_words: HashSet::new(),
             glide_params: GlideParams::default(),
         };
@@ -946,6 +995,8 @@ impl PredictorEngine {
         s.glide_buckets.clear();
         s.lang_totals = [0; LANG_COUNT];
         s.corpus_bigrams.clear();
+        s.corpus_successors.clear();
+        s.successor_words.clear();
     }
 
     /// Merges an AOSP binary dictionary: its words like a frequency list, plus its word pairs as
@@ -964,7 +1015,7 @@ impl PredictorEngine {
             tsv.push_str(&aosp_class_count(*class).to_string());
             tsv.push('\n');
         }
-        self.merge_dictionary(&tsv, effective_mask);
+        self.merge_words(&tsv, effective_mask, true);
 
         let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
         let s = Arc::make_mut(&mut self.inner);
@@ -985,11 +1036,153 @@ impl PredictorEngine {
                 same
             });
         }
+        Self::merge_corpus_successors(s, &dict, &lower, effective_mask);
         Ok(dict.words.len())
     }
 
-    /// Merges lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or plain `word`.
+    /// Keeps each previous word's `CORPUS_SUCCESSORS_KEPT` likeliest next words, by
+    /// ln P(next | prev) = lift + ln P(next).
+    fn merge_corpus_successors(s: &mut PredictorState, dict: &aosp_dict::AospDict, lower: &[String], mask: u8) {
+        let ln_total = dict
+            .words
+            .iter()
+            .map(|&(_, class)| aosp_class_count(class) as f64)
+            .sum::<f64>()
+            .max(1.0)
+            .ln() as f32;
+        let mut by_prev: HashMap<u32, Vec<(u32, f32)>> = HashMap::new();
+        for &(prev, next, lift) in &dict.bigrams {
+            let ln_next = (aosp_class_count(dict.words[next as usize].1) as f32).ln() - ln_total;
+            by_prev.entry(prev).or_default().push((next, lift * AOSP_NATS_PER_CLASS + ln_next));
+        }
+        let mut ids: HashMap<Box<str>, u32> =
+            s.successor_words.iter().enumerate().map(|(i, w)| (w.clone(), i as u32)).collect();
+        for (prev, mut nexts) in by_prev {
+            nexts.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+            let list = s.corpus_successors.entry(lower[prev as usize].clone()).or_default();
+            for &(next, ln_p) in nexts.iter().take(CORPUS_SUCCESSORS_KEPT) {
+                let word = lower[next as usize].as_str();
+                let id = *ids.entry(word.into()).or_insert_with(|| {
+                    s.successor_words.push(word.into());
+                    (s.successor_words.len() - 1) as u32
+                });
+                match list.iter_mut().find(|e| e.0 == id) {
+                    Some(entry) => {
+                        entry.1 = entry.1.max(ln_p);
+                        entry.2 |= mask;
+                    }
+                    None => list.push((id, ln_p, mask)),
+                }
+            }
+            list.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+            list.truncate(CORPUS_SUCCESSORS_KEPT);
+        }
+    }
+
+    /// Words likely to follow `prev_word` (lowercase; "" at the start of a sentence): the ones
+    /// the user wrote after it, then the dictionaries' pairs.
+    pub fn predict_next(&self, prev_word: &str, max_results: usize) -> Vec<String> {
+        let s = &self.inner;
+        let mask = s.active_lang_mask;
+        let mut ranked: Vec<(&str, f32)> = Vec::new();
+        if let Some(after) = self.history.bigrams.get(prev_word) {
+            let total = after.values().map(|c| count_in(c, mask) as f32).sum::<f32>().max(1.0);
+            for (word, counts) in after {
+                let count = count_in(counts, mask);
+                if count > 0 {
+                    ranked.push((word, (count as f32 / total).ln() + USER_SUCCESSOR_BONUS));
+                }
+            }
+        }
+        for &(id, ln_p, langs) in s.corpus_successors.get(prev_word).into_iter().flatten() {
+            if langs & mask == 0 {
+                continue;
+            }
+            let word = &*s.successor_words[id as usize];
+            match ranked.iter_mut().find(|(w, _)| *w == word) {
+                Some(entry) => entry.1 = entry.1.max(ln_p) + AGREED_SUCCESSOR_BONUS,
+                None => ranked.push((word, ln_p)),
+            }
+        }
+        ranked.retain(|(w, _)| !s.blocked_words.contains(*w));
+        ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        ranked.into_iter().take(max_results).map(|(w, _)| w.to_string()).collect()
+    }
+
+    /// Reads `typed` as two words run together, or joined by a key above the space bar typed in
+    /// place of Space: the most frequent such pair and its score, comparable to a prediction's.
+    fn split_run_together(&self, typed: &str) -> Option<(String, f32)> {
+        let s = &self.inner;
+        let mut buf = ['\0'; 48];
+        let mut len = 0;
+        for c in typed.chars().flat_map(char::to_lowercase) {
+            *buf.get_mut(len)? = c;
+            len += 1;
+        }
+        let lower = &buf[..len];
+        // Lowercasing that changes the length ("İ") would misalign the split with `typed`.
+        if len < 5 || typed.chars().count() != len || !lower.iter().all(|c| c.is_alphabetic()) {
+            return None;
+        }
+        let space_row_y = s.key_coords.iter().flatten().map(|&(_, y)| y).fold(f32::NEG_INFINITY, f32::max);
+        let above_space = |c: char| {
+            Self::letter_index(&s.key_coords, c)
+                .and_then(|i| s.key_coords[i])
+                .is_some_and(|(x, y)| (y - space_row_y).abs() < 0.05 && (0.2..=0.8).contains(&x))
+        };
+        let freq_of = |part: &[char]| -> Option<u32> {
+            let mut node = 0usize;
+            for &ch in part {
+                node = s.nodes[node].find_child(ch)?;
+            }
+            s.word_freqs_of(&s.nodes[node])
+                .map(|f| f.max_in(s.active_lang_mask))
+                .filter(|&f| f > 0)
+        };
+        let mut best: Option<(usize, usize, f32)> = None;
+        for at in 2..=lower.len() - 2 {
+            let slips: &[usize] = if at + 3 <= lower.len() && above_space(lower[at]) { &[0, 1] } else { &[0] };
+            for &skip in slips {
+                let (Some(left), Some(right)) = (freq_of(&lower[..at]), freq_of(&lower[at + skip..])) else {
+                    continue;
+                };
+                let score = TYPING_FREQ_W * (left.min(right) as f32 + 1.0).ln()
+                    + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
+                    - SPLIT_COST
+                    - skip as f32 * SPLIT_SLIP_COST;
+                if best.is_none_or(|(_, _, b)| score > b) {
+                    best = Some((at, skip, score));
+                }
+            }
+        }
+        let (at, skip, score) = best?;
+        let left_end = typed.char_indices().nth(at).map_or(typed.len(), |(i, _)| i);
+        let all_caps = typed.chars().all(char::is_uppercase);
+        let mut split = String::with_capacity(typed.len() + 1);
+        split.push_str(&typed[..left_end]);
+        split.push(' ');
+        for &c in &lower[at + skip..] {
+            if all_caps {
+                split.extend(c.to_uppercase());
+            } else {
+                split.push(c);
+            }
+        }
+        Some((split, score))
+    }
+
+    /// Merges a word list: lines formatted as `word freq`, `word\tfreq`, `rank\tword\tfreq`, or
+    /// plain `word`.
     pub fn merge_dictionary(&mut self, raw_text: &str, lang_mask: u8) {
+        self.merge_words(raw_text, lang_mask, false);
+    }
+
+    /// Merges words the user wrote, in `merge_dictionary`'s format: their spellings are vouched for.
+    pub fn merge_learned_words(&mut self, raw_text: &str, lang_mask: u8) {
+        self.merge_words(raw_text, lang_mask, true);
+    }
+
+    fn merge_words(&mut self, raw_text: &str, lang_mask: u8, vouched: bool) {
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
         let mut rank_fallback: u32 = 60_000;
         let mut parsed_entries: Vec<(String, u32)> = Vec::with_capacity(raw_text.len() / 12 + 16);
@@ -1081,7 +1274,7 @@ impl PredictorEngine {
             if freq == 0 {
                 continue;
             }
-            Self::insert_trie_only(s, &word, freq, effective_mask);
+            Self::insert_trie_only(s, &word, freq, effective_mask, vouched);
             let mut first_ch = None;
             let mut last_ch = None;
             let mut alpha_count = 0usize;
@@ -1202,7 +1395,7 @@ impl PredictorEngine {
         Self::insert_word_internal(s, raw_word, freq, lang_mask, false);
     }
 
-    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8) {
+    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, vouched: bool) {
         let mut curr = 0usize;
         if freq > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = freq;
@@ -1224,6 +1417,9 @@ impl PredictorEngine {
         }
         let freqs = &mut s.word_freqs[s.nodes[curr].word as usize];
         freqs.add(freq, effective_mask);
+        if vouched {
+            freqs.vouched |= effective_mask;
+        }
         let best = freqs.max_in(LANG_ALL);
         if best > s.nodes[curr].max_subtree_freq {
             s.nodes[curr].max_subtree_freq = best;
@@ -1231,7 +1427,6 @@ impl PredictorEngine {
     }
 
     /// The frequencies of `word` (lowercase) if the trie holds it.
-    #[cfg(test)]
     fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
         let s = &self.inner;
         let mut node = 0usize;
@@ -1239,6 +1434,19 @@ impl PredictorEngine {
             node = s.nodes[node].find_child(ch)?;
         }
         s.word_freqs_of(&s.nodes[node])
+    }
+
+    /// What learning a written word records. An elision no dictionary holds ("dell'acqua") is an
+    /// article and a word, and only the word ("acqua") is learned; "l'ho" and "don't" stay whole.
+    pub fn learnable_form(&self, word: &str) -> String {
+        let word: String = word.chars().map(normalize_apostrophe).flat_map(char::to_lowercase).collect();
+        let known = self
+            .lexicon_freqs(&word)
+            .is_some_and(|f| f.mask & self.inner.active_lang_mask != 0);
+        match word.rsplit_once('\'') {
+            Some((_, tail)) if !known && !tail.is_empty() => tail.to_string(),
+            _ => word,
+        }
     }
 
     fn insert_word_internal(
@@ -1258,7 +1466,7 @@ impl PredictorEngine {
             return;
         }
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
-        Self::insert_trie_only(s, &word, freq, effective_mask);
+        Self::insert_trie_only(s, &word, freq, effective_mask, true);
 
         let mut first_ch = None;
         let mut last_ch = None;
@@ -1486,15 +1694,16 @@ impl PredictorEngine {
         prev[0] = p.start_w * dist_sq(pts[0], kp[0]);
 
         for t in 1..t_len {
-            let (a, b) = (pts[t - 1], pts[t]);
+            let b = pts[t];
             let path_w = p.path_w * trace.steps[t];
             let dir_w = p.dir_w * trace.steps[t];
             let pause_w = p.pause_w * trace.pause[t];
             let (ux, uy) = trace.dirs[t];
             let mut row_min = f32::INFINITY;
-            for i in 0..n {
-                row_hit[i] = p.hit_w * seg_dist_sq(kp[i], a, b);
-                row_dist[i] = dist_sq(b, kp[i]);
+            let row = t * KEY_SLOTS;
+            for (i, &k) in keys.iter().enumerate() {
+                row_hit[i] = p.hit_w * trace.seg_hit[row + k as usize];
+                row_dist[i] = trace.pt_dist[row + k as usize];
             }
             for j in 0..n {
                 let mut best = prev[j];
@@ -1726,26 +1935,51 @@ impl PredictorEngine {
         1.85
     }
 
+    /// Suggestions for the typed letters; `prev_word` (lowercase, "" for none) is the word before
+    /// them, whose usual successors win close calls.
     pub fn predict(
         &self,
         typed_word: &str,
         tap_xs: &[f32],
         tap_ys: &[f32],
+        prev_word: &str,
         max_results: usize,
     ) -> Vec<String> {
         // Never panics across JNI: a call that finds the buffers in use gets fresh ones.
-        let prediction = PREDICT_SCRATCH.with(|cell| match cell.try_borrow_mut() {
-            Ok(mut scratch) => self.predict_with(&mut scratch, typed_word, tap_xs, tap_ys, max_results),
-            Err(_) => {
-                self.predict_with(&mut PredictScratch::default(), typed_word, tap_xs, tap_ys, max_results)
-            }
+        let mut prediction = PREDICT_SCRATCH.with(|cell| match cell.try_borrow_mut() {
+            Ok(mut scratch) => self.predict_with(&mut scratch, typed_word, tap_xs, tap_ys, prev_word, max_results),
+            Err(_) => self.predict_with(
+                &mut PredictScratch::default(),
+                typed_word,
+                tap_xs,
+                tap_ys,
+                prev_word,
+                max_results,
+            ),
         });
         if !prediction.spells_a_word {
             if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
                 return elided;
             }
+            let mut best = prediction.top_score;
+            if let Some((split, score)) = self.split_run_together(typed_word) {
+                let at = if score > best { 0 } else { 1.min(prediction.words.len()) };
+                prediction.words.insert(at, split);
+                best = best.max(score);
+            }
+            if !prediction.words.is_empty() && best < self.unknown_word_score() {
+                prediction.words.insert(0, typed_word.to_string());
+            }
+            prediction.words.truncate(max_results.max(1));
         }
         self.apply_personal_override(prediction.words, max_results)
+    }
+
+    /// The score typed letters spelling no word would have as a word of `UNKNOWN_WORD_P`.
+    fn unknown_word_score(&self) -> f32 {
+        let s = &self.inner;
+        TYPING_FREQ_W * (UNKNOWN_WORD_P * s.active_total() + 1.0).ln()
+            + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
     }
 
     /// Beam search over the trie, one typed character per step, then short completions of the
@@ -1757,13 +1991,14 @@ impl PredictorEngine {
         typed_word: &str,
         tap_xs: &[f32],
         tap_ys: &[f32],
+        prev_word: &str,
         max_results: usize,
     ) -> Prediction {
         let s = &self.inner;
         sc.clear();
         sc.input.extend(typed_word.chars().map(normalize_apostrophe));
         if max_results == 0 || s.nodes.len() <= 1 || sc.input.is_empty() {
-            return Prediction { words: Vec::new(), spells_a_word: true };
+            return Prediction { words: Vec::new(), spells_a_word: true, top_score: f32::NEG_INFINITY };
         }
 
         let max_edits: u8 = match sc.input.len() {
@@ -1797,6 +2032,18 @@ impl PredictorEngine {
                 }
             }
 
+            // An extra letter is a slip onto a key next to one meant, or a repeat ("ciaso", "cciao").
+            // One far from both its neighbours ("lho" read as "lo") is no slip: it costs what
+            // pressing a far key does.
+            let neighbours = [step.checked_sub(1), Some(step + 1)];
+            let extra_cost = neighbours
+                .into_iter()
+                .flatten()
+                .filter_map(|i| sc.input.get(i))
+                .map(|&neighbour| self.spatial_cost(tap, typed_ch, neighbour))
+                .fold(f32::INFINITY, f32::min)
+                .max(EXTRA_LETTER_COST);
+
             sc.next.clear();
             for i in 0..sc.beam.len() {
                 let state = sc.beam[i];
@@ -1821,7 +2068,7 @@ impl PredictorEngine {
 
                 if state.edits < max_edits && step > 0 {
                     // The typed character is extra: stay on this node.
-                    sc.next.push(BeamState { cost: state.cost + 1.25, edits: state.edits + 1, ..state });
+                    sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
                     // Two characters typed in swapped order.
                     for &(edge_ch, child_idx) in &node.children {
                         if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
@@ -1867,7 +2114,12 @@ impl PredictorEngine {
         sc.candidates.dedup_by_key(|c| c.node_idx);
 
         sc.typed_lower.extend(sc.input.iter().flat_map(|c| c.to_lowercase()));
+        let history = self.history.context(prev_word, s.active_lang_mask);
+        let after_prev = history.after_prev.filter(|_| history.prev_total > 0);
+        let corpus_next = s.corpus_bigrams.get(prev_word);
+        let inv_corpus_total = 1.0 / s.active_total();
         let mut spells_a_word = false;
+        let mut spells_a_vouched_word = false;
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
             sc.spell(candidate.path);
@@ -1875,23 +2127,49 @@ impl PredictorEngine {
                 sc.candidates[i].score = f32::NEG_INFINITY;
                 continue;
             }
-            let active = s
+            let Some(freqs) = s
                 .word_freqs_of(&s.nodes[candidate.node_idx])
-                .is_some_and(|f| f.mask & s.active_lang_mask != 0);
-            if !active || !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
+                .filter(|f| f.mask & s.active_lang_mask != 0)
+            else {
+                continue;
+            };
+            // Only the pair counts: the user's single-word habits are already in the frequencies.
+            let mut context = 0.0;
+            if let Some(after) = after_prev {
+                let count = after.get(sc.word.as_str()).map_or(0, |c| count_in(c, s.active_lang_mask));
+                let p_corpus = freqs.max_in(s.active_lang_mask) as f32 * inv_corpus_total;
+                context += UserHistory::excess(HISTORY_BIGRAM_W, count, history.prev_total, p_corpus);
+            }
+            if let Some(next) = corpus_next {
+                let hash = word_hash(&sc.word);
+                if let Ok(at) = next.binary_search_by(|b| b.next_hash.cmp(&hash)) {
+                    if next[at].lang_mask & s.active_lang_mask != 0 {
+                        context += (s.glide_params.bigram_w * next[at].lift).min(CORPUS_BIGRAM_MAX_BONUS);
+                    }
+                }
+            }
+            sc.candidates[i].score += (context * TYPING_CONTEXT_W).clamp(0.0, TYPING_CONTEXT_MAX);
+            if !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
                 continue;
             }
             spells_a_word = true;
-            let mut margin = SPELLED_WORD_MARGIN;
-            if sc.word == sc.typed_lower {
-                margin += TYPED_WORD_MARGIN;
+            let vouched = freqs.vouched & s.active_lang_mask != 0;
+            spells_a_vouched_word |= vouched;
+            let typed = sc.word == sc.typed_lower;
+            sc.candidates[i].margin = SPELLED_WORD_MARGIN + if typed { TYPED_WORD_MARGIN } else { 0.0 };
+            sc.candidates[i].vouched = vouched;
+        }
+        // Once a vouched word spells the letters, only vouched words count as spelling them.
+        for candidate in sc.candidates.iter_mut() {
+            if candidate.vouched || !spells_a_vouched_word {
+                candidate.score += candidate.margin;
             }
-            sc.candidates[i].score += margin;
         }
 
         sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
         let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
         let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
+        let top_score = sc.candidates.first().map_or(f32::NEG_INFINITY, |c| c.score);
         let mut words = Vec::with_capacity(max_results);
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
@@ -1908,7 +2186,7 @@ impl PredictorEngine {
                 sc.word.clone()
             });
         }
-        Prediction { words, spells_a_word }
+        Prediction { words, spells_a_word, top_score }
     }
 
     /// A typed apostrophe that spells no word is an elision ("dell'acqua", "j'aime"): only the
@@ -1930,7 +2208,7 @@ impl PredictorEngine {
         let head_taps = head.chars().count();
         let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
         let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
-        let words = self.predict(tail, tail_xs, tail_ys, max_results);
+        let words = self.predict(tail, tail_xs, tail_ys, "", max_results);
         Some(words.into_iter().map(|w| format!("{head}{w}")).collect())
     }
 
@@ -1949,7 +2227,7 @@ impl PredictorEngine {
             let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
             let completion_penalty = depth as f32 * 0.38;
             let score = freq_bonus + lang_bonus - cost * 1.45 - completion_penalty;
-            sc.candidates.push(Candidate { node_idx, path, score });
+            sc.candidates.push(Candidate { node_idx, path, score, margin: 0.0, vouched: false });
         }
         if depth >= PREDICT_COMPLETION_CHARS {
             return;
@@ -2255,6 +2533,8 @@ make\t6000\nme\t8000\nmine\t1200\n";
         assert_eq!(engine.merge_aosp_dictionary(&dict, LANG_IT), Ok(4));
         assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first(), without_context.first());
         assert_eq!(engine.decode_glide(&xs, &ys, "Siamo", 3).first(), Some(&runner_up));
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(engine.predict_next("siamo", 3), vec![runner_up.clone()]);
 
         engine.set_active_language_mask(LANG_EN);
         engine.merge_dictionary("tutto\t1000\ntutti\t1000\n", LANG_EN);
@@ -2270,7 +2550,7 @@ make\t6000\nme\t8000\nmine\t1200\n";
         let after = engine.decode_glide(&xs, &ys, "", 3);
         assert!(!after.contains(&top), "{after:?}");
         assert_eq!(after.first(), before.get(1));
-        assert!(!engine.predict("tutt", &[], &[], 5).contains(&top));
+        assert!(!engine.predict("tutt", &[], &[], "", 5).contains(&top));
         engine.set_blocked_words(std::iter::empty());
         assert_eq!(engine.decode_glide(&xs, &ys, "", 3), before);
     }
@@ -2363,7 +2643,64 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
     }
 
     fn typed_top(engine: &PredictorEngine, typed: &str) -> Option<String> {
-        engine.predict(typed, &[], &[], 3).into_iter().next()
+        engine.predict(typed, &[], &[], "", 3).into_iter().next()
+    }
+
+    #[test]
+    fn the_previous_word_ranks_typed_completions() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("pane\t1000\npace\t1000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        engine.record_history("la", "pace", 5);
+        engine.record_history("il", "pane", 5);
+        assert_eq!(engine.predict("pa", &[], &[], "la", 3).first().map(String::as_str), Some("pace"));
+        assert_eq!(engine.predict("pa", &[], &[], "il", 3).first().map(String::as_str), Some("pane"));
+    }
+
+    #[test]
+    fn context_never_overrides_a_word_typed_correctly() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("pane\t1000\npace\t1000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        engine.record_history("la", "pace", 500);
+        assert_eq!(engine.predict("pane", &[], &[], "la", 3).first().map(String::as_str), Some("pane"));
+    }
+
+    #[test]
+    fn next_words_come_from_the_user_and_the_dictionary_pairs() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("notte\t1000\nsera\t2000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        engine.record_history("buona", "notte", 3);
+        engine.record_history("buona", "sera", 1);
+        assert_eq!(engine.predict_next("buona", 3), vec!["notte", "sera"]);
+        assert!(engine.predict_next("ciao", 3).is_empty());
+        engine.set_blocked_words(["notte"].into_iter());
+        assert_eq!(engine.predict_next("buona", 3), vec!["sera"]);
+    }
+
+    #[test]
+    fn words_typed_without_a_space_are_split() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("ciao\t5000\ncome\t6000\nstai\t3000\ncosa\t4000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "ciaocome").as_deref(), Some("ciao come"));
+        assert_eq!(typed_top(&engine, "Ciaocome").as_deref(), Some("Ciao come"));
+        // "b" sits above the space bar: hit instead of Space.
+        assert_eq!(typed_top(&engine, "ciaobcome").as_deref(), Some("ciao come"));
+        assert_eq!(typed_top(&engine, "come").as_deref(), Some("come"));
+    }
+
+    #[test]
+    fn unknown_words_are_kept_unless_a_correction_is_confident() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t20000000\nciao\t400000\nkilo\t500\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "cjao").as_deref(), Some("ciao"));
+        // A name one far key away from a rare word stays, with the word offered beside it.
+        let kibo = engine.predict("Kibo", &[], &[], "", 3);
+        assert_eq!(kibo.first().map(String::as_str), Some("Kibo"));
+        assert!(kibo.iter().any(|w| w == "Kilo"));
     }
 
     #[test]
@@ -2384,7 +2721,7 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         engine.merge_dictionary("esta\t1051900\nestá\t2433246\n", LANG_ES);
         engine.merge_dictionary("its\t300000\nit's\t900000\ncant\t500\ncan't\t90000\n", LANG_EN);
         engine.set_active_language_mask(LANG_ES);
-        let esta = engine.predict("esta", &[], &[], 3);
+        let esta = engine.predict("esta", &[], &[], "", 3);
         assert_eq!(esta.first().map(String::as_str), Some("esta"));
         assert!(esta.iter().any(|w| w == "está"), "{esta:?}");
         engine.set_active_language_mask(LANG_EN);
@@ -2470,5 +2807,38 @@ ho	10
         engine.set_active_language_mask(LANG_FR);
         assert_eq!(typed_top(&engine, "l'homme").as_deref(), Some("l'homme"));
         assert_eq!(typed_top(&engine, "ou").as_deref(), Some("ou"));
+    }
+
+    #[test]
+    fn a_stray_letter_is_no_slip() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("caso\t50000\nciao\t5000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        // "s" sits next to "a", "i" next to neither "c" nor "a".
+        assert_eq!(typed_top(&engine, "ciaso").as_deref(), Some("ciao"));
+        assert_eq!(typed_top(&engine, "cciao").as_deref(), Some("ciao"));
+    }
+
+    #[test]
+    fn vouched_spellings_outrank_word_list_debris() {
+        let mut engine = PredictorEngine::new();
+        // Subtitle counts: the tokenizer split "l'ho" and left "lho" behind.
+        engine.merge_dictionary("lo\t1507340\nho\t1823350\nlho\t170\ncera\t1793\n", LANG_IT);
+        engine.merge_learned_words("l'ho\t296\nlo\t81978\ncera\t922\nc'era\t2700\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "lho").as_deref(), Some("l'ho"));
+        // Both spellings are vouched for: the typed one stays.
+        assert_eq!(typed_top(&engine, "cera").as_deref(), Some("cera"));
+    }
+
+    #[test]
+    fn elisions_are_learned_as_the_word_after_the_article() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("l'ho\t300\nacqua\t40000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(engine.learnable_form("dell\u{2019}Acqua"), "acqua");
+        assert_eq!(engine.learnable_form("l'ho"), "l'ho");
+        assert_eq!(engine.learnable_form("po'"), "po'");
+        assert_eq!(engine.learnable_form("casa"), "casa");
     }
 }

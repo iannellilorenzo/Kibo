@@ -127,6 +127,65 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_ONE_HANDED_RIGHT, right).apply()
     }
 
+    private const val KEY_EMOJI_KEY_PLACEMENT = "emoji_key_placement"
+    private const val KEY_RECENT_EMOJI = "recent_emoji"
+    private const val KEY_EMOJI_TONES = "emoji_tones"
+    private const val KEY_EMOJI_TAB_COLOR = "emoji_tab_color"
+    private const val KEY_EMOJI_ABC_COLOR = "emoji_abc_color"
+    const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()
+    private const val MAX_RECENT_EMOJI = 32
+    const val EMOJI_KEY_TOOLBAR = 0
+    const val EMOJI_KEY_COMMA = 1
+    const val EMOJI_KEY_OWN = 2
+
+    /** Where the emoji panel opens from: the toolbar, a long press on the comma, or a key of its own. */
+    fun getEmojiKeyPlacement(context: Context): Int =
+        prefs(context).getInt(KEY_EMOJI_KEY_PLACEMENT, EMOJI_KEY_COMMA).coerceIn(EMOJI_KEY_TOOLBAR, EMOJI_KEY_OWN)
+
+    fun setEmojiKeyPlacement(context: Context, placement: Int) {
+        prefs(context).edit().putInt(KEY_EMOJI_KEY_PLACEMENT, placement.coerceIn(EMOJI_KEY_TOOLBAR, EMOJI_KEY_OWN)).apply()
+    }
+
+    /** Emoji picked lately, most recent first. */
+    fun getRecentEmoji(context: Context): List<String> =
+        prefs(context).getString(KEY_RECENT_EMOJI, null).orEmpty().split(' ').filter { it.isNotEmpty() }
+
+    @Synchronized
+    fun recordRecentEmoji(context: Context, emoji: String) {
+        val recent = (listOf(emoji) + getRecentEmoji(context).filter { it != emoji }).take(MAX_RECENT_EMOJI)
+        prefs(context).edit().putString(KEY_RECENT_EMOJI, recent.joinToString(" ")).apply()
+    }
+
+    /** The skin tone last picked for each emoji, keyed by its default form. */
+    fun getEmojiTones(context: Context): Map<String, String> =
+        prefs(context).getString(KEY_EMOJI_TONES, null).orEmpty().split(' ').mapNotNull { pair ->
+            val parts = pair.split('=')
+            if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) parts[0] to parts[1] else null
+        }.toMap()
+
+    @Synchronized
+    fun setEmojiTone(context: Context, base: String, variant: String) {
+        val others = getEmojiTones(context) - base
+        val tones = if (variant == base) others else others + (base to variant)
+        prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** Background of the emoji panel's selected category; Material You themes take the wallpaper's accent. */
+    fun getEmojiTabColor(context: Context): Int =
+        prefs(context).getInt(KEY_EMOJI_TAB_COLOR, DEFAULT_SUGGESTION_ACCENT_COLOR)
+
+    fun setEmojiTabColor(context: Context, color: Int) {
+        prefs(context).edit().putInt(KEY_EMOJI_TAB_COLOR, color).apply()
+    }
+
+    /** Background of the emoji panel's ABC key, dark in every theme so the way back stands out. */
+    fun getEmojiAbcColor(context: Context): Int =
+        prefs(context).getInt(KEY_EMOJI_ABC_COLOR, DEFAULT_EMOJI_ABC_COLOR)
+
+    fun setEmojiAbcColor(context: Context, color: Int) {
+        prefs(context).edit().putInt(KEY_EMOJI_ABC_COLOR, color).apply()
+    }
+
     fun isKeySoundEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_SOUND, false)
 
     fun setKeySoundEnabled(context: Context, enabled: Boolean) {
@@ -579,6 +638,16 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
     }
 
+    private const val KEY_EMOJI_SUGGESTIONS = "emoji_suggestions"
+
+    /** Whether a word that names an emoji offers it in the suggestion bar. */
+    fun isEmojiSuggestionsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EMOJI_SUGGESTIONS, true)
+
+    fun setEmojiSuggestionsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EMOJI_SUGGESTIONS, enabled).apply()
+    }
+
     fun isUndoAutoCorrectEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_UNDO_AUTOCORRECT, true)
 
@@ -644,7 +713,7 @@ object KiboPrefs {
     /** Learns [rawWord] in the active language, where it alone will be suggested and glided. */
     @Synchronized
     fun recordLearnedWord(context: Context, rawWord: String, boost: Int = 250) {
-        val clean = rawWord.trim().lowercase()
+        val clean = KrustBridge.safeLearnableWord(rawWord.trim().lowercase())
         if (clean.length < 2 || !isWordSpelling(clean)) return
 
         val current = LinkedHashMap(getLearnedWords(context))
@@ -721,8 +790,9 @@ object KiboPrefs {
      */
     @Synchronized
     fun recordWordHistory(context: Context, prevWord: String, word: String, delta: Int) {
-        val w = word.trim().lowercase()
+        val w = KrustBridge.safeLearnableWord(word.trim().lowercase())
         if (w.length < 2 || !isWordSpelling(w)) return
+        // Kept as written: glide decoding looks the pair up by the raw word before the cursor.
         val p = prevWord.trim().lowercase()
         val map = wordHistory(context)
         val languageKey = getActiveLanguage(context) + SEP + p + SEP + w
@@ -815,7 +885,10 @@ object KiboPrefs {
         var enabled: Boolean
     )
 
+    val EMOJI_TOOL = ToolbarTool("emoji", KeyboardView.CMD_EMOJI_PANEL, "Emoji", R.drawable.ic_key_emoji)
+
     val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
+        EMOJI_TOOL,
         ToolbarTool("clipboard", KeyboardView.CMD_CLIPBOARD_PANEL, "Clipboard history", R.drawable.ic_tb_clipboard),
         ToolbarTool("one_handed", KeyboardView.CMD_ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
         ToolbarTool("undo", KiboImeService.CMD_UNDO, "Undo", R.drawable.ic_tb_undo),
@@ -881,7 +954,8 @@ object KiboPrefs {
         KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b',
+        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
+        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_SUGGESTIONS to 'b',
         KEY_UNDO_AUTOCORRECT to 'b'
     ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
@@ -1351,12 +1425,13 @@ object KiboPrefs {
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
             KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key,
-            KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key
+            KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key, KEY_EMOJI_KEY_PLACEMENT,
+            KEY_EMOJI_TAB_COLOR, KEY_EMOJI_ABC_COLOR
         ) + ROW_HEIGHT_PCT.map { it.key } + SUPPORTED_LANGUAGES.map(::letterRowsKey)
         SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
         SettingsGroup.TYPING -> listOf(
-            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
+            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
             KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR,
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
             KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,

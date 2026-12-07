@@ -76,7 +76,7 @@ object KiboDictionaryLoader {
                                 append(word).append('\t').append(learned.freq).append('\n')
                             }
                         }
-                        KrustBridge.safeMergeDictionary(learnedTsv, mask)
+                        KrustBridge.safeMergeLearnedWords(learnedTsv, mask)
                     }
 
                 for (personal in KiboPrefs.getPersonalWords(appCtx)) {

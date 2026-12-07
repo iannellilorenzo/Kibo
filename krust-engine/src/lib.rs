@@ -779,12 +779,14 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
     typed_word: JString<'local>,
     tap_xs: jni::objects::JFloatArray<'local>,
     tap_ys: jni::objects::JFloatArray<'local>,
+    prev_word: JString<'local>,
     max_results: jni::sys::jint,
 ) -> jni::sys::jobjectArray {
     let word: String = match env.get_string(&typed_word) {
         Ok(s) => s.into(),
         Err(_) => String::new(),
     };
+    let prev: String = env.get_string(&prev_word).map(String::from).unwrap_or_default();
     let len_x = env.get_array_length(&tap_xs).unwrap_or(0).max(0) as usize;
     let len_y = env.get_array_length(&tap_ys).unwrap_or(0).max(0) as usize;
     let count = len_x.min(len_y);
@@ -797,27 +799,43 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
     }
 
     let results = if let Ok(engine) = predictor::global_predictor().read() {
-        engine.predict(&word, &x_buf, &y_buf, max_results.max(0) as usize)
+        engine.predict(&word, &x_buf, &y_buf, &prev, max_results.max(0) as usize)
     } else {
         Vec::new()
     };
+    to_java_strings(&mut env, &results)
+}
 
+fn to_java_strings(env: &mut JNIEnv, items: &[String]) -> jni::sys::jobjectArray {
     let str_cls = match env.find_class("java/lang/String") {
         Ok(c) => c,
         Err(_) => return std::ptr::null_mut(),
     };
-    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, JObject::null()) {
+    let out_arr = match env.new_object_array(items.len() as i32, &str_cls, JObject::null()) {
         Ok(a) => a,
         Err(_) => return std::ptr::null_mut(),
     };
-
-    for (idx, item) in results.iter().enumerate() {
+    for (idx, item) in items.iter().enumerate() {
         if let Ok(jstr) = env.new_string(item) {
             let _ = env.set_object_array_element(&out_arr, idx as i32, jstr);
         }
     }
-
     out_arr.into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictNextWords<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    prev_word: JString<'local>,
+    max_results: jni::sys::jint,
+) -> jni::sys::jobjectArray {
+    let prev: String = env.get_string(&prev_word).map(String::from).unwrap_or_default();
+    let results = match predictor::global_predictor().read() {
+        Ok(engine) => engine.predict_next(&prev, max_results.max(0) as usize),
+        Err(_) => Vec::new(),
+    };
+    to_java_strings(&mut env, &results)
 }
 
 #[no_mangle]
@@ -894,6 +912,22 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
     }
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeLearnedWords<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    words_text: JString<'local>,
+    lang_mask: jint,
+) {
+    let text: String = match env.get_string(&words_text) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.merge_learned_words(&text, lang_mask.max(0) as u8);
+    }
+}
+
 /// Returns the number of words read, or -1 if the file is not a readable AOSP dictionary.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeBinaryDictionary<'local>(
@@ -938,6 +972,22 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeBinaryDictionaryLo
         .ok()
         .and_then(|bytes| predictor::aosp_dictionary_locale(&bytes))
         .and_then(|locale| env.new_string(locale).ok())
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnableWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+) -> jstring {
+    let Ok(text) = env.get_string(&word).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(engine) = predictor::global_predictor().read() else {
+        return std::ptr::null_mut();
+    };
+    env.new_string(engine.learnable_form(&text))
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
@@ -990,23 +1040,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
     } else {
         Vec::new()
     };
-
-    let str_cls = match env.find_class("java/lang/String") {
-        Ok(c) => c,
-        Err(_) => return std::ptr::null_mut(),
-    };
-    let out_arr = match env.new_object_array(results.len() as i32, &str_cls, JObject::null()) {
-        Ok(a) => a,
-        Err(_) => return std::ptr::null_mut(),
-    };
-
-    for (idx, item) in results.iter().enumerate() {
-        if let Ok(jstr) = env.new_string(item) {
-            let _ = env.set_object_array_element(&out_arr, idx as i32, jstr);
-        }
-    }
-
-    out_arr.into_raw()
+    to_java_strings(&mut env, &results)
 }
 
 /// Replaces the words never suggested, one per line.

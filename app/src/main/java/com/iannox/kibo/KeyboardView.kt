@@ -50,7 +50,7 @@ import kotlin.math.min
 
 class KeyboardView(
     context: Context,
-    private val onCommand: (action: Int, payload: Int) -> Boolean,
+    private val sendCommand: (action: Int, payload: Int) -> Boolean,
     private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
     private val clipboardProvider: () -> List<KiboPrefs.ClipboardEntry>,
     private val onPinClipboard: (Long) -> Unit,
@@ -69,7 +69,7 @@ class KeyboardView(
 
     private data class AltCell(
         val view: TextView,
-        val char: Char,
+        val text: String,
         val row: Int,
         val col: Int,
         val centerX: Float
@@ -82,7 +82,11 @@ class KeyboardView(
         private const val ALT_MAX_COLS = 5
         const val CMD_CLIPBOARD_PANEL = -500
         const val CMD_ONE_HANDED = -501
+        const val CMD_EMOJI_PANEL = -502
         private const val KEY_EXIT_NUMPAD_OVERRIDE = -910
+        private const val KEY_EMOJI = -920
+        // Long-press cell that opens the emoji panel instead of typing itself.
+        private const val EMOJI_OPENER = "\uD83D\uDE42"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -148,6 +152,16 @@ class KeyboardView(
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var selectionModeVisual = false
     private var clipboardPanelOpen = false
+    private var emojiPanelOpen = false
+    private val panelOpen: Boolean get() = clipboardPanelOpen || emojiPanelOpen
+    private var emojiVariantPopup: PopupWindow? = null
+
+    // Non-null while searching emoji: the letter keys type into this query, not into the app.
+    private var emojiSearchQuery: StringBuilder? = null
+    private var emojiSearchLabel: TextView? = null
+    private var emojiSearchResults: LinearLayout? = null
+    private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
+    private var fieldKind = FieldKind.TEXT
     private var expandedClipboardId: Long? = null
     private var numpadOverrideActive = false
     private var pendingHitboxSyncAfterRelease = false
@@ -335,14 +349,22 @@ class KeyboardView(
     }
 
     fun resetTransientModes() {
-        val hadOverride = numpadOverrideActive
+        val hadOverride = numpadOverrideActive || emojiPanelOpen || emojiSearchQuery != null
         numpadOverrideActive = false
         clipboardPanelOpen = false
+        emojiPanelOpen = false
+        emojiSearchQuery = null
+        dismissEmojiVariants()
         expandedClipboardId = null
         cancelSymbolsHoldTimer()
         if (hadOverride) {
             renderLayout()
         }
+    }
+
+    /** Addresses get their own keys: "/" or "@" by the space bar, domains on the period. */
+    fun setFieldKind(kind: FieldKind) {
+        fieldKind = kind
     }
 
     fun reloadPreferences() {
@@ -357,8 +379,9 @@ class KeyboardView(
 
         toolbarEnabled = KiboPrefs.isToolbarEnabled(context)
         toolbarMultiRowEnabled = KiboPrefs.isToolbarMultiRowEnabled(context)
+        emojiKeyPlacement = KiboPrefs.getEmojiKeyPlacement(context)
         enabledToolbarTools = KiboPrefs.getToolbarConfig(context)
-            .filter { it.enabled }
+            .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiKeyPlacement == KiboPrefs.EMOJI_KEY_TOOLBAR) }
             .map { it.tool }
 
         numberRowEnabled = KiboPrefs.isNumberRowEnabled(context)
@@ -681,7 +704,9 @@ class KeyboardView(
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
-        if (KiboPrefs.isSuggestionsEnabled(context)) {
+        if (emojiSearchQuery != null) {
+            addView(buildEmojiSearchStrip())
+        } else if (KiboPrefs.isSuggestionsEnabled(context)) {
             addView(buildSuggestionStrip())
         }
 
@@ -702,6 +727,12 @@ class KeyboardView(
         if (clipboardPanelOpen) {
             addView(buildClipboardPanel(rowHeights.sum()))
             mainHandler.postDelayed(clipboardExpiryTicker, 15_000L)
+            return
+        }
+        if (emojiPanelOpen) {
+            // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
+            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context)) dp(40) else 0
+            addView(buildEmojiPanel(rowHeights.sum() + stripPx))
             return
         }
 
@@ -746,6 +777,7 @@ class KeyboardView(
                         contentDescription = when (spec.code) {
                             KrustBridge.KEY_SHIFT -> "Shift"
                             KrustBridge.KEY_BACKSPACE -> "Delete"
+                            KEY_EMOJI -> "Emoji"
                             else -> null
                         }
                         background = bgDrawable
@@ -795,7 +827,7 @@ class KeyboardView(
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
         val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen) ||
-            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled)
+            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanelOpen)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
 
@@ -847,8 +879,11 @@ class KeyboardView(
             }
         } else {
             btnView.setOnClickListener {
-                if (tool.cmd == CMD_CLIPBOARD_PANEL) {
+                if (tool.cmd == CMD_EMOJI_PANEL) {
+                    setEmojiPanelOpen(!emojiPanelOpen)
+                } else if (tool.cmd == CMD_CLIPBOARD_PANEL) {
                     clipboardPanelOpen = !clipboardPanelOpen
+                    emojiPanelOpen = false
                     expandedClipboardId = null
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
@@ -1446,7 +1481,7 @@ class KeyboardView(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (clipboardPanelOpen) return false
+        if (panelOpen) return false
         val sb = suggestionBarContainer
         if (sb != null && sb.visibility == VISIBLE && ev.y <= sb.bottom) {
             return false
@@ -1501,11 +1536,13 @@ class KeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (clipboardPanelOpen) return super.onTouchEvent(event)
+        if (panelOpen) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                // A finger landing while another holds a long-press popup releases that one first,
+                // as LatinIME does: rolling onto the next key still writes the accent picked.
                 if (altPopup != null) {
-                    dismissAltPopup()
+                    commitSelectedAltChar()
                 }
                 val idx = event.actionIndex
                 val pointerId = event.getPointerId(idx)
@@ -1577,6 +1614,7 @@ class KeyboardView(
                 // Arm glide tracking when a single finger touches down on a letter key in letters layout
                 if (glideTypingEnabled &&
                     !numpadOverrideActive &&
+                    emojiSearchQuery == null &&
                     KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
                     activePointers.size() == 1 &&
                     keyIdx in keySpecs.indices &&
@@ -1752,6 +1790,8 @@ class KeyboardView(
                 if (releasedCode == KEY_EXIT_NUMPAD_OVERRIDE) {
                     numpadOverrideActive = false
                     mainHandler.post { renderLayout() }
+                } else if (releasedCode == KEY_EMOJI) {
+                    setEmojiPanelOpen(true)
                 } else {
                     if (releasedCode == KrustBridge.KEY_TO_LETTERS) {
                         numpadOverrideActive = false
@@ -1859,12 +1899,19 @@ class KeyboardView(
         mainHandler.removeCallbacks(numpadHoldTrigger)
     }
 
-    private fun showAltPopup(keyIdx: Int, pointerId: Int) {
-        val spec = keySpecs[keyIdx]
+    /** What a long press on [code] offers: accents, domain endings in addresses, or symbols. */
+    private fun altKeysFor(code: Int): List<String> {
+        val lang = KiboPrefs.getActiveLanguage(context)
         val upper = KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
             KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-        val alts = KeyboardLayouts.letterAlternates(spec.code, KiboPrefs.getActiveLanguage(context), upper, letterTopRow)
-            ?: KrustBridge.getAlternates(spec.code)
+        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
+        if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
+        val symbols = KrustBridge.getAlternates(code).map(Char::toString)
+        return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(EMOJI_OPENER) + symbols else symbols
+    }
+
+    private fun showAltPopup(keyIdx: Int, pointerId: Int) {
+        val alts = altKeysFor(keySpecs[keyIdx].code)
         if (alts.isEmpty()) return
 
         dismissKeyPreview()
@@ -1882,23 +1929,28 @@ class KeyboardView(
         val anchorCenterX = tempRect.exactCenterX()
         val isRightSide = width > 0 && anchorCenterX > width * 0.55f
 
-        val colsCount = min(alts.length, ALT_MAX_COLS)
+        val colsCount = min(alts.size, ALT_MAX_COLS)
         val containerPad = dp(4)
         val cellMargin = dp(2)
         val maxAvailablePopupW = (width - dp(8)).coerceAtLeast(dp(120))
-        val idealCellW = dp(40)
+        val wide = alts.any { it.length > 1 && it != EMOJI_OPENER }
+        val idealCellW = dp(if (wide) 60 else 40)
         val cellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
             .coerceIn(dp(28), idealCellW)
         val cellH = dp((lastAppliedEffectiveHeightDp * 0.85f).toInt().coerceIn(36, 46))
         val cellPitch = cellW + cellMargin * 2
-        val altFontSp = if (cellW < dp(34)) 17f else 20f
+        val altFontSp = when {
+            wide -> 15f
+            cellW < dp(34) -> 17f
+            else -> 20f
+        }
 
-        val rawRows: List<String> = if (alts.length <= ALT_MAX_COLS) {
+        val rawRows: List<List<String>> = if (alts.size <= ALT_MAX_COLS) {
             listOf(alts)
         } else {
-            listOf(alts.substring(ALT_MAX_COLS), alts.substring(0, ALT_MAX_COLS))
+            listOf(alts.drop(ALT_MAX_COLS), alts.take(ALT_MAX_COLS))
         }
-        val rows: List<String> = if (isRightSide) {
+        val rows: List<List<String>> = if (isRightSide) {
             rawRows.map { it.reversed() }
         } else {
             rawRows
@@ -1942,9 +1994,10 @@ class KeyboardView(
                 orientation = HORIZONTAL
             }
             for (c in rowStr.indices) {
-                val ch = rowStr[c]
+                val cellText = rowStr[c]
                 val tv = TextView(context).apply {
-                    text = ch.toString()
+                    text = cellText
+                    maxLines = 1
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, altFontSp)
                     typeface = Typeface.DEFAULT_BOLD
@@ -1963,7 +2016,7 @@ class KeyboardView(
                         defaultCellIdx = cellIdx
                     }
                 }
-                altCells.add(AltCell(tv, ch, r, c, cellCenterX))
+                altCells.add(AltCell(tv, cellText, r, c, cellCenterX))
                 rowView.addView(tv)
             }
             container.addView(rowView)
@@ -2021,13 +2074,313 @@ class KeyboardView(
     }
 
     private fun commitSelectedAltChar() {
-        val idx = selectedAltIndex
-        val chosen = altCells.getOrNull(idx)?.char
+        val chosen = altCells.getOrNull(selectedAltIndex)?.text
         dismissAltPopup()
-        if (chosen != null) {
-            val packed = KrustBridge.onDirectChar(chosen.code)
-            dispatchPackedCommand(packed)
+        when {
+            chosen == null -> Unit
+            chosen == EMOJI_OPENER -> setEmojiPanelOpen(true)
+            chosen.codePointCount(0, chosen.length) == 1 ->
+                dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
+            else -> onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, chosen)
         }
+    }
+
+    private fun setEmojiPanelOpen(open: Boolean) {
+        emojiPanelOpen = open
+        emojiSearchQuery = null
+        if (open) {
+            clipboardPanelOpen = false
+            expandedClipboardId = null
+        }
+        dismissEmojiVariants()
+        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        // Rebuilding inside a child's click would remove that child mid-dispatch.
+        mainHandler.post { renderLayout() }
+    }
+
+    private fun commitEmoji(emoji: String) {
+        if (onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, emoji)) KiboPrefs.recordRecentEmoji(context, emoji)
+    }
+
+    private fun buildEmojiPanel(totalHeightPx: Int): View {
+        val recent = KiboPrefs.getRecentEmoji(context)
+        val sections = listOf(EmojiData.Category("Recent", "\uD83D\uDD58", recent.map { listOf(it) })) +
+            EmojiData.categories(context)
+        val panel = LinearLayout(context).apply {
+            orientation = VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, totalHeightPx)
+        }
+        val grid = EmojiGridView(context).apply {
+            setContent(sections, palette.keyText, palette.keyBg, "Emoji you use show up here")
+            tones = KiboPrefs.getEmojiTones(context)
+            onPick = { commitEmoji(it) }
+            onPickVariant = { variants, cell -> showEmojiVariants(this, variants, cell) }
+        }
+        val scroller = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            addView(grid)
+        }
+
+        val tabs = ArrayList<TextView>(sections.size)
+        val tabColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.getEmojiTabColor(context)
+        fun highlightTab(index: Int) {
+            for ((i, tab) in tabs.withIndex()) {
+                tab.background = if (i == index) {
+                    GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(tabColor)
+                    }
+                } else {
+                    null
+                }
+            }
+        }
+        scroller.setOnScrollChangeListener { _, _, y, _, _ ->
+            dismissEmojiVariants()
+            highlightTab(grid.sectionAt(y + 1))
+        }
+
+        val barHeight = dp(44)
+        val bar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, barHeight)
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+        }
+        val abcColor = KiboPrefs.getEmojiAbcColor(context)
+        bar.addView(TextView(context).apply {
+            text = "ABC"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = labelTypeface
+            setTextColor(if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK)
+            background = palette.buildKeyBackground(abcColor, lighten(abcColor), dp(keyCornerRadiusDp).toFloat(), 0)
+            layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginEnd = dp(4) }
+            setOnClickListener { setEmojiPanelOpen(false) }
+        })
+        bar.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_key_enter_search)
+            imageTintList = ColorStateList.valueOf(palette.keyText)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Search emoji"
+            layoutParams = LayoutParams(dp(40), LayoutParams.MATCH_PARENT)
+            setOnClickListener { openEmojiSearch() }
+        })
+        val tabStrip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+        }
+        for ((i, section) in sections.withIndex()) {
+            tabStrip.addView(TextView(context).apply {
+                text = section.icon
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                contentDescription = section.name
+                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    scroller.scrollTo(0, grid.sectionTop(i))
+                    highlightTab(i)
+                }
+            }.also { tabs.add(it) })
+        }
+        bar.addView(tabStrip)
+        bar.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_key_backspace)
+            imageTintList = ColorStateList.valueOf(palette.keyText)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Delete"
+            background = keyBackgroundForStyle(STYLE_ACTION)
+            layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) }
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        startBackspaceRepeat()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        stopBackspaceRepeat()
+                    }
+                }
+                true
+            }
+        })
+
+        panel.addView(scroller)
+        panel.addView(bar)
+        highlightTab(0)
+        return panel
+    }
+
+    /** The skin tones of a held emoji, in a row above it; a tap writes one. */
+    private fun showEmojiVariants(grid: EmojiGridView, variants: List<String>, cell: Rect) {
+        dismissEmojiVariants()
+        val size = cell.width()
+        val pad = dp(4)
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(palette.popupBg)
+                setStroke(dp(1), palette.borderColor)
+            }
+            elevation = dp(6).toFloat()
+        }
+        for (variant in variants) {
+            row.addView(TextView(context).apply {
+                text = variant
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, size * 0.55f)
+                layoutParams = LayoutParams(size, size)
+                setOnClickListener {
+                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    commitEmoji(variant)
+                    KiboPrefs.setEmojiTone(context, variants[0], variant)
+                    grid.tones = KiboPrefs.getEmojiTones(context)
+                    dismissEmojiVariants()
+                }
+            })
+        }
+        val popupW = size * variants.size + pad * 2
+        val popupH = size + pad * 2
+        getLocationInWindow(screenLoc)
+        val minX = screenLoc[0] + dp(4)
+        val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
+        val gridLoc = IntArray(2).also { grid.getLocationInWindow(it) }
+        val x = (gridLoc[0] + cell.centerX() - popupW / 2).coerceIn(minX, maxX)
+        val y = gridLoc[1] + cell.top - popupH
+        emojiVariantPopup = PopupWindow(row, popupW, popupH, false).apply {
+            isTouchable = true
+            isOutsideTouchable = true
+            isClippingEnabled = false
+            showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
+        }
+    }
+
+    private fun dismissEmojiVariants() {
+        emojiVariantPopup?.dismiss()
+        emojiVariantPopup = null
+    }
+
+    /** The pressed shade of a custom key color. */
+    private fun lighten(color: Int): Int = Color.rgb(
+        (Color.red(color) + 40).coerceAtMost(255),
+        (Color.green(color) + 40).coerceAtMost(255),
+        (Color.blue(color) + 40).coerceAtMost(255)
+    )
+
+    /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
+    private fun onCommand(action: Int, payload: Int): Boolean {
+        val query = emojiSearchQuery ?: return sendCommand(action, payload)
+        when (action) {
+            KrustBridge.ACTION_COMMIT_CHAR -> query.appendCodePoint(payload)
+            KrustBridge.ACTION_BACKSPACE -> {
+                if (query.isEmpty()) return false
+                query.setLength(query.offsetByCodePoints(query.length, -1))
+            }
+            KrustBridge.ACTION_DELETE_WORD -> query.setLength(0)
+            KrustBridge.ACTION_ENTER -> {
+                emojiSearchQuery = null
+                mainHandler.post { renderLayout() }
+                return true
+            }
+            else -> return false
+        }
+        updateEmojiSearch()
+        return true
+    }
+
+    private fun openEmojiSearch() {
+        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        emojiPanelOpen = false
+        dismissEmojiVariants()
+        emojiSearchQuery = StringBuilder()
+        // Parsed while the first letters are typed, not on the first keystroke.
+        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
+        EmojiData.preload(context, "EN")
+        mainHandler.post { renderLayout() }
+    }
+
+    /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
+    private fun buildEmojiSearchStrip(): View {
+        val strip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(palette.background)
+            setPadding(dp(4), dp(3), dp(6), dp(3))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(44))
+        }
+        strip.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_tb_left)
+            imageTintList = ColorStateList.valueOf(palette.keyText)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Back to emoji"
+            layoutParams = LayoutParams(dp(36), LayoutParams.MATCH_PARENT)
+            setOnClickListener { setEmojiPanelOpen(true) }
+        })
+        val label = TextView(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.START
+            maxWidth = (resources.displayMetrics.widthPixels * 0.35f).toInt()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = keyFont
+            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(palette.keyBg)
+            }
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = dp(6) }
+        }
+        val results = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        strip.addView(label)
+        strip.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+            addView(results, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        })
+        emojiSearchLabel = label
+        emojiSearchResults = results
+        updateEmojiSearch()
+        return strip
+    }
+
+    private fun updateEmojiSearch() {
+        val query = emojiSearchQuery?.toString() ?: return
+        emojiSearchLabel?.apply {
+            text = query.ifEmpty { "Search emoji" }
+            setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
+        }
+        val results = emojiSearchResults ?: return
+        results.removeAllViews()
+        val found = if (query.isBlank()) {
+            KiboPrefs.getRecentEmoji(context)
+        } else {
+            val tones = KiboPrefs.getEmojiTones(context)
+            EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query).map { tones[it] ?: it }
+        }
+        for (emoji in found) {
+            results.addView(TextView(context).apply {
+                text = emoji
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                layoutParams = LayoutParams(dp(42), LayoutParams.MATCH_PARENT)
+                setOnClickListener {
+                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    commitEmoji(emoji)
+                }
+            })
+        }
+        (results.parent as? HorizontalScrollView)?.scrollTo(0, 0)
     }
 
     private fun dismissAltPopup() {
@@ -2140,7 +2493,8 @@ class KeyboardView(
         leftSym: Char,
         rightSym: Char,
         isSplit: Boolean,
-        splitGapWeight: Float
+        splitGapWeight: Float,
+        emojiKey: Boolean = false
     ): List<KeySpec> {
         val enter = KeySpec(
             label = "",
@@ -2149,21 +2503,24 @@ class KeyboardView(
             style = STYLE_ENTER,
             iconRes = enterIconRes()
         )
+        val leading = listOfNotNull(
+            KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
+            if (emojiKey) KeySpec("", KEY_EMOJI, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_emoji) else null,
+            KeySpec(leftSym.toString(), leftSym.code, 1f)
+        )
+        // The emoji key takes its width from the space bar, as Gboard's does.
+        val spaceShare = if (emojiKey) 1f else 0f
         return if (isSplit) {
-            listOf(
-                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
-                KeySpec(leftSym.toString(), leftSym.code, 1f),
-                KeySpec(" ", ' '.code, 2.5f),
+            leading + listOf(
+                KeySpec(" ", ' '.code, 2.5f - spaceShare),
                 spacer(splitGapWeight),
                 KeySpec(" ", ' '.code, 2.5f),
                 KeySpec(rightSym.toString(), rightSym.code, 1f),
                 enter
             )
         } else {
-            listOf(
-                KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
-                KeySpec(leftSym.toString(), leftSym.code, 1f),
-                KeySpec(" ", ' '.code, 5.0f),
+            leading + listOf(
+                KeySpec(" ", ' '.code, 5.0f - spaceShare),
                 KeySpec(rightSym.toString(), rightSym.code, 1f),
                 enter
             )
@@ -2190,7 +2547,7 @@ class KeyboardView(
     ).setDuration(durationMs)
 
     private fun keyHint(code: Int, lang: String, upper: Boolean): String? = if (keyHintsEnabled) {
-        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.firstOrNull()?.toString()
+        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow)?.toString()
     } else {
         null
     }
@@ -2384,7 +2741,12 @@ class KeyboardView(
                         splitGapWeight
                     )
                 )
-                rows.add(bottomRow("?123", KrustBridge.KEY_TO_SYMBOLS, ',', '.', isSplit, splitGapWeight))
+                rows.add(
+                    bottomRow(
+                        "?123", KrustBridge.KEY_TO_SYMBOLS, KeyboardLayouts.commaKey(fieldKind), '.', isSplit, splitGapWeight,
+                        emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
+                    )
+                )
                 rows
             }
         }
@@ -2444,6 +2806,7 @@ class KeyboardView(
     private var revertWordTextView: TextView? = null
     private var revertCloseTextView: TextView? = null
     private var autoCorrectRevertWord: String? = null
+    private var revertAlternatives: List<String> = emptyList()
 
     // Long-press asks before removing: a slightly slow tap must not silently drop a word.
     private var pendingRemovalWord: String? = null
@@ -2472,7 +2835,7 @@ class KeyboardView(
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(40))
-            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen) VISIBLE else GONE
+            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !panelOpen) VISIBLE else GONE
         }
 
         val pill = LinearLayout(context).apply {
@@ -2593,7 +2956,7 @@ class KeyboardView(
                 }
                 setOnLongClickListener {
                     val chosen = text?.toString()?.trim().orEmpty()
-                    if (chosen.isEmpty() || onRemoveSuggestion == null) return@setOnLongClickListener false
+                    if (chosen.none(Char::isLetter) || onRemoveSuggestion == null) return@setOnLongClickListener false
                     triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
                     setPendingRemoval(chosen)
                     true
@@ -2607,8 +2970,10 @@ class KeyboardView(
         return bar
     }
 
-    fun setAutoCorrectRevertCandidate(originalWord: String?) {
+    /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
+    fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList()) {
         autoCorrectRevertWord = originalWord
+        revertAlternatives = if (originalWord == null) emptyList() else alternatives
         updateSuggestions(currentSuggestions, currentWillAutoReplace)
     }
 
@@ -2620,7 +2985,7 @@ class KeyboardView(
         }
         currentSuggestions = candidates
         currentWillAutoReplace = willAutoReplace
-        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !clipboardPanelOpen
+        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panelOpen
         val bar = suggestionBarContainer ?: return
         bar.visibility = if (enabled) VISIBLE else GONE
         if (!enabled) return
@@ -2655,9 +3020,21 @@ class KeyboardView(
         }
         val revertWord = autoCorrectRevertWord
         if (!revertWord.isNullOrEmpty()) {
-            bar.gravity = Gravity.CENTER
-            for (slot in suggestionSlots) slot.visibility = GONE
-            for (divider in suggestionDividers) divider.visibility = GONE
+            // The pill leads; the two slots after it hold the alternatives, when there are any.
+            val alternatives = revertAlternatives
+            bar.gravity = if (alternatives.isEmpty()) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            for ((i, slot) in suggestionSlots.withIndex()) {
+                val word = if (i == 0) null else alternatives.getOrNull(i - 1)
+                slot.visibility = if (alternatives.isEmpty() || i == 0) GONE else VISIBLE
+                slot.text = word.orEmpty()
+                slot.isClickable = word != null
+                slot.typeface = keyFont
+                slot.setTextColor(palette.keyText)
+                slot.background = null
+            }
+            for ((i, divider) in suggestionDividers.withIndex()) {
+                divider.visibility = if (alternatives.isNotEmpty() && i == 1) VISIBLE else GONE
+            }
             revertPillContainer?.apply {
                 visibility = VISIBLE
                 background = GradientDrawable().apply {

@@ -1,6 +1,24 @@
 package com.iannox.kibo
 
+import android.text.InputType
 import java.util.Locale
+
+/** What a field holds, for the keys and corrections that suit it. */
+enum class FieldKind {
+    TEXT, URL, EMAIL;
+
+    companion object {
+        fun of(inputType: Int): FieldKind {
+            if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return TEXT
+            return when (inputType and InputType.TYPE_MASK_VARIATION) {
+                InputType.TYPE_TEXT_VARIATION_URI -> URL
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> EMAIL
+                else -> TEXT
+            }
+        }
+    }
+}
 
 /**
  * Per-language letter layout and long-press keys, shared by the keyboard and its Settings preview.
@@ -13,8 +31,13 @@ object KeyboardLayouts {
         'n' to "ñ", 'o' to "ôöòóœøōõ", 's' to "ß", 'u' to "ûüùúū"
     )
 
-    // Languages override single letters; the rest fall back to DEFAULT_ACCENTS, as in LatinIME.
+    // Languages override single letters; the rest fall back to DEFAULT_ACCENTS. Orders are
+    // LatinIME's per-locale more keys, so the language's own accent comes first ("è" in Italian).
     private val LANGUAGE_ACCENTS = mapOf(
+        "EN" to mapOf(
+            'a' to "àáâäæãåā", 'c' to "ç", 'e' to "éèêëē", 'i' to "íîïīì",
+            'n' to "ñ", 'o' to "óôöòœøōõ", 's' to "ß", 'u' to "úûüùū"
+        ),
         "IT" to mapOf(
             'a' to "àáâäæãåāª", 'e' to "èéêëęėē", 'i' to "ìíîïįī",
             'o' to "òóôöõœøōº", 'u' to "ùúûüū"
@@ -76,16 +99,51 @@ object KeyboardLayouts {
     }
 
     /**
-     * Long-press keys for a letter, null for non-letters. As on Gboard the digit comes first and
-     * follows the key's place in [topRow], not the letter, so AZERTY's "a" gets the 1.
+     * Long-press keys for a letter, null for non-letters: the language's accents, the one picked
+     * by just lifting first, then the key's [topRowDigit].
      */
     fun letterAlternates(code: Int, lang: String, upper: Boolean, topRow: String): String? {
         val ch = code.toChar().lowercaseChar()
         if (ch !in 'a'..'z') return null
         val accents = LANGUAGE_ACCENTS[lang]?.get(ch) ?: DEFAULT_ACCENTS[ch].orEmpty()
         val cased = if (upper) String(CharArray(accents.length) { accents[it].uppercaseChar() }) else accents
-        val digit = topRow.indexOf(ch).takeIf { it in 0..9 }?.let { "1234567890"[it].toString() }
-        return digit.orEmpty() + cased
+        return topRowDigit(code, topRow)?.let { cased + it } ?: cased
+    }
+
+    /**
+     * The key's corner hint: its [topRowDigit], as on Gboard, else the first long-press key. Null
+     * wherever [letterAlternates] offers no popup, so a hint never promises a missing key.
+     */
+    fun letterHint(code: Int, lang: String, upper: Boolean, topRow: String): Char? {
+        val alternates = letterAlternates(code, lang, upper, topRow) ?: return null
+        return topRowDigit(code, topRow) ?: alternates.firstOrNull()
+    }
+
+    /** The digit a top-row letter offers, by the key's place in [topRow]: AZERTY's "a" gets the 1. */
+    private fun topRowDigit(code: Int, topRow: String): Char? =
+        topRow.indexOf(code.toChar().lowercaseChar()).takeIf { it in 0..9 }?.let { "1234567890"[it] }
+
+    // English has no single country: its slot goes to .edu, as on Gboard's US layout.
+    private val COUNTRY_DOMAINS = mapOf("IT" to ".it", "ES" to ".es", "DE" to ".de", "FR" to ".fr", "EN" to ".edu")
+
+    /**
+     * Long-press keys for the period in an address field: domain endings first, the language's
+     * country among them, as Gboard offers in a browser's address bar. Null in plain text.
+     */
+    fun periodAlternates(kind: FieldKind, lang: String): List<String>? {
+        val domains = listOf(".com", COUNTRY_DOMAINS[lang] ?: ".eu", ".net", ".org", ".info")
+        return when (kind) {
+            FieldKind.URL -> domains + listOf("/", ":", "-", "_", "?")
+            FieldKind.EMAIL -> domains + listOf("-", "_", "+")
+            FieldKind.TEXT -> null
+        }
+    }
+
+    /** The key left of the space bar: what addresses need most in place of the comma. */
+    fun commaKey(kind: FieldKind): Char = when (kind) {
+        FieldKind.URL -> '/'
+        FieldKind.EMAIL -> '@'
+        FieldKind.TEXT -> ','
     }
 
     /** The language's own name for the space bar, e.g. "Italiano". */

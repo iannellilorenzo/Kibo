@@ -346,18 +346,19 @@ class KiboImeService : InputMethodService() {
         lastGlidedWordLen = chosenWord.length
     }
 
-    /** A long-pressed, confirmed suggestion goes for good; Settings > Learned words can restore it. */
+    /** A removed suggestion goes for good; the bar's Undo or Settings > Learned words bring it back. */
     private fun removeSuggestion(word: String) {
         // The engine knows "acqua", not the "dell'acqua" the bar showed.
         LearnedVocabulary.removeFromSuggestions(this, KrustBridge.safeLearnableWord(word))
         keyboardView?.removeSuggestion(word)
-        lastSyncedLang = ""
+        forgetSyncedWord()
         syncWordPredictionFromCursor()
-        android.widget.Toast.makeText(
-            this,
-            "\u201c$word\u201d won't be suggested again",
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
+    }
+
+    private fun undoRemoveSuggestion(word: String) {
+        LearnedVocabulary.restore(this, listOf(KrustBridge.safeLearnableWord(word)))
+        forgetSyncedWord()
+        syncWordPredictionFromCursor()
     }
 
     /** Picking or reverting to a removed word is a clear sign the user wants it back. */
@@ -924,7 +925,8 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { chosen -> applySuggestionFromBar(chosen) }
-        view.onRemoveSuggestion = { word -> removeSuggestion(word) }
+        view.onRemoveSuggestion = ::removeSuggestion
+        view.onUndoRemoveSuggestion = ::undoRemoveSuggestion
 
         view.onGlideCandidates = { candidates, initialCharCommitted, shiftState, isFinal ->
             handleGlideResult(candidates, initialCharCommitted, shiftState, isFinal)

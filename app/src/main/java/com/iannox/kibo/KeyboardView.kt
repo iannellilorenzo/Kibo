@@ -181,6 +181,7 @@ class KeyboardView(
 
     /** A suggestion the user long-pressed and then confirmed removing. */
     var onRemoveSuggestion: ((String) -> Unit)? = null
+    var onUndoRemoveSuggestion: ((String) -> Unit)? = null
 
     var onGlideCandidates: ((candidates: List<String>, initialCharCommitted: Boolean, shiftState: Int, isFinal: Boolean) -> Unit)? = null
     /** Returns the word before the cursor, ignoring the letter committed by the glide's touch-down. */
@@ -2911,18 +2912,89 @@ class KeyboardView(
     private var revertAlternatives: List<String> = emptyList()
 
     // Long-press asks before removing: a slightly slow tap must not silently drop a word.
+    // Dragging a suggestion up removes it at once, as on Gboard; the pill then offers Undo.
     private var pendingRemovalWord: String? = null
+    private var removalDone = false
     private var removalPillContainer: LinearLayout? = null
     private var removalLabel: TextView? = null
     private var removalConfirm: TextView? = null
     private var removalCancel: TextView? = null
     private val cancelPendingRemoval = Runnable { setPendingRemoval(null) }
 
-    private fun setPendingRemoval(word: String?) {
+    private fun setPendingRemoval(word: String?, done: Boolean = false) {
         mainHandler.removeCallbacks(cancelPendingRemoval)
         pendingRemovalWord = word
-        if (word != null) mainHandler.postDelayed(cancelPendingRemoval, 6_000L)
+        removalDone = done
+        if (word != null) mainHandler.postDelayed(cancelPendingRemoval, if (done) 4_000L else 6_000L)
         updateSuggestions(currentSuggestions, currentWillAutoReplace)
+    }
+
+    private fun removeSuggestionNow(word: String) {
+        onRemoveSuggestion?.invoke(word)
+        // After the callback, whose fresh suggestions would dismiss the pill.
+        setPendingRemoval(word, done = true)
+    }
+
+    private fun isRemovable(word: String) = word.any(Char::isLetter) && onRemoveSuggestion != null
+
+    /** Lifting a suggestion a bar's height above where it was touched removes it. */
+    private fun enableDragToRemove(slot: TextView) {
+        var downY = 0f
+        var dragging = false
+        var armed = false
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        fun reset() {
+            dragging = false
+            armed = false
+            slot.alpha = 1f
+            slot.translationY = 0f
+        }
+        slot.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downY = event.rawY
+                    reset()
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val lift = (downY - event.rawY).coerceAtLeast(0f)
+                    if (!dragging && lift > slop * 2 && isRemovable(slot.text.toString().trim())) {
+                        dragging = true
+                        slot.cancelLongPress()
+                        slot.isPressed = false
+                        slot.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (dragging) {
+                        val threshold = slot.height.coerceAtLeast(dp(32)).toFloat()
+                        val nowArmed = lift >= threshold
+                        if (nowArmed != armed) {
+                            armed = nowArmed
+                            triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        // The bar clips anything above it, so the word only rises a little and fades.
+                        slot.translationY = -(lift / threshold).coerceAtMost(1f) * slot.height * 0.25f
+                        slot.alpha = if (armed) 0.35f else 1f - 0.4f * (lift / threshold)
+                    }
+                    dragging
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragging) return@setOnTouchListener false
+                    val remove = armed
+                    val word = slot.text.toString().trim()
+                    reset()
+                    if (remove) {
+                        triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                        removeSuggestionNow(word)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    reset()
+                    false
+                }
+                else -> dragging
+            }
+        }
     }
 
     var onRevertAutoCorrect: ((String) -> Unit)? = null
@@ -3002,8 +3074,12 @@ class KeyboardView(
             setOnClickListener {
                 val word = pendingRemovalWord ?: return@setOnClickListener
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                setPendingRemoval(null)
-                onRemoveSuggestion?.invoke(word)
+                if (removalDone) {
+                    setPendingRemoval(null)
+                    onUndoRemoveSuggestion?.invoke(word)
+                } else {
+                    removeSuggestionNow(word)
+                }
             }
         }
         val cancel = TextView(context).apply {
@@ -3058,12 +3134,13 @@ class KeyboardView(
                 }
                 setOnLongClickListener {
                     val chosen = text?.toString()?.trim().orEmpty()
-                    if (chosen.none(Char::isLetter) || onRemoveSuggestion == null) return@setOnLongClickListener false
+                    if (!isRemovable(chosen)) return@setOnLongClickListener false
                     triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
                     setPendingRemoval(chosen)
                     true
                 }
             }
+            enableDragToRemove(tv)
             suggestionSlots.add(tv)
             bar.addView(tv)
         }
@@ -3084,6 +3161,7 @@ class KeyboardView(
         if (candidates != currentSuggestions && pendingRemovalWord != null) {
             mainHandler.removeCallbacks(cancelPendingRemoval)
             pendingRemovalWord = null
+            removalDone = false
         }
         currentSuggestions = candidates
         currentWillAutoReplace = willAutoReplace
@@ -3106,10 +3184,11 @@ class KeyboardView(
                 setColor(palette.keyBg)
             }
             removalLabel?.apply {
-                text = "Remove \u201c$removal\u201d from suggestions?"
+                text = if (removalDone) "\u201c$removal\u201d removed" else "Remove \u201c$removal\u201d from suggestions?"
                 setTextColor(palette.keyText)
             }
             removalConfirm?.apply {
+                text = if (removalDone) "Undo" else "Remove"
                 setTextColor(palette.keyEnterText)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE

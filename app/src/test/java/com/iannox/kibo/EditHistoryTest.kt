@@ -1,0 +1,140 @@
+package com.iannox.kibo
+
+import android.os.Bundle
+import android.os.Handler
+import android.view.KeyEvent
+import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.CorrectionInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EditHistoryTest {
+
+    /** A text field that reports every edit to the history first, as RecordingInputConnection does. */
+    private class FakeEditor(val history: EditHistory) : InputConnection {
+        val text = StringBuilder()
+        var cursor = 0
+        private var depth = 0
+
+        init {
+            history.reset(0, 0)
+        }
+
+        private fun changed() {
+            if (depth == 0) history.onSelectionUpdate(cursor, cursor)
+        }
+
+        fun type(chars: String) = chars.forEach { commitText(it.toString(), 1) }
+
+        override fun beginBatchEdit(): Boolean {
+            history.beginBatch(this)
+            depth++
+            return true
+        }
+
+        override fun endBatchEdit(): Boolean {
+            depth--
+            history.endBatch()
+            changed()
+            return true
+        }
+
+        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+            history.onCommit(this, text, newCursorPosition)
+            this.text.insert(cursor, text)
+            cursor += text.length
+            changed()
+            return true
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            history.onDelete(this, beforeLength, afterLength)
+            val from = (cursor - beforeLength).coerceAtLeast(0)
+            text.delete(from, cursor)
+            cursor = from
+            changed()
+            return true
+        }
+
+        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = text.substring((cursor - n).coerceAtLeast(0), cursor)
+        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = text.substring(cursor, (cursor + n).coerceAtMost(text.length))
+        override fun getSelectedText(flags: Int): CharSequence = ""
+        override fun getCursorCapsMode(reqModes: Int) = 0
+        override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = false
+        override fun setComposingText(text: CharSequence?, newCursorPosition: Int) = false
+        override fun setComposingRegion(start: Int, end: Int) = false
+        override fun finishComposingText() = true
+        override fun commitCompletion(text: CompletionInfo?) = false
+        override fun commitCorrection(correctionInfo: CorrectionInfo?) = false
+        override fun setSelection(start: Int, end: Int) = false
+        override fun performEditorAction(editorAction: Int) = false
+        override fun performContextMenuAction(id: Int) = false
+        override fun sendKeyEvent(event: KeyEvent?) = false
+        override fun clearMetaKeyStates(states: Int) = false
+        override fun reportFullscreenMode(enabled: Boolean) = false
+        override fun performPrivateCommand(action: String?, data: Bundle?) = false
+        override fun requestCursorUpdates(cursorUpdateMode: Int) = false
+        override fun getHandler(): Handler? = null
+        override fun closeConnection() = Unit
+        override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: Bundle?) = false
+    }
+
+    private fun editor() = FakeEditor(EditHistory())
+
+    @Test
+    fun undoTakesBackOneWordAtATimeAndRedoPutsItBack() {
+        val ed = editor()
+        ed.type("ciao come")
+        assertTrue(ed.history.undo(ed))
+        assertEquals("ciao ", ed.text.toString())
+        assertTrue(ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
+        assertFalse(ed.history.undo(ed))
+        assertTrue(ed.history.redo(ed))
+        assertEquals("ciao ", ed.text.toString())
+    }
+
+    @Test
+    fun undoingACorrectionBringsBackWhatWasTyped() {
+        val ed = editor()
+        ed.type("cjao")
+        ed.beginBatchEdit()
+        ed.deleteSurroundingText(4, 0)
+        ed.commitText("ciao", 1)
+        ed.commitText(" ", 1)
+        ed.endBatchEdit()
+        assertTrue(ed.history.undo(ed))
+        assertEquals("cjao", ed.text.toString())
+        assertTrue(ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
+    }
+
+    @Test
+    fun backspaceWhileTypingStaysInTheWord() {
+        val ed = editor()
+        ed.type("ciaox")
+        ed.deleteSurroundingText(1, 0)
+        ed.type(" ")
+        assertTrue(ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
+    }
+
+    @Test
+    fun aChangeTheHistoryCannotExplainClearsIt() {
+        val ed = editor()
+        ed.type("ciao")
+        // The app rewrote its text: the cursor lands where no edit here leads.
+        ed.text.insert(0, "Re: ")
+        ed.cursor += 4
+        ed.history.onSelectionUpdate(ed.cursor, ed.cursor)
+        assertFalse(ed.history.undo(ed))
+        assertEquals("Re: ciao", ed.text.toString())
+    }
+}

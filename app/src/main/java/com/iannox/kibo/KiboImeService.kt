@@ -70,6 +70,16 @@ class KiboImeService : InputMethodService() {
     // Addresses and passwords are typed as they are, never corrected.
     private var autoCorrectAllowed = true
 
+    private val editHistory = EditHistory()
+    private var recordingConnection: RecordingInputConnection? = null
+
+    /** Every edit goes through the recording wrapper, so undo works in apps that have none. */
+    override fun getCurrentInputConnection(): InputConnection? {
+        val target = super.getCurrentInputConnection() ?: return null
+        recordingConnection?.takeIf { it.wraps(target) }?.let { return it }
+        return RecordingInputConnection(target, editHistory).also { recordingConnection = it }
+    }
+
     /** (previous word, word) of the last glide commit, retracted if the user swaps it from the bar. */
     private var lastGlideCommit: Pair<String, String>? = null
 
@@ -167,7 +177,6 @@ class KiboImeService : InputMethodService() {
     private fun resetWordPrediction() {
         forgetSyncedWord()
         lastGlidedWordLen = 0
-        lastGlidedCommittedWithSpace = false
         keyboardView?.clearLetterTaps()
         keyboardView?.updateSuggestions(emptyList())
     }
@@ -208,6 +217,8 @@ class KiboImeService : InputMethodService() {
         val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         val token = before.takeLastWhile { !it.isWhitespace() }
         val word = wordAtEnd(before)
+        // The bar keeps a glide's alternatives until its word gets its space.
+        if (lastGlidedWordLen > 0 && lastGlideCommit?.second?.let(before::endsWith) == true) return
 
         // Next words depend on the shift state too, and cost little: only typed words are cached.
         if (word.isNotEmpty() && word == lastSyncedWord && token == lastSyncedToken && activeLang == lastSyncedLang) {
@@ -228,15 +239,12 @@ class KiboImeService : InputMethodService() {
         }
 
         val prevWord = previousWordIn(before, word.length)
+        lastGlidedWordLen = 0
         if (word.isEmpty()) {
             keyboardView?.clearLetterTaps()
-            // After a glide the bar keeps its alternatives, so the swipe can still be swapped.
-            if (lastGlidedWordLen == 0) {
-                keyboardView?.updateSuggestions(nextWordSuggestions(before, prevWord), willAutoReplace = false)
-            }
+            keyboardView?.updateSuggestions(nextWordSuggestions(before, prevWord), willAutoReplace = false)
             return
         }
-        lastGlidedWordLen = 0
 
         val predictions = typedPredictions(word, prevWord)
         val top = predictions.firstOrNull()
@@ -283,15 +291,17 @@ class KiboImeService : InputMethodService() {
             return
         }
         val ic = currentInputConnection ?: return
+        if (glidedWordAtCursor(ic)) {
+            replaceGlidedWord(ic, chosenWord)
+            return
+        }
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
-        val replacedGlide = lastGlideCommit.takeIf { !usesShortcut && typed.isEmpty() && lastGlidedWordLen > 0 }
         val prevWord = when {
             usesShortcut -> previousWord(token.length)
             typed.isNotEmpty() -> previousWord(typed.length)
-            replacedGlide != null -> replacedGlide.first
             else -> previousWord(0)
         }
 
@@ -303,25 +313,37 @@ class KiboImeService : InputMethodService() {
             } else if (typed.isNotEmpty()) {
                 ic.deleteSurroundingText(typed.length, 0)
                 ic.commitText("$chosenWord ", 1)
-            } else if (lastGlidedWordLen > 0) {
-                ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
-                ic.commitText("$chosenWord ", 1)
             } else {
                 ic.commitText("$chosenWord ", 1)
             }
         } finally {
             ic.endBatchEdit()
         }
-        lastGlidedWordLen = 0
-        if (replacedGlide != null && learningAllowed) {
-            KiboPrefs.recordWordHistory(this, replacedGlide.first, replacedGlide.second, -1)
-            GlideSampleRecorder.relabel(chosenWord)
-        }
         lastGlideCommit = null
         restoreIfRemoved(chosenWord)
         learnCommittedWord(prevWord, chosenWord, 250)
         resetWordPrediction()
         softSpace = SoftSpace("$chosenWord ", auto = true)
+    }
+
+    /** Swaps the glided word for an alternative from the bar; it still waits for its space. */
+    private fun replaceGlidedWord(ic: InputConnection, chosenWord: String) {
+        val (prevWord, glided) = lastGlideCommit ?: return
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(glided.length, 0)
+            ic.commitText(chosenWord, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        if (learningAllowed) {
+            KiboPrefs.recordWordHistory(this, prevWord, glided, -1)
+            GlideSampleRecorder.relabel(chosenWord)
+        }
+        restoreIfRemoved(chosenWord)
+        learnCommittedWord(prevWord, chosenWord, 250)
+        lastGlideCommit = prevWord to chosenWord
+        lastGlidedWordLen = chosenWord.length
     }
 
     /** A long-pressed, confirmed suggestion goes for good; Settings > Learned words can restore it. */
@@ -346,7 +368,6 @@ class KiboImeService : InputMethodService() {
     private var undoArmed = false
 
     private fun commitSpace(ic: InputConnection, soft: SoftSpace?) {
-        lastGlidedCommittedWithSpace = false
         if (soft?.auto == true) {
             softSpace = SoftSpace(soft.tail, auto = false)
             return
@@ -429,7 +450,9 @@ class KiboImeService : InputMethodService() {
 
         // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
         val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
-        if (typed.length >= 2 &&
+        // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
+        val englishI = typed == "i" && activeLang == "EN"
+        if ((typed.length >= 2 || englishI) &&
             !insideToken &&
             typed != blockedWord &&
             autoCorrectAllowed &&
@@ -437,9 +460,9 @@ class KiboImeService : InputMethodService() {
             KiboPrefs.isAutoCorrectEnabled(this)
         ) {
             // The bar is reused only while it still belongs to this word, not to the next-word row.
-            val top = keyboardView?.getPrimarySuggestion()?.takeIf { lastSyncedWord == typed }
+            val top = if (englishI) "I" else keyboardView?.getPrimarySuggestion()?.takeIf { lastSyncedWord == typed }
                 ?: typedPredictions(typed, previousWord(typed.length)).firstOrNull()
-            if (top != null && correctionChanges(typed, top)) {
+            if (top != null && (englishI || correctionChanges(typed, top))) {
                 val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
                 val styledTop = buildAutoCorrectedText(top, typed)
@@ -496,6 +519,7 @@ class KiboImeService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        editHistory.onSelectionUpdate(newSelStart, newSelEnd)
         if (newSelStart == newSelEnd) updateAutoShift()
 
         if (ignoreNextAutoCorrectSelection) {
@@ -779,8 +803,18 @@ class KiboImeService : InputMethodService() {
         else -> word
     }
 
+    // Length of the word the last glide wrote, while it still ends at the cursor with no space
+    // after it: as on Gboard, the space comes with what follows, so a sent message or a new
+    // line never ends in one.
     private var lastGlidedWordLen = 0
-    private var lastGlidedCommittedWithSpace = false
+    // 1 when that glide also wrote the space in front of its word.
+    private var lastGlidePrefixLen = 0
+
+    private fun glidedWordAtCursor(ic: InputConnection): Boolean {
+        val word = lastGlideCommit?.second ?: return false
+        return lastGlidedWordLen > 0 && lastGlidedWordLen == word.length &&
+            ic.getTextBeforeCursor(word.length, 0)?.toString() == word
+    }
 
     private fun syncLanguageFromSystemSubtype(subtype: InputMethodSubtype?) {
         val tag = subtype?.languageTag?.takeIf { it.isNotBlank() }
@@ -820,34 +854,34 @@ class KiboImeService : InputMethodService() {
         }
 
         val ic = currentInputConnection ?: return
+        // Outside the glide's batch, so undo sees the letter the swipe started on leave with it.
+        if (initialCharCommitted) ic.deleteSurroundingText(1, 0)
         val top = candidates.firstOrNull()
         if (top == null) {
-            if (initialCharCommitted) {
-                ic.deleteSurroundingText(1, 0)
-            }
             resetWordPrediction()
             return
         }
 
         val formattedTop = applyShiftToWord(top, shiftState)
-        val prevWord = previousWord(if (initialCharCommitted) 1 else 0)
-
+        softSpace = null
+        // A word typed right before the swipe ends here, corrected as Space would (as on Gboard).
+        if (!glidedWordAtCursor(ic) && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
+            handleWordEndWithAutoCorrect(" ")
+        }
+        undoArmed = false
+        val prevWord = previousWord(0)
+        val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
+        val prefix = if (prevChar != null && (prevChar.isLetterOrDigit() || prevChar in ".,!?;:)\"")) " " else ""
+        // A batch of its own: each glided word is one undo step.
         ic.beginBatchEdit()
         try {
-            if (initialCharCommitted) {
-                ic.deleteSurroundingText(1, 0)
-            }
-            val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
-            val needsLeadingSpace = prevChar != null && (prevChar.isLetterOrDigit() || prevChar in ".,!?;:")
-            val prefix = if (needsLeadingSpace) " " else ""
-            ic.commitText("$prefix$formattedTop ", 1)
+            ic.commitText("$prefix$formattedTop", 1)
         } finally {
             ic.endBatchEdit()
         }
 
         lastGlidedWordLen = formattedTop.length
-        lastGlidedCommittedWithSpace = true
-        softSpace = SoftSpace("$formattedTop ", auto = true)
+        lastGlidePrefixLen = prefix.length
         learnCommittedWord(prevWord, formattedTop, 200)
         lastGlideCommit = prevWord to formattedTop
         val trace = keyboardView?.lastGlideTrace
@@ -918,6 +952,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)
         selectionModeActive = false
@@ -965,16 +1000,47 @@ class KiboImeService : InputMethodService() {
         keyboardView?.resetTransientModes()
     }
 
+    /**
+     * What follows a glided word, Gboard's way: a letter or digit starts the next word after a
+     * space, Space writes just the space (the glide already picked the word: nothing to correct),
+     * and punctuation sticks to the word.
+     */
+    private fun commitAfterGlidedWord(ic: InputConnection, text: String, payload: Int) {
+        when {
+            text == " " -> {
+                ic.commitText(" ", 1)
+                resetWordPrediction()
+                softSpace = SoftSpace("${lastGlideCommit?.second.orEmpty()} ", auto = false)
+            }
+            Character.isLetterOrDigit(payload) -> {
+                ic.commitText(" $text", 1)
+                forgetSyncedWord()
+                syncWordPredictionFromCursor()
+            }
+            else -> {
+                ic.commitText(text, 1)
+                resetWordPrediction()
+            }
+        }
+    }
+
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
         val ic = currentInputConnection ?: return false
         val pendingSoftSpace = softSpace
         softSpace = null
         val armed = undoArmed
         undoArmed = false
+        val glided = glidedWordAtCursor(ic)
+        val glidedLen = lastGlidedWordLen
+        lastGlidedWordLen = 0
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
+                if (glided) {
+                    commitAfterGlidedWord(ic, text, payload)
+                    return true
+                }
                 val ch = text.firstOrNull()
                 // ";" and ":" stay after a space the user typed: " :)" is a smiley, not punctuation.
                 val swapsWithSpace = ch != null && ch in (if (pendingSoftSpace?.auto == true) ".,!?;:" else ".,!?")
@@ -991,10 +1057,7 @@ class KiboImeService : InputMethodService() {
                     }
                     resetWordPrediction()
                     softSpace = SoftSpace(soft.tail.dropLast(1) + "$ch ", auto = true)
-                } else if (ch != null && ch in WORD_END_PUNCTUATION && handleWordEndWithAutoCorrect(text)) {
-                    lastGlidedCommittedWithSpace = false
-                } else {
-                    lastGlidedCommittedWithSpace = false
+                } else if (ch == null || ch !in WORD_END_PUNCTUATION || !handleWordEndWithAutoCorrect(text)) {
                     if (armed && Character.isLetterOrDigit(payload) &&
                         recentAutoCorrections.lastOrNull()?.separator != " "
                     ) {
@@ -1016,14 +1079,12 @@ class KiboImeService : InputMethodService() {
                     syncWordPredictionFromCursor()
                     return true
                 }
-                if (lastGlidedCommittedWithSpace && lastGlidedWordLen > 0) {
-                    val before = ic.getTextBeforeCursor(lastGlidedWordLen + 1, 0)?.toString().orEmpty()
-                    if (before.length == lastGlidedWordLen + 1 && before.endsWith(" ")) {
-                        ic.deleteSurroundingText(lastGlidedWordLen + 1, 0)
-                        retractLastGlide()
-                        resetWordPrediction()
-                        return true
-                    }
+                // Backspace right after a glide takes its whole word, and the space it put in front.
+                if (glided) {
+                    ic.deleteSurroundingText(glidedLen + lastGlidePrefixLen, 0)
+                    retractLastGlide()
+                    resetWordPrediction()
+                    return true
                 }
                 val deleted = deleteSingleCharBeforeCursor(ic)
                 syncWordPredictionFromCursor()
@@ -1055,6 +1116,26 @@ class KiboImeService : InputMethodService() {
         }
     }
 
+    /** Corrections and glides undone or redone are no longer what the bar and pill track. */
+    private fun afterHistoryEdit(): Boolean {
+        clearAutoCorrectTracking()
+        lastGlideCommit = null
+        resetWordPrediction()
+        return true
+    }
+
+    /**
+     * What a hardware keyboard sends for undo (Ctrl+Z) and redo (Ctrl+Shift+Z): Chrome, WebViews
+     * and Android's text fields all take it, once Kibo's own history has nothing left.
+     */
+    private fun sendCtrlShortcut(ic: InputConnection, keyCode: Int, shift: Boolean): Boolean {
+        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+            (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        val now = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+        return ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
+    }
+
     private fun handleToolbarCommand(cmd: Int, textArg: String?): Boolean {
         if (cmd == CMD_OPEN_SETTINGS) {
             val intent = Intent(this, SettingsActivity::class.java).apply {
@@ -1067,9 +1148,10 @@ class KiboImeService : InputMethodService() {
         val ic = currentInputConnection ?: return false
         softSpace = null
         undoArmed = false
+        lastGlidedWordLen = 0
         return when (cmd) {
-            CMD_UNDO -> ic.performContextMenuAction(android.R.id.undo)
-            CMD_REDO -> ic.performContextMenuAction(android.R.id.redo)
+            CMD_UNDO -> if (editHistory.undo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = false)
+            CMD_REDO -> if (editHistory.redo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = true)
             CMD_CURSOR_LEFT -> moveCursorClamped(ic, -1, extendSelection = selectionModeActive)
             CMD_CURSOR_RIGHT -> moveCursorClamped(ic, 1, extendSelection = selectionModeActive)
             CMD_WORD_LEFT -> moveByWord(ic, forward = false, extendSelection = selectionModeActive)

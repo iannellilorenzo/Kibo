@@ -44,7 +44,11 @@ class KiboImeService : InputMethodService() {
 
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
-        private const val WORD_END_PUNCTUATION = ".,!?;:"
+        // Ends a word and corrects it, as Space does: closing brackets and quotes too ("(cjao)").
+        private const val WORD_END_PUNCTUATION = ".,!?;:)]}\"»”…"
+        // Punctuation that takes the place of the space a picked word left ("ciao )" -> "ciao) ");
+        // a straight quote may open the next word, so it stays after the space.
+        private const val AUTO_SPACE_SWAPS = ".,!?;:)]}»”…"
         // Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one.
         private const val WORD_APOSTROPHES = "'\u2019"
         // Characters that join words into one token (URLs, emails, file names, paths).
@@ -874,7 +878,7 @@ class KiboImeService : InputMethodService() {
         undoArmed = false
         val prevWord = previousWord(0)
         val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
-        val prefix = if (prevChar != null && (prevChar.isLetterOrDigit() || prevChar in ".,!?;:)\"")) " " else ""
+        val prefix = if (prevChar != null && (prevChar.isLetterOrDigit() || prevChar in WORD_END_PUNCTUATION)) " " else ""
         // A batch of its own: each glided word is one undo step.
         ic.beginBatchEdit()
         try {
@@ -1047,7 +1051,7 @@ class KiboImeService : InputMethodService() {
                 }
                 val ch = text.firstOrNull()
                 // ";" and ":" stay after a space the user typed: " :)" is a smiley, not punctuation.
-                val swapsWithSpace = ch != null && ch in (if (pendingSoftSpace?.auto == true) ".,!?;:" else ".,!?")
+                val swapsWithSpace = ch != null && ch in (if (pendingSoftSpace?.auto == true) AUTO_SPACE_SWAPS else ".,!?")
                 val soft = pendingSoftSpace?.takeIf { (text == " " || swapsWithSpace) && it.isBeforeCursor(ic) }
                 if (text == " ") {
                     commitSpace(ic, soft)

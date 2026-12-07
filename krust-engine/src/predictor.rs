@@ -61,6 +61,8 @@ const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
 const APOSTROPHE_SKIP_COST: f32 = 0.15;
 /// A typed letter that belongs to no letter of the word: at least this, more when it is no slip.
 const EXTRA_LETTER_COST: f32 = 1.25;
+/// A letter left out of the word costs about what one typed too many does.
+const MISSING_LETTER_COST: f32 = 1.3;
 /// Share of the glide's sentence context a typed word gets. Capped below `SPELLED_WORD_MARGIN`,
 /// so context ranks the corrections of a typo but never overrides a word typed correctly.
 const TYPING_CONTEXT_W: f32 = TYPING_FREQ_W / 0.85;
@@ -78,7 +80,10 @@ const AGREED_SUCCESSOR_BONUS: f32 = 0.5;
 /// How likely a word no dictionary knows is taken to be (a name, slang): typed letters spelling
 /// nothing are kept unless a correction beats such a word. A frequent word then wins over a slip
 /// or two, a rare one only over a near miss, as on Gboard.
-const UNKNOWN_WORD_P: f32 = 1e-7;
+const UNKNOWN_WORD_P: f32 = 3e-8;
+/// Farthest a key can be, in key units, from the tap and still read as the one meant: the ring
+/// of neighbours around a key, diagonals included.
+const NEIGHBOUR_KEY_DIST: f32 = 1.6;
 /// Trie nodes that end no word.
 const NO_WORD: u32 = u32::MAX;
 
@@ -1915,21 +1920,24 @@ impl PredictorEngine {
         }
 
         let target_pos = Self::letter_index(&s.key_coords, target_ch).and_then(|i| s.key_coords[i]);
+        // Distances in key units: in the 0..1 coordinates a row is far taller than a key is
+        // wide, which priced "j" for "i" (diagonal neighbours) like a key three columns away.
+        let key_dist = |ax: f32, ay: f32, bx: f32, by: f32| Self::raw_dist(ax / s.scale_x, ay / s.scale_y, bx / s.scale_x, by / s.scale_y);
         if let (Some((tx, ty)), Some((kx, ky))) = (tap, target_pos) {
-            let dist = Self::raw_dist(tx, ty, kx, ky);
-            if dist <= 0.19 {
-                return dist * 5.2;
+            let dist = key_dist(tx, ty, kx, ky);
+            if dist <= NEIGHBOUR_KEY_DIST {
+                return dist * 0.52;
             }
-            return 1.35 + dist * 4.0;
+            return 1.35 + dist * 0.4;
         }
 
         let typed_pos = Self::letter_index(&s.key_coords, typed_ch).and_then(|i| s.key_coords[i]);
         if let (Some((ax, ay)), Some((bx, by))) = (typed_pos, target_pos) {
-            let dist = Self::raw_dist(ax, ay, bx, by);
-            if dist <= 0.19 {
-                return dist * 5.5;
+            let dist = key_dist(ax, ay, bx, by);
+            if dist <= NEIGHBOUR_KEY_DIST {
+                return dist * 0.55;
             }
-            return 1.40 + dist * 4.0;
+            return 1.40 + dist * 0.4;
         }
 
         1.85
@@ -2064,6 +2072,28 @@ impl PredictorEngine {
                         rank: 0.0,
                         edits,
                     });
+                }
+
+                if state.edits < max_edits {
+                    // A letter left out ("qundo", "iao"): the trie takes a step the typing skipped.
+                    let skip_cost = if step == 0 { MISSING_LETTER_COST * 1.35 } else { MISSING_LETTER_COST };
+                    for &(edge_ch, child_idx) in &node.children {
+                        let grandchild = s.nodes[child_idx]
+                            .children
+                            .iter()
+                            .find(|&&(ch, _)| Self::base_char(ch) == Self::base_char(typed_ch));
+                        if let Some(&(next_ch, grandchild_idx)) = grandchild {
+                            let via = sc.extend_path(state.path, edge_ch);
+                            let path = sc.extend_path(via, next_ch);
+                            sc.next.push(BeamState {
+                                node_idx: grandchild_idx,
+                                path,
+                                cost: state.cost + skip_cost,
+                                rank: 0.0,
+                                edits: state.edits + 1,
+                            });
+                        }
+                    }
                 }
 
                 if state.edits < max_edits && step > 0 {
@@ -2692,11 +2722,29 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
     }
 
     #[test]
+    fn left_out_letters_are_put_back() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t9000000\nciao\t4000\ncome\t60000\nquando\t50000\nsono\t80000\ncane\t3000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "qundo").as_deref(), Some("quando"));
+        assert_eq!(typed_top(&engine, "cme").as_deref(), Some("come"));
+        assert_eq!(typed_top(&engine, "iao").as_deref(), Some("ciao"));
+        assert_eq!(typed_top(&engine, "cane").as_deref(), Some("cane"));
+    }
+
+    #[test]
     fn unknown_words_are_kept_unless_a_correction_is_confident() {
         let mut engine = PredictorEngine::new();
-        engine.merge_dictionary("di\t20000000\nciao\t400000\nkilo\t500\n", LANG_IT);
+        // Shares as in an AOSP dictionary: "ciao" ~2e-5 of all words, "kilo" ~1e-6.
+        engine.merge_dictionary(
+            "di\t9000000\ne\t9000000\nciao\t400\nkilo\t20\nquando\t5000\n",
+            LANG_IT,
+        );
         engine.set_active_language_mask(LANG_IT);
+        // "j" for "i" is a diagonal neighbour, as near as "x" for "c" on the same row.
         assert_eq!(typed_top(&engine, "cjao").as_deref(), Some("ciao"));
+        assert_eq!(typed_top(&engine, "xiao").as_deref(), Some("ciao"));
+        assert_eq!(typed_top(&engine, "quabdo").as_deref(), Some("quando"));
         // A name one far key away from a rare word stays, with the word offered beside it.
         let kibo = engine.predict("Kibo", &[], &[], "", 3);
         assert_eq!(kibo.first().map(String::as_str), Some("Kibo"));

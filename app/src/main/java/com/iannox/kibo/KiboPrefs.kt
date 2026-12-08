@@ -230,6 +230,8 @@ object KiboPrefs {
     private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
     private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
     private const val KEY_UNDO_AUTOCORRECT = "undo_autocorrect_backspace"
+    private const val KEY_CORRECT_BEFORE_GLIDE = "correct_before_glide"
+    private const val KEY_SETTINGS_AMOLED = "settings_amoled"
     private const val KEY_BLOCKED_WORDS = "blocked_words"
     private const val KEY_KEPT_WORDS = "kept_words"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
@@ -687,6 +689,22 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_UNDO_AUTOCORRECT, enabled).apply()
     }
 
+    /** Whether a word typed right before a swipe is auto-corrected as Space would do. */
+    fun isCorrectBeforeGlideEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CORRECT_BEFORE_GLIDE, true)
+
+    fun setCorrectBeforeGlideEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CORRECT_BEFORE_GLIDE, enabled).apply()
+    }
+
+    /** Whether Kibo's own screens are forced dark with pure black surfaces. */
+    fun isSettingsAmoledEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SETTINGS_AMOLED, false)
+
+    fun setSettingsAmoledEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SETTINGS_AMOLED, enabled).apply()
+    }
+
     fun isDoubleSpacePeriodEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
 
@@ -1014,7 +1032,7 @@ object KiboPrefs {
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
         KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
         KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
-        KEY_UNDO_AUTOCORRECT to 'b'
+        KEY_UNDO_AUTOCORRECT to 'b', KEY_CORRECT_BEFORE_GLIDE to 'b', KEY_SETTINGS_AMOLED to 'b'
     ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
         KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT, ONE_HANDED_WIDTH_PCT
@@ -1458,7 +1476,7 @@ object KiboPrefs {
     }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS) +
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS) +
             listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
@@ -1470,7 +1488,7 @@ object KiboPrefs {
         SettingsGroup.TOOLBAR -> listOf(KEY_TOOLBAR_ITEMS)
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
         SettingsGroup.TYPING -> listOf(
-            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
+            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_CORRECT_BEFORE_GLIDE, KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
             KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR, KEY_AUTO_PAIRS
         )
         SettingsGroup.GLIDE -> listOf(KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR)

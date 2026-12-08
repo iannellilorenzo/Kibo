@@ -450,10 +450,10 @@ class KiboImeService : InputMethodService() {
 
     /**
      * Ends the word before the cursor with [separator] (a space or punctuation), replacing it with
-     * a shortcut or a clear correction first. False when nothing was committed: the caller then
-     * types the separator itself.
+     * a shortcut or, if [correct], a clear correction first. False when nothing was committed: the
+     * caller then types the separator itself.
      */
-    private fun handleWordEndWithAutoCorrect(separator: String): Boolean {
+    private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
         val ic = currentInputConnection ?: return false
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
@@ -478,7 +478,8 @@ class KiboImeService : InputMethodService() {
         val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
         val englishI = typed == "i" && activeLang == "EN"
-        if ((typed.length >= 2 || englishI) &&
+        if (correct &&
+            (typed.length >= 2 || englishI) &&
             !insideToken &&
             typed != blockedWord &&
             autoCorrectAllowed &&
@@ -903,6 +904,9 @@ class KiboImeService : InputMethodService() {
         isFinal: Boolean
     ) {
         if (!isFinal) {
+            // The bar now shows the swipe's words: a word typed before it must not be corrected
+            // from them (it would become the glided word, written twice).
+            forgetSyncedWord()
             val formattedLive = candidates.map { applyShiftToWord(it, shiftState) }
             val top = formattedLive.firstOrNull()
             val slots = if (top != null) {
@@ -925,9 +929,10 @@ class KiboImeService : InputMethodService() {
 
         val formattedTop = applyShiftToWord(top, shiftState)
         softSpace = null
-        // A word typed right before the swipe ends here, corrected as Space would (as on Gboard).
+        // A word typed right before the swipe ends here, corrected as Space would (as on Gboard)
+        // unless the user turned that off.
         if (!glidedWordAtCursor(ic) && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
-            handleWordEndWithAutoCorrect(" ")
+            handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.isCorrectBeforeGlideEnabled(this))
         }
         undoArmed = false
         val prevWord = previousWord(0)

@@ -388,7 +388,7 @@ class SettingsActivity : Activity() {
         })
         layoutBody.addView(divider())
         val emojiTabSwatches = createColorSwatchRow(
-            dialogTitle = "Custom Tab Hex",
+            dialogTitle = "Emoji tab color",
             current = { KiboPrefs.getEmojiTabColor(this) },
             onPick = { KiboPrefs.setEmojiTabColor(this, it) }
         )
@@ -411,7 +411,7 @@ class SettingsActivity : Activity() {
             addView(subsectionTitle("Emoji ABC key color"))
             addView(subsectionSubtitle("The key that leaves the emoji panel, in every theme"))
             addView(createColorSwatchRow(
-                dialogTitle = "Custom ABC Hex",
+                dialogTitle = "ABC key color",
                 current = { KiboPrefs.getEmojiAbcColor(this@SettingsActivity) },
                 presets = DARK_SWATCH_COLORS,
                 onPick = { KiboPrefs.setEmojiAbcColor(this@SettingsActivity, it) }
@@ -501,7 +501,7 @@ class SettingsActivity : Activity() {
         accentPickerSection.addView(accentSubtitleView)
 
         val swatchesRow = createColorSwatchRow(
-            dialogTitle = "Custom Accent Hex",
+            dialogTitle = "Accent color",
             current = { KiboPrefs.getSuggestionAccentColor(this) },
             onPick = { KiboPrefs.setSuggestionAccentColor(this, it) }
         )
@@ -825,7 +825,7 @@ class SettingsActivity : Activity() {
 
         val glideTrailColorSubtitle = subsectionSubtitle("")
         val glideTrailSwatches = createColorSwatchRow(
-            dialogTitle = "Custom Trail Hex",
+            dialogTitle = "Trail color",
             current = { KiboPrefs.getGlideTrailColor(this) },
             onPick = { KiboPrefs.setGlideTrailColor(this, it) }
         )
@@ -3054,7 +3054,7 @@ class SettingsActivity : Activity() {
             }
         }
 
-        // Swatches share what the Hex button leaves, so large fonts never squeeze the button.
+        // Swatches share what the Custom button leaves, so large fonts never squeeze the button.
         for (colorVal in presets) {
             val swatch = View(this).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
@@ -3071,7 +3071,8 @@ class SettingsActivity : Activity() {
         }
 
         row.addView(Button(this).apply {
-            text = "Hex"
+            text = "Custom"
+            contentDescription = "$dialogTitle, pick any color"
             isAllCaps = false
             isSingleLine = true
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -3083,25 +3084,23 @@ class SettingsActivity : Activity() {
             minHeight = 0
             minimumWidth = 0
             minimumHeight = 0
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(12), dp(8), dp(14), dp(8))
+            // A color wheel dot marks it as the way to any color, beyond the presets.
+            setCompoundDrawablesRelativeWithIntrinsicBounds(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.SWEEP_GRADIENT
+                colors = IntArray(7) { android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 0.85f, 1f)) }
+                setSize(dp(16), dp(16))
+            }, null, null, null)
+            compoundDrawablePadding = dp(6)
             setOnClickListener {
-                val input = EditText(this@SettingsActivity).apply {
-                    hint = "#4F8EF7"
-                    setText(String.format("#%06X", 0xFFFFFF and current()))
-                    setSingleLine()
-                }
+                val picker = ColorPickerView(this@SettingsActivity, current())
                 android.app.AlertDialog.Builder(this@SettingsActivity)
                     .setTitle(dialogTitle)
-                    .setView(input)
+                    .setView(picker)
                     .setPositiveButton("Apply") { _, _ ->
-                        val raw = input.text?.toString()?.trim().orEmpty()
-                        val normalized = if (raw.startsWith("#")) raw else "#$raw"
-                        try {
-                            onPick(android.graphics.Color.parseColor(normalized))
-                            refresh()
-                        } catch (_: Throwable) {
-                            toast("Invalid hex color (use #RRGGBB)")
-                        }
+                        onPick(picker.color)
+                        refresh()
                     }
                     .setNegativeButton("Cancel", null)
                     .showStyled()

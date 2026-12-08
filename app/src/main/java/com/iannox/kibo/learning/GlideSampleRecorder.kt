@@ -12,8 +12,9 @@ import java.util.concurrent.Executors
  * Only active while the user enables it; the file leaves the device only through an export.
  *
  * One tab-separated line per swipe:
- * `word  prev  trace_xs  trace_ys  key_chars  key_xs  key_ys`, coordinates normalized to the
- * keyboard view exactly as the decoder receives them, comma-separated.
+ * `word  prev  trace_xs  trace_ys  key_chars  key_xs  key_ys  aspect`, coordinates normalized to
+ * the keyboard view exactly as the decoder receives them, comma-separated; aspect is that view's
+ * height over its width. Lines recorded before 0.29.2 have no aspect.
  */
 object GlideSampleRecorder {
 
@@ -22,7 +23,9 @@ object GlideSampleRecorder {
         val ys: FloatArray,
         val keyChars: String,
         val keyXs: FloatArray,
-        val keyYs: FloatArray
+        val keyYs: FloatArray,
+        /** Height over width of the keyboard view the coordinates are fractions of; 0 if unknown. */
+        val aspect: Float = 0f
     )
 
     private class Pending(val prevWord: String, var word: String, val trace: Trace)
@@ -99,15 +102,26 @@ object GlideSampleRecorder {
         file.useLines { lines -> lines.filter { it.startsWith(prefix) }.mapNotNull(::parse).toList() }
     }
 
-    fun deleteSample(context: Context, sample: Sample) {
+    fun deleteSample(context: Context, sample: Sample) = rewriteSample(context, sample, null)
+
+    /** Files [sample] under [word] instead, as when it was kept under a word the user did not mean. */
+    fun relabelSample(context: Context, sample: Sample, word: String): Sample {
+        val clean = word.lowercase(Locale.ROOT)
+        val moved = Sample(clean, sample.prev, sample.trace, clean + sample.line.substring(sample.line.indexOf('\t')))
+        rewriteSample(context, sample, moved.line)
+        return moved
+    }
+
+    private fun rewriteSample(context: Context, sample: Sample, replacement: String?) {
         val file = file(context)
         io.execute {
             try {
                 if (!file.exists()) return@execute
                 val lines = file.readLines().filter { it.isNotBlank() }.toMutableList()
-                if (lines.remove(sample.line)) {
-                    file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
-                }
+                val at = lines.indexOf(sample.line)
+                if (at < 0) return@execute
+                if (replacement == null) lines.removeAt(at) else lines[at] = replacement
+                file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
             } catch (_: Exception) {
             }
         }
@@ -115,14 +129,15 @@ object GlideSampleRecorder {
 
     private fun parse(line: String): Sample? {
         val cols = line.split('\t')
-        if (cols.size != 7) return null
+        if (cols.size != 7 && cols.size != 8) return null
         fun floats(col: String): FloatArray? = col.split(',').map { it.toFloatOrNull() ?: return null }.toFloatArray()
         val xs = floats(cols[2]) ?: return null
         val ys = floats(cols[3]) ?: return null
         val keyXs = floats(cols[5]) ?: return null
         val keyYs = floats(cols[6]) ?: return null
         if (xs.size != ys.size || xs.size < 2) return null
-        return Sample(cols[0], cols[1], Trace(xs, ys, cols[4], keyXs, keyYs), line)
+        val aspect = cols.getOrNull(7)?.toFloatOrNull() ?: 0f
+        return Sample(cols[0], cols[1], Trace(xs, ys, cols[4], keyXs, keyYs, aspect), line)
     }
 
     // An unreadable file reads as empty, like the appends that swallow their errors.
@@ -167,7 +182,8 @@ object GlideSampleRecorder {
             t.ys.csv(),
             t.keyChars,
             t.keyXs.csv(),
-            t.keyYs.csv()
+            t.keyYs.csv(),
+            String.format(Locale.ROOT, "%.4f", t.aspect)
         ).joinToString("\t", postfix = "\n")
     }
 

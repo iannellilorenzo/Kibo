@@ -18,10 +18,11 @@ pub(super) struct RecordedSwipe {
     pub(super) key_ys: Vec<f32>,
 }
 
-/// One line of `GlideSampleRecorder`: `word prev xs ys key_chars key_xs key_ys`, tab-separated.
+/// One line of `GlideSampleRecorder`: `word prev xs ys key_chars key_xs key_ys`, tab-separated,
+/// then the keyboard's aspect ratio since 0.29.2, which decoding has no use for.
 pub(super) fn parse_recorded(line: &str) -> Option<RecordedSwipe> {
     let cols: Vec<&str> = line.trim_end_matches(['\r', '\n']).split('\t').collect();
-    let [word, prev, xs, ys, key_chars, key_xs, key_ys] = cols[..] else {
+    let ([word, prev, xs, ys, key_chars, key_xs, key_ys] | [word, prev, xs, ys, key_chars, key_xs, key_ys, _]) = cols[..] else {
         return None;
     };
     let floats = |s: &str| s.split(',').map(|v| v.trim().parse::<f32>().ok()).collect::<Option<Vec<f32>>>();
@@ -292,5 +293,13 @@ mod tests {
     #[test]
     fn calibration_needs_enough_swipes_on_the_current_keys() {
         assert!(PredictorEngine::new().calibrate_glide("").is_none());
+    }
+
+    #[test]
+    fn recorded_lines_parse_with_and_without_the_aspect_column() {
+        let old = "ciao\t\t0.1,0.2\t0.5,0.5\tab\t0.1,0.2\t0.5,0.5";
+        assert!(parse_recorded(old).is_some());
+        assert!(parse_recorded(&format!("{old}\t0.6250")).is_some());
+        assert!(parse_recorded(&format!("{old}\t0.6250\textra")).is_none());
     }
 }

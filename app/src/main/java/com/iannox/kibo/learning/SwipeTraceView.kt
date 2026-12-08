@@ -25,6 +25,10 @@ class SwipeTraceView(context: Context) : View(context) {
     private var misreadKeys = IntArray(0)
     private var keyW = 0.1f
     private var keyH = 0.25f
+    // The band of the keyboard drawn, as fractions of its height: the keys and the swipe, not the
+    // suggestion bar above them.
+    private var bandTop = 0f
+    private var span = 1f
     private var heightPerWidth = 0.6f
 
     private val density = resources.displayMetrics.density
@@ -66,11 +70,17 @@ class SwipeTraceView(context: Context) : View(context) {
         this.sample = sample
         val t = sample.trace
         misreadKeys = keysOf(readAs.orEmpty(), t)
-        // Coordinates are fractions of the keyboard, whose size was not saved: the gaps between
-        // neighbouring key centres give the key size, and keys are about 1.4 times taller than wide.
+        // The gaps between neighbouring key centres give the key size.
         keyW = smallestGap(t.keyXs, t.keyYs, horizontal = true) ?: 0.1f
         keyH = smallestGap(t.keyXs, t.keyYs, horizontal = false) ?: 0.25f
-        heightPerWidth = (1.4f * keyW / keyH).coerceIn(0.3f, 1.2f)
+        // Swipes recorded before 0.29.2 lack the keyboard's proportions: keys are about 1.4 times
+        // taller than wide.
+        val aspect = t.aspect.takeIf { it > 0f } ?: (1.4f * keyW / keyH)
+        val keysTop = (t.keyYs.minOrNull() ?: 0f) - keyH / 2
+        val keysBottom = (t.keyYs.maxOrNull() ?: 1f) + keyH / 2
+        bandTop = minOf(keysTop, t.ys.min()).coerceIn(0f, 1f)
+        span = (maxOf(keysBottom, t.ys.max()).coerceIn(0f, 1f) - bandTop).coerceAtLeast(0.05f)
+        heightPerWidth = (aspect * span).coerceIn(0.2f, 1.2f)
         requestLayout()
         invalidate()
     }
@@ -105,13 +115,14 @@ class SwipeTraceView(context: Context) : View(context) {
         val s = sample ?: return
         val t = s.trace
         val w = width.toFloat()
-        val h = height.toFloat()
+        val h = height / span
+        fun py(y: Float) = (y - bandTop) * h
         val gap = 2.5f * density
         val radius = 6 * density
         val wordLetters = s.word.lowercase(Locale.ROOT).toSet()
         for (i in 0 until minOf(t.keyChars.length, t.keyXs.size, t.keyYs.size)) {
             val cx = t.keyXs[i] * w
-            val cy = t.keyYs[i] * h
+            val cy = py(t.keyYs[i])
             rect.set(cx - keyW * w / 2 + gap, cy - keyH * h / 2 + gap, cx + keyW * w / 2 - gap, cy + keyH * h / 2 - gap)
             val c = t.keyChars[i]
             canvas.drawRoundRect(rect, radius, radius, if (c in wordLetters) wordKeyPaint else keyPaint)
@@ -121,17 +132,17 @@ class SwipeTraceView(context: Context) : View(context) {
             path.reset()
             for ((n, k) in misreadKeys.withIndex()) {
                 val x = t.keyXs[k] * w
-                val y = t.keyYs[k] * h
+                val y = py(t.keyYs[k])
                 if (n == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 canvas.drawCircle(x, y, 3.5f * density, misreadDot)
             }
             canvas.drawPath(path, misreadPaint)
         }
         path.reset()
-        path.moveTo(t.xs[0] * w, t.ys[0] * h)
-        for (i in 1 until t.xs.size) path.lineTo(t.xs[i] * w, t.ys[i] * h)
+        path.moveTo(t.xs[0] * w, py(t.ys[0]))
+        for (i in 1 until t.xs.size) path.lineTo(t.xs[i] * w, py(t.ys[i]))
         canvas.drawPath(path, tracePaint)
-        canvas.drawCircle(t.xs[0] * w, t.ys[0] * h, 5.5f * density, dotPaint)
-        canvas.drawCircle(t.xs.last() * w, t.ys.last() * h, 6.5f * density, endPaint)
+        canvas.drawCircle(t.xs[0] * w, py(t.ys[0]), 5.5f * density, dotPaint)
+        canvas.drawCircle(t.xs.last() * w, py(t.ys.last()), 6.5f * density, endPaint)
     }
 }

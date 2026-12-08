@@ -29,9 +29,11 @@ import android.widget.ListView
 import android.widget.TextView
 import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.NoticeTone
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
 import com.iannox.kibo.errorColor
+import com.iannox.kibo.showNotice
 import com.iannox.kibo.showStyled
 import com.iannox.kibo.uiColor
 
@@ -507,6 +509,25 @@ class LearnedWordsActivity : Activity() {
         }
         val older = iconButton(R.drawable.ic_set_back, "Older swipe") {}
         val newer = iconButton(R.drawable.ic_set_back, "Newer swipe") {}.apply { rotation = 180f }
+        val movedLabel = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextColor(uiColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val undoMove = pillButton("Undo", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {}
+        // Stays until the next step, so a mistaken tap is one tap from undone.
+        val movedRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(uiColor(R.color.key_action_bg), 18)
+            setPadding(dp(14), dp(4), dp(4), dp(4))
+            visibility = View.GONE
+            addView(movedLabel)
+            addView(undoMove)
+        }
+        val meant = pillButton("", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+        }
         lateinit var dialog: AlertDialog
         fun render() {
             val sample = samples[at]
@@ -521,31 +542,62 @@ class LearnedWordsActivity : Activity() {
             }
             verdict.setTextColor(if (read?.first == false) errorColor() else uiColor(R.color.key_text))
             verdict.alpha = if (read?.first == false) 1f else 0.7f
+            val guess = read?.takeIf { !it.first }?.second.orEmpty()
+            meant.text = "I meant \u201C$guess\u201D"
+            meant.contentDescription = "File this swipe under $guess"
+            meant.visibility = if (guess.isNotEmpty()) View.VISIBLE else View.GONE
             older.isEnabled = at > 0
             older.alpha = if (at > 0) 1f else 0.3f
             newer.isEnabled = at < samples.lastIndex
             newer.alpha = if (at < samples.lastIndex) 1f else 0.3f
         }
-        older.setOnClickListener { if (at > 0) { at--; render() } }
-        newer.setOnClickListener { if (at < samples.lastIndex) { at++; render() } }
-        val delete = pillButton("Delete this swipe", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            GlideSampleRecorder.deleteSample(this, samples.removeAt(at))
+        older.setOnClickListener { if (at > 0) { at--; movedRow.visibility = View.GONE; render() } }
+        newer.setOnClickListener { if (at < samples.lastIndex) { at++; movedRow.visibility = View.GONE; render() } }
+        fun dropCurrent(): Pair<GlideSampleRecorder.Sample, Pair<Boolean, String>?> {
+            val sample = samples.removeAt(at)
             val read = reads.removeAt(at)
-            val m = misreads?.get(word)
-            if (read != null && m != null) {
-                val wrong = if (read.first) m.wrong else m.wrong - 1
-                misreads = misreads.orEmpty() + (word to Misread(wrong, m.checked - 1, m.lastAs))
-            }
-            swipeCounts = swipeCounts?.mapNotNull { e ->
-                if (e.word != word) e else LearnedVocabulary.Entry(e.word, e.uses - 1).takeIf { it.uses > 0 }
-            }
-            reload()
+            countSwipe(word, read, -1)
+            return sample to read
+        }
+        fun afterDrop() {
             if (samples.isEmpty()) dialog.dismiss() else { at = at.coerceAtMost(samples.lastIndex); render() }
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(8)
+        }
+        val delete = pillButton("Delete this swipe", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
+            movedRow.visibility = View.GONE
+            GlideSampleRecorder.deleteSample(this, dropCurrent().first)
+            reload()
+            afterDrop()
+        }
+        meant.setOnClickListener {
+            val guess = reads[at]?.takeIf { !it.first }?.second?.takeIf { it.isNotEmpty() } ?: return@setOnClickListener
+            val index = at
+            val (sample, read) = dropCurrent()
+            val moved = GlideSampleRecorder.relabelSample(this, sample, guess)
+            countSwipe(guess, true to guess, +1)
+            reload()
+            val undo = {
+                val back = GlideSampleRecorder.relabelSample(this, moved, word)
+                countSwipe(guess, true to guess, -1)
+                countSwipe(word, read, +1)
+                reload()
+                back
             }
+            if (samples.isEmpty()) {
+                dialog.dismiss()
+                showNotice("Swipe moved to \u201C$guess\u201D.", NoticeTone.SUCCESS, actionLabel = "Undo", action = { undo() })
+                return@setOnClickListener
+            }
+            movedLabel.text = "Moved to \u201C$guess\u201D"
+            movedRow.visibility = View.VISIBLE
+            undoMove.setOnClickListener {
+                // Deleting hides this row and another move replaces this listener, so index is still valid.
+                samples.add(index, undo())
+                reads.add(index, read)
+                at = index
+                movedRow.visibility = View.GONE
+                render()
+            }
+            afterDrop()
         }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -560,7 +612,17 @@ class LearnedWordsActivity : Activity() {
                 addView(position)
                 addView(newer)
             })
-            addView(delete)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+                addView(meant)
+                addView(delete)
+            })
+            addView(movedRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) })
         }
         render()
         dialog = AlertDialog.Builder(this)
@@ -568,6 +630,26 @@ class LearnedWordsActivity : Activity() {
             .setView(body)
             .setPositiveButton("Close", null)
             .showStyled()
+    }
+
+    /**
+     * Keeps the per-word counts and misread marks in step with the file, one swipe of [word]
+     * added ([delta] 1) or taken away (-1). [read] is how Kibo reads it, null if it cannot.
+     */
+    private fun countSwipe(word: String, read: Pair<Boolean, String>?, delta: Int) {
+        val counts = swipeCounts.orEmpty()
+        swipeCounts = if (counts.none { it.word == word }) {
+            if (delta > 0) counts + LearnedVocabulary.Entry(word, delta) else counts
+        } else {
+            counts.mapNotNull { e ->
+                if (e.word != word) e else LearnedVocabulary.Entry(e.word, e.uses + delta).takeIf { it.uses > 0 }
+            }
+        }
+        val found = misreads ?: return
+        if (read == null) return
+        val m = found[word] ?: Misread(0, 0, "")
+        val wrong = m.wrong + if (read.first) 0 else delta
+        misreads = found + (word to Misread(wrong, (m.checked + delta).coerceAtLeast(0), m.lastAs))
     }
 
     private fun confirmDeleteSwipes() {

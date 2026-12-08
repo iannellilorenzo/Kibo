@@ -1786,7 +1786,7 @@ class KeyboardView(
                             maxResults = 3
                         ).filter { it.isNotBlank() }
                         lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
-                            GlideSampleRecorder.Trace(normXsCopy, normYsCopy, chars, kxs, kys)
+                            GlideSampleRecorder.Trace(normXsCopy, normYsCopy, chars, kxs, kys, height / width.toFloat())
                         }
                         onGlideCandidates?.invoke(finalCandidates, hadInitialChar, startShift, true)
                         return true

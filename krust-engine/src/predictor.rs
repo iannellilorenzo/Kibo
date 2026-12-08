@@ -1174,6 +1174,19 @@ impl PredictorEngine {
                 .map(|f| f.max_in(s.active_lang_mask))
                 .filter(|&f| f > 0)
         };
+        // A split removed from the bar is blocked as "left right"; the key is built on the stack
+        // since this runs on every keystroke.
+        let is_blocked = |at: usize, skip: usize| -> bool {
+            if s.blocked_words.is_empty() {
+                return false;
+            }
+            let mut bytes = [0u8; 48 * 4 + 1];
+            let mut n = 0;
+            for &c in lower[..at].iter().chain(&[' ']).chain(&lower[at + skip..]) {
+                n += c.encode_utf8(&mut bytes[n..]).len();
+            }
+            std::str::from_utf8(&bytes[..n]).is_ok_and(|w| s.blocked_words.contains(w))
+        };
         let mut best: Option<(usize, usize, f32)> = None;
         for at in 2..=lower.len() - 2 {
             let slips: &[usize] = if at + 3 <= lower.len() && above_space(lower[at]) { &[0, 1] } else { &[0] };
@@ -1181,6 +1194,9 @@ impl PredictorEngine {
                 let (Some(left), Some(right)) = (freq_of(&lower[..at]), freq_of(&lower[at + skip..])) else {
                     continue;
                 };
+                if is_blocked(at, skip) {
+                    continue;
+                }
                 let score = TYPING_FREQ_W * (left.min(right) as f32 + 1.0).ln()
                     + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
                     - SPLIT_COST
@@ -2872,6 +2888,17 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         // "b" sits above the space bar: hit instead of Space.
         assert_eq!(typed_top(&engine, "ciaobcome").as_deref(), Some("ciao come"));
         assert_eq!(typed_top(&engine, "come").as_deref(), Some("come"));
+    }
+
+    #[test]
+    fn removed_splits_are_not_offered_again() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("lombard\t300\nia\t300\nlombardo\t2000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        assert_eq!(typed_top(&engine, "Lombardia").as_deref(), Some("Lombard ia"));
+        engine.set_blocked_words(["lombard ia"].into_iter());
+        let after = engine.predict("Lombardia", &[], &[], "", 3);
+        assert!(!after.iter().any(|w| w.eq_ignore_ascii_case("lombard ia")), "{after:?}");
     }
 
     #[test]

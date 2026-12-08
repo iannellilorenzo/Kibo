@@ -83,8 +83,7 @@ class SwipeTraceView(context: Context) : View(context) {
         val gap = 2.5f * density
         val radius = 6 * density
         val wordLetters = s.word.lowercase(Locale.ROOT).toSet()
-        for (i in t.keyChars.indices) {
-            if (i >= t.keyXs.size || i >= t.keyYs.size) break
+        for (i in 0 until minOf(t.keyChars.length, t.keyXs.size, t.keyYs.size)) {
             val cx = t.keyXs[i] * w
             val cy = t.keyYs[i] * h
             rect.set(cx - keyW * w / 2 + gap, cy - keyH * h / 2 + gap, cx + keyW * w / 2 - gap, cy + keyH * h / 2 - gap)

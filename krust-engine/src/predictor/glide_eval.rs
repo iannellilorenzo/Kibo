@@ -11,7 +11,7 @@
 //! finger follows a blended constant-velocity/minimum-jerk profile between targets, a temporal
 //! moving average rounds the corners and the trace is sampled at the touch frame rate.
 
-use super::glide_calibration::{parse_recorded, RecordedSwipe};
+use super::glide_calibration::{parse_recorded, parse_spec, RecordedSwipe};
 use super::*;
 use std::time::Instant;
 
@@ -356,7 +356,6 @@ fn glide_eval_real_dictionaries() {
     }
 }
 
-/// One line of the app's `GlideSampleRecorder` export.
 /// (top-1, top-3) hits over the swipes, decoding each on the keyboard geometry it was drawn on.
 fn replay(engine: &mut PredictorEngine, swipes: &[RecordedSwipe], use_context: bool, misses: &mut Vec<String>) -> (usize, usize) {
     let (mut top1, mut top3) = (0, 0);
@@ -589,7 +588,7 @@ fn calibration_eval() {
             continue;
         };
         let fit_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        let (params, offset) = super::glide_calibration::parse_spec(&cal.spec);
+        let (params, offset) = parse_spec(&cal.spec);
         let accuracy = |p: &GlideParams, off: (f32, f32)| {
             let hits = test
                 .iter()

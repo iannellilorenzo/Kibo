@@ -589,7 +589,7 @@ class LearnedWordsActivity : Activity() {
                 isClickable = false
             }
             restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
-            forgetButton.contentDescription = if (tab == Tab.SWIPES) "Delete swipes of ${entry.word}" else "Forget ${entry.word}"
+            forgetButton.contentDescription = if (swipes) "Delete swipes of ${entry.word}" else "Forget ${entry.word}"
             restoreButton.contentDescription = "Restore ${entry.word}"
             contentDescription = when {
                 split -> "${entry.word}, split of words typed together"

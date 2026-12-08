@@ -50,6 +50,8 @@ pub struct Calibration {
 pub const MIN_CALIBRATION_SWIPES: usize = 40;
 /// The most recent ones only: habits drift, and each candidate decodes all of them.
 const MAX_CALIBRATION_SWIPES: usize = 400;
+/// In key units: past about half a key, the finger would be on a neighbouring key.
+const MAX_AIM_OFFSET: f32 = 0.6;
 /// A word in second or third place is nearer than a miss, which keeps the search from stalling
 /// on weights that move no first guess yet.
 const RUNNER_UP_CREDIT: f32 = 0.3;
@@ -85,8 +87,8 @@ pub(super) fn parse_spec(spec: &str) -> (GlideParams, (f32, f32)) {
             continue;
         }
         match key.trim() {
-            "dx" => offset.0 = value.clamp(-0.6, 0.6),
-            "dy" => offset.1 = value.clamp(-0.6, 0.6),
+            "dx" => offset.0 = value.clamp(-MAX_AIM_OFFSET, MAX_AIM_OFFSET),
+            "dy" => offset.1 = value.clamp(-MAX_AIM_OFFSET, MAX_AIM_OFFSET),
             name => {
                 if let Some((_, knob)) = KNOBS.iter().find(|(n, _)| *n == name) {
                     *knob(&mut params) = value.max(0.01);
@@ -215,7 +217,7 @@ impl PredictorEngine {
                 return 0.0;
             }
             v.sort_unstable_by(f32::total_cmp);
-            v[v.len() / 2].clamp(-0.6, 0.6)
+            v[v.len() / 2].clamp(-MAX_AIM_OFFSET, MAX_AIM_OFFSET)
         };
         (median(&mut dxs), median(&mut dys))
     }

@@ -1112,9 +1112,10 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeExplainPrediction<
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
-/// Fits glide decoding to the recorded swipes: "before\tafter\tswipes\tspec", or null when too
-/// few were drawn on the current keys. Takes a minute on a phone, so it works on a clone of the
-/// engine, which shares the dictionaries: the lock is held only while cloning, and typing goes on.
+/// Fits glide decoding to the recorded swipes: "changed\tbefore\tcurrent\tafter\tswipes\tspec"
+/// (changed is 1 or 0), or null when too few were drawn on the current keys. Takes a minute on a
+/// phone, so it works on a clone of the engine, which shares the dictionaries: the lock is held
+/// only while cloning, and typing goes on.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeCalibrateGlide<'local>(
     mut env: JNIEnv<'local>,
@@ -1128,8 +1129,38 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeCalibrateGlide<'lo
     let Some(cal) = engine.calibrate_glide(&samples) else {
         return std::ptr::null_mut();
     };
-    let result = format!("{}\t{}\t{}\t{}", cal.before, cal.after, cal.swipes, cal.spec);
+    let result = format!(
+        "{}\t{}\t{}\t{}\t{}\t{}",
+        u8::from(cal.changed),
+        cal.before,
+        cal.current,
+        cal.after,
+        cal.swipes,
+        cal.spec
+    );
     env.new_string(result).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+/// Replays recorded swipe lines with the current tuning: one result line per input line, "" for a
+/// swipe drawn on other keys, else "1\tguess" when read right and "0\tguess" when misread. The
+/// lock is taken per swipe, so learning a word never waits for a whole batch.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeReadRecordedSwipes<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    lines: JString<'local>,
+) -> jstring {
+    let lines = env.get_string(&lines).map(String::from).unwrap_or_default();
+    let mut out = String::with_capacity(lines.lines().count() * 16);
+    for line in lines.lines() {
+        let read = predictor::global_predictor().read().ok().and_then(|e| e.read_recorded(line));
+        if let Some((right, guess)) = read {
+            out.push_str(if right { "1\t" } else { "0\t" });
+            out.push_str(&guess);
+        }
+        out.push('\n');
+    }
+    env.new_string(out).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
 /// Applies a fit from nativeCalibrateGlide; "" restores the default weights.

@@ -2707,6 +2707,56 @@ make\t6000\nme\t8000\nmine\t1200\n";
         assert!(failures.is_empty(), "glide top-1 misses:\n{}", failures.join("\n"));
     }
 
+    /// Recorder lines for a user whose finger lands [shift] (normalized) off the keys.
+    fn recorded_lines(engine: &PredictorEngine, shift: (f32, f32)) -> String {
+        let s = &engine.inner;
+        let letters: Vec<(char, f32, f32)> = ('a'..='z')
+            .filter_map(|c| PredictorEngine::letter_index(&s.key_coords, c).and_then(|i| s.key_coords[i]).map(|(x, y)| (c, x, y)))
+            .collect();
+        let csv = |v: &mut dyn Iterator<Item = f32>| v.map(|f| format!("{f:.4}")).collect::<Vec<_>>().join(",");
+        let keys = format!(
+            "{}\t{}\t{}",
+            letters.iter().map(|l| l.0).collect::<String>(),
+            csv(&mut letters.iter().map(|l| l.1)),
+            csv(&mut letters.iter().map(|l| l.2))
+        );
+        let words: Vec<&str> = IT_DICT
+            .lines()
+            .filter_map(|l| l.split('\t').next())
+            .filter(|w| w.len() >= 4 && w.chars().all(|c| c.is_ascii_lowercase()))
+            .take(12)
+            .collect();
+        let mut out = String::new();
+        for style in STYLES {
+            for &word in &words {
+                let (xs, ys) = synth_swipe(engine, word, style);
+                let xs = &mut xs.into_iter().map(|v| (v + shift.0).clamp(0.0, 1.0));
+                let ys = &mut ys.into_iter().map(|v| (v + shift.1).clamp(0.0, 1.0));
+                out.push_str(&format!("{word}\t\t{}\t{}\t{keys}\n", csv(xs), csv(ys)));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn glide_calibration_fits_a_shifted_aim_then_keeps_it() {
+        let mut engine = decode_test_engine();
+        let lines = recorded_lines(&engine, (0.05, 0.1));
+        let first = engine.calibrate_glide(&lines).expect("enough swipes on the current keys");
+        assert!(first.changed && first.after > first.before, "{} -> {}", first.before, first.after);
+
+        engine.set_glide_calibration(&first.spec);
+        let again = engine.calibrate_glide(&lines).expect("enough swipes on the current keys");
+        assert!(!again.changed, "a retune on the same swipes must keep the tuning in use");
+        assert!(again.current >= first.after - 1e-6);
+
+        let line = lines.lines().next().unwrap_or_default();
+        assert!(engine.read_recorded(line).is_some_and(|(right, _)| right), "{line}");
+        let mut cols: Vec<String> = line.split('\t').map(str::to_string).collect();
+        cols[5] = cols[5].split(',').map(|x| format!("{:.4}", x.parse::<f32>().unwrap_or(0.0) * 0.8)).collect::<Vec<_>>().join(",");
+        assert!(engine.read_recorded(&cols.join("\t")).is_none(), "a swipe drawn on other keys cannot be replayed");
+    }
+
     #[test]
     fn glide_italian_long_words_beat_frequent_short_words() {
         assert_glide_top1(&["comunque", "messaggio", "tastiera", "attraverso"]);

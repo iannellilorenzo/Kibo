@@ -38,10 +38,15 @@ pub(super) fn parse_recorded(line: &str) -> Option<RecordedSwipe> {
 }
 
 pub struct Calibration {
-    /// For [`PredictorEngine::set_glide_calibration`].
+    /// The best of the defaults, the tuning in use and the new fit on the held-out swipes, for
+    /// [`PredictorEngine::set_glide_calibration`]: "" for the defaults.
     pub spec: String,
-    /// Share of the held-out swipes decoded right at the first guess, with the defaults and fitted.
+    /// Whether [`Self::spec`] differs from the tuning in use.
+    pub changed: bool,
+    /// Share of the held-out swipes decoded right at the first guess: with the defaults, with the
+    /// tuning in use, and with [`Self::spec`].
     pub before: f32,
+    pub current: f32,
     pub after: f32,
     pub swipes: usize,
 }
@@ -126,9 +131,13 @@ impl PredictorEngine {
         let held_out: Vec<&RecordedSwipe> = recent.iter().skip(3).step_by(4).collect();
         let fit: Vec<&RecordedSwipe> = recent.iter().enumerate().filter(|(i, _)| i % 4 != 3).map(|(_, s)| s).collect();
 
-        let defaults = GlideParams::default();
-        let mut best = (defaults, (0.0, 0.0));
-        let mut best_score = self.fit_score(&fit, &best.0, best.1).1;
+        let defaults = (GlideParams::default(), (0.0, 0.0));
+        let in_use = (self.inner.glide_params, self.inner.glide_offset);
+        let default_score = self.fit_score(&fit, &defaults.0, defaults.1).1;
+        let in_use_score = self.fit_score(&fit, &in_use.0, in_use.1).1;
+        // A retune starts from the tuning in use, so it refines it instead of starting over.
+        let (mut best, mut best_score) =
+            if in_use_score > default_score { (in_use, in_use_score) } else { (defaults, default_score) };
         let mut try_candidate = |params: GlideParams, offset: (f32, f32), best: &mut (GlideParams, (f32, f32))| {
             let score = self.fit_score(&fit, &params, offset).1;
             if score > best_score + 1e-3 {
@@ -139,8 +148,9 @@ impl PredictorEngine {
 
         // Smoothing pulls a fast swipe's ends toward the next letter, so the median can fall short.
         let aim = self.aim_offset(&fit);
+        let base = best.0;
         for share in [1.0, 0.5, 1.5] {
-            try_candidate(defaults, (aim.0 * share, aim.1 * share), &mut best);
+            try_candidate(base, (aim.0 * share, aim.1 * share), &mut best);
         }
         for factors in [[0.6, 1.6], [0.8, 1.25]] {
             for (_, knob) in KNOBS {
@@ -163,13 +173,34 @@ impl PredictorEngine {
             }
         }
 
+        // Held-out swipes pick the winner; ties keep what is in use, then the defaults, so a
+        // retune changes nothing unless the change shows on swipes it never saw.
+        let hits = |c: &(GlideParams, (f32, f32))| self.fit_score(&held_out, &c.0, c.1).0;
+        let (default_hits, in_use_hits, fit_hits) = (hits(&defaults), hits(&in_use), hits(&best));
+        let winner = if in_use_hits >= default_hits && in_use_hits >= fit_hits {
+            in_use
+        } else if default_hits >= fit_hits {
+            defaults
+        } else {
+            best
+        };
         let share = |hits: usize| hits as f32 / held_out.len() as f32;
         Some(Calibration {
-            spec: format_spec(&best.0, best.1),
-            before: share(self.fit_score(&held_out, &defaults, (0.0, 0.0)).0),
-            after: share(self.fit_score(&held_out, &best.0, best.1).0),
+            spec: if winner == defaults { String::new() } else { format_spec(&winner.0, winner.1) },
+            changed: winner != in_use,
+            before: share(default_hits),
+            current: share(in_use_hits),
+            after: share(default_hits.max(in_use_hits).max(fit_hits)),
             swipes: recent.len(),
         })
+    }
+
+    /// For a recorded line: whether the first guess is its word, and that guess ("" for none).
+    /// None for a swipe drawn on other keys, which the current geometry cannot replay.
+    pub fn read_recorded(&self, line: &str) -> Option<(bool, String)> {
+        let swipe = parse_recorded(line).filter(|s| self.drawn_on_current_keys(s))?;
+        let guess = self.decode_glide(&swipe.xs, &swipe.ys, &swipe.prev, 1).into_iter().next().unwrap_or_default();
+        Some((skeleton(&guess).eq(skeleton(&swipe.word)), guess))
     }
 
     /// First guesses that were right, and the search's score (runner-ups earn partial credit).

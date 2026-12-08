@@ -46,7 +46,11 @@ class LearnedWordsActivity : Activity() {
     }
 
     /** [typoOf] is the dictionary word this learned one looks like a slip of. */
-    private class Row(val entry: LearnedVocabulary.Entry, val typoOf: String? = null) {
+    private class Row(
+        val entry: LearnedVocabulary.Entry,
+        val typoOf: String? = null,
+        val misread: Misread? = null
+    ) {
         val key = FuzzyMatcher.Key(entry.word)
     }
 
@@ -56,6 +60,9 @@ class LearnedWordsActivity : Activity() {
         private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
+    /** Of a word's swipes the current keys can replay, how many the engine reads as another word. */
+    private class Misread(val wrong: Int, val checked: Int, val lastAs: String)
+
     private enum class Tab(val label: String) { LEARNED("Learned"), REMOVED("Removed"), SWIPES("Swipes") }
 
     private var tab = Tab.LEARNED
@@ -63,6 +70,11 @@ class LearnedWordsActivity : Activity() {
     // Read off the main thread, since the recordings file runs to megabytes; null until then.
     private var swipeCounts: List<LearnedVocabulary.Entry>? = null
     private var loadingSwipes = false
+    private var misreads: Map<String, Misread>? = null
+    // Percent of the swipes replayed so far, -1 before the check starts.
+    private var checkProgress = -1
+    private var misreadOnly = false
+    @Volatile private var closing = false
     // The Swipes tab keeps a row's actions hidden until it is tapped, so the list stays readable.
     private var expandedSwipeWord: String? = null
     private var rows: List<Row> = emptyList()
@@ -77,6 +89,7 @@ class LearnedWordsActivity : Activity() {
     private lateinit var summary: TextView
     private lateinit var typoBar: LinearLayout
     private lateinit var typoLabel: TextView
+    private lateinit var barAction: Button
     private lateinit var emptyState: TextView
     private lateinit var forgetAll: Button
     private val adapter = WordsAdapter()
@@ -201,9 +214,8 @@ class LearnedWordsActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) }
             addView(typoLabel)
-            addView(pillButton("Forget them", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
-                confirmForgetTypos()
-            })
+            barAction = pillButton("", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}
+            addView(barAction)
         }
         content.addView(typoBar)
 
@@ -273,6 +285,98 @@ class LearnedWordsActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        closing = true
+        super.onDestroy()
+    }
+
+    /**
+     * Replays every recorded swipe with the current tuning, in the background, so the words whose
+     * swipes Kibo still gets wrong can be found and looked at.
+     */
+    private fun checkMisreads() {
+        if (checkProgress >= 0) return
+        checkProgress = 0
+        val appCtx = applicationContext
+        KiboDictionaryLoader.ensureLoadedAsync(this)
+        KiboDictionaryLoader.runAfterLoad {
+            Thread {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                val lines = GlideSampleRecorder.readAll(appCtx).lines().filter { it.isNotBlank() }
+                val wrong = HashMap<String, Int>()
+                val checked = HashMap<String, Int>()
+                val lastAs = HashMap<String, String>()
+                var done = 0
+                for (batch in lines.chunked(40)) {
+                    if (closing) return@Thread
+                    for ((line, read) in batch.zip(KrustBridge.safeReadRecordedSwipes(batch))) {
+                        val (right, guess) = read ?: continue
+                        val word = line.substringBefore('\t')
+                        checked.merge(word, 1, Int::plus)
+                        if (!right) {
+                            wrong.merge(word, 1, Int::plus)
+                            lastAs[word] = guess
+                        }
+                    }
+                    done += batch.size
+                    val percent = (done * 100 / lines.size).coerceAtMost(99)
+                    runOnUiThread {
+                        checkProgress = percent
+                        if (!isDestroyed && tab == Tab.SWIPES) renderBar()
+                    }
+                }
+                val result = checked.mapValues { (word, n) -> Misread(wrong[word] ?: 0, n, lastAs[word].orEmpty()) }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    misreads = result
+                    checkProgress = 100
+                    if (tab == Tab.SWIPES) reload()
+                }
+            }.start()
+        }
+    }
+
+    private fun renderBar() {
+        fun show(label: String, action: String?, onClick: () -> Unit = {}) {
+            typoBar.visibility = View.VISIBLE
+            typoLabel.text = label
+            barAction.text = action.orEmpty()
+            barAction.visibility = if (action != null) View.VISIBLE else View.GONE
+            barAction.setOnClickListener { onClick() }
+        }
+        when (tab) {
+            Tab.LEARNED -> {
+                val typoCount = rows.count { it.typoOf != null }
+                if (typoCount == 0) typoBar.visibility = View.GONE
+                else show(
+                    if (typoCount == 1) "1 word looks like a typo of a dictionary word"
+                    else "$typoCount words look like typos of dictionary words",
+                    "Forget them",
+                    ::confirmForgetTypos
+                )
+            }
+            Tab.REMOVED -> typoBar.visibility = View.GONE
+            Tab.SWIPES -> {
+                val found = misreads
+                val misreadWords = found?.count { it.value.wrong > 0 } ?: 0
+                when {
+                    swipeCounts.isNullOrEmpty() -> typoBar.visibility = View.GONE
+                    found == null -> show("Checking which swipes Kibo misreads\u2026 ${checkProgress.coerceAtLeast(0)}%", null)
+                    found.isEmpty() -> show("Open the keyboard once, then come back: Kibo replays swipes on its keys as they are now.", null)
+                    misreadOnly -> show(
+                        "Words whose swipes Kibo misreads, most misread first",
+                        "Show all"
+                    ) { misreadOnly = false; reload() }
+                    misreadWords == 0 -> show("Kibo reads every swipe it can replay right", null)
+                    else -> show(
+                        if (misreadWords == 1) "1 word has swipes Kibo misreads" else "$misreadWords words have swipes Kibo misreads",
+                        "Show them"
+                    ) { misreadOnly = true; reload() }
+                }
+            }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         if (engineStale) {
@@ -284,19 +388,16 @@ class LearnedWordsActivity : Activity() {
     private fun reload() {
         rows = when (tab) {
             Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
-            Tab.SWIPES -> swipeCounts?.map { Row(it) } ?: emptyList<Row>().also { loadSwipes() }
+            Tab.SWIPES -> swipeCounts
+                ?.map { Row(it, misread = misreads?.get(it.word)) }
+                ?.let { all -> if (misreadOnly) all.filter { (it.misread?.wrong ?: 0) > 0 }.sortedByDescending { it.misread?.wrong } else all }
+                ?: emptyList<Row>().also { loadSwipes() }
             // Likely typos first: they are the ones worth a look.
             Tab.LEARNED -> LearnedVocabulary.entries(this)
                 .map { Row(it, typos[it.word]) }
                 .sortedByDescending { it.typoOf != null }
         }
-        val typoCount = rows.count { it.typoOf != null }
-        typoBar.visibility = if (typoCount > 0) View.VISIBLE else View.GONE
-        typoLabel.text = if (typoCount == 1) {
-            "1 word looks like a typo of a dictionary word"
-        } else {
-            "$typoCount words look like typos of dictionary words"
-        }
+        renderBar()
 
         for ((i, tabView) in tabs.withIndex()) {
             val active = i == tab.ordinal
@@ -310,7 +411,8 @@ class LearnedWordsActivity : Activity() {
                 "typed together included. Kibo never offers them again, even if a dictionary has them. " +
                 "Restore one to see it again."
             Tab.SWIPES -> "Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. " +
-                "Tap a word to see its swipes or delete them, as when they were labelled with the wrong word. They leave the phone only if you export them."
+                "Tap a word to see its swipes, how Kibo reads them now, or delete them, as when they were labelled " +
+                "with the wrong word. They leave the phone only if you export them."
         }
         forgetAll.text = when (tab) {
             Tab.LEARNED -> "Forget all learned words"
@@ -347,6 +449,7 @@ class LearnedWordsActivity : Activity() {
         if (tab == Tab.SWIPES) {
             GlideSampleRecorder.deleteWords(this, listOf(word))
             swipeCounts = swipeCounts?.filterNot { it.word == word }
+            misreads = misreads?.minus(word)
         } else {
             LearnedVocabulary.forget(this, listOf(word))
             engineStale = true
@@ -364,6 +467,7 @@ class LearnedWordsActivity : Activity() {
                 loadingSwipes = false
                 if (isDestroyed) return@runOnUiThread
                 swipeCounts = counts
+                if (counts.isNotEmpty()) checkMisreads()
                 if (tab == Tab.SWIPES) reload()
             }
         }.start()
@@ -373,12 +477,17 @@ class LearnedWordsActivity : Activity() {
         val appCtx = applicationContext
         Thread {
             val samples = GlideSampleRecorder.samples(appCtx, word).toMutableList()
-            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) showSwipeDialog(word, samples) }
+            val reads = KrustBridge.safeReadRecordedSwipes(samples.map { it.line }).toMutableList()
+            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) showSwipeDialog(word, samples, reads) }
         }.start()
     }
 
-    private fun showSwipeDialog(word: String, samples: MutableList<GlideSampleRecorder.Sample>) {
-        var at = samples.lastIndex
+    private fun showSwipeDialog(
+        word: String,
+        samples: MutableList<GlideSampleRecorder.Sample>,
+        reads: MutableList<Pair<Boolean, String>?>
+    ) {
+        var at = reads.indexOfLast { it?.first == false }.takeIf { it >= 0 } ?: samples.lastIndex
         val trace = SwipeTraceView(this).apply {
             background = rounded(uiColor(R.color.kb_background), 16)
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -389,6 +498,12 @@ class LearnedWordsActivity : Activity() {
             setTextColor(uiColor(R.color.key_text))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val verdict = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = MEDIUM
+            setPadding(0, dp(8), 0, 0)
+        }
         val older = iconButton(R.drawable.ic_set_back, "Older swipe") {}
         val newer = iconButton(R.drawable.ic_set_back, "Newer swipe") {}.apply { rotation = 180f }
         lateinit var dialog: AlertDialog
@@ -396,6 +511,15 @@ class LearnedWordsActivity : Activity() {
             val sample = samples[at]
             trace.show(sample)
             position.text = "${at + 1} of ${samples.size}" + sample.prev.takeIf { it.isNotBlank() }?.let { " · after “$it”" }.orEmpty()
+            val read = reads[at]
+            verdict.text = when {
+                read == null -> "Drawn on other keys: Kibo can't replay it on the current layout"
+                read.first -> "Kibo reads it right"
+                read.second.isEmpty() -> "Kibo finds no word in it"
+                else -> "Kibo reads it as “${read.second}”"
+            }
+            verdict.setTextColor(if (read?.first == false) errorColor() else uiColor(R.color.key_text))
+            verdict.alpha = if (read?.first == false) 1f else 0.7f
             older.isEnabled = at > 0
             older.alpha = if (at > 0) 1f else 0.3f
             newer.isEnabled = at < samples.lastIndex
@@ -405,6 +529,12 @@ class LearnedWordsActivity : Activity() {
         newer.setOnClickListener { if (at < samples.lastIndex) { at++; render() } }
         val delete = pillButton("Delete this swipe", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             GlideSampleRecorder.deleteSample(this, samples.removeAt(at))
+            val read = reads.removeAt(at)
+            val m = misreads?.get(word)
+            if (read != null && m != null) {
+                val wrong = if (read.first) m.wrong else m.wrong - 1
+                misreads = misreads.orEmpty() + (word to Misread(wrong, m.checked - 1, m.lastAs))
+            }
             swipeCounts = swipeCounts?.mapNotNull { e ->
                 if (e.word != word) e else LearnedVocabulary.Entry(e.word, e.uses - 1).takeIf { it.uses > 0 }
             }
@@ -420,6 +550,7 @@ class LearnedWordsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(trace)
+            addView(verdict)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -446,6 +577,8 @@ class LearnedWordsActivity : Activity() {
             .setPositiveButton("Delete") { _, _ ->
                 GlideSampleRecorder.clear(this)
                 swipeCounts = emptyList()
+                misreads = emptyMap()
+                misreadOnly = false
                 reload()
             }
             .setNegativeButton("Cancel", null)
@@ -569,9 +702,15 @@ class LearnedWordsActivity : Activity() {
             word.text = entry.word
             // A removed entry with a space is a split the engine offered for words typed together.
             val split = showRemoved && ' ' in entry.word
-            val hint = row.typoOf?.let { "typo of $it?" } ?: "split of words typed together".takeIf { split }
+            val misread = row.misread?.takeIf { it.wrong > 0 }
+            val hint = row.typoOf?.let { "typo of $it?" }
+                ?: "split of words typed together".takeIf { split }
+                ?: misread?.let { m ->
+                    "${m.wrong} of ${m.checked} misread" + m.lastAs.takeIf { it.isNotEmpty() }?.let { ", last as “$it”" }.orEmpty()
+                }
             subtitle.text = hint.orEmpty()
             subtitle.visibility = if (hint != null) View.VISIBLE else View.GONE
+            subtitle.setTextColor(if (misread != null) errorColor() else uiColor(R.color.key_enter_bg))
             keep.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
             val swipes = tab == Tab.SWIPES
@@ -630,6 +769,13 @@ class LearnedWordsActivity : Activity() {
         rounded(fill, radiusDp),
         rounded(Color.WHITE, radiusDp)
     )
+
+    // Material 3 error, as the keyboard uses for removing suggestions.
+    private fun errorColor(): Int {
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return if (night) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
+    }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 

@@ -16,6 +16,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.GlideTuner
 import com.iannox.kibo.learning.LearnedVocabulary
 
 class KiboImeService : InputMethodService() {
@@ -1066,6 +1067,7 @@ class KiboImeService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         keyboardView?.resetTransientModes()
+        GlideTuner.retuneIfDue(this)
     }
 
     /**

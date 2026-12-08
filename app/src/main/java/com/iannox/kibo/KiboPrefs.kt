@@ -814,14 +814,44 @@ object KiboPrefs {
 
     private const val KEY_GLIDE_CALIBRATION = "glide_calibration"
     private const val KEY_GLIDE_CALIBRATION_RESULT = "glide_calibration_result"
+    private const val KEY_GLIDE_AUTO_TUNE = "glide_auto_tune"
+    private const val KEY_GLIDE_SWIPES_SINCE_TUNE = "glide_swipes_since_tune"
+    private const val KEY_RECENT_COLORS = "recent_colors"
+    private const val MAX_RECENT_COLORS = 8
 
     /** Glide weights and aim offset fitted to the user's swipes; "" for the defaults. */
     fun getGlideCalibration(context: Context): String =
         prefs(context).getString(KEY_GLIDE_CALIBRATION, "").orEmpty()
 
-    /** The fit that was applied, for Settings to show. */
+    /** The last tuning run, for Settings to show; its spec is "" when the defaults won. */
     fun getGlideCalibrationResult(context: Context): KrustBridge.GlideFit? =
         prefs(context).getString(KEY_GLIDE_CALIBRATION_RESULT, null)?.let(KrustBridge.GlideFit::parse)
+
+    fun isGlideAutoTuneEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GLIDE_AUTO_TUNE, true)
+
+    fun setGlideAutoTuneEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GLIDE_AUTO_TUNE, enabled).apply()
+    }
+
+    fun getGlideSwipesSinceTune(context: Context): Int =
+        prefs(context).getInt(KEY_GLIDE_SWIPES_SINCE_TUNE, 0)
+
+    fun setGlideSwipesSinceTune(context: Context, count: Int) {
+        prefs(context).edit().putInt(KEY_GLIDE_SWIPES_SINCE_TUNE, count).apply()
+    }
+
+    /** Colors picked in the color picker, most recent first. */
+    fun getRecentColors(context: Context): IntArray =
+        prefs(context).getString(KEY_RECENT_COLORS, "").orEmpty()
+            .split(',').mapNotNull { it.toLongOrNull(16)?.toInt() }.toIntArray()
+
+    fun addRecentColor(context: Context, color: Int) {
+        val recent = (listOf(color) + getRecentColors(context).filter { it != color }).take(MAX_RECENT_COLORS)
+        prefs(context).edit()
+            .putString(KEY_RECENT_COLORS, recent.joinToString(",") { Integer.toHexString(it) })
+            .apply()
+    }
 
     fun setGlideCalibration(context: Context, fit: KrustBridge.GlideFit?) {
         prefs(context).edit()
@@ -1058,6 +1088,7 @@ object KiboPrefs {
         KEY_DOUBLE_SPACE_PERIOD to 'b', KEY_BASE_DICT_ENABLED to 'b',
         KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_CALIBRATION to 's', KEY_GLIDE_CALIBRATION_RESULT to 's',
+        KEY_GLIDE_AUTO_TUNE to 'b', KEY_RECENT_COLORS to 's',
         KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
         KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
@@ -1525,7 +1556,7 @@ object KiboPrefs {
         )
         SettingsGroup.GLIDE -> listOf(
             KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR,
-            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT
+            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_AUTO_TUNE
         )
         SettingsGroup.FEEDBACK -> listOf(
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,

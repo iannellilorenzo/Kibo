@@ -76,6 +76,7 @@ object KrustBridge {
     external fun nativeSetSplitWords(enabled: Boolean)
     external fun nativeCalibrateGlide(samples: String): String?
     external fun nativeSetGlideCalibration(spec: String)
+    external fun nativeReadRecordedSwipes(lines: String): String?
     external fun nativeAddPersonalWord(word: String, langMask: Int)
 
     fun safeClearDictionary() {
@@ -125,19 +126,48 @@ object KrustBridge {
         try { nativeSetSplitWords(enabled) } catch (_: Throwable) {}
     }
 
-    /** Glide decoding fitted to recorded swipes: first-guess accuracy on held-out ones, before and after. */
-    class GlideFit(val before: Float, val after: Float, val swipes: Int, val spec: String, val raw: String) {
+    /**
+     * A glide tuning run. Accuracies are first-guess shares on swipes held out of the fit: with the
+     * default weights, with the tuning that was in use, and with [spec], the best of all three
+     * ("" when it is the defaults). [changed] tells whether [spec] replaced the tuning in use.
+     */
+    class GlideFit(
+        val changed: Boolean,
+        val before: Float,
+        val current: Float,
+        val after: Float,
+        val swipes: Int,
+        val spec: String,
+        val raw: String
+    ) {
         companion object {
             fun parse(raw: String): GlideFit? {
-                val cols = raw.split('\t')
-                if (cols.size != 4) return null
-                return GlideFit(
-                    cols[0].toFloatOrNull() ?: return null,
-                    cols[1].toFloatOrNull() ?: return null,
-                    cols[2].toIntOrNull() ?: return null,
-                    cols[3],
-                    raw
-                )
+                val c = raw.split('\t')
+                return when (c.size) {
+                    6 -> GlideFit(
+                        c[0] == "1",
+                        c[1].toFloatOrNull() ?: return null,
+                        c[2].toFloatOrNull() ?: return null,
+                        c[3].toFloatOrNull() ?: return null,
+                        c[4].toIntOrNull() ?: return null,
+                        c[5],
+                        raw
+                    )
+                    // Saved by 0.28.0, which applied every fit it reported.
+                    4 -> {
+                        val before = c[0].toFloatOrNull() ?: return null
+                        GlideFit(
+                            true,
+                            before,
+                            before,
+                            c[1].toFloatOrNull() ?: return null,
+                            c[2].toIntOrNull() ?: return null,
+                            c[3],
+                            raw
+                        )
+                    }
+                    else -> null
+                }
             }
         }
     }
@@ -145,6 +175,19 @@ object KrustBridge {
     /** Blocks for up to a minute or two: call it off the main thread. Null with too few swipes. */
     fun safeCalibrateGlide(samples: String): GlideFit? =
         try { nativeCalibrateGlide(samples)?.let(GlideFit::parse) } catch (_: Throwable) { null }
+
+    /**
+     * Replays recorded lines with the current tuning: per line, whether the first guess was the
+     * recorded word and what it was, or null for a swipe drawn on other keys. Off the main thread.
+     */
+    fun safeReadRecordedSwipes(lines: List<String>): List<Pair<Boolean, String>?> {
+        val out = try { nativeReadRecordedSwipes(lines.joinToString("\n")) } catch (_: Throwable) { null }
+            ?: return List(lines.size) { null }
+        val results = out.split('\n')
+        return List(lines.size) { i ->
+            results.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { it.startsWith("1") to it.substringAfter('\t') }
+        }
+    }
 
     fun safeSetGlideCalibration(spec: String) {
         try { nativeSetGlideCalibration(spec) } catch (_: Throwable) {}

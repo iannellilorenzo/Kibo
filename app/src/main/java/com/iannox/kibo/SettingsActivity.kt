@@ -29,6 +29,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -37,13 +38,13 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.GlideTuner
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWordsActivity
 import kotlin.math.roundToInt
@@ -122,6 +123,7 @@ class SettingsActivity : Activity() {
     private var personalWordsListContainer: LinearLayout? = null
     private var learnedWordsButton: Button? = null
     private var glideSamplesSubtitle: TextView? = null
+    private var glideRecordingSwitch: CompoundButton? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -748,7 +750,7 @@ class SettingsActivity : Activity() {
                 if (rawWord.isEmpty()) return@setOnClickListener
                 val selectedLangs = personalLangBoxes.filterValues { it.isChecked }.keys.toSet()
                 if (selectedLangs.isEmpty()) {
-                    toast("Select at least one language")
+                    showNotice("Pick at least one language for the word.", NoticeTone.ERROR)
                     return@setOnClickListener
                 }
                 val rawShortcut = personalShortcutInput.text?.toString()?.trim().orEmpty()
@@ -786,11 +788,11 @@ class SettingsActivity : Activity() {
         dictionaryBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
             val tsv = KiboPrefs.exportPersonalWordsTsv(this)
             if (tsv.isEmpty()) {
-                toast("Personal dictionary is empty")
+                showNotice("Your personal dictionary is empty: there is nothing to copy yet.")
             } else {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo Personal Dictionary", tsv))
-                toast("Copied TSV to clipboard")
+                noticeCopied("Personal dictionary copied as TSV")
             }
         })
         dictionaryBody.addView(divider())
@@ -879,13 +881,15 @@ class SettingsActivity : Activity() {
         glideBody.addView(divider())
         updateGlideTrailControlsState()
 
-        glideBody.addView(createSwitchRow(
+        val recordingRow = createSwitchRow(
             title = "Record swipes for tuning",
             subtitle = "Keep your swipes with the word you kept, to tune glide typing to you. Never in password or incognito fields",
             initialValue = KiboPrefs.isGlideRecordingEnabled(this)
         ) { checked ->
             KiboPrefs.setGlideRecordingEnabled(this, checked)
-        })
+        }
+        glideRecordingSwitch = recordingRow.findSwitch()
+        glideBody.addView(recordingRow)
         glideSamplesSubtitle = subsectionSubtitle("")
         glideBody.addView(glideSamplesSubtitle)
         glideBody.addView(createActionButton("Export recorded swipes") {
@@ -1223,8 +1227,14 @@ class SettingsActivity : Activity() {
         if (openSection != null || isSearching()) goHome() else super.onBackPressed()
     }
 
-    private fun toast(message: String, long: Boolean = false) =
-        Toast.makeText(this, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    private fun noticeSaved(ok: Boolean, done: String) =
+        if (ok) showNotice(done, NoticeTone.SUCCESS)
+        else showNotice("The file could not be written. Try another folder.", NoticeTone.ERROR, title = "Not saved")
+
+    // Android 13 and later confirm every copy themselves; a second message would only repeat it.
+    private fun noticeCopied(message: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showNotice(message, NoticeTone.SUCCESS)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -1244,7 +1254,7 @@ class SettingsActivity : Activity() {
     private fun onSettingsImported(result: KiboPrefs.ImportResult?) {
         if (isDestroyed) return
         if (result == null) {
-            toast("Not a Kibo settings file", long = true)
+            showNotice("This file is not a Kibo settings backup, so nothing was changed.", NoticeTone.ERROR, title = "Can't import")
             return
         }
         KiboPrefs.syncToRust(this)
@@ -1254,7 +1264,7 @@ class SettingsActivity : Activity() {
             if (result.personalWords > 0) add("${result.personalWords} personal words")
             if (result.dictionaries > 0) add("${result.dictionaries} dictionaries")
         }.joinToString(", ")
-        toast("Imported $summary")
+        showNotice("Imported $summary", NoticeTone.SUCCESS)
         // Every row was built from the old values.
         recreate()
     }
@@ -1534,21 +1544,23 @@ class SettingsActivity : Activity() {
     ) {
         val langs = KiboPrefs.SUPPORTED_LANGUAGES.toTypedArray()
         val checked = BooleanArray(langs.size) { idx -> langs[idx] in initialSelected }
-        android.app.AlertDialog.Builder(this)
+        lateinit var dialog: android.app.AlertDialog
+        // Apply waits for a language instead of failing after the dialog is gone.
+        fun syncApply() {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
+        }
+        dialog = android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setMultiChoiceItems(langs, checked) { _, which, isChecked ->
                 checked[which] = isChecked
+                syncApply()
             }
             .setPositiveButton("Apply") { _, _ ->
-                val chosen = langs.indices.filter { checked[it] }.map { langs[it] }.toSet()
-                if (chosen.isEmpty()) {
-                    toast("Select at least one language")
-                } else {
-                    onConfirm(chosen)
-                }
+                onConfirm(langs.indices.filter { checked[it] }.map { langs[it] }.toSet())
             }
             .setNegativeButton("Cancel", null)
             .showStyled()
+        syncApply()
     }
 
     @Deprecated("Deprecated in Java")
@@ -1571,7 +1583,7 @@ class SettingsActivity : Activity() {
                         false
                     }
                     runOnUiThread {
-                        toast(if (ok) "Settings exported" else "Could not write the file")
+                        noticeSaved(ok, "Settings exported")
                     }
                 }.start()
             }
@@ -1592,7 +1604,7 @@ class SettingsActivity : Activity() {
                 } catch (_: Exception) {
                     false
                 }
-                toast(if (ok) "Swipes exported" else "Could not write the file")
+                noticeSaved(ok, "Swipes exported")
             }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
@@ -1609,14 +1621,14 @@ class SettingsActivity : Activity() {
                     if (imported != null) {
                         refreshImportedDictionariesList()
                         KiboDictionaryLoader.reloadAllAsync(this)
-                        toast("Imported ${imported.displayName} (${imported.wordCount} words)")
+                        showNotice("${imported.displayName} is ready, with ${imported.wordCount} words.", NoticeTone.SUCCESS, title = "Dictionary imported")
                     } else {
                         val reason = if (displayName.endsWith(".dict", ignoreCase = true)) {
                             "Unsupported .dict: only AOSP main dictionaries (format 2) can be read"
                         } else {
                             "Could not read dictionary file"
                         }
-                        toast(reason, long = true)
+                        showNotice(reason, NoticeTone.ERROR, title = "Couldn't import the dictionary")
                     }
                 }
             }
@@ -2014,7 +2026,7 @@ class SettingsActivity : Activity() {
                         if (KeyboardLayouts.isLetterKey(newChar)) {
                             KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
                         } else {
-                            toast("Letter keys take letters or an apostrophe")
+                            showNotice("Letter keys take a letter or an apostrophe. Symbols go on the symbol pages.", NoticeTone.ERROR)
                         }
                     } else {
                         KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
@@ -2112,7 +2124,7 @@ class SettingsActivity : Activity() {
                         val chosen = targets.filterIndexed { i, _ -> checked[i] }
                         if (chosen.isNotEmpty()) {
                             KiboPrefs.copyLetterRows(this@SettingsActivity, editLang, chosen)
-                            toast("Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}")
+                            showNotice("Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}", NoticeTone.SUCCESS)
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -2772,74 +2784,155 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * Fits glide decoding to the recorded swipes. The fit is applied only when it decodes more of
-     * the swipes held out of it right at the first guess than the default weights do.
+     * Fits glide decoding to the recorded swipes, on demand or by itself every
+     * [GlideTuner.RETUNE_EVERY] new swipes. What it says, and the notices after a run, are meant
+     * to answer "did it help?" and "what do I do next?" without opening anything else.
      */
     private fun createGlideTuningSection(): View {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
-        val subtitle = subsectionSubtitle("")
+        val status = subsectionSubtitle("")
         val percent = { share: Float -> "${(share * 100).roundToInt()}%" }
+        var recorded: Int? = null
         lateinit var tune: Button
         lateinit var reset: Button
+
         fun render() {
             val fit = KiboPrefs.getGlideCalibrationResult(this)
-            subtitle.text = if (fit == null) {
-                "Fit glide typing to where your finger lands and how you swipe, from the swipes recorded on " +
-                    "this keyboard layout. Needs at least ${GlideSampleRecorder.MIN_FOR_TUNING}."
-            } else {
-                "Tuned on ${fit.swipes} swipes: the first guess is right ${percent(fit.before)} → " +
-                    "${percent(fit.after)} of the time, on swipes kept aside to check."
+            val running = GlideTuner.isRunning
+            tune.isEnabled = !running
+            tune.alpha = if (running) 0.5f else 1f
+            tune.text = if (running) "Tuning\u2026" else "Tune to my swipes"
+            reset.visibility = if (!running && fit != null && fit.spec.isNotEmpty()) View.VISIBLE else View.GONE
+            val count = recorded
+            status.text = when {
+                running -> "Tuning\u2026 about a minute. You can keep using the keyboard meanwhile."
+                fit != null && fit.spec.isNotEmpty() ->
+                    "Tuned on ${fit.swipes} swipes: right at the first guess ${percent(fit.after)} of the time, " +
+                        "against ${percent(fit.before)} with the default settings."
+                fit != null ->
+                    "Checked on ${fit.swipes} swipes: the default settings read them best " +
+                        "(${percent(fit.after)} right at the first guess)."
+                count != null && count < GlideTuner.MIN_SWIPES ->
+                    "Kibo can learn where your finger lands and how you swipe. It needs ${GlideTuner.MIN_SWIPES} " +
+                        "recorded swipes: $count so far." +
+                        if (KiboPrefs.isGlideRecordingEnabled(this)) "" else " Turn on Record swipes for tuning above."
+                else -> "Kibo can learn where your finger lands and how you swipe, from your recorded swipes."
             }
-            reset.visibility = if (fit == null) View.GONE else View.VISIBLE
         }
-        tune = createActionButton("Tune to my swipes") {
-            tune.isEnabled = false
-            tune.alpha = 0.5f
-            subtitle.text = "Tuning… it takes a minute or two, and the keyboard works meanwhile."
+
+        fun refreshCount() {
             val appCtx = applicationContext
-            // After any queued dictionary load, but on a thread of its own: the loader stays free.
-            KiboDictionaryLoader.runAfterLoad {
-                Thread {
-                    val fit = KrustBridge.safeCalibrateGlide(GlideSampleRecorder.readAll(appCtx))
-                    val improved = fit != null && fit.after > fit.before
-                    if (improved) KiboPrefs.setGlideCalibration(appCtx, fit)
-                    runOnUiThread {
-                        if (isDestroyed) return@runOnUiThread
-                        tune.isEnabled = true
-                        tune.alpha = 1f
-                        render()
-                        when {
-                            fit == null -> toast(
-                                "Needs ${GlideSampleRecorder.MIN_FOR_TUNING} swipes recorded on this keyboard layout " +
-                                    "(${GlideSampleRecorder.count(appCtx)} recorded in all). Just restarted? Open the keyboard once.",
-                                long = true
-                            )
-                            !improved -> toast(
-                                "Your swipes already decode best with the default weights (${percent(fit.before)} right)",
-                                long = true
-                            )
-                            else -> toast("Glide typing tuned to your swipes")
-                        }
+            Thread {
+                val n = GlideSampleRecorder.count(appCtx)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    recorded = n
+                    render()
+                }
+            }.start()
+        }
+
+        fun report(outcome: GlideTuner.Outcome) {
+            when (outcome) {
+                is GlideTuner.Outcome.NotEnough -> showNotice(
+                    "Tuning uses only swipes drawn on the keyboard as it is now, in the same layout and " +
+                        "orientation, and needs ${GlideTuner.MIN_SWIPES} of them. ${outcome.recorded} are recorded in all.",
+                    title = "Not enough swipes on this layout"
+                )
+                GlideTuner.Outcome.Busy -> showNotice(
+                    "Kibo is already tuning in the background. The result will show here when it is done."
+                )
+                is GlideTuner.Outcome.Done -> {
+                    val fit = outcome.fit
+                    when {
+                        !fit.changed -> showNotice(
+                            "Your current settings already read your swipes best: right at the first guess " +
+                                "${percent(fit.current)} of the time. Nothing was changed.",
+                            title = "Nothing to improve"
+                        )
+                        fit.spec.isEmpty() -> showNotice(
+                            "On your recent swipes the default settings read better (${percent(fit.after)} " +
+                                "against ${percent(fit.current)}), so Kibo went back to them.",
+                            title = "Back to the default settings"
+                        )
+                        else -> showNotice(
+                            "Right at the first guess ${percent(fit.current)} \u2192 ${percent(fit.after)} of the time, " +
+                                "on swipes kept aside to check.",
+                            NoticeTone.SUCCESS,
+                            title = "Glide typing tuned to you"
+                        )
                     }
-                }.start()
+                }
             }
         }
-        reset = createActionButton("Back to the default weights") {
+
+        tune = createActionButton("Tune to my swipes") {
+            val count = recorded
+            if (count != null && count < GlideTuner.MIN_SWIPES) {
+                val recording = KiboPrefs.isGlideRecordingEnabled(this)
+                showNotice(
+                    "Tuning needs ${GlideTuner.MIN_SWIPES} recorded swipes and there are $count. " +
+                        if (recording) "Keep swiping as usual and try again later."
+                        else "Turn on recording, then swipe as usual for a while.",
+                    title = "Not enough swipes yet",
+                    actionLabel = if (recording) null else "Turn on",
+                    action = {
+                        glideRecordingSwitch?.isChecked = true
+                        render()
+                    }
+                )
+                return@createActionButton
+            }
+            GlideTuner.tune(this) { outcome ->
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    refreshCount()
+                    render()
+                    report(outcome)
+                }
+            }
+            render()
+        }
+        reset = createActionButton("Back to the default settings") {
+            val previous = KiboPrefs.getGlideCalibrationResult(this)
             KiboPrefs.setGlideCalibration(this, null)
             render()
+            showNotice(
+                "Glide typing is back to its default settings.",
+                actionLabel = "Undo",
+                action = {
+                    KiboPrefs.setGlideCalibration(this, previous)
+                    render()
+                }
+            )
         }.apply {
             setTextColor(uiColor(R.color.key_text))
             background = rippleBackground(24, uiColor(R.color.key_action_bg))
         }
         section.addView(subsectionTitle("Personal tuning"))
-        section.addView(subtitle)
+        section.addView(status)
         section.addView(tune)
         section.addView(reset)
+        section.addView(createSwitchRow(
+            title = "Keep tuning as you swipe",
+            subtitle = "Every ${GlideTuner.RETUNE_EVERY} new swipes, while the keyboard is hidden. A new tuning " +
+                "replaces the one in use only if it reads your swipes better",
+            initialValue = KiboPrefs.isGlideAutoTuneEnabled(this)
+        ) { checked ->
+            KiboPrefs.setGlideAutoTuneEnabled(this, checked)
+        })
         render()
+        refreshCount()
         return section
+    }
+
+    private fun View.findSwitch(): CompoundButton? = when (this) {
+        is CompoundButton -> this
+        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).findSwitch() }
+        else -> null
     }
 
     private fun subsectionTitle(label: String): TextView = TextView(this).apply {
@@ -3014,7 +3107,7 @@ class SettingsActivity : Activity() {
             if (text.isEmpty()) return@createActionButton
             val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo autocorrect diagnostics", text))
-            toast("Copied to clipboard")
+            noticeCopied("Diagnostics copied")
         })
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -3094,12 +3187,13 @@ class SettingsActivity : Activity() {
             }, null, null, null)
             compoundDrawablePadding = dp(6)
             setOnClickListener {
-                val picker = ColorPickerView(this@SettingsActivity, current())
+                val picker = ColorPickerView(this@SettingsActivity, current(), KiboPrefs.getRecentColors(this@SettingsActivity))
                 android.app.AlertDialog.Builder(this@SettingsActivity)
                     .setTitle(dialogTitle)
-                    .setView(picker)
+                    .setView(ScrollView(this@SettingsActivity).apply { addView(picker) })
                     .setPositiveButton("Apply") { _, _ ->
                         onPick(picker.color)
+                        KiboPrefs.addRecentColor(this@SettingsActivity, picker.color)
                         refresh()
                     }
                     .setNegativeButton("Cancel", null)
@@ -3355,23 +3449,26 @@ class SettingsActivity : Activity() {
             ))
         }
 
-        fun commit() {
+        // False keeps the dialog open, with the problem shown on the field itself.
+        fun commit(): Boolean {
             val typed = input.text?.toString()?.trim()?.toIntOrNull()
             if (typed == null) {
-                toast("Enter a whole number")
-                return
+                input.error = "Enter a whole number"
+                return false
             }
             val snapped = (min + Math.round((typed.coerceIn(min, max) - min) / step.toFloat()) * step).coerceIn(min, max)
             if (snapped != typed) {
-                toast("Set to $snapped $unit (allowed $min\u2013$max)")
+                val steps = if (step > 1) ", in steps of $step" else ""
+                showNotice("Set to $snapped $unit, the nearest allowed value ($min\u2013$max$steps).")
             }
             onPick(snapped)
+            return true
         }
 
         val builder = android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setView(box)
-            .setPositiveButton("Set") { _, _ -> commit() }
+            .setPositiveButton("Set", null)
             .setNegativeButton("Cancel", null)
         if (defaultValue != null) {
             builder.setNeutralButton("Default ($defaultValue)") { _, _ -> onPick(defaultValue) }
@@ -3379,8 +3476,7 @@ class SettingsActivity : Activity() {
         val dialog = builder.create()
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
-                commit()
-                dialog.dismiss()
+                if (commit()) dialog.dismiss()
                 true
             } else {
                 false
@@ -3389,6 +3485,7 @@ class SettingsActivity : Activity() {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()
         SettingsTheme.styleDialog(dialog)
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (commit()) dialog.dismiss() }
         input.requestFocus()
     }
 

@@ -27,9 +27,6 @@ object GlideSampleRecorder {
 
     private class Pending(val prevWord: String, var word: String, val trace: Trace)
 
-    /** Matches MIN_CALIBRATION_SWIPES in krust-engine. */
-    const val MIN_FOR_TUNING = 40
-
     private const val FILE_NAME = "glide_samples.tsv"
     // A swipe takes 1-3 KB: this keeps the last few thousand.
     private const val MAX_BYTES = 6_000_000L
@@ -58,6 +55,7 @@ object GlideSampleRecorder {
     fun flush(context: Context) {
         val sample = pending ?: return
         pending = null
+        GlideTuner.onSwipeRecorded(context)
         val line = format(sample)
         val file = file(context)
         io.execute {

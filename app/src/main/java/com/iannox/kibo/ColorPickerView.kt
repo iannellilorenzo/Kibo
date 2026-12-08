@@ -25,7 +25,7 @@ import android.widget.TextView
  * before and after side by side, and a hex field that follows the picker and drives it.
  * Opaque colors only, as every color it edits is drawn over the keyboard.
  */
-class ColorPickerView(context: Context, initial: Int) : LinearLayout(context) {
+class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArray(0)) : LinearLayout(context) {
 
     var color: Int = initial or OPAQUE
         private set
@@ -40,6 +40,7 @@ class ColorPickerView(context: Context, initial: Int) : LinearLayout(context) {
     private val after = View(context)
     private val hex = EditText(context)
     private var typing = false
+    private val recentDots = ArrayList<Pair<View, Int>>()
 
     init {
         orientation = VERTICAL
@@ -91,7 +92,29 @@ class ColorPickerView(context: Context, initial: Int) : LinearLayout(context) {
             addView(compare, LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(12) })
             addView(hex, LayoutParams(dp(112), dp(44)))
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+        if (recent.isNotEmpty()) addRecentRow(recent)
         render()
+    }
+
+    /** Colors picked before, so one can be reused for another part of the keyboard in one tap. */
+    private fun addRecentRow(recent: IntArray) {
+        addView(TextView(context).apply {
+            text = "Recent"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(ink)
+            alpha = 0.7f
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        for (c in recent) {
+            val opaque = c or OPAQUE
+            val dot = View(context).apply {
+                contentDescription = "Recent color ${hexOf(c)}"
+                setOnClickListener { setColor(opaque) }
+            }
+            recentDots += dot to opaque
+            row.addView(dot, LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(10) })
+        }
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
     }
 
     private fun setColor(value: Int) {
@@ -108,6 +131,13 @@ class ColorPickerView(context: Context, initial: Int) : LinearLayout(context) {
             hex.setText(hexOf(color))
             hex.setSelection(hex.text.length)
             typing = false
+        }
+        for ((dot, c) in recentDots) {
+            dot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(c)
+                if (c == this@ColorPickerView.color) setStroke(dp(3), ink) else setStroke(dp(1), (ink and 0x00FFFFFF) or (0x33 shl 24))
+            }
         }
         satVal.invalidate()
         hueBar.invalidate()

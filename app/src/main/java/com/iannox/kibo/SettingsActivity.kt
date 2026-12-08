@@ -124,6 +124,7 @@ class SettingsActivity : Activity() {
     private var learnedWordsButton: Button? = null
     private var glideSamplesSubtitle: TextView? = null
     private var glideRecordingSwitch: CompoundButton? = null
+    private var refreshGlideTuning: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1240,7 +1241,8 @@ class SettingsActivity : Activity() {
         super.onResume()
         learnedWordsButton?.text = "Manage learned and removed words (${LearnedVocabulary.entries(this).size})"
         refreshSetupCard()
-        glideSamplesSubtitle?.text = "${GlideSampleRecorder.count(this)} swipes recorded"
+        // The recordings file runs to megabytes: counting it here would stall the screen.
+        refreshGlideTuning?.invoke()
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionariesList()
     }
@@ -2830,6 +2832,7 @@ class SettingsActivity : Activity() {
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     recorded = n
+                    glideSamplesSubtitle?.text = "$n swipes recorded"
                     render()
                 }
             }.start()
@@ -2925,7 +2928,8 @@ class SettingsActivity : Activity() {
             KiboPrefs.setGlideAutoTuneEnabled(this, checked)
         })
         render()
-        refreshCount()
+        // onResume counts, also after the keyboard recorded more or retuned while Settings was away.
+        refreshGlideTuning = ::refreshCount
         return section
     }
 

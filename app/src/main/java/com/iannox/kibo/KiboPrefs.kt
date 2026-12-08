@@ -1688,6 +1688,22 @@ object KiboPrefs {
         return merged
     }
 
+    /**
+     * An entry's timer runs from the copy, not from when Kibo saw it: the system clip is synced
+     * again at every keyboard opening, and must not come back with its time reset.
+     */
+    private fun copiedAt(sourceTimestampMs: Long): Long {
+        val now = System.currentTimeMillis()
+        return if (sourceTimestampMs in 1..now) sourceTimestampMs else now
+    }
+
+    /** When the first of [entries] runs out of time, or null if there are none. */
+    fun clipboardExpiryAt(context: Context, entries: List<ClipboardEntry>): Long? {
+        val unpinnedTtlMs = getClipboardTtlMinutes(context) * 60_000L
+        val pinnedTtlMs = getClipboardPinnedTtlMinutes(context) * 60_000L
+        return entries.minOfOrNull { it.createdAtMs + if (it.pinned) pinnedTtlMs else unpinnedTtlMs }
+    }
+
     private fun persistClipboardEntries(
         context: Context,
         sp: SharedPreferences,
@@ -1735,16 +1751,11 @@ object KiboPrefs {
         }
         unmarkKeyDeleted(sp, dedupeKey)
 
-        val now = System.currentTimeMillis()
+        val copiedAt = copiedAt(sourceTimestampMs)
         val current = getClipboardEntries(context)
 
         val existingIdx = current.indexOfFirst { !it.isImage && it.text == text }
-        if (existingIdx != -1) {
-            val existing = current[existingIdx]
-            if ((now - existing.createdAtMs) < 2500L && existingIdx == 0) {
-                return false
-            }
-        }
+        if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return false
 
         val wasPinned = if (existingIdx != -1) current.removeAt(existingIdx).pinned else false
         current.add(
@@ -1753,7 +1764,7 @@ object KiboPrefs {
                 id = nextClipboardId(),
                 text = text,
                 pinned = wasPinned,
-                createdAtMs = now
+                createdAtMs = copiedAt
             )
         )
 
@@ -1771,7 +1782,7 @@ object KiboPrefs {
         try {
             val fingerprint = computeBitmapFingerprint(bitmap)
             val dedupeKey = "IMG:$fingerprint"
-            val now = System.currentTimeMillis()
+            val copiedAt = copiedAt(sourceTimestampMs)
 
             synchronized(this) {
                 val sp = prefs(context)
@@ -1782,12 +1793,7 @@ object KiboPrefs {
 
                 val current = getClipboardEntries(context)
                 val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
-                if (existingIdx != -1) {
-                    val existing = current[existingIdx]
-                    if ((now - existing.createdAtMs) < 3500L && existingIdx == 0) {
-                        return false
-                    }
-                }
+                if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return false
 
                 val newId = nextClipboardId()
                 val fileName = "clip_$newId.png"
@@ -1813,7 +1819,7 @@ object KiboPrefs {
                         imageFileName = fileName,
                         imageFingerprint = fingerprint,
                         pinned = wasPinned,
-                        createdAtMs = now
+                        createdAtMs = copiedAt
                     )
                 )
 

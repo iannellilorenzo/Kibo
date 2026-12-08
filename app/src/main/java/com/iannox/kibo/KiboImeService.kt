@@ -53,6 +53,8 @@ class KiboImeService : InputMethodService() {
         private const val WORD_APOSTROPHES = "'\u2019"
         private const val MAX_AUTO_CLOSERS = 16
         private const val AUTO_CLOSER_TAIL_CHARS = 32
+        // ClipDescription.EXTRA_IS_SENSITIVE, which password managers set; the constant is API 33.
+        private const val EXTRA_CLIP_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         // Characters that join words into one token (URLs, emails, file names, paths).
         private const val TOKEN_JOINERS = "./@:_#\\"
     }
@@ -61,6 +63,9 @@ class KiboImeService : InputMethodService() {
     private var selectionModeActive = false
     private var selectionAnchor = -1
     private var clipboardManager: ClipboardManager? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastSyncedClipAt = 0L
+    private val clipboardExpiry = Runnable { expireClipboard() }
 
     private var lastSyncedWord = ""
     private var lastSyncedToken = ""
@@ -725,12 +730,9 @@ class KiboImeService : InputMethodService() {
     ) {
         override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
             super.onChange(selfChange, uri)
-            keyboardView?.removeCallbacks(screenshotCheckRunnable)
-            val delay = 350L
-            android.os.Handler(android.os.Looper.getMainLooper()).apply {
-                removeCallbacks(screenshotCheckRunnable)
-                postDelayed(screenshotCheckRunnable, delay)
-            }
+            // One Handler for both calls: removeCallbacks only drops what that same Handler posted.
+            mainHandler.removeCallbacks(screenshotCheckRunnable)
+            mainHandler.postDelayed(screenshotCheckRunnable, 350L)
         }
     }
 
@@ -739,8 +741,12 @@ class KiboImeService : InputMethodService() {
             val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
             if (cm != null && cm.hasPrimaryClip()) {
                 val clip = cm.primaryClip
-                if (clip != null && clip.itemCount > 0) {
-                    val clipTimestamp = clip.description?.timestamp ?: System.currentTimeMillis()
+                val clipTimestamp = clip?.description?.timestamp ?: System.currentTimeMillis()
+                // Each keyboard opening syncs again: a clip already seen is not decoded twice.
+                if (clip != null && clip.itemCount > 0 && clipTimestamp != lastSyncedClipAt &&
+                    clip.description?.extras?.getBoolean(EXTRA_CLIP_IS_SENSITIVE) != true
+                ) {
+                    lastSyncedClipAt = clipTimestamp
                     val item = clip.getItemAt(0)
                     val uri = item?.uri ?: item?.intent?.data
                     val desc = clip.description
@@ -759,6 +765,7 @@ class KiboImeService : InputMethodService() {
                             if ((saved || ssAdded) && notifyPanel) {
                                 keyboardView?.post { keyboardView?.refreshClipboardPanel() }
                             }
+                            mainHandler.post { expireClipboard() }
                         }.start()
                         return
                     }
@@ -774,6 +781,7 @@ class KiboImeService : InputMethodService() {
             }
         } catch (_: Throwable) {
         }
+        expireClipboard()
 
         // Also check recent MediaStore screenshots whenever clipboard syncs
         val appCtx = applicationContext
@@ -782,6 +790,35 @@ class KiboImeService : InputMethodService() {
                 keyboardView?.post { keyboardView?.refreshClipboardPanel() }
             }
         }.start()
+    }
+
+    /**
+     * Drops what outlived its timer when it does, not at the next read, and wakes again for the
+     * next one. An expired clip also leaves the system clipboard, where it would still paste.
+     */
+    private fun expireClipboard() {
+        mainHandler.removeCallbacks(clipboardExpiry)
+        val entries = KiboPrefs.getClipboardEntries(this)
+        val now = System.currentTimeMillis()
+        var next = KiboPrefs.clipboardExpiryAt(this, entries)
+        try {
+            val clip = clipboardManager?.primaryClip
+            val copiedAt = clip?.description?.timestamp ?: 0L
+            if (clip != null && copiedAt > 0) {
+                val clipExpiry = copiedAt + KiboPrefs.getClipboardTtlMinutes(this) * 60_000L
+                if (clipExpiry > now) {
+                    next = minOf(next ?: clipExpiry, clipExpiry)
+                } else {
+                    val text = clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim('\u0000')
+                    // A pinned text keeps its clip pasteable until its own, longer timer; an image clip goes at
+                    // the normal one, since its URI matches no saved entry.
+                    if (entries.none { !it.isImage && it.text == text }) clipboardManager?.clearPrimaryClip()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        keyboardView?.refreshClipboardPanel()
+        if (next != null) mainHandler.postDelayed(clipboardExpiry, (next - now).coerceAtLeast(1_000L))
     }
 
     override fun onCreate() {
@@ -801,6 +838,7 @@ class KiboImeService : InputMethodService() {
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
         }
+        expireClipboard()
 
         contentResolver.registerContentObserver(
             android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -811,6 +849,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onDestroy() {
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
+        mainHandler.removeCallbacksAndMessages(null)
 
         try {
             contentResolver.unregisterContentObserver(screenshotObserver)

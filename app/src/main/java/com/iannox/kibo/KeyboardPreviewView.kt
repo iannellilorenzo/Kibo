@@ -58,7 +58,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     fun refresh() {
         val themeMode = KiboPrefs.getThemeMode(context)
-        palette = KeyboardPalette.resolve(context, themeMode)
+        // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
+        palette = KeyboardPalette.resolve(context.applicationContext, themeMode)
         rowHeightDp = KiboPrefs.getKeyHeightDp(context)
         hintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
         // Like the keyboard, a landscape split layout wins over one-handed mode.

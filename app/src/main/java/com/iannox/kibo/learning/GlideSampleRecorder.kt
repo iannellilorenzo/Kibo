@@ -66,9 +66,38 @@ object GlideSampleRecorder {
         }
     }
 
-    fun count(context: Context): Int {
+    /** Read on the recorder's thread, so a deletion queued just before is already counted. */
+    fun count(context: Context): Int = onRecorderThread(0) {
         val file = file(context)
-        return if (file.exists()) file.useLines { lines -> lines.count { it.isNotBlank() } } else 0
+        if (file.exists()) file.useLines { lines -> lines.count { it.isNotBlank() } } else 0
+    }
+
+    /** Recorded swipes per word, most recorded first. Call it off the main thread. */
+    fun wordCounts(context: Context): List<Pair<String, Int>> = onRecorderThread(emptyList()) {
+        val file = file(context)
+        if (!file.exists()) return@onRecorderThread emptyList()
+        file.useLines { lines ->
+            lines.map { it.substringBefore('\t') }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
+        }.toList().sortedByDescending { it.second }
+    }
+
+    // An unreadable file reads as empty, like the appends that swallow their errors.
+    private fun <T> onRecorderThread(fallback: T, read: () -> T): T =
+        try { io.submit<T>(read).get() } catch (_: Exception) { fallback }
+
+    /** Drops the swipes kept for [words], as when one was labelled with a word the user did not mean. */
+    fun deleteWords(context: Context, words: Collection<String>) {
+        val drop = words.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+        if (pending?.word?.lowercase(Locale.ROOT) in drop) pending = null
+        val file = file(context)
+        io.execute {
+            try {
+                if (!file.exists()) return@execute
+                val kept = file.readLines().filter { it.isNotBlank() && it.substringBefore('\t') !in drop }
+                file.writeText(if (kept.isEmpty()) "" else kept.joinToString("\n", postfix = "\n"))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun exportTo(context: Context, out: OutputStream) {

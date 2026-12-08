@@ -50,11 +50,19 @@ class LearnedWordsActivity : Activity() {
         val key = FuzzyMatcher.Key(entry.word)
     }
 
-    private companion object {
-        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    companion object {
+        /** Opens the screen on the swipes recorded for tuning glide typing. */
+        const val EXTRA_SHOW_SWIPES = "show_swipes"
+        private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    private var showRemoved = false
+    private enum class Tab(val label: String) { LEARNED("Learned"), REMOVED("Removed"), SWIPES("Swipes") }
+
+    private var tab = Tab.LEARNED
+    private val showRemoved get() = tab == Tab.REMOVED
+    // Read off the main thread, since the recordings file runs to megabytes; null until then.
+    private var swipeCounts: List<LearnedVocabulary.Entry>? = null
+    private var loadingSwipes = false
     private var rows: List<Row> = emptyList()
     private var visible: List<Row> = emptyList()
     // Forgetting only edits storage; the engine is rebuilt once when the screen is left.
@@ -63,7 +71,7 @@ class LearnedWordsActivity : Activity() {
 
     private lateinit var search: EditText
     private lateinit var description: TextView
-    private val tabs = ArrayList<TextView>(2)
+    private val tabs = ArrayList<TextView>(3)
     private lateinit var summary: TextView
     private lateinit var typoBar: LinearLayout
     private lateinit var typoLabel: TextView
@@ -107,24 +115,24 @@ class LearnedWordsActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(14) }
         }
-        for ((i, label) in listOf("Learned", "Removed").withIndex()) {
-            val tab = TextView(this).apply {
-                text = label
+        for (t in Tab.entries) {
+            val tabView = TextView(this).apply {
+                text = t.label
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = MEDIUM
                 setPadding(0, dp(10), 0, dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
-                    if (showRemoved != (i == 1)) {
-                        showRemoved = i == 1
+                    if (tab != t) {
+                        tab = t
                         search.setText("")
                         reload()
                     }
                 }
             }
-            tabs.add(tab)
-            tabRow.addView(tab)
+            tabs.add(tabView)
+            tabRow.addView(tabView)
         }
         content.addView(tabRow)
 
@@ -225,7 +233,13 @@ class LearnedWordsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(10)
             }
-            setOnClickListener { if (showRemoved) restore(rows.map { it.entry.word }) else confirmForgetAll() }
+            setOnClickListener {
+                when (tab) {
+                    Tab.LEARNED -> confirmForgetAll()
+                    Tab.REMOVED -> restore(rows.map { it.entry.word })
+                    Tab.SWIPES -> confirmDeleteSwipes()
+                }
+            }
         }
         content.addView(forgetAll)
 
@@ -237,6 +251,7 @@ class LearnedWordsActivity : Activity() {
             insets
         }
         setContentView(root)
+        if (intent.getBooleanExtra(EXTRA_SHOW_SWIPES, false)) tab = Tab.SWIPES
         reload()
         findTypos()
     }
@@ -251,7 +266,7 @@ class LearnedWordsActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || found.isEmpty()) return@runOnUiThread
                 typos = found
-                if (!showRemoved) reload()
+                if (tab == Tab.LEARNED) reload()
             }
         }
     }
@@ -265,11 +280,11 @@ class LearnedWordsActivity : Activity() {
     }
 
     private fun reload() {
-        rows = if (showRemoved) {
-            LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
-        } else {
+        rows = when (tab) {
+            Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
+            Tab.SWIPES -> swipeCounts?.map { Row(it) } ?: emptyList<Row>().also { loadSwipes() }
             // Likely typos first: they are the ones worth a look.
-            LearnedVocabulary.entries(this)
+            Tab.LEARNED -> LearnedVocabulary.entries(this)
                 .map { Row(it, typos[it.word]) }
                 .sortedByDescending { it.typoOf != null }
         }
@@ -281,20 +296,25 @@ class LearnedWordsActivity : Activity() {
             "$typoCount words look like typos of dictionary words"
         }
 
-        for ((i, tab) in tabs.withIndex()) {
-            val active = (i == 1) == showRemoved
-            tab.setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
-            tab.background = if (active) rounded(uiColor(R.color.key_enter_bg), 20) else null
+        for ((i, tabView) in tabs.withIndex()) {
+            val active = i == tab.ordinal
+            tabView.setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
+            tabView.background = if (active) rounded(uiColor(R.color.key_enter_bg), 20) else null
         }
-        description.text = if (showRemoved) {
-            "Suggestions you removed from the bar with a long press or a swipe up, splits of words " +
+        description.text = when (tab) {
+            Tab.LEARNED -> "Words Kibo picked up from your typing and swiping, with how often you wrote them. " +
+                "Forgetting a word removes its boost and its sentence context; it is learned again only if you keep using it."
+            Tab.REMOVED -> "Suggestions you removed from the bar with a long press or a swipe up, splits of words " +
                 "typed together included. Kibo never offers them again, even if a dictionary has them. " +
                 "Restore one to see it again."
-        } else {
-            "Words Kibo picked up from your typing, with how often you wrote them. Forgetting a " +
-                "word removes its boost and its sentence context; it is learned again only if you keep using it."
+            Tab.SWIPES -> "Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. " +
+                "Delete a word's swipes if they were labelled with the wrong word. They leave the phone only if you export them."
         }
-        forgetAll.text = if (showRemoved) "Restore all removed words" else "Forget all learned words"
+        forgetAll.text = when (tab) {
+            Tab.LEARNED -> "Forget all learned words"
+            Tab.REMOVED -> "Restore all removed words"
+            Tab.SWIPES -> "Delete all recorded swipes"
+        }
         applyFilter()
     }
 
@@ -312,6 +332,8 @@ class LearnedWordsActivity : Activity() {
         emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         emptyState.text = when {
             rows.isNotEmpty() -> "No word matches \"$query\""
+            tab == Tab.SWIPES && swipeCounts == null -> "Loading swipes\u2026"
+            tab == Tab.SWIPES -> "No swipes recorded. Turn on Record swipes for tuning in Settings > Glide typing."
             showRemoved -> "Nothing removed. Long-press or swipe up a suggestion on the keyboard to remove it."
             else -> "Nothing learned yet"
         }
@@ -320,9 +342,43 @@ class LearnedWordsActivity : Activity() {
     }
 
     private fun forget(word: String) {
-        LearnedVocabulary.forget(this, listOf(word))
-        engineStale = true
+        if (tab == Tab.SWIPES) {
+            GlideSampleRecorder.deleteWords(this, listOf(word))
+            swipeCounts = swipeCounts?.filterNot { it.word == word }
+        } else {
+            LearnedVocabulary.forget(this, listOf(word))
+            engineStale = true
+        }
         reload()
+    }
+
+    private fun loadSwipes() {
+        if (loadingSwipes) return
+        loadingSwipes = true
+        val appCtx = applicationContext
+        Thread {
+            val counts = GlideSampleRecorder.wordCounts(appCtx).map { (word, n) -> LearnedVocabulary.Entry(word, n) }
+            runOnUiThread {
+                loadingSwipes = false
+                if (isDestroyed) return@runOnUiThread
+                swipeCounts = counts
+                if (tab == Tab.SWIPES) reload()
+            }
+        }.start()
+    }
+
+    private fun confirmDeleteSwipes() {
+        val total = swipeCounts.orEmpty().sumOf { it.uses }
+        AlertDialog.Builder(this)
+            .setTitle("Delete all recorded swipes?")
+            .setMessage("${if (total == 1) "1 swipe" else "$total swipes"} of ${wordCount(rows.size)} will be deleted. Glide typing itself is not affected.")
+            .setPositiveButton("Delete") { _, _ ->
+                GlideSampleRecorder.clear(this)
+                swipeCounts = emptyList()
+                reload()
+            }
+            .setNegativeButton("Cancel", null)
+            .showStyled()
     }
 
     private fun keepAsWritten(word: String) {
@@ -445,10 +501,11 @@ class LearnedWordsActivity : Activity() {
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
             forgetButton.visibility = if (showRemoved) View.GONE else View.VISIBLE
             restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
-            forgetButton.contentDescription = "Forget ${entry.word}"
+            forgetButton.contentDescription = if (tab == Tab.SWIPES) "Delete swipes of ${entry.word}" else "Forget ${entry.word}"
             restoreButton.contentDescription = "Restore ${entry.word}"
             contentDescription = when {
                 split -> "${entry.word}, split of words typed together"
+                tab == Tab.SWIPES -> "${entry.word}, ${entry.uses} swipes recorded"
                 showRemoved -> entry.word
                 else -> "${entry.word}, used ${entry.uses} times"
             }

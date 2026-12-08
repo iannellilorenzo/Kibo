@@ -569,6 +569,8 @@ class SettingsActivity : Activity() {
             KiboPrefs.setDoubleSpacePeriodEnabled(this, checked)
         })
         correctionBody.addView(divider())
+        correctionBody.addView(createAutoPairSection())
+        correctionBody.addView(divider())
 
         correctionBody.addView(highlightSelectorContainer)
         correctionBody.addView(divider())
@@ -636,36 +638,37 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = dp(6)
+                bottomMargin = dp(8)
             }
         }
 
         val personalWordInput = EditText(this).apply {
-            hint = "Add word (exact case)..."
+            hint = "Word, exact case"
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(getColor(R.color.key_text))
             setHintTextColor(withAlpha(getColor(R.color.key_text), 0x99))
-            background = roundedBox(getColor(R.color.key_action_bg), 10)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
-            }
+            background = roundedBox(getColor(R.color.kb_background), 16)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
         }
 
         val personalShortcutInput = EditText(this).apply {
-            hint = "Shortcut (opt.)"
+            hint = "Shortcut (optional)"
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(getColor(R.color.key_text))
             setHintTextColor(withAlpha(getColor(R.color.key_text), 0x99))
-            background = roundedBox(getColor(R.color.key_action_bg), 10)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.75f).apply {
+            background = roundedBox(getColor(R.color.kb_background), 16)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(8)
             }
         }
@@ -697,13 +700,16 @@ class SettingsActivity : Activity() {
         val addPersonalBtn = Button(this).apply {
             text = "Add"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = mediumFont
             setTextColor(getColor(R.color.key_enter_text))
-            background = roundedBox(getColor(R.color.key_enter_bg), 10)
+            background = rippleBackground(22, getColor(R.color.key_enter_bg))
+            stateListAnimator = null
+            minWidth = 0
+            minHeight = 0
             minimumWidth = 0
             minimumHeight = 0
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(22), dp(12), dp(22), dp(12))
             setOnClickListener {
                 val rawWord = personalWordInput.text?.toString()?.trim().orEmpty()
                 if (rawWord.isEmpty()) return@setOnClickListener
@@ -721,7 +727,7 @@ class SettingsActivity : Activity() {
             }
         }
 
-        personalInputRow.addView(personalWordInput)
+        dictionaryBody.addView(personalWordInput)
         personalInputRow.addView(personalShortcutInput)
         personalInputRow.addView(addPersonalBtn)
         dictionaryBody.addView(personalInputRow)
@@ -1587,62 +1593,34 @@ class SettingsActivity : Activity() {
         box.removeAllViews()
         val entries = KiboPrefs.getPersonalWords(this)
         if (entries.isEmpty()) {
-            box.addView(TextView(this).apply {
-                text = "No personal words saved yet"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setTextColor(getColor(R.color.key_text))
-                alpha = 0.6f
-                setPadding(0, dp(2), 0, dp(6))
-            })
+            box.addView(emptyListLabel("No personal words saved yet"))
             return
         }
 
-        for (entry in entries) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
-            }
-
-            row.addView(TextView(this).apply {
-                text = if (entry.shortcut.isNotEmpty()) "${entry.word}  (${entry.shortcut})" else entry.word
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(R.color.key_text))
+        for ((i, entry) in entries.withIndex()) {
+            val row = groupedRow(i, entries.size)
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@SettingsActivity).apply {
+                    text = entry.word
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    typeface = mediumFont
+                    setTextColor(getColor(R.color.key_text))
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    val langs = entry.languages.joinToString(" · ")
+                    text = if (entry.shortcut.isNotEmpty()) "Shortcut “${entry.shortcut}” • $langs" else langs
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(getColor(R.color.key_text))
+                    alpha = 0.65f
+                })
             })
-
-            row.addView(TextView(this).apply {
-                text = entry.languages.joinToString(" · ")
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(R.color.key_enter_bg))
-                setPadding(dp(8), dp(4), dp(8), dp(4))
+            row.addView(iconButton(R.drawable.ic_set_close, "Delete ${entry.word}") {
+                KiboPrefs.deletePersonalWord(this@SettingsActivity, entry.id)
+                refreshPersonalWordsList()
+                KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
             })
-
-            row.addView(Button(this).apply {
-                text = "✕"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(R.color.key_text))
-                background = roundedBox(getColor(R.color.key_bg), 8)
-                minimumWidth = 0
-                minimumHeight = 0
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginStart = dp(6)
-                }
-                setOnClickListener {
-                    KiboPrefs.deletePersonalWord(this@SettingsActivity, entry.id)
-                    refreshPersonalWordsList()
-                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
-                }
-            })
-
             box.addView(row)
         }
     }
@@ -1666,22 +1644,12 @@ class SettingsActivity : Activity() {
         box.removeAllViews()
         val dicts = KiboPrefs.getImportedDictionaries(this)
         if (dicts.isEmpty()) {
-            box.addView(TextView(this).apply {
-                text = "No external dictionaries imported yet"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setTextColor(getColor(R.color.key_text))
-                alpha = 0.6f
-                setPadding(0, dp(4), 0, dp(8))
-            })
+            box.addView(emptyListLabel("No external dictionaries imported yet"))
             return
         }
 
-        for (dict in dicts) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(6), 0, dp(6))
-            }
+        for ((i, dict) in dicts.withIndex()) {
+            val row = groupedRow(i, dicts.size)
 
             val infoCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1691,8 +1659,8 @@ class SettingsActivity : Activity() {
             }
             infoCol.addView(TextView(this).apply {
                 text = dict.displayName
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = mediumFont
                 setTextColor(getColor(R.color.key_text))
             })
             val countLabel = when {
@@ -1712,13 +1680,17 @@ class SettingsActivity : Activity() {
             val langBtn = Button(this).apply {
                 text = "Lang"
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = Typeface.DEFAULT_BOLD
+                isSingleLine = true
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = mediumFont
                 setTextColor(getColor(R.color.key_text))
-                background = roundedBox(getColor(R.color.key_action_bg), 8)
+                background = rippleBackground(16, getColor(R.color.key_action_bg))
+                stateListAnimator = null
+                minWidth = 0
+                minHeight = 0
                 minimumWidth = 0
                 minimumHeight = 0
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setPadding(dp(12), dp(6), dp(12), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1740,29 +1712,11 @@ class SettingsActivity : Activity() {
                 KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
             })
 
-            val delBtn = android.widget.Button(this).apply {
-                text = "✕"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(R.color.key_text))
-                background = roundedBox(getColor(R.color.key_bg), 8)
-                minimumWidth = 0
-                minimumHeight = 0
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginStart = dp(8)
-                }
-                setOnClickListener {
-                    KiboPrefs.deleteImportedDictionary(this@SettingsActivity, dict.id)
-                    refreshImportedDictionariesList()
-                    KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
-                }
-            }
-            row.addView(delBtn)
+            row.addView(iconButton(R.drawable.ic_set_close, "Delete ${dict.displayName}") {
+                KiboPrefs.deleteImportedDictionary(this@SettingsActivity, dict.id)
+                refreshImportedDictionariesList()
+                KiboDictionaryLoader.reloadAllAsync(this@SettingsActivity)
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
 
             box.addView(row)
         }
@@ -2709,17 +2663,46 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) }
-        addView(ImageView(this@SettingsActivity).apply {
+        addView(iconButton(R.drawable.ic_set_back, "Back") { goHome() }.apply {
             tag = BACK_TAG
             visibility = View.GONE
-            setImageResource(R.drawable.ic_set_back)
-            imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
-            scaleType = ImageView.ScaleType.CENTER
-            background = rippleBackground(22)
-            contentDescription = "Back"
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) }
-            setOnClickListener { goHome() }
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(6)
         })
+    }
+
+    private fun iconButton(icon: Int, label: String, onClick: () -> Unit) = ImageView(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(getColor(R.color.key_text))
+        scaleType = ImageView.ScaleType.CENTER
+        background = rippleBackground(22)
+        contentDescription = label
+        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        setOnClickListener { onClick() }
+    }
+
+    /** A row of a list drawn as one rounded group: round outer corners, nearly square inner ones. */
+    private fun groupedRow(position: Int, count: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = roundedBox(
+            getColor(R.color.kb_background),
+            if (position == 0) 18 else 4,
+            if (position == count - 1) 18 else 4
+        )
+        setPadding(dp(16), dp(6), dp(4), dp(6))
+        minimumHeight = dp(56)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(2) }
+    }
+
+    private fun emptyListLabel(label: String) = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextColor(getColor(R.color.key_text))
+        alpha = 0.6f
+        setPadding(0, dp(4), 0, dp(8))
     }
 
     private fun cardTitle(label: String) = TextView(this).apply {
@@ -2767,6 +2750,59 @@ class SettingsActivity : Activity() {
         setTextColor(getColor(R.color.key_text))
         alpha = 0.7f
         setPadding(0, dp(2), 0, dp(8))
+    }
+
+    /** One chip per pair, each turned on or off by itself. */
+    private fun createAutoPairSection(): View {
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        section.addView(subsectionTitle("Close brackets and quotes"))
+        section.addView(subsectionSubtitle(
+            "Typing an opening one writes its pair with the cursor in between, or wraps the selected text. " +
+                "Typing the closing one steps over it, and Backspace on an empty pair removes both"
+        ))
+        val perRow = 4
+        for (rowPairs in KiboPrefs.AUTO_PAIRS.chunked(perRow)) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+            for ((i, pair) in rowPairs.withIndex()) {
+                row.addView(autoPairChip(pair).apply {
+                    if (i == perRow - 1) (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+                })
+            }
+            section.addView(row)
+        }
+        return section
+    }
+
+    private fun autoPairChip(pair: String) = TextView(this).apply {
+        text = "${pair[0]} ${pair[1]}"
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        typeface = mediumFont
+        contentDescription = "Close $pair automatically"
+        setPadding(0, dp(10), 0, dp(10))
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        }
+        fun render() {
+            val on = pair in KiboPrefs.getAutoPairs(this@SettingsActivity)
+            isSelected = on
+            setTextColor(getColor(if (on) R.color.key_enter_text else R.color.key_text))
+            background = rippleBackground(16, getColor(if (on) R.color.key_enter_bg else R.color.kb_background))
+        }
+        render()
+        setOnClickListener {
+            KiboPrefs.setAutoPairEnabled(this@SettingsActivity, pair, !isSelected)
+            render()
+        }
     }
 
     private fun createSegmentedSelector(
@@ -2821,7 +2857,7 @@ class SettingsActivity : Activity() {
         }
         section.addView(subsectionTitle("Autocorrect diagnostics"))
         section.addView(subsectionSubtitle(
-            "Type a word to see the candidates Kibo weighs, with their scores and dictionary counts. " +
+            "Type a word (cjao, say) and the one before it to see the candidates Kibo weighs, with their scores and dictionary counts. " +
                 "A word no dictionary knows stays as typed unless a candidate scores above the bar shown"
         ))
         fun input(hintText: String) = EditText(this).apply {
@@ -2835,10 +2871,10 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val prevInput = input("Word before (optional)").apply {
+        val prevInput = input("Previous word").apply {
             (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
         }
-        val wordInput = input("Typed word, e.g. cjao")
+        val wordInput = input("Typed word")
         section.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, dp(8))

@@ -31,6 +31,7 @@ import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
+import com.iannox.kibo.errorColor
 import com.iannox.kibo.showStyled
 import com.iannox.kibo.uiColor
 
@@ -509,14 +510,14 @@ class LearnedWordsActivity : Activity() {
         lateinit var dialog: AlertDialog
         fun render() {
             val sample = samples[at]
-            trace.show(sample)
+            trace.show(sample, reads[at]?.takeIf { !it.first }?.second)
             position.text = "${at + 1} of ${samples.size}" + sample.prev.takeIf { it.isNotBlank() }?.let { " · after “$it”" }.orEmpty()
             val read = reads[at]
             verdict.text = when {
                 read == null -> "Drawn on other keys: Kibo can't replay it on the current layout"
                 read.first -> "Kibo reads it right"
                 read.second.isEmpty() -> "Kibo finds no word in it"
-                else -> "Kibo reads it as “${read.second}”"
+                else -> "Kibo reads it as “${read.second}”, the dashed path"
             }
             verdict.setTextColor(if (read?.first == false) errorColor() else uiColor(R.color.key_text))
             verdict.alpha = if (read?.first == false) 1f else 0.7f
@@ -769,13 +770,6 @@ class LearnedWordsActivity : Activity() {
         rounded(fill, radiusDp),
         rounded(Color.WHITE, radiusDp)
     )
-
-    // Material 3 error, as the keyboard uses for removing suggestions.
-    private fun errorColor(): Int {
-        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        return if (night) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
-    }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 

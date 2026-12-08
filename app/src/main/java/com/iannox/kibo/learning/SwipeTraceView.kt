@@ -2,12 +2,15 @@ package com.iannox.kibo.learning
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import com.iannox.kibo.R
+import com.iannox.kibo.errorColor
 import com.iannox.kibo.uiColor
+import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.abs
 
@@ -18,6 +21,8 @@ import kotlin.math.abs
 class SwipeTraceView(context: Context) : View(context) {
 
     private var sample: GlideSampleRecorder.Sample? = null
+    // Keys of the word Kibo read instead, in order, to draw the path that word would take.
+    private var misreadKeys = IntArray(0)
     private var keyW = 0.1f
     private var keyH = 0.25f
     private var heightPerWidth = 0.6f
@@ -44,12 +49,23 @@ class SwipeTraceView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = 2.5f * density
     }
+    private val misreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.errorColor()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        pathEffect = DashPathEffect(floatArrayOf(8 * density, 6 * density), 0f)
+    }
+    private val misreadDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.errorColor() }
     private val path = Path()
     private val rect = RectF()
 
-    fun show(sample: GlideSampleRecorder.Sample) {
+    /** [readAs] is the word Kibo read the swipe as, when that is not its word. */
+    fun show(sample: GlideSampleRecorder.Sample, readAs: String? = null) {
         this.sample = sample
         val t = sample.trace
+        misreadKeys = keysOf(readAs.orEmpty(), t)
         // Coordinates are fractions of the keyboard, whose size was not saved: the gaps between
         // neighbouring key centres give the key size, and keys are about 1.4 times taller than wide.
         keyW = smallestGap(t.keyXs, t.keyYs, horizontal = true) ?: 0.1f
@@ -57,6 +73,16 @@ class SwipeTraceView(context: Context) : View(context) {
         heightPerWidth = (1.4f * keyW / keyH).coerceIn(0.3f, 1.2f)
         requestLayout()
         invalidate()
+    }
+
+    // Accented letters sit on their base letter's key; a letter typed twice is one stop.
+    private fun keysOf(word: String, t: GlideSampleRecorder.Trace): IntArray {
+        val keys = ArrayList<Int>()
+        for (c in Normalizer.normalize(word.lowercase(Locale.ROOT), Normalizer.Form.NFD)) {
+            val k = t.keyChars.indexOf(c)
+            if (k in 0 until minOf(t.keyXs.size, t.keyYs.size) && keys.lastOrNull() != k) keys += k
+        }
+        return keys.toIntArray()
     }
 
     private fun smallestGap(xs: FloatArray, ys: FloatArray, horizontal: Boolean): Float? {
@@ -90,6 +116,16 @@ class SwipeTraceView(context: Context) : View(context) {
             val c = t.keyChars[i]
             canvas.drawRoundRect(rect, radius, radius, if (c in wordLetters) wordKeyPaint else keyPaint)
             canvas.drawText(c.toString(), cx, cy - (labelPaint.ascent() + labelPaint.descent()) / 2, labelPaint)
+        }
+        if (misreadKeys.isNotEmpty()) {
+            path.reset()
+            for ((n, k) in misreadKeys.withIndex()) {
+                val x = t.keyXs[k] * w
+                val y = t.keyYs[k] * h
+                if (n == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                canvas.drawCircle(x, y, 3.5f * density, misreadDot)
+            }
+            canvas.drawPath(path, misreadPaint)
         }
         path.reset()
         path.moveTo(t.xs[0] * w, t.ys[0] * h)

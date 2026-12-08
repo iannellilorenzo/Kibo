@@ -74,6 +74,16 @@ const TYPING_CONTEXT_MAX: f32 = TYPED_WORD_MARGIN;
 /// `SPLIT_SLIP_COST` when a key above the space bar stood in for it ("ciaobcome").
 const SPLIT_COST: f32 = 0.8;
 const SPLIT_SLIP_COST: f32 = 0.6;
+/// A real word missing from the dictionaries ("accendeva", "lombardia") still runs along known
+/// words past the split ("accendevano", "lombardi") and ends a letter or two short of one; two
+/// words typed together rarely do. Charged per such letter, these cut splits of unlisted Italian
+/// words from 42% to 20% while keeping 95% of run-together pairs (`split_eval`).
+const SPLIT_PAST_COST: f32 = 1.0;
+const SPLIT_NEAR_WORD_COST: f32 = 1.0;
+/// A split replaces the typed letters only this far above keeping them; below it is offered in
+/// the bar, so a wrong split costs a glance rather than an autocorrection. With the costs above it
+/// brings autocorrections of unlisted words into two from 42% to 10%.
+const SPLIT_AUTOCORRECT_MARGIN: f32 = 1.5;
 /// Likeliest next words kept per previous word of a binary dictionary.
 const CORPUS_SUCCESSORS_KEPT: usize = 4;
 /// A word the user wrote after the previous word before outranks the dictionary's guesses.
@@ -518,6 +528,8 @@ struct PredictorState {
     successor_words: Vec<Box<str>>,
     /// Lowercase words the user removed from suggestions; they survive dictionary reloads.
     blocked_words: HashSet<String>,
+    /// Whether letters typed without a space may be read as two words ("ciaocome").
+    split_words: bool,
     glide_params: GlideParams,
 }
 
@@ -726,6 +738,7 @@ impl PredictorEngine {
             corpus_successors: HashMap::new(),
             successor_words: Vec::new(),
             blocked_words: HashSet::new(),
+            split_words: true,
             glide_params: GlideParams::default(),
         };
 
@@ -787,6 +800,10 @@ impl PredictorEngine {
             .filter(|w| !w.is_empty())
             .map(|w| w.chars().flat_map(char::to_lowercase).collect())
             .collect();
+    }
+
+    pub fn set_split_words(&mut self, enabled: bool) {
+        Arc::make_mut(&mut self.inner).split_words = enabled;
     }
 
     pub fn clear_personal_words(&mut self) {
@@ -1148,6 +1165,9 @@ impl PredictorEngine {
     /// place of Space: the most frequent such pair and its score, comparable to a prediction's.
     fn split_run_together(&self, typed: &str) -> Option<(String, f32)> {
         let s = &self.inner;
+        if !s.split_words {
+            return None;
+        }
         let mut buf = ['\0'; 48];
         let mut len = 0;
         for c in typed.chars().flat_map(char::to_lowercase) {
@@ -1187,6 +1207,14 @@ impl PredictorEngine {
             }
             std::str::from_utf8(&bytes[..n]).is_ok_and(|w| s.blocked_words.contains(w))
         };
+        // How far the typed letters run along known words, wherever they split.
+        let mut depth = 0usize;
+        let mut node = 0usize;
+        for &ch in lower {
+            let Some(next) = s.nodes[node].find_child(ch) else { break };
+            node = next;
+            depth += 1;
+        }
         let mut best: Option<(usize, usize, f32)> = None;
         for at in 2..=lower.len() - 2 {
             let slips: &[usize] = if at + 3 <= lower.len() && above_space(lower[at]) { &[0, 1] } else { &[0] };
@@ -1200,6 +1228,8 @@ impl PredictorEngine {
                 let score = TYPING_FREQ_W * (left.min(right) as f32 + 1.0).ln()
                     + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
                     - SPLIT_COST
+                    - SPLIT_PAST_COST * depth.saturating_sub(at) as f32
+                    - SPLIT_NEAR_WORD_COST * 3usize.saturating_sub(lower.len() - depth) as f32
                     - skip as f32 * SPLIT_SLIP_COST;
                 if best.is_none_or(|(_, _, b)| score > b) {
                     best = Some((at, skip, score));
@@ -2056,12 +2086,16 @@ impl PredictorEngine {
                 return elided;
             }
             let mut best = prediction.top_score;
+            let unknown = self.unknown_word_score();
             if let Some((split, score)) = self.split_run_together(typed_word) {
-                let at = if score > best { 0 } else { 1.min(prediction.words.len()) };
+                let confident = score >= unknown + SPLIT_AUTOCORRECT_MARGIN;
+                let at = if score > best && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
                 prediction.words.insert(at, split);
-                best = best.max(score);
+                if confident {
+                    best = best.max(score);
+                }
             }
-            if !prediction.words.is_empty() && best < self.unknown_word_score() {
+            if !prediction.words.is_empty() && best < unknown {
                 prediction.words.insert(0, typed_word.to_string());
             }
             prediction.words.truncate(max_results.max(1));
@@ -2891,6 +2925,16 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
     }
 
     #[test]
+    fn unlisted_words_running_along_known_ones_are_not_split() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("di\t9000000\naccende\t5000\nva\t40000\naccendevano\t800\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        // "accendev" leads on to "accendevano": a word the dictionary lacks, kept as typed.
+        let bar = engine.predict("accendeva", &[], &[], "", 3);
+        assert_ne!(bar.first().map(String::as_str), Some("accende va"), "{bar:?}");
+    }
+
+    #[test]
     fn removed_splits_are_not_offered_again() {
         let mut engine = PredictorEngine::new();
         engine.merge_dictionary("lombard\t300\nia\t300\nlombardo\t2000\n", LANG_IT);
@@ -2899,6 +2943,17 @@ piu'\t29996\nla\t3887197\nlà\t43774\n",
         engine.set_blocked_words(["lombard ia"].into_iter());
         let after = engine.predict("Lombardia", &[], &[], "", 3);
         assert!(!after.iter().any(|w| w.eq_ignore_ascii_case("lombard ia")), "{after:?}");
+    }
+
+    #[test]
+    fn splits_can_be_turned_off() {
+        let mut engine = PredictorEngine::new();
+        engine.merge_dictionary("ciao\t5000\ncome\t6000\n", LANG_IT);
+        engine.set_active_language_mask(LANG_IT);
+        engine.set_split_words(false);
+        assert!(!engine.predict("ciaocome", &[], &[], "", 3).iter().any(|w| w.contains(' ')));
+        engine.set_split_words(true);
+        assert_eq!(typed_top(&engine, "ciaocome").as_deref(), Some("ciao come"));
     }
 
     #[test]

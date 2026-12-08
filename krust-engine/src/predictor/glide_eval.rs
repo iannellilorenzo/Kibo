@@ -467,3 +467,97 @@ fn recorded_swipe_lines_replay_on_their_own_geometry() {
     assert_eq!(replay(&mut engine, &[swipe], true, &mut Vec::new()), (1, 1));
     assert!(parse_recorded("ciao\tsono\t0.1,abc\t0.2\tq\t0.1\t0.1").is_none());
 }
+
+/// Run-together words: how often two words typed without a space are split (wanted), against
+/// how often a real but unlisted word gets split instead (the IT list is cut at 60k words and
+/// the next ones are typed). Pairs come three ways: frequency-weighted IT words, uniform IT words
+/// from the top 3000, and real English pairs from the AOSP dictionary.
+/// `KIBO_SPLIT_WORDS=a,b` also prints how each is read.
+#[test]
+#[ignore]
+fn split_eval() {
+    let (Some(it), Some(en)) = (read_dict("KIBO_DICT_IT"), read_dict("KIBO_DICT_EN")) else {
+        println!("KIBO_DICT_IT/EN not set, skipping");
+        return;
+    };
+    let it_all = parse_words(&it.text, 200_000);
+    let kept: String = it.text.lines().take(60_000).map(|l| format!("{l}\n")).collect();
+    let mut engine = PredictorEngine::new();
+    match &en.aosp {
+        Some(bytes) => {
+            engine.merge_aosp_dictionary(bytes, LANG_EN).expect("readable AOSP dictionary");
+        }
+        None => engine.merge_dictionary(&en.text, LANG_EN),
+    }
+    engine.merge_dictionary(&kept, LANG_IT);
+    engine.set_active_language_mask(LANG_IT | LANG_EN);
+
+    if let Ok(words) = std::env::var("KIBO_SPLIT_WORDS") {
+        for w in words.split(',') {
+            println!("--- {w}\n{}", engine.explain(w, ""));
+        }
+    }
+
+    let top = |w: &str| engine.predict(w, &[], &[], "", 3).into_iter().next().unwrap_or_default();
+    let kept_words: std::collections::HashSet<&str> = it_all.iter().take(60_000).map(|(w, _)| w.as_str()).collect();
+    let mut rng = Rng(0x5EED);
+    let (weighted, _) = sample_words(&it_all[..60_000.min(it_all.len())], 800, 0, &mut rng);
+    let common: Vec<String> = it_all.iter().take(3000).map(|(w, _)| w.clone()).collect();
+    let uniform: Vec<String> = (0..800).map(|_| common[(rng.next_u32() as usize) % common.len()].clone()).collect();
+    let en_pairs: Vec<(String, String)> = en.pairs.iter().step_by((en.pairs.len() / 400).max(1)).cloned().collect();
+    let pair_sets: [(&str, Vec<(String, String)>); 3] = [
+        ("it-weighted", weighted.chunks(2).map(|p| (p[0].clone(), p[1].clone())).collect()),
+        ("it-uniform", uniform.chunks(2).map(|p| (p[0].clone(), p[1].clone())).collect()),
+        ("en-pairs", en_pairs),
+    ];
+    for (name, pairs) in &pair_sets {
+        let mut hit = (0usize, 0usize);
+        let mut in_bar = 0usize;
+        let mut missed = Vec::new();
+        for (a, b) in pairs {
+            let typed = format!("{a}{b}");
+            if a.chars().count() < 2 || b.chars().count() < 2 || kept_words.contains(typed.as_str()) {
+                continue;
+            }
+            hit.1 += 1;
+            let want = format!("{a} {b}");
+            let bar = engine.predict(&typed, &[], &[], "", 3);
+            if bar.contains(&want) {
+                in_bar += 1;
+            }
+            let t = bar.into_iter().next().unwrap_or_default();
+            if t == want {
+                hit.0 += 1;
+            } else if missed.len() < 10 {
+                missed.push(format!("{typed}->{t}"));
+            }
+        }
+        println!(
+            "{name}: split {}/{} ({:.1}%), in bar {:.1}%  missed: {}",
+            hit.0,
+            hit.1,
+            100.0 * hit.0 as f64 / hit.1 as f64,
+            100.0 * in_bar as f64 / hit.1 as f64,
+            missed.join(" ")
+        );
+    }
+    let mut unlisted = (0usize, 0usize);
+    let mut split_wrongly = Vec::new();
+    for (w, _) in it_all.iter().skip(60_000).filter(|(w, _)| w.chars().count() >= 5 && !kept_words.contains(w.as_str())) {
+        unlisted.1 += 1;
+        let t = top(w);
+        if t.contains(' ') {
+            unlisted.0 += 1;
+            if split_wrongly.len() < 25 {
+                split_wrongly.push(format!("{w}->{t}"));
+            }
+        }
+        if unlisted.1 >= 4000 {
+            break;
+        }
+    }
+    println!(
+        "unlisted IT words autocorrected into two: {}/{} ({:.2}%)  e.g. {}",
+        unlisted.0, unlisted.1, 100.0 * unlisted.0 as f64 / unlisted.1 as f64, split_wrongly.join(" ")
+    );
+}

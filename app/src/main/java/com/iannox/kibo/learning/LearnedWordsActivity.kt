@@ -287,8 +287,9 @@ class LearnedWordsActivity : Activity() {
             tab.background = if (active) rounded(uiColor(R.color.key_enter_bg), 20) else null
         }
         description.text = if (showRemoved) {
-            "Words you removed by long-pressing a suggestion. Kibo never suggests them, even if a " +
-                "dictionary has them. Restore one to see it again."
+            "Suggestions you removed from the bar with a long press or a swipe up, splits of words " +
+                "typed together included. Kibo never offers them again, even if a dictionary has them. " +
+                "Restore one to see it again."
         } else {
             "Words Kibo picked up from your typing, with how often you wrote them. Forgetting a " +
                 "word removes its boost and its sentence context; it is learned again only if you keep using it."
@@ -311,7 +312,7 @@ class LearnedWordsActivity : Activity() {
         emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         emptyState.text = when {
             rows.isNotEmpty() -> "No word matches \"$query\""
-            showRemoved -> "Nothing removed. Long-press a suggestion on the keyboard to remove it."
+            showRemoved -> "Nothing removed. Long-press or swipe up a suggestion on the keyboard to remove it."
             else -> "Nothing learned yet"
         }
         forgetAll.isEnabled = rows.isNotEmpty()
@@ -390,7 +391,7 @@ class LearnedWordsActivity : Activity() {
             setTextColor(uiColor(R.color.key_text))
             isSingleLine = true
         }
-        private val typoHint = TextView(context).apply {
+        private val subtitle = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(uiColor(R.color.key_enter_bg))
             isSingleLine = true
@@ -423,7 +424,7 @@ class LearnedWordsActivity : Activity() {
                 orientation = VERTICAL
                 layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
                 addView(word)
-                addView(typoHint)
+                addView(subtitle)
             })
             addView(uses)
             addView(keep)
@@ -435,15 +436,22 @@ class LearnedWordsActivity : Activity() {
             val entry = row.entry
             bound = entry
             word.text = entry.word
-            typoHint.text = row.typoOf?.let { "typo of $it?" }.orEmpty()
-            typoHint.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
-            keep.visibility = typoHint.visibility
+            // A removed entry with a space is a split the engine offered for words typed together.
+            val split = showRemoved && ' ' in entry.word
+            val hint = row.typoOf?.let { "typo of $it?" } ?: "split of words typed together".takeIf { split }
+            subtitle.text = hint.orEmpty()
+            subtitle.visibility = if (hint != null) View.VISIBLE else View.GONE
+            keep.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
             forgetButton.visibility = if (showRemoved) View.GONE else View.VISIBLE
             restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
             forgetButton.contentDescription = "Forget ${entry.word}"
             restoreButton.contentDescription = "Restore ${entry.word}"
-            contentDescription = if (showRemoved) entry.word else "${entry.word}, used ${entry.uses} times"
+            contentDescription = when {
+                split -> "${entry.word}, split of words typed together"
+                showRemoved -> entry.word
+                else -> "${entry.word}, used ${entry.uses} times"
+            }
         }
     }
 

@@ -33,7 +33,7 @@ object GlideTuner {
     val isRunning: Boolean get() = running.get()
 
     /** Runs for a minute or two on a background thread of its own; [onDone] runs there too. */
-    fun tune(context: Context, onDone: (Outcome) -> Unit) {
+    fun tune(context: Context, auto: Boolean = false, onDone: (Outcome) -> Unit) {
         val appCtx = context.applicationContext
         if (!running.compareAndSet(false, true)) {
             onDone(Outcome.Busy)
@@ -48,7 +48,7 @@ object GlideTuner {
                     if (fit == null) {
                         Outcome.NotEnough(GlideSampleRecorder.count(appCtx))
                     } else {
-                        KiboPrefs.setGlideCalibration(appCtx, fit)
+                        KiboPrefs.setGlideCalibration(appCtx, fit, auto)
                         Outcome.Done(fit)
                     }
                 } finally {
@@ -69,7 +69,7 @@ object GlideTuner {
     /** Called when the keyboard hides, so the fit never competes with typing for the CPU. */
     fun retuneIfDue(context: Context) {
         if (!KiboPrefs.isGlideAutoTuneEnabled(context) || !KiboPrefs.isGlideRecordingEnabled(context)) return
-        if (counter(context).get() >= RETUNE_EVERY) tune(context) {}
+        if (counter(context).get() >= RETUNE_EVERY) tune(context, auto = true) {}
     }
 
     @Synchronized

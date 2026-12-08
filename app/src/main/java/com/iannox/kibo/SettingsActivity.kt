@@ -16,6 +16,7 @@ import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
+import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -2811,12 +2812,23 @@ class SettingsActivity : Activity() {
             val count = recorded
             status.text = when {
                 running -> "Tuning\u2026 about a minute. You can keep using the keyboard meanwhile."
-                fit != null && fit.spec.isNotEmpty() ->
-                    "Tuned on ${fit.swipes} swipes: right at the first guess ${percent(fit.after)} of the time, " +
-                        "against ${percent(fit.before)} with the default settings."
-                fit != null ->
-                    "Checked on ${fit.swipes} swipes: the default settings read them best " +
-                        "(${percent(fit.after)} right at the first guess)."
+                fit != null -> {
+                    val at = KiboPrefs.getGlideTunedAt(this)
+                    val how = if (KiboPrefs.wasGlideTunedAutomatically(this)) "Retuned by itself" else "Last tuned"
+                    val whenText = if (at > 0) " " + DateUtils.getRelativeTimeSpanString(
+                        at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                    ).toString().replaceFirstChar { it.lowercase() } else ""
+                    val outcome = when {
+                        !fit.changed && fit.spec.isNotEmpty() ->
+                            "the tuning in use still read them best, ${percent(fit.after)} right at the first guess"
+                        !fit.changed -> "the default settings read them best, ${percent(fit.after)} right at the first guess"
+                        fit.spec.isEmpty() ->
+                            "the default settings read them better, so Kibo went back to them " +
+                                "(${percent(fit.current)} \u2192 ${percent(fit.after)} right at the first guess)"
+                        else -> "right at the first guess ${percent(fit.current)} \u2192 ${percent(fit.after)} of the time"
+                    }
+                    "$how$whenText, on ${fit.swipes} swipes: $outcome."
+                }
                 count != null && count < GlideTuner.MIN_SWIPES ->
                     "Kibo can learn where your finger lands and how you swipe. It needs ${GlideTuner.MIN_SWIPES} " +
                         "recorded swipes: $count so far." +
@@ -2901,13 +2913,15 @@ class SettingsActivity : Activity() {
         }
         reset = createActionButton("Back to the default settings") {
             val previous = KiboPrefs.getGlideCalibrationResult(this)
+            val previousAt = KiboPrefs.getGlideTunedAt(this)
+            val previousAuto = KiboPrefs.wasGlideTunedAutomatically(this)
             KiboPrefs.setGlideCalibration(this, null)
             render()
             showNotice(
                 "Glide typing is back to its default settings.",
                 actionLabel = "Undo",
                 action = {
-                    KiboPrefs.setGlideCalibration(this, previous)
+                    KiboPrefs.setGlideCalibration(this, previous, previousAuto, previousAt)
                     render()
                 }
             )

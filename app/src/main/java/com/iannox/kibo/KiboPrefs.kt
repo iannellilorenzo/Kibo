@@ -816,6 +816,8 @@ object KiboPrefs {
     private const val KEY_GLIDE_CALIBRATION_RESULT = "glide_calibration_result"
     private const val KEY_GLIDE_AUTO_TUNE = "glide_auto_tune"
     private const val KEY_GLIDE_SWIPES_SINCE_TUNE = "glide_swipes_since_tune"
+    private const val KEY_GLIDE_TUNED_AT = "glide_tuned_at"
+    private const val KEY_GLIDE_TUNED_AUTO = "glide_tuned_auto"
     private const val KEY_RECENT_COLORS = "recent_colors"
     private const val MAX_RECENT_COLORS = 8
 
@@ -853,10 +855,22 @@ object KiboPrefs {
             .apply()
     }
 
-    fun setGlideCalibration(context: Context, fit: KrustBridge.GlideFit?) {
+    /** When the last tuning run ended, 0 if unknown (runs before 0.29.2 kept no time). */
+    fun getGlideTunedAt(context: Context): Long = prefs(context).getLong(KEY_GLIDE_TUNED_AT, 0L)
+
+    fun wasGlideTunedAutomatically(context: Context): Boolean = prefs(context).getBoolean(KEY_GLIDE_TUNED_AUTO, false)
+
+    fun setGlideCalibration(
+        context: Context,
+        fit: KrustBridge.GlideFit?,
+        auto: Boolean = false,
+        at: Long = if (fit == null) 0L else System.currentTimeMillis()
+    ) {
         prefs(context).edit()
             .putString(KEY_GLIDE_CALIBRATION, fit?.spec.orEmpty())
             .putString(KEY_GLIDE_CALIBRATION_RESULT, fit?.raw)
+            .putLong(KEY_GLIDE_TUNED_AT, at)
+            .putBoolean(KEY_GLIDE_TUNED_AUTO, auto)
             .apply()
         KrustBridge.safeSetGlideCalibration(fit?.spec.orEmpty())
     }
@@ -1556,7 +1570,8 @@ object KiboPrefs {
         )
         SettingsGroup.GLIDE -> listOf(
             KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR,
-            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_AUTO_TUNE
+            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_AUTO_TUNE,
+            KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
         )
         SettingsGroup.FEEDBACK -> listOf(
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,

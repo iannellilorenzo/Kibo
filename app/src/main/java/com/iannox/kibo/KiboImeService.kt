@@ -51,6 +51,8 @@ class KiboImeService : InputMethodService() {
         private const val AUTO_SPACE_SWAPS = ".,!?;:)]}»”…"
         // Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one.
         private const val WORD_APOSTROPHES = "'\u2019"
+        private const val MAX_AUTO_CLOSERS = 16
+        private const val AUTO_CLOSER_TAIL_CHARS = 32
         // Characters that join words into one token (URLs, emails, file names, paths).
         private const val TOKEN_JOINERS = "./@:_#\\"
     }
@@ -96,6 +98,18 @@ class KiboImeService : InputMethodService() {
     private class SoftSpace(val tail: String, val auto: Boolean, val atMs: Long = SystemClock.uptimeMillis())
 
     private var softSpace: SoftSpace? = null
+
+    /**
+     * Closing brackets and quotes the keyboard wrote after the cursor, innermost last. Only these
+     * are stepped over or removed with their opener: one the user typed is always theirs.
+     */
+    private val autoClosers = ArrayDeque<Char>()
+
+    /**
+     * The text after the cursor as the keyboard's last pair edit left it. Typing inside a pair
+     * never changes it, so a different tail means the cursor was moved and [autoClosers] are stale.
+     */
+    private var autoCloserTail: String? = null
 
     private fun SoftSpace.isBeforeCursor(ic: InputConnection): Boolean =
         ic.getTextBeforeCursor(tail.length, 0)?.toString() == tail
@@ -528,6 +542,7 @@ class KiboImeService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         editHistory.onSelectionUpdate(newSelStart, newSelEnd)
         if (newSelStart == newSelEnd) updateAutoShift()
+        if (autoClosers.isNotEmpty() && autoCloserTailNow(currentInputConnection) != autoCloserTail) autoClosers.clear()
 
         if (ignoreNextAutoCorrectSelection) {
             ignoreNextAutoCorrectSelection = false
@@ -985,6 +1000,7 @@ class KiboImeService : InputMethodService() {
         capsRequest = autoCapsRequest(inputType)
         lastGlideCommit = null
         softSpace = null
+        autoClosers.clear()
         undoArmed = false
         autoCorrectBlockedWord = null
         GlideSampleRecorder.flush(this)
@@ -1045,6 +1061,7 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
+                stepOverAutoCloser(ic, text)
                 if (glided) {
                     commitAfterGlidedWord(ic, text, payload)
                     return true
@@ -1071,7 +1088,7 @@ class KiboImeService : InputMethodService() {
                     ) {
                         revertLastAutoCorrection(ic, keepSeparator = true)
                     }
-                    ic.commitText(text, 1)
+                    if (!commitAutoPair(ic, text)) ic.commitText(text, 1)
                     // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
                     if (Character.isLetter(payload) || (ch != null && ch in WORD_APOSTROPHES)) {
                         syncWordPredictionFromCursor()
@@ -1094,7 +1111,7 @@ class KiboImeService : InputMethodService() {
                     resetWordPrediction()
                     return true
                 }
-                val deleted = deleteSingleCharBeforeCursor(ic)
+                val deleted = deleteAutoPair(ic) || deleteSingleCharBeforeCursor(ic)
                 syncWordPredictionFromCursor()
                 deleted
             }
@@ -1127,6 +1144,7 @@ class KiboImeService : InputMethodService() {
     /** Corrections and glides undone or redone are no longer what the bar and pill track. */
     private fun afterHistoryEdit(): Boolean {
         clearAutoCorrectTracking()
+        autoClosers.clear()
         lastGlideCommit = null
         resetWordPrediction()
         return true
@@ -1451,6 +1469,66 @@ class KiboImeService : InputMethodService() {
             return applySelectionOrCursor(ic, target, extendSelection)
         }
     }
+
+    /**
+     * An opener from the enabled pairs gets its closer after the cursor, or wraps the selection.
+     * Not before a word ("(ciao" stays as typed), and a quote right after a word closes, not opens.
+     */
+    private fun commitAutoPair(ic: InputConnection, text: String): Boolean {
+        val opener = text.singleOrNull() ?: return false
+        val pair = KiboPrefs.AUTO_PAIRS.firstOrNull { it[0] == opener } ?: return false
+        if (pair !in KiboPrefs.getAutoPairs(this)) return false
+        val closer = pair[1]
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("$opener$selected$closer", 1)
+            return true
+        }
+        val next = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+        if (next != null && next.isLetterOrDigit()) return false
+        if (opener == closer && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return false
+        ic.beginBatchEdit()
+        try {
+            ic.commitText(text, 1)
+            // 0 leaves the cursor before the closer.
+            ic.commitText(closer.toString(), 0)
+        } finally {
+            ic.endBatchEdit()
+        }
+        if (autoClosers.size >= MAX_AUTO_CLOSERS) autoClosers.removeFirst()
+        autoClosers.addLast(closer)
+        autoCloserTail = autoCloserTailNow(ic)
+        return true
+    }
+
+    private fun stepOverAutoCloser(ic: InputConnection, text: String) {
+        val closer = text.singleOrNull() ?: return
+        if (autoClosers.lastOrNull() != closer) return
+        autoClosers.removeLast()
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull() == closer) {
+            ic.deleteSurroundingText(0, 1)
+            autoCloserTail = autoCloserTailNow(ic)
+        } else {
+            // The cursor left the pair: none of the closers tracked are next to it any more.
+            autoClosers.clear()
+        }
+    }
+
+    /** Backspace on an opener whose closer the keyboard wrote right after takes both. */
+    private fun deleteAutoPair(ic: InputConnection): Boolean {
+        val closer = autoClosers.lastOrNull() ?: return false
+        val opener = KiboPrefs.AUTO_PAIRS.firstOrNull { it[1] == closer }?.get(0) ?: return false
+        if (ic.getTextBeforeCursor(1, 0)?.firstOrNull() != opener ||
+            ic.getTextAfterCursor(1, 0)?.firstOrNull() != closer
+        ) return false
+        ic.deleteSurroundingText(1, 1)
+        autoClosers.removeLast()
+        autoCloserTail = autoCloserTailNow(ic)
+        return true
+    }
+
+    private fun autoCloserTailNow(ic: InputConnection?): String? =
+        ic?.getTextAfterCursor(AUTO_CLOSER_TAIL_CHARS, 0)?.toString()
 
     private fun deleteSingleCharBeforeCursor(ic: InputConnection): Boolean {
         val selected = ic.getSelectedText(0)

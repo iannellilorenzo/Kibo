@@ -660,6 +660,26 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_EMOJI_SUGGESTIONS, enabled).apply()
     }
 
+    private const val KEY_AUTO_PAIRS = "auto_pairs"
+
+    /** Brackets and quotes the keyboard can close for you, each as its opening and closing character. */
+    val AUTO_PAIRS = listOf("()", "[]", "{}", "<>", "\"\"", "«»", "“”", "``")
+
+    // "<" is as often "less than" and a straight quote as often an inch mark: they start off.
+    private const val DEFAULT_AUTO_PAIR_OPENERS = "([{«“"
+
+    /** The pairs from [AUTO_PAIRS] that are on. */
+    fun getAutoPairs(context: Context): List<String> {
+        val openers = prefs(context).getString(KEY_AUTO_PAIRS, DEFAULT_AUTO_PAIR_OPENERS).orEmpty()
+        return AUTO_PAIRS.filter { it[0] in openers }
+    }
+
+    fun setAutoPairEnabled(context: Context, pair: String, enabled: Boolean) {
+        val openers = getAutoPairs(context).map { it[0] }.toMutableSet()
+        if (enabled) openers += pair[0] else openers -= pair[0]
+        prefs(context).edit().putString(KEY_AUTO_PAIRS, openers.joinToString("")).apply()
+    }
+
     fun isUndoAutoCorrectEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_UNDO_AUTOCORRECT, true)
 
@@ -993,7 +1013,7 @@ object KiboPrefs {
         KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
         KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
-        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b',
+        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
         KEY_UNDO_AUTOCORRECT to 'b'
     ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
         KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
@@ -1451,7 +1471,7 @@ object KiboPrefs {
         // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
         SettingsGroup.TYPING -> listOf(
             KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
-            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR
+            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR, KEY_AUTO_PAIRS
         )
         SettingsGroup.GLIDE -> listOf(KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR)
         SettingsGroup.FEEDBACK -> listOf(

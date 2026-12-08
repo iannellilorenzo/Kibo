@@ -288,14 +288,16 @@ class LearnedWordsActivity : Activity() {
         applyFilter()
     }
 
+    private fun wordCount(n: Int) = if (n == 1) "1 word" else "$n words"
+
     private fun applyFilter() {
         val query = search.text?.toString().orEmpty()
         visible = if (query.isBlank()) rows else FuzzyMatcher.rank(query, rows) { it.key }
         adapter.notifyDataSetChanged()
         summary.text = when {
             rows.isEmpty() -> ""
-            query.isBlank() -> "${rows.size} words"
-            else -> "${visible.size} of ${rows.size} words"
+            query.isBlank() -> wordCount(rows.size)
+            else -> "${visible.size} of ${wordCount(rows.size)}"
         }
         emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         emptyState.text = when {
@@ -391,9 +393,9 @@ class LearnedWordsActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         private var bound: LearnedVocabulary.Entry? = null
-        private val action = pillButton("\u2715", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
-            val word = bound?.word ?: return@pillButton
-            if (showRemoved) restore(listOf(word)) else forget(word)
+        private val forgetButton = iconButton(R.drawable.ic_set_close, "Forget") { bound?.word?.let(::forget) }
+        private val restoreButton = pillButton("Restore", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
+            restore(listOf(bound?.word ?: return@pillButton))
         }
         private val keep = pillButton("Keep", getColor(R.color.key_action_bg), getColor(R.color.key_text)) {
             keepAsWritten(bound?.word ?: return@pillButton)
@@ -416,7 +418,8 @@ class LearnedWordsActivity : Activity() {
             })
             addView(uses)
             addView(keep)
-            addView(action)
+            addView(forgetButton)
+            addView(restoreButton)
         }
 
         fun bind(row: Row) {
@@ -427,8 +430,10 @@ class LearnedWordsActivity : Activity() {
             typoHint.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
             keep.visibility = typoHint.visibility
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
-            action.text = if (showRemoved) "Restore" else "\u2715"
-            action.contentDescription = if (showRemoved) "Restore ${entry.word}" else "Forget ${entry.word}"
+            forgetButton.visibility = if (showRemoved) View.GONE else View.VISIBLE
+            restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
+            forgetButton.contentDescription = "Forget ${entry.word}"
+            restoreButton.contentDescription = "Restore ${entry.word}"
             contentDescription = if (showRemoved) entry.word else "${entry.word}, used ${entry.uses} times"
         }
     }

@@ -58,5 +58,11 @@ object SettingsTheme {
 /** [AlertDialog.Builder.show] for Kibo's own screens, in their AMOLED colors when that is on. */
 fun AlertDialog.Builder.showStyled(): AlertDialog = show().also(SettingsTheme::styleDialog)
 
+/** Material 3 error, which the keyboard also uses for removing suggestions. */
+fun Context.errorColor(): Int {
+    val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    return if (night) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
+}
+
 /** A color for Kibo's own screens, which the AMOLED option turns pure black. */
 fun Context.uiColor(id: Int): Int = SettingsTheme.color(this, id)

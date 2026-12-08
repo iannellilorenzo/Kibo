@@ -3,7 +3,6 @@ package com.iannox.kibo
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -81,24 +80,32 @@ private class NoticeView(
         val margin = dp(16)
         setPadding(margin, 0, margin, margin)
 
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val text = context.uiColor(R.color.key_text)
         val accent = context.uiColor(R.color.key_enter_bg)
         val (badgeFill, badgeInk, glyph) = when (tone) {
             NoticeTone.INFO -> Triple(accent, context.uiColor(R.color.key_enter_text), "i")
             NoticeTone.SUCCESS -> Triple(accent, context.uiColor(R.color.key_enter_text), "✓")
-            // Material 3 error and on-error, the red Kibo already uses for removing suggestions.
-            NoticeTone.ERROR -> if (night) Triple(0xFFF2B8B5.toInt(), 0xFF601410.toInt(), "!") else Triple(0xFFB3261E.toInt(), Color.WHITE, "!")
+            NoticeTone.ERROR -> {
+                // Material 3 on-error for each of the two error reds.
+                val error = context.errorColor()
+                Triple(error, if (error == 0xFFF2B8B5.toInt()) 0xFF601410.toInt() else Color.WHITE, "!")
+            }
         }
 
         card.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(6), dp(12))
+            // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
+            // outline: the control grey other themes use would read as plain dark mode there.
+            val amoled = KiboPrefs.isSettingsAmoledEnabled(context)
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
-                setColor(context.uiColor(R.color.key_action_bg))
-                setStroke(dp(1), (text and 0x00FFFFFF) or (0x1F shl 24))
+                setColor(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg))
+                setStroke(
+                    dp(1),
+                    if (amoled) context.uiColor(R.color.key_action_bg) else (text and 0x00FFFFFF) or (0x1F shl 24)
+                )
             }
             elevation = dp(6).toFloat()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE

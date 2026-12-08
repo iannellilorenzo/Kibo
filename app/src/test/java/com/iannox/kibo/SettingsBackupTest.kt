@@ -65,6 +65,16 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun autoPairsTravelWithTheSettings() {
+        assertEquals("(<", KiboPrefs.parseSettings(file(""""auto_pairs":"(<""""))!!["auto_pairs"])
+        // Every pair switched off is a choice too, not the default.
+        assertEquals("", KiboPrefs.parseSettings(file(""""auto_pairs":"""""))!!["auto_pairs"])
+        val untouched = KiboPrefs.parseSettings(file(""))!!
+        assertTrue(untouched.containsKey("auto_pairs"))
+        assertNull(untouched["auto_pairs"])
+    }
+
+    @Test
     fun userDataInTheFileIsIgnored() {
         val parsed = KiboPrefs.parseSettings(file(
             """"learned_words_v1":"ciao","clipboard_history_v4":"secret","blocked_words":"x""""

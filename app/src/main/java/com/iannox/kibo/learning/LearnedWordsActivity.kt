@@ -63,6 +63,8 @@ class LearnedWordsActivity : Activity() {
     // Read off the main thread, since the recordings file runs to megabytes; null until then.
     private var swipeCounts: List<LearnedVocabulary.Entry>? = null
     private var loadingSwipes = false
+    // The Swipes tab keeps a row's actions hidden until it is tapped, so the list stays readable.
+    private var expandedSwipeWord: String? = null
     private var rows: List<Row> = emptyList()
     private var visible: List<Row> = emptyList()
     // Forgetting only edits storage; the engine is rebuilt once when the screen is left.
@@ -308,7 +310,7 @@ class LearnedWordsActivity : Activity() {
                 "typed together included. Kibo never offers them again, even if a dictionary has them. " +
                 "Restore one to see it again."
             Tab.SWIPES -> "Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. " +
-                "Delete a word's swipes if they were labelled with the wrong word. They leave the phone only if you export them."
+                "Tap a word to see its swipes or delete them, as when they were labelled with the wrong word. They leave the phone only if you export them."
         }
         forgetAll.text = when (tab) {
             Tab.LEARNED -> "Forget all learned words"
@@ -365,6 +367,75 @@ class LearnedWordsActivity : Activity() {
                 if (tab == Tab.SWIPES) reload()
             }
         }.start()
+    }
+
+    private fun showSwipes(word: String) {
+        val appCtx = applicationContext
+        Thread {
+            val samples = GlideSampleRecorder.samples(appCtx, word).toMutableList()
+            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) showSwipeDialog(word, samples) }
+        }.start()
+    }
+
+    private fun showSwipeDialog(word: String, samples: MutableList<GlideSampleRecorder.Sample>) {
+        var at = samples.lastIndex
+        val trace = SwipeTraceView(this).apply {
+            background = rounded(uiColor(R.color.kb_background), 16)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val position = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(uiColor(R.color.key_text))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val older = iconButton(R.drawable.ic_set_back, "Older swipe") {}
+        val newer = iconButton(R.drawable.ic_set_back, "Newer swipe") {}.apply { rotation = 180f }
+        lateinit var dialog: AlertDialog
+        fun render() {
+            val sample = samples[at]
+            trace.show(sample)
+            position.text = "${at + 1} of ${samples.size}" + sample.prev.takeIf { it.isNotBlank() }?.let { " · after “$it”" }.orEmpty()
+            older.isEnabled = at > 0
+            older.alpha = if (at > 0) 1f else 0.3f
+            newer.isEnabled = at < samples.lastIndex
+            newer.alpha = if (at < samples.lastIndex) 1f else 0.3f
+        }
+        older.setOnClickListener { if (at > 0) { at--; render() } }
+        newer.setOnClickListener { if (at < samples.lastIndex) { at++; render() } }
+        val delete = pillButton("Delete this swipe", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
+            GlideSampleRecorder.deleteSample(this, samples.removeAt(at))
+            swipeCounts = swipeCounts?.mapNotNull { e ->
+                if (e.word != word) e else LearnedVocabulary.Entry(e.word, e.uses - 1).takeIf { it.uses > 0 }
+            }
+            reload()
+            if (samples.isEmpty()) dialog.dismiss() else { at = at.coerceAtMost(samples.lastIndex); render() }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(8)
+            }
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(trace)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, 0)
+                addView(older)
+                addView(position)
+                addView(newer)
+            })
+            addView(delete)
+        }
+        render()
+        dialog = AlertDialog.Builder(this)
+            .setTitle(word)
+            .setView(body)
+            .setPositiveButton("Close", null)
+            .showStyled()
     }
 
     private fun confirmDeleteSwipes() {
@@ -463,6 +534,9 @@ class LearnedWordsActivity : Activity() {
         private val restoreButton = pillButton("Restore", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             restore(listOf(bound?.word ?: return@pillButton))
         }
+        private val preview = pillButton("Show swipes", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
+            showSwipes(bound?.word ?: return@pillButton)
+        }.apply { (layoutParams as LayoutParams).marginEnd = dp(2) }
         private val keep = pillButton("Keep", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             keepAsWritten(bound?.word ?: return@pillButton)
         }.apply {
@@ -483,6 +557,7 @@ class LearnedWordsActivity : Activity() {
                 addView(subtitle)
             })
             addView(uses)
+            addView(preview)
             addView(keep)
             addView(forgetButton)
             addView(restoreButton)
@@ -499,7 +574,20 @@ class LearnedWordsActivity : Activity() {
             subtitle.visibility = if (hint != null) View.VISIBLE else View.GONE
             keep.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
             uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
-            forgetButton.visibility = if (showRemoved) View.GONE else View.VISIBLE
+            val swipes = tab == Tab.SWIPES
+            val expanded = swipes && entry.word == expandedSwipeWord
+            preview.visibility = if (expanded) View.VISIBLE else View.GONE
+            uses.visibility = if (expanded) View.GONE else View.VISIBLE
+            forgetButton.visibility = if (showRemoved || (swipes && !expanded)) View.GONE else View.VISIBLE
+            if (swipes) {
+                setOnClickListener {
+                    expandedSwipeWord = entry.word.takeIf { it != expandedSwipeWord }
+                    adapter.notifyDataSetChanged()
+                }
+            } else {
+                setOnClickListener(null)
+                isClickable = false
+            }
             restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
             forgetButton.contentDescription = if (tab == Tab.SWIPES) "Delete swipes of ${entry.word}" else "Forget ${entry.word}"
             restoreButton.contentDescription = "Restore ${entry.word}"

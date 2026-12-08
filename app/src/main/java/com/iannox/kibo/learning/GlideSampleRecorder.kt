@@ -90,6 +90,43 @@ object GlideSampleRecorder {
         if (file.exists()) file.readText() else ""
     }
 
+    /** One recorded swipe; [line] identifies it for [deleteSample]. */
+    class Sample(val word: String, val prev: String, val trace: Trace, val line: String)
+
+    /** The swipes recorded for [word], oldest first. Call it off the main thread. */
+    fun samples(context: Context, word: String): List<Sample> = onRecorderThread(emptyList()) {
+        val file = file(context)
+        if (!file.exists()) return@onRecorderThread emptyList()
+        val prefix = word.lowercase(Locale.ROOT) + "\t"
+        file.useLines { lines -> lines.filter { it.startsWith(prefix) }.mapNotNull(::parse).toList() }
+    }
+
+    fun deleteSample(context: Context, sample: Sample) {
+        val file = file(context)
+        io.execute {
+            try {
+                if (!file.exists()) return@execute
+                val lines = file.readLines().filter { it.isNotBlank() }.toMutableList()
+                if (lines.remove(sample.line)) {
+                    file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun parse(line: String): Sample? {
+        val cols = line.split('\t')
+        if (cols.size != 7) return null
+        fun floats(col: String): FloatArray? = col.split(',').map { it.toFloatOrNull() ?: return null }.toFloatArray()
+        val xs = floats(cols[2]) ?: return null
+        val ys = floats(cols[3]) ?: return null
+        val keyXs = floats(cols[5]) ?: return null
+        val keyYs = floats(cols[6]) ?: return null
+        if (xs.size != ys.size || xs.size < 2) return null
+        return Sample(cols[0], cols[1], Trace(xs, ys, cols[4], keyXs, keyYs), line)
+    }
+
     // An unreadable file reads as empty, like the appends that swallow their errors.
     private fun <T> onRecorderThread(fallback: T, read: () -> T): T =
         try { io.submit<T>(read).get() } catch (_: Exception) { fallback }

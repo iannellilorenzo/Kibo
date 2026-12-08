@@ -1060,6 +1060,17 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetBlockedWords<'l
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetSplitWords<'local>(
+    _env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    enabled: jboolean,
+) {
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.set_split_words(enabled != JNI_FALSE);
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeClearPersonalWords<'local>(
     _env: JNIEnv<'local>,
     _class: JObject<'local>,

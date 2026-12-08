@@ -569,6 +569,14 @@ class SettingsActivity : Activity() {
         })
         correctionBody.addView(divider())
         correctionBody.addView(createSwitchRow(
+            title = "Split words typed together",
+            subtitle = "Offer “ciao come” for “ciaocome”, and correct to it when it is clear",
+            initialValue = KiboPrefs.isSplitWordsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSplitWordsEnabled(this, checked)
+        })
+        correctionBody.addView(divider())
+        correctionBody.addView(createSwitchRow(
             title = "Emoji suggestions",
             subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
             initialValue = KiboPrefs.isEmojiSuggestionsEnabled(this)
@@ -888,9 +896,8 @@ class SettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_EXPORT_GLIDE_SAMPLES)
         })
-        glideBody.addView(createActionButton("Delete recorded swipes") {
-            GlideSampleRecorder.clear(this)
-            glideSamplesSubtitle?.text = "0 swipes recorded"
+        glideBody.addView(createActionButton("Manage recorded swipes") {
+            startActivity(Intent(this, LearnedWordsActivity::class.java).putExtra(LearnedWordsActivity.EXTRA_SHOW_SWIPES, true))
         })
 
         container.addView(

@@ -21,7 +21,10 @@ import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.StyleSpan
 import android.util.LruCache
 import android.util.SparseIntArray
 import android.util.TypedValue
@@ -2938,16 +2941,37 @@ class KeyboardView(
 
     private fun isRemovable(word: String) = word.any(Char::isLetter) && onRemoveSuggestion != null
 
+    // Material 3 error tones: palettes carry no error color, and the bar's brightness (light or
+    // Dynamic-light vs dark, AMOLED, Dynamic-dark) decides which tone stays legible on it.
+    private fun barIsLight() = Color.luminance(palette.background) > 0.5f
+    private fun removalColor() = Color.parseColor(if (barIsLight()) "#B3261E" else "#F2B8B5")
+    private fun onRemovalColor() = Color.parseColor(if (barIsLight()) "#FFFFFF" else "#601410")
+    private fun withAlpha(color: Int, alpha: Float) = (color and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
+
     /** Lifting a suggestion a bar's height above where it was touched removes it. */
     private fun enableDragToRemove(slot: TextView) {
         var downY = 0f
         var dragging = false
         var armed = false
+        var restingBg: android.graphics.drawable.Drawable? = null
+        var restingColor = 0
         val slop = ViewConfiguration.get(context).scaledTouchSlop
+        val dragBg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+        fun showArmed(on: Boolean) {
+            slot.setTextColor(if (on) removalColor() else restingColor)
+            slot.paintFlags = if (on) {
+                slot.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            } else {
+                slot.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            }
+        }
         fun reset() {
+            if (dragging) {
+                showArmed(false)
+                slot.background = restingBg
+            }
             dragging = false
             armed = false
-            slot.alpha = 1f
             slot.translationY = 0f
         }
         slot.setOnTouchListener { _, event ->
@@ -2961,20 +2985,26 @@ class KeyboardView(
                     val lift = (downY - event.rawY).coerceAtLeast(0f)
                     if (!dragging && lift > slop * 2 && isRemovable(slot.text.toString().trim())) {
                         dragging = true
+                        restingBg = slot.background
+                        restingColor = slot.currentTextColor
+                        slot.background = dragBg
                         slot.cancelLongPress()
                         slot.isPressed = false
                         slot.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     if (dragging) {
                         val threshold = slot.height.coerceAtLeast(dp(32)).toFloat()
+                        val progress = (lift / threshold).coerceAtMost(1f)
                         val nowArmed = lift >= threshold
                         if (nowArmed != armed) {
                             armed = nowArmed
                             triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
+                            showArmed(armed)
                         }
-                        // The bar clips anything above it, so the word only rises a little and fades.
-                        slot.translationY = -(lift / threshold).coerceAtMost(1f) * slot.height * 0.25f
-                        slot.alpha = if (armed) 0.35f else 1f - 0.4f * (lift / threshold)
+                        // The bar clips anything above it, so the word only rises a little; the
+                        // red fill growing under it is what tells how close the release is.
+                        slot.translationY = -progress * slot.height * 0.2f
+                        dragBg.setColor(withAlpha(removalColor(), if (armed) 0.24f else 0.14f * progress))
                     }
                     dragging
                 }
@@ -3057,21 +3087,25 @@ class KeyboardView(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = GONE
-            setPadding(dp(14), dp(2), dp(4), dp(2))
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            setPadding(dp(12), dp(3), dp(3), dp(3))
+            // Full width, so a long word ellipsizes in the label instead of pushing the buttons out.
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         }
         val label = TextView(context).apply {
             textSize = 14f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-            setPadding(0, 0, dp(10), 0)
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = dp(8)
+            setPadding(0, 0, dp(8), 0)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
         val confirm = TextView(context).apply {
-            text = "Remove"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setPadding(dp(14), 0, dp(14), 0)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
             setOnClickListener {
                 val word = pendingRemovalWord ?: return@setOnClickListener
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -3088,8 +3122,9 @@ class KeyboardView(
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            contentDescription = "Keep suggestion"
-            setPadding(dp(10), dp(2), dp(10), dp(2))
+            contentDescription = "Dismiss"
+            setPadding(dp(12), 0, dp(10), 0)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
             setOnClickListener {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 setPendingRemoval(null)
@@ -3173,31 +3208,50 @@ class KeyboardView(
 
         val accentColor = resolveSuggestionAccentColor()
         val removal = pendingRemovalWord
-        removalPillContainer?.visibility = if (removal != null) VISIBLE else GONE
-        if (removal != null) {
+        val removalPill = removalPillContainer
+        if (removal == null) {
+            removalPill?.visibility = GONE
+        } else if (removalPill != null) {
             bar.gravity = Gravity.CENTER
             for (slot in suggestionSlots) slot.visibility = GONE
             for (divider in suggestionDividers) divider.visibility = GONE
             revertPillContainer?.visibility = GONE
-            removalPillContainer?.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(16).toFloat()
+            if (removalPill.visibility != VISIBLE) {
+                removalPill.visibility = VISIBLE
+                removalPill.alpha = 0f
+                removalPill.animate().alpha(1f).setDuration(140L).start()
+            }
+            val danger = removalColor()
+            removalPill.background = GradientDrawable().apply {
+                cornerRadius = dp(17).toFloat()
                 setColor(palette.keyBg)
+                if (!removalDone) setStroke(dp(1), withAlpha(danger, 0.5f))
             }
             removalLabel?.apply {
-                text = if (removalDone) "\u201c$removal\u201d removed" else "Remove \u201c$removal\u201d from suggestions?"
+                val quoted = "\u201c$removal\u201d"
+                val (before, after) = if (removalDone) "" to " won\u2019t be suggested" else "Never suggest " to "?"
+                text = SpannableStringBuilder(before).apply {
+                    append(quoted, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    append(after)
+                }
                 setTextColor(palette.keyText)
+                val icon = context.getDrawable(R.drawable.ic_sugg_remove)?.mutate()?.apply {
+                    setTint(if (removalDone) palette.keyText else danger)
+                    alpha = if (removalDone) 150 else 255
+                    setBounds(0, 0, dp(18), dp(18))
+                }
+                setCompoundDrawablesRelative(icon, null, null, null)
             }
             removalConfirm?.apply {
                 text = if (removalDone) "Undo" else "Remove"
-                setTextColor(palette.keyEnterText)
+                contentDescription = if (removalDone) "Undo removing $removal" else "Remove $removal from suggestions"
+                setTextColor(if (removalDone) accentColor else onRemovalColor())
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(12).toFloat()
-                    setColor(accentColor)
+                    cornerRadius = dp(14).toFloat()
+                    if (removalDone) setStroke(dp(1), accentColor) else setColor(danger)
                 }
             }
-            removalCancel?.setTextColor(palette.keyText)
+            removalCancel?.setTextColor(withAlpha(palette.keyText, 0.7f))
             return
         }
         val revertWord = autoCorrectRevertWord

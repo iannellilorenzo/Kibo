@@ -7,8 +7,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Keeps the user's real swipes, each labelled with the word they ended up keeping, so the glide
- * weights can be tuned offline on real traces (`glide_eval_recorded_swipes` in krust-engine).
+ * Keeps the user's real swipes, each labelled with the word they ended up keeping, so glide
+ * decoding can be tuned to them on the device (Settings) or offline (`glide_eval_recorded_swipes`).
  * Only active while the user enables it; the file leaves the device only through an export.
  *
  * One tab-separated line per swipe:
@@ -26,6 +26,9 @@ object GlideSampleRecorder {
     )
 
     private class Pending(val prevWord: String, var word: String, val trace: Trace)
+
+    /** Matches MIN_CALIBRATION_SWIPES in krust-engine. */
+    const val MIN_FOR_TUNING = 40
 
     private const val FILE_NAME = "glide_samples.tsv"
     // A swipe takes 1-3 KB: this keeps the last few thousand.
@@ -79,6 +82,12 @@ object GlideSampleRecorder {
         file.useLines { lines ->
             lines.map { it.substringBefore('\t') }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
         }.toList().sortedByDescending { it.second }
+    }
+
+    /** Every recorded line, for the on-device glide calibration. Call it off the main thread. */
+    fun readAll(context: Context): String = onRecorderThread("") {
+        val file = file(context)
+        if (file.exists()) file.readText() else ""
     }
 
     // An unreadable file reads as empty, like the appends that swallow their errors.

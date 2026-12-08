@@ -812,6 +812,25 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(KEY_GLIDE_RECORDING, enabled).apply()
     }
 
+    private const val KEY_GLIDE_CALIBRATION = "glide_calibration"
+    private const val KEY_GLIDE_CALIBRATION_RESULT = "glide_calibration_result"
+
+    /** Glide weights and aim offset fitted to the user's swipes; "" for the defaults. */
+    fun getGlideCalibration(context: Context): String =
+        prefs(context).getString(KEY_GLIDE_CALIBRATION, "").orEmpty()
+
+    /** The fit that was applied, for Settings to show. */
+    fun getGlideCalibrationResult(context: Context): KrustBridge.GlideFit? =
+        prefs(context).getString(KEY_GLIDE_CALIBRATION_RESULT, null)?.let(KrustBridge.GlideFit::parse)
+
+    fun setGlideCalibration(context: Context, fit: KrustBridge.GlideFit?) {
+        prefs(context).edit()
+            .putString(KEY_GLIDE_CALIBRATION, fit?.spec.orEmpty())
+            .putString(KEY_GLIDE_CALIBRATION_RESULT, fit?.raw)
+            .apply()
+        KrustBridge.safeSetGlideCalibration(fit?.spec.orEmpty())
+    }
+
     private const val KEY_WORD_HISTORY = "word_history_v1"
     // Keeps the persisted string around 60 KB; the least recently used pairs go first.
     private const val MAX_WORD_HISTORY_PAIRS = 3000
@@ -1038,7 +1057,8 @@ object KiboPrefs {
         KEY_KEY_SOUND to 'b', KEY_SUGGESTIONS_ENABLED to 'b', KEY_AUTO_CORRECT_ENABLED to 'b',
         KEY_DOUBLE_SPACE_PERIOD to 'b', KEY_BASE_DICT_ENABLED to 'b',
         KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
-        KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
+        KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_CALIBRATION to 's', KEY_GLIDE_CALIBRATION_RESULT to 's',
+        KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
         KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
         KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
@@ -1503,7 +1523,10 @@ object KiboPrefs {
             KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
             KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR, KEY_AUTO_PAIRS
         )
-        SettingsGroup.GLIDE -> listOf(KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR)
+        SettingsGroup.GLIDE -> listOf(
+            KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR,
+            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT
+        )
         SettingsGroup.FEEDBACK -> listOf(
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
             KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,

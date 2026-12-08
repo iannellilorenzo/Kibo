@@ -1112,6 +1112,39 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeExplainPrediction<
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
+/// Fits glide decoding to the recorded swipes: "before\tafter\tswipes\tspec", or null when too
+/// few were drawn on the current keys. Takes a minute on a phone, so it works on a clone of the
+/// engine, which shares the dictionaries: the lock is held only while cloning, and typing goes on.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeCalibrateGlide<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    samples: JString<'local>,
+) -> jstring {
+    let samples = env.get_string(&samples).map(String::from).unwrap_or_default();
+    let Some(engine) = predictor::global_predictor().read().ok().map(|e| e.clone()) else {
+        return std::ptr::null_mut();
+    };
+    let Some(cal) = engine.calibrate_glide(&samples) else {
+        return std::ptr::null_mut();
+    };
+    let result = format!("{}\t{}\t{}\t{}", cal.before, cal.after, cal.swipes, cal.spec);
+    env.new_string(result).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+/// Applies a fit from nativeCalibrateGlide; "" restores the default weights.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetGlideCalibration<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    spec: JString<'local>,
+) {
+    let spec = env.get_string(&spec).map(String::from).unwrap_or_default();
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.set_glide_calibration(&spec);
+    }
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLikelyTypos<'local>(
     mut env: JNIEnv<'local>,

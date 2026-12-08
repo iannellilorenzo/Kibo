@@ -74,6 +74,8 @@ object KrustBridge {
     external fun nativeClearPersonalWords()
     external fun nativeSetBlockedWords(words: String)
     external fun nativeSetSplitWords(enabled: Boolean)
+    external fun nativeCalibrateGlide(samples: String): String?
+    external fun nativeSetGlideCalibration(spec: String)
     external fun nativeAddPersonalWord(word: String, langMask: Int)
 
     fun safeClearDictionary() {
@@ -121,6 +123,31 @@ object KrustBridge {
 
     fun safeSetSplitWords(enabled: Boolean) {
         try { nativeSetSplitWords(enabled) } catch (_: Throwable) {}
+    }
+
+    /** Glide decoding fitted to recorded swipes: first-guess accuracy on held-out ones, before and after. */
+    class GlideFit(val before: Float, val after: Float, val swipes: Int, val spec: String, val raw: String) {
+        companion object {
+            fun parse(raw: String): GlideFit? {
+                val cols = raw.split('\t')
+                if (cols.size != 4) return null
+                return GlideFit(
+                    cols[0].toFloatOrNull() ?: return null,
+                    cols[1].toFloatOrNull() ?: return null,
+                    cols[2].toIntOrNull() ?: return null,
+                    cols[3],
+                    raw
+                )
+            }
+        }
+    }
+
+    /** Blocks for up to a minute or two: call it off the main thread. Null with too few swipes. */
+    fun safeCalibrateGlide(samples: String): GlideFit? =
+        try { nativeCalibrateGlide(samples)?.let(GlideFit::parse) } catch (_: Throwable) { null }
+
+    fun safeSetGlideCalibration(spec: String) {
+        try { nativeSetGlideCalibration(spec) } catch (_: Throwable) {}
     }
 
     fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) {

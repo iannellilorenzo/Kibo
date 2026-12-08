@@ -46,6 +46,7 @@ import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWordsActivity
+import kotlin.math.roundToInt
 
 class SettingsActivity : Activity() {
 
@@ -880,7 +881,7 @@ class SettingsActivity : Activity() {
 
         glideBody.addView(createSwitchRow(
             title = "Record swipes for tuning",
-            subtitle = "Keep your swipes with the word you kept, to tune glide typing offline. Never in password or incognito fields",
+            subtitle = "Keep your swipes with the word you kept, to tune glide typing to you. Never in password or incognito fields",
             initialValue = KiboPrefs.isGlideRecordingEnabled(this)
         ) { checked ->
             KiboPrefs.setGlideRecordingEnabled(this, checked)
@@ -899,6 +900,8 @@ class SettingsActivity : Activity() {
         glideBody.addView(createActionButton("Manage recorded swipes") {
             startActivity(Intent(this, LearnedWordsActivity::class.java).putExtra(LearnedWordsActivity.EXTRA_SHOW_SWIPES, true))
         })
+        glideBody.addView(divider())
+        glideBody.addView(createGlideTuningSection())
 
         container.addView(
             createLockableGroupCard(
@@ -2766,6 +2769,77 @@ class SettingsActivity : Activity() {
                 setViewTreeEnabled(view.getChildAt(i), enabled)
             }
         }
+    }
+
+    /**
+     * Fits glide decoding to the recorded swipes. The fit is applied only when it decodes more of
+     * the swipes held out of it right at the first guess than the default weights do.
+     */
+    private fun createGlideTuningSection(): View {
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val subtitle = subsectionSubtitle("")
+        val percent = { share: Float -> "${(share * 100).roundToInt()}%" }
+        lateinit var tune: Button
+        lateinit var reset: Button
+        fun render() {
+            val fit = KiboPrefs.getGlideCalibrationResult(this)
+            subtitle.text = if (fit == null) {
+                "Fit glide typing to where your finger lands and how you swipe, from the swipes recorded on " +
+                    "this keyboard layout. Needs at least ${GlideSampleRecorder.MIN_FOR_TUNING}."
+            } else {
+                "Tuned on ${fit.swipes} swipes: the first guess is right ${percent(fit.before)} → " +
+                    "${percent(fit.after)} of the time, on swipes kept aside to check."
+            }
+            reset.visibility = if (fit == null) View.GONE else View.VISIBLE
+        }
+        tune = createActionButton("Tune to my swipes") {
+            tune.isEnabled = false
+            tune.alpha = 0.5f
+            subtitle.text = "Tuning… it takes a minute or two, and the keyboard works meanwhile."
+            val appCtx = applicationContext
+            // After any queued dictionary load, but on a thread of its own: the loader stays free.
+            KiboDictionaryLoader.runAfterLoad {
+                Thread {
+                    val fit = KrustBridge.safeCalibrateGlide(GlideSampleRecorder.readAll(appCtx))
+                    val improved = fit != null && fit.after > fit.before
+                    if (improved) KiboPrefs.setGlideCalibration(appCtx, fit)
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        tune.isEnabled = true
+                        tune.alpha = 1f
+                        render()
+                        when {
+                            fit == null -> toast(
+                                "Needs ${GlideSampleRecorder.MIN_FOR_TUNING} swipes recorded on this keyboard layout " +
+                                    "(${GlideSampleRecorder.count(appCtx)} recorded in all). Just restarted? Open the keyboard once.",
+                                long = true
+                            )
+                            !improved -> toast(
+                                "Your swipes already decode best with the default weights (${percent(fit.before)} right)",
+                                long = true
+                            )
+                            else -> toast("Glide typing tuned to your swipes")
+                        }
+                    }
+                }.start()
+            }
+        }
+        reset = createActionButton("Back to the default weights") {
+            KiboPrefs.setGlideCalibration(this, null)
+            render()
+        }.apply {
+            setTextColor(uiColor(R.color.key_text))
+            background = rippleBackground(24, uiColor(R.color.key_action_bg))
+        }
+        section.addView(subsectionTitle("Personal tuning"))
+        section.addView(subtitle)
+        section.addView(tune)
+        section.addView(reset)
+        render()
+        return section
     }
 
     private fun subsectionTitle(label: String): TextView = TextView(this).apply {

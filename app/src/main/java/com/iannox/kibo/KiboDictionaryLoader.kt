@@ -93,6 +93,7 @@ object KiboDictionaryLoader {
                 KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(appCtx))
                 KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(appCtx))
                 KrustBridge.safeSetSplitWords(KiboPrefs.isSplitWordsEnabled(appCtx))
+                KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(appCtx))
             } catch (_: Throwable) {
                 initialLoaded.set(false)
             } finally {

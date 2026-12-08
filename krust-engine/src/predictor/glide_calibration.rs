@@ -1,0 +1,263 @@
+//! Fits the glide decoder to one user's recorded swipes: where their finger lands relative to the
+//! keys, then the likelihood weights, one at a time, kept only while more swipes decode right.
+//! Swipes held out of the fit decide whether the result beats the defaults at all.
+//!
+//! Runs on a clone of the engine, which shares the dictionaries and writes nothing, so typing
+//! goes on meanwhile. Swipes drawn on another key geometry (landscape, a different layout) are
+//! skipped: the fit is for the keyboard as it is now.
+
+use super::*;
+
+pub(super) struct RecordedSwipe {
+    pub(super) word: String,
+    pub(super) prev: String,
+    pub(super) xs: Vec<f32>,
+    pub(super) ys: Vec<f32>,
+    pub(super) key_chars: String,
+    pub(super) key_xs: Vec<f32>,
+    pub(super) key_ys: Vec<f32>,
+}
+
+/// One line of `GlideSampleRecorder`: `word prev xs ys key_chars key_xs key_ys`, tab-separated.
+pub(super) fn parse_recorded(line: &str) -> Option<RecordedSwipe> {
+    let cols: Vec<&str> = line.trim_end_matches(['\r', '\n']).split('\t').collect();
+    let [word, prev, xs, ys, key_chars, key_xs, key_ys] = cols[..] else {
+        return None;
+    };
+    let floats = |s: &str| s.split(',').map(|v| v.trim().parse::<f32>().ok()).collect::<Option<Vec<f32>>>();
+    let swipe = RecordedSwipe {
+        word: word.to_string(),
+        prev: prev.to_string(),
+        xs: floats(xs)?,
+        ys: floats(ys)?,
+        key_chars: key_chars.to_string(),
+        key_xs: floats(key_xs)?,
+        key_ys: floats(key_ys)?,
+    };
+    (!swipe.word.is_empty() && swipe.xs.len() == swipe.ys.len() && swipe.xs.len() >= 2).then_some(swipe)
+}
+
+pub struct Calibration {
+    /// For [`PredictorEngine::set_glide_calibration`].
+    pub spec: String,
+    /// Share of the held-out swipes decoded right at the first guess, with the defaults and fitted.
+    pub before: f32,
+    pub after: f32,
+    pub swipes: usize,
+}
+
+/// Fewer swipes fit noise: a held-out quarter of 10 cannot tell a real gain from luck.
+pub const MIN_CALIBRATION_SWIPES: usize = 40;
+/// The most recent ones only: habits drift, and each candidate decodes all of them.
+const MAX_CALIBRATION_SWIPES: usize = 400;
+/// A word in second or third place is nearer than a miss, which keeps the search from stalling
+/// on weights that move no first guess yet.
+const RUNNER_UP_CREDIT: f32 = 0.3;
+
+type Knob = fn(&mut GlideParams) -> &mut f32;
+const KNOBS: [(&str, Knob); 9] = [
+    ("hit", |p| &mut p.hit_w),
+    ("path", |p| &mut p.path_w),
+    ("dir", |p| &mut p.dir_w),
+    ("start", |p| &mut p.start_w),
+    ("end", |p| &mut p.end_w),
+    ("pause", |p| &mut p.pause_w),
+    ("lm", |p| &mut p.lm_w),
+    ("bigram", |p| &mut p.bigram_w),
+    ("near", |p| &mut p.near_radius),
+];
+
+/// `hit=1.5,path=5,…,dx=0.1,dy=0.2`; keys left out keep their defaults.
+pub(super) fn format_spec(params: &GlideParams, offset: (f32, f32)) -> String {
+    let mut p = *params;
+    let mut parts: Vec<String> = KNOBS.iter().map(|(name, knob)| format!("{name}={:.3}", *knob(&mut p))).collect();
+    parts.push(format!("dx={:.3}", offset.0));
+    parts.push(format!("dy={:.3}", offset.1));
+    parts.join(",")
+}
+
+pub(super) fn parse_spec(spec: &str) -> (GlideParams, (f32, f32)) {
+    let mut params = GlideParams::default();
+    let mut offset = (0.0, 0.0);
+    for (key, value) in spec.split(',').filter_map(|kv| kv.split_once('=')) {
+        let Ok(value) = value.trim().parse::<f32>() else { continue };
+        if !value.is_finite() {
+            continue;
+        }
+        match key.trim() {
+            "dx" => offset.0 = value.clamp(-0.6, 0.6),
+            "dy" => offset.1 = value.clamp(-0.6, 0.6),
+            name => {
+                if let Some((_, knob)) = KNOBS.iter().find(|(n, _)| *n == name) {
+                    *knob(&mut params) = value.max(0.01);
+                }
+            }
+        }
+    }
+    (params, offset)
+}
+
+impl PredictorEngine {
+    /// Applies a fit from [`Self::calibrate_glide`]; "" restores the defaults.
+    pub fn set_glide_calibration(&mut self, spec: &str) {
+        let (params, offset) = parse_spec(spec);
+        // While a calibration holds a clone, any write copies the whole state: skip no-op ones.
+        if self.inner.glide_params == params && self.inner.glide_offset == offset {
+            return;
+        }
+        let s = Arc::make_mut(&mut self.inner);
+        s.glide_params = params;
+        s.glide_offset = offset;
+    }
+
+    /// None when fewer than [`MIN_CALIBRATION_SWIPES`] swipes were drawn on the current keys.
+    pub fn calibrate_glide(&self, samples_tsv: &str) -> Option<Calibration> {
+        let all: Vec<RecordedSwipe> = samples_tsv
+            .lines()
+            .filter_map(parse_recorded)
+            .filter(|s| self.drawn_on_current_keys(s))
+            .collect();
+        let recent = &all[all.len().saturating_sub(MAX_CALIBRATION_SWIPES)..];
+        if recent.len() < MIN_CALIBRATION_SWIPES {
+            return None;
+        }
+        let held_out: Vec<&RecordedSwipe> = recent.iter().skip(3).step_by(4).collect();
+        let fit: Vec<&RecordedSwipe> = recent.iter().enumerate().filter(|(i, _)| i % 4 != 3).map(|(_, s)| s).collect();
+
+        let defaults = GlideParams::default();
+        let mut best = (defaults, (0.0, 0.0));
+        let mut best_score = self.fit_score(&fit, &best.0, best.1).1;
+        let mut try_candidate = |params: GlideParams, offset: (f32, f32), best: &mut (GlideParams, (f32, f32))| {
+            let score = self.fit_score(&fit, &params, offset).1;
+            if score > best_score + 1e-3 {
+                best_score = score;
+                *best = (params, offset);
+            }
+        };
+
+        // Smoothing pulls a fast swipe's ends toward the next letter, so the median can fall short.
+        let aim = self.aim_offset(&fit);
+        for share in [1.0, 0.5, 1.5] {
+            try_candidate(defaults, (aim.0 * share, aim.1 * share), &mut best);
+        }
+        for factors in [[0.6, 1.6], [0.8, 1.25]] {
+            for (_, knob) in KNOBS {
+                for f in factors {
+                    let mut params = best.0;
+                    *knob(&mut params) *= f;
+                    try_candidate(params, best.1, &mut best);
+                }
+            }
+        }
+        for step in [0.1, 0.05] {
+            for _ in 0..3 {
+                let start = best.1;
+                for (dx, dy) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
+                    try_candidate(best.0, (start.0 + dx, start.1 + dy), &mut best);
+                }
+                if best.1 == start {
+                    break;
+                }
+            }
+        }
+
+        let share = |hits: usize| hits as f32 / held_out.len() as f32;
+        Some(Calibration {
+            spec: format_spec(&best.0, best.1),
+            before: share(self.fit_score(&held_out, &defaults, (0.0, 0.0)).0),
+            after: share(self.fit_score(&held_out, &best.0, best.1).0),
+            swipes: recent.len(),
+        })
+    }
+
+    /// First guesses that were right, and the search's score (runner-ups earn partial credit).
+    fn fit_score(&self, swipes: &[&RecordedSwipe], params: &GlideParams, offset: (f32, f32)) -> (usize, f32) {
+        let mut hits = 0;
+        let mut score = 0.0;
+        for s in swipes {
+            let decoded = self.decode_glide_with(&s.xs, &s.ys, &s.prev, 3, params, offset);
+            match decoded.iter().position(|w| skeleton(w).eq(skeleton(&s.word))) {
+                Some(0) => {
+                    hits += 1;
+                    score += 1.0;
+                }
+                Some(_) => score += RUNNER_UP_CREDIT,
+                None => {}
+            }
+        }
+        (hits, score)
+    }
+
+    /// The median gap, in key units, between where swipes start and end and the keys of the
+    /// first and last letter: where the finger is aimed, before any corner is cut.
+    fn aim_offset(&self, swipes: &[&RecordedSwipe]) -> (f32, f32) {
+        let s = &self.inner;
+        let key_of = |c: Option<char>| {
+            let c = c?;
+            s.key_coords[Self::letter_index(&s.key_coords, c)?]
+        };
+        let mut dxs = Vec::new();
+        let mut dys = Vec::new();
+        for sw in swipes {
+            let ends = [
+                (key_of(sw.word.chars().next()), sw.xs[0], sw.ys[0]),
+                (key_of(sw.word.chars().last()), sw.xs[sw.xs.len() - 1], sw.ys[sw.ys.len() - 1]),
+            ];
+            for (key, x, y) in ends {
+                if let Some((kx, ky)) = key {
+                    dxs.push((x - kx) / s.scale_x);
+                    dys.push((y - ky) / s.scale_y);
+                }
+            }
+        }
+        let median = |v: &mut Vec<f32>| {
+            if v.is_empty() {
+                return 0.0;
+            }
+            v.sort_unstable_by(f32::total_cmp);
+            v[v.len() / 2].clamp(-0.6, 0.6)
+        };
+        (median(&mut dxs), median(&mut dys))
+    }
+
+    fn drawn_on_current_keys(&self, swipe: &RecordedSwipe) -> bool {
+        let s = &self.inner;
+        let mut letters = 0;
+        let mut same = 0;
+        for ((c, &x), &y) in swipe.key_chars.chars().zip(&swipe.key_xs).zip(&swipe.key_ys) {
+            if !c.is_ascii_lowercase() {
+                continue;
+            }
+            letters += 1;
+            let current = Self::letter_index(&s.key_coords, c).and_then(|i| s.key_coords[i]);
+            if current.is_some_and(|(kx, ky)| (kx - x).abs() < 0.02 && (ky - y).abs() < 0.02) {
+                same += 1;
+            }
+        }
+        letters >= 20 && same * 10 >= letters * 9
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calibration_specs_round_trip_and_ignore_junk() {
+        let mut params = GlideParams::default();
+        params.hit_w = 2.4;
+        let (read, offset) = parse_spec(&format_spec(&params, (0.2, -0.1)));
+        assert!((read.hit_w - 2.4).abs() < 1e-3, "{read:?}");
+        assert!((offset.0 - 0.2).abs() < 1e-3 && (offset.1 + 0.1).abs() < 1e-3, "{offset:?}");
+
+        let (read, offset) = parse_spec("hit=NaN,dx=9,bogus=1,path=");
+        assert_eq!(read.hit_w, GlideParams::default().hit_w);
+        assert_eq!(read.path_w, GlideParams::default().path_w);
+        assert_eq!(offset, (0.6, 0.0));
+    }
+
+    #[test]
+    fn calibration_needs_enough_swipes_on_the_current_keys() {
+        assert!(PredictorEngine::new().calibrate_glide("").is_none());
+    }
+}

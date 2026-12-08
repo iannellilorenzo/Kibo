@@ -13,6 +13,7 @@ pub const LANG_ALL: u8 = LANG_IT | LANG_EN | LANG_ES | LANG_DE | LANG_FR;
 const LANG_COUNT: usize = 5;
 
 mod aosp_dict;
+mod glide_calibration;
 #[cfg(test)]
 mod glide_eval;
 
@@ -101,7 +102,7 @@ const NEIGHBOUR_KEY_DIST: f32 = 1.6;
 const NO_WORD: u32 = u32::MAX;
 
 /// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct GlideParams {
     /// Aim error of a letter the trace passes by.
     hit_w: f32,
@@ -531,6 +532,8 @@ struct PredictorState {
     /// Whether letters typed without a space may be read as two words ("ciaocome").
     split_words: bool,
     glide_params: GlideParams,
+    /// Where this user's finger lands relative to the keys, in key units: subtracted from swipes.
+    glide_offset: (f32, f32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -740,6 +743,7 @@ impl PredictorEngine {
             blocked_words: HashSet::new(),
             split_words: true,
             glide_params: GlideParams::default(),
+            glide_offset: (0.0, 0.0),
         };
 
         Self::install_default_qwerty_geometry(&mut state);
@@ -1661,12 +1665,18 @@ impl PredictorEngine {
         raw_ys: &[f32],
         inv_sx: f32,
         inv_sy: f32,
+        offset: (f32, f32),
     ) -> (Vec<(f32, f32)>, Vec<f32>) {
         let count = raw_xs.len().min(raw_ys.len());
         if count < 2 {
             return (Vec::new(), Vec::new());
         }
-        let to_keys = |i: usize| (raw_xs[i].clamp(0.0, 1.0) * inv_sx, raw_ys[i].clamp(0.0, 1.0) * inv_sy);
+        let to_keys = |i: usize| {
+            (
+                raw_xs[i].clamp(0.0, 1.0) * inv_sx - offset.0,
+                raw_ys[i].clamp(0.0, 1.0) * inv_sy - offset.1,
+            )
+        };
 
         // Touch samples arrive at a fixed rate, so the number of raw samples absorbed by a
         // filtered point measures how long the finger lingered there.
@@ -1867,16 +1877,29 @@ impl PredictorEngine {
         max_results: usize,
     ) -> Vec<String> {
         let s = &self.inner;
+        self.decode_glide_with(raw_xs, raw_ys, prev_word, max_results, &s.glide_params, s.glide_offset)
+    }
+
+    /// [`Self::decode_glide`] with other weights and aim offset, as calibration tries them.
+    fn decode_glide_with(
+        &self,
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+        p: &GlideParams,
+        offset: (f32, f32),
+    ) -> Vec<String> {
+        let s = &self.inner;
         if max_results == 0 || s.key_coords.iter().all(|k| k.is_none()) {
             return Vec::new();
         }
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
-        let (pts, pause) = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy);
+        let (pts, pause) = Self::preprocess_glide_path(raw_xs, raw_ys, inv_sx, inv_sy, offset);
         if pts.len() < 2 {
             return Vec::new();
         }
-        let p = &s.glide_params;
         let key_pos = s
             .key_coords
             .map(|c| c.map_or(GLIDE_MISSING_KEY, |(x, y)| (x * inv_sx, y * inv_sy)));

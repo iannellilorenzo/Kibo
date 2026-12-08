@@ -11,6 +11,7 @@
 //! finger follows a blended constant-velocity/minimum-jerk profile between targets, a temporal
 //! moving average rounds the corners and the trace is sampled at the touch frame rate.
 
+use super::glide_calibration::{parse_recorded, RecordedSwipe};
 use super::*;
 use std::time::Instant;
 
@@ -356,34 +357,6 @@ fn glide_eval_real_dictionaries() {
 }
 
 /// One line of the app's `GlideSampleRecorder` export.
-struct RecordedSwipe {
-    word: String,
-    prev: String,
-    xs: Vec<f32>,
-    ys: Vec<f32>,
-    key_chars: String,
-    key_xs: Vec<f32>,
-    key_ys: Vec<f32>,
-}
-
-fn parse_recorded(line: &str) -> Option<RecordedSwipe> {
-    let cols: Vec<&str> = line.trim_end_matches(['\r', '\n']).split('\t').collect();
-    let [word, prev, xs, ys, key_chars, key_xs, key_ys] = cols[..] else {
-        return None;
-    };
-    let floats = |s: &str| s.split(',').map(|v| v.trim().parse::<f32>().ok()).collect::<Option<Vec<f32>>>();
-    let swipe = RecordedSwipe {
-        word: word.to_string(),
-        prev: prev.to_string(),
-        xs: floats(xs)?,
-        ys: floats(ys)?,
-        key_chars: key_chars.to_string(),
-        key_xs: floats(key_xs)?,
-        key_ys: floats(key_ys)?,
-    };
-    (!swipe.word.is_empty() && swipe.xs.len() == swipe.ys.len() && swipe.xs.len() >= 2).then_some(swipe)
-}
-
 /// (top-1, top-3) hits over the swipes, decoding each on the keyboard geometry it was drawn on.
 fn replay(engine: &mut PredictorEngine, swipes: &[RecordedSwipe], use_context: bool, misses: &mut Vec<String>) -> (usize, usize) {
     let (mut top1, mut top3) = (0, 0);
@@ -560,4 +533,80 @@ fn split_eval() {
         "unlisted IT words autocorrected into two: {}/{} ({:.2}%)  e.g. {}",
         unlisted.0, unlisted.1, 100.0 * unlisted.0 as f64 / unlisted.1 as f64, split_wrongly.join(" ")
     );
+}
+
+/// Personal calibration on synthetic users whose swipes share a habit: an aim offset, sloppy
+/// corners, careful stops. Each fits on 300 swipes and is scored on 200 others, comparing the
+/// defaults, the aim offset alone and the full fit. Needs `KIBO_DICT_IT`/`EN`/`ES`.
+#[test]
+#[ignore]
+fn calibration_eval() {
+    let (Some(it), Some(en), Some(es)) = (read_dict("KIBO_DICT_IT"), read_dict("KIBO_DICT_EN"), read_dict("KIBO_DICT_ES")) else {
+        println!("KIBO_DICT_IT/EN/ES not set, skipping");
+        return;
+    };
+    let engine = build_engine(&it, &en, &es, true);
+    let vocab = parse_words(&it.text, 30_000);
+    let s = &engine.inner;
+    let letters: Vec<(char, f32, f32)> = ('a'..='z')
+        .filter_map(|c| PredictorEngine::letter_index(&s.key_coords, c).and_then(|i| s.key_coords[i]).map(|(x, y)| (c, x, y)))
+        .collect();
+    let csv = |v: &[f32]| v.iter().map(|f| format!("{f:.4}")).collect::<Vec<_>>().join(",");
+    let key_cols = format!(
+        "{}\t{}\t{}",
+        letters.iter().map(|l| l.0).collect::<String>(),
+        csv(&letters.iter().map(|l| l.1).collect::<Vec<_>>()),
+        csv(&letters.iter().map(|l| l.2).collect::<Vec<_>>())
+    );
+    let users: [(&str, Style, (f32, f32)); 4] = [
+        ("normal", STYLES[1], (0.0, 0.0)),
+        ("aims low-right", STYLES[1], (0.22, 0.32)),
+        ("fast, aims high", STYLES[2], (-0.05, -0.28)),
+        ("careful, aims left", STYLES[0], (-0.25, 0.1)),
+    ];
+    for (u, (name, style, bias)) in users.iter().enumerate() {
+        let swipes = |n: usize, seed: u64| -> Vec<(String, Vec<f32>, Vec<f32>)> {
+            let mut rng = Rng(seed);
+            let (words, _) = sample_words(&vocab, n, 0, &mut rng);
+            words
+                .into_iter()
+                .filter_map(|w| {
+                    let (xs, ys) = synth(&engine, &w, *style, &mut rng)?;
+                    let shift = |v: Vec<f32>, d: f32| v.into_iter().map(|c| (c + d).clamp(0.0, 1.0)).collect::<Vec<f32>>();
+                    Some((w, shift(xs, bias.0 * s.scale_x), shift(ys, bias.1 * s.scale_y)))
+                })
+                .collect()
+        };
+        let train = swipes(300, 100 + u as u64);
+        let test = swipes(200, 900 + u as u64);
+        let tsv: String = train
+            .iter()
+            .map(|(w, xs, ys)| format!("{w}\t\t{}\t{}\t{key_cols}\n", csv(xs), csv(ys)))
+            .collect();
+        let t0 = Instant::now();
+        let Some(cal) = engine.calibrate_glide(&tsv) else {
+            println!("{name}: too few usable swipes");
+            continue;
+        };
+        let fit_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let (params, offset) = super::glide_calibration::parse_spec(&cal.spec);
+        let accuracy = |p: &GlideParams, off: (f32, f32)| {
+            let hits = test
+                .iter()
+                .filter(|(w, xs, ys)| {
+                    engine.decode_glide_with(xs, ys, "", 3, p, off).first().is_some_and(|r| gesture_form(r) == gesture_form(w))
+                })
+                .count();
+            100.0 * hits as f32 / test.len() as f32
+        };
+        println!(
+            "{name:<20} defaults {:.1}%  aim only {:.1}%  full fit {:.1}%  (held-out {:.0}% -> {:.0}%, fit {fit_ms:.0} ms)\n  {}",
+            accuracy(&GlideParams::default(), (0.0, 0.0)),
+            accuracy(&GlideParams::default(), offset),
+            accuracy(&params, offset),
+            cal.before * 100.0,
+            cal.after * 100.0,
+            cal.spec
+        );
+    }
 }

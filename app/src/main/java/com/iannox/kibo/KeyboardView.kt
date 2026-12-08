@@ -1430,6 +1430,13 @@ class KeyboardView(
                         } else {
                             onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, entry.text)
                         }
+                        if (!ok && entry.isImage) {
+                            // The panel stays open on the tile, so the user can pick text instead.
+                            triggerHaptic(HapticFeedbackConstants.REJECT)
+                            showTooltip(v, Rect(0, 0, v.width, v.height), "This field can't take images")
+                            mainHandler.postDelayed(hideTooltip, 2500L)
+                            return@setOnTouchListener true
+                        }
                         if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                         clipboardPanelOpen = false
                         expandedClipboardId = null

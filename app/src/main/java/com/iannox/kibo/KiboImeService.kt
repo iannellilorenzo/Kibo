@@ -1284,19 +1284,12 @@ class KiboImeService : InputMethodService() {
                     android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
                     null
                 )
-                val ok = ic.commitContent(
+                // A refusal is shown by the clipboard panel, on the image that was tapped.
+                ic.commitContent(
                     info,
                     android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
                     null
                 )
-                if (!ok) {
-                    android.widget.Toast.makeText(
-                        this,
-                        "This field doesn't support pasting images",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                }
-                ok
             }
             CMD_FORWARD_DELETE -> {
                 clearSelectionMode()

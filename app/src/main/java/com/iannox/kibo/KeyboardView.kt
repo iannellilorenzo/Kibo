@@ -146,6 +146,11 @@ class KeyboardView(
     private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
     private var swipeUpEnabled = true
+    private var swipeUpPreviewEnabled = true
+    private var flickPreviewShown = false
+    private var toolbarInSuggestionRow = false
+    // Set while the toolbar shares the suggestion row: it then shows only with nothing to suggest.
+    private var sharedRowToolbar: View? = null
     // The finger a swipe up for the corner character may come from, while it is the only one down.
     private var flickPointerId = -1
     private var flickKeyIdx = -1
@@ -395,12 +400,14 @@ class KeyboardView(
         keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
         keyHintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
         swipeUpEnabled = KiboPrefs.isSwipeUpAlternateEnabled(context)
+        swipeUpPreviewEnabled = KiboPrefs.isSwipeUpPreviewEnabled(context)
         oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
         oneHandedRight = KiboPrefs.isOneHandedRight(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
 
         toolbarEnabled = KiboPrefs.isToolbarEnabled(context)
         toolbarMultiRowEnabled = KiboPrefs.isToolbarMultiRowEnabled(context)
+        toolbarInSuggestionRow = KiboPrefs.isToolbarInSuggestionRow(context)
         emojiKeyPlacement = KiboPrefs.getEmojiKeyPlacement(context)
         enabledToolbarTools = KiboPrefs.getToolbarConfig(context)
             .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiKeyPlacement == KiboPrefs.EMOJI_KEY_TOOLBAR) }
@@ -679,6 +686,7 @@ class KeyboardView(
         keyViews.clear()
         keySpecs.clear()
         toolbarContainer = null
+        sharedRowToolbar = null
         selectToggleView = null
         clipboardToggleView = null
         clipboardListContainer = null
@@ -710,7 +718,9 @@ class KeyboardView(
         val singleToolbarRowDp = if (isLandscape) 30 else 34
         val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
         val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
-        val toolbarRowCount = if (!showToolbar) {
+        val shareRow = showToolbar && toolbarInSuggestionRow && emojiSearchQuery == null &&
+            KiboPrefs.isSuggestionsEnabled(context)
+        val toolbarRowCount = if (!showToolbar || shareRow) {
             0
         } else if (toolbarMultiRowEnabled) {
             ceil(enabledToolbarTools.size.toDouble() / maxColsPerRow).toInt().coerceAtLeast(1)
@@ -730,11 +740,22 @@ class KeyboardView(
 
         if (emojiSearchQuery != null) {
             addView(buildEmojiSearchStrip())
+        } else if (shareRow) {
+            val row = FrameLayout(context).apply {
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
+            }
+            row.addView(buildSuggestionStrip())
+            val tools = buildScrollableToolbar(dp(SUGGESTION_STRIP_DP), effectiveContentWidthDp)
+            row.addView(tools)
+            sharedRowToolbar = tools
+            toolbarContainer = row
+            addView(row)
+            updateSuggestions(currentSuggestions, currentWillAutoReplace)
         } else if (KiboPrefs.isSuggestionsEnabled(context)) {
             addView(buildSuggestionStrip())
         }
 
-        if (showToolbar) {
+        if (showToolbar && !shareRow) {
             val tbView = if (toolbarMultiRowEnabled) {
                 buildMultiRowToolbar(dp(singleToolbarRowDp), toolbarRowCount)
             } else {
@@ -755,7 +776,7 @@ class KeyboardView(
         }
         if (emojiPanelOpen) {
             // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
-            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context)) dp(SUGGESTION_STRIP_DP) else 0
+            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
             addView(buildEmojiPanel(rowHeights.sum() + stripPx))
             return
         }
@@ -1674,8 +1695,15 @@ class KeyboardView(
                     flickDownY = y
                     flickDownTime = event.eventTime
                     flickMaxDx = 0f
+                    flickPreviewShown = false
+                    // A finger held still sends no moves, so the preview could outlive the flick window.
+                    mainHandler.removeCallbacks(swipeUpPreviewExpiry)
+                    if (swipeUpPreviewEnabled) mainHandler.postDelayed(swipeUpPreviewExpiry, SWIPE_UP_MAX_MS)
                 } else {
                     flickPointerId = -1
+                    // With key previews on, this finger's key already took the popup over.
+                    if (flickPreviewShown && !keyPreviewEnabled) dismissKeyPreview()
+                    flickPreviewShown = false
                 }
 
                 // Arm glide tracking when a single finger touches down on a letter key in letters layout
@@ -1722,6 +1750,7 @@ class KeyboardView(
                             flickMaxDx = maxOf(flickMaxDx, abs(event.getHistoricalX(i, h) - flickDownX))
                         }
                         flickMaxDx = maxOf(flickMaxDx, abs(x - flickDownX))
+                        if (swipeUpPreviewEnabled) previewSwipeUp(x, y, event.eventTime)
                     }
 
                     if (pointerId == symbolsHoldPointerId) {
@@ -1928,14 +1957,15 @@ class KeyboardView(
         }
     }
 
-    private fun showKeyPreview(keyIdx: Int) {
-        if (!keyPreviewEnabled || altPopup != null || !isAttachedToWindow) return
+    /** [label] stands in for the key's own, and shows even with key previews off. */
+    private fun showKeyPreview(keyIdx: Int, label: CharSequence? = null) {
+        if ((!keyPreviewEnabled && label == null) || altPopup != null || !isAttachedToWindow) return
         val spec = keySpecs.getOrNull(keyIdx) ?: return
         if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
 
         val anchor = keyViews[keyIdx]
         val tv = anchor as? TextView
-        previewText.text = tv?.text ?: spec.label
+        previewText.text = label ?: tv?.text ?: spec.label
 
         tempRect.set(0, 0, anchor.width, anchor.height)
         offsetDescendantRectToMyCoords(anchor, tempRect)
@@ -1999,6 +2029,25 @@ class KeyboardView(
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
         val symbols = KrustBridge.getAlternates(code).map(Char::toString)
         return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(EMOJI_OPENER) + symbols else symbols
+    }
+
+    // Shown only while lifting the finger would type it: drifting aside or taking too long takes it back.
+    private fun previewSwipeUp(x: Float, y: Float, time: Long) {
+        val ch = swipeUpChar(x, y, time)
+        if (ch != null) {
+            if (!flickPreviewShown || !previewPopup.isShowing) showKeyPreview(flickKeyIdx, ch.toString())
+            flickPreviewShown = true
+        } else {
+            retractSwipeUpPreview()
+        }
+    }
+
+    private val swipeUpPreviewExpiry = Runnable { if (flickPointerId != -1) retractSwipeUpPreview() }
+
+    private fun retractSwipeUpPreview() {
+        if (!flickPreviewShown) return
+        flickPreviewShown = false
+        if (glideActive || !keyPreviewEnabled) dismissKeyPreview() else showKeyPreview(flickKeyIdx)
     }
 
     /**
@@ -3291,8 +3340,11 @@ class KeyboardView(
         currentWillAutoReplace = willAutoReplace
         val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panelOpen
         val bar = suggestionBarContainer ?: return
-        bar.visibility = if (enabled) VISIBLE else GONE
-        if (!enabled) return
+        val showWords = enabled && (sharedRowToolbar == null || pendingRemovalWord != null ||
+            !autoCorrectRevertWord.isNullOrEmpty() || candidates.any { it.isNotBlank() })
+        sharedRowToolbar?.visibility = if (showWords) GONE else VISIBLE
+        bar.visibility = if (showWords) VISIBLE else GONE
+        if (!showWords) return
 
         val accentColor = resolveSuggestionAccentColor()
         val removal = pendingRemovalWord

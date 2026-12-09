@@ -262,6 +262,14 @@ class SettingsActivity : Activity() {
             KiboPrefs.setSwipeUpAlternateEnabled(this, checked)
         })
         appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
+            title = "Preview the swipe-up character",
+            subtitle = "Show it above the key while a swipe up will type it",
+            initialValue = KiboPrefs.isSwipeUpPreviewEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSwipeUpPreviewEnabled(this, checked)
+        })
+        appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
         ))
@@ -2189,8 +2197,11 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, dp(10))
         }
 
+        lateinit var sharedRow: View
         fun applySubControlsState(toolbarOn: Boolean) {
-            setViewTreeEnabled(modeSelector, toolbarOn)
+            setViewTreeEnabled(sharedRow, toolbarOn)
+            // Sharing the suggestion row, the toolbar always scrolls on its one row.
+            setViewTreeEnabled(modeSelector, toolbarOn && !KiboPrefs.isToolbarInSuggestionRow(this))
             setViewTreeEnabled(subtitleHint, toolbarOn)
             setViewTreeEnabled(listContainer, toolbarOn)
         }
@@ -2211,6 +2222,16 @@ class SettingsActivity : Activity() {
             KiboPrefs.setToolbarEnabled(this, checked)
             applySubControlsState(checked)
         })
+        sharedRow = createSwitchRow(
+            title = "Share the suggestion row",
+            subtitle = "Tools show while there are no words to suggest, so the keyboard is one row shorter",
+            initialValue = KiboPrefs.isToolbarInSuggestionRow(this)
+        ) { checked ->
+            KiboPrefs.setToolbarInSuggestionRow(this, checked)
+            applySubControlsState(KiboPrefs.isToolbarEnabled(this))
+        }
+        body.addView(divider())
+        body.addView(sharedRow)
         body.addView(divider())
         body.addView(modeSelector)
         body.addView(divider())

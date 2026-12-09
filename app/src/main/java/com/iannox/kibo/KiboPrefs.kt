@@ -37,6 +37,7 @@ object KiboPrefs {
 
     private const val KEY_TOOLBAR_ENABLED = "toolbar_enabled"
     private const val KEY_TOOLBAR_MULTI_ROW = "toolbar_multi_row"
+    private const val KEY_TOOLBAR_SHARED_ROW = "toolbar_shared_row"
     private const val KEY_TOOLBAR_ITEMS = "toolbar_items_v1"
 
     private const val KEY_AUTO_CAPS = "auto_caps"
@@ -109,6 +110,7 @@ object KiboPrefs {
     private const val KEY_KEY_SOUND = "key_sound_enabled"
     private const val KEY_KEY_HINTS = "key_hints"
     private const val KEY_SWIPE_UP_ALTERNATE = "swipe_up_alternate"
+    private const val KEY_SWIPE_UP_PREVIEW = "swipe_up_preview"
     private const val KEY_ONE_HANDED = "one_handed"
     private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
 
@@ -122,6 +124,12 @@ object KiboPrefs {
 
     fun setSwipeUpAlternateEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SWIPE_UP_ALTERNATE, enabled).apply()
+    }
+
+    fun isSwipeUpPreviewEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SWIPE_UP_PREVIEW, true)
+
+    fun setSwipeUpPreviewEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SWIPE_UP_PREVIEW, enabled).apply()
     }
 
     fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)
@@ -1104,7 +1112,7 @@ object KiboPrefs {
         KEY_APPEARANCE_LOCKED to 'b', KEY_TOOLBAR_LOCKED to 'b', KEY_CLIPBOARD_LOCKED to 'b',
         KEY_LAYOUT_LOCKED to 'b', KEY_TYPING_LOCKED to 'b', KEY_GLIDE_LOCKED to 'b', KEY_FEEDBACK_LOCKED to 'b',
         KEY_THEME_MODE to 'i', KEY_KEY_BORDERS to 'b', KEY_KEY_PREVIEW to 'b',
-        KEY_TOOLBAR_ENABLED to 'b', KEY_TOOLBAR_MULTI_ROW to 'b', KEY_TOOLBAR_ITEMS to 's',
+        KEY_TOOLBAR_ENABLED to 'b', KEY_TOOLBAR_MULTI_ROW to 'b', KEY_TOOLBAR_SHARED_ROW to 'b', KEY_TOOLBAR_ITEMS to 's',
         KEY_AUTO_CAPS to 'b', KEY_NUMBER_ROW to 'b', KEY_SYMBOLS_NUMBER_ROW to 'b',
         KEY_KEY_HEIGHT_DP to 'i', KEY_SPLIT_LANDSCAPE to 'b',
         KEY_BACKSPACE_CHAR_SPEED_MS to 'i', KEY_BACKSPACE_BY_WORD to 'b', KEY_BACKSPACE_WORD_SPEED_MS to 'i',
@@ -1120,7 +1128,7 @@ object KiboPrefs {
         KEY_GLIDE_AUTO_TUNE to 'b', KEY_RECENT_COLORS to 's',
         KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
+        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_SWIPE_UP_PREVIEW to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
         KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
         KEY_UNDO_AUTOCORRECT to 'b', KEY_CORRECT_BEFORE_GLIDE to 'b', KEY_SPLIT_WORDS to 'b',
         KEY_SETTINGS_AMOLED to 'b'
@@ -1324,6 +1332,14 @@ object KiboPrefs {
 
     fun setToolbarMultiRowEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_TOOLBAR_MULTI_ROW, enabled).apply()
+    }
+
+    /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
+    fun isToolbarInSuggestionRow(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TOOLBAR_SHARED_ROW, false)
+
+    fun setToolbarInSuggestionRow(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TOOLBAR_SHARED_ROW, enabled).apply()
     }
 
     fun getToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
@@ -1567,7 +1583,7 @@ object KiboPrefs {
     }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE) +
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE, KEY_SWIPE_UP_PREVIEW) +
             listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,

@@ -818,6 +818,7 @@ object KiboPrefs {
     private const val KEY_GLIDE_SWIPES_SINCE_TUNE = "glide_swipes_since_tune"
     private const val KEY_GLIDE_TUNED_AT = "glide_tuned_at"
     private const val KEY_GLIDE_TUNED_AUTO = "glide_tuned_auto"
+    private const val KEY_GLIDE_MISREAD_WORDS = "glide_misread_words"
     private const val KEY_RECENT_COLORS = "recent_colors"
     private const val MAX_RECENT_COLORS = 8
 
@@ -857,6 +858,13 @@ object KiboPrefs {
 
     /** When the last tuning run ended, 0 if unknown (runs before 0.29.2 kept no time). */
     fun getGlideTunedAt(context: Context): Long = prefs(context).getLong(KEY_GLIDE_TUNED_AT, 0L)
+
+    /** Words with swipes Kibo misread at the last replay of all of them; -1 before any. */
+    fun getGlideMisreadWords(context: Context): Int = prefs(context).getInt(KEY_GLIDE_MISREAD_WORDS, -1)
+
+    fun setGlideMisreadWords(context: Context, count: Int) {
+        prefs(context).edit().putInt(KEY_GLIDE_MISREAD_WORDS, count).apply()
+    }
 
     fun wasGlideTunedAutomatically(context: Context): Boolean = prefs(context).getBoolean(KEY_GLIDE_TUNED_AUTO, false)
 
@@ -1571,7 +1579,7 @@ object KiboPrefs {
         SettingsGroup.GLIDE -> listOf(
             KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR,
             KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_AUTO_TUNE,
-            KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
+            KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO, KEY_GLIDE_MISREAD_WORDS
         )
         SettingsGroup.FEEDBACK -> listOf(
             KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,

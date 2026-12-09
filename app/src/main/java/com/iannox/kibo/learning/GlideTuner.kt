@@ -49,6 +49,8 @@ object GlideTuner {
                         Outcome.NotEnough(GlideSampleRecorder.count(appCtx))
                     } else {
                         KiboPrefs.setGlideCalibration(appCtx, fit, auto)
+                        // A new tuning reads swipes differently: refresh what Settings says is misread.
+                        replayAll(appCtx)
                         Outcome.Done(fit)
                     }
                 } finally {
@@ -59,6 +61,44 @@ object GlideTuner {
                 onDone(outcome)
             }, "kibo-glide-tune").start()
         }
+    }
+
+    /**
+     * Of a word's swipes the current keys can replay, how many Kibo reads as another word, and
+     * which other word it reads most often ("" when it finds none), [topAsCount] times.
+     */
+    class Misread(val wrong: Int, val checked: Int, val topAs: String, val topAsCount: Int) {
+        /** Every replayable swipe reads as the same other word: likely all filed under the wrong one. */
+        val allAsOneWord: Boolean get() = checked >= 2 && topAs.isNotEmpty() && topAsCount == checked
+    }
+
+    /**
+     * Replays every recorded swipe with the current tuning and keeps how many words Kibo misreads
+     * for Settings. Blocks for seconds: off the main thread. Null when [cancelled] stops it.
+     */
+    fun replayAll(context: Context, cancelled: () -> Boolean = { false }, progress: (Int) -> Unit = {}): Map<String, Misread>? {
+        val lines = GlideSampleRecorder.readAll(context).lines().filter { it.isNotBlank() }
+        val checked = HashMap<String, Int>()
+        val guesses = HashMap<String, HashMap<String, Int>>()
+        var done = 0
+        for (batch in lines.chunked(40)) {
+            if (cancelled()) return null
+            for ((line, read) in batch.zip(KrustBridge.safeReadRecordedSwipes(batch))) {
+                val (right, guess) = read ?: continue
+                val word = line.substringBefore('\t')
+                checked.merge(word, 1, Int::plus)
+                if (!right) guesses.getOrPut(word) { HashMap() }.merge(guess, 1, Int::plus)
+            }
+            done += batch.size
+            progress((done * 100 / lines.size).coerceAtMost(99))
+        }
+        val result = checked.mapValues { (word, n) ->
+            val counts = guesses[word].orEmpty()
+            val top = counts.maxByOrNull { it.value }
+            Misread(counts.values.sum(), n, top?.key.orEmpty(), top?.value ?: 0)
+        }
+        KiboPrefs.setGlideMisreadWords(context, result.count { it.value.wrong > 0 })
+        return result
     }
 
     fun onSwipeRecorded(context: Context) {

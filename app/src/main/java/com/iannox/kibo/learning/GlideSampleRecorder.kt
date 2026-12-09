@@ -102,25 +102,28 @@ object GlideSampleRecorder {
         file.useLines { lines -> lines.filter { it.startsWith(prefix) }.mapNotNull(::parse).toList() }
     }
 
-    fun deleteSample(context: Context, sample: Sample) = rewriteSample(context, sample, null)
+    fun deleteSample(context: Context, sample: Sample) = rewrite(context, listOf(sample.line to null))
 
-    /** Files [sample] under [word] instead, as when it was kept under a word the user did not mean. */
-    fun relabelSample(context: Context, sample: Sample, word: String): Sample {
+    /** Files [samples] under [word] instead, as when they were kept under a word the user did not mean. */
+    fun relabelSamples(context: Context, samples: List<Sample>, word: String): List<Sample> {
         val clean = word.lowercase(Locale.ROOT)
-        val moved = Sample(clean, sample.prev, sample.trace, clean + sample.line.substring(sample.line.indexOf('\t')))
-        rewriteSample(context, sample, moved.line)
+        val moved = samples.map { Sample(clean, it.prev, it.trace, clean + it.line.substring(it.line.indexOf('\t'))) }
+        rewrite(context, samples.zip(moved) { from, to -> from.line to to.line })
         return moved
     }
 
-    private fun rewriteSample(context: Context, sample: Sample, replacement: String?) {
+    // One rewrite of the file for the lot: it runs to megabytes. A null replacement deletes.
+    // Identical lines are still separate swipes, so each change takes a single occurrence.
+    private fun rewrite(context: Context, changes: List<Pair<String, String?>>) {
         val file = file(context)
         io.execute {
             try {
                 if (!file.exists()) return@execute
-                val lines = file.readLines().filter { it.isNotBlank() }.toMutableList()
-                val at = lines.indexOf(sample.line)
-                if (at < 0) return@execute
-                if (replacement == null) lines.removeAt(at) else lines[at] = replacement
+                val pending = changes.groupByTo(HashMap(), { it.first }, { it.second })
+                val lines = file.readLines().filter { it.isNotBlank() }.mapNotNull { line ->
+                    val replacements = pending[line]
+                    if (replacements.isNullOrEmpty()) line else replacements.removeAt(0)
+                }
                 file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
             } catch (_: Exception) {
             }

@@ -2801,6 +2801,7 @@ class SettingsActivity : Activity() {
         var recorded: Int? = null
         lateinit var tune: Button
         lateinit var reset: Button
+        lateinit var review: Button
 
         fun render() {
             val fit = KiboPrefs.getGlideCalibrationResult(this)
@@ -2809,6 +2810,10 @@ class SettingsActivity : Activity() {
             tune.alpha = if (running) 0.5f else 1f
             tune.text = if (running) "Tuning\u2026" else "Tune to my swipes"
             reset.visibility = if (!running && fit != null && fit.spec.isNotEmpty()) View.VISIBLE else View.GONE
+            // As of the last replay: after a tuning run, or the last visit to the Swipes tab.
+            val misread = KiboPrefs.getGlideMisreadWords(this)
+            review.visibility = if (!running && misread > 0) View.VISIBLE else View.GONE
+            review.text = if (misread == 1) "Review the word Kibo misreads" else "Review $misread words Kibo misreads"
             val count = recorded
             status.text = when {
                 running -> "Tuning\u2026 about a minute. You can keep using the keyboard meanwhile."
@@ -2911,6 +2916,16 @@ class SettingsActivity : Activity() {
             }
             render()
         }
+        review = createActionButton("") {
+            startActivity(
+                Intent(this, LearnedWordsActivity::class.java)
+                    .putExtra(LearnedWordsActivity.EXTRA_SHOW_SWIPES, true)
+                    .putExtra(LearnedWordsActivity.EXTRA_MISREAD_ONLY, true)
+            )
+        }.apply {
+            setTextColor(uiColor(R.color.key_text))
+            background = rippleBackground(24, uiColor(R.color.key_action_bg))
+        }
         reset = createActionButton("Back to the default settings") {
             val previous = KiboPrefs.getGlideCalibrationResult(this)
             val previousAt = KiboPrefs.getGlideTunedAt(this)
@@ -2933,6 +2948,7 @@ class SettingsActivity : Activity() {
         section.addView(status)
         section.addView(tune)
         section.addView(reset)
+        section.addView(review)
         section.addView(createSwitchRow(
             title = "Keep tuning as you swipe",
             subtitle = "Every ${GlideTuner.RETUNE_EVERY} new swipes, while the keyboard is hidden. A new tuning " +

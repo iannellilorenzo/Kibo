@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 
 /**
@@ -62,6 +63,13 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val letterTypeface = Typeface.create(Typeface.create("google-sans-text", Typeface.NORMAL), 500, false)
     private val labelTypeface = Typeface.create(letterTypeface, 600, false)
     private val keyCenters = HashMap<Char, Pair<Float, Float>>()
+    // Where the last frame drew each letter and the toolbar (its rows, or the shared row's toggle).
+    private val letterRects = HashMap<Char, RectF>()
+    private val toolbarArea = RectF()
+
+    /** Set by a host that lets the sketch be tapped: a letter key, or the toolbar. */
+    var onLetterTap: ((Char) -> Unit)? = null
+    var onToolbarTap: (() -> Unit)? = null
 
     init {
         refresh()
@@ -119,6 +127,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         for (tool in tools) tool.icon?.setTint(palette.keyText)
         sharedToggleIcon = context.getDrawable(R.drawable.ic_set_toolbar)?.mutate()?.apply { setTint(palette.keyText) }
         rows = buildRows()
+        letterRects.clear()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
             dp(rowHeightDp) * KiboPrefs.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
@@ -221,6 +230,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                         canvas.drawText(key.hint, keyRect.right - dp(5), keyRect.top + dp(5) - hintPaint.ascent(), hintPaint)
                     }
                     if (isChar) keyCenters[key.label[0]] = keyRect.centerX() to keyRect.centerY()
+                    if (isChar && key.label[0].isLetter()) letterRects.getOrPut(key.label[0]) { RectF() }.set(keyRect)
                 }
                 x += keyWidth
             }
@@ -239,11 +249,13 @@ class KeyboardPreviewView(context: Context) : View(context) {
     /** The suggestions' strip, shared with the toolbar's toggle when set so, then the toolbar's rows. */
     private fun drawStrips(canvas: Canvas, top: Float): Float {
         var y = top
+        toolbarArea.setEmpty()
         if (suggestionWords.isNotEmpty()) {
             val h = dp(KeyboardView.SUGGESTION_STRIP_DP)
             var x = dp(4)
             if (toolbarShared) {
                 drawCentered(canvas, sharedToggleIcon, null, x + dp(21), y + h / 2f)
+                toolbarArea.set(x, y, x + dp(38), y + h)
                 x += dp(38)
             }
             val cell = (width - dp(4) - x) / suggestionWords.size
@@ -270,8 +282,29 @@ class KeyboardPreviewView(context: Context) : View(context) {
             }
             y += dp(TOOLBAR_ROW_DP)
         }
+        if (toolbarRows > 0) toolbarArea.set(0f, y - toolbarRows * dp(TOOLBAR_ROW_DP), width.toFloat(), y)
         return y
     }
+
+    // Taps only: a drag is the page's scroll, which the ScrollView takes with a cancel.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Not gated on isEnabled: a card lock disables only the previews already shown, and the
+        // host checks the lock that actually guards what a tap changes.
+        if (onLetterTap == null && onToolbarTap == null) return false
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val x = event.x
+            val y = event.y
+            if (toolbarArea.contains(x, y)) {
+                onToolbarTap?.invoke()
+            } else {
+                letterRects.entries.firstOrNull { it.value.contains(x, y) }?.let { onLetterTap?.invoke(it.key) }
+            }
+            performClick()
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean = super.performClick()
 
     private fun drawCentered(canvas: Canvas, icon: Drawable?, label: String?, cx: Float, cy: Float) {
         if (icon != null) {

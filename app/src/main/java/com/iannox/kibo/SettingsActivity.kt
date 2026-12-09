@@ -114,6 +114,8 @@ class SettingsActivity : Activity() {
     private var backToHome: OnBackInvokedCallback? = null
 
     private val keyboardPreviews = ArrayList<KeyboardPreviewView>()
+    // Tap rows restate a saved pick, which a dialog or the preview may change.
+    private val tapRowRefreshers = ArrayList<() -> Unit>()
     // Export choices wait here while the system file picker is open.
     private var exportPersonalWords = true
     private var exportDictionaries = true
@@ -121,6 +123,7 @@ class SettingsActivity : Activity() {
     // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         for (preview in keyboardPreviews) preview.refresh()
+        for (refresh in tapRowRefreshers) refresh()
     }
 
     private var importedDictsListContainer: LinearLayout? = null
@@ -260,9 +263,7 @@ class SettingsActivity : Activity() {
         val cornerCharsGroup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(divider())
-            addView(createTapRow("Corner characters", swipeUpCharsSummary()) { summary ->
-                showSwipeUpCharsDialog(summary)
-            })
+            addView(createTapRow("Corner characters", ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))
         }
         fun updateCornerCharsGroup() {
             val used = KiboPrefs.isKeyHintsEnabled(this) || KiboPrefs.isSwipeUpAlternateEnabled(this)
@@ -1210,9 +1211,13 @@ class SettingsActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val page = intent.getStringExtra(EXTRA_PAGE) ?: return
+        openPage(intent.getStringExtra(EXTRA_PAGE) ?: return)
+    }
+
+    // A search keeps rows hidden on every card, the page opened included.
+    private fun openPage(title: String) {
         if (isSearching()) searchBar?.setText("")
-        sections.find { it.title == page }?.let { showPage(it) }
+        sections.find { it.title == title }?.let { showPage(it) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1342,7 +1347,9 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(14) }
-        contentDescription = "Keyboard preview"
+        contentDescription = "Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it."
+        onLetterTap = ::pickCornerCharFromPreview
+        onToolbarTap = { openPage(PAGE_TOOLBAR) }
         keyboardPreviews.add(this)
     }
 
@@ -3390,10 +3397,10 @@ class SettingsActivity : Activity() {
         return row
     }
 
-    /** A row that opens a dialog; [onClick] gets the subtitle, to restate what was picked. */
-    private fun createTapRow(title: String, subtitle: String, onClick: (TextView) -> Unit): LinearLayout {
+    /** A row that opens a dialog; [subtitle] is read again whenever a setting changes. */
+    private fun createTapRow(title: String, subtitle: () -> String, onClick: () -> Unit): LinearLayout {
         val summary = TextView(this).apply {
-            text = subtitle
+            text = subtitle()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(uiColor(R.color.key_text))
             alpha = 0.7f
@@ -3410,18 +3417,19 @@ class SettingsActivity : Activity() {
             addView(summary)
             background = rippleBackground(14)
             setPadding(0, dp(6), 0, dp(6))
-            setOnClickListener { onClick(summary) }
-        }
+            setOnClickListener { onClick() }
+        }.also { tapRowRefreshers.add { summary.text = subtitle() } }
     }
 
     private fun swipeUpCharsSummary(): String = when (val picked = KiboPrefs.getSwipeUpChoices(this).size) {
-        0 -> "Pick which long-press character each letter shows in its corner and types on a swipe up"
+        0 -> "Pick which long-press character each letter shows in its corner and types on a swipe up, " +
+            "here or by tapping a letter in the preview"
         1 -> "1 letter uses a character you picked"
         else -> "$picked letters use a character you picked"
     }
 
     // Candidates come from the active language and layout; a pick they stop offering is skipped, not lost.
-    private fun showSwipeUpCharsDialog(summary: TextView) {
+    private fun showSwipeUpCharsDialog() {
         val lang = KiboPrefs.getActiveLanguage(this)
         val rows = KiboPrefs.getLetterRows(this, lang)
         val topRow = rows.first()
@@ -3435,18 +3443,15 @@ class SettingsActivity : Activity() {
         }
         val builder = android.app.AlertDialog.Builder(this)
             .setTitle("Corner characters")
-            .setItems(labels.toTypedArray()) { _, which -> showSwipeUpCharPicker(letters[which], lang, topRow, summary) }
+            .setItems(labels.toTypedArray()) { _, which -> showSwipeUpCharPicker(letters[which], lang, topRow, backToList = true) }
             .setNegativeButton("Done", null)
         if (choices.isNotEmpty()) {
-            builder.setNeutralButton("Reset all") { _, _ ->
-                KiboPrefs.clearSwipeUpChoices(this)
-                summary.text = swipeUpCharsSummary()
-            }
+            builder.setNeutralButton("Reset all") { _, _ -> KiboPrefs.clearSwipeUpChoices(this) }
         }
         builder.showStyled()
     }
 
-    private fun showSwipeUpCharPicker(letter: Char, lang: String, topRow: String, summary: TextView) {
+    private fun showSwipeUpCharPicker(letter: Char, lang: String, topRow: String, backToList: Boolean) {
         val options = KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).orEmpty()
         val default = KeyboardLayouts.letterHint(letter.code, lang, false, topRow)
         val current = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, KiboPrefs.getSwipeUpChoices(this)[letter])
@@ -3456,12 +3461,31 @@ class SettingsActivity : Activity() {
             .setSingleChoiceItems(labels.toTypedArray(), options.indexOf(current ?: ' ')) { dialog, which ->
                 val picked = options[which]
                 KiboPrefs.setSwipeUpChoice(this, letter, picked.takeIf { it != default })
-                summary.text = swipeUpCharsSummary()
                 dialog.dismiss()
-                showSwipeUpCharsDialog(summary)
+                if (backToList) showSwipeUpCharsDialog()
             }
-            .setNegativeButton("Back") { _, _ -> showSwipeUpCharsDialog(summary) }
+            .setNegativeButton(if (backToList) "Back" else "Cancel") { _, _ -> if (backToList) showSwipeUpCharsDialog() }
             .showStyled()
+    }
+
+    /** A letter tapped in a preview: its picker, while the corner shows it or a swipe up types it. */
+    private fun pickCornerCharFromPreview(letter: Char) {
+        if (!KiboPrefs.isKeyHintsEnabled(this) && !KiboPrefs.isSwipeUpAlternateEnabled(this)) {
+            showNotice("Turn on key hints or swipe up for the corner character to pick one.", NoticeTone.INFO)
+            return
+        }
+        // The preview sits on other cards too, so it must not get round the Appearance lock.
+        if (KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.APPEARANCE)) {
+            showNotice("Unlock Appearance & Theme to change corner characters.", NoticeTone.INFO)
+            return
+        }
+        val lang = KiboPrefs.getActiveLanguage(this)
+        val topRow = KiboPrefs.getLetterRows(this, lang).first()
+        if (KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).isNullOrEmpty()) {
+            showNotice("$letter has no other characters to pick from.", NoticeTone.INFO)
+            return
+        }
+        showSwipeUpCharPicker(letter, lang, topRow, backToList = false)
     }
 
     private fun materialSwitch(checked: Boolean, onToggle: (Boolean) -> Unit): MaterialSwitch {

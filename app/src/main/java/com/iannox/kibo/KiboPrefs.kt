@@ -113,6 +113,8 @@ object KiboPrefs {
     private const val KEY_SWIPE_UP_PREVIEW = "swipe_up_preview"
     private const val KEY_SWIPE_UP_CHOICES = "swipe_up_choices"
     private const val KEY_ANIMATIONS = "keyboard_animations"
+    // Device state, not a setting: kept out of backups and group resets.
+    private const val KEY_SHARED_ROW_TIP_SHOWN = "shared_row_tip_shown"
     private const val KEY_ONE_HANDED = "one_handed"
     private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
 
@@ -155,6 +157,12 @@ object KiboPrefs {
 
     fun setAnimationsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ANIMATIONS, enabled).apply()
+    }
+
+    fun isSharedRowTipShown(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARED_ROW_TIP_SHOWN, false)
+
+    fun setSharedRowTipShown(context: Context) {
+        prefs(context).edit().putBoolean(KEY_SHARED_ROW_TIP_SHOWN, true).apply()
     }
 
     fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)

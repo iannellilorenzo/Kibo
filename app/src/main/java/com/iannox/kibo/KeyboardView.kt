@@ -89,6 +89,8 @@ class KeyboardView(
         // Longer than this, a swipe up is a slow glide rather than a flick.
         private const val SWIPE_UP_MAX_MS = 350L
         private const val SHARED_ROW_FADE_MS = 150L
+        private const val SHARED_ROW_TIP_MS = 6000L
+        private const val SHARED_ROW_TIP_MIN_MS = 1500L
         const val CMD_CLIPBOARD_PANEL = -500
         const val CMD_ONE_HANDED = -501
         const val CMD_EMOJI_PANEL = -502
@@ -151,6 +153,9 @@ class KeyboardView(
     private var swipeUpPreviewEnabled = true
     private var swipeUpChoices: Map<Char, Char> = emptyMap()
     private var animationsEnabled = true
+    private var sharedRowTipShown = false
+    // When the tip went up, 0 once it is gone: it covers the top rows, so typing on dismisses it.
+    private var sharedRowTipAt = 0L
     private var flickPreviewShown = false
     private var toolbarInSuggestionRow = false
     // Set while the toolbar shares the suggestion row: it then shows only with nothing to suggest.
@@ -412,6 +417,7 @@ class KeyboardView(
         swipeUpPreviewEnabled = KiboPrefs.isSwipeUpPreviewEnabled(context)
         swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
         animationsEnabled = KiboPrefs.isAnimationsEnabled(context)
+        sharedRowTipShown = KiboPrefs.isSharedRowTipShown(context)
         oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
         oneHandedRight = KiboPrefs.isOneHandedRight(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
@@ -638,6 +644,8 @@ class KeyboardView(
     override fun onDetachedFromWindow() {
         mainHandler.removeCallbacks(clipboardExpiryTicker)
         cancelActiveTouches()
+        // A view replaced by onCreateInputView never sees onWindowHidden, which clears its popups.
+        dismissEmojiVariants()
         super.onDetachedFromWindow()
     }
 
@@ -1681,6 +1689,12 @@ class KeyboardView(
         if (panelOpen) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                // Not before it had a moment to be read: the first keys after it are mid-word.
+                if (sharedRowTipAt != 0L && event.eventTime - sharedRowTipAt > SHARED_ROW_TIP_MIN_MS) {
+                    sharedRowTipAt = 0L
+                    mainHandler.removeCallbacks(hideTooltip)
+                    hideTooltip.run()
+                }
                 if (toolsOverWords) {
                     toolsOverWords = false
                     updateSuggestions(currentSuggestions, currentWillAutoReplace)
@@ -3406,6 +3420,29 @@ class KeyboardView(
         updateSuggestions(currentSuggestions, currentWillAutoReplace)
     }
 
+    /**
+     * Once ever, the first time the toggle shows: the row's swipe and long press leave nothing on
+     * screen to find them by. Counted as seen only once the bubble is actually up.
+     */
+    private fun showSharedRowTip() {
+        val toggle = sharedRowToggle ?: return
+        sharedRowTipShown = true
+        toggle.post {
+            if (!toggle.isAttachedToWindow || toggle.visibility != VISIBLE) {
+                sharedRowTipShown = false
+                return@post
+            }
+            showTooltip(
+                toggle,
+                Rect(0, 0, toggle.width, toggle.height),
+                "Tap: tools over the words\nSwipe the row sideways: switch\nHold: toolbar settings"
+            )
+            mainHandler.postDelayed(hideTooltip, SHARED_ROW_TIP_MS)
+            sharedRowTipAt = android.os.SystemClock.uptimeMillis()
+            KiboPrefs.setSharedRowTipShown(context)
+        }
+    }
+
     private fun flipSharedRow() {
         toolsOverWords = !toolsOverWords
         triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -3472,6 +3509,7 @@ class KeyboardView(
             imageTintList = ColorStateList.valueOf(if (toolsOverWords) palette.keyEnterText else palette.keyText)
             contentDescription = if (toolsOverWords) "Show suggestions" else "Show tools"
         }
+        if (hasWords && !sharedRowTipShown) showSharedRowTip()
         if (shared == null) {
             bar.visibility = if (showWords) VISIBLE else GONE
         } else {

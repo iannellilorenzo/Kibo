@@ -111,12 +111,14 @@ object KeyboardLayouts {
     }
 
     /**
-     * The key's corner hint: its [topRowDigit], as on Gboard, else the first long-press key. Null
-     * wherever [letterAlternates] offers no popup, so a hint never promises a missing key.
+     * The key's corner hint: the user's [choice] while this language and layout still offer it,
+     * else its [topRowDigit], as on Gboard, else the first long-press key. Null wherever
+     * [letterAlternates] offers no popup, so a hint never promises a missing key.
      */
-    fun letterHint(code: Int, lang: String, upper: Boolean, topRow: String): Char? {
+    fun letterHint(code: Int, lang: String, upper: Boolean, topRow: String, choice: Char? = null): Char? {
         val alternates = letterAlternates(code, lang, upper, topRow) ?: return null
-        return topRowDigit(code, topRow) ?: alternates.firstOrNull()
+        val picked = choice?.let { c -> alternates.firstOrNull { it.equals(c, ignoreCase = true) } }
+        return picked ?: topRowDigit(code, topRow) ?: alternates.firstOrNull()
     }
 
     /** The digit a top-row letter offers, by the key's place in [topRow]: AZERTY's "a" gets the 1. */

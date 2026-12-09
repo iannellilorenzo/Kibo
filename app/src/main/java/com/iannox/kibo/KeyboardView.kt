@@ -87,6 +87,7 @@ class KeyboardView(
         private const val SUGGESTION_STRIP_DP = 38
         // Longer than this, a swipe up is a slow glide rather than a flick.
         private const val SWIPE_UP_MAX_MS = 350L
+        private const val SHARED_ROW_FADE_MS = 150L
         const val CMD_CLIPBOARD_PANEL = -500
         const val CMD_ONE_HANDED = -501
         const val CMD_EMOJI_PANEL = -502
@@ -147,6 +148,8 @@ class KeyboardView(
     private var keyHintsEnabled = false
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
+    private var swipeUpChoices: Map<Char, Char> = emptyMap()
+    private var animationsEnabled = true
     private var flickPreviewShown = false
     private var toolbarInSuggestionRow = false
     // Set while the toolbar shares the suggestion row: it then shows only with nothing to suggest.
@@ -154,6 +157,8 @@ class KeyboardView(
     private var sharedRowToggle: ImageButton? = null
     // The tools brought up over the words with the row's toggle; typing brings the words back.
     private var toolsOverWords = false
+    // What the shared row last showed, null right after a rebuild so the first state lands unanimated.
+    private var sharedRowShowsWords: Boolean? = null
     // The finger a swipe up for the corner character may come from, while it is the only one down.
     private var flickPointerId = -1
     private var flickKeyIdx = -1
@@ -404,6 +409,8 @@ class KeyboardView(
         keyHintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
         swipeUpEnabled = KiboPrefs.isSwipeUpAlternateEnabled(context)
         swipeUpPreviewEnabled = KiboPrefs.isSwipeUpPreviewEnabled(context)
+        swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
+        animationsEnabled = KiboPrefs.isAnimationsEnabled(context)
         oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
         oneHandedRight = KiboPrefs.isOneHandedRight(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
@@ -691,6 +698,7 @@ class KeyboardView(
         toolbarContainer = null
         sharedRowToolbar = null
         sharedRowToggle = null
+        sharedRowShowsWords = null
         selectToggleView = null
         clipboardToggleView = null
         clipboardListContainer = null
@@ -748,13 +756,36 @@ class KeyboardView(
             toolbarContainer = strip
             addView(strip)
         } else if (shareRow) {
-            val row = LinearLayout(context).apply {
+            val row = object : LinearLayout(context) {
+                private var downX = 0f
+                private var downY = 0f
+                private var swiping = false
+
+                override fun onInterceptTouchEvent(ev: MotionEvent) = trackSwipe(ev)
+
+                // Also swallows taps in the gaps around the toggle, which would otherwise reach the
+                // nearest key through findKeyIndexAt's slop.
+                override fun onTouchEvent(ev: MotionEvent): Boolean {
+                    trackSwipe(ev)
+                    return true
+                }
+
+                private fun trackSwipe(ev: MotionEvent): Boolean {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = ev.x
+                            downY = ev.y
+                            swiping = false
+                        }
+                        MotionEvent.ACTION_MOVE -> if (!swiping) swiping = startsSharedRowSwipe(ev.x - downX, ev.y - downY)
+                        MotionEvent.ACTION_UP -> if (swiping && abs(ev.x - downX) >= dp(32)) flipSharedRow()
+                    }
+                    return swiping
+                }
+            }.apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundColor(palette.background)
-                // Swallows taps in the gaps around the toggle, which would otherwise reach the
-                // nearest key through findKeyIndexAt's slop.
-                isClickable = true
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
             }
             sharedRowToggle = ImageButton(context).apply {
@@ -763,11 +794,7 @@ class KeyboardView(
                 minimumWidth = 0
                 minimumHeight = 0
                 layoutParams = LayoutParams(dp(34), dp(30)).apply { marginStart = dp(4) }
-                setOnClickListener {
-                    toolsOverWords = !toolsOverWords
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    updateSuggestions(currentSuggestions, currentWillAutoReplace)
-                }
+                setOnClickListener { flipSharedRow() }
             }
             row.addView(sharedRowToggle)
             val slot = FrameLayout(context).apply {
@@ -886,7 +913,7 @@ class KeyboardView(
                     }
                 }
 
-                keyView.stateListAnimator = keyPressAnimator()
+                keyView.stateListAnimator = if (animationsEnabled) keyPressAnimator() else null
                 keyViews.add(keyView)
                 keySpecs.add(spec)
                 rowLayout.addView(keyView)
@@ -2094,8 +2121,11 @@ class KeyboardView(
         if (time - flickDownTime > SWIPE_UP_MAX_MS || rise < key.height * 0.6f || rise > key.height * 2.5f) return null
         if (maxOf(flickMaxDx, abs(x - flickDownX)) > key.width * 0.35f) return null
         val upper = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-        return KeyboardLayouts.letterHint(keySpecs[flickKeyIdx].code, KiboPrefs.getActiveLanguage(context), upper, letterTopRow)
+        return cornerChar(keySpecs[flickKeyIdx].code, KiboPrefs.getActiveLanguage(context), upper)
     }
+
+    private fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
+        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])
 
     private fun showAltPopup(keyIdx: Int, pointerId: Int) {
         val alts = altKeysFor(keySpecs[keyIdx].code)
@@ -2824,7 +2854,7 @@ class KeyboardView(
     ).setDuration(durationMs)
 
     private fun keyHint(code: Int, lang: String, upper: Boolean): String? = if (keyHintsEnabled) {
-        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow)?.toString()
+        cornerChar(code, lang, upper)?.toString()
     } else {
         null
     }
@@ -3363,6 +3393,50 @@ class KeyboardView(
         updateSuggestions(currentSuggestions, currentWillAutoReplace)
     }
 
+    private fun flipSharedRow() {
+        toolsOverWords = !toolsOverWords
+        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        updateSuggestions(currentSuggestions, currentWillAutoReplace)
+    }
+
+    /**
+     * A sideways swipe on the shared row flips words and tools, while the toggle offers both. From
+     * the tools it waits for their strip to reach its end, so scrolling them still works.
+     */
+    private fun startsSharedRowSwipe(dx: Float, dy: Float): Boolean {
+        if (abs(dx) <= ViewConfiguration.get(context).scaledTouchSlop || abs(dx) < abs(dy) * 1.5f) return false
+        if (sharedRowToggle?.visibility != VISIBLE) return false
+        return sharedRowShowsWords == true || sharedRowToolbar?.canScrollHorizontally(if (dx > 0) -1 else 1) == false
+    }
+
+    // Words and tools share one FrameLayout slot, so the swap cross-fades in place.
+    private fun switchSharedRow(words: View, tools: View, showWords: Boolean) {
+        val previous = sharedRowShowsWords
+        if (previous == showWords) return
+        sharedRowShowsWords = showWords
+        val incoming = if (showWords) words else tools
+        val outgoing = if (showWords) tools else words
+        incoming.animate().cancel()
+        outgoing.animate().cancel()
+        if (previous == null || !animationsEnabled) {
+            incoming.alpha = 1f
+            incoming.visibility = VISIBLE
+            outgoing.alpha = 1f
+            outgoing.visibility = GONE
+            return
+        }
+        // A swap reversed mid-fade carries on from the current alpha instead of blinking.
+        if (incoming.visibility != VISIBLE) incoming.alpha = 0f
+        incoming.visibility = VISIBLE
+        // The fading view still takes taps, so the one being revealed must sit on top of it.
+        incoming.bringToFront()
+        incoming.animate().alpha(1f).setDuration(SHARED_ROW_FADE_MS).start()
+        outgoing.animate().alpha(0f).setDuration(SHARED_ROW_FADE_MS).withEndAction {
+            outgoing.visibility = GONE
+            outgoing.alpha = 1f
+        }.start()
+    }
+
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
         // New suggestions mean the user moved on: the removal question no longer applies.
         if (candidates != currentSuggestions && pendingRemovalWord != null) {
@@ -3378,7 +3452,6 @@ class KeyboardView(
         val hasWords = enabled && (pendingRemovalWord != null || !autoCorrectRevertWord.isNullOrEmpty() ||
             candidates.any { it.isNotBlank() })
         val showWords = if (shared == null) enabled else hasWords && !toolsOverWords
-        shared?.visibility = if (showWords) GONE else VISIBLE
         sharedRowToggle?.apply {
             // Only with words to swap the tools for; with none, the tools already show.
             visibility = if (hasWords) VISIBLE else GONE
@@ -3386,7 +3459,11 @@ class KeyboardView(
             imageTintList = ColorStateList.valueOf(if (toolsOverWords) palette.keyEnterText else palette.keyText)
             contentDescription = if (toolsOverWords) "Show suggestions" else "Show tools"
         }
-        bar.visibility = if (showWords) VISIBLE else GONE
+        if (shared == null) {
+            bar.visibility = if (showWords) VISIBLE else GONE
+        } else {
+            switchSharedRow(bar, shared, showWords)
+        }
         if (!showWords) return
 
         val accentColor = resolveSuggestionAccentColor()
@@ -3401,8 +3478,10 @@ class KeyboardView(
             revertPillContainer?.visibility = GONE
             if (removalPill.visibility != VISIBLE) {
                 removalPill.visibility = VISIBLE
-                removalPill.alpha = 0f
-                removalPill.animate().alpha(1f).setDuration(140L).start()
+                if (animationsEnabled) {
+                    removalPill.alpha = 0f
+                    removalPill.animate().alpha(1f).setDuration(140L).start()
+                }
             }
             val danger = removalColor()
             removalPill.background = GradientDrawable().apply {

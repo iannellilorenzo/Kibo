@@ -247,8 +247,16 @@ class SettingsActivity : Activity() {
         })
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
+            title = "Animations",
+            subtitle = "Scale keys as you press them and fade the suggestion row when it changes",
+            initialValue = KiboPrefs.isAnimationsEnabled(this)
+        ) { checked ->
+            KiboPrefs.setAnimationsEnabled(this, checked)
+        })
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
             title = "Key hints",
-            subtitle = "Show each letter's first long-press character in its corner, like the 1 on q",
+            subtitle = "Show each letter's corner character, like the 1 on q",
             initialValue = KiboPrefs.isKeyHintsEnabled(this)
         ) { checked ->
             KiboPrefs.setKeyHintsEnabled(this, checked)
@@ -263,7 +271,7 @@ class SettingsActivity : Activity() {
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
             title = "Swipe up for the corner character",
-            subtitle = "A quick swipe up on a letter types its first long-press character, without holding",
+            subtitle = "A quick swipe up on a letter types its corner character, without holding",
             initialValue = KiboPrefs.isSwipeUpAlternateEnabled(this)
         ) { checked ->
             KiboPrefs.setSwipeUpAlternateEnabled(this, checked)
@@ -271,6 +279,10 @@ class SettingsActivity : Activity() {
         })
         appearanceBody.addView(divider())
         appearanceBody.addView(swipeUpPreviewRow)
+        appearanceBody.addView(divider())
+        appearanceBody.addView(createTapRow("Corner characters", swipeUpCharsSummary()) { summary ->
+            showSwipeUpCharsDialog(summary)
+        })
         appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
@@ -3344,6 +3356,80 @@ class SettingsActivity : Activity() {
         row.setPadding(0, dp(6), 0, dp(6))
         row.setOnClickListener { if (toggle.isEnabled) toggle.toggle() }
         return row
+    }
+
+    /** A row that opens a dialog; [onClick] gets the subtitle, to restate what was picked. */
+    private fun createTapRow(title: String, subtitle: String, onClick: (TextView) -> Unit): LinearLayout {
+        val summary = TextView(this).apply {
+            text = subtitle
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(uiColor(R.color.key_text))
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, 0)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = mediumFont
+                setTextColor(uiColor(R.color.key_text))
+            })
+            addView(summary)
+            background = rippleBackground(14)
+            setPadding(0, dp(6), 0, dp(6))
+            setOnClickListener { onClick(summary) }
+        }
+    }
+
+    private fun swipeUpCharsSummary(): String = when (val picked = KiboPrefs.getSwipeUpChoices(this).size) {
+        0 -> "Pick which long-press character each letter shows in its corner and types on a swipe up"
+        1 -> "1 letter uses a character you picked"
+        else -> "$picked letters use a character you picked"
+    }
+
+    // Candidates come from the active language and layout; a pick they stop offering is skipped, not lost.
+    private fun showSwipeUpCharsDialog(summary: TextView) {
+        val lang = KiboPrefs.getActiveLanguage(this)
+        val rows = KiboPrefs.getLetterRows(this, lang)
+        val topRow = rows.first()
+        val choices = KiboPrefs.getSwipeUpChoices(this)
+        val letters = rows.joinToString("").filter {
+            !KeyboardLayouts.letterAlternates(it.code, lang, false, topRow).isNullOrEmpty()
+        }
+        val labels = letters.map { ch ->
+            val hint = KeyboardLayouts.letterHint(ch.code, lang, false, topRow, choices[ch])
+            if (hint == choices[ch]) "$ch   →   $hint   (picked)" else "$ch   →   $hint"
+        }
+        val builder = android.app.AlertDialog.Builder(this)
+            .setTitle("Corner characters")
+            .setItems(labels.toTypedArray()) { _, which -> showSwipeUpCharPicker(letters[which], lang, topRow, summary) }
+            .setNegativeButton("Done", null)
+        if (choices.isNotEmpty()) {
+            builder.setNeutralButton("Reset all") { _, _ ->
+                KiboPrefs.clearSwipeUpChoices(this)
+                summary.text = swipeUpCharsSummary()
+            }
+        }
+        builder.showStyled()
+    }
+
+    private fun showSwipeUpCharPicker(letter: Char, lang: String, topRow: String, summary: TextView) {
+        val options = KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).orEmpty()
+        val default = KeyboardLayouts.letterHint(letter.code, lang, false, topRow)
+        val current = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, KiboPrefs.getSwipeUpChoices(this)[letter])
+        val labels = options.map { if (it == default) "$it   (default)" else it.toString() }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Corner character for $letter")
+            .setSingleChoiceItems(labels.toTypedArray(), options.indexOf(current ?: ' ')) { dialog, which ->
+                val picked = options[which]
+                KiboPrefs.setSwipeUpChoice(this, letter, picked.takeIf { it != default })
+                summary.text = swipeUpCharsSummary()
+                dialog.dismiss()
+                showSwipeUpCharsDialog(summary)
+            }
+            .setNegativeButton("Back") { _, _ -> showSwipeUpCharsDialog(summary) }
+            .showStyled()
     }
 
     private fun materialSwitch(checked: Boolean, onToggle: (Boolean) -> Unit): MaterialSwitch {

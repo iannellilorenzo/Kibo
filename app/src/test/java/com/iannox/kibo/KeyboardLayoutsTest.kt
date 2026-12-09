@@ -59,6 +59,15 @@ class KeyboardLayoutsTest {
     }
 
     @Test
+    fun letterHint_followsChoiceOnlyWhileOffered() {
+        assertEquals('é', KeyboardLayouts.letterHint('e'.code, "IT", upper = false, topRow = QWERTY, choice = 'é'))
+        assertEquals('É', KeyboardLayouts.letterHint('e'.code, "IT", upper = true, topRow = QWERTY, choice = 'é'))
+        // A choice the language or layout no longer offers falls back to the default.
+        assertEquals('3', KeyboardLayouts.letterHint('e'.code, "EN", upper = false, topRow = QWERTY, choice = 'ę'))
+        assertEquals('1', KeyboardLayouts.letterHint('a'.code, "FR", upper = false, topRow = "azertyuiop", choice = '7'))
+    }
+
+    @Test
     fun lettersMissingFromALanguageFallBackToTheDefaults() {
         assertEquals("ç", KeyboardLayouts.letterAlternates('c'.code, "IT", upper = false, topRow = QWERTY))
         assertEquals("", KeyboardLayouts.letterAlternates('k'.code, "IT", upper = false, topRow = QWERTY))

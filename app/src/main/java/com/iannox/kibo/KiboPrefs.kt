@@ -111,6 +111,8 @@ object KiboPrefs {
     private const val KEY_KEY_HINTS = "key_hints"
     private const val KEY_SWIPE_UP_ALTERNATE = "swipe_up_alternate"
     private const val KEY_SWIPE_UP_PREVIEW = "swipe_up_preview"
+    private const val KEY_SWIPE_UP_CHOICES = "swipe_up_choices"
+    private const val KEY_ANIMATIONS = "keyboard_animations"
     private const val KEY_ONE_HANDED = "one_handed"
     private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
 
@@ -130,6 +132,29 @@ object KiboPrefs {
 
     fun setSwipeUpPreviewEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SWIPE_UP_PREVIEW, enabled).apply()
+    }
+
+    /** Letter to the long-press character picked for its corner, stored as "e=è,q=1". */
+    fun getSwipeUpChoices(context: Context): Map<Char, Char> =
+        prefs(context).getString(KEY_SWIPE_UP_CHOICES, "").orEmpty().split(',')
+            .filter { it.length == 3 && it[1] == '=' }
+            .associate { it[0] to it[2] }
+
+    /** A null [choice] gives the letter back its default corner character. */
+    fun setSwipeUpChoice(context: Context, letter: Char, choice: Char?) {
+        val choices = getSwipeUpChoices(context).toMutableMap()
+        if (choice == null) choices.remove(letter) else choices[letter] = choice
+        prefs(context).edit().putString(KEY_SWIPE_UP_CHOICES, choices.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
+    }
+
+    fun clearSwipeUpChoices(context: Context) {
+        prefs(context).edit().remove(KEY_SWIPE_UP_CHOICES).apply()
+    }
+
+    fun isAnimationsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ANIMATIONS, true)
+
+    fun setAnimationsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ANIMATIONS, enabled).apply()
     }
 
     fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)
@@ -1128,7 +1153,7 @@ object KiboPrefs {
         KEY_GLIDE_AUTO_TUNE to 'b', KEY_RECENT_COLORS to 's',
         KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_SWIPE_UP_PREVIEW to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
+        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_SWIPE_UP_PREVIEW to 'b', KEY_SWIPE_UP_CHOICES to 's', KEY_ANIMATIONS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
         KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
         KEY_UNDO_AUTOCORRECT to 'b', KEY_CORRECT_BEFORE_GLIDE to 'b', KEY_SPLIT_WORDS to 'b',
         KEY_SETTINGS_AMOLED to 'b'
@@ -1583,7 +1608,8 @@ object KiboPrefs {
     }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE, KEY_SWIPE_UP_PREVIEW) +
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE, KEY_SWIPE_UP_PREVIEW,
+            KEY_SWIPE_UP_CHOICES, KEY_ANIMATIONS) +
             listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,

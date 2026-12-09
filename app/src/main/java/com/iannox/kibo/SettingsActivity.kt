@@ -253,6 +253,13 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setKeyHintsEnabled(this, checked)
         })
+        val swipeUpPreviewRow = createSwitchRow(
+            title = "Preview the swipe-up character",
+            subtitle = "Show it above the key while a swipe up will type it",
+            initialValue = KiboPrefs.isSwipeUpPreviewEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSwipeUpPreviewEnabled(this, checked)
+        }
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
             title = "Swipe up for the corner character",
@@ -260,15 +267,10 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isSwipeUpAlternateEnabled(this)
         ) { checked ->
             KiboPrefs.setSwipeUpAlternateEnabled(this, checked)
+            setViewTreeEnabled(swipeUpPreviewRow, checked)
         })
         appearanceBody.addView(divider())
-        appearanceBody.addView(createSwitchRow(
-            title = "Preview the swipe-up character",
-            subtitle = "Show it above the key while a swipe up will type it",
-            initialValue = KiboPrefs.isSwipeUpPreviewEnabled(this)
-        ) { checked ->
-            KiboPrefs.setSwipeUpPreviewEnabled(this, checked)
-        })
+        appearanceBody.addView(swipeUpPreviewRow)
         appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
@@ -294,7 +296,10 @@ class SettingsActivity : Activity() {
                 body = appearanceBody,
                 group = KiboPrefs.SettingsGroup.APPEARANCE,
                 withPreview = true
-            )
+            ) { locked ->
+                // Unlocking enables the whole card: the preview still depends on swipe up being on.
+                if (!locked) setViewTreeEnabled(swipeUpPreviewRow, KiboPrefs.isSwipeUpAlternateEnabled(this))
+            }
         )
 
         // Group 2: Command Toolbar

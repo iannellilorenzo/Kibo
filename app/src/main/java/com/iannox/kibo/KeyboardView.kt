@@ -151,6 +151,9 @@ class KeyboardView(
     private var toolbarInSuggestionRow = false
     // Set while the toolbar shares the suggestion row: it then shows only with nothing to suggest.
     private var sharedRowToolbar: View? = null
+    private var sharedRowToggle: ImageButton? = null
+    // The tools brought up over the words with the row's toggle; typing brings the words back.
+    private var toolsOverWords = false
     // The finger a swipe up for the corner character may come from, while it is the only one down.
     private var flickPointerId = -1
     private var flickKeyIdx = -1
@@ -687,6 +690,7 @@ class KeyboardView(
         keySpecs.clear()
         toolbarContainer = null
         sharedRowToolbar = null
+        sharedRowToggle = null
         selectToggleView = null
         clipboardToggleView = null
         clipboardListContainer = null
@@ -718,8 +722,8 @@ class KeyboardView(
         val singleToolbarRowDp = if (isLandscape) 30 else 34
         val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
         val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
-        val shareRow = showToolbar && toolbarInSuggestionRow && emojiSearchQuery == null &&
-            KiboPrefs.isSuggestionsEnabled(context)
+        // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
+        val shareRow = showToolbar && toolbarInSuggestionRow && KiboPrefs.isSuggestionsEnabled(context)
         val toolbarRowCount = if (!showToolbar || shareRow) {
             0
         } else if (toolbarMultiRowEnabled) {
@@ -739,14 +743,40 @@ class KeyboardView(
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
         if (emojiSearchQuery != null) {
-            addView(buildEmojiSearchStrip())
+            val strip = buildEmojiSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
+            // With no toolbar below it, only this keeps the strip's taps from being read as keys.
+            toolbarContainer = strip
+            addView(strip)
         } else if (shareRow) {
-            val row = FrameLayout(context).apply {
+            val row = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(palette.background)
+                // Swallows taps in the gaps around the toggle, which would otherwise reach the
+                // nearest key through findKeyIndexAt's slop.
+                isClickable = true
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
             }
-            row.addView(buildSuggestionStrip())
+            sharedRowToggle = ImageButton(context).apply {
+                setImageResource(R.drawable.ic_set_toolbar)
+                scaleType = ImageView.ScaleType.CENTER
+                minimumWidth = 0
+                minimumHeight = 0
+                layoutParams = LayoutParams(dp(34), dp(30)).apply { marginStart = dp(4) }
+                setOnClickListener {
+                    toolsOverWords = !toolsOverWords
+                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    updateSuggestions(currentSuggestions, currentWillAutoReplace)
+                }
+            }
+            row.addView(sharedRowToggle)
+            val slot = FrameLayout(context).apply {
+                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+            }
+            slot.addView(buildSuggestionStrip())
             val tools = buildScrollableToolbar(dp(SUGGESTION_STRIP_DP), effectiveContentWidthDp)
-            row.addView(tools)
+            slot.addView(tools)
+            row.addView(slot)
             sharedRowToolbar = tools
             toolbarContainer = row
             addView(row)
@@ -1611,6 +1641,10 @@ class KeyboardView(
         if (panelOpen) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (toolsOverWords) {
+                    toolsOverWords = false
+                    updateSuggestions(currentSuggestions, currentWillAutoReplace)
+                }
                 // A finger landing while another holds a long-press popup releases that one first,
                 // as LatinIME does: rolling onto the next key still writes the accent picked.
                 if (altPopup != null) {
@@ -2542,13 +2576,13 @@ class KeyboardView(
     }
 
     /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
-    private fun buildEmojiSearchStrip(): View {
+    private fun buildEmojiSearchStrip(heightDp: Int): View {
         val strip = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.background)
             setPadding(dp(4), dp(3), dp(6), dp(3))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(44))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(heightDp))
         }
         strip.addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_tb_left)
@@ -3340,9 +3374,18 @@ class KeyboardView(
         currentWillAutoReplace = willAutoReplace
         val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panelOpen
         val bar = suggestionBarContainer ?: return
-        val showWords = enabled && (sharedRowToolbar == null || pendingRemovalWord != null ||
-            !autoCorrectRevertWord.isNullOrEmpty() || candidates.any { it.isNotBlank() })
-        sharedRowToolbar?.visibility = if (showWords) GONE else VISIBLE
+        val shared = sharedRowToolbar
+        val hasWords = enabled && (pendingRemovalWord != null || !autoCorrectRevertWord.isNullOrEmpty() ||
+            candidates.any { it.isNotBlank() })
+        val showWords = if (shared == null) enabled else hasWords && !toolsOverWords
+        shared?.visibility = if (showWords) GONE else VISIBLE
+        sharedRowToggle?.apply {
+            // Only with words to swap the tools for; with none, the tools already show.
+            visibility = if (hasWords) VISIBLE else GONE
+            background = toolbarButtonBackground(toolsOverWords)
+            imageTintList = ColorStateList.valueOf(if (toolsOverWords) palette.keyEnterText else palette.keyText)
+            contentDescription = if (toolsOverWords) "Show suggestions" else "Show tools"
+        }
         bar.visibility = if (showWords) VISIBLE else GONE
         if (!showWords) return
 

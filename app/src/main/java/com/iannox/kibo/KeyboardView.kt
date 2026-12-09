@@ -84,6 +84,9 @@ class KeyboardView(
         private const val STYLE_ACTION = 1
         private const val STYLE_ENTER = 2
         private const val ALT_MAX_COLS = 5
+        private const val SUGGESTION_STRIP_DP = 38
+        // Longer than this, a swipe up is a slow glide rather than a flick.
+        private const val SWIPE_UP_MAX_MS = 350L
         const val CMD_CLIPBOARD_PANEL = -500
         const val CMD_ONE_HANDED = -501
         const val CMD_EMOJI_PANEL = -502
@@ -142,6 +145,14 @@ class KeyboardView(
     private val letterTypeface = Typeface.create(keyFont, 500, false)
     private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
+    private var swipeUpEnabled = true
+    // The finger a swipe up for the corner character may come from, while it is the only one down.
+    private var flickPointerId = -1
+    private var flickKeyIdx = -1
+    private var flickDownX = 0f
+    private var flickDownY = 0f
+    private var flickDownTime = 0L
+    private var flickMaxDx = 0f
     // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
     private var letterTopRow = ""
     private var oneHandedEnabled = false
@@ -383,6 +394,7 @@ class KeyboardView(
         keyBordersEnabled = KiboPrefs.isKeyBordersEnabled(context)
         keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
         keyHintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
+        swipeUpEnabled = KiboPrefs.isSwipeUpAlternateEnabled(context)
         oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
         oneHandedRight = KiboPrefs.isOneHandedRight(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
@@ -449,7 +461,7 @@ class KeyboardView(
         } else if (btn is TextView) {
             btn.setTextColor(fg)
         }
-        btn.background = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
+        btn.background = toolbarButtonBackground(active)
     }
 
     private fun shouldAllowHaptic(): Boolean {
@@ -578,6 +590,7 @@ class KeyboardView(
         cancelLongPressTimer()
         cancelSymbolsHoldTimer()
         resetGlideGesture(fadeOut = false)
+        flickPointerId = -1
         stopBackspaceRepeat()
         stopToolbarRepeat()
         KrustBridge.onPointerCancel()
@@ -694,7 +707,7 @@ class KeyboardView(
         val rowCount = rows.size.coerceAtLeast(1)
 
         val showToolbar = toolbarEnabled && enabledToolbarTools.isNotEmpty()
-        val singleToolbarRowDp = if (isLandscape) 34 else 38
+        val singleToolbarRowDp = if (isLandscape) 30 else 34
         val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
         val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
         val toolbarRowCount = if (!showToolbar) {
@@ -742,7 +755,7 @@ class KeyboardView(
         }
         if (emojiPanelOpen) {
             // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
-            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context)) dp(40) else 0
+            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context)) dp(SUGGESTION_STRIP_DP) else 0
             addView(buildEmojiPanel(rowHeights.sum() + stripPx))
             return
         }
@@ -831,6 +844,17 @@ class KeyboardView(
         }
     }
 
+    // Bare icons with a round highlight, as on Gboard: key-like tiles made the toolbar read as a
+    // second row of keys.
+    private fun toolbarButtonBackground(active: Boolean) = StateListDrawable().apply {
+        fun pill(color: Int) = GradientDrawable().apply {
+            cornerRadius = dp(100).toFloat()
+            setColor(color)
+        }
+        addState(intArrayOf(android.R.attr.state_pressed), pill(if (active) palette.keyEnterPressed else palette.keyActionPressed))
+        if (active) addState(intArrayOf(), pill(palette.keyEnterBg))
+    }
+
     private fun createToolbarButtonView(
         tool: KiboPrefs.ToolbarTool,
         params: LayoutParams
@@ -840,7 +864,7 @@ class KeyboardView(
         val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen) ||
             (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanelOpen)
         val fg = if (active) palette.keyEnterText else palette.keyText
-        val bg = keyBackgroundForStyle(if (active) STYLE_ENTER else STYLE_ACTION)
+        val bg = toolbarButtonBackground(active)
 
         val btnView: View = if (tool.textLabel != null) {
             TextView(context).apply {
@@ -1638,15 +1662,27 @@ class KeyboardView(
                     mainHandler.postDelayed(spaceHoldTrigger, 420L)
                 }
 
-                // Arm glide tracking when a single finger touches down on a letter key in letters layout
-                if (glideTypingEnabled &&
-                    !numpadOverrideActive &&
-                    emojiSearchQuery == null &&
+                val onLetter = !numpadOverrideActive &&
                     KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
-                    activePointers.size() == 1 &&
                     keyIdx in keySpecs.indices &&
                     keySpecs[keyIdx].code > 0 &&
-                    keySpecs[keyIdx].code.toChar().isLetter() &&
+                    keySpecs[keyIdx].code.toChar().isLetter()
+                if (swipeUpEnabled && onLetter && activePointers.size() == 1) {
+                    flickPointerId = pointerId
+                    flickKeyIdx = keyIdx
+                    flickDownX = x
+                    flickDownY = y
+                    flickDownTime = event.eventTime
+                    flickMaxDx = 0f
+                } else {
+                    flickPointerId = -1
+                }
+
+                // Arm glide tracking when a single finger touches down on a letter key in letters layout
+                if (glideTypingEnabled &&
+                    onLetter &&
+                    emojiSearchQuery == null &&
+                    activePointers.size() == 1 &&
                     width > 0 &&
                     height > 0
                 ) {
@@ -1678,6 +1714,14 @@ class KeyboardView(
                     ) {
                         spaceHoldPointerId = -1
                         mainHandler.removeCallbacks(spaceHoldTrigger)
+                    }
+
+                    if (pointerId == flickPointerId) {
+                        // The batched in-between samples too: a wobble mid-swipe can fall between frames.
+                        for (h in 0 until event.historySize) {
+                            flickMaxDx = maxOf(flickMaxDx, abs(event.getHistoricalX(i, h) - flickDownX))
+                        }
+                        flickMaxDx = maxOf(flickMaxDx, abs(x - flickDownX))
                     }
 
                     if (pointerId == symbolsHoldPointerId) {
@@ -1767,6 +1811,26 @@ class KeyboardView(
                 }
                 val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
                 releasePointer(pointerId)
+
+                val swipedUp = if (pointerId == flickPointerId) {
+                    flickPointerId = -1
+                    swipeUpChar(event.getX(idx), event.getY(idx), event.eventTime)
+                } else null
+                if (swipedUp != null) {
+                    if (pointerId == glidePointerId) {
+                        // The glide took back the tap its first key recorded; the flicked character is that tap.
+                        if (glideActive && width > 0 && height > 0) {
+                            recentTapXs.add((flickDownX / width).coerceIn(0f, 1f))
+                            recentTapYs.add((flickDownY / height).coerceIn(0f, 1f))
+                        }
+                        resetGlideGesture(fadeOut = false)
+                    }
+                    // Drop the letter still pending in the engine, then release the finger there.
+                    KrustBridge.onLongPressActivated(pointerId)
+                    KrustBridge.onPointerUp(pointerId)
+                    dispatchPackedCommand(KrustBridge.onDirectChar(swipedUp.code))
+                    return true
+                }
 
                 if (pointerId == glidePointerId) {
                     val wasGliding = glideActive
@@ -1937,9 +2001,23 @@ class KeyboardView(
         return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(EMOJI_OPENER) + symbols else symbols
     }
 
+    /**
+     * The corner character a quick, straight swipe up from a letter types. Straight is what tells
+     * it from a glide to the row above: rows are staggered, so a glide aims half a key aside.
+     */
+    private fun swipeUpChar(x: Float, y: Float, time: Long): Char? {
+        val key = keyViews.getOrNull(flickKeyIdx) ?: return null
+        val rise = flickDownY - y
+        if (time - flickDownTime > SWIPE_UP_MAX_MS || rise < key.height * 0.6f || rise > key.height * 2.5f) return null
+        if (maxOf(flickMaxDx, abs(x - flickDownX)) > key.width * 0.35f) return null
+        val upper = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
+        return KeyboardLayouts.letterHint(keySpecs[flickKeyIdx].code, KiboPrefs.getActiveLanguage(context), upper, letterTopRow)
+    }
+
     private fun showAltPopup(keyIdx: Int, pointerId: Int) {
         val alts = altKeysFor(keySpecs[keyIdx].code)
         if (alts.isEmpty()) return
+        if (pointerId == flickPointerId) flickPointerId = -1
 
         dismissKeyPreview()
         KrustBridge.onLongPressActivated(pointerId)
@@ -3049,7 +3127,7 @@ class KeyboardView(
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(40))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
             visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !panelOpen) VISIBLE else GONE
         }
 
@@ -3336,7 +3414,7 @@ class KeyboardView(
                 )
                 slotView.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(16).toFloat()
+                    cornerRadius = dp(100).toFloat()
                     setColor(palette.keyBg)
                 }
             } else {

@@ -254,6 +254,14 @@ class SettingsActivity : Activity() {
             KiboPrefs.setKeyHintsEnabled(this, checked)
         })
         appearanceBody.addView(divider())
+        appearanceBody.addView(createSwitchRow(
+            title = "Swipe up for the corner character",
+            subtitle = "A quick swipe up on a letter types its first long-press character, without holding",
+            initialValue = KiboPrefs.isSwipeUpAlternateEnabled(this)
+        ) { checked ->
+            KiboPrefs.setSwipeUpAlternateEnabled(this, checked)
+        })
+        appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
         ))

@@ -108,6 +108,7 @@ object KiboPrefs {
 
     private const val KEY_KEY_SOUND = "key_sound_enabled"
     private const val KEY_KEY_HINTS = "key_hints"
+    private const val KEY_SWIPE_UP_ALTERNATE = "swipe_up_alternate"
     private const val KEY_ONE_HANDED = "one_handed"
     private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
 
@@ -115,6 +116,12 @@ object KiboPrefs {
 
     fun setKeyHintsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_KEY_HINTS, enabled).apply()
+    }
+
+    fun isSwipeUpAlternateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SWIPE_UP_ALTERNATE, true)
+
+    fun setSwipeUpAlternateEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SWIPE_UP_ALTERNATE, enabled).apply()
     }
 
     fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)
@@ -1113,7 +1120,7 @@ object KiboPrefs {
         KEY_GLIDE_AUTO_TUNE to 'b', KEY_RECENT_COLORS to 's',
         KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
         KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
+        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
         KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
         KEY_UNDO_AUTOCORRECT to 'b', KEY_CORRECT_BEFORE_GLIDE to 'b', KEY_SPLIT_WORDS to 'b',
         KEY_SETTINGS_AMOLED to 'b'
@@ -1560,7 +1567,7 @@ object KiboPrefs {
     }
 
     private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS) +
+        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE) +
             listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
         SettingsGroup.LAYOUT -> listOf(
             KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,

@@ -302,8 +302,8 @@ class KeyboardView(
     private val previewText = TextView(context).apply {
         gravity = Gravity.CENTER
         typeface = letterTypeface
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-        elevation = dp(8).toFloat()
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        elevation = dp(4).toFloat()
     }
     private val previewPopup = PopupWindow(previewText, dp(48), dp(54), false).apply {
         isTouchable = false
@@ -425,8 +425,9 @@ class KeyboardView(
         previewText.setTextColor(palette.keyText)
         previewText.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(12).toFloat()
             setColor(palette.popupBg)
+            setStroke(dp(1), palette.borderColor)
         }
 
         glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
@@ -1876,8 +1877,8 @@ class KeyboardView(
         offsetDescendantRectToMyCoords(anchor, tempRect)
         getLocationInWindow(screenLoc)
 
-        val popW = (anchor.width + dp(16)).coerceIn(dp(44), dp(72))
-        val popH = (anchor.height * 1.2f).toInt().coerceIn(dp(52), dp(76))
+        val popW = (anchor.width + dp(4)).coerceIn(dp(36), dp(56))
+        val popH = anchor.height.coerceIn(dp(44), dp(60))
         val rawX = screenLoc[0] + tempRect.centerX() - popW / 2
         val minX = screenLoc[0] + dp(2)
         val maxX = (screenLoc[0] + width - popW - dp(2)).coerceAtLeast(minX)
@@ -1956,20 +1957,22 @@ class KeyboardView(
         val isRightSide = width > 0 && anchorCenterX > width * 0.55f
 
         val colsCount = min(alts.size, ALT_MAX_COLS)
-        val containerPad = dp(4)
-        val cellMargin = dp(2)
+        val containerPad = dp(3)
+        val cellMargin = dp(1)
         val maxAvailablePopupW = (width - dp(8)).coerceAtLeast(dp(120))
         val wide = alts.any { it.length > 1 && it != EMOJI_OPENER }
-        val idealCellW = dp(if (wide) 60 else 40)
+        val altFontSp = if (wide) 14f else 19f
+        // Endings like ".info" get just their text's width, not a fixed wide box.
+        val widestText = if (wide) {
+            val measure = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, altFontSp, resources.displayMetrics) }
+            alts.maxOf { measure.measureText(it) }.toInt()
+        } else 0
+        val idealCellW = if (wide) widestText + dp(14) else dp(34)
         val cellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
-            .coerceIn(dp(28), idealCellW)
-        val cellH = dp((lastAppliedEffectiveHeightDp * 0.85f).toInt().coerceIn(36, 46))
+            .coerceIn(dp(28), idealCellW.coerceAtLeast(dp(28)))
+        val cellH = dp((lastAppliedEffectiveHeightDp * 0.8f).toInt().coerceIn(34, 40))
         val cellPitch = cellW + cellMargin * 2
-        val altFontSp = when {
-            wide -> 15f
-            cellW < dp(34) -> 17f
-            else -> 20f
-        }
+        altSelectedBg.cornerRadius = cellH / 2f
 
         val rawRows: List<List<String>> = if (alts.size <= ALT_MAX_COLS) {
             listOf(alts)
@@ -1986,17 +1989,17 @@ class KeyboardView(
         val container = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(containerPad, containerPad, containerPad, containerPad)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(palette.popupBg)
-                setStroke(dp(1), palette.borderColor)
-            }
-            elevation = dp(6).toFloat()
+            elevation = dp(4).toFloat()
         }
 
         val popupW = containerPad * 2 + colsCount * cellPitch
         val popupH = containerPad * 2 + altRowCount * (cellH + cellMargin * 2)
+        container.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = (cellH / 2f + containerPad).coerceAtMost(popupH / 2f)
+            setColor(palette.popupBg)
+            setStroke(dp(1), palette.borderColor)
+        }
 
         getLocationInWindow(screenLoc)
         val anchorColOffset = if (isRightSide) {
@@ -2008,7 +2011,7 @@ class KeyboardView(
         val minX = screenLoc[0] + dp(4)
         val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
         val clampedX = rawX.coerceIn(minX, maxX)
-        val popupY = screenLoc[1] + tempRect.top - popupH - dp(6)
+        val popupY = screenLoc[1] + tempRect.top - popupH - dp(4)
         val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
 
         var defaultCellIdx = 0
@@ -2026,7 +2029,7 @@ class KeyboardView(
                     maxLines = 1
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, altFontSp)
-                    typeface = Typeface.DEFAULT_BOLD
+                    typeface = letterTypeface
                     setTextColor(palette.keyText)
                     setBackgroundColor(Color.TRANSPARENT)
                     layoutParams = LayoutParams(cellW, cellH).apply {
@@ -2258,11 +2261,11 @@ class KeyboardView(
             orientation = VERTICAL
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = (rowH / 2f + pad)
                 setColor(palette.popupBg)
                 setStroke(dp(1), palette.borderColor)
             }
-            elevation = dp(6).toFloat()
+            elevation = dp(4).toFloat()
         }
         for (variant in variants) {
             list.addView(LinearLayout(context).apply {
@@ -2271,7 +2274,7 @@ class KeyboardView(
                 setPadding(0, 0, dp(12), 0)
                 background = StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
+                        cornerRadius = rowH / 2f
                         setColor(palette.keyBg)
                     })
                 }

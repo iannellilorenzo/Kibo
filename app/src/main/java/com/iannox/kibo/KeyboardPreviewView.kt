@@ -18,6 +18,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private class Key(val label: String, val weight: Float, val style: Int, val hint: String? = null)
 
+    private class Tool(val icon: Drawable?, val label: String?)
+
     private var rows: List<List<Key>> = emptyList()
     private var rowHeights = FloatArray(0)
 
@@ -30,6 +32,14 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var bottomPadPx = 0f
     private var labelScale = 1f
     private var hintsEnabled = false
+    private var cornerChoices: Map<Char, Char> = emptyMap()
+    // Empty while suggestions are off; the middle one is what the trail spells.
+    private var suggestionWords: List<String> = emptyList()
+    private var tools: List<Tool> = emptyList()
+    private var toolbarShared = false
+    private var toolbarMultiRow = false
+    private var toolbarRows = 0
+    private var sharedToggleIcon: Drawable? = null
     private var oneHandedFraction = 1f
     private var oneHandedRight = true
     private var sideIcons: List<Drawable> = emptyList()
@@ -41,6 +51,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -62,10 +73,39 @@ class KeyboardPreviewView(context: Context) : View(context) {
         palette = KeyboardPalette.resolve(context.applicationContext, themeMode)
         rowHeightDp = KiboPrefs.getKeyHeightDp(context)
         hintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
+        cornerChoices = KiboPrefs.getSwipeUpChoices(context)
+        val lang = KiboPrefs.getActiveLanguage(context)
+        suggestionWords = if (KiboPrefs.isSuggestionsEnabled(context)) {
+            listOf(SIDE_WORDS[lang]?.first ?: "the", trailWord, SIDE_WORDS[lang]?.second ?: "thanks")
+        } else {
+            emptyList()
+        }
+        // The same tools, in the same order, as KeyboardView.reloadPreferences picks.
+        val emojiInToolbar = KiboPrefs.getEmojiKeyPlacement(context) == KiboPrefs.EMOJI_KEY_TOOLBAR
+        tools = if (KiboPrefs.isToolbarEnabled(context)) {
+            KiboPrefs.getToolbarConfig(context)
+                .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiInToolbar) }
+                .map { item ->
+                    val icon = item.tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
+                    Tool(icon, item.tool.textLabel)
+                }
+        } else {
+            emptyList()
+        }
+        toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KiboPrefs.isToolbarInSuggestionRow(context)
+        toolbarMultiRow = KiboPrefs.isToolbarMultiRowEnabled(context)
         // Like the keyboard, a landscape split layout wins over one-handed mode.
         val config = resources.configuration
         val split = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
             KiboPrefs.isSplitLandscapeEnabled(context) && config.screenWidthDp >= 560
+        // KeyboardView.renderLayout's wrap, sized by the screen the keyboard spans, not this card.
+        val toolSlotDp = if (config.screenWidthDp < 360) 40f else 44f
+        val maxCols = ((config.screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
+        toolbarRows = when {
+            tools.isEmpty() || toolbarShared -> 0
+            toolbarMultiRow -> (tools.size + maxCols - 1) / maxCols
+            else -> 1
+        }
         oneHandedFraction = if (!split && KiboPrefs.isOneHandedEnabled(context)) {
             KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context) / 100f
         } else {
@@ -75,7 +115,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
         sideIcons = listOfNotNull(
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
-        ).onEach { it.setTint(palette.keyText) }
+        ).map { it.mutate().apply { setTint(palette.keyText) } }
+        for (tool in tools) tool.icon?.setTint(palette.keyText)
+        sharedToggleIcon = context.getDrawable(R.drawable.ic_set_toolbar)?.mutate()?.apply { setTint(palette.keyText) }
         rows = buildRows()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
@@ -126,13 +168,17 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     private fun keys(chars: String, lang: String, topRow: String) = chars.map {
-        val hint = if (hintsEnabled) KeyboardLayouts.letterHint(it.code, lang, false, topRow)?.toString() else null
+        val hint = if (hintsEnabled) {
+            KeyboardLayouts.letterHint(it.code, lang, false, topRow, cornerChoices[it])?.toString()
+        } else {
+            null
+        }
         Key(it.toString(), 1f, STYLE_NORMAL, hint)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = dp(4) + rowHeights.sum() + dp(6) + bottomPadPx
+        val height = dp(4) + stripsHeight() + rowHeights.sum() + dp(6) + bottomPadPx
         setMeasuredDimension(width, height.toInt())
     }
 
@@ -148,7 +194,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val left = dp(4) + if (oneHandedRight) fullWidth - usableWidth else 0f
         keyCenters.clear()
 
-        var top = dp(4)
+        val keysTop = drawStrips(canvas, dp(4))
+        var top = keysTop
         for ((rowIdx, row) in rows.withIndex()) {
             val rowHeight = rowHeights[rowIdx]
             val unit = usableWidth / row.sumOf { it.weight.toDouble() }.toFloat()
@@ -181,17 +228,70 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
 
         if (oneHandedFraction < 1f) {
-            drawOneHandedControls(canvas, if (oneHandedRight) dp(4) else left + usableWidth, fullWidth - usableWidth)
+            drawOneHandedControls(canvas, if (oneHandedRight) dp(4) else left + usableWidth, fullWidth - usableWidth, keysTop)
         }
         if (trailEnabled) drawTrail(canvas)
     }
 
+    private fun stripsHeight(): Float =
+        (if (suggestionWords.isEmpty()) 0f else dp(KeyboardView.SUGGESTION_STRIP_DP)) + toolbarRows * dp(TOOLBAR_ROW_DP)
+
+    /** The suggestions' strip, shared with the toolbar's toggle when set so, then the toolbar's rows. */
+    private fun drawStrips(canvas: Canvas, top: Float): Float {
+        var y = top
+        if (suggestionWords.isNotEmpty()) {
+            val h = dp(KeyboardView.SUGGESTION_STRIP_DP)
+            var x = dp(4)
+            if (toolbarShared) {
+                drawCentered(canvas, sharedToggleIcon, null, x + dp(21), y + h / 2f)
+                x += dp(38)
+            }
+            val cell = (width - dp(4) - x) / suggestionWords.size
+            textPaint.textSize = sp(15f)
+            textPaint.color = palette.keyText
+            dividerPaint.color = palette.keyText
+            dividerPaint.alpha = 40
+            for ((i, word) in suggestionWords.withIndex()) {
+                textPaint.typeface = if (i == 1) labelTypeface else letterTypeface
+                val cx = x + cell * (i + 0.5f)
+                canvas.drawText(word, cx, y + h / 2f - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+                if (i > 0) canvas.drawRect(x + cell * i, y + h * 0.3f, x + cell * i + dp(1), y + h * 0.7f, dividerPaint)
+            }
+            y += h
+        }
+        for (r in 0 until toolbarRows) {
+            val rowTools = tools.subList(r * tools.size / toolbarRows, (r + 1) * tools.size / toolbarRows)
+            // The scrolling row is cut at the edge; wrapped rows, even a lone one, share the width.
+            val slot = if (toolbarMultiRow) (width - dp(8)) / rowTools.size else dp(46)
+            for ((i, tool) in rowTools.withIndex()) {
+                val cx = dp(4) + slot * (i + 0.5f)
+                if (cx > width) break
+                drawCentered(canvas, tool.icon, tool.label, cx, y + dp(TOOLBAR_ROW_DP) / 2f)
+            }
+            y += dp(TOOLBAR_ROW_DP)
+        }
+        return y
+    }
+
+    private fun drawCentered(canvas: Canvas, icon: Drawable?, label: String?, cx: Float, cy: Float) {
+        if (icon != null) {
+            val half = dp(10)
+            icon.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
+            icon.draw(canvas)
+        } else if (label != null) {
+            textPaint.textSize = sp(12f)
+            textPaint.typeface = labelTypeface
+            textPaint.color = palette.keyText
+            canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
+        }
+    }
+
     /** The switch-side and full-width buttons, centered in the strip the keys leave free. */
-    private fun drawOneHandedControls(canvas: Canvas, x: Float, stripWidth: Float) {
+    private fun drawOneHandedControls(canvas: Canvas, x: Float, stripWidth: Float, keysTop: Float) {
         val size = dp(36)
         val gap = dp(12)
         val cx = x + stripWidth / 2f
-        var top = (height - bottomPadPx - sideIcons.size * size - (sideIcons.size - 1) * gap) / 2f
+        var top = (keysTop + height - bottomPadPx - sideIcons.size * size - (sideIcons.size - 1) * gap) / 2f
         for (icon in sideIcons) {
             backgrounds[STYLE_ACTION]?.apply {
                 setBounds((cx - size / 2f).toInt(), top.toInt(), (cx + size / 2f).toInt(), (top + size).toInt())
@@ -243,5 +343,16 @@ class KeyboardPreviewView(context: Context) : View(context) {
         const val STYLE_ACTION = 1
         const val STYLE_ENTER = 2
         const val STYLE_SPACER = -1
+        // KeyboardView's portrait toolbar row.
+        const val TOOLBAR_ROW_DP = 34
+
+        // Common words either side of the trail's "ciao", in the active language.
+        val SIDE_WORDS = mapOf(
+            "IT" to ("come" to "grazie"),
+            "EN" to ("the" to "thanks"),
+            "ES" to ("que" to "gracias"),
+            "DE" to ("die" to "danke"),
+            "FR" to ("le" to "merci")
+        )
     }
 }

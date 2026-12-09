@@ -7,6 +7,7 @@ import android.animation.PropertyValuesHolder
 import android.animation.StateListAnimator
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -84,7 +85,7 @@ class KeyboardView(
         private const val STYLE_ACTION = 1
         private const val STYLE_ENTER = 2
         private const val ALT_MAX_COLS = 5
-        private const val SUGGESTION_STRIP_DP = 38
+        const val SUGGESTION_STRIP_DP = 38
         // Longer than this, a swipe up is a slow glide rather than a flick.
         private const val SWIPE_UP_MAX_MS = 350L
         private const val SHARED_ROW_FADE_MS = 150L
@@ -795,6 +796,18 @@ class KeyboardView(
                 minimumHeight = 0
                 layoutParams = LayoutParams(dp(34), dp(30)).apply { marginStart = dp(4) }
                 setOnClickListener { flipSharedRow() }
+                setOnLongClickListener {
+                    triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                    // CLEAR_TOP + SINGLE_TOP reuse an open Settings, which then switches page in onNewIntent.
+                    val intent = Intent(context, SettingsActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        putExtra(SettingsActivity.EXTRA_PAGE, SettingsActivity.PAGE_TOOLBAR)
+                    }
+                    context.startActivity(intent)
+                    true
+                }
             }
             row.addView(sharedRowToggle)
             val slot = FrameLayout(context).apply {
@@ -1199,8 +1212,8 @@ class KeyboardView(
                     bottomMargin = dp(6)
                 }
                 setOnClickListener {
-                    val intent = android.content.Intent(context, SettingsActivity::class.java).apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val intent = Intent(context, SettingsActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra("request_media_permission", true)
                     }
                     context.startActivity(intent)

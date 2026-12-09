@@ -67,6 +67,9 @@ class SettingsActivity : Activity() {
         private const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
         private const val STATE_PAGE = "page"
+        /** The title of the page to open on, as the keyboard asks for one. */
+        const val EXTRA_PAGE = "open_page"
+        const val PAGE_TOOLBAR = "Command toolbar"
         // Material 3's "emphasized decelerate": quick to start, long to settle.
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -253,6 +256,25 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setAnimationsEnabled(this, checked)
         })
+        // Picking a corner character only matters while the corner shows it or a swipe up types it.
+        val cornerCharsGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(divider())
+            addView(createTapRow("Corner characters", swipeUpCharsSummary()) { summary ->
+                showSwipeUpCharsDialog(summary)
+            })
+        }
+        fun updateCornerCharsGroup() {
+            val used = KiboPrefs.isKeyHintsEnabled(this) || KiboPrefs.isSwipeUpAlternateEnabled(this)
+            val visibility = if (used) View.VISIBLE else View.GONE
+            // A search hiding the row restores its old visibility when cleared, so update that instead.
+            if (cornerCharsGroup in hiddenBySearch) {
+                hiddenBySearch[cornerCharsGroup] = visibility
+            } else {
+                cornerCharsGroup.visibility = visibility
+            }
+        }
+        updateCornerCharsGroup()
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
             title = "Key hints",
@@ -260,6 +282,7 @@ class SettingsActivity : Activity() {
             initialValue = KiboPrefs.isKeyHintsEnabled(this)
         ) { checked ->
             KiboPrefs.setKeyHintsEnabled(this, checked)
+            updateCornerCharsGroup()
         })
         val swipeUpPreviewRow = createSwitchRow(
             title = "Preview the swipe-up character",
@@ -276,13 +299,11 @@ class SettingsActivity : Activity() {
         ) { checked ->
             KiboPrefs.setSwipeUpAlternateEnabled(this, checked)
             setViewTreeEnabled(swipeUpPreviewRow, checked)
+            updateCornerCharsGroup()
         })
         appearanceBody.addView(divider())
         appearanceBody.addView(swipeUpPreviewRow)
-        appearanceBody.addView(divider())
-        appearanceBody.addView(createTapRow("Corner characters", swipeUpCharsSummary()) { summary ->
-            showSwipeUpCharsDialog(summary)
-        })
+        appearanceBody.addView(cornerCharsGroup)
         appearanceBody.addView(divider())
         appearanceBody.addView(createIntSettingSlider(
             "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
@@ -1178,9 +1199,20 @@ class SettingsActivity : Activity() {
         setContentView(rootLayout)
         KiboPrefs.registerChangeListener(this, previewRefresher)
         rootLayout.requestApplyInsets()
-        // A reset or an import recreates the activity: stay on the page it happened on.
-        val page = savedInstanceState?.getString(STATE_PAGE)
+        // A reset or an import recreates the activity: stay on the page it happened on, even home.
+        val page = if (savedInstanceState == null) {
+            intent?.getStringExtra(EXTRA_PAGE)
+        } else {
+            savedInstanceState.getString(STATE_PAGE)
+        }
         showPage(sections.find { it.title == page }, animate = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val page = intent.getStringExtra(EXTRA_PAGE) ?: return
+        if (isSearching()) searchBar?.setText("")
+        sections.find { it.title == page }?.let { showPage(it) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -2183,7 +2215,7 @@ class SettingsActivity : Activity() {
 
         val card = createCardContainer()
         val header = createCardHeader()
-        header.addView(cardTitle("Command toolbar"))
+        header.addView(cardTitle(PAGE_TOOLBAR))
 
         lateinit var menu: CardMenu
         card.addView(header)
@@ -2264,8 +2296,8 @@ class SettingsActivity : Activity() {
         }
 
         menu = CardMenu(
-            title = "Command toolbar",
-            previewHost = null,
+            title = PAGE_TOOLBAR,
+            previewHost = body,
             isLocked = { locked },
             onToggleLock = {
                 locked = !locked
@@ -2282,7 +2314,7 @@ class SettingsActivity : Activity() {
         rebuildRows()
         renderLockState()
         card.addView(body)
-        addSection("Command toolbar", R.drawable.ic_set_toolbar, "Which tools show, in what order", card, body)
+        addSection(PAGE_TOOLBAR, R.drawable.ic_set_toolbar, "Which tools show, in what order", card, body)
         return card
     }
 

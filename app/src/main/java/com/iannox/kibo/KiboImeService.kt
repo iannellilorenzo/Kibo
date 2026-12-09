@@ -870,8 +870,6 @@ class KiboImeService : InputMethodService() {
     // after it: as on Gboard, the space comes with what follows, so a sent message or a new
     // line never ends in one.
     private var lastGlidedWordLen = 0
-    // 1 when that glide also wrote the space in front of its word.
-    private var lastGlidePrefixLen = 0
 
     private fun glidedWordAtCursor(ic: InputConnection): Boolean {
         val word = lastGlideCommit?.second ?: return false
@@ -948,7 +946,6 @@ class KiboImeService : InputMethodService() {
         }
 
         lastGlidedWordLen = formattedTop.length
-        lastGlidePrefixLen = prefix.length
         learnCommittedWord(prevWord, formattedTop, 200)
         lastGlideCommit = prevWord to formattedTop
         val trace = keyboardView?.lastGlideTrace
@@ -1150,9 +1147,10 @@ class KiboImeService : InputMethodService() {
                     syncWordPredictionFromCursor()
                     return true
                 }
-                // Backspace right after a glide takes its whole word, and the space it put in front.
+                // Backspace right after a glide takes its whole word. The space in front stays, so the
+                // next swipe or word lands where this one was.
                 if (glided) {
-                    ic.deleteSurroundingText(glidedLen + lastGlidePrefixLen, 0)
+                    ic.deleteSurroundingText(glidedLen, 0)
                     retractLastGlide()
                     resetWordPrediction()
                     return true

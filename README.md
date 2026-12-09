@@ -1,157 +1,270 @@
+<div align="center">
+
 # Kibo
 
-**Kibo** is a lightweight, privacy-first, 100% offline Android keyboard (IME) built with a native Kotlin UI and a high-performance Rust core engine (**Krust**).
+### The keyboard that never leaves your phone.
 
-Designed for speed, zero bloat, and full local ownership: no internet permission, no telemetry, no cloud sync, and full Direct Boot compatibility.
+Fast glide typing that learns your hand, corrections that read you right, and a calm, slim
+keyboard you can shape to the last pixel, with no internet permission at all.
+
+![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/UI-Kotlin-7F52FF?logo=kotlin&logoColor=white)
+![Rust](https://img.shields.io/badge/engine-Rust-DEA584?logo=rust&logoColor=black)
+![Offline](https://img.shields.io/badge/network-none-222222)
+
+</div>
 
 ---
 
-## Tech Stack
+## Why Kibo
+
+**Private by construction, not by promise.** Kibo's manifest doesn't request `INTERNET`. Nothing
+you type, learn, copy or swipe can leave the device, because the app has no way to send it.
+Everything lives in device-protected storage, so the keyboard even works before your first unlock.
+
+**Fast where it counts.** Every touch, prediction and swipe goes through **Krust**, a native Rust
+engine wired to the UI through a single bit-packed JNI call per event. Glide decoding scores the
+whole lexicon, with no frequency cutoff, while your finger is still moving.
+
+**Yours to shape.** Themes down to true `#000000` AMOLED, key shape, spacing, row heights,
+your own letter layouts, the toolbar's tools and their order, even which character sits in each
+key's corner. A live preview in Settings redraws as you go, and you can tap it to edit.
+
+---
+
+## Highlights
+
+### ✍️ Glide typing that learns your hand
+Slide across the letters and the word appears with a live preview while you're still swiping. Kibo
+learns the words you actually write and the word that usually comes before them. Turn on
+recording, and after 40 swipes **Personal tuning** fits the decoder to where *your* finger lands.
+It keeps the result only if it reads your swipes better than the defaults, and retunes itself
+every 200 new swipes while the keyboard is hidden. Swipes Kibo keeps misreading are listed with
+their trace, and you can tell it which word you meant.
+
+### 🎯 Corrections that read you right
+Autocorrect knows the keyboard's geometry: a slip onto a neighbouring key is a typo, a letter far
+away is not. It writes the accents and apostrophes your taps leave out (`perche` → `perché`,
+`lho` → `l'ho`), splits words typed together (`ciaocome` → `ciao come`), and leaves names and
+slang alone unless it is confident. Every correction is underlined and a tap reverts it. Backspace
+right after it does the same.
+
+### 🪶 A keyboard that stays out of the way
+- **Slim by default:** a 38dp suggestion strip, a 34dp toolbar, and compact Gboard-style popups.
+- **Share the suggestion row:** turn this on and the toolbar lives inside the suggestion row, so
+  the keyboard is one row shorter. The row cross-fades between words and tools. Tap the toggle or
+  swipe the row sideways to switch; hold the toggle to open the toolbar's settings.
+- **Swipe up on a letter** for its corner character (the `1` on `q`, an accent, or one you pick),
+  with no long press.
+- **Precision gestures:** the space bar is a cursor trackpad, Backspace swipes away whole words,
+  and accents keep up with fast rolling input.
+- **One-handed mode**, an automatic split layout in landscape, and keys that follow the field:
+  `/` and `.com` in address bars, `@` in email fields.
+
+### 😀 Emoji, clipboard and a toolbar that work for you
+- **Emoji:** every Unicode 15.1 emoji, searchable by name in your language, with a skin tone
+  remembered per emoji. Typing `pizza` offers 🍕.
+- **Clipboard:** a history that also picks up new screenshots and pastes images straight into
+  apps. Items expire on your timer, and clips password managers mark sensitive are never saved.
+- **Toolbar:** reorder the tools by dragging. Undo and Redo work in every app, Chrome and
+  WhatsApp included.
+
+### 🌍 Five languages, real dictionaries
+Italian, English, Spanish, German and French, switched from the space bar, each with its own
+layout and accent order. Import AOSP `.dict` files (e.g. HeliBoard's) or plain frequency lists:
+word pairs give sentence context from day one. A personal dictionary holds your exact spellings
+and text shortcuts, and imports and exports Gboard's TSV.
+
+### 🎨 Make it yours, and see it as you go
+Four themes (Material You, Dark, AMOLED and Light), a color picker for the glide trail and
+accents, and custom key radius, spacing, label size, row heights and padding. Every section of
+Settings is searchable, can be locked against accidental changes, and can be reset on its own.
+The live preview shows the keys, the suggestion row and the toolbar exactly as configured. Tap a
+letter in it to pick its corner character, or tap the toolbar to customize it. Back up everything
+to one JSON file and restore it on any phone.
+
+<details>
+<summary><b>Everything Kibo does, in detail</b></summary>
+
+### Typing & prediction
+* **Glide spacing like Gboard:** a glided word gets no trailing space until something follows.
+  The next glide or letter brings the space, and punctuation sticks to the word, so a sent
+  message never ends in a stray space. Backspace takes the whole glided word and keeps the space
+  before it. An alternative picked from the bar swaps the word in place.
+* **Adaptive context:** a word no dictionary knows is learned from its second use, or at once if
+  you pick it from the bar or undo its correction. Words rejected right after a swipe are
+  unlearned. Habits are kept per language.
+* **Spatial autocorrect:** a Trie beam search with tap-distance errors measured in key units. It
+  handles slips on the first letter (`xiao` → `ciao`), doubled or swapped letters, and dropped
+  letters (`qundo` → `quando`). The previous word ranks the corrections but never overrides a
+  correctly typed word. A diagnostics page in Settings shows every candidate weighed, with its
+  score.
+* **Next-word suggestions** come from your own word pairs first, then from those of the AOSP
+  dictionaries. They are off in address fields and wherever learning is disallowed.
+* **Revert pill:** tapping a corrected word offers `↩ "original" | ✕` beside other readings of
+  what you typed.
+* **Smart spacing and capitalization:**
+  * punctuation typed after a space moves in front of it;
+  * a double Space ends the sentence;
+  * English `i` becomes `I`;
+  * capitalization follows the editor's caps mode and stays off in email, URL and password fields.
+* **Paired brackets and quotes:** pairing is switchable per pair. It wraps a selection and steps
+  over the closing character.
+* **Removing a suggestion:** drag it up (with Undo), or long-press it and confirm. Removed words
+  can be restored in Settings.
+
+### Layouts & gestures
+* **Grid and pages:** a Gboard-aligned 10-column grid with `?123` and `=\<` pages, plus a
+  computer-style numpad (long-press `?123`).
+* **Long-press accents** come in the active language's LatinIME order, so lifting right away
+  writes the most common one. Popups on the right half open leftward.
+* **Per-language letter layouts:**
+  * QWERTY;
+  * Spanish with `ñ`;
+  * German QWERTZ;
+  * French AZERTY.
+
+  You can edit each one key by key and copy it onto another.
+* **Corner characters:** a key hint shows the character a swipe up types: the top-row digit,
+  else the first accent, or one you pick per letter. A choice the current language or layout
+  doesn't offer falls back to the default and stays saved. An optional preview bubble shows the
+  character while lifting would type it.
+* **Timings:** the long-press delay, Backspace speeds and the numpad hold delay are all
+  configurable.
+
+### Emoji, toolbar & clipboard
+* **Emoji panel:**
+  * CLDR order and category tabs in an accent color you pick;
+  * a Recent tab;
+  * a long press names an emoji in your language;
+  * a default skin tone;
+  * Backspace deletes whole emoji sequences;
+  * it opens from the toolbar, a long press on the comma, or a key of its own.
+* **Toolbar tools:**
+  * clipboard;
+  * Undo and Redo;
+  * cursor arrows;
+  * a selection anchor;
+  * select word or all;
+  * cut, copy and paste;
+  * forward delete;
+  * line and word jumps.
+
+  The tools scroll on one row or wrap evenly onto several. A long press names a tool; on the
+  arrows, holding repeats.
+* **Undo that never misfires:** Kibo keeps its own history of what it wrote, one word, correction
+  or glide per step, and clears it whenever the app edits the text itself. Beyond that history it
+  sends Ctrl+Z like a hardware keyboard.
+* **Clipboard:**
+  * pinning and swipe-to-delete;
+  * a timer that runs from the copy itself, so reopening the keyboard never restarts it;
+  * at expiry an item is erased from storage and from the system clipboard.
+
+### Dictionaries & languages
+* **Dictionary import:**
+  * AOSP binary `main_xx.dict` files (formats 2, 201 and 202, words and word pairs);
+  * `.txt` and `.tsv` frequency lists.
+
+  Imports are validated, with the word count shown, and each dictionary is tagged with its
+  languages so words never leak between them. German and French need an imported dictionary.
+* **Accents and elisions:**
+  * elided forms (`l'ho`, `c'era`, `don't`) come from AOSP dictionaries;
+  * an unknown elision (`dell'acqua`) is learned as its word;
+  * spellings that differ only by accent are merged for glide.
+
+### Comfort & feedback
+* **Animations:** keys scale as you press them, and the suggestion row cross-fades. Both can be
+  turned off together.
+* **Feedback:** haptics with per-mode muting (Do Not Disturb, Vibrate, Silent), and an optional
+  key click with its own volume.
+* **Notices and onboarding:** themed in-app notices instead of system toasts. A one-time tip
+  explains the shared row's gestures.
+
+</details>
+
+---
+
+## Under the hood
+
+Kibo is two halves that do what each does best. Kotlin owns Android, and Rust owns the hot path.
 
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **UI & Android IME** | Kotlin, Android SDK Views (`InputMethodService`, `Canvas`, `PopupWindow`) | Zero-XML programmatic UI, custom tapered glide trail rendering, directional accent popups, Material You & OLED `#000000` themes |
-| **Core Engine** | Rust (`cdylib`, `OnceLock`, `RwLock`) | Touch hitbox resolution, shift/caps state machine, Trie beam-search prediction, probabilistic glide typing decoder |
-| **FFI Bridge** | JNI (`KrustBridge` ↔ `krust-engine`) | Bit-packed 64-bit command responses (`Long`) to minimize JNI overhead and allocations on touch events |
-| **Storage & IPC** | `DeviceProtectedStorage`, SQLite/Prefs, `ContentProvider` | Direct Boot support (works before first unlock) and `InputConnectionCompat.commitContent` image pasting |
-| **Build System** | Gradle (Kotlin DSL) + Cargo (`aarch64-linux-android`) | Automatic cross-compilation of `libkrust_engine.so` via `:app:buildRustJni` |
-
----
-
-## Key Features
-
-### Typing & Prediction Engine (`krust-engine`)
-
-* **Glide Typing (Swipe):** Scores every word of the lexicon as a likelihood of the drawn path plus a language prior (see [How glide typing works](#how-glide-typing-works)), with async live preview while the finger moves and a tapered or smooth trail in a custom color. Spacing works as on Gboard: a glided word gets no space after it until something follows (the next glide or letter brings it, punctuation sticks to the word), so a sent message or a new line never ends in a stray space; Backspace takes the whole glided word, and an alternative picked from the bar swaps it in place. A word typed by taps right before a swipe is corrected as Space would.
-* **Adaptive Context:** Learns which words you actually write and which word usually precedes them (a word no dictionary knows counts from its second use, or at once if you pick it from the bar or undo its correction, so a typo that slips through once is not kept from then on), then favors them in later swipes. Words rejected right after a swipe (picked from the suggestion bar instead, or deleted with backspace) are unlearned. Habits are kept per language: a word you write in Spanish is no habit in Italian. Word pairs shipped in AOSP `.dict` files add sentence context from day one.
-* **Learned Words Manager:** Lists every learned word with how often you used it, with a fuzzy search that ignores case, accents and punctuation, tolerates typos and works in any script; forget single words or everything. Words that look like slips of a dictionary word (no dictionary lists them, one letter or key away from a word autocorrect would confidently write, e.g. `cjao` → `ciao`) are listed first with the word they likely meant, and can be forgotten together, or kept as written so they are never flagged again.
-* **Offline Word Prediction & Spatial Autocorrect:** Prefix-tree (Trie) beam search with spatial tap-distance error modeling measured in key units (a diagonal neighbour is as near as a side one: `cjao` → `ciao`), slips on the first letter (`xiao` → `ciao`), letters typed twice or swapped, and letters left out (`qundo` → `quando`); a diagnostics section in Settings shows the candidates weighed for a typed word, with scores, dictionary counts and whether you taught it the word, and copies the result, per-language word frequencies (`IT`, `EN`, `ES`, `DE`, `FR`), and adaptive local word learning. The word before the cursor ranks the corrections of a typo, from your own word pairs and those of AOSP dictionaries, but never overrides a word typed correctly. Names that dictionaries only list capitalized (`Xiao`) give way to a far more common word a key away when typed in lowercase or at a sentence start (`xiao` → `ciao`), but stay when capitalized mid-sentence. Letters that spell no known word (a name, slang) stay as typed unless a correction is confident: a frequent word wins over a slip or two, a rare one only over a near miss (`cjao` → `ciao`, while `Kibo` stays and `Kilo` is offered beside it). Words run together are split (`ciaocome` → `ciao come`), also when a key above the space bar was hit instead of Space (`ciaobcome`).
-* **Next-Word Suggestions:** Once a word ends, the bar offers the words likely to follow it: the ones you wrote after it before, then the word pairs of AOSP dictionaries. Not in address fields, nor where nothing may be learned.
-* **Smart Autocorrect & Revert Pill:** Automatically underlines corrected words (`SuggestionSpan` + custom `ColoredUnderlineSpan`). As on Gboard, the bar shows what you typed on the left and the word Space will write in the middle. Tapping an underlined word brings up a revert pill (`↩ "original" | ✕`) beside other readings of what you typed, to restore the exact input or pick another word; the cursor lands after the word and one space, which the next Space or punctuation treats like any soft space, so nothing doubles. A word edited since its correction (a letter added or removed) no longer offers the pill, and typing on updates the bar at once. Typos are read with the keyboard in mind: an extra letter next to the key meant is a slip, one far from it is not (`lho` is never read as `lo`). Words are corrected when they end with Space, punctuation, a closing bracket or a quote (`cjao,` → `ciao,`, `(cjao)` → `(ciao)`), except inside URLs, emails and file names, and never in address or password fields. Accents and apostrophes the taps leave out are written for you (`perche` → `perché`, `lho` → `l'ho`); a valid word you typed is only replaced by a far more common spelling (Italian `pero` → `però`, while Spanish `esta` stays). Backspace right after a correction undoes it too (can be turned off), and the restored word is not corrected again.
-* **Smart Spacing & Capitalization:** Punctuation typed after a space moves in front of it (`word ,` → `word, `), a Space tapped after a suggestion pick confirms the inserted space instead of doubling it, English `i` on its own becomes `I`, and a quick double Space ends the sentence (`word. `, can be turned off). Auto-capitalization follows the editor's own caps mode wherever the cursor lands and stays off in email, URL and password fields.
-* **Closing Brackets & Quotes:** Typing an opening bracket or quote writes its pair with the cursor in between, or wraps the selected text; typing the closer steps over it, and Backspace on an empty pair removes both. Each pair is switched on its own in Text correction: `()`, `[]`, `{}`, `«»` and `“”` start on, while `<>`, straight `""` and backticks start off, since they double as "less than", inch marks and code. Nothing is paired right before a word, and a straight quote after a word closes rather than opens.
-* **Remove from the bar:** Drag any suggestion up to remove it at once (the bar offers Undo for a few seconds), or long-press it and confirm, dictionary words included (an elided one like `dell'acqua` removes `acqua`). A removed dictionary word you type out in full stays as typed, while a removed word only you wrote is corrected again like any typo. Removed words are listed next to the learned ones in Settings and can be restored there, or by picking them from the bar.
-
-### Ergonomic Layouts & Gestures
-
-* **Gboard-Aligned 10-Column Grid:** Standard `QWERTY`, `?123` symbols (with `/` on page 1), `=\<` extended symbols, dedicated Numpad laid out like a computer's numeric pad, `7 8 9` on top and `1 2 3` above the `0` (long-press `?123`), and automatic split-keyboard mode in landscape.
-* **Per-Language Layouts & Accents:** Long-press offers the accents of the active language first, in LatinIME's per-language order (Italian `è` first, Spanish and English `é` first), so lifting right away writes the accent; the digit of the key's top-row position comes last and stays as the key's hint. Every language has its own letter layout, starting from Gboard's (QWERTY, Spanish with `ñ`, German QWERTZ with `ü ö ä`, French AZERTY with an apostrophe key): edit any of them key by key and copy one onto another. The space bar names the language. Letters with a key of their own (`ñ`, `ä`, `ö`, `ü`, ...) are glided over that key, not their base letter's. Keys on the right half open popups leftward with reversed order so the primary character sits directly above your thumb.
-* **Keys That Follow the Field:** In a URL field (a browser's address bar) the comma key becomes `/` and a long press on the period offers `.com`, the language's country domain, `.net`, `.org` and `.info`; email fields get `@` and the same domains.
-* **Accents While Rolling:** A finger landing on the next key while another still holds an accent popup writes the accent picked first, as LatinIME does, instead of dropping it.
-* **Custom Key Mapping:** Swap any letter or symbol position in Settings with automatic conflict swapping.
-* **Precision Gesture Controls:** Spacebar cursor trackpad, spacebar hold for IME picker, backspace swipe/hold word deletion, and configurable long-press / repeat timings.
-* **One-Handed Mode:** The keys shrink to one side (width adjustable); buttons beside them switch sides or restore full width. Toggle it from Settings or the toolbar; in landscape a split layout takes precedence.
-
-### Emoji, Command Toolbar & Clipboard Manager
-
-* **Emoji Panel:** Every Unicode 15.1 emoji the system font can draw, in the CLDR order keyboards use, with category tabs (the current one in an accent color you pick), a Recent tab, a long press that names an emoji (its CLDR name in the active language) or, for one with skin tones, lists each tone under its own name; the tone picked is remembered per emoji, and a default skin tone in Settings applies to every other one in the grid, the Recent tab, search and suggestions and a Backspace that deletes whole emoji sequences. Search finds emoji by their CLDR names and keywords in the active language and in English, typed on the regular keys. The ABC key back to the letters has its own color, dark by default. You choose where it opens from: a toolbar button, a long press on the comma (the default, as on Gboard) or a key of its own beside the space bar.
-* **Emoji Suggestions:** A word that names an emoji offers it in the suggestion bar (`pizza` → 🍕); a tap writes it after the word. Can be turned off.
-
-* **Customizable Command Toolbar:** Reorderable via drag-and-drop (`Scrollable 1-row` or `Multi-row wrap`) with tools for Clipboard, Undo/Redo, cursor arrows, selection anchor mode, Select Word/All, Cut/Copy/Paste, Forward Delete, and line/word jumps. A long press on a tool shows its name, except on the arrows and Forward Delete, where holding repeats. Undo and Redo work in every app, Chrome and WhatsApp included: Kibo keeps its own history of what it wrote (a word, a correction or a glide per step) and clears it whenever the app changes the text itself, so an undo never lands in the wrong place; past that history it sends Ctrl+Z / Ctrl+Shift+Z as a hardware keyboard would.
-* **Smart Clipboard & Auto-Screenshots:** Captures copied text and automatically detects new screenshots from `MediaStore` without needing to tap system "Copy". Supports pinning, swipe-to-delete, and direct image insertion into compatible apps. Items expire on a timer you set (pinned ones on a longer one) that runs from the copy itself, so opening the keyboard again never restarts it; at expiry the item is deleted from storage even if the keyboard stays closed, and leaves the system clipboard too, so it no longer pastes anywhere. Clips that password managers mark as sensitive are never saved.
-
-### Multi-Language, Dictionaries & Themes
-
-* **Multilingual Support:** Seamless switching between **Italian (`IT`)**, **English (`EN`)**, **Spanish (`ES`)**, **German (`DE`)** and **French (`FR`)** via the spacebar; German and French need an imported dictionary.
-* **Extensible Dictionaries:** Small bundled IT+EN vocabulary plus imported dictionaries, each tagged with its languages: `.txt` / `.tsv` frequency lists (`word freq`, `rank word freq` or one word per line) and AOSP binary `main_xx.dict` files (format 2/201/202, words and word pairs; e.g. HeliBoard's), validated at import with their word count shown in Settings. The import starts from the dictionary's own language (from an AOSP header) so that one language's words never leak into another. AOSP dictionaries also bring elided and contracted forms (`l'ho`, `c'era`, `don't`), which plain frequency lists split apart. Their curated spellings, and the words you write yourself, outrank tokenizer debris from frequency lists (`lho` → `l'ho` even with both loaded); an elision no dictionary knows (`dell'acqua`) is learned as its word (`acqua`). Alongside them, a highest-priority Personal Dictionary (exact-case preservation, text shortcuts, and Gboard TSV import/export).
-* **Themes:** Material You (`Dynamic`), `Dark`, true `#000000` `AMOLED`, and `Light`, plus customizable suggestion highlight styles (Bold or Accent color with custom Hex support).
-* **Key Style & Feedback:** Key corner radius, key spacing, label size, glide trail width, extra bottom padding, the height of each row on its own, and an optional key click with its own volume. Keys sink slightly while pressed, and optional key hints show each letter's first long-press character in its corner.
-* **Settings You Can Search:** A Material 3 home page (setup card that tracks whether Kibo is enabled and active, then one entry per section with its icon and summary) that opens each section as its own page (Appearance, Toolbar, Clipboard, Layout, Text correction, Dictionaries, Glide typing, Keys & feedback, Backup), sliding in and following the predictive back gesture home; fuzzy search across every setting of every page, and numeric settings that take a typed value (clamped to their range, with a one-tap reset to default).
-* **Live Preview & Backup:** Each page's ⋮ menu holds its preview, reset (asks first) and lock. The preview redraws as you change theme, key style, number row, language, row heights or padding. All settings, every language's layout included, export to a JSON file and import back on any device. You choose whether the personal dictionary (with shortcuts) and imported dictionaries come along; learned words and the clipboard never do.
-
----
-
-## Project Architecture
+| **UI & IME** | Kotlin, Android Views (`InputMethodService`, `Canvas`, `PopupWindow`) | 100% programmatic UI with zero XML layouts and zero Compose. Tapered glide trail, directional popups, four themes |
+| **Engine** | Rust `cdylib` (**Krust**) | Touch hit-testing, the shift/caps state machine, Trie beam-search prediction, the probabilistic glide decoder, per-user calibration |
+| **Bridge** | JNI (`KrustBridge` ↔ `krust-engine`) | Bit-packed 64-bit command results, with no allocations on touch events and no panics across the boundary |
+| **Storage** | `DeviceProtectedStorage`, `ContentProvider` | Direct Boot support and image pasting through `commitContent` |
+| **Build** | Gradle (Kotlin DSL) + Cargo | `:app:buildRustJni` cross-compiles `libkrust_engine.so` for `aarch64-linux-android` automatically |
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│                    Android App (Kotlin)                     │
+│                    Android app (Kotlin)                     │
 │  KiboImeService ──► KeyboardView (Canvas / Popups / Views)  │
 │        │                 │                                  │
 │        ▼                 ▼                                  │
 │   KiboPrefs      KiboClipboardProvider (commitContent URI)  │
 └────────┬────────────────────────────────────────────────────┘
-         │  JNI (Bit-packed 64-bit commands & float arrays)
+         │  JNI (bit-packed 64-bit commands & float arrays)
          ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                   krust-engine (Rust)                       │
-│  lib.rs (JNI FFI & State Machine)                           │
-│     ├──► Touch hitboxes, Shift/Caps, Layout modes           │
+│  lib.rs (JNI FFI & state machine)                           │
+│     ├──► Touch hitboxes, Shift/Caps, layout modes           │
 │     ├──► Directional symbol tables                          │
 │     └──► predictor.rs                                       │
-│            ├──► Trie + Spatial Beam Search (Autocorrect)    │
-│            └──► Path-likelihood Glide Decoder + History     │
+│            ├──► Trie + spatial beam search (autocorrect)    │
+│            ├──► Path-likelihood glide decoder + history     │
+│            └──► glide_calibration.rs (per-user fit)         │
 └─────────────────────────────────────────────────────────────┘
 ```
 
----
-
-## Repository Structure
-
-```text
-Kibo/
-├── app/
-│   └── src/main/
-│       ├── java/com/iannox/kibo/
-│       │   ├── KiboImeService.kt         # InputMethodService lifecycle, text commit & autocorrect tracking
-│       │   ├── KeyboardView.kt           # Programmatic key grid, touch routing, popups & glide trail
-│       │   ├── KeyboardLayouts.kt        # Per-language letter rows and long-press accents
-│       │   ├── KeyboardPreviewView.kt    # Settings sketch of the keyboard, redrawn from saved style
-│       │   ├── KrustBridge.kt            # JNI declarations and packed-command constants
-│       │   ├── KiboPrefs.kt              # Direct-boot SharedPreferences, clipboard & dictionary storage
-│       │   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)
-│       │   ├── KiboClipboardProvider.kt  # File/ContentProvider for pasting clipboard images
-│       │   ├── KeyboardTheme.kt          # KeyboardPalette: Material You, Dark, AMOLED, and Light colors
-│       │   ├── SettingsActivity.kt       # Self-contained settings UI & live test sandbox
-│       │   ├── MaterialSwitch.kt         # Hand-drawn Material 3 switch for the settings rows
-│       │   ├── dict/PersonalDictManager.kt  # Personal words and shortcuts
-│       │   └── learning/
-│       │       ├── LearnedWordsActivity.kt  # Learned words list, search and forget
-│       │       ├── LearnedVocabulary.kt     # Learned words + word-pair history as one model
-│       │       ├── FuzzyMatcher.kt          # Accent/typo-tolerant, script-agnostic search
-│       │       └── GlideSampleRecorder.kt   # Opt-in recording of real swipes for tuning
-│       └── jniLibs/arm64-v8a/            # Compiled libkrust_engine.so output
-└── krust-engine/
-    ├── Cargo.toml
-    └── src/
-        ├── lib.rs                        # JNI entry points, input state machine & key alternates
-        ├── predictor.rs                  # Trie index, spatial beam search, glide decoder & user history
-        ├── predictor/aosp_dict.rs        # AOSP LatinIME binary dictionary reader
-        └── predictor/glide_eval.rs       # Offline glide accuracy benchmarks (ignored tests)
-```
-
----
-
-## How Glide Typing Works
+### How glide typing works
 
 The decoder lives in `krust-engine/src/predictor.rs` (`decode_glide`). Everything is measured in
-*key units* (one key width / one row height), so it is independent of screen size.
+*key units* (one key width, one row height), so it doesn't depend on screen size.
 
-1. **Trace preprocessing:** raw touch samples (including the batched historical ones Android
-   delivers per frame) are de-jittered, lightly smoothed and resampled every 0.26 keys. The number
-   of raw samples absorbed at each point tells where the finger slowed down.
-2. **Candidate generation:** words are bucketed by first/last letter; only buckets near the
-   touch-down and lift points are visited. A 64-bit "visited in order" mask per key rejects most
-   words with a few bit operations, so the whole lexicon stays reachable without a frequency cutoff.
+1. **Trace preprocessing:**
+   - Raw touch samples, including the batched historical ones Android delivers per frame, are
+     de-jittered, lightly smoothed and resampled every 0.26 keys.
+   - The number of raw samples absorbed at each point shows where the finger slowed down.
+2. **Candidate generation:**
+   - Words are bucketed by first and last letter, and only buckets near the touch-down and lift
+     points are visited.
+   - A 64-bit "visited in order" mask per key rejects most words with a few bit operations, so the
+     whole lexicon stays reachable without a frequency cutoff.
 3. **Scoring:** a monotone dynamic-programming alignment of the trace to the word's straight
-   strokes between letters. Its cost adds up the distance from each stroke, moving against its
-   direction, letters missed by the trace, pausing away from a letter, and touch-down/lift error.
-   The prior is `ln(frequency)` in the active languages, plus a bounded bonus for words (and word
-   pairs) the user writes more often than the corpus predicts, plus the log-lift of the
-   dictionary's word pairs after the previous word, when an AOSP `.dict` provides them.
-4. **Pruning:** buckets are sorted by frequency, so a single frequency threshold (moved only when
-   the top results change) ends each bucket early. Every candidate has a cheap lower bound on its
-   cost, and the alignment stops as soon as its cost plus a lower bound of the cost still to pay
-   (remaining letters, lift point) cannot enter the top results.
+   strokes between letters.
+   - **Cost:** the distance from each stroke, moving against its direction, letters the trace
+     missed, pausing away from a letter, and the touch-down and lift error.
+   - **Prior:** `ln(frequency)` in the active languages, plus a bounded bonus for words and word
+     pairs you write more often than the corpus predicts, plus the log-lift of the dictionary's
+     word pairs after the previous word.
+4. **Pruning:**
+   - Buckets are sorted by frequency, so a single moving threshold ends each one early.
+   - Each candidate's alignment stops as soon as its cost, plus a lower bound of the cost still to
+     pay, can't reach the top results.
 
-Spellings that only differ by Italian accents ("perche" / "perché", "piu'" / "più") draw the same
-gesture, so the dominant accented spelling absorbs the others at load time.
+Spellings that differ only by Italian accents draw the same gesture, so the dominant spelling
+absorbs the others at load time.
+
+### Personal tuning
+
+`predictor/glide_calibration.rs` fits the decoder to one person's recorded swipes:
+
+- **Fit:** first the offset between where their finger lands and the key centers, then the
+  likelihood weights, one at a time. Each change is kept only while more swipes decode right.
+- **Held-out check:** swipes left out of the fit decide whether the result beats the defaults
+  and the tuning already in use, so a retune can't make things worse on them.
+- **Typing goes on:** it runs on a clone of the engine that shares the dictionaries and writes
+  nothing.
+- **Geometry:** swipes drawn on another key layout, such as landscape or a different language
+  layout, are skipped.
 
 ### Accuracy benchmark
 
-`predictor/glide_eval.rs` synthesizes swipes (Gaussian aim noise per letter, minimum-jerk speed
-profile, corner rounding, touch sampling rate) for words drawn from real frequency lists and
-reports top-1 / top-3 accuracy for careful, normal and fast styles:
+`predictor/glide_eval.rs` synthesizes swipes from real frequency lists. It models Gaussian aim
+noise per letter, a minimum-jerk speed profile, corner rounding and the touch sampling rate. It
+reports top-1 and top-3 accuracy for careful, normal and fast styles:
 
 ```powershell
 $env:KIBO_DICT_IT = "path\to\it_50k.txt"; $env:KIBO_DICT_EN = "path\to\en_50k.txt"; $env:KIBO_DICT_ES = "path\to\es_50k.txt"
@@ -159,17 +272,15 @@ cd krust-engine
 cargo test --release --lib glide_eval -- --ignored --nocapture
 ```
 
-The dictionaries may be `.txt` lists or AOSP `.dict` files. Optional variables:
-`KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight sets, `KIBO_EVAL_MISSES=1` lists
-failures, `KIBO_EVAL_HISTORY=1` adds a simulated typing history, `KIBO_EVAL_PREV=the` decodes
-after a fixed previous word.
+The dictionaries can be `.txt` lists or AOSP `.dict` files. Optional variables:
 
-### Tuning on your own swipes
+- `KIBO_GLIDE_PARAMS="dir=8,hit=1.5;dir=6"` compares weight sets.
+- `KIBO_EVAL_MISSES=1` lists failures.
+- `KIBO_EVAL_HISTORY=1` adds a simulated typing history.
+- `KIBO_EVAL_PREV=the` decodes after a fixed previous word.
 
-Enable *Settings > Glide typing > Record swipes for tuning*, type normally for a while, then
-*Export recorded swipes*. Each line holds the trace, the word you kept (a pick from the suggestion
-bar relabels it, deleting it drops the sample) and the key geometry it was drawn on. Replay them
-with the same dictionaries and compare weight sets:
+Your own exported swipes replay the same way, from *Settings > Glide typing > Export recorded
+swipes*:
 
 ```powershell
 $env:KIBO_GLIDE_SAMPLES = "path\to\kibo_glide_samples.tsv"
@@ -179,54 +290,87 @@ cargo test --release --lib glide_eval_recorded_swipes -- --ignored --nocapture
 
 ---
 
-## Building from Source
+## Privacy, verifiably
 
-### Prerequisites
+* **No network:** `AndroidManifest.xml` requests neither `INTERNET` nor `ACCESS_NETWORK_STATE`.
+  The only permission is `READ_MEDIA_IMAGES`, for screenshots in the clipboard.
+* **Learning stays on the device:** learned words, word pairs, clipboard history, shortcuts and
+  tuning stay in `DeviceProtectedStorage`.
+* **Nothing learned in sensitive fields:** nothing is learned or recorded in password fields or
+  when an app asks for incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
+* **Opt-in recording:** swipe recording is off by default, and recordings stay on the device
+  until you export or delete them.
+* **Clipboard expiry:** clipboard items expire on your timer, pinned ones included.
+* **Backups:** backups never include learned words or the clipboard. Including dictionaries is
+  your choice.
 
-* **JDK 17+** & **Android SDK** (API 34+)
-* **Android NDK** (configured in `local.properties` or `ANDROID_NDK_HOME`)
-* **Rust toolchain** with the Android ARM64 target installed:
+---
 
-  ```bash
-  rustup target add aarch64-linux-android
-  ```
+## Build it yourself
 
-### Tests
+**Prerequisites:**
+- JDK 17+ and the Android SDK.
+- The Android NDK, set in `local.properties` or `ANDROID_NDK_HOME`.
+- Rust with the ARM64 Android target:
 
 ```bash
-cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring unit tests
-./gradlew testDebugUnitTest             # Kotlin unit tests (fuzzy search)
+rustup target add aarch64-linux-android
+```
+
+**Install on a connected phone.** Gradle runs Cargo for you:
+
+```bash
+./gradlew installDebug          # Windows: .\gradlew installDebug
+```
+
+**Run the tests:**
+
+```bash
+cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring
+./gradlew testDebugUnitTest             # Kotlin unit tests
 ./gradlew compileDebugKotlin            # full Kotlin + Rust JNI build check
 ```
 
-### Build & Install via ADB
+<details>
+<summary><b>Repository layout</b></summary>
 
-Gradle automatically invokes Cargo (`:app:buildRustJni`) before compiling Kotlin:
-
-```bash
-./gradlew installDebug
+```text
+Kibo/
+├── app/src/main/java/com/iannox/kibo/
+│   ├── KiboImeService.kt         # InputMethodService lifecycle, text commits, autocorrect tracking
+│   ├── KeyboardView.kt           # Programmatic key grid, touch routing, popups, glide trail
+│   ├── KeyboardLayouts.kt        # Per-language letter rows, accents, corner characters
+│   ├── KeyboardPreviewView.kt    # Tappable Settings sketch of the keyboard
+│   ├── KrustBridge.kt            # JNI declarations and packed-command constants
+│   ├── KiboPrefs.kt              # Direct Boot preferences, backup, clipboard & dictionary storage
+│   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)
+│   ├── KiboClipboardProvider.kt  # ContentProvider for pasting clipboard images
+│   ├── KeyboardTheme.kt          # Material You, Dark, AMOLED and Light palettes
+│   ├── SettingsActivity.kt       # Searchable settings pages
+│   ├── ColorPickerView.kt        # Full color picker: hue, saturation, hex, recent colors
+│   ├── KiboNotice.kt             # Themed in-app notices
+│   ├── dict/PersonalDictManager.kt
+│   └── learning/
+│       ├── LearnedWordsActivity.kt  # Learned words, removed words, recorded swipes
+│       ├── LearnedVocabulary.kt     # Learned words + word-pair history
+│       ├── FuzzyMatcher.kt          # Accent- and typo-tolerant search in any script
+│       ├── GlideSampleRecorder.kt   # Opt-in swipe recording
+│       ├── GlideTuner.kt            # On-demand and automatic personal tuning
+│       └── SwipeTraceView.kt        # Draws a recorded swipe over the keys
+└── krust-engine/src/
+    ├── lib.rs                       # JNI entry points, input state machine, key alternates
+    ├── predictor.rs                 # Trie, spatial beam search, glide decoder, user history
+    └── predictor/
+        ├── aosp_dict.rs             # AOSP LatinIME binary dictionary reader
+        ├── glide_calibration.rs     # Per-user decoder fit
+        └── glide_eval.rs            # Offline accuracy benchmarks (ignored tests)
 ```
 
-On Windows PowerShell:
+</details>
 
-```powershell
-.\gradlew installDebug
-```
+### Versioning
 
----
-
-## Versioning
-
-Releases follow SemVer and keep three places in sync: `versionCode` / `versionName` in
-`app/build.gradle.kts`, `version` in `krust-engine/Cargo.toml` (plus `Cargo.lock`), and an
-annotated `vX.Y.Z` git tag on the release commit.
-
----
-
-## Privacy & Security
-
-* **Zero Network Access:** `AndroidManifest.xml` does not request `INTERNET` or `ACCESS_NETWORK_STATE`.
-* **100% On-Device Learning:** Learned words, word-pair history, clipboard history, and personal shortcuts never leave `DeviceProtectedStorage`.
-* **No Learning in Sensitive Fields:** Nothing is learned or recorded in password fields or when an app requests incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
-* **Swipe Recording Is Opt-In:** Off by default; recorded swipes stay in device-protected storage until you export or delete them.
-* **Ephemeral Clipboard:** Unpinned and pinned clipboard items are automatically purged after user-defined TTL intervals.
+Releases follow SemVer and keep three places in sync:
+- `versionCode` and `versionName` in `app/build.gradle.kts`;
+- `version` in `krust-engine/Cargo.toml` (and `Cargo.lock`);
+- an annotated `vX.Y.Z` tag on the release commit.

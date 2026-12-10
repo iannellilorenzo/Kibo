@@ -1,0 +1,55 @@
+package com.iannox.kibo
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TextScanTest {
+    @Test
+    fun wordBackStepsOverTheLastWordAndTheSpacesAfterIt() {
+        assertEquals(4, TextScan.wordBack("ciao come"))
+        assertEquals(4, TextScan.wordBack("ciao va  "))
+        assertEquals(10, TextScan.wordBack("snake_case"))
+    }
+
+    @Test
+    fun aPunctuationRunIsAWordOfItsOwn() {
+        assertEquals(2, TextScan.wordBack("ciao!!"))
+        assertEquals(2, TextScan.wordForward("!!ciao"))
+    }
+
+    @Test
+    fun wordForwardStepsOverTheSpacesBeforeTheNextWord() {
+        assertEquals(5, TextScan.wordForward(" ciao mondo"))
+        assertEquals(0, TextScan.wordForward(""))
+    }
+
+    @Test
+    fun linesEndAtNewlines() {
+        assertEquals(3, TextScan.lineBack("uno\ndue"))
+        assertEquals(3, TextScan.lineBack("due"))
+        assertEquals(3, TextScan.lineForward("tre\nquattro"))
+        assertEquals(0, TextScan.lineForward("\nquattro"))
+    }
+
+    @Test
+    fun wordAroundCountsTheWordCharsOnEachSide() {
+        assertEquals(2 to 2, TextScan.wordAround("di ci", "ao a"))
+        assertEquals(0 to 0, TextScan.wordAround("ciao ", " mondo"))
+    }
+
+    @Test
+    fun aSelectionShrinksBackToItsAnchorAWordAtATime() {
+        // "aa bbbbb| cc" selecting from after "aa ": moving left reads through "bbbbb", not "aa ".
+        val back = TextScan.besideFocus("aa ", "bbbbb", focusAtEnd = true, forward = false)
+        assertEquals(5, TextScan.wordBack(back))
+        // Selected leftward from "|aa bbbbb": moving right reads through the selection first.
+        val forward = TextScan.besideFocus(" cc", "aa bbbbb", focusAtEnd = false, forward = true)
+        assertEquals(2, TextScan.wordForward(forward))
+    }
+
+    @Test
+    fun withoutASelectionTheTextBesideTheCursorIsRead() {
+        assertEquals("aa ", TextScan.besideFocus("aa ", "", focusAtEnd = true, forward = false))
+        assertEquals(" cc", TextScan.besideFocus(" cc", "", focusAtEnd = true, forward = true))
+    }
+}

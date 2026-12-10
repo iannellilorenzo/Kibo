@@ -1,0 +1,68 @@
+package com.iannox.kibo
+
+/** Where words and lines end around the cursor, counted in chars from it. */
+internal object TextScan {
+    fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
+
+    /**
+     * Chars from the end of [before] back to the start of its last word, the spaces after that
+     * word included. A run of punctuation counts as one word, so "ciao!!" steps over "!!" first.
+     */
+    fun wordBack(before: CharSequence): Int {
+        var i = before.length - 1
+        while (i >= 0 && before[i].isWhitespace()) i--
+        if (i >= 0) {
+            if (isWordChar(before[i])) {
+                while (i >= 0 && isWordChar(before[i])) i--
+            } else {
+                while (i >= 0 && !before[i].isWhitespace() && !before[i].isLetterOrDigit()) i--
+            }
+        }
+        return before.length - 1 - i
+    }
+
+    /** Chars from the start of [after] past its first word, the spaces before that word included. */
+    fun wordForward(after: CharSequence): Int {
+        var i = 0
+        while (i < after.length && after[i].isWhitespace()) i++
+        if (i < after.length) {
+            if (isWordChar(after[i])) {
+                while (i < after.length && isWordChar(after[i])) i++
+            } else {
+                while (i < after.length && !after[i].isWhitespace() && !after[i].isLetterOrDigit()) i++
+            }
+        }
+        return i
+    }
+
+    /** Chars from the end of [before] back to the start of its line. */
+    fun lineBack(before: CharSequence): Int {
+        val newline = before.lastIndexOf('\n')
+        return if (newline >= 0) before.length - 1 - newline else before.length
+    }
+
+    /** Chars from the start of [after] to the end of its line. */
+    fun lineForward(after: CharSequence): Int {
+        val newline = after.indexOf('\n')
+        return if (newline >= 0) newline else after.length
+    }
+
+    /** The word chars right before the cursor and right after it, as two counts. */
+    fun wordAround(before: CharSequence, after: CharSequence): Pair<Int, Int> {
+        var left = 0
+        while (left < before.length && isWordChar(before[before.length - 1 - left])) left++
+        var right = 0
+        while (right < after.length && isWordChar(after[right])) right++
+        return left to right
+    }
+
+    /**
+     * The text on the [forward] side of the selection end that moves, given the text [beside] the
+     * selection on that side. When the moving end is the far one from that side, the text runs
+     * through the [selected] text first, so a selection can shrink back toward its anchor.
+     */
+    fun besideFocus(beside: String, selected: String, focusAtEnd: Boolean, forward: Boolean): String = when {
+        forward -> if (focusAtEnd) beside else selected + beside
+        else -> if (focusAtEnd) beside + selected else beside
+    }
+}

@@ -38,7 +38,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.learning.GlideSampleRecorder
 import kotlin.math.abs
@@ -107,7 +106,8 @@ class KeyboardView(
     private val tempRect = Rect()
     private val screenLoc = IntArray(2)
 
-    private var themeMode = KiboPrefs.THEME_DYNAMIC
+    internal var themeMode = KiboPrefs.THEME_DYNAMIC
+        private set
     internal var palette = KeyboardPalette.resolve(context, themeMode)
         private set
     private var keyBordersEnabled = false
@@ -132,16 +132,17 @@ class KeyboardView(
     private var hapticEnabled = true
     private var keySoundEnabled = false
     private var keySoundVolume = 0.4f
-    private var keyCornerRadiusDp = 8
+    internal var keyCornerRadiusDp = 8
+        private set
     private var keyGapDp = 6
     private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
     private var glideTrailScale = 1f
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
     // the lookup falls back to the default sans-serif.
-    private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
+    internal val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
     private val letterTypeface = Typeface.create(keyFont, 500, false)
-    private val labelTypeface = Typeface.create(keyFont, 600, false)
+    internal val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
@@ -179,22 +180,17 @@ class KeyboardView(
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var selectionModeVisual = false
-    private var emojiPanelOpen = false
-    private val clipboardPanel = ClipboardPanel(
+    internal val clipboardPanel = ClipboardPanel(
         this, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
     )
-    private val panelOpen: Boolean get() = clipboardPanel.isOpen || emojiPanelOpen
-    private var emojiVariantPopup: PopupWindow? = null
+    private val emojiPanel = EmojiPanel(this)
+    private val panelOpen: Boolean get() = clipboardPanel.isOpen || emojiPanel.isOpen
     private var tooltipPopup: PopupWindow? = null
     private val hideTooltip = Runnable {
         tooltipPopup?.dismiss()
         tooltipPopup = null
     }
 
-    // Non-null while searching emoji: the letter keys type into this query, not into the app.
-    private var emojiSearchQuery: StringBuilder? = null
-    private var emojiSearchLabel: TextView? = null
-    private var emojiSearchResults: LinearLayout? = null
     private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
     private var fieldKind = FieldKind.TEXT
     private var numpadOverrideActive = false
@@ -376,12 +372,10 @@ class KeyboardView(
     fun refreshClipboardPanel() = clipboardPanel.refresh()
 
     fun resetTransientModes() {
-        val hadOverride = numpadOverrideActive || emojiPanelOpen || emojiSearchQuery != null
+        val hadOverride = numpadOverrideActive || emojiPanel.isOpen || emojiPanel.isSearching
         numpadOverrideActive = false
         clipboardPanel.isOpen = false
-        emojiPanelOpen = false
-        emojiSearchQuery = null
-        dismissEmojiVariants()
+        emojiPanel.reset()
         cancelSymbolsHoldTimer()
         if (hadOverride) {
             renderLayout()
@@ -631,7 +625,7 @@ class KeyboardView(
         clipboardPanel.stopTicker()
         cancelActiveTouches()
         // A view replaced by onCreateInputView never sees onWindowHidden, which clears its popups.
-        dismissEmojiVariants()
+        emojiPanel.dismissVariants()
         super.onDetachedFromWindow()
     }
 
@@ -743,8 +737,8 @@ class KeyboardView(
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
-        if (emojiSearchQuery != null) {
-            val strip = buildEmojiSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
+        if (emojiPanel.isSearching) {
+            val strip = emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
             // With no toolbar below it, only this keeps the strip's taps from being read as keys.
             toolbarContainer = strip
             addView(strip)
@@ -835,10 +829,10 @@ class KeyboardView(
             addView(clipboardPanel.build(rowHeights.sum()))
             return
         }
-        if (emojiPanelOpen) {
+        if (emojiPanel.isOpen) {
             // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
             val stripPx = if (KiboPrefs.isSuggestionsEnabled(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
-            addView(buildEmojiPanel(rowHeights.sum() + stripPx))
+            addView(emojiPanel.build(rowHeights.sum() + stripPx))
             return
         }
 
@@ -944,7 +938,7 @@ class KeyboardView(
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
         val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanel.isOpen) ||
-            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanelOpen)
+            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanel.isOpen)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = toolbarButtonBackground(active)
 
@@ -1005,10 +999,10 @@ class KeyboardView(
             }
             btnView.setOnClickListener {
                 if (tool.cmd == CMD_EMOJI_PANEL) {
-                    setEmojiPanelOpen(!emojiPanelOpen)
+                    emojiPanel.show(!emojiPanel.isOpen)
                 } else if (tool.cmd == CMD_CLIPBOARD_PANEL) {
                     clipboardPanel.isOpen = !clipboardPanel.isOpen
-                    emojiPanelOpen = false
+                    emojiPanel.isOpen = false
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
                     mainHandler.post { renderLayout() }
@@ -1307,7 +1301,7 @@ class KeyboardView(
                 // Arm glide tracking when a single finger touches down on a letter key in letters layout
                 if (glideTypingEnabled &&
                     onLetter &&
-                    emojiSearchQuery == null &&
+                    !emojiPanel.isSearching &&
                     activePointers.size() == 1 &&
                     width > 0 &&
                     height > 0
@@ -1509,7 +1503,7 @@ class KeyboardView(
                     numpadOverrideActive = false
                     mainHandler.post { renderLayout() }
                 } else if (releasedCode == KEY_EMOJI) {
-                    setEmojiPanelOpen(true)
+                    emojiPanel.show(true)
                 } else {
                     if (releasedCode == KrustBridge.KEY_TO_LETTERS) {
                         numpadOverrideActive = false
@@ -1835,233 +1829,27 @@ class KeyboardView(
         dismissAltPopup()
         when {
             chosen == null -> Unit
-            chosen == EMOJI_OPENER -> setEmojiPanelOpen(true)
+            chosen == EMOJI_OPENER -> emojiPanel.show(true)
             chosen.codePointCount(0, chosen.length) == 1 ->
                 dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
             else -> onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, chosen)
         }
     }
 
-    private fun setEmojiPanelOpen(open: Boolean) {
-        emojiPanelOpen = open
-        emojiSearchQuery = null
-        if (open) clipboardPanel.isOpen = false
-        dismissEmojiVariants()
-        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        // Rebuilding inside a child's click would remove that child mid-dispatch.
-        mainHandler.post { renderLayout() }
-    }
-
-    private fun commitEmoji(emoji: String) {
-        if (onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, emoji)) KiboPrefs.recordRecentEmoji(context, emoji)
-    }
-
-    private fun buildEmojiPanel(totalHeightPx: Int): View {
-        val recent = KiboPrefs.getRecentEmoji(context)
-        // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
-        val recentForms = recent.map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
-        val sections = listOf(EmojiData.Category("Recent", "\uD83D\uDD58", recentForms)) +
-            EmojiData.categories(context)
-        val panel = LinearLayout(context).apply {
-            orientation = VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, totalHeightPx)
-        }
-        val grid = EmojiGridView(context).apply {
-            setContent(sections, palette.keyText, palette.keyBg, "Emoji you use show up here")
-            tones = KiboPrefs.getEmojiTones(context)
-            defaultTone = KiboPrefs.getDefaultEmojiTone(context)
-            onPick = { commitEmoji(it) }
-            onLongPress = { forms, cell ->
-                if (forms.size > 1) showEmojiVariants(this, forms, cell) else showEmojiName(this, cell, forms[0])
-            }
-            onLongPressEnd = { hideTooltipSoon() }
-        }
-        val scroller = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            addView(grid)
-        }
-
-        val tabs = ArrayList<TextView>(sections.size)
-        val tabColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.getEmojiTabColor(context)
-        fun highlightTab(index: Int) {
-            for ((i, tab) in tabs.withIndex()) {
-                tab.background = if (i == index) {
-                    GradientDrawable().apply {
-                        cornerRadius = dp(10).toFloat()
-                        setColor(tabColor)
-                    }
-                } else {
-                    null
-                }
-            }
-        }
-        scroller.setOnScrollChangeListener { _, _, y, _, _ ->
-            dismissEmojiVariants()
-            highlightTab(grid.sectionAt(y + 1))
-        }
-
-        val barHeight = dp(44)
-        val bar = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, barHeight)
-            setPadding(dp(4), dp(3), dp(4), dp(3))
-        }
-        val abcColor = KiboPrefs.getEmojiAbcColor(context)
-        bar.addView(TextView(context).apply {
-            text = "ABC"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = labelTypeface
-            setTextColor(if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK)
-            background = palette.buildKeyBackground(abcColor, lighten(abcColor), dp(keyCornerRadiusDp).toFloat(), 0)
-            layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginEnd = dp(4) }
-            setOnClickListener { setEmojiPanelOpen(false) }
-        })
-        bar.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_key_enter_search)
-            imageTintList = ColorStateList.valueOf(palette.keyText)
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Search emoji"
-            layoutParams = LayoutParams(dp(40), LayoutParams.MATCH_PARENT)
-            setOnClickListener { openEmojiSearch() }
-        })
-        val tabStrip = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-        }
-        for ((i, section) in sections.withIndex()) {
-            tabStrip.addView(TextView(context).apply {
-                text = section.icon
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                contentDescription = section.name
-                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-                setOnClickListener {
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    scroller.scrollTo(0, grid.sectionTop(i))
-                    highlightTab(i)
-                }
-            }.also { tabs.add(it) })
-        }
-        bar.addView(tabStrip)
-        bar.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_key_backspace)
-            imageTintList = ColorStateList.valueOf(palette.keyText)
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Delete"
-            background = keyBackgroundForStyle(STYLE_ACTION)
-            layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) }
-            setOnTouchListener { v, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.isPressed = true
-                        if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startBackspaceRepeat()
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.isPressed = false
-                        stopBackspaceRepeat()
-                    }
-                }
-                true
-            }
-        })
-
-        panel.addView(scroller)
-        panel.addView(bar)
-        highlightTab(0)
-        return panel
-    }
-
-    /** The forms of a held emoji, one per row with its name, above it; a tap writes one. */
-    private fun showEmojiVariants(grid: EmojiGridView, variants: List<String>, cell: Rect) {
-        dismissEmojiVariants()
-        val lang = KiboPrefs.getActiveLanguage(context)
-        val pad = dp(4)
-        val rowH = cell.height().coerceAtMost(dp(44))
-        val list = LinearLayout(context).apply {
-            orientation = VERTICAL
-            setPadding(pad, pad, pad, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = (rowH / 2f + pad)
-                setColor(palette.popupBg)
-                setStroke(dp(1), palette.borderColor)
-            }
-            elevation = dp(4).toFloat()
-        }
-        for (variant in variants) {
-            list.addView(LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 0, dp(12), 0)
-                background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
-                        cornerRadius = rowH / 2f
-                        setColor(palette.keyBg)
-                    })
-                }
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowH)
-                addView(TextView(context).apply {
-                    text = variant
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, rowH * 0.55f)
-                    layoutParams = LayoutParams(rowH, rowH)
-                })
-                addView(TextView(context).apply {
-                    text = EmojiData.nameOf(context, lang, variant).orEmpty()
-                    setTextColor(palette.keyText)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                setOnClickListener {
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    commitEmoji(variant)
-                    KiboPrefs.setEmojiTone(context, variants[0], variant)
-                    grid.tones = KiboPrefs.getEmojiTones(context)
-                    dismissEmojiVariants()
-                }
-            })
-        }
-        list.measure(
-            MeasureSpec.makeMeasureSpec(width - dp(8), MeasureSpec.AT_MOST),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        )
-        val popupW = list.measuredWidth
-        val popupH = list.measuredHeight
-        getLocationInWindow(screenLoc)
-        val minX = screenLoc[0] + dp(4)
-        val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
-        val gridLoc = IntArray(2).also { grid.getLocationInWindow(it) }
-        val x = (gridLoc[0] + cell.centerX() - popupW / 2).coerceIn(minX, maxX)
-        // Six rows are taller than the space above most cells: they cover the grid, not leave the keyboard.
-        val y = (gridLoc[1] + cell.top - popupH).coerceAtLeast(screenLoc[1])
-        emojiVariantPopup = PopupWindow(list, popupW, popupH, false).apply {
-            isTouchable = true
-            isOutsideTouchable = true
-            isClippingEnabled = false
-            showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
-        }
-    }
-
-    private fun showEmojiName(anchor: View, area: Rect, emoji: String) {
-        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: return
-        showTooltip(anchor, area, name)
-    }
-
-    /** [label] over [area] of [anchor] (in its coordinates), or under it where the keyboard ends above. */
     /** Shows [label] over [area] of [anchor] for [durationMs], then hides it. */
     internal fun flashTooltip(anchor: View, area: Rect, label: String, durationMs: Long) {
         showTooltip(anchor, area, label)
         mainHandler.postDelayed(hideTooltip, durationMs)
     }
 
-    private fun showTooltip(anchor: View, area: Rect, label: String) {
+    internal fun hideTooltip() {
         mainHandler.removeCallbacks(hideTooltip)
         hideTooltip.run()
+    }
+
+    /** [label] over [area] of [anchor] (in its coordinates), or under it where the keyboard ends above. */
+    internal fun showTooltip(anchor: View, area: Rect, label: String) {
+        hideTooltip()
         val bubble = TextView(context).apply {
             text = label
             setTextColor(palette.keyText)
@@ -2094,141 +1882,14 @@ class KeyboardView(
     }
 
     /** Left up a moment after the finger lifts, to finish reading. */
-    private fun hideTooltipSoon() {
+    internal fun hideTooltipSoon() {
         mainHandler.removeCallbacks(hideTooltip)
         if (tooltipPopup != null) mainHandler.postDelayed(hideTooltip, 1200L)
     }
 
-    private fun dismissEmojiVariants() {
-        emojiVariantPopup?.dismiss()
-        emojiVariantPopup = null
-        mainHandler.removeCallbacks(hideTooltip)
-        hideTooltip.run()
-    }
-
-    /** The pressed shade of a custom key color. */
-    private fun lighten(color: Int): Int = Color.rgb(
-        (Color.red(color) + 40).coerceAtMost(255),
-        (Color.green(color) + 40).coerceAtMost(255),
-        (Color.blue(color) + 40).coerceAtMost(255)
-    )
-
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
-    private fun onCommand(action: Int, payload: Int): Boolean {
-        val query = emojiSearchQuery ?: return sendCommand(action, payload)
-        when (action) {
-            KrustBridge.ACTION_COMMIT_CHAR -> query.appendCodePoint(payload)
-            KrustBridge.ACTION_BACKSPACE -> {
-                if (query.isEmpty()) return false
-                query.setLength(query.offsetByCodePoints(query.length, -1))
-            }
-            KrustBridge.ACTION_DELETE_WORD -> query.setLength(0)
-            KrustBridge.ACTION_ENTER -> {
-                emojiSearchQuery = null
-                mainHandler.post { renderLayout() }
-                return true
-            }
-            else -> return false
-        }
-        updateEmojiSearch()
-        return true
-    }
-
-    private fun openEmojiSearch() {
-        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        emojiPanelOpen = false
-        dismissEmojiVariants()
-        emojiSearchQuery = StringBuilder()
-        // Parsed while the first letters are typed, not on the first keystroke.
-        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
-        EmojiData.preload(context, "EN")
-        mainHandler.post { renderLayout() }
-    }
-
-    /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
-    private fun buildEmojiSearchStrip(heightDp: Int): View {
-        val strip = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(palette.background)
-            setPadding(dp(4), dp(3), dp(6), dp(3))
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(heightDp))
-        }
-        strip.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_tb_left)
-            imageTintList = ColorStateList.valueOf(palette.keyText)
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Back to emoji"
-            layoutParams = LayoutParams(dp(36), LayoutParams.MATCH_PARENT)
-            setOnClickListener { setEmojiPanelOpen(true) }
-        })
-        val label = TextView(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.START
-            maxWidth = (resources.displayMetrics.widthPixels * 0.35f).toInt()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = keyFont
-            setPadding(dp(12), 0, dp(12), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(palette.keyBg)
-            }
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = dp(6) }
-        }
-        val results = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        strip.addView(label)
-        strip.addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-            addView(results, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        })
-        emojiSearchLabel = label
-        emojiSearchResults = results
-        updateEmojiSearch()
-        return strip
-    }
-
-    private fun updateEmojiSearch() {
-        val query = emojiSearchQuery?.toString() ?: return
-        emojiSearchLabel?.apply {
-            text = query.ifEmpty { "Search emoji" }
-            setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
-        }
-        val results = emojiSearchResults ?: return
-        results.removeAllViews()
-        val found = if (query.isBlank()) {
-            KiboPrefs.getRecentEmoji(context).map { EmojiData.toned(context, it) }.distinct()
-        } else {
-            EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query).map { EmojiData.toned(context, it) }
-        }
-        for (emoji in found) {
-            results.addView(TextView(context).apply {
-                text = emoji
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                layoutParams = LayoutParams(dp(42), LayoutParams.MATCH_PARENT)
-                setOnClickListener {
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    commitEmoji(emoji)
-                }
-                setOnLongClickListener {
-                    triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                    showEmojiName(it, Rect(0, 0, it.width, it.height), emoji)
-                    true
-                }
-                setOnTouchListener { _, ev ->
-                    if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) hideTooltipSoon()
-                    false
-                }
-            })
-        }
-        (results.parent as? HorizontalScrollView)?.scrollTo(0, 0)
-    }
+    internal fun onCommand(action: Int, payload: Int): Boolean =
+        if (emojiPanel.isSearching) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
 
     private fun dismissAltPopup() {
         altPopup?.dismiss()
@@ -2266,14 +1927,14 @@ class KeyboardView(
         }
     }
 
-    private fun startBackspaceRepeat() {
+    internal fun startBackspaceRepeat() {
         backspaceHeld = true
         backspaceTicks = 0
         mainHandler.removeCallbacks(backspaceRepeater)
         mainHandler.postDelayed(backspaceRepeater, 400L)
     }
 
-    private fun stopBackspaceRepeat() {
+    internal fun stopBackspaceRepeat() {
         backspaceHeld = false
         mainHandler.removeCallbacks(backspaceRepeater)
     }

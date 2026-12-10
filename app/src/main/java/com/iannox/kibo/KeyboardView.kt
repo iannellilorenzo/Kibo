@@ -57,7 +57,7 @@ class KeyboardView(
     context: Context,
     private val sendCommand: (action: Int, payload: Int) -> Boolean,
     private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
-    private val clipboardProvider: () -> List<KiboPrefs.ClipboardEntry>,
+    private val clipboardProvider: () -> List<ClipboardHistory.Entry>,
     private val onPinClipboard: (Long) -> Unit,
     private val onDeleteClipboard: (Long) -> Unit,
     private val onClearClipboard: () -> Unit
@@ -1226,7 +1226,7 @@ class KeyboardView(
     private fun populateClipboardItems(listBox: LinearLayout) {
         listBox.removeAllViews()
 
-        if (!KiboPrefs.hasScreenshotReadPermission(context)) {
+        if (!ClipboardHistory.hasScreenshotReadPermission(context)) {
             listBox.addView(Button(context).apply {
                 text = "Tap to allow photo access for automatic screenshots"
                 isAllCaps = false
@@ -1323,16 +1323,11 @@ class KeyboardView(
         }
     }
 
-    private fun buildClipboardCard(entry: KiboPrefs.ClipboardEntry): View {
+    private fun buildClipboardCard(entry: ClipboardHistory.Entry): View {
         val isExpanded = expandedClipboardId == entry.id
 
-        val now = System.currentTimeMillis()
-        val ttlMs = if (entry.pinned) {
-            KiboPrefs.getClipboardPinnedTtlMinutes(context) * 60_000L
-        } else {
-            KiboPrefs.getClipboardTtlMinutes(context) * 60_000L
-        }
-        val remainingMin = (((entry.createdAtMs + ttlMs) - now).coerceAtLeast(0L) + 59_999L) / 60_000L
+        val remainingMs = ClipboardHistory.expiresAt(context, entry) - System.currentTimeMillis()
+        val remainingMin = (remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L
         val ttlBadgeText = if (remainingMin >= 60) {
             val h = remainingMin / 60
             val m = remainingMin % 60

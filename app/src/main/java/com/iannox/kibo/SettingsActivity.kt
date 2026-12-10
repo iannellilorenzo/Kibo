@@ -143,9 +143,9 @@ class SettingsActivity : Activity() {
         actionBar?.hide()
 
         if (intent?.getBooleanExtra("request_media_permission", false) == true &&
-            !KiboPrefs.hasScreenshotReadPermission(this)
+            !ClipboardHistory.hasScreenshotReadPermission(this)
         ) {
-            requestPermissions(arrayOf(KiboPrefs.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
+            requestPermissions(arrayOf(ClipboardHistory.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
         }
 
         KiboPrefs.syncToRust(this)
@@ -1320,7 +1320,7 @@ class SettingsActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MEDIA_PERMISSION || grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) return
         // Once denied for good, Android answers without a dialog: the keyboard's button would look dead.
-        if (!shouldShowRequestPermissionRationale(KiboPrefs.screenshotReadPermission)) {
+        if (!shouldShowRequestPermissionRationale(ClipboardHistory.screenshotReadPermission)) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
     }

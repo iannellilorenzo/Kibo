@@ -1,0 +1,527 @@
+package com.iannox.kibo
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import com.iannox.kibo.KiboPrefs.ENTRY_SEP
+import com.iannox.kibo.KiboPrefs.SEP
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+
+/**
+ * Copied texts and screenshots, kept in Kibo's settings file until their timer runs out. A deleted
+ * entry stays blocked until the system clip changes, so a later sync cannot bring it back.
+ */
+object ClipboardHistory {
+    private const val KEY_HISTORY = "clipboard_history_v4"
+    private const val KEY_DELETED_KEYS = "clipboard_deleted_keys_v1"
+    private const val KEY_LAST_DELETED_AT_MS = "clipboard_last_deleted_at_ms"
+    private const val KEY_LAST_SEEN_MEDIA_ID = "clipboard_last_seen_media_id"
+
+    private const val MAX_TEXT_CHARS = 20_000
+
+    data class Entry(
+        val id: Long,
+        val text: String,
+        val imageFileName: String? = null,
+        val imageFingerprint: String? = null,
+        val pinned: Boolean,
+        val createdAtMs: Long
+    ) {
+        val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
+        val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
+    }
+
+    val screenshotReadPermission: String
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun hasScreenshotReadPermission(context: Context): Boolean =
+        context.checkSelfPermission(screenshotReadPermission) == PackageManager.PERMISSION_GRANTED
+
+    private fun getDeletedKeys(sp: SharedPreferences): MutableSet<String> {
+        val raw = sp.getString(KEY_DELETED_KEYS, null) ?: return LinkedHashSet()
+        return raw.split(ENTRY_SEP).filterTo(LinkedHashSet()) { it.isNotEmpty() }
+    }
+
+    private fun markKeysAsDeleted(sp: SharedPreferences, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val existing = getDeletedKeys(sp)
+        existing.removeAll(keys.toSet())
+        existing.addAll(keys)
+        val trimmed = existing.toList().takeLast(60)
+        sp.edit()
+            .putString(KEY_DELETED_KEYS, trimmed.joinToString(ENTRY_SEP))
+            .putLong(KEY_LAST_DELETED_AT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun unmarkKeyDeleted(sp: SharedPreferences, key: String) {
+        val existing = getDeletedKeys(sp)
+        if (existing.remove(key)) {
+            sp.edit().putString(KEY_DELETED_KEYS, existing.joinToString(ENTRY_SEP)).apply()
+        }
+    }
+
+    private fun isBlockedByDeletion(sp: SharedPreferences, key: String, sourceTimestampMs: Long): Boolean {
+        val deletedKeys = getDeletedKeys(sp)
+        if (key !in deletedKeys) return false
+        val lastDeletedAt = sp.getLong(KEY_LAST_DELETED_AT_MS, 0L)
+        // If the system clip timestamp is unknown (0) or older/equal to when the user deleted it, block resurrection
+        return sourceTimestampMs <= 0L || sourceTimestampMs <= lastDeletedAt
+    }
+
+    @Synchronized
+    fun entries(context: Context): MutableList<Entry> {
+        val sp = KiboPrefs.prefs(context)
+        if (sp.contains("clipboard_history_v2") || sp.contains("clipboard_history_v3")) {
+            sp.edit()
+                .remove("clipboard_history_v2")
+                .remove("clipboard_history_v3")
+                .apply()
+        }
+
+        val raw = sp.getString(KEY_HISTORY, null)
+        if (raw.isNullOrEmpty()) {
+            pruneOrphanPrivateCopies(context, emptyList())
+            return mutableListOf()
+        }
+
+        val imagesDir = KiboClipboardProvider.getImagesDir(context)
+        val chunks = raw.split(ENTRY_SEP)
+        val decoded = chunks.mapNotNull { decodeEntry(it) { name -> File(imagesDir, name).exists() } }
+        val normalized = normalize(context, decoded)
+        if (decoded.size != chunks.size || normalized.size != decoded.size) {
+            persist(context, sp, normalized)
+        }
+        return normalized
+    }
+
+    /** Null for a malformed chunk, or an image whose private copy is gone. */
+    internal fun decodeEntry(chunk: String, imageExists: (String) -> Boolean): Entry? {
+        val parts = chunk.split(SEP, limit = 6)
+        if (parts.size != 6) return null
+        val id = parts[0].toLongOrNull() ?: return null
+        val createdAt = parts[2].toLongOrNull() ?: return null
+        val pinned = parts[1] == "1"
+        val meta = parts[4]
+        val payload = parts[5]
+        if (payload.isEmpty()) return null
+        return if (parts[3] == "I") {
+            if (!imageExists(payload)) return null
+            Entry(id, "", payload, meta.ifEmpty { payload }, pinned, createdAt)
+        } else {
+            Entry(id, payload, pinned = pinned, createdAtMs = createdAt)
+        }
+    }
+
+    internal fun encode(entries: List<Entry>): String =
+        entries.joinToString(ENTRY_SEP) { entry ->
+            val kind = if (entry.isImage) "I" else "T"
+            val meta = if (entry.isImage) (entry.imageFingerprint ?: "") else ""
+            val payload = if (entry.isImage) (entry.imageFileName ?: "") else entry.text
+            "${entry.id}$SEP${if (entry.pinned) "1" else "0"}$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
+        }
+
+    private fun normalize(context: Context, entries: List<Entry>): MutableList<Entry> = normalize(
+        entries,
+        System.currentTimeMillis(),
+        unpinnedTtlMs = ttlMs(context, pinned = false),
+        pinnedTtlMs = ttlMs(context, pinned = true),
+        maxItems = KiboPrefs.getClipboardMaxItems(context)
+    )
+
+    /**
+     * Drops expired entries and duplicates, where a pinned copy wins over an unpinned one, then
+     * keeps pinned entries first, each group in its stored order, up to [maxItems].
+     */
+    internal fun normalize(
+        entries: List<Entry>,
+        now: Long,
+        unpinnedTtlMs: Long,
+        pinnedTtlMs: Long,
+        maxItems: Int
+    ): MutableList<Entry> {
+        val deduped = LinkedHashMap<String, Entry>(entries.size)
+        for (entry in entries) {
+            if (now - entry.createdAtMs >= if (entry.pinned) pinnedTtlMs else unpinnedTtlMs) continue
+            val existing = deduped[entry.dedupeKey]
+            if (existing == null || entry.pinned && !existing.pinned) deduped[entry.dedupeKey] = entry
+        }
+        val (pinned, unpinned) = deduped.values.partition { it.pinned }
+        return (pinned + unpinned).take(maxItems).toMutableList()
+    }
+
+    /**
+     * An entry's timer runs from the copy, not from when Kibo saw it: the system clip is synced
+     * again at every keyboard opening, and must not come back with its time reset.
+     */
+    private fun copiedAt(sourceTimestampMs: Long): Long {
+        val now = System.currentTimeMillis()
+        return if (sourceTimestampMs in 1..now) sourceTimestampMs else now
+    }
+
+    fun ttlMs(context: Context, pinned: Boolean): Long = 60_000L * if (pinned) {
+        KiboPrefs.getClipboardPinnedTtlMinutes(context)
+    } else {
+        KiboPrefs.getClipboardTtlMinutes(context)
+    }
+
+    fun expiresAt(context: Context, entry: Entry): Long = entry.createdAtMs + ttlMs(context, entry.pinned)
+
+    /** When the first of [entries] runs out of time, or null if there are none. */
+    fun expiryAt(context: Context, entries: List<Entry>): Long? = entries.minOfOrNull { expiresAt(context, it) }
+
+    private fun persist(context: Context, sp: SharedPreferences, entries: List<Entry>) {
+        if (entries.isEmpty()) {
+            sp.edit().remove(KEY_HISTORY).apply()
+        } else {
+            sp.edit().putString(KEY_HISTORY, encode(entries)).apply()
+        }
+        pruneOrphanPrivateCopies(context, entries)
+    }
+
+    // Only deletes Kibo's own private sandboxed cache files; never touches Gallery or DCIM
+    private fun pruneOrphanPrivateCopies(context: Context, activeEntries: List<Entry>) {
+        val dir = KiboClipboardProvider.getImagesDir(context)
+        val activeFiles = activeEntries.mapNotNullTo(HashSet()) { it.imageFileName }
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in activeFiles) {
+                file.delete()
+            }
+        }
+    }
+
+    @Synchronized
+    fun recordText(
+        context: Context,
+        rawText: String,
+        sourceTimestampMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val text = rawText.trim('\u0000')
+        // History lives in the settings file, which every process start loads whole: a copied log or book
+        // stays pasteable from the system clipboard only. ENTRY_SEP inside would split the entry when read back.
+        if (text.isBlank() || text.length > MAX_TEXT_CHARS || ENTRY_SEP in text) return false
+
+        val sp = KiboPrefs.prefs(context)
+        val dedupeKey = "TXT:$text"
+        if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) {
+            return false
+        }
+        unmarkKeyDeleted(sp, dedupeKey)
+
+        val copiedAt = copiedAt(sourceTimestampMs)
+        val current = entries(context)
+
+        val existingIdx = current.indexOfFirst { !it.isImage && it.text == text }
+        if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return false
+
+        val wasPinned = if (existingIdx != -1) current.removeAt(existingIdx).pinned else false
+        current.add(
+            0,
+            Entry(
+                id = KiboPrefs.nextId(),
+                text = text,
+                pinned = wasPinned,
+                createdAtMs = copiedAt
+            )
+        )
+
+        val normalized = normalize(context, current)
+        persist(context, sp, normalized)
+        return true
+    }
+
+    fun recordImage(
+        context: Context,
+        sourceUri: Uri,
+        sourceTimestampMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val bitmap = decodeBoundedBitmapWithRetry(context, sourceUri, 1080) ?: return false
+        try {
+            val fingerprint = computeBitmapFingerprint(bitmap)
+            val dedupeKey = "IMG:$fingerprint"
+            val copiedAt = copiedAt(sourceTimestampMs)
+
+            synchronized(this) {
+                val sp = KiboPrefs.prefs(context)
+                if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) {
+                    return false
+                }
+                unmarkKeyDeleted(sp, dedupeKey)
+
+                val current = entries(context)
+                val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
+                if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return false
+
+                val newId = KiboPrefs.nextId()
+                val fileName = "clip_$newId.png"
+                val outFile = File(KiboClipboardProvider.getImagesDir(context), fileName)
+                FileOutputStream(outFile).use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)) {
+                        outFile.delete()
+                        return false
+                    }
+                }
+
+                val wasPinned = if (existingIdx != -1) {
+                    current.removeAt(existingIdx).pinned
+                } else {
+                    false
+                }
+
+                current.add(
+                    0,
+                    Entry(
+                        id = newId,
+                        text = "",
+                        imageFileName = fileName,
+                        imageFingerprint = fingerprint,
+                        pinned = wasPinned,
+                        createdAtMs = copiedAt
+                    )
+                )
+
+                val normalized = normalize(context, current)
+                persist(context, sp, normalized)
+                return true
+            }
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
+     * Automatically detects new screenshots added to Android's MediaStore (just like Gboard),
+     * without requiring the user to tap any system "Copy" button.
+     */
+    fun syncRecentScreenshots(context: Context): Boolean {
+        if (!hasScreenshotReadPermission(context)) return false
+        return try {
+            val sp = KiboPrefs.prefs(context)
+            var lastSeenId = sp.getLong(KEY_LAST_SEEN_MEDIA_ID, -1L)
+
+            // On first run, set baseline to screenshots older than 15 seconds so old history isn't imported
+            if (lastSeenId < 0L) {
+                val baselineCutoffSec = (System.currentTimeMillis() - 15_000L) / 1000L
+                context.contentResolver.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Images.Media._ID),
+                    "${MediaStore.Images.Media.DATE_ADDED} < ?",
+                    arrayOf(baselineCutoffSec.toString()),
+                    "${MediaStore.Images.Media._ID} DESC"
+                )?.use { c ->
+                    lastSeenId = if (c.moveToFirst()) c.getLong(0) else 0L
+                } ?: run { lastSeenId = 0L }
+                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, lastSeenId).apply()
+            }
+
+            val recentCutoffSec = (System.currentTimeMillis() - 120_000L) / 1000L
+            val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.MediaColumns.IS_PENDING
+                )
+            } else {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DATA,
+                    MediaStore.Images.Media.DISPLAY_NAME
+                )
+            }
+
+            val selection = "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
+            val args = arrayOf(lastSeenId.toString(), recentCutoffSec.toString())
+
+            var importedAny = false
+            var highestCompletedId = lastSeenId
+
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.Images.Media._ID} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val relPathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
+                val dataCol = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
+                val pendingCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
+                } else {
+                    -1
+                }
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    if (pendingCol != -1 && cursor.getInt(pendingCol) != 0) {
+                        // Still being written by SystemUI; wait for next observer tick
+                        break
+                    }
+                    if (id > highestCompletedId) {
+                        highestCompletedId = id
+                    }
+
+                    val relPath = if (relPathCol != -1) cursor.getString(relPathCol) ?: "" else ""
+                    val dataPath = if (dataCol != -1) cursor.getString(dataCol) ?: "" else ""
+                    val displayName = if (nameCol != -1) cursor.getString(nameCol) ?: "" else ""
+
+                    val isScreenshot = relPath.contains("screenshot", ignoreCase = true) ||
+                            dataPath.contains("screenshot", ignoreCase = true) ||
+                            displayName.startsWith("Screenshot", ignoreCase = true)
+
+                    if (isScreenshot) {
+                        val uri = ContentUris.withAppendedId(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            id
+                        )
+                        if (recordImage(context, uri, System.currentTimeMillis())) {
+                            importedAny = true
+                        }
+                    }
+                }
+            }
+
+            if (highestCompletedId > lastSeenId) {
+                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, highestCompletedId).apply()
+            }
+            importedAny
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun decodeBoundedBitmapWithRetry(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
+        for (attempt in 0..2) {
+            val bmp = decodeBoundedBitmapOnce(context, uri, maxDimPx)
+            if (bmp != null) return bmp
+            if (attempt < 2) {
+                try {
+                    Thread.sleep(220L)
+                } catch (_: InterruptedException) {
+                    return null
+                }
+            }
+        }
+        return null
+    }
+
+    private fun openImageBytes(context: Context, uri: Uri): ByteArray? {
+        try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.isNotEmpty()) return bytes
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            context.contentResolver.openTypedAssetFileDescriptor(uri, "image/*", null)?.use { afd ->
+                afd.createInputStream().use { stream ->
+                    val bytes = stream.readBytes()
+                    if (bytes.isNotEmpty()) return bytes
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return null
+    }
+
+    private fun decodeBoundedBitmapOnce(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
+        val rawBytes = openImageBytes(context, uri) ?: return null
+        return try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+            val w = boundsOpts.outWidth
+            val h = boundsOpts.outHeight
+            if (w <= 0 || h <= 0) return null
+
+            var sampleSize = 1
+            while (w / sampleSize > maxDimPx || h / sampleSize > maxDimPx) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun computeBitmapFingerprint(bitmap: Bitmap): String {
+        val thumb = Bitmap.createScaledBitmap(bitmap, 16, 16, true)
+        return try {
+            val pixels = IntArray(256)
+            thumb.getPixels(pixels, 0, 16, 0, 0, 16, 16)
+            val md = MessageDigest.getInstance("SHA-256")
+            md.update("${bitmap.width}x${bitmap.height}:".toByteArray())
+            for (p in pixels) {
+                md.update((p ushr 24).toByte())
+                md.update((p ushr 16).toByte())
+                md.update((p ushr 8).toByte())
+                md.update(p.toByte())
+            }
+            md.digest().take(12).joinToString("") { "%02x".format(it) }
+        } finally {
+            if (thumb !== bitmap) thumb.recycle()
+        }
+    }
+
+    @Synchronized
+    fun togglePin(context: Context, id: Long) {
+        val current = entries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return
+        val item = current.removeAt(idx)
+        val nowPinned = !item.pinned
+        current.add(
+            0,
+            item.copy(
+                pinned = nowPinned,
+                createdAtMs = System.currentTimeMillis()
+            )
+        )
+        val normalized = normalize(context, current)
+        persist(context, KiboPrefs.prefs(context), normalized)
+    }
+
+    @Synchronized
+    fun delete(context: Context, id: Long): Entry? {
+        val sp = KiboPrefs.prefs(context)
+        val current = entries(context)
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx == -1) return null
+        val removed = current.removeAt(idx)
+        markKeysAsDeleted(sp, listOf(removed.dedupeKey))
+        persist(context, sp, current)
+        return removed
+    }
+
+    /** Returns the pinned entries, which stay. */
+    @Synchronized
+    fun clearUnpinned(context: Context): List<Entry> {
+        val sp = KiboPrefs.prefs(context)
+        val (pinned, unpinned) = entries(context).partition { it.pinned }
+        markKeysAsDeleted(sp, unpinned.map { it.dedupeKey })
+        persist(context, sp, pinned)
+        return pinned
+    }
+}

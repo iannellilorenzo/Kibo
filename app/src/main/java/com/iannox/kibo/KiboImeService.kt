@@ -727,8 +727,8 @@ class KiboImeService : InputMethodService() {
     private fun importClipboardImages(clipUri: android.net.Uri? = null, clipAt: Long = 0L) {
         val appCtx = applicationContext
         clipboardWorker.execute {
-            val savedClip = clipUri != null && KiboPrefs.recordClipboardImage(appCtx, clipUri, clipAt)
-            val savedScreenshot = KiboPrefs.syncRecentScreenshots(appCtx)
+            val savedClip = clipUri != null && ClipboardHistory.recordImage(appCtx, clipUri, clipAt)
+            val savedScreenshot = ClipboardHistory.syncRecentScreenshots(appCtx)
             // expireClipboard also times the new entry's expiry, not only the panel refresh.
             if (savedClip || savedScreenshot) mainHandler.post { expireClipboard() }
         }
@@ -766,7 +766,7 @@ class KiboImeService : InputMethodService() {
                     imageAt = desc.timestamp
                 } else {
                     val text = item.coerceToText(this)?.toString()
-                    if (!text.isNullOrBlank()) KiboPrefs.recordClipboardText(this, text, desc.timestamp)
+                    if (!text.isNullOrBlank()) ClipboardHistory.recordText(this, text, desc.timestamp)
                 }
             }
         } catch (_: Throwable) {
@@ -781,14 +781,14 @@ class KiboImeService : InputMethodService() {
      */
     private fun expireClipboard() {
         mainHandler.removeCallbacks(clipboardExpiry)
-        val entries = KiboPrefs.getClipboardEntries(this)
+        val entries = ClipboardHistory.entries(this)
         val now = System.currentTimeMillis()
-        var next = KiboPrefs.clipboardExpiryAt(this, entries)
+        var next = ClipboardHistory.expiryAt(this, entries)
         try {
             val clip = clipboardManager?.primaryClip
             val copiedAt = clip?.description?.timestamp ?: 0L
             if (clip != null && copiedAt > 0) {
-                val clipExpiry = copiedAt + KiboPrefs.getClipboardTtlMinutes(this) * 60_000L
+                val clipExpiry = copiedAt + ClipboardHistory.ttlMs(this, pinned = false)
                 if (clipExpiry > now) {
                     next = minOf(next ?: clipExpiry, clipExpiry)
                 } else {
@@ -949,13 +949,13 @@ class KiboImeService : InputMethodService() {
             sendCommand = { action, payload -> handleRustCommand(action, payload) },
             onToolbarCommand = { cmd, textArg -> handleToolbarCommand(cmd, textArg) },
             clipboardProvider = {
-                KiboPrefs.getClipboardEntries(this)
+                ClipboardHistory.entries(this)
             },
             onPinClipboard = { id ->
-                KiboPrefs.toggleClipboardPin(this, id)
+                ClipboardHistory.togglePin(this, id)
             },
             onDeleteClipboard = { id ->
-                val removed = KiboPrefs.deleteClipboardEntry(this, id)
+                val removed = ClipboardHistory.delete(this, id)
                 val isSystemClip = when {
                     removed == null -> false
                     // An image entry keeps a copy, not the clip's URI: only the copy time ties the two.
@@ -965,7 +965,7 @@ class KiboImeService : InputMethodService() {
                 if (isSystemClip) clearSystemClip()
             },
             onClearClipboard = {
-                val kept = KiboPrefs.clearUnpinnedClipboard(this)
+                val kept = ClipboardHistory.clearUnpinned(this)
                 // A pinned text stays pasteable from the system clipboard too.
                 val clipText = currentSystemClipText()
                 if (kept.none { !it.isImage && it.text == clipText }) clearSystemClip()
@@ -1639,7 +1639,7 @@ class KiboImeService : InputMethodService() {
         }
     }
 
-    /** Trimmed the way [KiboPrefs.recordClipboardText] saves it, so it compares with saved entries. */
+    /** Trimmed the way [ClipboardHistory.recordText] saves it, so it compares with saved entries. */
     private fun currentSystemClipText(): String? = try {
         clipboardManager?.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim('\u0000')

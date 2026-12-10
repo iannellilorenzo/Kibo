@@ -63,8 +63,8 @@ android {
         applicationId = "com.iannox.kibo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 77
-        versionName = "0.35.1"
+        versionCode = 78
+        versionName = "0.35.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

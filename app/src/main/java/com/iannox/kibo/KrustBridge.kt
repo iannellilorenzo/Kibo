@@ -1,5 +1,7 @@
 package com.iannox.kibo
 
+import android.util.Log
+
 object KrustBridge {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
@@ -78,53 +80,54 @@ object KrustBridge {
     external fun nativeSetGlideCalibration(spec: String)
     external fun nativeReadRecordedSwipes(lines: String): String?
     external fun nativeAddPersonalWord(word: String, langMask: Int)
+    external fun nativeDecodeGlide(
+        xs: FloatArray,
+        ys: FloatArray,
+        prevWord: String,
+        maxResults: Int = 3
+    ): Array<String>
+    external fun nativeRecordWordHistory(prevWord: String, word: String, delta: Int)
+    external fun nativeLoadWordHistory(historyTsv: String)
 
-    fun safeClearDictionary() {
-        try { nativeClearDictionary() } catch (_: Throwable) {}
+    // A mismatched native library throws UnsatisfiedLinkError: the feature behind the call falls back to
+    // [fallback] instead of crashing the keyboard, and logcat still shows why.
+    private inline fun <T> guarded(fallback: T, call: () -> T): T = try {
+        call()
+    } catch (e: Throwable) {
+        Log.w("KrustBridge", "native call failed", e)
+        fallback
     }
 
-    fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) {
-        try { nativeMergeDictionary(dictText, langMask) } catch (_: Throwable) {}
-    }
+    fun safeClearDictionary() = guarded(Unit) { nativeClearDictionary() }
+
+    fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) =
+        guarded(Unit) { nativeMergeDictionary(dictText, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
-    fun safeMergeLearnedWords(wordsText: String, langMask: Int) {
-        try { nativeMergeLearnedWords(wordsText, langMask) } catch (_: Throwable) {}
-    }
+    fun safeMergeLearnedWords(wordsText: String, langMask: Int) =
+        guarded(Unit) { nativeMergeLearnedWords(wordsText, langMask) }
 
     /** Merges an AOSP `.dict` file; returns the words read, or -1 if it cannot be decoded. */
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =
-        try { nativeMergeBinaryDictionary(dictBytes, langMask) } catch (_: Throwable) { -1 }
+        guarded(-1) { nativeMergeBinaryDictionary(dictBytes, langMask) }
 
     /** Words in an AOSP `.dict` file without loading it, or -1 if the engine cannot read it. */
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int =
-        try { nativeCountBinaryDictionary(dictBytes) } catch (_: Throwable) { -1 }
+        guarded(-1) { nativeCountBinaryDictionary(dictBytes) }
 
     /** The locale an AOSP dictionary declares ("it", "en_US"); null for word lists. */
     fun safeBinaryDictionaryLocale(dictBytes: ByteArray): String? =
-        try { nativeBinaryDictionaryLocale(dictBytes) } catch (_: Throwable) { null }
+        guarded(null) { nativeBinaryDictionaryLocale(dictBytes) }
 
-    fun safeSetActiveLanguageMask(langMask: Int) {
-        try { nativeSetActiveLanguageMask(langMask) } catch (_: Throwable) {}
-    }
+    fun safeSetActiveLanguageMask(langMask: Int) = guarded(Unit) { nativeSetActiveLanguageMask(langMask) }
 
-    fun safeGetIndexedWordCount(): Int = try {
-        nativeGetIndexedWordCount()
-    } catch (_: Throwable) {
-        0
-    }
+    fun safeGetIndexedWordCount(): Int = guarded(0) { nativeGetIndexedWordCount() }
 
-    fun safeClearPersonalWords() {
-        try { nativeClearPersonalWords() } catch (_: Throwable) {}
-    }
+    fun safeClearPersonalWords() = guarded(Unit) { nativeClearPersonalWords() }
 
-    fun safeSetBlockedWords(words: Collection<String>) {
-        try { nativeSetBlockedWords(words.joinToString("\n")) } catch (_: Throwable) {}
-    }
+    fun safeSetBlockedWords(words: Collection<String>) = guarded(Unit) { nativeSetBlockedWords(words.joinToString("\n")) }
 
-    fun safeSetSplitWords(enabled: Boolean) {
-        try { nativeSetSplitWords(enabled) } catch (_: Throwable) {}
-    }
+    fun safeSetSplitWords(enabled: Boolean) = guarded(Unit) { nativeSetSplitWords(enabled) }
 
     /**
      * A glide tuning run. Accuracies are first-guess shares on swipes held out of the fit: with the
@@ -174,14 +177,14 @@ object KrustBridge {
 
     /** Blocks for up to a minute or two: call it off the main thread. Null with too few swipes. */
     fun safeCalibrateGlide(samples: String): GlideFit? =
-        try { nativeCalibrateGlide(samples)?.let(GlideFit::parse) } catch (_: Throwable) { null }
+        guarded(null) { nativeCalibrateGlide(samples)?.let(GlideFit::parse) }
 
     /**
      * Replays recorded lines with the current tuning: per line, whether the first guess was the
      * recorded word and what it was, or null for a swipe drawn on other keys. Off the main thread.
      */
     fun safeReadRecordedSwipes(lines: List<String>): List<Pair<Boolean, String>?> {
-        val out = try { nativeReadRecordedSwipes(lines.joinToString("\n")) } catch (_: Throwable) { null }
+        val out = guarded(null) { nativeReadRecordedSwipes(lines.joinToString("\n")) }
             ?: return List(lines.size) { null }
         val results = out.split('\n')
         return List(lines.size) { i ->
@@ -189,17 +192,13 @@ object KrustBridge {
         }
     }
 
-    fun safeSetGlideCalibration(spec: String) {
-        try { nativeSetGlideCalibration(spec) } catch (_: Throwable) {}
-    }
+    fun safeSetGlideCalibration(spec: String) = guarded(Unit) { nativeSetGlideCalibration(spec) }
 
-    fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) {
-        try { nativeAddPersonalWord(word, langMask) } catch (_: Throwable) {}
-    }
+    fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) =
+        guarded(Unit) { nativeAddPersonalWord(word, langMask) }
 
-    fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) {
-        try { nativeUpdateKeyGeometry(chars, xs, ys) } catch (_: Throwable) {}
-    }
+    fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) =
+        guarded(Unit) { nativeUpdateKeyGeometry(chars, xs, ys) }
 
     fun safePredictWord(
         typedWord: String,
@@ -207,65 +206,38 @@ object KrustBridge {
         tapYs: FloatArray,
         prevWord: String,
         maxResults: Int = 3
-    ): Array<String> = try {
-        nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults)
-    } catch (_: Throwable) {
-        emptyArray()
-    }
+    ): Array<String> = guarded(emptyArray()) { nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults) }
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
-    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String> = try {
-        nativePredictNextWords(prevWord, maxResults)
-    } catch (_: Throwable) {
-        emptyArray()
-    }
+    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String> =
+        guarded(emptyArray()) { nativePredictNextWords(prevWord, maxResults) }
 
     /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */
     fun safeExplainPrediction(typedWord: String, prevWord: String): String =
-        try { nativeExplainPrediction(typedWord, prevWord).orEmpty() } catch (_: Throwable) { "" }
+        guarded("") { nativeExplainPrediction(typedWord, prevWord).orEmpty() }
 
     /** Each of [words] that looks like a slip of a dictionary word, mapped to that word. */
-    fun safeLikelyTypos(words: Collection<String>): Map<String, String> = try {
+    fun safeLikelyTypos(words: Collection<String>): Map<String, String> = guarded(emptyMap()) {
         nativeLikelyTypos(words.joinToString("\n")).mapNotNull { line ->
             line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
         }.toMap()
-    } catch (_: Throwable) {
-        emptyMap()
     }
 
     /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
     fun safeLearnableWord(word: String): String =
-        try { nativeLearnableWord(word) ?: word } catch (_: Throwable) { word }
+        guarded(word) { nativeLearnableWord(word) ?: word }
 
-    fun safeLearnWord(word: String, boost: Int = 250) {
-        try { nativeLearnWord(word, boost) } catch (_: Throwable) {}
-    }
-
-    external fun nativeDecodeGlide(
-        xs: FloatArray,
-        ys: FloatArray,
-        prevWord: String,
-        maxResults: Int = 3
-    ): Array<String>
-    external fun nativeRecordWordHistory(prevWord: String, word: String, delta: Int)
-    external fun nativeLoadWordHistory(historyTsv: String)
+    fun safeLearnWord(word: String, boost: Int = 250) = guarded(Unit) { nativeLearnWord(word, boost) }
 
     fun safeDecodeGlide(
         xs: FloatArray,
         ys: FloatArray,
         prevWord: String = "",
         maxResults: Int = 3
-    ): Array<String> = try {
-        nativeDecodeGlide(xs, ys, prevWord, maxResults)
-    } catch (_: Throwable) {
-        emptyArray()
-    }
+    ): Array<String> = guarded(emptyArray()) { nativeDecodeGlide(xs, ys, prevWord, maxResults) }
 
-    fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) {
-        try { nativeRecordWordHistory(prevWord, word, delta) } catch (_: Throwable) {}
-    }
+    fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) =
+        guarded(Unit) { nativeRecordWordHistory(prevWord, word, delta) }
 
-    fun safeLoadWordHistory(historyTsv: String) {
-        try { nativeLoadWordHistory(historyTsv) } catch (_: Throwable) {}
-    }
+    fun safeLoadWordHistory(historyTsv: String) = guarded(Unit) { nativeLoadWordHistory(historyTsv) }
 }

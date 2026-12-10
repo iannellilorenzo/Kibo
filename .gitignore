@@ -23,3 +23,7 @@ local.properties
 
 app/src/main/jniLibs/*/libjni_latinimegoogle.so
 app/src/main/assets/dicts/*.dict
+
+# Signing keys
+*.jks
+*.keystore

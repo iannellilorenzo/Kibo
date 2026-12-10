@@ -38,6 +38,9 @@ fun resolveNdkDir(): File? {
 
 val detectedNdkDir = resolveNdkDir()
 
+// CI decodes the keystore from a secret; without one, release builds stay unsigned so local builds still work.
+val releaseKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
+
 android {
     if (detectedNdkDir != null) {
         ndkVersion = detectedNdkDir.name
@@ -66,8 +69,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -1245,7 +1245,7 @@ class KiboImeService : InputMethodService() {
                 val fileName = textArg ?: return false
                 val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
                 if (!file.exists()) return false
-                val contentUri = KiboClipboardProvider.getUriForFile(file)
+                val contentUri = KiboClipboardProvider.getUriForFile(this, file)
                 val info = android.view.inputmethod.InputContentInfo(
                     contentUri,
                     android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),

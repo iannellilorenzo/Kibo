@@ -14,8 +14,6 @@ import java.io.FileNotFoundException
 class KiboClipboardProvider : ContentProvider() {
 
     companion object {
-        const val AUTHORITY = "com.iannox.kibo.clipboardprovider"
-
         fun getImagesDir(context: Context): File {
             val dir = File(context.createDeviceProtectedStorageContext().filesDir, "clipboard_images")
             if (!dir.exists()) {
@@ -24,10 +22,11 @@ class KiboClipboardProvider : ContentProvider() {
             return dir
         }
 
-        fun getUriForFile(file: File): Uri =
+        // The authority follows the application id, which differs between debug and release builds.
+        fun getUriForFile(context: Context, file: File): Uri =
             Uri.Builder()
                 .scheme("content")
-                .authority(AUTHORITY)
+                .authority("${context.packageName}.clipboardprovider")
                 .appendPath("images")
                 .appendPath(file.name)
                 .build()

@@ -95,6 +95,12 @@ android {
     }
 
     buildTypes {
+        // Android keeps one signature per package across all profiles: a debug build sharing the release id
+        // blocks the release install anywhere on the phone, so the two get separate ids and live side by side.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false

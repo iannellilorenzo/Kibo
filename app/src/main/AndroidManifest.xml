@@ -48,7 +48,7 @@
 
         <provider
             android:name=".KiboClipboardProvider"
-            android:authorities="com.iannox.kibo.clipboardprovider"
+            android:authorities="${applicationId}.clipboardprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

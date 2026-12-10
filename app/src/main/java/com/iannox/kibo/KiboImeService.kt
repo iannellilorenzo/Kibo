@@ -942,7 +942,7 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 clearSelectionMode()
                 val text = String(Character.toChars(payload))
-                stepOverAutoCloser(ic, text)
+                val closedPair = stepOverAutoCloser(ic, text)
                 if (glided) {
                     commitAfterGlidedWord(ic, text, payload)
                     return true
@@ -969,7 +969,8 @@ class KiboImeService : InputMethodService() {
                     ) {
                         revertLastAutoCorrection(ic, keepSeparator = true)
                     }
-                    if (!commitAutoPair(ic, text)) ic.commitText(text, 1)
+                    // A quote that just closed its pair must not open the next one: its opener is the same character.
+                    if (closedPair || !commitAutoPair(ic, text)) ic.commitText(text, 1)
                     // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
                     if (Character.isLetter(payload) || (ch != null && ch in WORD_APOSTROPHES)) {
                         syncWordPredictionFromCursor()
@@ -1346,17 +1347,19 @@ class KiboImeService : InputMethodService() {
         return true
     }
 
-    private fun stepOverAutoCloser(ic: InputConnection, text: String) {
-        val closer = text.singleOrNull() ?: return
-        if (autoClosers.lastOrNull() != closer) return
+    /** Typing the closer the keyboard wrote after the cursor replaces it. True when it did. */
+    private fun stepOverAutoCloser(ic: InputConnection, text: String): Boolean {
+        val closer = text.singleOrNull() ?: return false
+        if (autoClosers.lastOrNull() != closer) return false
         autoClosers.removeLast()
         if (ic.getTextAfterCursor(1, 0)?.firstOrNull() == closer) {
             ic.deleteSurroundingText(0, 1)
             autoCloserTail = autoCloserTailNow(ic)
-        } else {
-            // The cursor left the pair: none of the closers tracked are next to it any more.
-            autoClosers.clear()
+            return true
         }
+        // The cursor left the pair: none of the closers tracked are next to it any more.
+        autoClosers.clear()
+        return false
     }
 
     /** Backspace on an opener whose closer the keyboard wrote right after takes both. */

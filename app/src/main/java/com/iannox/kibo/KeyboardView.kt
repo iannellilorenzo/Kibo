@@ -1,7 +1,5 @@
 package com.iannox.kibo
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.StateListAnimator
@@ -10,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -26,7 +22,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.StyleSpan
-import android.util.LruCache
 import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -37,7 +32,6 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
@@ -47,7 +41,6 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.learning.GlideSampleRecorder
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -56,11 +49,11 @@ import kotlin.math.min
 class KeyboardView(
     context: Context,
     private val sendCommand: (action: Int, payload: Int) -> Boolean,
-    private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
-    private val clipboardProvider: () -> List<ClipboardHistory.Entry>,
-    private val onPinClipboard: (Long) -> Unit,
-    private val onDeleteClipboard: (Long) -> Unit,
-    private val onClearClipboard: () -> Unit
+    internal val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
+    clipboardProvider: () -> List<ClipboardHistory.Entry>,
+    onPinClipboard: (Long) -> Unit,
+    onDeleteClipboard: (Long) -> Unit,
+    onClearClipboard: () -> Unit
 ) : LinearLayout(context) {
 
     private data class KeySpec(
@@ -81,9 +74,9 @@ class KeyboardView(
     )
 
     companion object {
-        private const val STYLE_NORMAL = 0
-        private const val STYLE_ACTION = 1
-        private const val STYLE_ENTER = 2
+        internal const val STYLE_NORMAL = 0
+        internal const val STYLE_ACTION = 1
+        internal const val STYLE_ENTER = 2
         private const val ALT_MAX_COLS = 5
         const val SUGGESTION_STRIP_DP = 38
         // Longer than this, a swipe up is a slow glide rather than a flick.
@@ -106,7 +99,6 @@ class KeyboardView(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
 
     // Every tile is rebuilt on each refresh: a cache smaller than the history re-decodes them all from disk.
-    private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.MAX_CLIPBOARD_ITEMS)
 
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
@@ -116,7 +108,8 @@ class KeyboardView(
     private val screenLoc = IntArray(2)
 
     private var themeMode = KiboPrefs.THEME_DYNAMIC
-    private var palette = KeyboardPalette.resolve(context, themeMode)
+    internal var palette = KeyboardPalette.resolve(context, themeMode)
+        private set
     private var keyBordersEnabled = false
     private var keyPreviewEnabled = true
 
@@ -186,9 +179,11 @@ class KeyboardView(
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var selectionModeVisual = false
-    private var clipboardPanelOpen = false
     private var emojiPanelOpen = false
-    private val panelOpen: Boolean get() = clipboardPanelOpen || emojiPanelOpen
+    private val clipboardPanel = ClipboardPanel(
+        this, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
+    )
+    private val panelOpen: Boolean get() = clipboardPanel.isOpen || emojiPanelOpen
     private var emojiVariantPopup: PopupWindow? = null
     private var tooltipPopup: PopupWindow? = null
     private val hideTooltip = Runnable {
@@ -202,14 +197,11 @@ class KeyboardView(
     private var emojiSearchResults: LinearLayout? = null
     private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
     private var fieldKind = FieldKind.TEXT
-    private var expandedClipboardId: Long? = null
     private var numpadOverrideActive = false
     private var pendingHitboxSyncAfterRelease = false
 
     private var toolbarContainer: View? = null
     private var selectToggleView: View? = null
-    private var clipboardToggleView: View? = null
-    private var clipboardListContainer: LinearLayout? = null
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
@@ -288,18 +280,6 @@ class KeyboardView(
     private val suggestionDividers = ArrayList<View>(2)
     private var currentSuggestions: List<String> = emptyList()
     private var currentWillAutoReplace = false
-
-    // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
-    private var clipboardCardTouched = false
-    private var clipboardRefreshDeferred = false
-
-    private val clipboardExpiryTicker = object : Runnable {
-        override fun run() {
-            if (!clipboardPanelOpen) return
-            refreshClipboardPanel()
-            mainHandler.postDelayed(this, 15_000L)
-        }
-    }
 
     private var backspaceHeld = false
     private var backspaceTicks = 0
@@ -393,14 +373,15 @@ class KeyboardView(
         renderLayout()
     }
 
+    fun refreshClipboardPanel() = clipboardPanel.refresh()
+
     fun resetTransientModes() {
         val hadOverride = numpadOverrideActive || emojiPanelOpen || emojiSearchQuery != null
         numpadOverrideActive = false
-        clipboardPanelOpen = false
+        clipboardPanel.isOpen = false
         emojiPanelOpen = false
         emojiSearchQuery = null
         dismissEmojiVariants()
-        expandedClipboardId = null
         cancelSymbolsHoldTimer()
         if (hadOverride) {
             renderLayout()
@@ -531,7 +512,7 @@ class KeyboardView(
         audioManager?.playSoundEffect(effect, keySoundVolume)
     }
 
-    private fun triggerHaptic(constant: Int) {
+    internal fun triggerHaptic(constant: Int) {
         if (shouldAllowHaptic()) {
             performHapticFeedback(constant)
         }
@@ -647,7 +628,7 @@ class KeyboardView(
     }
 
     override fun onDetachedFromWindow() {
-        mainHandler.removeCallbacks(clipboardExpiryTicker)
+        clipboardPanel.stopTicker()
         cancelActiveTouches()
         // A view replaced by onCreateInputView never sees onWindowHidden, which clears its popups.
         dismissEmojiVariants()
@@ -694,7 +675,7 @@ class KeyboardView(
         }
     }
 
-    private fun keyBackgroundForStyle(style: Int): android.graphics.drawable.Drawable {
+    internal fun keyBackgroundForStyle(style: Int): android.graphics.drawable.Drawable {
         val radiusPx = dp(keyCornerRadiusDp).toFloat()
         val borderPx = if (keyBordersEnabled) dp(1) else 0
         return when (style) {
@@ -706,7 +687,7 @@ class KeyboardView(
 
     fun renderLayout() {
         cancelActiveTouches()
-        mainHandler.removeCallbacks(clipboardExpiryTicker)
+        clipboardPanel.detach()
         keyViews.clear()
         keySpecs.clear()
         toolbarContainer = null
@@ -714,8 +695,6 @@ class KeyboardView(
         sharedRowToggle = null
         sharedRowShowsWords = null
         selectToggleView = null
-        clipboardToggleView = null
-        clipboardListContainer = null
         oneHandedControls = null
         removeAllViews()
 
@@ -852,10 +831,8 @@ class KeyboardView(
         // Each key takes half the gap on every side, so neighbours end up keyGapDp apart.
         val keyMargin = dp(keyGapDp) / 2
 
-        if (clipboardPanelOpen) {
-            addView(buildClipboardPanel(rowHeights.sum()))
-            mainHandler.removeCallbacks(clipboardExpiryTicker)
-            mainHandler.postDelayed(clipboardExpiryTicker, 15_000L)
+        if (clipboardPanel.isOpen) {
+            addView(clipboardPanel.build(rowHeights.sum()))
             return
         }
         if (emojiPanelOpen) {
@@ -966,7 +943,7 @@ class KeyboardView(
     ): View {
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
-        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanelOpen) ||
+        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanel.isOpen) ||
             (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanelOpen)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = toolbarButtonBackground(active)
@@ -999,7 +976,6 @@ class KeyboardView(
         }
 
         if (isSelToggle) selectToggleView = btnView
-        if (isClipToggle) clipboardToggleView = btnView
 
         if (tool.repeater) {
             btnView.setOnTouchListener { v, ev ->
@@ -1031,9 +1007,8 @@ class KeyboardView(
                 if (tool.cmd == CMD_EMOJI_PANEL) {
                     setEmojiPanelOpen(!emojiPanelOpen)
                 } else if (tool.cmd == CMD_CLIPBOARD_PANEL) {
-                    clipboardPanelOpen = !clipboardPanelOpen
+                    clipboardPanel.isOpen = !clipboardPanel.isOpen
                     emojiPanelOpen = false
-                    expandedClipboardId = null
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
                     mainHandler.post { renderLayout() }
@@ -1117,493 +1092,6 @@ class KeyboardView(
         return container
     }
 
-    private fun buildClipboardPanel(totalHeightPx: Int): View {
-        val panel = LinearLayout(context).apply {
-            orientation = VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, totalHeightPx)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-
-        val topBar = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply {
-                bottomMargin = dp(6)
-            }
-        }
-
-        topBar.addView(TextView(context).apply {
-            text = "CLIPBOARD • TAP PASTE • SWIPE DEL • HOLD PIN"
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.05f
-            setTextColor(palette.keyText)
-            alpha = 0.7f
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            }
-        })
-
-        topBar.addView(Button(context).apply {
-            text = "Clear"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(palette.keyText)
-            background = keyBackgroundForStyle(STYLE_ACTION)
-            setPadding(dp(10), 0, dp(10), 0)
-            minimumHeight = 0
-            minimumWidth = 0
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
-                marginEnd = dp(6)
-            }
-            setOnClickListener {
-                expandedClipboardId = null
-                onClearClipboard()
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                refreshClipboardPanel()
-            }
-        })
-
-        topBar.addView(Button(context).apply {
-            text = "ABC"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(palette.keyEnterText)
-            background = keyBackgroundForStyle(STYLE_ENTER)
-            setPadding(dp(12), 0, dp(12), 0)
-            minimumHeight = 0
-            minimumWidth = 0
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(32))
-            setOnClickListener {
-                clipboardPanelOpen = false
-                expandedClipboardId = null
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                mainHandler.post { renderLayout() }
-            }
-        })
-
-        panel.addView(topBar)
-
-        val scroller = ScrollView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val listBox = LinearLayout(context).apply {
-            orientation = VERTICAL
-        }
-        clipboardListContainer = listBox
-        populateClipboardItems(listBox)
-
-        scroller.addView(listBox)
-        panel.addView(scroller)
-        return panel
-    }
-
-    fun refreshClipboardPanel() {
-        if (clipboardCardTouched) {
-            clipboardRefreshDeferred = true
-            return
-        }
-        val box = clipboardListContainer ?: return
-        if (clipboardPanelOpen) {
-            populateClipboardItems(box)
-        }
-    }
-
-    private fun releaseClipboardCard() {
-        clipboardCardTouched = false
-        if (clipboardRefreshDeferred) {
-            clipboardRefreshDeferred = false
-            // Posted: a CANCEL can arrive from inside removeAllViews, mid-rebuild.
-            mainHandler.post { refreshClipboardPanel() }
-        }
-    }
-
-    private fun populateClipboardItems(listBox: LinearLayout) {
-        listBox.removeAllViews()
-
-        if (!ClipboardHistory.hasScreenshotReadPermission(context)) {
-            listBox.addView(Button(context).apply {
-                text = "Tap to allow photo access for automatic screenshots"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyEnterText)
-                background = keyBackgroundForStyle(STYLE_ENTER)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(6)
-                }
-                setOnClickListener {
-                    val intent = Intent(context, SettingsActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra("request_media_permission", true)
-                    }
-                    context.startActivity(intent)
-                }
-            })
-        }
-
-        val entries = try {
-            clipboardProvider()
-        } catch (_: Exception) {
-            emptyList()
-        }
-
-        if (entries.isEmpty()) {
-            listBox.addView(TextView(context).apply {
-                text = "Clipboard is empty — copy text or screenshots to see them here"
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(palette.keyText)
-                alpha = 0.6f
-                setPadding(dp(12), dp(28), dp(12), dp(28))
-            })
-            return
-        }
-
-        for (pair in entries.chunked(2)) {
-            val row = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(6)
-                }
-            }
-
-            val leftCard = buildClipboardCard(pair[0]).apply {
-                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(3)
-                }
-            }
-            row.addView(leftCard)
-
-            if (pair.size > 1) {
-                val rightCard = buildClipboardCard(pair[1]).apply {
-                    layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(3)
-                    }
-                }
-                row.addView(rightCard)
-            } else {
-                row.addView(View(context).apply {
-                    layoutParams = LayoutParams(0, 0, 1f).apply {
-                        marginStart = dp(3)
-                    }
-                })
-            }
-
-            listBox.addView(row)
-        }
-    }
-
-    private fun loadThumbnailBitmap(fileName: String): Bitmap? {
-        thumbnailCache.get(fileName)?.let { cached ->
-            if (!cached.isRecycled) return cached
-        }
-        val file = File(KiboClipboardProvider.getImagesDir(context), fileName)
-        if (!file.exists()) return null
-
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            var sample = 1
-            while (bounds.outWidth / sample > 480 || bounds.outHeight / sample > 480) {
-                sample *= 2
-            }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
-            thumbnailCache.put(fileName, bmp)
-            bmp
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun buildClipboardCard(entry: ClipboardHistory.Entry): View {
-        val isExpanded = expandedClipboardId == entry.id
-
-        val remainingMs = ClipboardHistory.expiresAt(context, entry) - System.currentTimeMillis()
-        val remainingMin = (remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L
-        val ttlBadgeText = if (remainingMin >= 60) {
-            val h = remainingMin / 60
-            val m = remainingMin % 60
-            if (m == 0L) "${h}h" else "${h}h ${m}m"
-        } else {
-            "${remainingMin}m"
-        }
-
-        val card = LinearLayout(context).apply {
-            orientation = VERTICAL
-            background = keyBackgroundForStyle(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-        }
-
-        if (entry.isImage && entry.imageFileName != null) {
-            val previewFrame = FrameLayout(context).apply {
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(if (isExpanded) 130 else 86))
-            }
-
-            val imageView = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(loadThumbnailBitmap(entry.imageFileName))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(6).toFloat()
-                    setColor(palette.background)
-                }
-                clipToOutline = true
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            }
-            previewFrame.addView(imageView)
-
-            val metaPill = TextView(context).apply {
-                text = if (entry.pinned) "📌 $ttlBadgeText" else ttlBadgeText
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyText)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(6).toFloat()
-                    setColor(palette.popupBg)
-                }
-                setPadding(dp(6), dp(2), dp(6), dp(2))
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM or Gravity.END
-                ).apply {
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                }
-            }
-            previewFrame.addView(metaPill)
-            card.addView(previewFrame)
-        } else {
-            card.addView(TextView(context).apply {
-                text = entry.text
-                maxLines = if (isExpanded) 8 else 4
-                ellipsize = TextUtils.TruncateAt.END
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setTextColor(palette.keyText)
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            })
-
-            val footerRow = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(4)
-                }
-            }
-
-            footerRow.addView(TextView(context).apply {
-                text = if (entry.pinned) "📌 Pinned" else ""
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyText)
-                alpha = 0.75f
-                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-            })
-
-            footerRow.addView(TextView(context).apply {
-                text = ttlBadgeText
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyText)
-                alpha = 0.55f
-            })
-
-            card.addView(footerRow)
-        }
-
-        if (isExpanded) {
-            val actionsBar = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(8)
-                }
-            }
-
-            actionsBar.addView(Button(context).apply {
-                text = if (entry.pinned) "Unpin" else "Pin"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyEnterText)
-                background = keyBackgroundForStyle(STYLE_ENTER)
-                setPadding(dp(8), 0, dp(8), 0)
-                minimumHeight = 0
-                minimumWidth = 0
-                layoutParams = LayoutParams(0, dp(30), 1f).apply {
-                    marginEnd = dp(4)
-                }
-                setOnClickListener {
-                    expandedClipboardId = null
-                    onPinClipboard(entry.id)
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    refreshClipboardPanel()
-                }
-            })
-
-            actionsBar.addView(Button(context).apply {
-                text = "Del"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyText)
-                background = keyBackgroundForStyle(STYLE_ACTION)
-                setPadding(dp(8), 0, dp(8), 0)
-                minimumHeight = 0
-                minimumWidth = 0
-                layoutParams = LayoutParams(0, dp(30), 1f).apply {
-                    marginEnd = dp(4)
-                }
-                setOnClickListener {
-                    expandedClipboardId = null
-                    onDeleteClipboard(entry.id)
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    refreshClipboardPanel()
-                }
-            })
-
-            actionsBar.addView(Button(context).apply {
-                text = "✕"
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(palette.keyText)
-                background = keyBackgroundForStyle(STYLE_ACTION)
-                setPadding(dp(8), 0, dp(8), 0)
-                minimumHeight = 0
-                minimumWidth = 0
-                layoutParams = LayoutParams(dp(30), dp(30))
-                setOnClickListener {
-                    expandedClipboardId = null
-                    refreshClipboardPanel()
-                }
-            })
-
-            card.addView(actionsBar)
-        }
-
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        val lpTimeout = ViewConfiguration.getLongPressTimeout().toLong()
-        var downRawX = 0f
-        var downRawY = 0f
-        var swiping = false
-        var longPressed = false
-
-        val longPressRunnable = Runnable {
-            if (!swiping) {
-                longPressed = true
-                triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                expandedClipboardId = if (expandedClipboardId == entry.id) null else entry.id
-                clipboardCardTouched = false
-                clipboardRefreshDeferred = false
-                refreshClipboardPanel()
-            }
-        }
-
-        card.setOnTouchListener { v, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = ev.rawX
-                    downRawY = ev.rawY
-                    swiping = false
-                    longPressed = false
-                    clipboardCardTouched = true
-                    v.isPressed = true
-                    mainHandler.postDelayed(longPressRunnable, lpTimeout)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - downRawX
-                    val dy = ev.rawY - downRawY
-                    if (!swiping && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.2f) {
-                        swiping = true
-                        v.isPressed = false
-                        mainHandler.removeCallbacks(longPressRunnable)
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    if (swiping) {
-                        v.translationX = dx
-                        val progress = (abs(dx) / (v.width.coerceAtLeast(1) * 0.45f)).coerceIn(0f, 1f)
-                        v.alpha = 1f - progress * 0.7f
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    mainHandler.removeCallbacks(longPressRunnable)
-                    v.isPressed = false
-                    val dx = ev.rawX - downRawX
-                    val swipedOut = swiping && abs(dx) >= v.width.coerceAtLeast(1) * 0.35f
-                    // A swiped-out card keeps the list frozen until its exit animation ends.
-                    if (!swipedOut) releaseClipboardCard()
-                    if (swiping) {
-                        if (swipedOut) {
-                            val targetX = if (dx > 0) v.width.toFloat() else -v.width.toFloat()
-                            triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                            v.animate()
-                                .translationX(targetX)
-                                .alpha(0f)
-                                .setDuration(140L)
-                                .setListener(object : AnimatorListenerAdapter() {
-                                    override fun onAnimationEnd(animation: Animator) {
-                                        if (expandedClipboardId == entry.id) {
-                                            expandedClipboardId = null
-                                        }
-                                        clipboardCardTouched = false
-                                        clipboardRefreshDeferred = false
-                                        onDeleteClipboard(entry.id)
-                                        refreshClipboardPanel()
-                                    }
-                                })
-                                .start()
-                        } else {
-                            v.animate().translationX(0f).alpha(1f).setDuration(140L).start()
-                        }
-                    } else if (!longPressed) {
-                        val ok = if (entry.isImage && entry.imageFileName != null) {
-                            onToolbarCommand(KiboImeService.CMD_PASTE_IMAGE, entry.imageFileName)
-                        } else {
-                            onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, entry.text)
-                        }
-                        if (!ok && entry.isImage) {
-                            // The panel stays open on the tile, so the user can pick text instead.
-                            triggerHaptic(HapticFeedbackConstants.REJECT)
-                            showTooltip(v, Rect(0, 0, v.width, v.height), "This field can't take images")
-                            mainHandler.postDelayed(hideTooltip, 2500L)
-                            return@setOnTouchListener true
-                        }
-                        if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        clipboardPanelOpen = false
-                        expandedClipboardId = null
-                        mainHandler.post { renderLayout() }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    mainHandler.removeCallbacks(longPressRunnable)
-                    v.isPressed = false
-                    releaseClipboardCard()
-                    if (swiping) {
-                        v.animate().translationX(0f).alpha(1f).setDuration(120L).start()
-                    }
-                    true
-                }
-                else -> false
-            }
-        }
-
-        return card
-    }
 
     private fun startToolbarRepeat(cmd: Int) {
         activeToolbarRepeatCmd = cmd
@@ -2357,10 +1845,7 @@ class KeyboardView(
     private fun setEmojiPanelOpen(open: Boolean) {
         emojiPanelOpen = open
         emojiSearchQuery = null
-        if (open) {
-            clipboardPanelOpen = false
-            expandedClipboardId = null
-        }
+        if (open) clipboardPanel.isOpen = false
         dismissEmojiVariants()
         triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
         // Rebuilding inside a child's click would remove that child mid-dispatch.
@@ -2568,6 +2053,12 @@ class KeyboardView(
     }
 
     /** [label] over [area] of [anchor] (in its coordinates), or under it where the keyboard ends above. */
+    /** Shows [label] over [area] of [anchor] for [durationMs], then hides it. */
+    internal fun flashTooltip(anchor: View, area: Rect, label: String, durationMs: Long) {
+        showTooltip(anchor, area, label)
+        mainHandler.postDelayed(hideTooltip, durationMs)
+    }
+
     private fun showTooltip(anchor: View, area: Rect, label: String) {
         mainHandler.removeCallbacks(hideTooltip)
         hideTooltip.run()
@@ -3118,7 +2609,7 @@ class KeyboardView(
     private fun rowChars(chars: String): List<KeySpec> =
         chars.map { c -> KeySpec(c.toString(), c.code, 1f) }
 
-    private fun dp(value: Int): Int =
+    internal fun dp(value: Int): Int =
         TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             value.toFloat(),

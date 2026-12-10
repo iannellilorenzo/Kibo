@@ -65,19 +65,10 @@ class KeyboardView(
         val isSpacer: Boolean = false
     )
 
-    private data class AltCell(
-        val view: TextView,
-        val text: String,
-        val row: Int,
-        val col: Int,
-        val centerX: Float
-    )
-
     companion object {
         internal const val STYLE_NORMAL = 0
         internal const val STYLE_ACTION = 1
         internal const val STYLE_ENTER = 2
-        private const val ALT_MAX_COLS = 5
         const val SUGGESTION_STRIP_DP = 38
         private const val SHARED_ROW_FADE_MS = 150L
         private const val SHARED_ROW_TIP_MS = 6000L
@@ -136,6 +127,7 @@ class KeyboardView(
     // the lookup falls back to the default sans-serif.
     private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
     private val letterTypeface = Typeface.create(keyFont, 500, false)
+    private val altKeys = AltKeysPopup(this, letterTypeface) { palette }
     private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
     private var swipeUpEnabled = true
@@ -274,19 +266,9 @@ class KeyboardView(
         isClippingEnabled = false
     }
 
-    private var altPopup: PopupWindow? = null
-    private val altCells = ArrayList<AltCell>()
-    private var altRowCount = 1
-    private var altAnchorY = 0f
-    private var altPointerId = -1
-    private var selectedAltIndex = -1
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
-    private val altSelectedBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(8).toFloat()
-    }
 
     private val longPressTrigger = Runnable {
         val keyIdx = pendingLongPressKeyIdx
@@ -402,7 +384,6 @@ class KeyboardView(
         hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
 
         setBackgroundColor(palette.background)
-        altSelectedBg.setColor(palette.keyEnterBg)
         previewText.setTextColor(palette.keyText)
         previewText.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -484,7 +465,7 @@ class KeyboardView(
 
     fun cancelActiveTouches() {
         dismissKeyPreview()
-        dismissAltPopup()
+        altKeys.dismiss()
         cancelLongPressTimer()
         symbolsHold.cancel()
         spaceHold.cancel()
@@ -1104,7 +1085,7 @@ class KeyboardView(
                 }
                 // A finger landing while another holds a long-press popup releases that one first,
                 // as LatinIME does: rolling onto the next key still writes the accent picked.
-                if (altPopup != null) {
+                if (altKeys.isShowing) {
                     commitSelectedAltChar()
                 }
                 val idx = event.actionIndex
@@ -1220,7 +1201,7 @@ class KeyboardView(
                         continue
                     }
 
-                    if (pointerId == glide.pointerId && altPopup == null && width > 0 && height > 0) {
+                    if (pointerId == glide.pointerId && !altKeys.isShowing && width > 0 && height > 0) {
                         if (glide.passedSlop(x, y, dp(20).toFloat())) {
                             popLastLetterTap()
                             dismissKeyPreview()
@@ -1235,8 +1216,8 @@ class KeyboardView(
                         continue
                     }
 
-                    if (altPopup != null && pointerId == altPointerId) {
-                        updateAltSelection(x, y)
+                    if (altKeys.isShowing && pointerId == altKeys.pointerId) {
+                        if (altKeys.select(x, y)) triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
                     } else {
                         val packed = KrustBridge.onPointerMove(pointerId, x, y)
                         dispatchPackedCommand(packed)
@@ -1251,7 +1232,7 @@ class KeyboardView(
                     cancelLongPressTimer()
                 }
                 dismissKeyPreview()
-                if (altPopup != null && pointerId == altPointerId) {
+                if (altKeys.isShowing && pointerId == altKeys.pointerId) {
                     commitSelectedAltChar()
                 }
 
@@ -1363,7 +1344,7 @@ class KeyboardView(
 
     /** [label] stands in for the key's own, and shows even with key previews off. */
     private fun showKeyPreview(keyIdx: Int, label: CharSequence? = null) {
-        if ((!keyPreviewEnabled && label == null) || altPopup != null || !isAttachedToWindow) return
+        if ((!keyPreviewEnabled && label == null) || altKeys.isShowing || !isAttachedToWindow) return
         val spec = keySpecs.getOrNull(keyIdx) ?: return
         if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
 
@@ -1460,167 +1441,14 @@ class KeyboardView(
         dismissKeyPreview()
         KrustBridge.onLongPressActivated(pointerId)
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-
-        altPointerId = pointerId
-        altCells.clear()
-        selectedAltIndex = -1
-
         val anchor = keyViews[keyIdx]
         tempRect.set(0, 0, anchor.width, anchor.height)
         offsetDescendantRectToMyCoords(anchor, tempRect)
-        altAnchorY = tempRect.exactCenterY()
-        val anchorCenterX = tempRect.exactCenterX()
-        val isRightSide = width > 0 && anchorCenterX > width * 0.55f
-
-        val colsCount = min(alts.size, ALT_MAX_COLS)
-        val containerPad = dp(3)
-        val cellMargin = dp(1)
-        val maxAvailablePopupW = (width - dp(8)).coerceAtLeast(dp(120))
-        val wide = alts.any { it.length > 1 && it != EMOJI_OPENER }
-        val altFontSp = if (wide) 14f else 19f
-        // Endings like ".info" get just their text's width, not a fixed wide box.
-        val widestText = if (wide) {
-            val measure = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, altFontSp, resources.displayMetrics) }
-            alts.maxOf { measure.measureText(it) }.toInt()
-        } else 0
-        val idealCellW = if (wide) widestText + dp(14) else dp(34)
-        val cellW = ((maxAvailablePopupW - containerPad * 2) / colsCount - cellMargin * 2)
-            .coerceIn(dp(28), idealCellW.coerceAtLeast(dp(28)))
-        val cellH = dp((lastAppliedEffectiveHeightDp * 0.8f).toInt().coerceIn(34, 40))
-        val cellPitch = cellW + cellMargin * 2
-        altSelectedBg.cornerRadius = cellH / 2f
-
-        val rawRows: List<List<String>> = if (alts.size <= ALT_MAX_COLS) {
-            listOf(alts)
-        } else {
-            listOf(alts.drop(ALT_MAX_COLS), alts.take(ALT_MAX_COLS))
-        }
-        val rows: List<List<String>> = if (isRightSide) {
-            rawRows.map { it.reversed() }
-        } else {
-            rawRows
-        }
-        altRowCount = rows.size
-
-        val container = LinearLayout(context).apply {
-            orientation = VERTICAL
-            setPadding(containerPad, containerPad, containerPad, containerPad)
-            elevation = dp(4).toFloat()
-        }
-
-        val popupW = containerPad * 2 + colsCount * cellPitch
-        val popupH = containerPad * 2 + altRowCount * (cellH + cellMargin * 2)
-        container.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = (cellH / 2f + containerPad).coerceAtMost(popupH / 2f)
-            setColor(palette.popupBg)
-            setStroke(dp(1), palette.borderColor)
-        }
-
-        getLocationInWindow(screenLoc)
-        val anchorColOffset = if (isRightSide) {
-            popupW - containerPad - cellPitch / 2
-        } else {
-            containerPad + cellPitch / 2
-        }
-        val rawX = screenLoc[0] + tempRect.centerX() - anchorColOffset
-        val minX = screenLoc[0] + dp(4)
-        val maxX = (screenLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
-        val clampedX = rawX.coerceIn(minX, maxX)
-        val popupY = screenLoc[1] + tempRect.top - popupH - dp(4)
-        val localPopupLeft = (clampedX - screenLoc[0]).toFloat()
-
-        var defaultCellIdx = 0
-        var bestAnchorDist = Float.MAX_VALUE
-
-        for (r in rows.indices) {
-            val rowStr = rows[r]
-            val rowView = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-            }
-            for (c in rowStr.indices) {
-                val cellText = rowStr[c]
-                val tv = TextView(context).apply {
-                    text = cellText
-                    maxLines = 1
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, altFontSp)
-                    typeface = letterTypeface
-                    setTextColor(palette.keyText)
-                    setBackgroundColor(Color.TRANSPARENT)
-                    layoutParams = LayoutParams(cellW, cellH).apply {
-                        setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
-                    }
-                }
-                val cellCenterX = localPopupLeft + containerPad + c * cellPitch + cellPitch / 2f
-                val cellIdx = altCells.size
-                if (r == rows.lastIndex) {
-                    val distToKey = abs(cellCenterX - anchorCenterX)
-                    if (distToKey < bestAnchorDist) {
-                        bestAnchorDist = distToKey
-                        defaultCellIdx = cellIdx
-                    }
-                }
-                altCells.add(AltCell(tv, cellText, r, c, cellCenterX))
-                rowView.addView(tv)
-            }
-            container.addView(rowView)
-        }
-
-        val popup = PopupWindow(container, popupW, popupH, false).apply {
-            isTouchable = false
-            isClippingEnabled = false
-        }
-        popup.showAtLocation(this, Gravity.NO_GRAVITY, clampedX, popupY)
-        altPopup = popup
-        highlightAltIndex(defaultCellIdx)
-    }
-
-    private fun updateAltSelection(pointerX: Float, pointerY: Float) {
-        if (altCells.isEmpty()) return
-
-        val rowThreshold = dp((lastAppliedEffectiveHeightDp * 0.75f).toInt().coerceAtLeast(28))
-        val targetRow = if (altRowCount > 1 && (altAnchorY - pointerY) > rowThreshold) 0 else altRowCount - 1
-        var bestIdx = -1
-        var bestDist = Float.MAX_VALUE
-
-        for (i in altCells.indices) {
-            val cell = altCells[i]
-            if (cell.row == targetRow) {
-                val d = abs(pointerX - cell.centerX)
-                if (d < bestDist) {
-                    bestDist = d
-                    bestIdx = i
-                }
-            }
-        }
-
-        if (bestIdx != -1 && bestIdx != selectedAltIndex) {
-            highlightAltIndex(bestIdx)
-            triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
-        }
-    }
-
-    private fun highlightAltIndex(index: Int) {
-        val prev = selectedAltIndex
-        if (prev in altCells.indices && prev != index) {
-            altCells[prev].view.apply {
-                setTextColor(palette.keyText)
-                setBackgroundColor(Color.TRANSPARENT)
-            }
-        }
-        selectedAltIndex = index
-        if (index in altCells.indices) {
-            altCells[index].view.apply {
-                setTextColor(palette.keyEnterText)
-                background = altSelectedBg
-            }
-        }
+        altKeys.show(pointerId, alts, tempRect, lastAppliedEffectiveHeightDp)
     }
 
     private fun commitSelectedAltChar() {
-        val chosen = altCells.getOrNull(selectedAltIndex)?.text
-        dismissAltPopup()
+        val chosen = altKeys.takeSelection()
         when {
             chosen == null -> Unit
             chosen == EMOJI_OPENER -> togglePanel(Panel.EMOJI)
@@ -1633,15 +1461,6 @@ class KeyboardView(
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
     private fun onCommand(action: Int, payload: Int): Boolean =
         if (panel == Panel.EMOJI_SEARCH) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
-
-    private fun dismissAltPopup() {
-        altPopup?.dismiss()
-        altPopup = null
-        altCells.clear()
-        altRowCount = 1
-        altPointerId = -1
-        selectedAltIndex = -1
-    }
 
     private fun pressKeyVisual(keyIdx: Int, rootX: Float, rootY: Float, emitHaptic: Boolean) {
         val view = keyViews[keyIdx]

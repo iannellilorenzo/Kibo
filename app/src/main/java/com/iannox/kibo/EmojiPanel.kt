@@ -44,7 +44,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     }
 
     private fun commit(emoji: String) {
-        if (host.command(KiboImeService.CMD_COMMIT_TEXT, emoji)) KiboPrefs.recordRecentEmoji(context, emoji)
+        if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
     }
 
     fun build(totalHeightPx: Int): View {

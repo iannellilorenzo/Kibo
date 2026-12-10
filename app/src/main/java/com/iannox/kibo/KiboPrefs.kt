@@ -1053,11 +1053,10 @@ object KiboPrefs {
 
     data class ToolbarTool(
         val id: String,
-        val cmd: Int,
+        val action: ToolAction,
         val title: String,
         val iconRes: Int = 0,
-        val textLabel: String? = null,
-        val repeater: Boolean = false
+        val textLabel: String? = null
     )
 
     data class ToolbarItemConfig(
@@ -1065,28 +1064,28 @@ object KiboPrefs {
         var enabled: Boolean
     )
 
-    val EMOJI_TOOL = ToolbarTool("emoji", KeyboardView.CMD_EMOJI_PANEL, "Emoji", R.drawable.ic_key_emoji)
+    val EMOJI_TOOL = ToolbarTool("emoji", KeyboardTool.EMOJI, "Emoji", R.drawable.ic_key_emoji)
 
     val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
         EMOJI_TOOL,
-        ToolbarTool("clipboard", KeyboardView.CMD_CLIPBOARD_PANEL, "Clipboard history", R.drawable.ic_tb_clipboard),
-        ToolbarTool("one_handed", KeyboardView.CMD_ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
-        ToolbarTool("undo", KiboImeService.CMD_UNDO, "Undo", R.drawable.ic_tb_undo),
-        ToolbarTool("redo", KiboImeService.CMD_REDO, "Redo", R.drawable.ic_tb_redo),
-        ToolbarTool("cursor_left", KiboImeService.CMD_CURSOR_LEFT, "Move cursor left", R.drawable.ic_tb_left, repeater = true),
-        ToolbarTool("cursor_right", KiboImeService.CMD_CURSOR_RIGHT, "Move cursor right", R.drawable.ic_tb_right, repeater = true),
-        ToolbarTool("select_mode", KiboImeService.CMD_TOGGLE_SELECT, "Selection anchor mode", R.drawable.ic_tb_select_mode),
-        ToolbarTool("select_word", KiboImeService.CMD_SELECT_WORD, "Select current word", R.drawable.ic_tb_select_word),
-        ToolbarTool("select_all", KiboImeService.CMD_SELECT_ALL, "Select all", R.drawable.ic_tb_select_all),
-        ToolbarTool("cut", KiboImeService.CMD_CUT, "Cut", R.drawable.ic_tb_cut),
-        ToolbarTool("copy", KiboImeService.CMD_COPY, "Copy", R.drawable.ic_tb_copy),
-        ToolbarTool("paste", KiboImeService.CMD_PASTE, "Paste", R.drawable.ic_tb_paste),
-        ToolbarTool("forward_delete", KiboImeService.CMD_FORWARD_DELETE, "Forward delete", textLabel = "del", repeater = true),
-        ToolbarTool("word_left", KiboImeService.CMD_WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
-        ToolbarTool("word_right", KiboImeService.CMD_WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
-        ToolbarTool("line_start", KiboImeService.CMD_LINE_START, "Start of line", R.drawable.ic_tb_line_start),
-        ToolbarTool("line_end", KiboImeService.CMD_LINE_END, "End of line", R.drawable.ic_tb_line_end),
-        ToolbarTool("settings", KiboImeService.CMD_OPEN_SETTINGS, "Kibo settings", R.drawable.ic_tb_settings)
+        ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, "Clipboard history", R.drawable.ic_tb_clipboard),
+        ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
+        ToolbarTool("undo", EditorTool.UNDO, "Undo", R.drawable.ic_tb_undo),
+        ToolbarTool("redo", EditorTool.REDO, "Redo", R.drawable.ic_tb_redo),
+        ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, "Move cursor left", R.drawable.ic_tb_left),
+        ToolbarTool("cursor_right", EditorTool.CURSOR_RIGHT, "Move cursor right", R.drawable.ic_tb_right),
+        ToolbarTool("select_mode", EditorTool.TOGGLE_SELECT, "Selection anchor mode", R.drawable.ic_tb_select_mode),
+        ToolbarTool("select_word", EditorTool.SELECT_WORD, "Select current word", R.drawable.ic_tb_select_word),
+        ToolbarTool("select_all", EditorTool.SELECT_ALL, "Select all", R.drawable.ic_tb_select_all),
+        ToolbarTool("cut", EditorTool.CUT, "Cut", R.drawable.ic_tb_cut),
+        ToolbarTool("copy", EditorTool.COPY, "Copy", R.drawable.ic_tb_copy),
+        ToolbarTool("paste", EditorTool.PASTE, "Paste", R.drawable.ic_tb_paste),
+        ToolbarTool("forward_delete", EditorTool.FORWARD_DELETE, "Forward delete", textLabel = "del"),
+        ToolbarTool("word_left", EditorTool.WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
+        ToolbarTool("word_right", EditorTool.WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
+        ToolbarTool("line_start", EditorTool.LINE_START, "Start of line", R.drawable.ic_tb_line_start),
+        ToolbarTool("line_end", EditorTool.LINE_END, "End of line", R.drawable.ic_tb_line_end),
+        ToolbarTool("settings", KeyboardTool.SETTINGS, "Kibo settings", R.drawable.ic_tb_settings)
     )
 
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLBAR_TOOLS.associateBy { it.id }

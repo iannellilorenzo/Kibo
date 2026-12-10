@@ -1,0 +1,35 @@
+package com.iannox.kibo
+
+/** What a toolbar button does. */
+sealed interface ToolAction
+
+/** Tools the keyboard carries out itself, without touching the text field. */
+enum class KeyboardTool : ToolAction { CLIPBOARD, EMOJI, ONE_HANDED, SETTINGS }
+
+/** What the keyboard asks KiboImeService to do to the text field. */
+sealed interface EditorCommand
+
+/** Editing tools without an argument. A held [repeats] tool runs again until the finger lifts. */
+enum class EditorTool(val repeats: Boolean = false) : EditorCommand, ToolAction {
+    UNDO,
+    REDO,
+    CURSOR_LEFT(repeats = true),
+    CURSOR_RIGHT(repeats = true),
+    WORD_LEFT,
+    WORD_RIGHT,
+    LINE_START,
+    LINE_END,
+    TOGGLE_SELECT,
+    SELECT_WORD,
+    SELECT_ALL,
+    CUT,
+    COPY,
+    PASTE,
+    FORWARD_DELETE(repeats = true)
+}
+
+/** Text that replaces the selection: an emoji, a long-press alternative, a clip. */
+data class CommitText(val text: String) : EditorCommand
+
+/** A clipboard image, by its file name in [KiboClipboardProvider.getImagesDir]. */
+data class PasteImage(val fileName: String) : EditorCommand

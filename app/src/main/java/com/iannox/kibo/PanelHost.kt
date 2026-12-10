@@ -31,8 +31,8 @@ internal interface PanelHost {
     fun haptic(constant: Int)
     fun switchTo(panel: Panel)
 
-    /** A KiboImeService.CMD_ command; false when the app refused it. */
-    fun command(cmd: Int, text: String?): Boolean
+    /** False when the app refused it. */
+    fun perform(command: EditorCommand): Boolean
 
     /** Deletes once, then repeats like the keyboard's own backspace until [releaseBackspace]. */
     fun pressBackspace()

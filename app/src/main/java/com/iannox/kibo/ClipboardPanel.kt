@@ -493,9 +493,9 @@ internal class ClipboardPanel(
                         }
                     } else if (!longPressed) {
                         val ok = if (entry.isImage && entry.imageFileName != null) {
-                            host.command(KiboImeService.CMD_PASTE_IMAGE, entry.imageFileName)
+                            host.perform(PasteImage(entry.imageFileName))
                         } else {
-                            host.command(KiboImeService.CMD_PASTE_TEXT, entry.text)
+                            host.perform(CommitText(entry.text))
                         }
                         if (!ok && entry.isImage) {
                             // The panel stays open on the tile, so the user can pick text instead.

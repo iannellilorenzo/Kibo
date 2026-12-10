@@ -2,7 +2,6 @@ package com.iannox.kibo
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
@@ -21,26 +20,6 @@ import com.iannox.kibo.learning.LearnedVocabulary
 class KiboImeService : InputMethodService() {
 
     companion object {
-        const val CMD_UNDO = 101
-        const val CMD_REDO = 102
-        const val CMD_CURSOR_LEFT = 103
-        const val CMD_CURSOR_RIGHT = 104
-        const val CMD_WORD_LEFT = 105
-        const val CMD_WORD_RIGHT = 106
-        const val CMD_LINE_START = 107
-        const val CMD_LINE_END = 108
-        const val CMD_TOGGLE_SELECT = 109
-        const val CMD_SELECT_WORD = 110
-        const val CMD_SELECT_ALL = 111
-        const val CMD_CUT = 112
-        const val CMD_COPY = 113
-        const val CMD_PASTE = 114
-        const val CMD_FORWARD_DELETE = 115
-        const val CMD_PASTE_TEXT = 116
-        const val CMD_OPEN_SETTINGS = 117
-        const val CMD_SET_SELECT_MODE = 118
-        const val CMD_PASTE_IMAGE = 119
-        const val CMD_COMMIT_TEXT = 120
 
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         private const val DOUBLE_SPACE_WINDOW_MS = 900L
@@ -947,7 +926,7 @@ class KiboImeService : InputMethodService() {
         val view = KeyboardView(
             context = this,
             sendCommand = { action, payload -> handleRustCommand(action, payload) },
-            onToolbarCommand = { cmd, textArg -> handleToolbarCommand(cmd, textArg) },
+            onEditorCommand = { perform(it) },
             clipboardProvider = {
                 ClipboardHistory.entries(this)
             },
@@ -1193,77 +1172,65 @@ class KiboImeService : InputMethodService() {
         return ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
     }
 
-    private fun handleToolbarCommand(cmd: Int, textArg: String?): Boolean {
-        if (cmd == CMD_OPEN_SETTINGS) {
-            val intent = Intent(this, SettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-            return true
-        }
-
+    private fun perform(command: EditorCommand): Boolean {
         val ic = currentInputConnection ?: return false
         softSpace = null
         undoArmed = false
         lastGlidedWordLen = 0
-        return when (cmd) {
-            CMD_UNDO -> if (editHistory.undo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = false)
-            CMD_REDO -> if (editHistory.redo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = true)
-            CMD_CURSOR_LEFT -> moveCursorClamped(ic, -1, extendSelection = selectionModeActive)
-            CMD_CURSOR_RIGHT -> moveCursorClamped(ic, 1, extendSelection = selectionModeActive)
-            CMD_WORD_LEFT -> moveByWord(ic, forward = false, extendSelection = selectionModeActive)
-            CMD_WORD_RIGHT -> moveByWord(ic, forward = true, extendSelection = selectionModeActive)
-            CMD_LINE_START -> moveToLineBoundary(ic, toEnd = false, extendSelection = selectionModeActive)
-            CMD_LINE_END -> moveToLineBoundary(ic, toEnd = true, extendSelection = selectionModeActive)
-            CMD_TOGGLE_SELECT -> toggleSelectionMode(ic)
-            CMD_SELECT_WORD -> selectCurrentWord(ic)
-            CMD_SELECT_ALL -> {
-                val ok = ic.performContextMenuAction(android.R.id.selectAll)
-                if (ok) {
-                    selectionModeActive = true
-                    selectionAnchor = 0
-                    keyboardView?.setSelectionModeVisual(true)
-                }
-                ok
-            }
-            // The copied text reaches the panel through clipListener, once the app has set the clip.
-            CMD_CUT -> ic.performContextMenuAction(android.R.id.cut).also { clearSelectionMode() }
-            CMD_COPY -> ic.performContextMenuAction(android.R.id.copy)
-            CMD_PASTE -> {
-                clearSelectionMode()
-                ic.performContextMenuAction(android.R.id.paste)
-            }
+        return when (command) {
+            is EditorTool -> perform(ic, command)
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
-            CMD_PASTE_TEXT, CMD_COMMIT_TEXT -> {
-                val text = textArg ?: return false
+            is CommitText -> {
                 clearSelectionMode()
-                ic.commitText(text, 1)
+                ic.commitText(command.text, 1)
                 resetWordPrediction()
                 true
             }
-            CMD_PASTE_IMAGE -> {
-                val fileName = textArg ?: return false
-                val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
-                if (!file.exists()) return false
-                val contentUri = KiboClipboardProvider.getUriForFile(this, file)
-                val info = android.view.inputmethod.InputContentInfo(
-                    contentUri,
-                    android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
-                    null
-                )
-                // A refusal is shown by the clipboard panel, on the image that was tapped.
-                ic.commitContent(
-                    info,
-                    android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-                    null
-                )
-            }
-            CMD_FORWARD_DELETE -> {
-                clearSelectionMode()
-                deleteSingleCharAfterCursor(ic)
-            }
-            else -> false
+            is PasteImage -> pasteImage(ic, command.fileName)
         }
+    }
+
+    private fun perform(ic: InputConnection, tool: EditorTool): Boolean = when (tool) {
+        EditorTool.UNDO -> if (editHistory.undo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = false)
+        EditorTool.REDO -> if (editHistory.redo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = true)
+        EditorTool.CURSOR_LEFT -> moveCursorClamped(ic, -1, extendSelection = selectionModeActive)
+        EditorTool.CURSOR_RIGHT -> moveCursorClamped(ic, 1, extendSelection = selectionModeActive)
+        EditorTool.WORD_LEFT -> moveByWord(ic, forward = false, extendSelection = selectionModeActive)
+        EditorTool.WORD_RIGHT -> moveByWord(ic, forward = true, extendSelection = selectionModeActive)
+        EditorTool.LINE_START -> moveToLineBoundary(ic, toEnd = false, extendSelection = selectionModeActive)
+        EditorTool.LINE_END -> moveToLineBoundary(ic, toEnd = true, extendSelection = selectionModeActive)
+        EditorTool.TOGGLE_SELECT -> toggleSelectionMode(ic)
+        EditorTool.SELECT_WORD -> selectCurrentWord(ic)
+        EditorTool.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll).also { ok ->
+            if (ok) {
+                selectionModeActive = true
+                selectionAnchor = 0
+                keyboardView?.setSelectionModeVisual(true)
+            }
+        }
+        // The copied text reaches the panel through clipListener, once the app has set the clip.
+        EditorTool.CUT -> ic.performContextMenuAction(android.R.id.cut).also { clearSelectionMode() }
+        EditorTool.COPY -> ic.performContextMenuAction(android.R.id.copy)
+        EditorTool.PASTE -> {
+            clearSelectionMode()
+            ic.performContextMenuAction(android.R.id.paste)
+        }
+        EditorTool.FORWARD_DELETE -> {
+            clearSelectionMode()
+            deleteSingleCharAfterCursor(ic)
+        }
+    }
+
+    /** False when the app takes no images: the clipboard panel says so on the tile that was tapped. */
+    private fun pasteImage(ic: InputConnection, fileName: String): Boolean {
+        val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
+        if (!file.exists()) return false
+        val info = android.view.inputmethod.InputContentInfo(
+            KiboClipboardProvider.getUriForFile(this, file),
+            android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
+            null
+        )
+        return ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
     }
 
     private data class AutoCorrectRecord(

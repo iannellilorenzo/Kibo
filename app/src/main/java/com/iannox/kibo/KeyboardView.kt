@@ -49,7 +49,7 @@ import kotlin.math.min
 class KeyboardView(
     context: Context,
     private val sendCommand: (action: Int, payload: Int) -> Boolean,
-    private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
+    private val onEditorCommand: (EditorCommand) -> Boolean,
     clipboardProvider: () -> List<ClipboardHistory.Entry>,
     onPinClipboard: (Long) -> Unit,
     onDeleteClipboard: (Long) -> Unit,
@@ -84,9 +84,6 @@ class KeyboardView(
         private const val SHARED_ROW_FADE_MS = 150L
         private const val SHARED_ROW_TIP_MS = 6000L
         private const val SHARED_ROW_TIP_MIN_MS = 1500L
-        const val CMD_CLIPBOARD_PANEL = -500
-        const val CMD_ONE_HANDED = -501
-        const val CMD_EMOJI_PANEL = -502
         private const val KEY_EXIT_NUMPAD_OVERRIDE = -910
         private const val KEY_EMOJI = -920
         // Long-press cell that opens the emoji panel instead of typing itself.
@@ -190,7 +187,7 @@ class KeyboardView(
         override fun keyBackground(style: Int) = keyBackgroundForStyle(style)
         override fun haptic(constant: Int) = triggerHaptic(constant)
         override fun switchTo(panel: Panel) = switchPanel(panel)
-        override fun command(cmd: Int, text: String?) = onToolbarCommand(cmd, text)
+        override fun perform(command: EditorCommand) = onEditorCommand(command)
         override fun pressBackspace() {
             if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             startBackspaceRepeat()
@@ -308,12 +305,11 @@ class KeyboardView(
         }
     }
 
-    private var activeToolbarRepeatCmd = 0
+    private var repeatingTool: EditorTool? = null
     private val toolbarRepeater = object : Runnable {
         override fun run() {
-            val cmd = activeToolbarRepeatCmd
-            if (cmd == 0) return
-            val executed = onToolbarCommand(cmd, null)
+            val tool = repeatingTool ?: return
+            val executed = onEditorCommand(tool)
             if (executed) {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             }
@@ -814,14 +810,7 @@ class KeyboardView(
                 setOnClickListener { flipSharedRow() }
                 setOnLongClickListener {
                     triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                    // CLEAR_TOP + SINGLE_TOP reuse an open Settings, which then switches page in onNewIntent.
-                    val intent = Intent(context, SettingsActivity::class.java).apply {
-                        addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        )
-                        putExtra(SettingsActivity.EXTRA_PAGE, SettingsActivity.PAGE_TOOLBAR)
-                    }
-                    context.startActivity(intent)
+                    openSettings(SettingsActivity.PAGE_TOOLBAR)
                     true
                 }
             }
@@ -965,10 +954,14 @@ class KeyboardView(
         tool: KiboPrefs.ToolbarTool,
         params: LayoutParams
     ): View {
-        val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
-        val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
-        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && panel == Panel.CLIPBOARD) ||
-            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && panel == Panel.EMOJI)
+        val action = tool.action
+        val active = when (action) {
+            EditorTool.TOGGLE_SELECT -> selectionModeVisual
+            KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
+            KeyboardTool.EMOJI -> panel == Panel.EMOJI
+            KeyboardTool.ONE_HANDED -> oneHandedEnabled
+            else -> false
+        }
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = toolbarButtonBackground(active)
 
@@ -999,16 +992,15 @@ class KeyboardView(
             }
         }
 
-        if (isSelToggle) selectToggleView = btnView
+        if (action == EditorTool.TOGGLE_SELECT) selectToggleView = btnView
 
-        if (tool.repeater) {
+        if (action is EditorTool && action.repeats) {
             btnView.setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.isPressed = true
-                        val ok = onToolbarCommand(tool.cmd, null)
-                        if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startToolbarRepeat(tool.cmd)
+                        if (onEditorCommand(action)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        startToolbarRepeat(action)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.isPressed = false
@@ -1027,23 +1019,35 @@ class KeyboardView(
                 if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) tooltip.hideSoon()
                 false
             }
-            btnView.setOnClickListener {
-                if (tool.cmd == CMD_EMOJI_PANEL) {
-                    togglePanel(Panel.EMOJI)
-                } else if (tool.cmd == CMD_CLIPBOARD_PANEL) {
-                    onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
-                    togglePanel(Panel.CLIPBOARD)
-                } else if (tool.cmd == CMD_ONE_HANDED) {
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    setOneHanded(!oneHandedEnabled)
-                } else {
-                    val ok = onToolbarCommand(tool.cmd, null)
-                    if (ok) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                }
-            }
+            btnView.setOnClickListener { runTool(action) }
         }
 
         return btnView
+    }
+
+    private fun runTool(action: ToolAction) {
+        when (action) {
+            KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI)
+            KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD)
+            KeyboardTool.ONE_HANDED -> {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                setOneHanded(!oneHandedEnabled)
+            }
+            KeyboardTool.SETTINGS -> {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                openSettings()
+            }
+            is EditorTool -> if (onEditorCommand(action)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    /** CLEAR_TOP + SINGLE_TOP reuse an open Settings, which then switches to [page] in onNewIntent. */
+    private fun openSettings(page: String? = null) {
+        val intent = Intent(context, SettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (page != null) putExtra(SettingsActivity.EXTRA_PAGE, page)
+        }
+        context.startActivity(intent)
     }
 
     private fun buildScrollableToolbar(barHeightPx: Int, contentWidthDp: Float): View {
@@ -1114,14 +1118,14 @@ class KeyboardView(
     }
 
 
-    private fun startToolbarRepeat(cmd: Int) {
-        activeToolbarRepeatCmd = cmd
+    private fun startToolbarRepeat(tool: EditorTool) {
+        repeatingTool = tool
         mainHandler.removeCallbacks(toolbarRepeater)
         mainHandler.postDelayed(toolbarRepeater, 380L)
     }
 
     private fun stopToolbarRepeat() {
-        activeToolbarRepeatCmd = 0
+        repeatingTool = null
         mainHandler.removeCallbacks(toolbarRepeater)
     }
 
@@ -1858,7 +1862,7 @@ class KeyboardView(
             chosen == EMOJI_OPENER -> togglePanel(Panel.EMOJI)
             chosen.codePointCount(0, chosen.length) == 1 ->
                 dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
-            else -> onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, chosen)
+            else -> onEditorCommand(CommitText(chosen))
         }
     }
 

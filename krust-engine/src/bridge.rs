@@ -1,10 +1,11 @@
-//! JNI entry points into the word engine, one module per area.
+//! JNI entry points for KrustBridge, one module per area.
 
 use jni::objects::JObject;
 use jni::JNIEnv;
 
 mod dictionary;
 mod glide;
+mod keyboard;
 mod prediction;
 
 fn to_java_strings(env: &mut JNIEnv, items: &[String]) -> jni::sys::jobjectArray {

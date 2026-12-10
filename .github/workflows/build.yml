@@ -72,8 +72,20 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
+      # The same key as local debug builds, so a CI debug APK installs over the last one.
+      - name: Decode debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::notice::DEBUG_KEYSTORE_BASE64 is not set: the debug APK uses this runner's random key."
+            exit 0
+          fi
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > app/debug.keystore
+
       - name: Build debug and release APKs
         env:
+          ORG_GRADLE_PROJECT_kiboDebugKeystorePassword: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}

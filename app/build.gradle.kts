@@ -70,6 +70,20 @@ android {
     }
 
     signingConfigs {
+        // One key for local and CI debug builds, or each CI runner signs with a fresh random one and no debug
+        // APK installs over the last. Key and password stay out of git: holding them lets anyone ship an update
+        // that stays the active keyboard on a debug install. The password comes from ~/.gradle/gradle.properties
+        // locally and ORG_GRADLE_PROJECT_kiboDebugKeystorePassword in CI; without both, the default debug key.
+        val debugKeystore = file("debug.keystore").takeIf { it.isFile }
+        val debugKeystorePassword = providers.gradleProperty("kiboDebugKeystorePassword").orNull?.takeIf { it.isNotEmpty() }
+        if (debugKeystore != null && debugKeystorePassword != null) {
+            getByName("debug") {
+                storeFile = debugKeystore
+                storePassword = debugKeystorePassword
+                keyAlias = "kibo-debug"
+                keyPassword = debugKeystorePassword
+            }
+        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore

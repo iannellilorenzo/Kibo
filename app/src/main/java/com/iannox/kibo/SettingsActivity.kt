@@ -123,6 +123,9 @@ class SettingsActivity : Activity() {
     private var exportPersonalWords = true
     private var exportDictionaries = true
     private var openCardMenu: PopupWindow? = null
+    // Pickers whose colors follow the theme, filled in as their cards are built.
+    private val themeDependentRefreshers = ArrayList<() -> Unit>()
+
     // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         for (preview in keyboardPreviews) preview.refresh()
@@ -213,15 +216,112 @@ class SettingsActivity : Activity() {
         container.addView(createSettingsSearchBar().also { searchBar = it })
         val categoriesIndex = container.childCount
 
-        // Group 1: Appearance & Theme
+        container.addView(createAppearanceCard())
+        container.addView(createToolbarCustomizationCard())
+        container.addView(createClipboardCard())
+        container.addView(createLayoutCard())
+        container.addView(createCorrectionCard())
+        container.addView(createDictionariesCard())
+        container.addView(createGlideCard())
+        container.addView(createFeedbackCard())
+        container.addView(createBackupCard())
+        container.addView(createCategoryList().also { categoryList = it }, categoriesIndex)
+        homeViews = (0..categoriesIndex).map(container::getChildAt)
+        scrollRoot = root
+        root.addView(container)
+
+        val onSurface = uiColor(R.color.key_text)
+        // A 1dp line above the bar: the surface below shows through the layer's top inset.
+        val stickyFooter = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = LayerDrawable(arrayOf(
+                roundedBox(withAlpha(onSurface, 0x1F), 0),
+                roundedBox(uiColor(R.color.key_bg), 0)
+            )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+            elevation = dp(6).toFloat()
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val testInput = EditText(this).apply {
+            hint = "Test Kibo here\u2026"
+            setTextColor(onSurface)
+            setHintTextColor(withAlpha(onSurface, 0x99))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 2
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            background = roundedBox(uiColor(R.color.kb_background), 24)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(10) }
+        }
+
+        val clearBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_set_close)
+            imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
+            scaleType = ImageView.ScaleType.CENTER
+            background = rippleBackground(24, uiColor(R.color.key_enter_bg))
+            contentDescription = "Clear"
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { testInput.setText("") }
+        }
+
+        stickyFooter.addView(testInput)
+        stickyFooter.addView(clearBtn)
+
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundColor(uiColor(R.color.kb_background))
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(root)
+            addView(stickyFooter)
+        }
+
+        // Keep sticky footer above navigation bar when closed and docked above Kibo when open
+        rootLayout.setOnApplyWindowInsetsListener { v, insets ->
+            val sysBars = insets.getInsets(
+                WindowInsets.Type.systemBars() or
+                        WindowInsets.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            v.setPadding(
+                sysBars.left,
+                sysBars.top,
+                sysBars.right,
+                maxOf(sysBars.bottom, ime.bottom)
+            )
+            insets
+        }
+
+        setContentView(rootLayout)
+        KiboPrefs.registerChangeListener(this, previewRefresher)
+        rootLayout.requestApplyInsets()
+        // A reset or an import recreates the activity: stay on the page it happened on, even home.
+        val page = if (savedInstanceState == null) {
+            intent?.getStringExtra(EXTRA_PAGE)
+        } else {
+            savedInstanceState.getString(STATE_PAGE)
+        }
+        showPage(sections.find { it.title == page }, animate = false)
+    }
+
+    private fun createAppearanceCard(): View {
         val appearanceBody = verticalBody()
-        // Assigned once the Typing card exists; theme-dependent pickers re-evaluate on change.
-        var onThemeModeChanged: () -> Unit = {}
         appearanceBody.addView(createThemeSelectorRow(
             initialMode = KiboPrefs.getThemeMode(this)
         ) { selectedMode ->
             KiboPrefs.setThemeMode(this, selectedMode)
-            onThemeModeChanged()
+            themeDependentRefreshers.forEach { it() }
         })
         appearanceBody.addView(divider())
         appearanceBody.addView(createSwitchRow(
@@ -320,24 +420,20 @@ class SettingsActivity : Activity() {
             "Glide trail width", "Thickness of the trail drawn while swiping", KiboPrefs.GLIDE_TRAIL_WIDTH_PCT, "%"
         ))
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Appearance & Theme",
-                icon = R.drawable.ic_set_palette,
-                summary = "Theme, key style, glide trail",
-                body = appearanceBody,
-                group = KiboPrefs.SettingsGroup.APPEARANCE,
-                withPreview = true
-            ) { locked ->
-                // Unlocking enables the whole card: the preview still depends on swipe up being on.
-                if (!locked) setViewTreeEnabled(swipeUpPreviewRow, KiboPrefs.isSwipeUpAlternateEnabled(this))
-            }
-        )
+        return createLockableGroupCard(
+            groupTitle = "Appearance & Theme",
+            icon = R.drawable.ic_set_palette,
+            summary = "Theme, key style, glide trail",
+            body = appearanceBody,
+            group = KiboPrefs.SettingsGroup.APPEARANCE,
+            withPreview = true
+        ) { locked ->
+            // Unlocking enables the whole card: the preview still depends on swipe up being on.
+            if (!locked) setViewTreeEnabled(swipeUpPreviewRow, KiboPrefs.isSwipeUpAlternateEnabled(this))
+        }
+    }
 
-        // Group 2: Command Toolbar
-        container.addView(createToolbarCustomizationCard())
-
-        // Group 3: Clipboard
+    private fun createClipboardCard(): View {
         val clipboardBody = verticalBody()
         clipboardBody.addView(createPrecisionSliderRow(
             title = "Clipboard history limit",
@@ -374,17 +470,16 @@ class SettingsActivity : Activity() {
             KiboPrefs.setClipboardPinnedTtlMinutes(this, minutes)
         })
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Clipboard",
-                icon = R.drawable.ic_tb_clipboard,
-                summary = "History size and auto-delete",
-                body = clipboardBody,
-                group = KiboPrefs.SettingsGroup.CLIPBOARD
-            )
+        return createLockableGroupCard(
+            groupTitle = "Clipboard",
+            icon = R.drawable.ic_tb_clipboard,
+            summary = "History size and auto-delete",
+            body = clipboardBody,
+            group = KiboPrefs.SettingsGroup.CLIPBOARD
         )
+    }
 
-        // Group 4: Layout & Geometry
+    private fun createLayoutCard(): View {
         val layoutBody = verticalBody()
         layoutBody.addView(createSwitchRow(
             title = "Number row (letters)",
@@ -527,18 +622,17 @@ class SettingsActivity : Activity() {
         layoutBody.addView(divider())
         layoutBody.addView(createKeyLayoutEditorSection())
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Layout & Geometry",
-                icon = R.drawable.ic_set_keyboard,
-                summary = "Number rows, one-handed, layouts",
-                body = layoutBody,
-                group = KiboPrefs.SettingsGroup.LAYOUT,
-                withPreview = true
-            )
+        return createLockableGroupCard(
+            groupTitle = "Layout & Geometry",
+            icon = R.drawable.ic_set_keyboard,
+            summary = "Number rows, one-handed, layouts",
+            body = layoutBody,
+            group = KiboPrefs.SettingsGroup.LAYOUT,
+            withPreview = true
         )
+    }
 
-        // Group 5: Text correction
+    private fun createCorrectionCard(): View {
         val correctionBody = verticalBody()
         val autoCorrectRow = createSwitchRow(
             title = "Auto-correction",
@@ -668,24 +762,24 @@ class SettingsActivity : Activity() {
         correctionBody.addView(divider())
         correctionBody.addView(createAutocorrectDiagnostics())
         updateAccentPickerState()
+        themeDependentRefreshers += { updateAccentPickerState() }
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Text correction",
-                icon = R.drawable.ic_set_typing,
-                summary = "Autocorrect, suggestions, capitals",
-                body = correctionBody,
-                group = KiboPrefs.SettingsGroup.TYPING,
-                onApplyExtraState = { locked ->
-                    if (!locked) {
-                        updateAccentPickerState()
-                        setViewTreeEnabled(autoCorrectRow, KiboPrefs.isSuggestionsEnabled(this))
-                    }
+        return createLockableGroupCard(
+            groupTitle = "Text correction",
+            icon = R.drawable.ic_set_typing,
+            summary = "Autocorrect, suggestions, capitals",
+            body = correctionBody,
+            group = KiboPrefs.SettingsGroup.TYPING,
+            onApplyExtraState = { locked ->
+                if (!locked) {
+                    updateAccentPickerState()
+                    setViewTreeEnabled(autoCorrectRow, KiboPrefs.isSuggestionsEnabled(this))
                 }
-            )
+            }
         )
+    }
 
-        // Group 6: Dictionaries
+    private fun createDictionariesCard(): View {
         val dictionaryBody = verticalBody()
         dictionaryBody.addView(createSwitchRow(
             title = "Built-in IT + EN dictionary",
@@ -860,9 +954,10 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, LearnedWordsActivity::class.java))
         }
         dictionaryBody.addView(learnedWordsButton)
-        container.addView(createPlainCard("Dictionaries", R.drawable.ic_set_book, "Imported, personal and learned words", dictionaryBody))
+        return createPlainCard("Dictionaries", R.drawable.ic_set_book, "Imported, personal and learned words", dictionaryBody)
+    }
 
-        // Group 7: Glide typing
+    private fun createGlideCard(): View {
         val glideBody = verticalBody()
         val glideTrailStyleSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -935,6 +1030,7 @@ class SettingsActivity : Activity() {
         glideBody.addView(glideTrailColorSection)
         glideBody.addView(divider())
         updateGlideTrailControlsState()
+        themeDependentRefreshers += { updateGlideTrailControlsState() }
 
         val recordingRow = createSwitchRow(
             title = "Record swipes for tuning",
@@ -962,22 +1058,17 @@ class SettingsActivity : Activity() {
         glideBody.addView(divider())
         glideBody.addView(createGlideTuningSection())
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Glide typing",
-                icon = R.drawable.ic_set_gesture,
-                summary = "Swipe to type, the trail it draws",
-                body = glideBody,
-                group = KiboPrefs.SettingsGroup.GLIDE,
-                onApplyExtraState = { locked -> if (!locked) updateGlideTrailControlsState() }
-            )
+        return createLockableGroupCard(
+            groupTitle = "Glide typing",
+            icon = R.drawable.ic_set_gesture,
+            summary = "Swipe to type, the trail it draws",
+            body = glideBody,
+            group = KiboPrefs.SettingsGroup.GLIDE,
+            onApplyExtraState = { locked -> if (!locked) updateGlideTrailControlsState() }
         )
-        onThemeModeChanged = {
-            updateAccentPickerState()
-            updateGlideTrailControlsState()
-        }
+    }
 
-        // Group 8: Keys & feedback
+    private fun createFeedbackCard(): View {
         val feedbackBody = verticalBody()
         val hapticMuteDndRow = createSwitchRow(
             title = "Disable in Do Not Disturb",
@@ -1099,114 +1190,21 @@ class SettingsActivity : Activity() {
         feedbackBody.addView(divider())
         feedbackBody.addView(wordSpeedSlider)
 
-        container.addView(
-            createLockableGroupCard(
-                groupTitle = "Keys & feedback",
-                icon = R.drawable.ic_set_vibration,
-                summary = "Vibration, sound, long-press and backspace",
-                body = feedbackBody,
-                group = KiboPrefs.SettingsGroup.FEEDBACK,
-                onApplyExtraState = { locked ->
-                    if (!locked) {
-                        applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
-                        setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
-                        setViewTreeEnabled(keySoundVolumeRow, KiboPrefs.isKeySoundEnabled(this))
-                    }
+        return createLockableGroupCard(
+            groupTitle = "Keys & feedback",
+            icon = R.drawable.ic_set_vibration,
+            summary = "Vibration, sound, long-press and backspace",
+            body = feedbackBody,
+            group = KiboPrefs.SettingsGroup.FEEDBACK,
+            onApplyExtraState = { locked ->
+                if (!locked) {
+                    applyHapticSubRowsState(KiboPrefs.isHapticEnabled(this))
+                    setViewTreeEnabled(wordSpeedSlider, KiboPrefs.isBackspaceByWordEnabled(this))
+                    setViewTreeEnabled(keySoundVolumeRow, KiboPrefs.isKeySoundEnabled(this))
                 }
-            )
+            }
         )
-
-        container.addView(createBackupCard())
-        container.addView(createCategoryList().also { categoryList = it }, categoriesIndex)
-        homeViews = (0..categoriesIndex).map(container::getChildAt)
-        scrollRoot = root
-        root.addView(container)
-
-        val onSurface = uiColor(R.color.key_text)
-        // A 1dp line above the bar: the surface below shows through the layer's top inset.
-        val stickyFooter = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = LayerDrawable(arrayOf(
-                roundedBox(withAlpha(onSurface, 0x1F), 0),
-                roundedBox(uiColor(R.color.key_bg), 0)
-            )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
-            elevation = dp(6).toFloat()
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        val testInput = EditText(this).apply {
-            hint = "Test Kibo here\u2026"
-            setTextColor(onSurface)
-            setHintTextColor(withAlpha(onSurface, 0x99))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            maxLines = 2
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = roundedBox(uiColor(R.color.kb_background), 24)
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginEnd = dp(10) }
-        }
-
-        val clearBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_set_close)
-            imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
-            scaleType = ImageView.ScaleType.CENTER
-            background = rippleBackground(24, uiColor(R.color.key_enter_bg))
-            contentDescription = "Clear"
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            setOnClickListener { testInput.setText("") }
-        }
-
-        stickyFooter.addView(testInput)
-        stickyFooter.addView(clearBtn)
-
-        val rootLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setBackgroundColor(uiColor(R.color.kb_background))
-            layoutParams = android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            addView(root)
-            addView(stickyFooter)
-        }
-
-        // Keep sticky footer above navigation bar when closed and docked above Kibo when open
-        rootLayout.setOnApplyWindowInsetsListener { v, insets ->
-            val sysBars = insets.getInsets(
-                WindowInsets.Type.systemBars() or
-                        WindowInsets.Type.displayCutout()
-            )
-            val ime = insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(
-                sysBars.left,
-                sysBars.top,
-                sysBars.right,
-                maxOf(sysBars.bottom, ime.bottom)
-            )
-            insets
-        }
-
-        setContentView(rootLayout)
-        KiboPrefs.registerChangeListener(this, previewRefresher)
-        rootLayout.requestApplyInsets()
-        // A reset or an import recreates the activity: stay on the page it happened on, even home.
-        val page = if (savedInstanceState == null) {
-            intent?.getStringExtra(EXTRA_PAGE)
-        } else {
-            savedInstanceState.getString(STATE_PAGE)
-        }
-        showPage(sections.find { it.title == page }, animate = false)
     }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openPage(intent.getStringExtra(EXTRA_PAGE) ?: return)

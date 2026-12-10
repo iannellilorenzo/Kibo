@@ -58,18 +58,18 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private var revertWord: String? = null
     private var revertAlternatives: List<String> = emptyList()
-    private var revertPill: LinearLayout? = null
-    private var revertLabel: TextView? = null
-    private var revertClose: TextView? = null
+    private lateinit var revertPill: LinearLayout
+    private lateinit var revertLabel: TextView
+    private lateinit var revertClose: TextView
 
     // Long-press asks before removing: a slightly slow tap must not silently drop a word.
     // Dragging a suggestion up removes it at once, as on Gboard; the pill then offers Undo.
     private var pendingRemoval: String? = null
     private var removalDone = false
-    private var removalPill: LinearLayout? = null
-    private var removalLabel: TextView? = null
-    private var removalConfirm: TextView? = null
-    private var removalCancel: TextView? = null
+    private lateinit var removalPill: LinearLayout
+    private lateinit var removalLabel: TextView
+    private lateinit var removalConfirm: TextView
+    private lateinit var removalCancel: TextView
     private val cancelPendingRemoval = Runnable { setPendingRemoval(null) }
 
     /** Whether there is anything to show: words, the undo pill or the removal question. */
@@ -367,13 +367,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val bar = view ?: return
         val accentColor = host.accentColor
         val removal = pendingRemoval
-        val removalPill = removalPill
-        if (removal == null) {
-            removalPill?.visibility = View.GONE
-        } else if (removalPill != null) {
-            renderRemoval(bar, removalPill, removal, accentColor)
+        if (removal != null) {
+            renderRemoval(bar, removal, accentColor)
             return
         }
+        removalPill.visibility = View.GONE
         val revert = revertWord
         if (!revert.isNullOrEmpty()) {
             renderRevert(bar, revert, accentColor)
@@ -381,8 +379,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
 
         bar.gravity = Gravity.CENTER_VERTICAL
-        revertPill?.visibility = View.GONE
-        if (slots.size < 3) return
+        revertPill.visibility = View.GONE
         for (divider in dividers) divider.visibility = View.VISIBLE
         val accentHighlight = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(context) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
         // Top match in the middle, the second on the left and the third on the right.
@@ -411,25 +408,25 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
     }
 
-    private fun renderRemoval(bar: LinearLayout, pill: LinearLayout, word: String, accentColor: Int) {
+    private fun renderRemoval(bar: LinearLayout, word: String, accentColor: Int) {
         bar.gravity = Gravity.CENTER
         for (slot in slots) slot.visibility = View.GONE
         for (divider in dividers) divider.visibility = View.GONE
-        revertPill?.visibility = View.GONE
-        if (pill.visibility != View.VISIBLE) {
-            pill.visibility = View.VISIBLE
+        revertPill.visibility = View.GONE
+        if (removalPill.visibility != View.VISIBLE) {
+            removalPill.visibility = View.VISIBLE
             if (host.animationsEnabled) {
-                pill.alpha = 0f
-                pill.animate().alpha(1f).setDuration(140L).start()
+                removalPill.alpha = 0f
+                removalPill.animate().alpha(1f).setDuration(140L).start()
             }
         }
         val danger = removalColor()
-        pill.background = GradientDrawable().apply {
+        removalPill.background = GradientDrawable().apply {
             cornerRadius = dp(17).toFloat()
             setColor(palette.keyBg)
             if (!removalDone) setStroke(dp(1), withAlpha(danger, 0.5f))
         }
-        removalLabel?.apply {
+        removalLabel.apply {
             val quoted = "“$word”"
             val (before, after) = if (removalDone) "" to " won’t be suggested" else "Never suggest " to "?"
             text = SpannableStringBuilder(before).apply {
@@ -444,7 +441,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             }
             setCompoundDrawablesRelative(icon, null, null, null)
         }
-        removalConfirm?.apply {
+        removalConfirm.apply {
             text = if (removalDone) "Undo" else "Remove"
             contentDescription = if (removalDone) "Undo removing $word" else "Remove $word from suggestions"
             setTextColor(if (removalDone) accentColor else onRemovalColor())
@@ -453,7 +450,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 if (removalDone) setStroke(dp(1), accentColor) else setColor(danger)
             }
         }
-        removalCancel?.setTextColor(withAlpha(palette.keyText, 0.7f))
+        removalCancel.setTextColor(withAlpha(palette.keyText, 0.7f))
     }
 
     // The pill leads; the two slots after it hold the alternatives, when there are any.
@@ -472,7 +469,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for ((i, divider) in dividers.withIndex()) {
             divider.visibility = if (alternatives.isNotEmpty() && i == 1) View.VISIBLE else View.GONE
         }
-        revertPill?.apply {
+        revertPill.apply {
             visibility = View.VISIBLE
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
@@ -480,10 +477,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 setStroke(dp(1), accentColor)
             }
         }
-        revertLabel?.apply {
+        revertLabel.apply {
             text = "↩ \"$word\""
             setTextColor(accentColor)
         }
-        revertClose?.setTextColor(accentColor)
+        revertClose.setTextColor(accentColor)
     }
 }

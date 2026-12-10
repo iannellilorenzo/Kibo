@@ -32,7 +32,7 @@ internal class AltKeysPopup(
     private var rowCount = 1
     private var anchorCenterY = 0f
     private var rowSwitchPx = 0
-    private var selectedBg: GradientDrawable? = null
+    private val selectedBg = GradientDrawable()
 
     var pointerId = -1
         private set
@@ -74,10 +74,8 @@ internal class AltKeysPopup(
         val cellH = context.dp((keyHeightDp * 0.8f).toInt().coerceIn(34, 40))
         val cellPitch = cellW + cellMargin * 2
         rowSwitchPx = context.dp((keyHeightDp * 0.75f).toInt().coerceAtLeast(28))
-        selectedBg = GradientDrawable().apply {
-            cornerRadius = cellH / 2f
-            setColor(colors.keyEnterBg)
-        }
+        selectedBg.cornerRadius = cellH / 2f
+        selectedBg.setColor(colors.keyEnterBg)
 
         val inOrder = if (alts.size <= MAX_COLS) listOf(alts) else listOf(alts.drop(MAX_COLS), alts.take(MAX_COLS))
         val rows = if (isRightSide) inOrder.map { it.reversed() } else inOrder

@@ -274,7 +274,6 @@ class KeyboardView(
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
-
     private val longPressTrigger = Runnable {
         val keyIdx = pendingLongPressKeyIdx
         val pointerId = pendingLongPressPointerId

@@ -80,6 +80,8 @@ object KiboPrefs {
     const val MAX_CLIPBOARD_PINNED_TTL_MIN = 1440
     const val DEFAULT_CLIPBOARD_PINNED_TTL_MIN = 120
 
+    private const val MAX_CLIPBOARD_TEXT_CHARS = 20_000
+
     const val THEME_DARK = 0
     const val THEME_AMOLED = 1
     const val THEME_LIGHT = 2
@@ -1661,14 +1663,15 @@ object KiboPrefs {
 
     // --- Clipboard History (Text + Auto-Captured Screenshots), Anti-Resurrection & Auto-Expiry ---
 
-    fun hasScreenshotReadPermission(context: Context): Boolean {
-        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val screenshotReadPermission: String
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_IMAGES
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        return context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
-    }
+
+    fun hasScreenshotReadPermission(context: Context): Boolean =
+        context.checkSelfPermission(screenshotReadPermission) == PackageManager.PERMISSION_GRANTED
 
     fun getClipboardMaxItems(context: Context): Int =
         prefs(context).getInt(KEY_CLIPBOARD_MAX_ITEMS, DEFAULT_CLIPBOARD_ITEMS)
@@ -1689,6 +1692,9 @@ object KiboPrefs {
         prefs(context).edit().putInt(KEY_CLIPBOARD_TTL_MINUTES, clamped).apply()
         getClipboardEntries(context)
     }
+
+    fun isClipboardTtlKey(key: String?): Boolean =
+        key == KEY_CLIPBOARD_TTL_MINUTES || key == KEY_CLIPBOARD_PINNED_TTL_MINUTES
 
     fun getClipboardPinnedTtlMinutes(context: Context): Int =
         prefs(context).getInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, DEFAULT_CLIPBOARD_PINNED_TTL_MIN)
@@ -1906,7 +1912,9 @@ object KiboPrefs {
         sourceTimestampMs: Long = System.currentTimeMillis()
     ): Boolean {
         val text = rawText.trim('\u0000')
-        if (text.isBlank()) return false
+        // History lives in the settings file, which every process start loads whole: a copied log or book
+        // stays pasteable from the system clipboard only. ENTRY_SEP inside would split the entry when read back.
+        if (text.isBlank() || text.length > MAX_CLIPBOARD_TEXT_CHARS || ENTRY_SEP in text) return false
 
         val sp = prefs(context)
         val dedupeKey = "TXT:$text"
@@ -2209,14 +2217,14 @@ object KiboPrefs {
         return removed
     }
 
+    /** Returns the pinned entries, which stay. */
     @Synchronized
-    fun clearUnpinnedClipboard(context: Context) {
+    fun clearUnpinnedClipboard(context: Context): List<ClipboardEntry> {
         val sp = prefs(context)
-        val current = getClipboardEntries(context)
-        val removedKeys = current.filter { !it.pinned }.map { it.dedupeKey }
-        markKeysAsDeleted(sp, removedKeys)
-        val pinnedOnly = current.filter { it.pinned }
-        persistClipboardEntries(context, sp, pinnedOnly)
+        val (pinned, unpinned) = getClipboardEntries(context).partition { it.pinned }
+        markKeysAsDeleted(sp, unpinned.map { it.dedupeKey })
+        persistClipboardEntries(context, sp, pinned)
+        return pinned
     }
 
     fun syncToRust(context: Context) {

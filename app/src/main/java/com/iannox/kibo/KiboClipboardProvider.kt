@@ -24,10 +24,10 @@ class KiboClipboardProvider : ContentProvider() {
             return dir
         }
 
-        fun getUriForFile(context: Context, file: File): Uri =
+        fun getUriForFile(file: File): Uri =
             Uri.Builder()
                 .scheme("content")
-                .authority("${context.packageName}.clipboardprovider")
+                .authority(AUTHORITY)
                 .appendPath("images")
                 .appendPath(file.name)
                 .build()

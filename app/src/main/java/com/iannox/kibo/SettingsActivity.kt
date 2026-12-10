@@ -4,11 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -63,6 +65,7 @@ class SettingsActivity : Activity() {
         private const val REQ_EXPORT_GLIDE_SAMPLES = 206
         private const val REQ_EXPORT_SETTINGS = 207
         private const val REQ_IMPORT_SETTINGS = 208
+        private const val REQUEST_MEDIA_PERMISSION = 209
 
         private const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
@@ -142,12 +145,7 @@ class SettingsActivity : Activity() {
         if (intent?.getBooleanExtra("request_media_permission", false) == true &&
             !KiboPrefs.hasScreenshotReadPermission(this)
         ) {
-            val perm = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                android.Manifest.permission.READ_MEDIA_IMAGES
-            } else {
-                android.Manifest.permission.READ_EXTERNAL_STORAGE
-            }
-            requestPermissions(arrayOf(perm), 101)
+            requestPermissions(arrayOf(KiboPrefs.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
         }
 
         KiboPrefs.syncToRust(this)
@@ -1316,6 +1314,15 @@ class SettingsActivity : Activity() {
         refreshGlideTuning?.invoke()
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionariesList()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_MEDIA_PERMISSION || grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) return
+        // Once denied for good, Android answers without a dialog: the keyboard's button would look dead.
+        if (!shouldShowRequestPermissionRationale(KiboPrefs.screenshotReadPermission)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
     }
 
     override fun onDestroy() {

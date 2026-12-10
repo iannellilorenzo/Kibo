@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -713,18 +712,26 @@ class KiboImeService : InputMethodService() {
         syncWordPredictionFromCursor()
     }
 
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        syncSystemClipboard(notifyPanel = true)
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { syncSystemClipboard() }
+
+    // Held in a field: SharedPreferences keeps its listeners only weakly.
+    private val clipboardTtlListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (KiboPrefs.isClipboardTtlKey(key)) expireClipboard()
     }
 
-    private val screenshotCheckRunnable = Runnable {
+    // One worker, so two MediaStore scans never race on the last seen id and import a screenshot twice.
+    private val clipboardWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private val screenshotCheckRunnable = Runnable { importClipboardImages() }
+
+    private fun importClipboardImages(clipUri: android.net.Uri? = null, clipAt: Long = 0L) {
         val appCtx = applicationContext
-        Thread {
-            val added = KiboPrefs.syncRecentScreenshots(appCtx)
-            if (added) {
-                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
-            }
-        }.start()
+        clipboardWorker.execute {
+            val savedClip = clipUri != null && KiboPrefs.recordClipboardImage(appCtx, clipUri, clipAt)
+            val savedScreenshot = KiboPrefs.syncRecentScreenshots(appCtx)
+            // expireClipboard also times the new entry's expiry, not only the panel refresh.
+            if (savedClip || savedScreenshot) mainHandler.post { expireClipboard() }
+        }
     }
 
     private val screenshotObserver = object : android.database.ContentObserver(
@@ -738,60 +745,34 @@ class KiboImeService : InputMethodService() {
         }
     }
 
-    private fun syncSystemClipboard(notifyPanel: Boolean = false) {
+    /** Records the system clip, then looks for screenshots taken while the observer was not running. */
+    private fun syncSystemClipboard() {
+        var imageUri: android.net.Uri? = null
+        var imageAt = 0L
         try {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-            if (cm != null && cm.hasPrimaryClip()) {
-                val clip = cm.primaryClip
-                val clipTimestamp = clip?.description?.timestamp ?: System.currentTimeMillis()
-                // Each keyboard opening syncs again: a clip already seen is not decoded twice.
-                if (clip != null && clip.itemCount > 0 && clipTimestamp != lastSyncedClipAt &&
-                    clip.description?.extras?.getBoolean(EXTRA_CLIP_IS_SENSITIVE) != true
-                ) {
-                    lastSyncedClipAt = clipTimestamp
-                    val item = clip.getItemAt(0)
-                    val uri = item?.uri ?: item?.intent?.data
-                    val desc = clip.description
-                    val hasImageMime = desc?.hasMimeType("image/*") == true ||
-                            (0 until (desc?.mimeTypeCount ?: 0)).any { desc.getMimeType(it).startsWith("image/") }
-
-                    if (uri != null || hasImageMime) {
-                        val appCtx = applicationContext
-                        Thread {
-                            val saved = if (uri != null) {
-                                KiboPrefs.recordClipboardImage(appCtx, uri, clipTimestamp)
-                            } else {
-                                false
-                            }
-                            val ssAdded = KiboPrefs.syncRecentScreenshots(appCtx)
-                            if ((saved || ssAdded) && notifyPanel) {
-                                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
-                            }
-                            mainHandler.post { expireClipboard() }
-                        }.start()
-                        return
-                    }
-
-                    val coerced = item?.coerceToText(this)?.toString()
-                    if (!coerced.isNullOrBlank()) {
-                        val inserted = KiboPrefs.recordClipboardText(this, coerced, clipTimestamp)
-                        if (inserted && notifyPanel) {
-                            keyboardView?.refreshClipboardPanel()
-                        }
-                    }
+            val clip = clipboardManager?.primaryClip
+            val desc = clip?.description
+            // Each keyboard opening syncs again: a clip already seen is not decoded twice.
+            if (clip != null && desc != null && clip.itemCount > 0 && desc.timestamp != lastSyncedClipAt &&
+                desc.extras?.getBoolean(EXTRA_CLIP_IS_SENSITIVE) != true
+            ) {
+                lastSyncedClipAt = desc.timestamp
+                val item = clip.getItemAt(0)
+                val uri = item.uri ?: item.intent?.data
+                // A shared link or file carries its text next to the URI: that text is what gets saved,
+                // since decoding the URI as an image would fail and drop the clip.
+                if (uri != null && (desc.hasMimeType("image/*") || item.text == null)) {
+                    imageUri = uri
+                    imageAt = desc.timestamp
+                } else {
+                    val text = item.coerceToText(this)?.toString()
+                    if (!text.isNullOrBlank()) KiboPrefs.recordClipboardText(this, text, desc.timestamp)
                 }
             }
         } catch (_: Throwable) {
         }
         expireClipboard()
-
-        // Also check recent MediaStore screenshots whenever clipboard syncs
-        val appCtx = applicationContext
-        Thread {
-            if (KiboPrefs.syncRecentScreenshots(appCtx) && notifyPanel) {
-                keyboardView?.post { keyboardView?.refreshClipboardPanel() }
-            }
-        }.start()
+        importClipboardImages(imageUri, imageAt)
     }
 
     /**
@@ -814,7 +795,7 @@ class KiboImeService : InputMethodService() {
                     val text = clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim('\u0000')
                     // A pinned text keeps its clip pasteable until its own, longer timer; an image clip goes at
                     // the normal one, since its URI matches no saved entry.
-                    if (entries.none { !it.isImage && it.text == text }) clipboardManager?.clearPrimaryClip()
+                    if (entries.none { !it.isImage && it.text == text }) clearSystemClip()
                 }
             }
         } catch (_: Throwable) {
@@ -840,6 +821,7 @@ class KiboImeService : InputMethodService() {
         clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
         }
+        KiboPrefs.registerChangeListener(this, clipboardTtlListener)
         expireClipboard()
 
         contentResolver.registerContentObserver(
@@ -851,7 +833,9 @@ class KiboImeService : InputMethodService() {
 
     override fun onDestroy() {
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
+        KiboPrefs.unregisterChangeListener(this, clipboardTtlListener)
         mainHandler.removeCallbacksAndMessages(null)
+        clipboardWorker.shutdown()
 
         try {
             contentResolver.unregisterContentObserver(screenshotObserver)
@@ -959,7 +943,7 @@ class KiboImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        syncSystemClipboard(notifyPanel = false)
+        syncSystemClipboard()
         val view = KeyboardView(
             context = this,
             sendCommand = { action, payload -> handleRustCommand(action, payload) },
@@ -972,16 +956,19 @@ class KiboImeService : InputMethodService() {
             },
             onDeleteClipboard = { id ->
                 val removed = KiboPrefs.deleteClipboardEntry(this, id)
-                if (removed != null && !removed.isImage) {
-                    clearSystemClipIfMatches(removed.text)
+                val isSystemClip = when {
+                    removed == null -> false
+                    // An image entry keeps a copy, not the clip's URI: only the copy time ties the two.
+                    removed.isImage -> currentSystemClipTimestamp() == removed.createdAtMs
+                    else -> currentSystemClipText() == removed.text
                 }
+                if (isSystemClip) clearSystemClip()
             },
             onClearClipboard = {
-                val currentText = currentSystemClipText()
-                KiboPrefs.clearUnpinnedClipboard(this)
-                if (currentText != null) {
-                    clearSystemClipIfMatches(currentText)
-                }
+                val kept = KiboPrefs.clearUnpinnedClipboard(this)
+                // A pinned text stays pasteable from the system clipboard too.
+                val clipText = currentSystemClipText()
+                if (kept.none { !it.isImage && it.text == clipText }) clearSystemClip()
             }
         )
 
@@ -1046,7 +1033,7 @@ class KiboImeService : InputMethodService() {
         undoArmed = false
         autoCorrectBlockedWord = null
         GlideSampleRecorder.flush(this)
-        syncSystemClipboard(notifyPanel = false)
+        syncSystemClipboard()
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
@@ -1239,33 +1226,15 @@ class KiboImeService : InputMethodService() {
                 }
                 ok
             }
-            CMD_CUT -> {
-                val selected = ic.getSelectedText(0)?.toString()
-                val ok = ic.performContextMenuAction(android.R.id.cut)
-                if (ok && !selected.isNullOrEmpty()) {
-                    keyboardView?.refreshClipboardPanel()
-                }
-                clearSelectionMode()
-                ok
-            }
-            CMD_COPY -> {
-                val selected = ic.getSelectedText(0)?.toString()
-                val ok = ic.performContextMenuAction(android.R.id.copy)
-                if (ok && !selected.isNullOrEmpty()) {
-                    keyboardView?.refreshClipboardPanel()
-                }
-                ok
-            }
+            // The copied text reaches the panel through clipListener, once the app has set the clip.
+            CMD_CUT -> ic.performContextMenuAction(android.R.id.cut).also { clearSelectionMode() }
+            CMD_COPY -> ic.performContextMenuAction(android.R.id.copy)
             CMD_PASTE -> {
                 clearSelectionMode()
                 ic.performContextMenuAction(android.R.id.paste)
             }
-            CMD_PASTE_TEXT -> {
-                val text = textArg ?: return false
-                ic.commitText(text, 1)
-                true
-            }
-            CMD_COMMIT_TEXT -> {
+            // A paste replaces the selection, so the anchor and the word being predicted go with it.
+            CMD_PASTE_TEXT, CMD_COMMIT_TEXT -> {
                 val text = textArg ?: return false
                 clearSelectionMode()
                 ic.commitText(text, 1)
@@ -1276,7 +1245,7 @@ class KiboImeService : InputMethodService() {
                 val fileName = textArg ?: return false
                 val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
                 if (!file.exists()) return false
-                val contentUri = KiboClipboardProvider.getUriForFile(this, file)
+                val contentUri = KiboClipboardProvider.getUriForFile(file)
                 val info = android.view.inputmethod.InputContentInfo(
                     contentUri,
                     android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
@@ -1670,24 +1639,23 @@ class KiboImeService : InputMethodService() {
         }
     }
 
+    /** Trimmed the way [KiboPrefs.recordClipboardText] saves it, so it compares with saved entries. */
     private fun currentSystemClipText(): String? = try {
-        val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        clipboardManager?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim('\u0000')
     } catch (_: Throwable) {
         null
     }
 
-    private fun clearSystemClipIfMatches(deletedText: String) {
+    private fun currentSystemClipTimestamp(): Long? = try {
+        clipboardManager?.primaryClipDescription?.timestamp
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun clearSystemClip() {
         try {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-            val sysText = currentSystemClipText() ?: return
-            if (sysText.trim('\u0000') == deletedText.trim('\u0000')) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    cm.clearPrimaryClip()
-                } else {
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
-                }
-            }
+            clipboardManager?.clearPrimaryClip()
         } catch (_: Throwable) {
         }
     }

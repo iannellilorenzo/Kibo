@@ -105,7 +105,8 @@ class KeyboardView(
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
 
-    private val thumbnailCache = object : LruCache<String, Bitmap>(24) {}
+    // Every tile is rebuilt on each refresh: a cache smaller than the history re-decodes them all from disk.
+    private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.MAX_CLIPBOARD_ITEMS)
 
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
@@ -287,6 +288,10 @@ class KeyboardView(
     private val suggestionDividers = ArrayList<View>(2)
     private var currentSuggestions: List<String> = emptyList()
     private var currentWillAutoReplace = false
+
+    // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
+    private var clipboardCardTouched = false
+    private var clipboardRefreshDeferred = false
 
     private val clipboardExpiryTicker = object : Runnable {
         override fun run() {
@@ -849,6 +854,7 @@ class KeyboardView(
 
         if (clipboardPanelOpen) {
             addView(buildClipboardPanel(rowHeights.sum()))
+            mainHandler.removeCallbacks(clipboardExpiryTicker)
             mainHandler.postDelayed(clipboardExpiryTicker, 15_000L)
             return
         }
@@ -1198,9 +1204,22 @@ class KeyboardView(
     }
 
     fun refreshClipboardPanel() {
+        if (clipboardCardTouched) {
+            clipboardRefreshDeferred = true
+            return
+        }
         val box = clipboardListContainer ?: return
         if (clipboardPanelOpen) {
             populateClipboardItems(box)
+        }
+    }
+
+    private fun releaseClipboardCard() {
+        clipboardCardTouched = false
+        if (clipboardRefreshDeferred) {
+            clipboardRefreshDeferred = false
+            // Posted: a CANCEL can arrive from inside removeAllViews, mid-rebuild.
+            mainHandler.post { refreshClipboardPanel() }
         }
     }
 
@@ -1491,6 +1510,8 @@ class KeyboardView(
                 longPressed = true
                 triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
                 expandedClipboardId = if (expandedClipboardId == entry.id) null else entry.id
+                clipboardCardTouched = false
+                clipboardRefreshDeferred = false
                 refreshClipboardPanel()
             }
         }
@@ -1502,6 +1523,7 @@ class KeyboardView(
                     downRawY = ev.rawY
                     swiping = false
                     longPressed = false
+                    clipboardCardTouched = true
                     v.isPressed = true
                     mainHandler.postDelayed(longPressRunnable, lpTimeout)
                     true
@@ -1525,10 +1547,12 @@ class KeyboardView(
                 MotionEvent.ACTION_UP -> {
                     mainHandler.removeCallbacks(longPressRunnable)
                     v.isPressed = false
+                    val dx = ev.rawX - downRawX
+                    val swipedOut = swiping && abs(dx) >= v.width.coerceAtLeast(1) * 0.35f
+                    // A swiped-out card keeps the list frozen until its exit animation ends.
+                    if (!swipedOut) releaseClipboardCard()
                     if (swiping) {
-                        val dx = ev.rawX - downRawX
-                        val threshold = v.width.coerceAtLeast(1) * 0.35f
-                        if (abs(dx) >= threshold) {
+                        if (swipedOut) {
                             val targetX = if (dx > 0) v.width.toFloat() else -v.width.toFloat()
                             triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                             v.animate()
@@ -1540,6 +1564,8 @@ class KeyboardView(
                                         if (expandedClipboardId == entry.id) {
                                             expandedClipboardId = null
                                         }
+                                        clipboardCardTouched = false
+                                        clipboardRefreshDeferred = false
                                         onDeleteClipboard(entry.id)
                                         refreshClipboardPanel()
                                     }
@@ -1571,6 +1597,7 @@ class KeyboardView(
                 MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
                     v.isPressed = false
+                    releaseClipboardCard()
                     if (swiping) {
                         v.animate().translationX(0f).alpha(1f).setDuration(120L).start()
                     }

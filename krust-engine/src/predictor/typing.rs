@@ -1,0 +1,664 @@
+//! Typed-word prediction: corrections, completions, run-together words and next words.
+
+use super::history::count_in;
+use super::*;
+
+/// Typed-word beam width and how many letters a completion may add.
+const PREDICT_BEAM_WIDTH: usize = 56;
+const PREDICT_COMPLETION_CHARS: usize = 3;
+/// `PredictScratch::paths` index of the empty prefix.
+const ROOT_PATH: u32 = u32::MAX;
+
+#[derive(Clone, Copy, Debug)]
+struct BeamState {
+    node_idx: usize,
+    /// The prefix spelled so far, as an index into `PredictScratch::paths`.
+    path: u32,
+    cost: f32,
+    /// Beam order: cost against how frequent the words below this node are.
+    rank: f32,
+    edits: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Candidate {
+    node_idx: usize,
+    path: u32,
+    score: f32,
+    /// What the candidate earns by spelling the typed letters (`SPELLED_WORD_MARGIN`...).
+    margin: f32,
+    vouched: bool,
+}
+
+struct Prediction {
+    words: Vec<String>,
+    /// Some candidate is what the letters spell up to accents and apostrophes.
+    spells_a_word: bool,
+    /// Score of `words[0]`, or -inf when there is none.
+    top_score: f32,
+}
+
+/// `predict` runs on every key press, so its buffers live per thread and keep their capacity.
+#[derive(Default)]
+struct PredictScratch {
+    input: Vec<char>,
+    typed_lower: String,
+    /// Prefix spellings as (parent path, last character) links, shared by all states.
+    paths: Vec<(u32, char)>,
+    beam: Vec<BeamState>,
+    next: Vec<BeamState>,
+    candidates: Vec<Candidate>,
+    chars: Vec<char>,
+    word: String,
+}
+
+impl PredictScratch {
+    fn clear(&mut self) {
+        self.input.clear();
+        self.typed_lower.clear();
+        self.paths.clear();
+        self.beam.clear();
+        self.next.clear();
+        self.candidates.clear();
+    }
+
+    fn extend_path(&mut self, parent: u32, ch: char) -> u32 {
+        self.paths.push((parent, ch));
+        (self.paths.len() - 1) as u32
+    }
+
+    /// Writes the prefix `path` spells into `self.word`.
+    fn spell(&mut self, mut path: u32) {
+        self.chars.clear();
+        while path != ROOT_PATH {
+            let (parent, ch) = self.paths[path as usize];
+            self.chars.push(ch);
+            path = parent;
+        }
+        self.word.clear();
+        self.word.extend(self.chars.iter().rev());
+    }
+}
+
+thread_local! {
+    static PREDICT_SCRATCH: RefCell<PredictScratch> = RefCell::new(PredictScratch::default());
+}
+
+/// One letter replaced, left out, added or swapped with its neighbour.
+pub(super) fn one_slip_apart(a: &str, b: &str) -> bool {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[same..], &b[same..]);
+    match (a.len(), b.len()) {
+        (0, 0) => false,
+        (x, y) if x == y => a[1..] == b[1..] || (x >= 2 && a[0] == b[1] && a[1] == b[0] && a[2..] == b[2..]),
+        (x, y) if x == y + 1 => a[1..] == *b,
+        (x, y) if y == x + 1 => *a == b[1..],
+        _ => false,
+    }
+}
+
+impl PredictorEngine {
+    /// Words likely to follow `prev_word` (lowercase; "" at the start of a sentence): the ones
+    /// the user wrote after it, then the dictionaries' pairs.
+    pub fn predict_next(&self, prev_word: &str, max_results: usize) -> Vec<String> {
+        let s = &self.inner;
+        let mask = s.active_lang_mask;
+        let mut ranked: Vec<(&str, f32)> = Vec::new();
+        if let Some(after) = self.history.successors(prev_word) {
+            let total = after.values().map(|c| count_in(c, mask) as f32).sum::<f32>().max(1.0);
+            for (word, counts) in after {
+                let count = count_in(counts, mask);
+                if count > 0 {
+                    ranked.push((word, (count as f32 / total).ln() + USER_SUCCESSOR_BONUS));
+                }
+            }
+        }
+        for &(id, ln_p, langs) in s.corpus_successors.get(prev_word).into_iter().flatten() {
+            if langs & mask == 0 {
+                continue;
+            }
+            let word = &*s.successor_words[id as usize];
+            match ranked.iter_mut().find(|(w, _)| *w == word) {
+                Some(entry) => entry.1 = entry.1.max(ln_p) + AGREED_SUCCESSOR_BONUS,
+                None => ranked.push((word, ln_p)),
+            }
+        }
+        ranked.retain(|(w, _)| !s.blocked_words.contains(*w));
+        ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        ranked.into_iter().take(max_results).map(|(w, _)| w.to_string()).collect()
+    }
+
+    /// Reads `typed` as two words run together, or joined by a key above the space bar typed in
+    /// place of Space: the most frequent such pair and its score, comparable to a prediction's.
+    fn split_run_together(&self, typed: &str) -> Option<(String, f32)> {
+        let s = &self.inner;
+        if !s.split_words {
+            return None;
+        }
+        let mut buf = ['\0'; 48];
+        let mut len = 0;
+        for c in typed.chars().flat_map(char::to_lowercase) {
+            *buf.get_mut(len)? = c;
+            len += 1;
+        }
+        let lower = &buf[..len];
+        // Lowercasing that changes the length ("İ") would misalign the split with `typed`.
+        if len < 5 || typed.chars().count() != len || !lower.iter().all(|c| c.is_alphabetic()) {
+            return None;
+        }
+        let space_row_y = s.key_coords.iter().flatten().map(|&(_, y)| y).fold(f32::NEG_INFINITY, f32::max);
+        let above_space = |c: char| {
+            Self::letter_index(&s.key_coords, c)
+                .and_then(|i| s.key_coords[i])
+                .is_some_and(|(x, y)| (y - space_row_y).abs() < 0.05 && (0.2..=0.8).contains(&x))
+        };
+        let freq_of = |part: &[char]| -> Option<u32> {
+            let mut node = 0usize;
+            for &ch in part {
+                node = s.nodes[node].find_child(ch)?;
+            }
+            s.word_freqs_of(&s.nodes[node])
+                .map(|f| f.max_in(s.active_lang_mask))
+                .filter(|&f| f > 0)
+        };
+        // A split removed from the bar is blocked as "left right"; the key is built on the stack
+        // since this runs on every keystroke.
+        let is_blocked = |at: usize, skip: usize| -> bool {
+            if s.blocked_words.is_empty() {
+                return false;
+            }
+            let mut bytes = [0u8; 48 * 4 + 1];
+            let mut n = 0;
+            for &c in lower[..at].iter().chain(&[' ']).chain(&lower[at + skip..]) {
+                n += c.encode_utf8(&mut bytes[n..]).len();
+            }
+            std::str::from_utf8(&bytes[..n]).is_ok_and(|w| s.blocked_words.contains(w))
+        };
+        // How far the typed letters run along known words, wherever they split.
+        let mut depth = 0usize;
+        let mut node = 0usize;
+        for &ch in lower {
+            let Some(next) = s.nodes[node].find_child(ch) else { break };
+            node = next;
+            depth += 1;
+        }
+        let mut best: Option<(usize, usize, f32)> = None;
+        for at in 2..=lower.len() - 2 {
+            let slips: &[usize] = if at + 3 <= lower.len() && above_space(lower[at]) { &[0, 1] } else { &[0] };
+            for &skip in slips {
+                let (Some(left), Some(right)) = (freq_of(&lower[..at]), freq_of(&lower[at + skip..])) else {
+                    continue;
+                };
+                if is_blocked(at, skip) {
+                    continue;
+                }
+                let score = TYPING_FREQ_W * (left.min(right) as f32 + 1.0).ln()
+                    + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
+                    - SPLIT_COST
+                    - SPLIT_PAST_COST * depth.saturating_sub(at) as f32
+                    - SPLIT_NEAR_WORD_COST * 3usize.saturating_sub(lower.len() - depth) as f32
+                    - skip as f32 * SPLIT_SLIP_COST;
+                if best.is_none_or(|(_, _, b)| score > b) {
+                    best = Some((at, skip, score));
+                }
+            }
+        }
+        let (at, skip, score) = best?;
+        let left_end = typed.char_indices().nth(at).map_or(typed.len(), |(i, _)| i);
+        let all_caps = typed.chars().all(char::is_uppercase);
+        let mut split = String::with_capacity(typed.len() + 1);
+        split.push_str(&typed[..left_end]);
+        split.push(' ');
+        for &c in &lower[at + skip..] {
+            if all_caps {
+                split.extend(c.to_uppercase());
+            } else {
+                split.push(c);
+            }
+        }
+        Some((split, score))
+    }
+
+    /// Learned words that look like slips: listed in no dictionary, one key or letter away from
+    /// a dictionary word autocorrect would confidently have written instead, as `word\tfix`.
+    /// Off the typing path, for the learned-words screen.
+    pub fn likely_typos(&self, words: &str) -> Vec<String> {
+        let s = &self.inner;
+        let threshold = self.unknown_word_score();
+        let mut sc = PredictScratch::default();
+        let mut found = Vec::new();
+        for word in words.lines().map(str::trim).filter(|w| w.chars().count() >= 2) {
+            let word = word.to_lowercase();
+            if self.lexicon_freqs(&word).is_some_and(|f| f.listed) {
+                continue;
+            }
+            self.predict_with(&mut sc, &word, &[], &[], "", 3);
+            for i in 0..sc.candidates.len() {
+                let candidate = sc.candidates[i];
+                if candidate.score < threshold {
+                    break;
+                }
+                if !s.word_freqs_of(&s.nodes[candidate.node_idx]).is_some_and(|f| f.listed) {
+                    continue;
+                }
+                sc.spell(candidate.path);
+                if sc.word != word && one_slip_apart(&word, &sc.word) {
+                    found.push(format!("{word}\t{}", sc.word));
+                    break;
+                }
+            }
+        }
+        found
+    }
+
+    fn spatial_cost(&self, tap: Option<(f32, f32)>, typed_ch: char, target_ch: char) -> f32 {
+        let s = &self.inner;
+        let base_target = Self::base_char(target_ch);
+        let base_typed = Self::base_char(typed_ch);
+
+        if base_typed == base_target {
+            return 0.0;
+        }
+
+        let target_pos = Self::letter_index(&s.key_coords, target_ch).and_then(|i| s.key_coords[i]);
+        // Distances in key units: in the 0..1 coordinates a row is far taller than a key is
+        // wide, which priced "j" for "i" (diagonal neighbours) like a key three columns away.
+        let key_dist = |ax: f32, ay: f32, bx: f32, by: f32| Self::raw_dist(ax / s.scale_x, ay / s.scale_y, bx / s.scale_x, by / s.scale_y);
+        if let (Some((tx, ty)), Some((kx, ky))) = (tap, target_pos) {
+            let dist = key_dist(tx, ty, kx, ky);
+            if dist <= NEIGHBOUR_KEY_DIST {
+                return dist * 0.52;
+            }
+            return 1.35 + dist * 0.4;
+        }
+
+        let typed_pos = Self::letter_index(&s.key_coords, typed_ch).and_then(|i| s.key_coords[i]);
+        if let (Some((ax, ay)), Some((bx, by))) = (typed_pos, target_pos) {
+            let dist = key_dist(ax, ay, bx, by);
+            if dist <= NEIGHBOUR_KEY_DIST {
+                return dist * 0.55;
+            }
+            return 1.40 + dist * 0.4;
+        }
+
+        1.85
+    }
+
+    /// Suggestions for the typed letters; `prev_word` (lowercase, "" for none) is the word before
+    /// them, whose usual successors win close calls.
+    pub fn predict(
+        &self,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+    ) -> Vec<String> {
+        // Never panics across JNI: a call that finds the buffers in use gets fresh ones.
+        let mut prediction = PREDICT_SCRATCH.with(|cell| match cell.try_borrow_mut() {
+            Ok(mut scratch) => self.predict_with(&mut scratch, typed_word, tap_xs, tap_ys, prev_word, max_results),
+            Err(_) => self.predict_with(
+                &mut PredictScratch::default(),
+                typed_word,
+                tap_xs,
+                tap_ys,
+                prev_word,
+                max_results,
+            ),
+        });
+        if !prediction.spells_a_word {
+            if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
+                return elided;
+            }
+            let mut best = prediction.top_score;
+            let unknown = self.unknown_word_score();
+            if let Some((split, score)) = self.split_run_together(typed_word) {
+                let confident = score >= unknown + SPLIT_AUTOCORRECT_MARGIN;
+                let at = if score > best && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
+                prediction.words.insert(at, split);
+                if confident {
+                    best = best.max(score);
+                }
+            }
+            if !prediction.words.is_empty() && best < unknown {
+                prediction.words.insert(0, typed_word.to_string());
+            }
+            prediction.words.truncate(max_results.max(1));
+        }
+        self.apply_personal_override(prediction.words, max_results)
+    }
+
+    /// How the typed letters are read, for the diagnostics in Settings: the best candidates with
+    /// their scores and dictionary counts, and the score an unknown word is kept at. Not on the
+    /// typing path, so it allocates freely.
+    pub fn explain(&self, typed_word: &str, prev_word: &str) -> String {
+        use std::fmt::Write;
+        let s = &self.inner;
+        let mut sc = PredictScratch::default();
+        let prediction = self.predict_with(&mut sc, typed_word, &[], &[], prev_word, 3);
+        let mut out = String::new();
+        let _ = writeln!(out, "spells a known word: {}", if prediction.spells_a_word { "yes" } else { "no" });
+        let _ = writeln!(out, "unknown word kept below: {:.2}", self.unknown_word_score());
+        let _ = writeln!(out, "candidate          score    count");
+        for i in 0..sc.candidates.len().min(8) {
+            let candidate = sc.candidates[i];
+            if candidate.score == f32::NEG_INFINITY {
+                break;
+            }
+            sc.spell(candidate.path);
+            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            let count = freqs.map_or(0, |f| f.max_in(LANG_ALL));
+            let name = if freqs.is_some_and(|f| f.is_name_in(s.active_lang_mask)) { " name" } else { "" };
+            let _ = writeln!(out, "{:<16} {:>7.2} {:>8}{name}", sc.word, candidate.score, count);
+        }
+        let _ = write!(out, "bar: {}", self.predict(typed_word, &[], &[], prev_word, 3).join(" | "));
+        out
+    }
+
+    /// The score typed letters spelling no word would have as a word of `UNKNOWN_WORD_P`.
+    fn unknown_word_score(&self) -> f32 {
+        let s = &self.inner;
+        TYPING_FREQ_W * (UNKNOWN_WORD_P * s.active_total() + 1.0).ln()
+            + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
+    }
+
+    /// Beam search over the trie, one typed character per step, then short completions of the
+    /// surviving prefixes. States carry an index into `sc.paths` instead of their spelling, so
+    /// the search allocates nothing once the buffers have grown; only the results are spelled.
+    fn predict_with(
+        &self,
+        sc: &mut PredictScratch,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+    ) -> Prediction {
+        let s = &self.inner;
+        sc.clear();
+        sc.input.extend(typed_word.chars().map(normalize_apostrophe));
+        if max_results == 0 || s.nodes.len() <= 1 || sc.input.is_empty() {
+            return Prediction { words: Vec::new(), spells_a_word: true, top_score: f32::NEG_INFINITY };
+        }
+
+        let max_edits: u8 = match sc.input.len() {
+            1..=2 => 0,
+            3..=5 => 1,
+            _ => 2,
+        };
+        sc.beam.push(BeamState { node_idx: 0, path: ROOT_PATH, cost: 0.0, rank: 0.0, edits: 0 });
+
+        for step in 0..sc.input.len() {
+            let typed_ch = sc.input[step];
+            let tap = if step < tap_xs.len() && step < tap_ys.len() && tap_xs[step] >= 0.0 {
+                Some((tap_xs[step], tap_ys[step]))
+            } else {
+                None
+            };
+
+            // Apostrophes are as optional as accents: "lho" also walks the trie as "l'ho".
+            if step > 0 && typed_ch != '\'' {
+                for i in 0..sc.beam.len() {
+                    let state = sc.beam[i];
+                    if let Some(apostrophe) = s.nodes[state.node_idx].find_child('\'') {
+                        let path = sc.extend_path(state.path, '\'');
+                        sc.beam.push(BeamState {
+                            node_idx: apostrophe,
+                            path,
+                            cost: state.cost + APOSTROPHE_SKIP_COST,
+                            ..state
+                        });
+                    }
+                }
+            }
+
+            // An extra letter is a slip onto a key next to one meant, or a repeat ("ciaso", "cciao").
+            // One far from both its neighbours ("lho" read as "lo") is no slip: it costs what
+            // pressing a far key does.
+            let neighbours = [step.checked_sub(1), Some(step + 1)];
+            let extra_cost = neighbours
+                .into_iter()
+                .flatten()
+                .filter_map(|i| sc.input.get(i))
+                .map(|&neighbour| self.spatial_cost(tap, typed_ch, neighbour))
+                .fold(f32::INFINITY, f32::min)
+                .max(EXTRA_LETTER_COST);
+
+            sc.next.clear();
+            for i in 0..sc.beam.len() {
+                let state = sc.beam[i];
+                let node = &s.nodes[state.node_idx];
+                for &(edge_ch, child_idx) in &node.children {
+                    let is_same = Self::base_char(typed_ch) == Self::base_char(edge_ch);
+                    let edits = if is_same { state.edits } else { state.edits.saturating_add(1) };
+                    if edits > max_edits {
+                        continue;
+                    }
+                    let sub_cost = self.spatial_cost(tap, typed_ch, edge_ch);
+                    let pos_weight = if step == 0 && !is_same { 1.35 } else { 1.0 };
+                    let path = sc.extend_path(state.path, edge_ch);
+                    sc.next.push(BeamState {
+                        node_idx: child_idx,
+                        path,
+                        cost: state.cost + sub_cost * pos_weight,
+                        rank: 0.0,
+                        edits,
+                    });
+                }
+
+                if state.edits < max_edits {
+                    // A letter left out ("qundo", "iao"): the trie takes a step the typing skipped.
+                    let skip_cost = if step == 0 { MISSING_LETTER_COST * 1.35 } else { MISSING_LETTER_COST };
+                    for &(edge_ch, child_idx) in &node.children {
+                        let grandchild = s.nodes[child_idx]
+                            .children
+                            .iter()
+                            .find(|&&(ch, _)| Self::base_char(ch) == Self::base_char(typed_ch));
+                        if let Some(&(next_ch, grandchild_idx)) = grandchild {
+                            let via = sc.extend_path(state.path, edge_ch);
+                            let path = sc.extend_path(via, next_ch);
+                            sc.next.push(BeamState {
+                                node_idx: grandchild_idx,
+                                path,
+                                cost: state.cost + skip_cost,
+                                rank: 0.0,
+                                edits: state.edits + 1,
+                            });
+                        }
+                    }
+                }
+
+                if state.edits < max_edits && step > 0 {
+                    // The typed character is extra: stay on this node.
+                    sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
+                    // Two characters typed in swapped order.
+                    for &(edge_ch, child_idx) in &node.children {
+                        if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
+                            let via = sc.extend_path(state.path, edge_ch);
+                            let path = sc.extend_path(via, typed_ch);
+                            sc.next.push(BeamState {
+                                node_idx: grandchild_idx,
+                                path,
+                                cost: state.cost + 1.30,
+                                rank: 0.0,
+                                edits: state.edits + 1,
+                            });
+                        }
+                    }
+                }
+            }
+
+            if sc.next.is_empty() {
+                break;
+            }
+
+            // One state per node (the same node always spells the same prefix): the cheapest.
+            sc.next.sort_unstable_by(|a, b| a.node_idx.cmp(&b.node_idx).then(a.cost.total_cmp(&b.cost)));
+            sc.next.dedup_by_key(|st| st.node_idx);
+            for state in sc.next.iter_mut() {
+                state.rank = state.cost - (s.nodes[state.node_idx].max_subtree_freq as f32 + 1.0).ln() * 0.22;
+            }
+            if sc.next.len() > PREDICT_BEAM_WIDTH {
+                sc.next.select_nth_unstable_by(PREDICT_BEAM_WIDTH - 1, |a, b| {
+                    a.rank.total_cmp(&b.rank).then(a.node_idx.cmp(&b.node_idx))
+                });
+                sc.next.truncate(PREDICT_BEAM_WIDTH);
+            }
+            std::mem::swap(&mut sc.beam, &mut sc.next);
+        }
+
+        for i in 0..sc.beam.len() {
+            let state = sc.beam[i];
+            self.collect_completions(sc, state.node_idx, state.path, state.cost, 0);
+        }
+        // A word reached from several states keeps its best score.
+        sc.candidates.sort_unstable_by(|a, b| a.node_idx.cmp(&b.node_idx).then(b.score.total_cmp(&a.score)));
+        sc.candidates.dedup_by_key(|c| c.node_idx);
+
+        sc.typed_lower.extend(sc.input.iter().flat_map(|c| c.to_lowercase()));
+        let history = self.history.context(prev_word, s.active_lang_mask);
+        let after_prev = history.after_prev.filter(|_| history.prev_total > 0);
+        let corpus_next = s.corpus_bigrams.get(prev_word);
+        let inv_corpus_total = 1.0 / s.active_total();
+        let mut spells_a_word = false;
+        let mut spells_a_vouched_word = false;
+        let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
+        // A capital mid-sentence says the user means the name; one at a sentence start is the
+        // keyboard's, and lowercase letters spell a name only by chance.
+        let means_a_name = title_case && !prev_word.is_empty();
+        for i in 0..sc.candidates.len() {
+            let candidate = sc.candidates[i];
+            sc.spell(candidate.path);
+            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            // A removed dictionary word typed out in full is still a word: offered for no other
+            // letters, but never autocorrected away. One only the user wrote is a slip again.
+            if s.blocked_words.contains(sc.word.as_str())
+                && !(sc.word == sc.typed_lower && freqs.is_some_and(|f| f.listed))
+            {
+                sc.candidates[i].score = f32::NEG_INFINITY;
+                continue;
+            }
+            let Some(freqs) = freqs.filter(|f| f.mask & s.active_lang_mask != 0) else {
+                continue;
+            };
+            // Only the pair counts: the user's single-word habits are already in the frequencies.
+            let mut context = 0.0;
+            if let Some(after) = after_prev {
+                let count = after.get(sc.word.as_str()).map_or(0, |c| count_in(c, s.active_lang_mask));
+                let p_corpus = freqs.max_in(s.active_lang_mask) as f32 * inv_corpus_total;
+                context += UserHistory::excess(HISTORY_BIGRAM_W, count, history.prev_total, p_corpus);
+            }
+            if let Some(next) = corpus_next {
+                let hash = word_hash(&sc.word);
+                if let Ok(at) = next.binary_search_by(|b| b.next_hash.cmp(&hash)) {
+                    if next[at].lang_mask & s.active_lang_mask != 0 {
+                        context += (s.glide_params.bigram_w * next[at].lift).min(CORPUS_BIGRAM_MAX_BONUS);
+                    }
+                }
+            }
+            sc.candidates[i].score += (context * TYPING_CONTEXT_W).clamp(0.0, TYPING_CONTEXT_MAX);
+            if !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
+                continue;
+            }
+            spells_a_word = true;
+            let vouched = freqs.vouched & s.active_lang_mask != 0;
+            spells_a_vouched_word |= vouched;
+            let typed = sc.word == sc.typed_lower;
+            sc.candidates[i].margin = match (freqs.is_name_in(s.active_lang_mask) && !means_a_name, typed) {
+                (true, true) => NAME_MARGIN,
+                (true, false) => 0.0,
+                (false, true) => SPELLED_WORD_MARGIN + TYPED_WORD_MARGIN,
+                (false, false) => SPELLED_WORD_MARGIN,
+            };
+            sc.candidates[i].vouched = vouched;
+        }
+        // Once a vouched word spells the letters, only vouched words count as spelling them.
+        for candidate in sc.candidates.iter_mut() {
+            if candidate.vouched || !spells_a_vouched_word {
+                candidate.score += candidate.margin;
+            }
+        }
+
+        sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
+        let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
+        let top_score = sc.candidates.first().map_or(f32::NEG_INFINITY, |c| c.score);
+        let mut words = Vec::with_capacity(max_results);
+        for i in 0..sc.candidates.len() {
+            let candidate = sc.candidates[i];
+            if words.len() == max_results || candidate.score == f32::NEG_INFINITY {
+                break;
+            }
+            sc.spell(candidate.path);
+            words.push(if all_caps {
+                sc.word.to_uppercase()
+            } else if title_case {
+                let mut chars = sc.word.chars();
+                chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+            } else {
+                sc.word.clone()
+            });
+        }
+        Prediction { words, spells_a_word, top_score }
+    }
+
+    /// A typed apostrophe that spells no word is an elision ("dell'acqua", "j'aime"): only the
+    /// word after it is predicted, so the article in front is never corrected away.
+    fn predict_after_elision(
+        &self,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        max_results: usize,
+    ) -> Option<Vec<String>> {
+        let (at, apostrophe) = typed_word
+            .char_indices()
+            .rfind(|&(_, c)| normalize_apostrophe(c) == '\'')?;
+        let (head, tail) = typed_word.split_at(at + apostrophe.len_utf8());
+        if tail.is_empty() {
+            return None;
+        }
+        let head_taps = head.chars().count();
+        let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
+        let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
+        let words = self.predict(tail, tail_xs, tail_ys, "", max_results);
+        Some(words.into_iter().map(|w| format!("{head}{w}")).collect())
+    }
+
+    /// Scores the word at `node_idx` and the words up to `PREDICT_COMPLETION_CHARS` letters
+    /// further down its three most frequent branches.
+    fn collect_completions(&self, sc: &mut PredictScratch, node_idx: usize, path: u32, cost: f32, depth: usize) {
+        let s = &self.inner;
+        let node = &s.nodes[node_idx];
+        if let Some(freqs) = s.word_freqs_of(node) {
+            // A word of an inactive language still shows, with its own frequency and a penalty.
+            let freq = match freqs.max_in(s.active_lang_mask) {
+                0 => freqs.max_in(LANG_ALL),
+                f => f,
+            };
+            let freq_bonus = (freq as f32 + 1.0).ln() * TYPING_FREQ_W;
+            let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
+            let completion_penalty = depth as f32 * 0.38;
+            let score = freq_bonus + lang_bonus - cost * 1.45 - completion_penalty;
+            sc.candidates.push(Candidate { node_idx, path, score, margin: 0.0, vouched: false });
+        }
+        if depth >= PREDICT_COMPLETION_CHARS {
+            return;
+        }
+
+        // Most frequent subtrees first; on ties the earlier child, as a stable sort would.
+        let mut best: [Option<(u32, usize, char)>; 3] = [None; 3];
+        for &(ch, child_idx) in &node.children {
+            let freq = s.nodes[child_idx].max_subtree_freq;
+            if let Some(at) = best.iter().position(|b| b.is_none_or(|(f, _, _)| freq > f)) {
+                best.copy_within(at..2, at + 1);
+                best[at] = Some((freq, child_idx, ch));
+            }
+        }
+        for (_, child_idx, ch) in best.into_iter().flatten() {
+            let child_path = sc.extend_path(path, ch);
+            self.collect_completions(sc, child_idx, child_path, cost, depth + 1);
+        }
+    }
+}

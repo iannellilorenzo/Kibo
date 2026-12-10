@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -38,22 +37,17 @@ import kotlin.math.abs
  * hold it for pin and delete buttons. The list follows clips as they arrive and expire.
  */
 internal class ClipboardPanel(
-    private val keyboard: KeyboardView,
+    private val host: PanelHost,
     private val entries: () -> List<ClipboardHistory.Entry>,
     private val onPin: (Long) -> Unit,
     private val onDelete: (Long) -> Unit,
     private val onClear: () -> Unit
 ) {
-    private val context = keyboard.context
-    private val palette get() = keyboard.palette
+    private val context = host.view.context
+    private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
     private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.MAX_CLIPBOARD_ITEMS)
 
-    var isOpen = false
-        set(value) {
-            field = value
-            expandedId = null
-        }
     private var expandedId: Long? = null
     private var list: LinearLayout? = null
 
@@ -64,7 +58,7 @@ internal class ClipboardPanel(
     // Remaining times count down on screen even when no clip arrives or expires.
     private val expiryTicker = object : Runnable {
         override fun run() {
-            if (!isOpen) return
+            if (list == null) return
             refresh()
             handler.postDelayed(this, 15_000L)
         }
@@ -73,13 +67,18 @@ internal class ClipboardPanel(
     /** Stops the countdown; the list stays, so a refresh from the service still lands. */
     fun stopTicker() = handler.removeCallbacks(expiryTicker)
 
+    /** Off screen: the next opening starts with every card collapsed. */
+    fun onClosed() {
+        expandedId = null
+    }
+
     /** The keyboard is about to drop its views: forget the list they held. */
     fun detach() {
         stopTicker()
         list = null
     }
 
-    private fun dp(value: Int) = keyboard.dp(value)
+    private fun dp(value: Int) = context.dp(value)
 
     /** The panel's flat bold buttons; Enter-styled ones take the Enter key's text color. */
     private fun button(
@@ -95,7 +94,7 @@ internal class ClipboardPanel(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(if (style == STYLE_ENTER) palette.keyEnterText else palette.keyText)
-        background = keyboard.keyBackgroundForStyle(style)
+        background = host.keyBackground(style)
         setPadding(dp(padHDp), 0, dp(padHDp), 0)
         minimumHeight = 0
         minimumWidth = 0
@@ -137,14 +136,13 @@ internal class ClipboardPanel(
         }) {
             expandedId = null
             onClear()
-            keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             refresh()
         })
 
         topBar.addView(button("ABC", STYLE_ENTER, 12f, 12, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32))) {
-            isOpen = false
-            keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            handler.post { keyboard.renderLayout() }
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            host.switchTo(Panel.NONE)
         })
 
         panel.addView(topBar)
@@ -171,10 +169,7 @@ internal class ClipboardPanel(
             refreshDeferred = true
             return
         }
-        val box = list ?: return
-        if (isOpen) {
-            populate(box)
-        }
+        list?.let { populate(it) }
     }
 
     private fun releaseCard() {
@@ -196,7 +191,7 @@ internal class ClipboardPanel(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.keyEnterText)
-                background = keyboard.keyBackgroundForStyle(STYLE_ENTER)
+                background = host.keyBackground(STYLE_ENTER)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(6)
@@ -301,7 +296,7 @@ internal class ClipboardPanel(
 
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
-            background = keyboard.keyBackgroundForStyle(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
+            background = host.keyBackground(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
 
@@ -399,7 +394,7 @@ internal class ClipboardPanel(
             }) {
                 expandedId = null
                 onPin(entry.id)
-                keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 refresh()
             })
 
@@ -408,7 +403,7 @@ internal class ClipboardPanel(
             }) {
                 expandedId = null
                 onDelete(entry.id)
-                keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 refresh()
             })
 
@@ -430,7 +425,7 @@ internal class ClipboardPanel(
         val longPressRunnable = Runnable {
             if (!swiping) {
                 longPressed = true
-                keyboard.triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                host.haptic(HapticFeedbackConstants.LONG_PRESS)
                 expandedId = if (expandedId == entry.id) null else entry.id
                 cardTouched = false
                 refreshDeferred = false
@@ -476,7 +471,7 @@ internal class ClipboardPanel(
                     if (swiping) {
                         if (swipedOut) {
                             val targetX = if (dx > 0) v.width.toFloat() else -v.width.toFloat()
-                            keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                             v.animate()
                                 .translationX(targetX)
                                 .alpha(0f)
@@ -498,19 +493,18 @@ internal class ClipboardPanel(
                         }
                     } else if (!longPressed) {
                         val ok = if (entry.isImage && entry.imageFileName != null) {
-                            keyboard.onToolbarCommand(KiboImeService.CMD_PASTE_IMAGE, entry.imageFileName)
+                            host.command(KiboImeService.CMD_PASTE_IMAGE, entry.imageFileName)
                         } else {
-                            keyboard.onToolbarCommand(KiboImeService.CMD_PASTE_TEXT, entry.text)
+                            host.command(KiboImeService.CMD_PASTE_TEXT, entry.text)
                         }
                         if (!ok && entry.isImage) {
                             // The panel stays open on the tile, so the user can pick text instead.
-                            keyboard.triggerHaptic(HapticFeedbackConstants.REJECT)
-                            keyboard.flashTooltip(v, Rect(0, 0, v.width, v.height), "This field can't take images", 2500L)
+                            host.haptic(HapticFeedbackConstants.REJECT)
+                            host.tooltip.flash(v, "This field can't take images", 2500L)
                             return@setOnTouchListener true
                         }
-                        if (ok) keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        isOpen = false
-                        handler.post { keyboard.renderLayout() }
+                        if (ok) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        host.switchTo(Panel.NONE)
                     }
                     true
                 }

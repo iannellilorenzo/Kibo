@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
@@ -48,7 +49,7 @@ import kotlin.math.min
 class KeyboardView(
     context: Context,
     private val sendCommand: (action: Int, payload: Int) -> Boolean,
-    internal val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
+    private val onToolbarCommand: (cmd: Int, textArg: String?) -> Boolean,
     clipboardProvider: () -> List<ClipboardHistory.Entry>,
     onPinClipboard: (Long) -> Unit,
     onDeleteClipboard: (Long) -> Unit,
@@ -106,10 +107,8 @@ class KeyboardView(
     private val tempRect = Rect()
     private val screenLoc = IntArray(2)
 
-    internal var themeMode = KiboPrefs.THEME_DYNAMIC
-        private set
-    internal var palette = KeyboardPalette.resolve(context, themeMode)
-        private set
+    private var themeMode = KiboPrefs.THEME_DYNAMIC
+    private var palette = KeyboardPalette.resolve(context, themeMode)
     private var keyBordersEnabled = false
     private var keyPreviewEnabled = true
 
@@ -132,17 +131,16 @@ class KeyboardView(
     private var hapticEnabled = true
     private var keySoundEnabled = false
     private var keySoundVolume = 0.4f
-    internal var keyCornerRadiusDp = 8
-        private set
+    private var keyCornerRadiusDp = 8
     private var keyGapDp = 6
     private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
     private var glideTrailScale = 1f
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
     // the lookup falls back to the default sans-serif.
-    internal val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
+    private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
     private val letterTypeface = Typeface.create(keyFont, 500, false)
-    internal val labelTypeface = Typeface.create(keyFont, 600, false)
+    private val labelTypeface = Typeface.create(keyFont, 600, false)
     private var keyHintsEnabled = false
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
@@ -180,16 +178,29 @@ class KeyboardView(
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
     private var selectionModeVisual = false
-    internal val clipboardPanel = ClipboardPanel(
-        this, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
-    )
-    private val emojiPanel = EmojiPanel(this)
-    private val panelOpen: Boolean get() = clipboardPanel.isOpen || emojiPanel.isOpen
-    private var tooltipPopup: PopupWindow? = null
-    private val hideTooltip = Runnable {
-        tooltipPopup?.dismiss()
-        tooltipPopup = null
+    private val tooltip = KeyboardTooltip(this) { palette }
+    private var panel = Panel.NONE
+    private val panelHost = object : PanelHost {
+        override val view: View get() = this@KeyboardView
+        override val palette: KeyboardPalette get() = this@KeyboardView.palette
+        override val tooltip: KeyboardTooltip get() = this@KeyboardView.tooltip
+        override val keyFont: Typeface get() = this@KeyboardView.keyFont
+        override val labelFont: Typeface get() = labelTypeface
+        override val keyCornerRadiusPx: Float get() = dp(keyCornerRadiusDp).toFloat()
+        override fun keyBackground(style: Int) = keyBackgroundForStyle(style)
+        override fun haptic(constant: Int) = triggerHaptic(constant)
+        override fun switchTo(panel: Panel) = switchPanel(panel)
+        override fun command(cmd: Int, text: String?) = onToolbarCommand(cmd, text)
+        override fun pressBackspace() {
+            if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            startBackspaceRepeat()
+        }
+        override fun releaseBackspace() = stopBackspaceRepeat()
     }
+    private val clipboardPanel = ClipboardPanel(
+        panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
+    )
+    private val emojiPanel = EmojiPanel(panelHost)
 
     private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
     private var fieldKind = FieldKind.TEXT
@@ -372,14 +383,33 @@ class KeyboardView(
     fun refreshClipboardPanel() = clipboardPanel.refresh()
 
     fun resetTransientModes() {
-        val hadOverride = numpadOverrideActive || emojiPanel.isOpen || emojiPanel.isSearching
+        val hadOverride = numpadOverrideActive
         numpadOverrideActive = false
-        clipboardPanel.isOpen = false
-        emojiPanel.reset()
+        val panelClosed = setPanel(Panel.NONE)
         cancelSymbolsHoldTimer()
-        if (hadOverride) {
+        if (hadOverride || panelClosed) {
             renderLayout()
         }
+    }
+
+    /** Every panel change goes through here, so leaving a panel always cleans up after it. */
+    private fun setPanel(target: Panel): Boolean {
+        if (target == panel) return false
+        if (panel == Panel.CLIPBOARD) clipboardPanel.onClosed()
+        emojiPanel.dismissVariants()
+        panel = target
+        return true
+    }
+
+    private fun switchPanel(target: Panel) {
+        // Posted: rebuilding inside a child's click would remove that child mid-dispatch.
+        if (setPanel(target)) mainHandler.post { renderLayout() }
+    }
+
+    /** A tap on a panel's key or toolbar button opens it, or closes it when it is already open. */
+    private fun togglePanel(target: Panel) {
+        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        switchPanel(if (panel == target) Panel.NONE else target)
     }
 
     /** Addresses get their own keys: "/" or "@" by the space bar, domains on the period. */
@@ -506,7 +536,7 @@ class KeyboardView(
         audioManager?.playSoundEffect(effect, keySoundVolume)
     }
 
-    internal fun triggerHaptic(constant: Int) {
+    private fun triggerHaptic(constant: Int) {
         if (shouldAllowHaptic()) {
             performHapticFeedback(constant)
         }
@@ -669,7 +699,7 @@ class KeyboardView(
         }
     }
 
-    internal fun keyBackgroundForStyle(style: Int): android.graphics.drawable.Drawable {
+    private fun keyBackgroundForStyle(style: Int): Drawable {
         val radiusPx = dp(keyCornerRadiusDp).toFloat()
         val borderPx = if (keyBordersEnabled) dp(1) else 0
         return when (style) {
@@ -737,7 +767,7 @@ class KeyboardView(
         val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
         lastAppliedEffectiveHeightDp = effectiveHeightDp
 
-        if (emojiPanel.isSearching) {
+        if (panel == Panel.EMOJI_SEARCH) {
             val strip = emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
             // With no toolbar below it, only this keeps the strip's taps from being read as keys.
             toolbarContainer = strip
@@ -825,11 +855,11 @@ class KeyboardView(
         // Each key takes half the gap on every side, so neighbours end up keyGapDp apart.
         val keyMargin = dp(keyGapDp) / 2
 
-        if (clipboardPanel.isOpen) {
+        if (panel == Panel.CLIPBOARD) {
             addView(clipboardPanel.build(rowHeights.sum()))
             return
         }
-        if (emojiPanel.isOpen) {
+        if (panel == Panel.EMOJI) {
             // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
             val stripPx = if (KiboPrefs.isSuggestionsEnabled(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
             addView(emojiPanel.build(rowHeights.sum() + stripPx))
@@ -937,8 +967,8 @@ class KeyboardView(
     ): View {
         val isSelToggle = tool.cmd == KiboImeService.CMD_TOGGLE_SELECT
         val isClipToggle = tool.cmd == CMD_CLIPBOARD_PANEL
-        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && clipboardPanel.isOpen) ||
-            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && emojiPanel.isOpen)
+        val active = (isSelToggle && selectionModeVisual) || (isClipToggle && panel == Panel.CLIPBOARD) ||
+            (tool.cmd == CMD_ONE_HANDED && oneHandedEnabled) || (tool.cmd == CMD_EMOJI_PANEL && panel == Panel.EMOJI)
         val fg = if (active) palette.keyEnterText else palette.keyText
         val bg = toolbarButtonBackground(active)
 
@@ -990,22 +1020,19 @@ class KeyboardView(
         } else {
             btnView.setOnLongClickListener {
                 triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                showTooltip(it, Rect(0, 0, it.width, it.height), tool.title)
+                tooltip.show(it, tool.title)
                 true
             }
             btnView.setOnTouchListener { _, ev ->
-                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) hideTooltipSoon()
+                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) tooltip.hideSoon()
                 false
             }
             btnView.setOnClickListener {
                 if (tool.cmd == CMD_EMOJI_PANEL) {
-                    emojiPanel.show(!emojiPanel.isOpen)
+                    togglePanel(Panel.EMOJI)
                 } else if (tool.cmd == CMD_CLIPBOARD_PANEL) {
-                    clipboardPanel.isOpen = !clipboardPanel.isOpen
-                    emojiPanel.isOpen = false
-                    triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     onToolbarCommand(CMD_CLIPBOARD_PANEL, null)
-                    mainHandler.post { renderLayout() }
+                    togglePanel(Panel.CLIPBOARD)
                 } else if (tool.cmd == CMD_ONE_HANDED) {
                     triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     setOneHanded(!oneHandedEnabled)
@@ -1135,7 +1162,7 @@ class KeyboardView(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (panelOpen) return false
+        if (panel.coversKeys) return false
         val sb = suggestionBarContainer
         if (sb != null && sb.visibility == VISIBLE && ev.y <= sb.bottom) {
             return false
@@ -1190,14 +1217,13 @@ class KeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (panelOpen) return super.onTouchEvent(event)
+        if (panel.coversKeys) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 // Not before it had a moment to be read: the first keys after it are mid-word.
                 if (sharedRowTipAt != 0L && event.eventTime - sharedRowTipAt > SHARED_ROW_TIP_MIN_MS) {
                     sharedRowTipAt = 0L
-                    mainHandler.removeCallbacks(hideTooltip)
-                    hideTooltip.run()
+                    tooltip.hide()
                 }
                 if (toolsOverWords) {
                     toolsOverWords = false
@@ -1301,7 +1327,7 @@ class KeyboardView(
                 // Arm glide tracking when a single finger touches down on a letter key in letters layout
                 if (glideTypingEnabled &&
                     onLetter &&
-                    !emojiPanel.isSearching &&
+                    panel != Panel.EMOJI_SEARCH &&
                     activePointers.size() == 1 &&
                     width > 0 &&
                     height > 0
@@ -1503,7 +1529,7 @@ class KeyboardView(
                     numpadOverrideActive = false
                     mainHandler.post { renderLayout() }
                 } else if (releasedCode == KEY_EMOJI) {
-                    emojiPanel.show(true)
+                    togglePanel(Panel.EMOJI)
                 } else {
                     if (releasedCode == KrustBridge.KEY_TO_LETTERS) {
                         numpadOverrideActive = false
@@ -1829,67 +1855,16 @@ class KeyboardView(
         dismissAltPopup()
         when {
             chosen == null -> Unit
-            chosen == EMOJI_OPENER -> emojiPanel.show(true)
+            chosen == EMOJI_OPENER -> togglePanel(Panel.EMOJI)
             chosen.codePointCount(0, chosen.length) == 1 ->
                 dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
             else -> onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, chosen)
         }
     }
 
-    /** Shows [label] over [area] of [anchor] for [durationMs], then hides it. */
-    internal fun flashTooltip(anchor: View, area: Rect, label: String, durationMs: Long) {
-        showTooltip(anchor, area, label)
-        mainHandler.postDelayed(hideTooltip, durationMs)
-    }
-
-    internal fun hideTooltip() {
-        mainHandler.removeCallbacks(hideTooltip)
-        hideTooltip.run()
-    }
-
-    /** [label] over [area] of [anchor] (in its coordinates), or under it where the keyboard ends above. */
-    internal fun showTooltip(anchor: View, area: Rect, label: String) {
-        hideTooltip()
-        val bubble = TextView(context).apply {
-            text = label
-            setTextColor(palette.keyText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(palette.popupBg)
-                setStroke(dp(1), palette.borderColor)
-            }
-        }
-        bubble.measure(
-            MeasureSpec.makeMeasureSpec(width - dp(8), MeasureSpec.AT_MOST),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        )
-        val w = bubble.measuredWidth
-        val h = bubble.measuredHeight
-        getLocationInWindow(screenLoc)
-        val anchorLoc = IntArray(2).also { anchor.getLocationInWindow(it) }
-        val minX = screenLoc[0] + dp(4)
-        val maxX = (screenLoc[0] + width - w - dp(4)).coerceAtLeast(minX)
-        val x = (anchorLoc[0] + area.centerX() - w / 2).coerceIn(minX, maxX)
-        val above = anchorLoc[1] + area.top - h - dp(4)
-        val y = if (above >= screenLoc[1]) above else anchorLoc[1] + area.bottom + dp(4)
-        tooltipPopup = PopupWindow(bubble, w, h, false).apply {
-            isTouchable = false
-            isClippingEnabled = false
-            showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
-        }
-    }
-
-    /** Left up a moment after the finger lifts, to finish reading. */
-    internal fun hideTooltipSoon() {
-        mainHandler.removeCallbacks(hideTooltip)
-        if (tooltipPopup != null) mainHandler.postDelayed(hideTooltip, 1200L)
-    }
-
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
-    internal fun onCommand(action: Int, payload: Int): Boolean =
-        if (emojiPanel.isSearching) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
+    private fun onCommand(action: Int, payload: Int): Boolean =
+        if (panel == Panel.EMOJI_SEARCH) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
 
     private fun dismissAltPopup() {
         altPopup?.dismiss()
@@ -1927,14 +1902,14 @@ class KeyboardView(
         }
     }
 
-    internal fun startBackspaceRepeat() {
+    private fun startBackspaceRepeat() {
         backspaceHeld = true
         backspaceTicks = 0
         mainHandler.removeCallbacks(backspaceRepeater)
         mainHandler.postDelayed(backspaceRepeater, 400L)
     }
 
-    internal fun stopBackspaceRepeat() {
+    private fun stopBackspaceRepeat() {
         backspaceHeld = false
         mainHandler.removeCallbacks(backspaceRepeater)
     }
@@ -2270,12 +2245,7 @@ class KeyboardView(
     private fun rowChars(chars: String): List<KeySpec> =
         chars.map { c -> KeySpec(c.toString(), c.code, 1f) }
 
-    internal fun dp(value: Int): Int =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            resources.displayMetrics
-        ).toInt()
+    private fun dp(value: Int): Int = context.dp(value)
 
     private fun resolveSuggestionAccentColor(): Int {
         return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
@@ -2442,7 +2412,7 @@ class KeyboardView(
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
-            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !panelOpen) VISIBLE else GONE
+            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !panel.coversKeys) VISIBLE else GONE
         }
 
         val pill = LinearLayout(context).apply {
@@ -2606,12 +2576,11 @@ class KeyboardView(
                 sharedRowTipShown = false
                 return@post
             }
-            showTooltip(
+            tooltip.flash(
                 toggle,
-                Rect(0, 0, toggle.width, toggle.height),
-                "Tap: tools over the words\nSwipe the row sideways: switch\nHold: toolbar settings"
+                "Tap: tools over the words\nSwipe the row sideways: switch\nHold: toolbar settings",
+                SHARED_ROW_TIP_MS
             )
-            mainHandler.postDelayed(hideTooltip, SHARED_ROW_TIP_MS)
             sharedRowTipAt = android.os.SystemClock.uptimeMillis()
             KiboPrefs.setSharedRowTipShown(context)
         }
@@ -2670,7 +2639,7 @@ class KeyboardView(
         }
         currentSuggestions = candidates
         currentWillAutoReplace = willAutoReplace
-        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panelOpen
+        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panel.coversKeys
         val bar = suggestionBarContainer ?: return
         val shared = sharedRowToolbar
         val hasWords = enabled && (pendingRemovalWord != null || !autoCorrectRevertWord.isNullOrEmpty() ||

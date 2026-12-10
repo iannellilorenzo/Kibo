@@ -5,8 +5,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.os.Handler
-import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,46 +23,28 @@ import android.widget.TextView
 import com.iannox.kibo.KeyboardView.Companion.STYLE_ACTION
 
 /**
- * The emoji grid in place of the keys, and the search that borrows the letter keys:
- * while it runs, [KeyboardView] routes keys and glides into [editQuery] instead of the app.
+ * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys
+ * ([Panel.EMOJI_SEARCH]): while it runs, the keyboard routes keys and glides into [editQuery].
  */
-internal class EmojiPanel(private val keyboard: KeyboardView) {
-    private val context = keyboard.context
-    private val palette get() = keyboard.palette
-    private val handler = Handler(Looper.getMainLooper())
+internal class EmojiPanel(private val host: PanelHost) {
+    private val context = host.view.context
+    private val palette get() = host.palette
     private val keyboardLoc = IntArray(2)
-
-    var isOpen = false
     private var variantPopup: PopupWindow? = null
 
-    // Non-null while searching emoji: the letter keys type into this query, not into the app.
-    private var query: StringBuilder? = null
+    private val query = StringBuilder()
     private var searchLabel: TextView? = null
     private var searchResults: LinearLayout? = null
 
-    val isSearching: Boolean get() = query != null
+    private fun dp(value: Int) = context.dp(value)
 
-    /** Closes the panel and the search without rebuilding: the caller is about to. */
-    fun reset() {
-        isOpen = false
-        query = null
-        dismissVariants()
-    }
-
-    private fun dp(value: Int) = keyboard.dp(value)
-
-    fun show(open: Boolean) {
-        isOpen = open
-        query = null
-        if (open) keyboard.clipboardPanel.isOpen = false
-        dismissVariants()
-        keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        // Rebuilding inside a child's click would remove that child mid-dispatch.
-        handler.post { keyboard.renderLayout() }
+    private fun switchTo(panel: Panel) {
+        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        host.switchTo(panel)
     }
 
     private fun commit(emoji: String) {
-        if (keyboard.onToolbarCommand(KiboImeService.CMD_COMMIT_TEXT, emoji)) KiboPrefs.recordRecentEmoji(context, emoji)
+        if (host.command(KiboImeService.CMD_COMMIT_TEXT, emoji)) KiboPrefs.recordRecentEmoji(context, emoji)
     }
 
     fun build(totalHeightPx: Int): View {
@@ -85,7 +65,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             onLongPress = { forms, cell ->
                 if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
             }
-            onLongPressEnd = { keyboard.hideTooltipSoon() }
+            onLongPressEnd = { host.tooltip.hideSoon() }
         }
         val scroller = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -95,7 +75,11 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
         }
 
         val tabs = ArrayList<TextView>(sections.size)
-        val tabColor = if (keyboard.themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.getEmojiTabColor(context)
+        val tabColor = if (KiboPrefs.getThemeMode(context) == KiboPrefs.THEME_DYNAMIC) {
+            palette.keyEnterBg
+        } else {
+            KiboPrefs.getEmojiTabColor(context)
+        }
         fun highlightTab(index: Int) {
             for ((i, tab) in tabs.withIndex()) {
                 tab.background = if (i == index) {
@@ -125,11 +109,11 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             text = "ABC"
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = keyboard.labelTypeface
+            typeface = host.labelFont
             setTextColor(if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK)
-            background = palette.buildKeyBackground(abcColor, lighten(abcColor), dp(keyboard.keyCornerRadiusDp).toFloat(), 0)
+            background = palette.buildKeyBackground(abcColor, lighten(abcColor), host.keyCornerRadiusPx, 0)
             layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginEnd = dp(4) }
-            setOnClickListener { show(false) }
+            setOnClickListener { switchTo(Panel.NONE) }
         })
         bar.addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_key_enter_search)
@@ -151,7 +135,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
                 contentDescription = section.name
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener {
-                    keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     scroller.scrollTo(0, grid.sectionTop(i))
                     highlightTab(i)
                 }
@@ -163,18 +147,17 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             imageTintList = ColorStateList.valueOf(palette.keyText)
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = "Delete"
-            background = keyboard.keyBackgroundForStyle(STYLE_ACTION)
+            background = host.keyBackground(STYLE_ACTION)
             layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) }
             setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.isPressed = true
-                        if (keyboard.onCommand(KrustBridge.ACTION_BACKSPACE, 0)) keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        keyboard.startBackspaceRepeat()
+                        host.pressBackspace()
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.isPressed = false
-                        keyboard.stopBackspaceRepeat()
+                        host.releaseBackspace()
                     }
                 }
                 true
@@ -229,7 +212,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
                     ellipsize = TextUtils.TruncateAt.END
                 })
                 setOnClickListener {
-                    keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     commit(variant)
                     KiboPrefs.setEmojiTone(context, variants[0], variant)
                     grid.tones = KiboPrefs.getEmojiTones(context)
@@ -238,14 +221,14 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             })
         }
         list.measure(
-            View.MeasureSpec.makeMeasureSpec(keyboard.width - dp(8), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(host.view.width - dp(8), View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val popupW = list.measuredWidth
         val popupH = list.measuredHeight
-        keyboard.getLocationInWindow(keyboardLoc)
+        host.view.getLocationInWindow(keyboardLoc)
         val minX = keyboardLoc[0] + dp(4)
-        val maxX = (keyboardLoc[0] + keyboard.width - popupW - dp(4)).coerceAtLeast(minX)
+        val maxX = (keyboardLoc[0] + host.view.width - popupW - dp(4)).coerceAtLeast(minX)
         val gridLoc = IntArray(2).also { grid.getLocationInWindow(it) }
         val x = (gridLoc[0] + cell.centerX() - popupW / 2).coerceIn(minX, maxX)
         // Six rows are taller than the space above most cells: they cover the grid, not leave the keyboard.
@@ -254,19 +237,19 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             isTouchable = true
             isOutsideTouchable = true
             isClippingEnabled = false
-            showAtLocation(keyboard, Gravity.NO_GRAVITY, x, y)
+            showAtLocation(host.view, Gravity.NO_GRAVITY, x, y)
         }
     }
 
     private fun showName(anchor: View, area: Rect, emoji: String) {
         val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: return
-        keyboard.showTooltip(anchor, area, name)
+        host.tooltip.show(anchor, name, area)
     }
 
     fun dismissVariants() {
         variantPopup?.dismiss()
         variantPopup = null
-        keyboard.hideTooltip()
+        host.tooltip.hide()
     }
 
     /** The pressed shade of a custom key color. */
@@ -277,36 +260,25 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
     )
 
     /** While searching, keys and glides edit the query instead of the app's text. */
-    /** While searching, keys and glides edit the query instead of the app's text. */
-    fun editQuery(action: Int, payload: Int): Boolean {
-        val text = query ?: return false
-        when (action) {
-            KrustBridge.ACTION_COMMIT_CHAR -> text.appendCodePoint(payload)
-            KrustBridge.ACTION_BACKSPACE -> {
-                if (text.isEmpty()) return false
-                text.setLength(text.offsetByCodePoints(text.length, -1))
-            }
-            KrustBridge.ACTION_DELETE_WORD -> text.setLength(0)
-            KrustBridge.ACTION_ENTER -> {
-                query = null
-                handler.post { keyboard.renderLayout() }
-                return true
-            }
-            else -> return false
+    fun editQuery(action: Int, payload: Int): Boolean = when (EmojiQuery.edit(query, action, payload)) {
+        EmojiQuery.Edit.CHANGED -> {
+            updateSearch()
+            true
         }
-        updateSearch()
-        return true
+        EmojiQuery.Edit.DONE -> {
+            host.switchTo(Panel.NONE)
+            true
+        }
+        EmojiQuery.Edit.IGNORED -> false
     }
 
     private fun openSearch() {
-        keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        isOpen = false
         dismissVariants()
-        query = StringBuilder()
+        query.setLength(0)
         // Parsed while the first letters are typed, not on the first keystroke.
         EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
         EmojiData.preload(context, "EN")
-        handler.post { keyboard.renderLayout() }
+        switchTo(Panel.EMOJI_SEARCH)
     }
 
     /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
@@ -324,7 +296,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = "Back to emoji"
             layoutParams = LayoutParams(dp(36), LayoutParams.MATCH_PARENT)
-            setOnClickListener { show(true) }
+            setOnClickListener { switchTo(Panel.EMOJI) }
         })
         val label = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -332,7 +304,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
             ellipsize = TextUtils.TruncateAt.START
             maxWidth = (context.resources.displayMetrics.widthPixels * 0.35f).toInt()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = keyboard.keyFont
+            typeface = host.keyFont
             setPadding(dp(12), 0, dp(12), 0)
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
@@ -358,7 +330,7 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
     }
 
     private fun updateSearch() {
-        val query = query?.toString() ?: return
+        val query = query.toString()
         searchLabel?.apply {
             text = query.ifEmpty { "Search emoji" }
             setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
@@ -377,16 +349,16 @@ internal class EmojiPanel(private val keyboard: KeyboardView) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                 layoutParams = LayoutParams(dp(42), LayoutParams.MATCH_PARENT)
                 setOnClickListener {
-                    keyboard.triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                    host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                     commit(emoji)
                 }
                 setOnLongClickListener {
-                    keyboard.triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
+                    host.haptic(HapticFeedbackConstants.LONG_PRESS)
                     showName(it, Rect(0, 0, it.width, it.height), emoji)
                     true
                 }
                 setOnTouchListener { _, ev ->
-                    if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) keyboard.hideTooltipSoon()
+                    if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
                     false
                 }
             })

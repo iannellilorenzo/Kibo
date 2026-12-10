@@ -132,7 +132,6 @@ class KeyboardView(
     private var keyGapDp = 6
     private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
-    private var glideTrailScale = 1f
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
     // the lookup falls back to the default sans-serif.
     private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
@@ -231,53 +230,13 @@ class KeyboardView(
     }
 
     private var glideTypingEnabled = true
-    private var glideTrailEnabled = true
-    private var glideTrailStyle = KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED
-    private var glideTrailColor = KiboPrefs.DEFAULT_GLIDE_TRAIL_COLOR
-
-    private var glidePointerId = -1
-    private var glideDownX = 0f
-    private var glideDownY = 0f
-    private var glideActive = false
-    private var glideInitialCharCommitted = false
-    private var glideStartShiftState = KrustBridge.SHIFT_OFF
-    private var glidePrevWord = ""
+    private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
+        onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
+    }
     private var keyGeometry: Triple<String, FloatArray, FloatArray>? = null
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
     var lastGlideTrace: GlideSampleRecorder.Trace? = null
         private set
-    private var lastLiveGlideDecodeMs = 0L
-    private val glideDecodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "KiboGlideDecode").apply { isDaemon = true }
-    }
-    private val glideDecodeGen = java.util.concurrent.atomic.AtomicInteger(0)
-    private val glideRawXs = ArrayList<Float>(128)
-    private val glideRawYs = ArrayList<Float>(128)
-    private val glideNormXs = ArrayList<Float>(128)
-    private val glideNormYs = ArrayList<Float>(128)
-
-    private var trailFadeAlpha = 0f
-    private val glideTrailPath = android.graphics.Path()
-    private val glideTrailPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-    }
-    private val smoothTrailStrokePx = 4.5f * resources.displayMetrics.density
-    private val trailFadeStep = object : Runnable {
-        override fun run() {
-            if (trailFadeAlpha <= 0.04f) {
-                trailFadeAlpha = 0f
-                glideRawXs.clear()
-                glideRawYs.clear()
-                invalidate()
-                return
-            }
-            trailFadeAlpha = (trailFadeAlpha - 0.14f).coerceAtLeast(0f)
-            invalidate()
-            mainHandler.postDelayed(this, 16L)
-        }
-    }
 
     private var suggestionBarContainer: LinearLayout? = null
     private val suggestionSlots = ArrayList<TextView>(3)
@@ -456,7 +415,7 @@ class KeyboardView(
         keyGapDp = KiboPrefs.KEY_GAP_DP.get(context)
         keyLabelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
-        glideTrailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
+        glide.trailWidthScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
         hapticMuteDnd = KiboPrefs.isHapticMuteDndEnabled(context)
         hapticMuteVibrate = KiboPrefs.isHapticMuteVibrateEnabled(context)
@@ -473,9 +432,9 @@ class KeyboardView(
         }
 
         glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
-        glideTrailEnabled = KiboPrefs.isGlideTrailEnabled(context)
-        glideTrailStyle = KiboPrefs.getGlideTrailStyle(context)
-        glideTrailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
+        glide.trailEnabled = KiboPrefs.isGlideTrailEnabled(context)
+        glide.trailStyle = KiboPrefs.getGlideTrailStyle(context)
+        glide.trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
             palette.keyEnterBg
         } else {
             KiboPrefs.getGlideTrailColor(context)
@@ -538,88 +497,17 @@ class KeyboardView(
         }
     }
 
-    private fun addGlidePoint(x: Float, y: Float) {
-        glideRawXs.add(x)
-        glideRawYs.add(y)
-        glideNormXs.add((x / width.toFloat()).coerceIn(0f, 1f))
-        glideNormYs.add((y / height.toFloat()).coerceIn(0f, 1f))
-    }
-
-    private fun resetGlideGesture(fadeOut: Boolean) {
-        glideDecodeGen.incrementAndGet()
-        glidePointerId = -1
-        glideActive = false
-        glideInitialCharCommitted = false
-        glideNormXs.clear()
-        glideNormYs.clear()
-        if (fadeOut && glideTrailEnabled && glideRawXs.size >= 2) {
-            trailFadeAlpha = 1f
-            mainHandler.removeCallbacks(trailFadeStep)
-            mainHandler.postDelayed(trailFadeStep, 30L)
-        } else {
-            trailFadeAlpha = 0f
-            glideRawXs.clear()
-            glideRawYs.clear()
-            mainHandler.removeCallbacks(trailFadeStep)
-            invalidate()
-        }
-    }
-
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
-        val totalPts = glideRawXs.size
-        if (!glideTrailEnabled || trailFadeAlpha <= 0f || totalPts < 2) return
-
-        val rgb = glideTrailColor and 0x00FFFFFF
-        val maxTailPoints = 26
-        val startIdx = (totalPts - maxTailPoints).coerceAtLeast(0)
-
-        if (glideTrailStyle == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH) {
-            // Quadratic segments through the midpoints keep the stroke C1-continuous
-            // even at the coarse touch sampling rate of fast swipes.
-            val lastIdx = totalPts - 1
-            glideTrailPath.rewind()
-            glideTrailPath.moveTo(glideRawXs[startIdx], glideRawYs[startIdx])
-            for (i in (startIdx + 1) until lastIdx) {
-                glideTrailPath.quadTo(
-                    glideRawXs[i],
-                    glideRawYs[i],
-                    (glideRawXs[i] + glideRawXs[i + 1]) * 0.5f,
-                    (glideRawYs[i] + glideRawYs[i + 1]) * 0.5f
-                )
-            }
-            glideTrailPath.lineTo(glideRawXs[lastIdx], glideRawYs[lastIdx])
-            glideTrailPaint.strokeWidth = smoothTrailStrokePx * glideTrailScale
-            glideTrailPaint.color = rgb or ((trailFadeAlpha * 210f).toInt().coerceIn(0, 255) shl 24)
-            canvas.drawPath(glideTrailPath, glideTrailPaint)
-            return
-        }
-
-        val span = (totalPts - 1 - startIdx).coerceAtLeast(1)
-        val maxStroke = dp(7).toFloat() * (0.45f + 0.55f * trailFadeAlpha) * glideTrailScale
-        val minStroke = dp(1).toFloat() * glideTrailScale
-
-        for (i in (startIdx + 1) until totalPts) {
-            val t = (i - startIdx).toFloat() / span.toFloat()
-            val eased = t * t
-            val alphaInt = (trailFadeAlpha * (35f + 175f * eased)).toInt().coerceIn(0, 255)
-            glideTrailPaint.color = rgb or (alphaInt shl 24)
-            glideTrailPaint.strokeWidth = minStroke + (maxStroke - minStroke) * t
-            canvas.drawLine(
-                glideRawXs[i - 1],
-                glideRawYs[i - 1],
-                glideRawXs[i],
-                glideRawYs[i],
-                glideTrailPaint
-            )
-        }
+        glide.draw(canvas)
     }
+
     fun cancelActiveTouches() {
         dismissKeyPreview()
         dismissAltPopup()
         cancelLongPressTimer()
         cancelSymbolsHoldTimer()
-        resetGlideGesture(fadeOut = false)
+        glide.cancel()
         flickPointerId = -1
         stopBackspaceRepeat()
         stopToolbarRepeat()
@@ -1336,21 +1224,11 @@ class KeyboardView(
                     width > 0 &&
                     height > 0
                 ) {
-                    mainHandler.removeCallbacks(trailFadeStep)
-                    glidePointerId = pointerId
-                    glideDownX = x
-                    glideDownY = y
-                    glideActive = false
-                    glideInitialCharCommitted = (action == KrustBridge.ACTION_COMMIT_CHAR) || flushChar
-                    glideStartShiftState = shiftBeforeDown
-                    glideRawXs.clear()
-                    glideRawYs.clear()
-                    glideNormXs.clear()
-                    glideNormYs.clear()
-                    addGlidePoint(x, y)
+                    val initialCharCommitted = action == KrustBridge.ACTION_COMMIT_CHAR || flushChar
+                    glide.arm(pointerId, x, y, initialCharCommitted, shiftBeforeDown)
                 } else if (activePointers.size() > 1) {
                     // Multi-touch fast chord typing cancels single-finger glide
-                    resetGlideGesture(fadeOut = false)
+                    glide.cancel()
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -1382,11 +1260,8 @@ class KeyboardView(
                         continue
                     }
 
-                    if (pointerId == glidePointerId && altPopup == null && width > 0 && height > 0) {
-                        val startSlop = dp(20).toFloat()
-                        if (!glideActive && hypot(x - glideDownX, y - glideDownY) > startSlop) {
-                            glideActive = true
-                            trailFadeAlpha = 1f
+                    if (pointerId == glide.pointerId && altPopup == null && width > 0 && height > 0) {
+                        if (glide.passedSlop(x, y, dp(20).toFloat())) {
                             popLastLetterTap()
                             dismissKeyPreview()
                             cancelLongPressTimer()
@@ -1394,45 +1269,9 @@ class KeyboardView(
                             if (startIdx in keyViews.indices) {
                                 keyViews[startIdx].isPressed = false
                             }
-                            glidePrevWord = glideContextProvider?.invoke(glideInitialCharCommitted).orEmpty()
+                            glide.start(glideContextProvider?.invoke(glide.initialCharCommitted).orEmpty())
                         }
-                        if (glideActive) {
-                            // Android batches touch samples per frame; on fast swipes the
-                            // in-between ones carry the corners the decoder needs.
-                            for (h in 0 until event.historySize) {
-                                addGlidePoint(event.getHistoricalX(i, h), event.getHistoricalY(i, h))
-                            }
-                            addGlidePoint(x, y)
-                            if (glideTrailEnabled) {
-                                invalidate()
-                            }
-                            val now = android.os.SystemClock.uptimeMillis()
-                            if (now - lastLiveGlideDecodeMs >= 45L && glideNormXs.size >= 4) {
-                                lastLiveGlideDecodeMs = now
-                                val xsSnapshot = glideNormXs.toFloatArray()
-                                val ysSnapshot = glideNormYs.toFloatArray()
-                                val hadInitial = glideInitialCharCommitted
-                                val startShift = glideStartShiftState
-                                val prevWord = glidePrevWord
-                                val gen = glideDecodeGen.incrementAndGet()
-                                glideDecodeExecutor.execute {
-                                    if (glideDecodeGen.get() != gen) return@execute
-                                    val live = KrustBridge.safeDecodeGlide(
-                                        xsSnapshot,
-                                        ysSnapshot,
-                                        prevWord,
-                                        maxResults = 3
-                                    ).filter { it.isNotBlank() }
-                                    if (live.isNotEmpty() && glideDecodeGen.get() == gen) {
-                                        mainHandler.post {
-                                            if (glideActive && glideDecodeGen.get() == gen) {
-                                                onGlideCandidates?.invoke(live, hadInitial, startShift, false)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        if (glide.isActive) glide.addSamples(event, i)
                         continue
                     }
 
@@ -1468,13 +1307,13 @@ class KeyboardView(
                     swipeUpChar(event.getX(idx), event.getY(idx), event.eventTime)
                 } else null
                 if (swipedUp != null) {
-                    if (pointerId == glidePointerId) {
+                    if (pointerId == glide.pointerId) {
                         // The glide took back the tap its first key recorded; the flicked character is that tap.
-                        if (glideActive && width > 0 && height > 0) {
+                        if (glide.isActive && width > 0 && height > 0) {
                             recentTapXs.add((flickDownX / width).coerceIn(0f, 1f))
                             recentTapYs.add((flickDownY / height).coerceIn(0f, 1f))
                         }
-                        resetGlideGesture(fadeOut = false)
+                        glide.cancel()
                     }
                     // Drop the letter still pending in the engine, then release the finger there.
                     KrustBridge.onLongPressActivated(pointerId)
@@ -1483,30 +1322,16 @@ class KeyboardView(
                     return true
                 }
 
-                if (pointerId == glidePointerId) {
-                    val wasGliding = glideActive
-                    val hadInitialChar = glideInitialCharCommitted
-                    val prevWord = glidePrevWord
-                    val startShift = glideStartShiftState
-                    val normXsCopy = glideNormXs.toFloatArray()
-                    val normYsCopy = glideNormYs.toFloatArray()
-                    resetGlideGesture(fadeOut = wasGliding)
-
-                    if (wasGliding) {
-                        KrustBridge.onPointerUp(pointerId)
-                        updateShiftVisuals()
-                        val finalCandidates = KrustBridge.safeDecodeGlide(
-                            normXsCopy,
-                            normYsCopy,
-                            prevWord,
-                            maxResults = 3
-                        ).filter { it.isNotBlank() }
-                        lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
-                            GlideSampleRecorder.Trace(normXsCopy, normYsCopy, chars, kxs, kys, height / width.toFloat())
-                        }
-                        onGlideCandidates?.invoke(finalCandidates, hadInitialChar, startShift, true)
-                        return true
+                val stroke = if (pointerId == glide.pointerId) glide.finish() else null
+                if (stroke != null) {
+                    KrustBridge.onPointerUp(pointerId)
+                    updateShiftVisuals()
+                    val candidates = GlideTracker.decode(stroke.xs, stroke.ys, stroke.prevWord)
+                    lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
+                        GlideSampleRecorder.Trace(stroke.xs, stroke.ys, chars, kxs, kys, height / width.toFloat())
                     }
+                    onGlideCandidates?.invoke(candidates, stroke.initialCharCommitted, stroke.startShift, true)
+                    return true
                 }
 
                 // Quick tap on ?123 -> switch Rust engine to Symbols layout cleanly
@@ -1669,7 +1494,7 @@ class KeyboardView(
     private fun retractSwipeUpPreview() {
         if (!flickPreviewShown) return
         flickPreviewShown = false
-        if (glideActive || !keyPreviewEnabled) dismissKeyPreview() else showKeyPreview(flickKeyIdx)
+        if (glide.isActive || !keyPreviewEnabled) dismissKeyPreview() else showKeyPreview(flickKeyIdx)
     }
 
     /**

@@ -46,7 +46,7 @@ internal class ClipboardPanel(
     private val context = host.view.context
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
-    private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.MAX_CLIPBOARD_ITEMS)
+    private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.CLIPBOARD_MAX_ITEMS.max)
     private fun dp(value: Int) = context.dp(value)
 
     private var expandedId: Long? = null

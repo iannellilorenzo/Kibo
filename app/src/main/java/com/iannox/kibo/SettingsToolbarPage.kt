@@ -16,16 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
-    var locked = KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.TOOLBAR)
-    var items = KiboPrefs.getToolbarConfig(this)
-
-    val card = createCardContainer()
-    val header = createCardHeader()
-    header.addView(cardTitle(PAGE_TOOLBAR))
-
-    lateinit var menu: SettingsActivity.CardMenu
-    card.addView(header)
-
+    val items = KiboPrefs.getToolbarConfig(this)
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -61,28 +52,18 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
         setViewTreeEnabled(listContainer, toolbarOn)
     }
 
-    fun rebuildRows() {
-        listContainer.removeAllViews()
-        for (item in items) {
-            listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
-        }
-        applySubControlsState(!locked && KiboPrefs.TOOLBAR_ENABLED.get(this))
-    }
-
-    body.addView(createSwitchRow(
+    body.addView(createBoolSettingSwitch(
         title = "Show command toolbar",
         subtitle = "Pin customizable action bar above keyboard",
-        initialValue = KiboPrefs.TOOLBAR_ENABLED.get(this)
+        setting = KiboPrefs.TOOLBAR_ENABLED
     ) { checked ->
-        KiboPrefs.TOOLBAR_ENABLED.set(this, checked)
         applySubControlsState(checked)
     })
-    sharedRow = createSwitchRow(
+    sharedRow = createBoolSettingSwitch(
         title = "Share the suggestion row",
         subtitle = "Tools show while there are no words to suggest, so the keyboard is one row shorter",
-        initialValue = KiboPrefs.TOOLBAR_SHARED_ROW.get(this)
-    ) { checked ->
-        KiboPrefs.TOOLBAR_SHARED_ROW.set(this, checked)
+        setting = KiboPrefs.TOOLBAR_SHARED_ROW
+    ) {
         applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
     }
     body.addView(divider())
@@ -93,35 +74,19 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     body.addView(subtitleHint)
     body.addView(listContainer)
 
-    fun renderLockState() {
-        setViewTreeEnabled(body, !locked)
-        if (!locked) {
-            applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
-        }
-        menu.renderLock(locked)
+    for (item in items) {
+        listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
     }
-
-    menu = CardMenu(
-        title = PAGE_TOOLBAR,
-        previewHost = body,
-        isLocked = { locked },
-        onToggleLock = {
-            locked = !locked
-            KiboPrefs.setGroupLocked(this, KiboPrefs.SettingsGroup.TOOLBAR, locked)
-            renderLockState()
-        },
-        onReset = {
-            items = KiboPrefs.resetToolbarConfig(this)
-            rebuildRows()
-        }
-    )
-    header.addView(menu.view)
-
-    rebuildRows()
-    renderLockState()
-    card.addView(body)
-    addSection(PAGE_TOOLBAR, R.drawable.ic_set_toolbar, "Which tools show, in what order", card, body)
-    return card
+    return createLockableGroupCard(
+        groupTitle = PAGE_TOOLBAR,
+        icon = R.drawable.ic_set_toolbar,
+        summary = "Which tools show, in what order",
+        body = body,
+        group = KiboPrefs.SettingsGroup.TOOLBAR,
+        withPreview = true
+    ) { locked ->
+        if (!locked) applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
+    }
 }
 
 private fun SettingsActivity.createTwoOptionSelectorRow(

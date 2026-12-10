@@ -28,18 +28,6 @@ object KiboPrefs {
     private const val KEY_CUSTOM_SYM2_CHARS = "custom_sym2_chars_v1"
     private const val KEY_CUSTOM_LETTER_CHARS = "custom_letter_chars_v1"
 
-    const val MIN_CLIPBOARD_ITEMS = 1
-    const val MAX_CLIPBOARD_ITEMS = 50
-    const val DEFAULT_CLIPBOARD_ITEMS = 20
-
-    const val MIN_CLIPBOARD_TTL_MIN = 1
-    const val MAX_CLIPBOARD_TTL_MIN = 120
-    const val DEFAULT_CLIPBOARD_TTL_MIN = 10
-
-    const val MIN_CLIPBOARD_PINNED_TTL_MIN = 15
-    const val MAX_CLIPBOARD_PINNED_TTL_MIN = 1440
-    const val DEFAULT_CLIPBOARD_PINNED_TTL_MIN = 120
-
     const val THEME_DARK = 0
     const val THEME_AMOLED = 1
     const val THEME_LIGHT = 2
@@ -220,26 +208,6 @@ object KiboPrefs {
     val EMOJI_ABC_COLOR = int("emoji_abc_color", DEFAULT_EMOJI_ABC_COLOR, group = SettingsGroup.LAYOUT)
 
     val KEY_SOUND = bool("key_sound_enabled", false, SettingsGroup.FEEDBACK)
-
-    const val MIN_KEY_HEIGHT_DP = 38
-    const val MAX_KEY_HEIGHT_DP = 66
-    const val DEFAULT_KEY_HEIGHT_DP = 52
-
-    const val MIN_LONG_PRESS_MS = 50
-    const val MAX_LONG_PRESS_MS = 300
-    const val DEFAULT_LONG_PRESS_MS = 220
-
-    const val MIN_NUMPAD_LONG_PRESS_MS = 100
-    const val MAX_NUMPAD_LONG_PRESS_MS = 600
-    const val DEFAULT_NUMPAD_LONG_PRESS_MS = 280
-
-    const val MIN_CHAR_DELETE_MS = 15
-    const val MAX_CHAR_DELETE_MS = 120
-    const val DEFAULT_CHAR_DELETE_MS = 45
-
-    const val MIN_WORD_DELETE_MS = 40
-    const val MAX_WORD_DELETE_MS = 250
-    const val DEFAULT_WORD_DELETE_MS = 90
 
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,.";
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>";
@@ -1189,12 +1157,12 @@ object KiboPrefs {
 
     val KEY_PREVIEW = bool("key_preview", true, SettingsGroup.APPEARANCE)
 
-    val TOOLBAR_ENABLED = bool("toolbar_enabled", true, group = null)
+    val TOOLBAR_ENABLED = bool("toolbar_enabled", true, SettingsGroup.TOOLBAR)
 
-    val TOOLBAR_MULTI_ROW = bool("toolbar_multi_row", false, group = null)
+    val TOOLBAR_MULTI_ROW = bool("toolbar_multi_row", false, SettingsGroup.TOOLBAR)
 
     /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
-    val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, group = null)
+    val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, SettingsGroup.TOOLBAR)
 
     fun getToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
         val raw = prefs(context).getString(KEY_TOOLBAR_ITEMS, null)
@@ -1225,32 +1193,17 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_TOOLBAR_ITEMS, serialized).apply()
     }
 
-    fun resetToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
-        resetGroup(context, SettingsGroup.TOOLBAR)
-        return getToolbarConfig(context)
-    }
-
     val AUTO_CAPS = bool("auto_caps", false, SettingsGroup.TYPING, onChange = { context, _ -> syncToRust(context) })
 
     val NUMBER_ROW = bool("number_row", false, SettingsGroup.LAYOUT)
 
     val SYMBOLS_NUMBER_ROW = bool("symbols_number_row", true, SettingsGroup.LAYOUT)
 
-    val KEY_HEIGHT_DP = int(
-        "key_height_dp",
-        DEFAULT_KEY_HEIGHT_DP,
-        MIN_KEY_HEIGHT_DP..MAX_KEY_HEIGHT_DP,
-        SettingsGroup.LAYOUT
-    )
+    val KEY_HEIGHT_DP = int("key_height_dp", 52, 38..66, SettingsGroup.LAYOUT)
 
     val SPLIT_LANDSCAPE = bool("split_landscape", true, SettingsGroup.LAYOUT)
 
-    val BACKSPACE_CHAR_SPEED_MS = int(
-        "backspace_char_speed_ms",
-        DEFAULT_CHAR_DELETE_MS,
-        MIN_CHAR_DELETE_MS..MAX_CHAR_DELETE_MS,
-        SettingsGroup.FEEDBACK
-    )
+    val BACKSPACE_CHAR_SPEED_MS = int("backspace_char_speed_ms", 45, 15..120, SettingsGroup.FEEDBACK)
 
     val BACKSPACE_BY_WORD = bool(
         "backspace_by_word",
@@ -1259,26 +1212,11 @@ object KiboPrefs {
         onChange = { context, _ -> syncToRust(context) }
     )
 
-    val BACKSPACE_WORD_SPEED_MS = int(
-        "backspace_word_speed_ms",
-        DEFAULT_WORD_DELETE_MS,
-        MIN_WORD_DELETE_MS..MAX_WORD_DELETE_MS,
-        SettingsGroup.FEEDBACK
-    )
+    val BACKSPACE_WORD_SPEED_MS = int("backspace_word_speed_ms", 90, 40..250, SettingsGroup.FEEDBACK)
 
-    val LONG_PRESS_DELAY_MS = int(
-        "long_press_delay_ms",
-        DEFAULT_LONG_PRESS_MS,
-        MIN_LONG_PRESS_MS..MAX_LONG_PRESS_MS,
-        SettingsGroup.FEEDBACK
-    )
+    val LONG_PRESS_DELAY_MS = int("long_press_delay_ms", 220, 50..300, SettingsGroup.FEEDBACK)
 
-    val NUMPAD_LONG_PRESS_MS = int(
-        "numpad_long_press_ms",
-        DEFAULT_NUMPAD_LONG_PRESS_MS,
-        MIN_NUMPAD_LONG_PRESS_MS..MAX_NUMPAD_LONG_PRESS_MS,
-        SettingsGroup.FEEDBACK
-    )
+    val NUMPAD_LONG_PRESS_MS = int("numpad_long_press_ms", 280, 100..600, SettingsGroup.FEEDBACK)
 
     val HAPTIC_ENABLED = bool("haptic_enabled", true, SettingsGroup.FEEDBACK)
 
@@ -1413,18 +1351,12 @@ object KiboPrefs {
     // Reading the history drops what the new limits no longer allow.
     private val trimClipboard: (Context, Int) -> Unit = { context, _ -> ClipboardHistory.entries(context) }
 
-    val CLIPBOARD_MAX_ITEMS = int(
-        "clipboard_max_items",
-        DEFAULT_CLIPBOARD_ITEMS,
-        MIN_CLIPBOARD_ITEMS..MAX_CLIPBOARD_ITEMS,
-        SettingsGroup.CLIPBOARD,
-        onChange = trimClipboard
-    )
+    val CLIPBOARD_MAX_ITEMS = int("clipboard_max_items", 20, 1..50, SettingsGroup.CLIPBOARD, onChange = trimClipboard)
 
     val CLIPBOARD_TTL_MINUTES = int(
         "clipboard_ttl_minutes",
-        DEFAULT_CLIPBOARD_TTL_MIN,
-        MIN_CLIPBOARD_TTL_MIN..MAX_CLIPBOARD_TTL_MIN,
+        10,
+        1..120,
         SettingsGroup.CLIPBOARD,
         onChange = trimClipboard
     )
@@ -1434,8 +1366,8 @@ object KiboPrefs {
 
     val CLIPBOARD_PINNED_TTL_MINUTES = int(
         "clipboard_pinned_ttl_minutes",
-        DEFAULT_CLIPBOARD_PINNED_TTL_MIN,
-        MIN_CLIPBOARD_PINNED_TTL_MIN..MAX_CLIPBOARD_PINNED_TTL_MIN,
+        120,
+        15..1440,
         SettingsGroup.CLIPBOARD,
         onChange = trimClipboard
     )

@@ -28,7 +28,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val trailWord = "ciao"
 
     private lateinit var palette: KeyboardPalette
-    private var rowHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var gapPx = 0f
     private var bottomPadPx = 0f
     private var labelScale = 1f

@@ -18,12 +18,11 @@ import com.iannox.kibo.learning.LearnedWordsActivity
 
 internal fun SettingsActivity.createDictionariesCard(): View {
     val dictionaryBody = verticalBody()
-    dictionaryBody.addView(createSwitchRow(
+    dictionaryBody.addView(createBoolSettingSwitch(
         title = "Built-in IT + EN dictionary",
         subtitle = "Use Kibo's bundled core vocabulary alongside imported dictionaries",
-        initialValue = KiboPrefs.BASE_DICT_ENABLED.get(this)
-    ) { checked ->
-        KiboPrefs.BASE_DICT_ENABLED.set(this, checked)
+        setting = KiboPrefs.BASE_DICT_ENABLED
+    ) {
         KiboDictionaryLoader.reloadAllAsync(this)
     })
     dictionaryBody.addView(divider())

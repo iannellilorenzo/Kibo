@@ -17,39 +17,32 @@ internal fun SettingsActivity.createAppearanceCard(): View {
         themeDependentRefreshers.forEach { it() }
     })
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "AMOLED settings",
         subtitle = "Pure black, always dark Settings screens",
-        initialValue = KiboPrefs.SETTINGS_AMOLED.get(this)
-    ) { checked ->
-        KiboPrefs.SETTINGS_AMOLED.set(this, checked)
+        setting = KiboPrefs.SETTINGS_AMOLED
+    ) {
         // Every color on screen was resolved under the old theme.
         recreate()
     })
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "Key borders",
         subtitle = "Draw subtle 1dp outlines around keys",
-        initialValue = KiboPrefs.KEY_BORDERS.get(this)
-    ) { checked ->
-        KiboPrefs.KEY_BORDERS.set(this, checked)
-    })
+        setting = KiboPrefs.KEY_BORDERS
+    ))
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "Key press preview",
         subtitle = "Show floating character bubble above pressed keys",
-        initialValue = KiboPrefs.KEY_PREVIEW.get(this)
-    ) { checked ->
-        KiboPrefs.KEY_PREVIEW.set(this, checked)
-    })
+        setting = KiboPrefs.KEY_PREVIEW
+    ))
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "Animations",
         subtitle = "Scale keys as you press them and fade the suggestion row when it changes",
-        initialValue = KiboPrefs.ANIMATIONS.get(this)
-    ) { checked ->
-        KiboPrefs.ANIMATIONS.set(this, checked)
-    })
+        setting = KiboPrefs.ANIMATIONS
+    ))
     // Picking a corner character only matters while the corner shows it or a swipe up types it.
     val cornerCharsGroup = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -68,28 +61,24 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     }
     updateCornerCharsGroup()
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "Key hints",
         subtitle = "Show each letter's corner character, like the 1 on q",
-        initialValue = KiboPrefs.KEY_HINTS.get(this)
-    ) { checked ->
-        KiboPrefs.KEY_HINTS.set(this, checked)
+        setting = KiboPrefs.KEY_HINTS
+    ) {
         updateCornerCharsGroup()
     })
-    val swipeUpPreviewRow = createSwitchRow(
+    val swipeUpPreviewRow = createBoolSettingSwitch(
         title = "Preview the swipe-up character",
         subtitle = "Show it above the key while a swipe up will type it",
-        initialValue = KiboPrefs.SWIPE_UP_PREVIEW.get(this)
-    ) { checked ->
-        KiboPrefs.SWIPE_UP_PREVIEW.set(this, checked)
-    }
+        setting = KiboPrefs.SWIPE_UP_PREVIEW
+    )
     appearanceBody.addView(divider())
-    appearanceBody.addView(createSwitchRow(
+    appearanceBody.addView(createBoolSettingSwitch(
         title = "Swipe up for the corner character",
         subtitle = "A quick swipe up on a letter types its corner character, without holding",
-        initialValue = KiboPrefs.SWIPE_UP_ALTERNATE.get(this)
+        setting = KiboPrefs.SWIPE_UP_ALTERNATE
     ) { checked ->
-        KiboPrefs.SWIPE_UP_ALTERNATE.set(this, checked)
         setViewTreeEnabled(swipeUpPreviewRow, checked)
         updateCornerCharsGroup()
     })

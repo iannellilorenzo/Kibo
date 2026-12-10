@@ -14,13 +14,11 @@ import android.widget.TextView
 
 internal fun SettingsActivity.createCorrectionCard(): View {
     val correctionBody = verticalBody()
-    val autoCorrectRow = createSwitchRow(
+    val autoCorrectRow = createBoolSettingSwitch(
         title = "Auto-correction",
         subtitle = "Replace clear typos with the primary suggestion when a word ends with Space or punctuation",
-        initialValue = KiboPrefs.AUTO_CORRECT_ENABLED.get(this)
-    ) { checked ->
-        KiboPrefs.AUTO_CORRECT_ENABLED.set(this, checked)
-    }
+        setting = KiboPrefs.AUTO_CORRECT_ENABLED
+    )
 
     val accentPickerSection = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -72,66 +70,53 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         updateAccentPickerState()
     })
 
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Suggestion strip",
         subtitle = "Show offline word predictions and corrections above the toolbar",
-        initialValue = KiboPrefs.SUGGESTIONS_ENABLED.get(this)
+        setting = KiboPrefs.SUGGESTIONS_ENABLED
     ) { checked ->
-        KiboPrefs.SUGGESTIONS_ENABLED.set(this, checked)
         setViewTreeEnabled(autoCorrectRow, checked)
         updateAccentPickerState()
     })
     correctionBody.addView(divider())
     correctionBody.addView(autoCorrectRow)
     correctionBody.addView(divider())
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Backspace undoes a correction",
         subtitle = "Right after an auto-correction, Backspace brings back what you typed",
-        initialValue = KiboPrefs.UNDO_AUTOCORRECT.get(this)
-    ) { checked ->
-        KiboPrefs.UNDO_AUTOCORRECT.set(this, checked)
-    })
+        setting = KiboPrefs.UNDO_AUTOCORRECT
+    ))
     correctionBody.addView(divider())
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Correct the word before a swipe",
         subtitle = "Swiping right after a typed word fixes that word as Space would; off, it stays as typed",
-        initialValue = KiboPrefs.CORRECT_BEFORE_GLIDE.get(this)
-    ) { checked ->
-        KiboPrefs.CORRECT_BEFORE_GLIDE.set(this, checked)
-    })
+        setting = KiboPrefs.CORRECT_BEFORE_GLIDE
+    ))
     correctionBody.addView(divider())
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Split words typed together",
         subtitle = "Offer “ciao come” for “ciaocome”, and correct to it when it is clear",
-        initialValue = KiboPrefs.SPLIT_WORDS.get(this)
-    ) { checked ->
-        KiboPrefs.SPLIT_WORDS.set(this, checked)
-    })
+        setting = KiboPrefs.SPLIT_WORDS
+    ))
     correctionBody.addView(divider())
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Emoji suggestions",
         subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
-        initialValue = KiboPrefs.EMOJI_SUGGESTIONS.get(this)
-    ) { checked ->
-        KiboPrefs.EMOJI_SUGGESTIONS.set(this, checked)
-    })
+        setting = KiboPrefs.EMOJI_SUGGESTIONS
+    ))
     correctionBody.addView(divider())
 
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Auto-capitalization",
         subtitle = "Capitalize first word and after sentence punctuation",
-        initialValue = KiboPrefs.AUTO_CAPS.get(this)
-    ) { checked ->
-        KiboPrefs.AUTO_CAPS.set(this, checked)
-    })
+        setting = KiboPrefs.AUTO_CAPS
+    ))
     correctionBody.addView(divider())
-    correctionBody.addView(createSwitchRow(
+    correctionBody.addView(createBoolSettingSwitch(
         title = "Double-space period",
         subtitle = "Tap Space twice quickly after a word to end the sentence",
-        initialValue = KiboPrefs.DOUBLE_SPACE_PERIOD.get(this)
-    ) { checked ->
-        KiboPrefs.DOUBLE_SPACE_PERIOD.set(this, checked)
-    })
+        setting = KiboPrefs.DOUBLE_SPACE_PERIOD
+    ))
     correctionBody.addView(divider())
     correctionBody.addView(createAutoPairSection())
     correctionBody.addView(divider())

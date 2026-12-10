@@ -62,21 +62,19 @@ internal fun SettingsActivity.createGlideCard(): View {
         }
     }
 
-    glideTrailRow = createSwitchRow(
+    glideTrailRow = createBoolSettingSwitch(
         title = "Show glide trail",
         subtitle = "Render a fading accent trail along your swipe path",
-        initialValue = KiboPrefs.GLIDE_TRAIL_ENABLED.get(this)
-    ) { checked ->
-        KiboPrefs.GLIDE_TRAIL_ENABLED.set(this, checked)
+        setting = KiboPrefs.GLIDE_TRAIL_ENABLED
+    ) {
         updateGlideTrailControlsState()
     }
 
-    glideBody.addView(createSwitchRow(
+    glideBody.addView(createBoolSettingSwitch(
         title = "Glide typing",
         subtitle = "Slide across letters to type whole words continuously",
-        initialValue = KiboPrefs.GLIDE_TYPING_ENABLED.get(this)
-    ) { checked ->
-        KiboPrefs.GLIDE_TYPING_ENABLED.set(this, checked)
+        setting = KiboPrefs.GLIDE_TYPING_ENABLED
+    ) {
         updateGlideTrailControlsState()
     })
     glideBody.addView(divider())
@@ -87,13 +85,11 @@ internal fun SettingsActivity.createGlideCard(): View {
     updateGlideTrailControlsState()
     themeDependentRefreshers += { updateGlideTrailControlsState() }
 
-    val recordingRow = createSwitchRow(
+    val recordingRow = createBoolSettingSwitch(
         title = "Record swipes for tuning",
         subtitle = "Keep your swipes with the word you kept, to tune glide typing to you. Never in password or incognito fields",
-        initialValue = KiboPrefs.GLIDE_RECORDING.get(this)
-    ) { checked ->
-        KiboPrefs.GLIDE_RECORDING.set(this, checked)
-    }
+        setting = KiboPrefs.GLIDE_RECORDING
+    )
     glideRecordingSwitch = recordingRow.findSwitch()
     glideBody.addView(recordingRow)
     glideSamplesSubtitle = subsectionSubtitle("")
@@ -286,14 +282,12 @@ private fun SettingsActivity.createGlideTuningSection(): View {
     section.addView(tune)
     section.addView(reset)
     section.addView(review)
-    section.addView(createSwitchRow(
+    section.addView(createBoolSettingSwitch(
         title = "Keep tuning as you swipe",
         subtitle = "Every ${GlideTuner.RETUNE_EVERY} new swipes, while the keyboard is hidden. A new tuning " +
             "replaces the one in use only if it reads your swipes better",
-        initialValue = KiboPrefs.GLIDE_AUTO_TUNE.get(this)
-    ) { checked ->
-        KiboPrefs.GLIDE_AUTO_TUNE.set(this, checked)
-    })
+        setting = KiboPrefs.GLIDE_AUTO_TUNE
+    ))
     render()
     // onResume counts, also after the keyboard recorded more or retuned while Settings was away.
     refreshGlideTuning = ::refreshCount

@@ -15,38 +15,30 @@ import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
 
 internal fun SettingsActivity.createLayoutCard(): View {
     val layoutBody = verticalBody()
-    layoutBody.addView(createSwitchRow(
+    layoutBody.addView(createBoolSettingSwitch(
         title = "Number row (letters)",
         subtitle = "Pin a dedicated 1-0 row above ABC letters",
-        initialValue = KiboPrefs.NUMBER_ROW.get(this)
-    ) { checked ->
-        KiboPrefs.NUMBER_ROW.set(this, checked)
-    })
+        setting = KiboPrefs.NUMBER_ROW
+    ))
     layoutBody.addView(divider())
-    layoutBody.addView(createSwitchRow(
+    layoutBody.addView(createBoolSettingSwitch(
         title = "Number row (symbols)",
         subtitle = "Show 1-0 row inside ?123 special characters",
-        initialValue = KiboPrefs.SYMBOLS_NUMBER_ROW.get(this)
-    ) { checked ->
-        KiboPrefs.SYMBOLS_NUMBER_ROW.set(this, checked)
-    })
+        setting = KiboPrefs.SYMBOLS_NUMBER_ROW
+    ))
     layoutBody.addView(divider())
-    layoutBody.addView(createSwitchRow(
+    layoutBody.addView(createBoolSettingSwitch(
         title = "Split layout in landscape",
         subtitle = "Separate left and right key clusters on wide screens",
-        initialValue = KiboPrefs.SPLIT_LANDSCAPE.get(this)
-    ) { checked ->
-        KiboPrefs.SPLIT_LANDSCAPE.set(this, checked)
-    })
+        setting = KiboPrefs.SPLIT_LANDSCAPE
+    ))
     layoutBody.addView(divider())
-    layoutBody.addView(createSwitchRow(
+    layoutBody.addView(createBoolSettingSwitch(
         title = "One-handed mode",
         subtitle = "Narrower keys on one side; the buttons beside them switch sides or go back to " +
             "full width. Also on the toolbar. A landscape split layout takes precedence",
-        initialValue = KiboPrefs.ONE_HANDED.get(this)
-    ) { checked ->
-        KiboPrefs.ONE_HANDED.set(this, checked)
-    })
+        setting = KiboPrefs.ONE_HANDED
+    ))
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
         "One-handed width", "How much of the screen the keys take in one-handed mode",
@@ -120,16 +112,12 @@ internal fun SettingsActivity.createLayoutCard(): View {
         })
     })
     layoutBody.addView(divider())
-    layoutBody.addView(createPrecisionSliderRow(
+    layoutBody.addView(createIntSettingSlider(
         title = "Key row height",
         subtitle = "Vertical height of each keyboard row",
-        min = KiboPrefs.MIN_KEY_HEIGHT_DP,
-        max = KiboPrefs.MAX_KEY_HEIGHT_DP,
-        initial = KiboPrefs.KEY_HEIGHT_DP.get(this),
+        setting = KiboPrefs.KEY_HEIGHT_DP,
         unit = "dp"
-    ) { valueDp ->
-        KiboPrefs.KEY_HEIGHT_DP.set(this, valueDp)
-    })
+    ))
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
         "Bottom padding",

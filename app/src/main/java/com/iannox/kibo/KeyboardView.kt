@@ -114,13 +114,13 @@ class KeyboardView(
     private var enabledToolbarTools: List<KiboPrefs.ToolbarTool> = emptyList()
     private var numberRowEnabled = false
     private var symbolsNumberRowEnabled = true
-    private var keyHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var splitLandscapeEnabled = true
-    private var longPressDelayMs = KiboPrefs.DEFAULT_LONG_PRESS_MS.toLong()
-    private var numpadLongPressDelayMs = KiboPrefs.DEFAULT_NUMPAD_LONG_PRESS_MS.toLong()
-    private var charDeleteSpeedMs = KiboPrefs.DEFAULT_CHAR_DELETE_MS.toLong()
+    private var longPressDelayMs = KiboPrefs.LONG_PRESS_DELAY_MS.default.toLong()
+    private var numpadLongPressDelayMs = KiboPrefs.NUMPAD_LONG_PRESS_MS.default.toLong()
+    private var charDeleteSpeedMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default.toLong()
     private var backspaceByWord = false
-    private var wordDeleteSpeedMs = KiboPrefs.DEFAULT_WORD_DELETE_MS.toLong()
+    private var wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.default.toLong()
 
     private var customSym1Chars = KiboPrefs.DEFAULT_SYM1_CHARS
     private var customSym2Chars = KiboPrefs.DEFAULT_SYM2_CHARS
@@ -172,7 +172,7 @@ class KeyboardView(
     private var hapticMuteVibrate = false
     private var hapticMuteSilent = true
 
-    private var lastAppliedEffectiveHeightDp = KiboPrefs.DEFAULT_KEY_HEIGHT_DP
+    private var lastAppliedEffectiveHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var selectionModeVisual = false
     private val tooltip = KeyboardTooltip(this) { palette }
     private var panel = Panel.NONE

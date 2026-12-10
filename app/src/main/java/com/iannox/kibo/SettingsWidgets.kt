@@ -445,7 +445,9 @@ internal fun SettingsActivity.createIntSettingSlider(
     title: String,
     subtitle: String,
     setting: KiboPrefs.IntSetting,
-    unit: String
+    unit: String,
+    step: Int = 1,
+    formatValue: ((Int) -> String)? = null
 ) = createPrecisionSliderRow(
     title = title,
     subtitle = subtitle,
@@ -453,8 +455,21 @@ internal fun SettingsActivity.createIntSettingSlider(
     max = setting.max,
     initial = setting.get(this),
     unit = unit,
+    step = step,
+    formatValue = formatValue,
     defaultValue = setting.default
 ) { setting.set(this, it) }
+
+/** A switch bound to [setting]; [onToggle] runs once the new value is stored. */
+internal fun SettingsActivity.createBoolSettingSwitch(
+    title: String,
+    subtitle: String,
+    setting: KiboPrefs.BoolSetting,
+    onToggle: (Boolean) -> Unit = {}
+) = createSwitchRow(title, subtitle, setting.get(this)) { checked ->
+    setting.set(this, checked)
+    onToggle(checked)
+}
 
 /** Typed entry for a slider: out-of-range values are clamped and snapped to [step], never rejected. */
 private fun SettingsActivity.promptNumber(

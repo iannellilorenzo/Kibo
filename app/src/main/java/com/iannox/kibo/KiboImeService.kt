@@ -34,14 +34,15 @@ class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
     private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
+    private val corrections = AutoCorrections { rec ->
+        if (rec != null) showRevertOptions(rec) else keyboardView?.setAutoCorrectRevertCandidate(null)
+    }
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val clipboardSync = ClipboardSync(this) { keyboardView?.refreshClipboardPanel() }
 
     private var lastSyncedWord = ""
     private var lastSyncedToken = ""
     private var lastSyncedLang = ""
-
-    private var ignoreNextAutoCorrectSelection = false
 
     // False in password fields and when the app requests incognito typing.
     private var learningAllowed = true
@@ -265,7 +266,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun applySuggestionFromBar(chosenWord: String) {
-        if (activeRevertRecord != null) {
+        if (corrections.active != null) {
             replaceActiveCorrection(chosenWord, reverting = false)
             return
         }
@@ -387,22 +388,8 @@ class KiboImeService : InputMethodService() {
      * word was part of a token such as "kibo.rs", which is not corrected.
      */
     private fun revertLastAutoCorrection(ic: InputConnection, keepSeparator: Boolean): Boolean {
-        val rec = recentAutoCorrections.lastOrNull() ?: return false
-        val expected = rec.replacement + rec.separator
-        if (lastKnownCursorPos != rec.end + rec.separator.length ||
-            ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected
-        ) {
-            return false
-        }
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(expected.length, 0)
-            ic.commitText(if (keepSeparator) rec.original + rec.separator else rec.original, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
-        recentAutoCorrections.removeLast()
-        if (activeRevertRecord === rec) dismissActiveAutoCorrection()
+        val rec = corrections.revertLast(ic, keepSeparator) ?: return false
+        if (corrections.active === rec) dismissActiveAutoCorrection()
         if (learningAllowed) KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
         autoCorrectBlockedWord = rec.original
         return true
@@ -464,23 +451,7 @@ class KiboImeService : InputMethodService() {
                 }
 
                 if (cursorBefore >= typed.length) {
-                    val wordStart = cursorBefore - typed.length
-                    val wordEnd = wordStart + top.length
-                    if (recentAutoCorrections.size >= 5) {
-                        recentAutoCorrections.removeFirst()
-                    }
-                    recentAutoCorrections.addLast(
-                        AutoCorrectRecord(
-                            original = typed,
-                            replacement = top,
-                            prevWord = prevWord,
-                            separator = separator,
-                            start = wordStart,
-                            end = wordEnd
-                        )
-                    )
-                    ignoreNextAutoCorrectSelection = true
-                    lastKnownCursorPos = wordEnd + separator.length
+                    corrections.add(typed, top, prevWord, separator, start = cursorBefore - typed.length)
                     undoArmed = true
                 }
 
@@ -510,75 +481,13 @@ class KiboImeService : InputMethodService() {
         if (newSelStart == newSelEnd) updateAutoShift()
         autoPairs.onSelectionChanged(currentInputConnection)
 
-        if (ignoreNextAutoCorrectSelection) {
-            ignoreNextAutoCorrectSelection = false
-            lastKnownCursorPos = newSelEnd
-            // Not a cursor landing on the correction, but the bar still moves on to the next word.
-            syncWordPredictionFromCursor()
-            return
-        }
-
-        if (recentAutoCorrections.isNotEmpty()) {
-            if (oldSelStart >= 0 && oldSelStart == oldSelEnd && newSelStart == newSelEnd) {
-                val delta = newSelStart - oldSelStart
-                val iter = recentAutoCorrections.iterator()
-                while (iter.hasNext()) {
-                    val rec = iter.next()
-                    if (oldSelStart < rec.start) {
-                        rec.start += delta
-                        rec.end += delta
-                        if (rec.start < 0) iter.remove()
-                    } else if (oldSelStart in (rec.start + 1) until rec.end && kotlin.math.abs(delta) == 1) {
-                        iter.remove()
-                    }
-                }
-            }
-
-            if (newSelStart == newSelEnd && newSelStart != oldSelStart) {
-                val hit = recentAutoCorrections.lastOrNull { newSelStart in it.start..it.end }
-                val ic = currentInputConnection
-                if (hit != null && ic != null && isIntact(ic, hit, newSelStart)) {
-                    activeRevertRecord = hit
-                    lastKnownCursorPos = newSelStart
-                    showRevertOptions(hit)
-                    return
-                }
-                // Edited since it was corrected: the word is the user's now, not a correction.
-                if (hit != null) recentAutoCorrections.remove(hit)
-            }
-
-            val active = activeRevertRecord
-            if (active != null &&
-                (newSelStart != newSelEnd || newSelStart !in active.start..active.end || active !in recentAutoCorrections)
-            ) {
-                activeRevertRecord = null
-                keyboardView?.setAutoCorrectRevertCandidate(null)
-            }
-        }
-
-        lastKnownCursorPos = newSelStart
-        if (activeRevertRecord == null) {
+        if (corrections.onSelectionChanged(currentInputConnection, oldSelStart, oldSelEnd, newSelStart, newSelEnd)) {
             syncWordPredictionFromCursor()
         }
-    }
-
-    /**
-     * Whether the corrected word still reads as written, with no letter glued to either side:
-     * the cursor reaching it may offer the original back, an edited word no longer may.
-     */
-    private fun isIntact(ic: InputConnection, rec: AutoCorrectRecord, cursor: Int): Boolean {
-        val beforeLen = cursor - rec.start
-        val afterLen = rec.end - cursor
-        val before = ic.getTextBeforeCursor(beforeLen + 1, 0)?.toString() ?: return false
-        val after = ic.getTextAfterCursor(afterLen + 1, 0)?.toString() ?: return false
-        if (before.takeLast(beforeLen) + after.take(afterLen) != rec.replacement) return false
-        val outsideBefore = before.dropLast(beforeLen).lastOrNull()
-        val outsideAfter = after.drop(afterLen).firstOrNull()
-        return outsideBefore?.isLetterOrDigit() != true && outsideAfter?.isLetterOrDigit() != true
     }
 
     /** The pill to restore the original, beside the other readings of what was typed. */
-    private fun showRevertOptions(rec: AutoCorrectRecord) {
+    private fun showRevertOptions(rec: AutoCorrections.Record) {
         forgetSyncedWord()
         val alternatives = KrustBridge.safePredictWord(
             rec.original,
@@ -593,81 +502,31 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun revertActiveAutoCorrection() {
-        replaceActiveCorrection(activeRevertRecord?.original ?: return, reverting = true)
+        replaceActiveCorrection(corrections.active?.original ?: return, reverting = true)
     }
 
     /**
      * Puts [word] where the active correction is: its original ([reverting]) or another reading
-     * picked from the bar. The cursor ends after the word and one space, which the next Space or
-     * punctuation treats like any soft space, so nothing doubles.
+     * picked from the bar. The space after it is soft, so the next Space or punctuation does not
+     * double it.
      */
     private fun replaceActiveCorrection(word: String, reverting: Boolean) {
-        val rec = activeRevertRecord ?: return
+        val rec = corrections.active ?: return
         val ic = currentInputConnection ?: return
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-        val cursor = extracted?.selectionStart ?: lastKnownCursorPos
-        if (cursor < rec.start || cursor > rec.end) {
-            dismissActiveAutoCorrection()
-            return
-        }
-
-        val beforeLen = cursor - rec.start
-        val afterLen = rec.end - cursor
-        var netDocShift = word.length - (rec.end - rec.start)
-        var endsWithSpace = true
-        // Read before editing: inside a batch edit Chrome and WebViews still answer with the old
-        // text, so a cursor tapped mid-word would see a letter and add a space before the comma.
-        val nextChar = ic.getTextAfterCursor(afterLen + 1, 0)?.getOrNull(afterLen)
-
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(beforeLen, afterLen)
-            when {
-                nextChar == ' ' -> {
-                    ic.deleteSurroundingText(0, 1)
-                    ic.commitText("$word ", 1)
-                }
-                nextChar == null || nextChar.isLetterOrDigit() -> {
-                    ic.commitText("$word ", 1)
-                    netDocShift += 1
-                }
-                else -> {
-                    ic.commitText(word, 1)
-                    endsWithSpace = false
-                }
-            }
-        } finally {
-            ic.endBatchEdit()
-        }
-
-        for (other in recentAutoCorrections) {
-            if (other !== rec && other.start >= rec.end) {
-                other.start += netDocShift
-                other.end += netDocShift
-            }
-        }
-
-        ignoreNextAutoCorrectSelection = true
+        val cursor = ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart
+        val endsWithSpace = corrections.replaceActive(ic, word, cursor) ?: return dismissActiveAutoCorrection()
         undoArmed = false
         if (learningAllowed) {
             KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
             if (reverting) KiboPrefs.recordLearnedWord(this, word, 500) else learnCommittedWord(rec.prevWord, word, 250)
         }
         restoreIfRemoved(word)
-        recentAutoCorrections.remove(rec)
-        activeRevertRecord = null
-        keyboardView?.setAutoCorrectRevertCandidate(null)
         resetWordPrediction()
         softSpace = if (endsWithSpace) SoftSpace("$word ", auto = true) else null
     }
 
     private fun dismissActiveAutoCorrection() {
-        val rec = activeRevertRecord
-        if (rec != null) {
-            recentAutoCorrections.remove(rec)
-        }
-        activeRevertRecord = null
-        keyboardView?.setAutoCorrectRevertCandidate(null)
+        corrections.dismissActive()
         forgetSyncedWord()
         syncWordPredictionFromCursor()
     }
@@ -875,7 +734,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         syncWordPredictionFromCursor()
-        clearAutoCorrectTracking()
+        corrections.clear()
         updateAutoShift()
     }
 
@@ -950,7 +809,7 @@ class KiboImeService : InputMethodService() {
                     softSpace = SoftSpace(soft.tail.dropLast(1) + "$ch ", auto = true)
                 } else if (ch == null || ch !in WORD_END_PUNCTUATION || !handleWordEndWithAutoCorrect(text)) {
                     if (armed && Character.isLetterOrDigit(payload) &&
-                        recentAutoCorrections.lastOrNull()?.separator != " "
+                        corrections.lastSeparator != " "
                     ) {
                         revertLastAutoCorrection(ic, keepSeparator = true)
                     }
@@ -1010,7 +869,7 @@ class KiboImeService : InputMethodService() {
 
     /** Corrections and glides undone or redone are no longer what the bar and pill track. */
     private fun afterHistoryEdit(): Boolean {
-        clearAutoCorrectTracking()
+        corrections.clear()
         autoPairs.clear()
         lastGlideCommit = null
         resetWordPrediction()
@@ -1084,15 +943,6 @@ class KiboImeService : InputMethodService() {
         return ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
     }
 
-    private data class AutoCorrectRecord(
-        val original: String,
-        val replacement: String,
-        val prevWord: String,
-        val separator: String,
-        var start: Int,
-        var end: Int
-    )
-
     private class ColoredUnderlineSpan(
         private val color: Int,
         private val thicknessPx: Float
@@ -1106,10 +956,6 @@ class KiboImeService : InputMethodService() {
             }
         }
     }
-
-    private val recentAutoCorrections = ArrayDeque<AutoCorrectRecord>()
-    private var activeRevertRecord: AutoCorrectRecord? = null
-    private var lastKnownCursorPos = -1
 
     private fun buildAutoCorrectedText(replacement: String, original: String): CharSequence {
         val themeMode = KiboPrefs.THEME_MODE.get(this)
@@ -1137,12 +983,5 @@ class KiboImeService : InputMethodService() {
             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         return spannable
-    }
-
-    private fun clearAutoCorrectTracking() {
-        recentAutoCorrections.clear()
-        activeRevertRecord = null
-        lastKnownCursorPos = -1
-        keyboardView?.setAutoCorrectRevertCandidate(null)
     }
 }

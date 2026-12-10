@@ -152,7 +152,6 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         setStroke(dp(1), (ink and 0x00FFFFFF) or (0x33 shl 24))
     }
 
-    private fun dp(v: Int) = (v * density).toInt()
 
     private fun drawThumb(canvas: Canvas, x: Float, y: Float, fill: Int) {
         thumbPaint.style = Paint.Style.FILL

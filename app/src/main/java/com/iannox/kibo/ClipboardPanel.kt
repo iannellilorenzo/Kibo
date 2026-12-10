@@ -47,6 +47,7 @@ internal class ClipboardPanel(
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
     private val thumbnailCache = LruCache<String, Bitmap>(KiboPrefs.MAX_CLIPBOARD_ITEMS)
+    private fun dp(value: Int) = context.dp(value)
 
     private var expandedId: Long? = null
     private var list: LinearLayout? = null
@@ -78,7 +79,6 @@ internal class ClipboardPanel(
         list = null
     }
 
-    private fun dp(value: Int) = context.dp(value)
 
     /** The panel's flat bold buttons; Enter-styled ones take the Enter key's text color. */
     private fun button(

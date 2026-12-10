@@ -30,13 +30,13 @@ internal class EmojiPanel(private val host: PanelHost) {
     private val context = host.view.context
     private val palette get() = host.palette
     private val keyboardLoc = IntArray(2)
+    private fun dp(value: Int) = context.dp(value)
     private var variantPopup: PopupWindow? = null
 
     private val query = StringBuilder()
     private var searchLabel: TextView? = null
     private var searchResults: LinearLayout? = null
 
-    private fun dp(value: Int) = context.dp(value)
 
     private fun switchTo(panel: Panel) {
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)

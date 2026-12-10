@@ -67,7 +67,6 @@ private class NoticeView(
         private const val RESUME_MS = 2_500L
     }
 
-    private val density = resources.displayMetrics.density
     private val card = Card()
     private val timeoutMs: Long
     private var leaving = false
@@ -228,7 +227,6 @@ private class NoticeView(
         }
     )
 
-    private fun dp(v: Int) = (v * density).toInt()
 
     /** Swallows touches so nothing under it reacts, and follows a sideways swipe away. */
     private inner class Card : LinearLayout(context) {

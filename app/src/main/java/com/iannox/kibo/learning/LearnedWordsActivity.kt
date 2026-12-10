@@ -33,6 +33,7 @@ import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.NoticeTone
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
+import com.iannox.kibo.dp
 import com.iannox.kibo.errorColor
 import com.iannox.kibo.showNotice
 import com.iannox.kibo.showStyled
@@ -908,7 +909,4 @@ class LearnedWordsActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         setOnClickListener { onClick() }
     }
-
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 }

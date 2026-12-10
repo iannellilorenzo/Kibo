@@ -2245,8 +2245,6 @@ class KeyboardView(
     private fun rowChars(chars: String): List<KeySpec> =
         chars.map { c -> KeySpec(c.toString(), c.code, 1f) }
 
-    private fun dp(value: Int): Int = context.dp(value)
-
     private fun resolveSuggestionAccentColor(): Int {
         return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
             palette.keyEnterBg

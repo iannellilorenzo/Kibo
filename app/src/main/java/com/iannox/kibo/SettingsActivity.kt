@@ -988,11 +988,4 @@ class SettingsActivity : Activity() {
     }
 
     internal val mediumFont: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-
-    internal fun dp(value: Int): Int =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            resources.displayMetrics
-        ).toInt()
 }

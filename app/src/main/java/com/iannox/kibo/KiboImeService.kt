@@ -125,7 +125,7 @@ class KiboImeService : InputMethodService() {
      * tap into the text, a deletion back to a sentence start, or text the keyboard committed.
      */
     private fun updateAutoShift() {
-        if (!KiboPrefs.isAutoCapsEnabled(this)) return
+        if (!KiboPrefs.AUTO_CAPS.get(this)) return
         val capitalize = capsRequest != 0 &&
             (currentInputConnection?.getCursorCapsMode(capsRequest) ?: 0) != 0
         if (KrustBridge.setAutoShift(capitalize)) keyboardView?.updateShiftVisuals()
@@ -210,7 +210,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun syncWordPredictionFromCursor() {
-        if (!KiboPrefs.isSuggestionsEnabled(this)) {
+        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(this)) {
             keyboardView?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
@@ -251,7 +251,7 @@ class KiboImeService : InputMethodService() {
         val predictions = typedPredictions(word, prevWord)
         val top = predictions.firstOrNull()
         val willReplace = autoCorrectAllowed &&
-                KiboPrefs.isAutoCorrectEnabled(this) &&
+                KiboPrefs.AUTO_CORRECT_ENABLED.get(this) &&
                 word.length >= 2 &&
                 word != autoCorrectBlockedWord &&
                 correctionChanges(word, top)
@@ -263,7 +263,7 @@ class KiboImeService : InputMethodService() {
             predictions
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
-        val emoji = if (fieldKind == FieldKind.TEXT && KiboPrefs.isEmojiSuggestionsEnabled(this)) {
+        val emoji = if (fieldKind == FieldKind.TEXT && KiboPrefs.EMOJI_SUGGESTIONS.get(this)) {
             EmojiData.emojiFor(this, activeLang, word)?.let { EmojiData.toned(this, it) }
         } else {
             null
@@ -380,7 +380,7 @@ class KiboImeService : InputMethodService() {
         if (soft != null &&
             SystemClock.uptimeMillis() - soft.atMs <= DOUBLE_SPACE_WINDOW_MS &&
             soft.tail.length >= 2 && soft.tail[soft.tail.length - 2].isLetterOrDigit() &&
-            KiboPrefs.isDoubleSpacePeriodEnabled(this)
+            KiboPrefs.DOUBLE_SPACE_PERIOD.get(this)
         ) {
             ic.beginBatchEdit()
             try {
@@ -462,8 +462,8 @@ class KiboImeService : InputMethodService() {
             !insideToken &&
             typed != blockedWord &&
             autoCorrectAllowed &&
-            KiboPrefs.isSuggestionsEnabled(this) &&
-            KiboPrefs.isAutoCorrectEnabled(this)
+            KiboPrefs.SUGGESTIONS_ENABLED.get(this) &&
+            KiboPrefs.AUTO_CORRECT_ENABLED.get(this)
         ) {
             // The bar is reused only while it still belongs to this word, not to the next-word row.
             val top = if (englishI) "I" else keyboardView?.getPrimarySuggestion()?.takeIf { lastSyncedWord == typed }
@@ -894,7 +894,7 @@ class KiboImeService : InputMethodService() {
         // A word typed right before the swipe ends here, corrected as Space would (as on Gboard)
         // unless the user turned that off.
         if (!glidedWordAtCursor(ic) && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
-            handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.isCorrectBeforeGlideEnabled(this))
+            handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(this))
         }
         undoArmed = false
         val prevWord = previousWord(0)
@@ -912,7 +912,7 @@ class KiboImeService : InputMethodService() {
         learnCommittedWord(prevWord, formattedTop, 200)
         lastGlideCommit = prevWord to formattedTop
         val trace = keyboardView?.lastGlideTrace
-        if (trace != null && learningAllowed && KiboPrefs.isGlideRecordingEnabled(this)) {
+        if (trace != null && learningAllowed && KiboPrefs.GLIDE_RECORDING.get(this)) {
             GlideSampleRecorder.begin(this, prevWord, formattedTop, trace)
         }
         keyboardView?.clearLetterTaps()
@@ -1109,7 +1109,7 @@ class KiboImeService : InputMethodService() {
             }
             KrustBridge.ACTION_BACKSPACE -> {
                 clearSelectionMode()
-                if (armed && KiboPrefs.isUndoAutoCorrectEnabled(this) && revertLastAutoCorrection(ic, keepSeparator = false)) {
+                if (armed && KiboPrefs.UNDO_AUTOCORRECT.get(this) && revertLastAutoCorrection(ic, keepSeparator = false)) {
                     syncWordPredictionFromCursor()
                     return true
                 }
@@ -1261,11 +1261,11 @@ class KiboImeService : InputMethodService() {
     private var lastKnownCursorPos = -1
 
     private fun buildAutoCorrectedText(replacement: String, original: String): CharSequence {
-        val themeMode = KiboPrefs.getThemeMode(this)
+        val themeMode = KiboPrefs.THEME_MODE.get(this)
         val accentColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
             KeyboardPalette.resolve(this, themeMode).keyEnterBg
         } else {
-            KiboPrefs.getSuggestionAccentColor(this)
+            KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this)
         }
         val thickness = resources.displayMetrics.density * 2f
         val spannable = android.text.SpannableString(replacement)

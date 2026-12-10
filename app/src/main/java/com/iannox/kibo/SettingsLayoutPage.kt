@@ -18,34 +18,34 @@ internal fun SettingsActivity.createLayoutCard(): View {
     layoutBody.addView(createSwitchRow(
         title = "Number row (letters)",
         subtitle = "Pin a dedicated 1-0 row above ABC letters",
-        initialValue = KiboPrefs.isNumberRowEnabled(this)
+        initialValue = KiboPrefs.NUMBER_ROW.get(this)
     ) { checked ->
-        KiboPrefs.setNumberRowEnabled(this, checked)
+        KiboPrefs.NUMBER_ROW.set(this, checked)
     })
     layoutBody.addView(divider())
     layoutBody.addView(createSwitchRow(
         title = "Number row (symbols)",
         subtitle = "Show 1-0 row inside ?123 special characters",
-        initialValue = KiboPrefs.isSymbolsNumberRowEnabled(this)
+        initialValue = KiboPrefs.SYMBOLS_NUMBER_ROW.get(this)
     ) { checked ->
-        KiboPrefs.setSymbolsNumberRowEnabled(this, checked)
+        KiboPrefs.SYMBOLS_NUMBER_ROW.set(this, checked)
     })
     layoutBody.addView(divider())
     layoutBody.addView(createSwitchRow(
         title = "Split layout in landscape",
         subtitle = "Separate left and right key clusters on wide screens",
-        initialValue = KiboPrefs.isSplitLandscapeEnabled(this)
+        initialValue = KiboPrefs.SPLIT_LANDSCAPE.get(this)
     ) { checked ->
-        KiboPrefs.setSplitLandscapeEnabled(this, checked)
+        KiboPrefs.SPLIT_LANDSCAPE.set(this, checked)
     })
     layoutBody.addView(divider())
     layoutBody.addView(createSwitchRow(
         title = "One-handed mode",
         subtitle = "Narrower keys on one side; the buttons beside them switch sides or go back to " +
             "full width. Also on the toolbar. A landscape split layout takes precedence",
-        initialValue = KiboPrefs.isOneHandedEnabled(this)
+        initialValue = KiboPrefs.ONE_HANDED.get(this)
     ) { checked ->
-        KiboPrefs.setOneHandedEnabled(this, checked)
+        KiboPrefs.ONE_HANDED.set(this, checked)
     })
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
@@ -67,18 +67,18 @@ internal fun SettingsActivity.createLayoutCard(): View {
                 KiboPrefs.EMOJI_KEY_COMMA to "Hold comma",
                 KiboPrefs.EMOJI_KEY_OWN to "Own key"
             ),
-            current = { KiboPrefs.getEmojiKeyPlacement(this@createLayoutCard) }
+            current = { KiboPrefs.EMOJI_KEY_PLACEMENT.get(this@createLayoutCard) }
         ) { placement ->
-            KiboPrefs.setEmojiKeyPlacement(this@createLayoutCard, placement)
+            KiboPrefs.EMOJI_KEY_PLACEMENT.set(this@createLayoutCard, placement)
         })
     })
     layoutBody.addView(divider())
     val emojiTabSwatches = createColorSwatchRow(
         dialogTitle = "Emoji tab color",
-        current = { KiboPrefs.getEmojiTabColor(this) },
-        onPick = { KiboPrefs.setEmojiTabColor(this, it) }
+        current = { KiboPrefs.EMOJI_TAB_COLOR.get(this) },
+        onPick = { KiboPrefs.EMOJI_TAB_COLOR.set(this, it) }
     )
-    val dynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+    val dynamicTheme = KiboPrefs.THEME_MODE.get(this) == KiboPrefs.THEME_DYNAMIC
     setViewTreeEnabled(emojiTabSwatches, !dynamicTheme)
     layoutBody.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -98,9 +98,9 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addView(subsectionSubtitle("The key that leaves the emoji panel, in every theme"))
         addView(createColorSwatchRow(
             dialogTitle = "ABC key color",
-            current = { KiboPrefs.getEmojiAbcColor(this@createLayoutCard) },
+            current = { KiboPrefs.EMOJI_ABC_COLOR.get(this@createLayoutCard) },
             presets = DARK_SWATCH_COLORS,
-            onPick = { KiboPrefs.setEmojiAbcColor(this@createLayoutCard, it) }
+            onPick = { KiboPrefs.EMOJI_ABC_COLOR.set(this@createLayoutCard, it) }
         ))
     })
     layoutBody.addView(divider())
@@ -114,9 +114,9 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addView(createSegmentedSelector(
             options = listOf("", "🏻", "🏼", "🏽", "🏾", "🏿")
                 .mapIndexed { tone, modifier -> tone to "👋$modifier" },
-            current = { KiboPrefs.getDefaultEmojiTone(this@createLayoutCard) }
+            current = { KiboPrefs.EMOJI_DEFAULT_TONE.get(this@createLayoutCard) }
         ) { tone ->
-            KiboPrefs.setDefaultEmojiTone(this@createLayoutCard, tone)
+            KiboPrefs.EMOJI_DEFAULT_TONE.set(this@createLayoutCard, tone)
         })
     })
     layoutBody.addView(divider())
@@ -125,10 +125,10 @@ internal fun SettingsActivity.createLayoutCard(): View {
         subtitle = "Vertical height of each keyboard row",
         min = KiboPrefs.MIN_KEY_HEIGHT_DP,
         max = KiboPrefs.MAX_KEY_HEIGHT_DP,
-        initial = KiboPrefs.getKeyHeightDp(this),
+        initial = KiboPrefs.KEY_HEIGHT_DP.get(this),
         unit = "dp"
     ) { valueDp ->
-        KiboPrefs.setKeyHeightDp(this, valueDp)
+        KiboPrefs.KEY_HEIGHT_DP.set(this, valueDp)
     })
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(

@@ -70,7 +70,7 @@ object EmojiData {
         picked[forms[0]] ?: forms.getOrNull(defaultTone) ?: forms[0]
 
     fun toned(context: Context, emoji: String): String =
-        toned(formsOf(context, emoji), KiboPrefs.getEmojiTones(context), KiboPrefs.getDefaultEmojiTone(context))
+        toned(formsOf(context, emoji), KiboPrefs.getEmojiTones(context), KiboPrefs.EMOJI_DEFAULT_TONE.get(context))
 
     private val toneModifiers = 0x1F3FB..0x1F3FF
 

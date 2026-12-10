@@ -21,9 +21,9 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     dictionaryBody.addView(createSwitchRow(
         title = "Built-in IT + EN dictionary",
         subtitle = "Use Kibo's bundled core vocabulary alongside imported dictionaries",
-        initialValue = KiboPrefs.isBaseDictionaryEnabled(this)
+        initialValue = KiboPrefs.BASE_DICT_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setBaseDictionaryEnabled(this, checked)
+        KiboPrefs.BASE_DICT_ENABLED.set(this, checked)
         KiboDictionaryLoader.reloadAllAsync(this)
     })
     dictionaryBody.addView(divider())

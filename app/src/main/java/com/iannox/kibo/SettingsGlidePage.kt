@@ -24,17 +24,17 @@ internal fun SettingsActivity.createGlideCard(): View {
                 KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED to "Tapered",
                 KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH to "Smooth"
             ),
-            current = { KiboPrefs.getGlideTrailStyle(this@createGlideCard) }
+            current = { KiboPrefs.GLIDE_TRAIL_STYLE.get(this@createGlideCard) }
         ) { styleVal ->
-            KiboPrefs.setGlideTrailStyle(this@createGlideCard, styleVal)
+            KiboPrefs.GLIDE_TRAIL_STYLE.set(this@createGlideCard, styleVal)
         })
     }
 
     val glideTrailColorSubtitle = subsectionSubtitle("")
     val glideTrailSwatches = createColorSwatchRow(
         dialogTitle = "Trail color",
-        current = { KiboPrefs.getGlideTrailColor(this) },
-        onPick = { KiboPrefs.setGlideTrailColor(this, it) }
+        current = { KiboPrefs.GLIDE_TRAIL_COLOR.get(this) },
+        onPick = { KiboPrefs.GLIDE_TRAIL_COLOR.set(this, it) }
     )
     val glideTrailColorSection = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -46,9 +46,9 @@ internal fun SettingsActivity.createGlideCard(): View {
 
     lateinit var glideTrailRow: LinearLayout
     fun updateGlideTrailControlsState() {
-        val glideOn = KiboPrefs.isGlideTypingEnabled(this)
-        val trailOn = glideOn && KiboPrefs.isGlideTrailEnabled(this)
-        val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+        val glideOn = KiboPrefs.GLIDE_TYPING_ENABLED.get(this)
+        val trailOn = glideOn && KiboPrefs.GLIDE_TRAIL_ENABLED.get(this)
+        val isDynamicTheme = KiboPrefs.THEME_MODE.get(this) == KiboPrefs.THEME_DYNAMIC
         glideTrailColorSubtitle.text = if (isDynamicTheme) {
             "Inherited automatically from Material You wallpaper palette"
         } else {
@@ -65,18 +65,18 @@ internal fun SettingsActivity.createGlideCard(): View {
     glideTrailRow = createSwitchRow(
         title = "Show glide trail",
         subtitle = "Render a fading accent trail along your swipe path",
-        initialValue = KiboPrefs.isGlideTrailEnabled(this)
+        initialValue = KiboPrefs.GLIDE_TRAIL_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setGlideTrailEnabled(this, checked)
+        KiboPrefs.GLIDE_TRAIL_ENABLED.set(this, checked)
         updateGlideTrailControlsState()
     }
 
     glideBody.addView(createSwitchRow(
         title = "Glide typing",
         subtitle = "Slide across letters to type whole words continuously",
-        initialValue = KiboPrefs.isGlideTypingEnabled(this)
+        initialValue = KiboPrefs.GLIDE_TYPING_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setGlideTypingEnabled(this, checked)
+        KiboPrefs.GLIDE_TYPING_ENABLED.set(this, checked)
         updateGlideTrailControlsState()
     })
     glideBody.addView(divider())
@@ -90,9 +90,9 @@ internal fun SettingsActivity.createGlideCard(): View {
     val recordingRow = createSwitchRow(
         title = "Record swipes for tuning",
         subtitle = "Keep your swipes with the word you kept, to tune glide typing to you. Never in password or incognito fields",
-        initialValue = KiboPrefs.isGlideRecordingEnabled(this)
+        initialValue = KiboPrefs.GLIDE_RECORDING.get(this)
     ) { checked ->
-        KiboPrefs.setGlideRecordingEnabled(this, checked)
+        KiboPrefs.GLIDE_RECORDING.set(this, checked)
     }
     glideRecordingSwitch = recordingRow.findSwitch()
     glideBody.addView(recordingRow)
@@ -148,7 +148,7 @@ private fun SettingsActivity.createGlideTuningSection(): View {
         tune.text = if (running) "Tuning\u2026" else "Tune to my swipes"
         reset.visibility = if (!running && fit != null && fit.spec.isNotEmpty()) View.VISIBLE else View.GONE
         // As of the last replay: after a tuning run, or the last visit to the Swipes tab.
-        val misread = KiboPrefs.getGlideMisreadWords(this)
+        val misread = KiboPrefs.GLIDE_MISREAD_WORDS.get(this)
         review.visibility = if (!running && misread > 0) View.VISIBLE else View.GONE
         review.text = if (misread == 1) "Review the word Kibo misreads" else "Review $misread words Kibo misreads"
         val count = recorded
@@ -174,7 +174,7 @@ private fun SettingsActivity.createGlideTuningSection(): View {
             count != null && count < GlideTuner.MIN_SWIPES ->
                 "Kibo can learn where your finger lands and how you swipe. It needs ${GlideTuner.MIN_SWIPES} " +
                     "recorded swipes: $count so far." +
-                    if (KiboPrefs.isGlideRecordingEnabled(this)) "" else " Turn on Record swipes for tuning above."
+                    if (KiboPrefs.GLIDE_RECORDING.get(this)) "" else " Turn on Record swipes for tuning above."
             else -> "Kibo can learn where your finger lands and how you swipe, from your recorded swipes."
         }
     }
@@ -229,7 +229,7 @@ private fun SettingsActivity.createGlideTuningSection(): View {
     tune = createActionButton("Tune to my swipes") {
         val count = recorded
         if (count != null && count < GlideTuner.MIN_SWIPES) {
-            val recording = KiboPrefs.isGlideRecordingEnabled(this)
+            val recording = KiboPrefs.GLIDE_RECORDING.get(this)
             showNotice(
                 "Tuning needs ${GlideTuner.MIN_SWIPES} recorded swipes and there are $count. " +
                     if (recording) "Keep swiping as usual and try again later."
@@ -290,9 +290,9 @@ private fun SettingsActivity.createGlideTuningSection(): View {
         title = "Keep tuning as you swipe",
         subtitle = "Every ${GlideTuner.RETUNE_EVERY} new swipes, while the keyboard is hidden. A new tuning " +
             "replaces the one in use only if it reads your swipes better",
-        initialValue = KiboPrefs.isGlideAutoTuneEnabled(this)
+        initialValue = KiboPrefs.GLIDE_AUTO_TUNE.get(this)
     ) { checked ->
-        KiboPrefs.setGlideAutoTuneEnabled(this, checked)
+        KiboPrefs.GLIDE_AUTO_TUNE.set(this, checked)
     })
     render()
     // onResume counts, also after the keyboard recorded more or retuned while Settings was away.

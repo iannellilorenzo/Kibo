@@ -60,7 +60,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val grid = EmojiGridView(context).apply {
             setContent(sections, palette.keyText, palette.keyBg, "Emoji you use show up here")
             tones = KiboPrefs.getEmojiTones(context)
-            defaultTone = KiboPrefs.getDefaultEmojiTone(context)
+            defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
             onPick = { commit(it) }
             onLongPress = { forms, cell ->
                 if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
@@ -75,10 +75,10 @@ internal class EmojiPanel(private val host: PanelHost) {
         }
 
         val tabs = ArrayList<TextView>(sections.size)
-        val tabColor = if (KiboPrefs.getThemeMode(context) == KiboPrefs.THEME_DYNAMIC) {
+        val tabColor = if (KiboPrefs.THEME_MODE.get(context) == KiboPrefs.THEME_DYNAMIC) {
             palette.keyEnterBg
         } else {
-            KiboPrefs.getEmojiTabColor(context)
+            KiboPrefs.EMOJI_TAB_COLOR.get(context)
         }
         fun highlightTab(index: Int) {
             for ((i, tab) in tabs.withIndex()) {
@@ -104,7 +104,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, barHeight)
             setPadding(dp(4), dp(3), dp(4), dp(3))
         }
-        val abcColor = KiboPrefs.getEmojiAbcColor(context)
+        val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
         bar.addView(TextView(context).apply {
             text = "ABC"
             gravity = Gravity.CENTER

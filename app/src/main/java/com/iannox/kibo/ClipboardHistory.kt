@@ -139,7 +139,7 @@ object ClipboardHistory {
         System.currentTimeMillis(),
         unpinnedTtlMs = ttlMs(context, pinned = false),
         pinnedTtlMs = ttlMs(context, pinned = true),
-        maxItems = KiboPrefs.getClipboardMaxItems(context)
+        maxItems = KiboPrefs.CLIPBOARD_MAX_ITEMS.get(context)
     )
 
     /**
@@ -173,9 +173,9 @@ object ClipboardHistory {
     }
 
     fun ttlMs(context: Context, pinned: Boolean): Long = 60_000L * if (pinned) {
-        KiboPrefs.getClipboardPinnedTtlMinutes(context)
+        KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES.get(context)
     } else {
-        KiboPrefs.getClipboardTtlMinutes(context)
+        KiboPrefs.CLIPBOARD_TTL_MINUTES.get(context)
     }
 
     fun expiresAt(context: Context, entry: Entry): Long = entry.createdAtMs + ttlMs(context, entry.pinned)

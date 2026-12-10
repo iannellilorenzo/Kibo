@@ -9,10 +9,10 @@ internal fun SettingsActivity.createClipboardCard(): View {
         subtitle = "Maximum number of saved items (oldest unpinned are removed first)",
         min = KiboPrefs.MIN_CLIPBOARD_ITEMS,
         max = KiboPrefs.MAX_CLIPBOARD_ITEMS,
-        initial = KiboPrefs.getClipboardMaxItems(this),
+        initial = KiboPrefs.CLIPBOARD_MAX_ITEMS.get(this),
         unit = "items"
     ) { maxItems ->
-        KiboPrefs.setClipboardMaxItems(this, maxItems)
+        KiboPrefs.CLIPBOARD_MAX_ITEMS.set(this, maxItems)
     })
     clipboardBody.addView(divider())
     clipboardBody.addView(createPrecisionSliderRow(
@@ -20,10 +20,10 @@ internal fun SettingsActivity.createClipboardCard(): View {
         subtitle = "Unpinned copied items are permanently destroyed after this time",
         min = KiboPrefs.MIN_CLIPBOARD_TTL_MIN,
         max = KiboPrefs.MAX_CLIPBOARD_TTL_MIN,
-        initial = KiboPrefs.getClipboardTtlMinutes(this),
+        initial = KiboPrefs.CLIPBOARD_TTL_MINUTES.get(this),
         unit = "min"
     ) { minutes ->
-        KiboPrefs.setClipboardTtlMinutes(this, minutes)
+        KiboPrefs.CLIPBOARD_TTL_MINUTES.set(this, minutes)
     })
     clipboardBody.addView(divider())
     clipboardBody.addView(createPrecisionSliderRow(
@@ -31,12 +31,12 @@ internal fun SettingsActivity.createClipboardCard(): View {
         subtitle = "Pinned items are also permanently destroyed after this duration",
         min = KiboPrefs.MIN_CLIPBOARD_PINNED_TTL_MIN,
         max = KiboPrefs.MAX_CLIPBOARD_PINNED_TTL_MIN,
-        initial = KiboPrefs.getClipboardPinnedTtlMinutes(this),
+        initial = KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES.get(this),
         unit = "min",
         step = 15,
         formatValue = { mins -> formatDurationMinutes(mins) }
     ) { minutes ->
-        KiboPrefs.setClipboardPinnedTtlMinutes(this, minutes)
+        KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES.set(this, minutes)
     })
 
     return createLockableGroupCard(

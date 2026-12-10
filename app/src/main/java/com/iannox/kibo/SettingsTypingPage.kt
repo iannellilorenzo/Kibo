@@ -17,9 +17,9 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     val autoCorrectRow = createSwitchRow(
         title = "Auto-correction",
         subtitle = "Replace clear typos with the primary suggestion when a word ends with Space or punctuation",
-        initialValue = KiboPrefs.isAutoCorrectEnabled(this)
+        initialValue = KiboPrefs.AUTO_CORRECT_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setAutoCorrectEnabled(this, checked)
+        KiboPrefs.AUTO_CORRECT_ENABLED.set(this, checked)
     }
 
     val accentPickerSection = LinearLayout(this).apply {
@@ -33,15 +33,15 @@ internal fun SettingsActivity.createCorrectionCard(): View {
 
     val swatchesRow = createColorSwatchRow(
         dialogTitle = "Accent color",
-        current = { KiboPrefs.getSuggestionAccentColor(this) },
-        onPick = { KiboPrefs.setSuggestionAccentColor(this, it) }
+        current = { KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this) },
+        onPick = { KiboPrefs.SUGGESTION_ACCENT_COLOR.set(this, it) }
     )
     accentPickerSection.addView(swatchesRow)
 
     fun updateAccentPickerState() {
-        val suggestionsOn = KiboPrefs.isSuggestionsEnabled(this)
-        val isAccentMode = KiboPrefs.getSuggestionHighlightMode(this) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
-        val isDynamicTheme = KiboPrefs.getThemeMode(this) == KiboPrefs.THEME_DYNAMIC
+        val suggestionsOn = KiboPrefs.SUGGESTIONS_ENABLED.get(this)
+        val isAccentMode = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(this) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
+        val isDynamicTheme = KiboPrefs.THEME_MODE.get(this) == KiboPrefs.THEME_DYNAMIC
 
         accentSubtitleView.text = when {
             !isAccentMode -> "Switch highlight style to Accent to customize color"
@@ -66,18 +66,18 @@ internal fun SettingsActivity.createCorrectionCard(): View {
             KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to "Bold",
             KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to "Accent"
         ),
-        current = { KiboPrefs.getSuggestionHighlightMode(this) }
+        current = { KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(this) }
     ) { modeVal ->
-        KiboPrefs.setSuggestionHighlightMode(this, modeVal)
+        KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.set(this, modeVal)
         updateAccentPickerState()
     })
 
     correctionBody.addView(createSwitchRow(
         title = "Suggestion strip",
         subtitle = "Show offline word predictions and corrections above the toolbar",
-        initialValue = KiboPrefs.isSuggestionsEnabled(this)
+        initialValue = KiboPrefs.SUGGESTIONS_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setSuggestionsEnabled(this, checked)
+        KiboPrefs.SUGGESTIONS_ENABLED.set(this, checked)
         setViewTreeEnabled(autoCorrectRow, checked)
         updateAccentPickerState()
     })
@@ -87,50 +87,50 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     correctionBody.addView(createSwitchRow(
         title = "Backspace undoes a correction",
         subtitle = "Right after an auto-correction, Backspace brings back what you typed",
-        initialValue = KiboPrefs.isUndoAutoCorrectEnabled(this)
+        initialValue = KiboPrefs.UNDO_AUTOCORRECT.get(this)
     ) { checked ->
-        KiboPrefs.setUndoAutoCorrectEnabled(this, checked)
+        KiboPrefs.UNDO_AUTOCORRECT.set(this, checked)
     })
     correctionBody.addView(divider())
     correctionBody.addView(createSwitchRow(
         title = "Correct the word before a swipe",
         subtitle = "Swiping right after a typed word fixes that word as Space would; off, it stays as typed",
-        initialValue = KiboPrefs.isCorrectBeforeGlideEnabled(this)
+        initialValue = KiboPrefs.CORRECT_BEFORE_GLIDE.get(this)
     ) { checked ->
-        KiboPrefs.setCorrectBeforeGlideEnabled(this, checked)
+        KiboPrefs.CORRECT_BEFORE_GLIDE.set(this, checked)
     })
     correctionBody.addView(divider())
     correctionBody.addView(createSwitchRow(
         title = "Split words typed together",
         subtitle = "Offer “ciao come” for “ciaocome”, and correct to it when it is clear",
-        initialValue = KiboPrefs.isSplitWordsEnabled(this)
+        initialValue = KiboPrefs.SPLIT_WORDS.get(this)
     ) { checked ->
-        KiboPrefs.setSplitWordsEnabled(this, checked)
+        KiboPrefs.SPLIT_WORDS.set(this, checked)
     })
     correctionBody.addView(divider())
     correctionBody.addView(createSwitchRow(
         title = "Emoji suggestions",
         subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
-        initialValue = KiboPrefs.isEmojiSuggestionsEnabled(this)
+        initialValue = KiboPrefs.EMOJI_SUGGESTIONS.get(this)
     ) { checked ->
-        KiboPrefs.setEmojiSuggestionsEnabled(this, checked)
+        KiboPrefs.EMOJI_SUGGESTIONS.set(this, checked)
     })
     correctionBody.addView(divider())
 
     correctionBody.addView(createSwitchRow(
         title = "Auto-capitalization",
         subtitle = "Capitalize first word and after sentence punctuation",
-        initialValue = KiboPrefs.isAutoCapsEnabled(this)
+        initialValue = KiboPrefs.AUTO_CAPS.get(this)
     ) { checked ->
-        KiboPrefs.setAutoCapsEnabled(this, checked)
+        KiboPrefs.AUTO_CAPS.set(this, checked)
     })
     correctionBody.addView(divider())
     correctionBody.addView(createSwitchRow(
         title = "Double-space period",
         subtitle = "Tap Space twice quickly after a word to end the sentence",
-        initialValue = KiboPrefs.isDoubleSpacePeriodEnabled(this)
+        initialValue = KiboPrefs.DOUBLE_SPACE_PERIOD.get(this)
     ) { checked ->
-        KiboPrefs.setDoubleSpacePeriodEnabled(this, checked)
+        KiboPrefs.DOUBLE_SPACE_PERIOD.set(this, checked)
     })
     correctionBody.addView(divider())
     correctionBody.addView(createAutoPairSection())
@@ -153,7 +153,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         onApplyExtraState = { locked ->
             if (!locked) {
                 updateAccentPickerState()
-                setViewTreeEnabled(autoCorrectRow, KiboPrefs.isSuggestionsEnabled(this))
+                setViewTreeEnabled(autoCorrectRow, KiboPrefs.SUGGESTIONS_ENABLED.get(this))
             }
         }
     )

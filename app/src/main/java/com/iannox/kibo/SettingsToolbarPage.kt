@@ -35,9 +35,9 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
         subtitle = "Swipe horizontally on 1 row or wrap tools evenly onto multiple rows",
         leftLabel = "Scrollable (1 row)",
         rightLabel = "Multi-row wrap",
-        initialRightSelected = KiboPrefs.isToolbarMultiRowEnabled(this)
+        initialRightSelected = KiboPrefs.TOOLBAR_MULTI_ROW.get(this)
     ) { multiRow ->
-        KiboPrefs.setToolbarMultiRowEnabled(this, multiRow)
+        KiboPrefs.TOOLBAR_MULTI_ROW.set(this, multiRow)
     }
 
     val listContainer = LinearLayout(this).apply {
@@ -56,7 +56,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     fun applySubControlsState(toolbarOn: Boolean) {
         setViewTreeEnabled(sharedRow, toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
-        setViewTreeEnabled(modeSelector, toolbarOn && !KiboPrefs.isToolbarInSuggestionRow(this))
+        setViewTreeEnabled(modeSelector, toolbarOn && !KiboPrefs.TOOLBAR_SHARED_ROW.get(this))
         setViewTreeEnabled(subtitleHint, toolbarOn)
         setViewTreeEnabled(listContainer, toolbarOn)
     }
@@ -66,24 +66,24 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
         for (item in items) {
             listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
         }
-        applySubControlsState(!locked && KiboPrefs.isToolbarEnabled(this))
+        applySubControlsState(!locked && KiboPrefs.TOOLBAR_ENABLED.get(this))
     }
 
     body.addView(createSwitchRow(
         title = "Show command toolbar",
         subtitle = "Pin customizable action bar above keyboard",
-        initialValue = KiboPrefs.isToolbarEnabled(this)
+        initialValue = KiboPrefs.TOOLBAR_ENABLED.get(this)
     ) { checked ->
-        KiboPrefs.setToolbarEnabled(this, checked)
+        KiboPrefs.TOOLBAR_ENABLED.set(this, checked)
         applySubControlsState(checked)
     })
     sharedRow = createSwitchRow(
         title = "Share the suggestion row",
         subtitle = "Tools show while there are no words to suggest, so the keyboard is one row shorter",
-        initialValue = KiboPrefs.isToolbarInSuggestionRow(this)
+        initialValue = KiboPrefs.TOOLBAR_SHARED_ROW.get(this)
     ) { checked ->
-        KiboPrefs.setToolbarInSuggestionRow(this, checked)
-        applySubControlsState(KiboPrefs.isToolbarEnabled(this))
+        KiboPrefs.TOOLBAR_SHARED_ROW.set(this, checked)
+        applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
     }
     body.addView(divider())
     body.addView(sharedRow)
@@ -96,7 +96,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     fun renderLockState() {
         setViewTreeEnabled(body, !locked)
         if (!locked) {
-            applySubControlsState(KiboPrefs.isToolbarEnabled(this))
+            applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
         }
         menu.renderLock(locked)
     }

@@ -97,7 +97,7 @@ private class NoticeView(
             setPadding(dp(14), dp(12), dp(6), dp(12))
             // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
             // outline: the control grey other themes use would read as plain dark mode there.
-            val amoled = KiboPrefs.isSettingsAmoledEnabled(context)
+            val amoled = KiboPrefs.SETTINGS_AMOLED.get(context)
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
                 setColor(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg))

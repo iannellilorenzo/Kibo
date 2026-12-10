@@ -78,7 +78,7 @@ class LearnedWordsActivity : Activity() {
     private var misreads: Map<String, GlideTuner.Misread>? = null
         set(value) {
             field = value
-            if (value != null) KiboPrefs.setGlideMisreadWords(this, value.count { it.value.wrong > 0 })
+            if (value != null) KiboPrefs.GLIDE_MISREAD_WORDS.set(this, value.count { it.value.wrong > 0 })
         }
     // Percent of the swipes replayed so far, -1 before the check starts.
     private var checkProgress = -1

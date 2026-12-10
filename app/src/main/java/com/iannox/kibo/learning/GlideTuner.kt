@@ -55,7 +55,7 @@ object GlideTuner {
                     }
                 } finally {
                     counter(appCtx).set(0)
-                    KiboPrefs.setGlideSwipesSinceTune(appCtx, 0)
+                    KiboPrefs.GLIDE_SWIPES_SINCE_TUNE.set(appCtx, 0)
                     running.set(false)
                 }
                 onDone(outcome)
@@ -97,22 +97,22 @@ object GlideTuner {
             val top = counts.maxByOrNull { it.value }
             Misread(counts.values.sum(), n, top?.key.orEmpty(), top?.value ?: 0)
         }
-        KiboPrefs.setGlideMisreadWords(context, result.count { it.value.wrong > 0 })
+        KiboPrefs.GLIDE_MISREAD_WORDS.set(context, result.count { it.value.wrong > 0 })
         return result
     }
 
     fun onSwipeRecorded(context: Context) {
         val n = counter(context).incrementAndGet()
-        if (n % PERSIST_EVERY == 0) KiboPrefs.setGlideSwipesSinceTune(context, n)
+        if (n % PERSIST_EVERY == 0) KiboPrefs.GLIDE_SWIPES_SINCE_TUNE.set(context, n)
     }
 
     /** Called when the keyboard hides, so the fit never competes with typing for the CPU. */
     fun retuneIfDue(context: Context) {
-        if (!KiboPrefs.isGlideAutoTuneEnabled(context) || !KiboPrefs.isGlideRecordingEnabled(context)) return
+        if (!KiboPrefs.GLIDE_AUTO_TUNE.get(context) || !KiboPrefs.GLIDE_RECORDING.get(context)) return
         if (counter(context).get() >= RETUNE_EVERY) tune(context, auto = true) {}
     }
 
     @Synchronized
     private fun counter(context: Context): AtomicInteger =
-        sinceTune ?: AtomicInteger(KiboPrefs.getGlideSwipesSinceTune(context)).also { sinceTune = it }
+        sinceTune ?: AtomicInteger(KiboPrefs.GLIDE_SWIPES_SINCE_TUNE.get(context)).also { sinceTune = it }
 }

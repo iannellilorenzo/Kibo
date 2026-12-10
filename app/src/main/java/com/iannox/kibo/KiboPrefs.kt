@@ -22,38 +22,11 @@ object KiboPrefs {
     private const val KEY_GLIDE_LOCKED = "glide_locked"
     private const val KEY_FEEDBACK_LOCKED = "feedback_locked"
 
-    private const val KEY_THEME_MODE = "theme_mode"
-    private const val KEY_KEY_BORDERS = "key_borders"
-    private const val KEY_KEY_PREVIEW = "key_preview"
-
-    private const val KEY_TOOLBAR_ENABLED = "toolbar_enabled"
-    private const val KEY_TOOLBAR_MULTI_ROW = "toolbar_multi_row"
-    private const val KEY_TOOLBAR_SHARED_ROW = "toolbar_shared_row"
     private const val KEY_TOOLBAR_ITEMS = "toolbar_items_v1"
-
-    private const val KEY_AUTO_CAPS = "auto_caps"
-    private const val KEY_NUMBER_ROW = "number_row"
-    private const val KEY_SYMBOLS_NUMBER_ROW = "symbols_number_row"
-    private const val KEY_KEY_HEIGHT_DP = "key_height_dp"
-    private const val KEY_SPLIT_LANDSCAPE = "split_landscape"
-    private const val KEY_BACKSPACE_CHAR_SPEED_MS = "backspace_char_speed_ms"
-    private const val KEY_BACKSPACE_BY_WORD = "backspace_by_word"
-    private const val KEY_BACKSPACE_WORD_SPEED_MS = "backspace_word_speed_ms"
-    private const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
-    private const val KEY_NUMPAD_LONG_PRESS_MS = "numpad_long_press_ms"
-
-    private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
-    private const val KEY_HAPTIC_MUTE_DND = "haptic_mute_dnd"
-    private const val KEY_HAPTIC_MUTE_VIBRATE = "haptic_mute_vibrate"
-    private const val KEY_HAPTIC_MUTE_SILENT = "haptic_mute_silent"
 
     private const val KEY_CUSTOM_SYM1_CHARS = "custom_sym1_chars_v1"
     private const val KEY_CUSTOM_SYM2_CHARS = "custom_sym2_chars_v1"
     private const val KEY_CUSTOM_LETTER_CHARS = "custom_letter_chars_v1"
-
-    private const val KEY_CLIPBOARD_MAX_ITEMS = "clipboard_max_items"
-    private const val KEY_CLIPBOARD_TTL_MINUTES = "clipboard_ttl_minutes"
-    private const val KEY_CLIPBOARD_PINNED_TTL_MINUTES = "clipboard_pinned_ttl_minutes"
 
     const val MIN_CLIPBOARD_ITEMS = 1
     const val MAX_CLIPBOARD_ITEMS = 50
@@ -72,56 +45,104 @@ object KiboPrefs {
     const val THEME_LIGHT = 2
     const val THEME_DYNAMIC = 3
 
-    /** A bounded integer setting: one place holds its key, range and default. */
-    class IntSetting(val key: String, val min: Int, val max: Int, val default: Int) {
-        fun get(context: Context): Int = prefs(context).getInt(key, default).coerceIn(min, max)
-        fun set(context: Context, value: Int) {
-            prefs(context).edit().putInt(key, value.coerceIn(min, max)).apply()
+    /**
+     * A stored setting. Its declaration holds the key and default, the Settings page whose reset
+     * clears it ([group]; null when no reset should touch it) and whether exported settings carry it
+     * ([portable]), so adding a setting cannot forget either list.
+     */
+    sealed class Setting<T>(
+        val key: String,
+        val default: T,
+        val group: SettingsGroup?,
+        val portable: Boolean,
+        private val onChange: ((Context, T) -> Unit)?
+    ) {
+        /** How exported settings store it: 'b'oolean or 'i'nt. */
+        internal abstract val type: Char
+
+        abstract fun get(context: Context): T
+
+        protected abstract fun SharedPreferences.Editor.put(value: T): SharedPreferences.Editor
+
+        /** Stores [value], then runs what has to follow the change at once. */
+        fun set(context: Context, value: T) {
+            prefs(context).edit().put(value).apply()
+            onChange?.invoke(context, get(context))
         }
     }
 
-    val KEY_CORNER_RADIUS_DP = IntSetting("key_corner_radius_dp", 0, 24, 8)
-    val KEY_GAP_DP = IntSetting("key_gap_dp", 0, 16, 6)
-    val KEY_LABEL_SCALE_PCT = IntSetting("key_label_scale_pct", 70, 150, 100)
-    val KEYBOARD_BOTTOM_PAD_DP = IntSetting("keyboard_bottom_pad_dp", 0, 48, 0)
-    val GLIDE_TRAIL_WIDTH_PCT = IntSetting("glide_trail_width_pct", 40, 250, 100)
-    val KEY_SOUND_VOLUME_PCT = IntSetting("key_sound_volume_pct", 5, 100, 40)
+    class BoolSetting internal constructor(
+        key: String,
+        default: Boolean,
+        group: SettingsGroup?,
+        portable: Boolean,
+        onChange: ((Context, Boolean) -> Unit)?
+    ) : Setting<Boolean>(key, default, group, portable, onChange) {
+        override val type = 'b'
+        override fun get(context: Context): Boolean = prefs(context).getBoolean(key, default)
+        override fun SharedPreferences.Editor.put(value: Boolean): SharedPreferences.Editor = putBoolean(key, value)
+    }
+
+    /** Clamped to [min]..[max] both ways, so an old or imported value never escapes the range. */
+    class IntSetting internal constructor(
+        key: String,
+        default: Int,
+        val min: Int,
+        val max: Int,
+        group: SettingsGroup?,
+        portable: Boolean,
+        onChange: ((Context, Int) -> Unit)?
+    ) : Setting<Int>(key, default, group, portable, onChange) {
+        override val type = 'i'
+        override fun get(context: Context): Int = prefs(context).getInt(key, default).coerceIn(min, max)
+        override fun SharedPreferences.Editor.put(value: Int): SharedPreferences.Editor =
+            putInt(key, value.coerceIn(min, max))
+    }
+
+    // Declared before every setting: object properties initialize in source order.
+    private val settings = ArrayList<Setting<*>>()
+
+    /** Every setting, in declaration order. */
+    internal val allSettings: List<Setting<*>> get() = settings
+
+    private fun bool(
+        key: String,
+        default: Boolean,
+        group: SettingsGroup?,
+        portable: Boolean = true,
+        onChange: ((Context, Boolean) -> Unit)? = null
+    ) = BoolSetting(key, default, group, portable, onChange).also { settings.add(it) }
+
+    private fun int(
+        key: String,
+        default: Int,
+        range: IntRange = Int.MIN_VALUE..Int.MAX_VALUE,
+        group: SettingsGroup?,
+        portable: Boolean = true,
+        onChange: ((Context, Int) -> Unit)? = null
+    ) = IntSetting(key, default, range.first, range.last, group, portable, onChange).also { settings.add(it) }
+
+    val KEY_CORNER_RADIUS_DP = int("key_corner_radius_dp", 8, 0..24, SettingsGroup.APPEARANCE)
+    val KEY_GAP_DP = int("key_gap_dp", 6, 0..16, SettingsGroup.APPEARANCE)
+    val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
+    val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)
+    val GLIDE_TRAIL_WIDTH_PCT = int("glide_trail_width_pct", 100, 40..250, SettingsGroup.APPEARANCE)
+    val KEY_SOUND_VOLUME_PCT = int("key_sound_volume_pct", 40, 5..100, SettingsGroup.FEEDBACK)
     // Capped at 85% so the side column keeps room for its 48dp buttons on a 360dp-wide phone.
-    val ONE_HANDED_WIDTH_PCT = IntSetting("one_handed_width_pct", 60, 85, 80)
+    val ONE_HANDED_WIDTH_PCT = int("one_handed_width_pct", 80, 60..85, SettingsGroup.LAYOUT)
 
     /** Each row's height relative to "Key row height", bottom-up: space row, then letters, then numbers. */
     val ROW_HEIGHT_PCT = listOf("space", "lower", "middle", "top", "number").map {
-        IntSetting("row_height_${it}_pct", 60, 160, 100)
+        int("row_height_${it}_pct", 100, 60..160, SettingsGroup.LAYOUT)
     }
 
-    private const val KEY_KEY_SOUND = "key_sound_enabled"
-    private const val KEY_KEY_HINTS = "key_hints"
-    private const val KEY_SWIPE_UP_ALTERNATE = "swipe_up_alternate"
-    private const val KEY_SWIPE_UP_PREVIEW = "swipe_up_preview"
     private const val KEY_SWIPE_UP_CHOICES = "swipe_up_choices"
-    private const val KEY_ANIMATIONS = "keyboard_animations"
-    // Device state, not a setting: kept out of backups and group resets.
-    private const val KEY_SHARED_ROW_TIP_SHOWN = "shared_row_tip_shown"
-    private const val KEY_ONE_HANDED = "one_handed"
-    private const val KEY_ONE_HANDED_RIGHT = "one_handed_right"
 
-    fun isKeyHintsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_HINTS, false)
+    val KEY_HINTS = bool("key_hints", false, SettingsGroup.APPEARANCE)
 
-    fun setKeyHintsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_KEY_HINTS, enabled).apply()
-    }
+    val SWIPE_UP_ALTERNATE = bool("swipe_up_alternate", true, SettingsGroup.APPEARANCE)
 
-    fun isSwipeUpAlternateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SWIPE_UP_ALTERNATE, true)
-
-    fun setSwipeUpAlternateEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SWIPE_UP_ALTERNATE, enabled).apply()
-    }
-
-    fun isSwipeUpPreviewEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SWIPE_UP_PREVIEW, true)
-
-    fun setSwipeUpPreviewEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SWIPE_UP_PREVIEW, enabled).apply()
-    }
+    val SWIPE_UP_PREVIEW = bool("swipe_up_preview", true, SettingsGroup.APPEARANCE)
 
     /** Letter to the long-press character picked for its corner, stored as "e=è,q=1". */
     fun getSwipeUpChoices(context: Context): Map<Char, Char> =
@@ -140,36 +161,17 @@ object KiboPrefs {
         prefs(context).edit().remove(KEY_SWIPE_UP_CHOICES).apply()
     }
 
-    fun isAnimationsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ANIMATIONS, true)
+    val ANIMATIONS = bool("keyboard_animations", true, SettingsGroup.APPEARANCE)
 
-    fun setAnimationsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ANIMATIONS, enabled).apply()
-    }
+    // Device state, not a setting: kept out of backups and group resets.
+    val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
 
-    fun isSharedRowTipShown(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARED_ROW_TIP_SHOWN, false)
+    val ONE_HANDED = bool("one_handed", false, SettingsGroup.LAYOUT)
 
-    fun setSharedRowTipShown(context: Context) {
-        prefs(context).edit().putBoolean(KEY_SHARED_ROW_TIP_SHOWN, true).apply()
-    }
+    val ONE_HANDED_RIGHT = bool("one_handed_right", true, SettingsGroup.LAYOUT)
 
-    fun isOneHandedEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED, false)
-
-    fun setOneHandedEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ONE_HANDED, enabled).apply()
-    }
-
-    fun isOneHandedRight(context: Context): Boolean = prefs(context).getBoolean(KEY_ONE_HANDED_RIGHT, true)
-
-    fun setOneHandedRight(context: Context, right: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ONE_HANDED_RIGHT, right).apply()
-    }
-
-    private const val KEY_EMOJI_KEY_PLACEMENT = "emoji_key_placement"
     private const val KEY_RECENT_EMOJI = "recent_emoji"
     private const val KEY_EMOJI_TONES = "emoji_tones"
-    private const val KEY_EMOJI_TAB_COLOR = "emoji_tab_color"
-    private const val KEY_EMOJI_DEFAULT_TONE = "emoji_default_tone"
-    private const val KEY_EMOJI_ABC_COLOR = "emoji_abc_color"
     const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()
     private const val MAX_RECENT_EMOJI = 32
     const val EMOJI_KEY_TOOLBAR = 0
@@ -177,12 +179,12 @@ object KiboPrefs {
     const val EMOJI_KEY_OWN = 2
 
     /** Where the emoji panel opens from: the toolbar, a long press on the comma, or a key of its own. */
-    fun getEmojiKeyPlacement(context: Context): Int =
-        prefs(context).getInt(KEY_EMOJI_KEY_PLACEMENT, EMOJI_KEY_COMMA).coerceIn(EMOJI_KEY_TOOLBAR, EMOJI_KEY_OWN)
-
-    fun setEmojiKeyPlacement(context: Context, placement: Int) {
-        prefs(context).edit().putInt(KEY_EMOJI_KEY_PLACEMENT, placement.coerceIn(EMOJI_KEY_TOOLBAR, EMOJI_KEY_OWN)).apply()
-    }
+    val EMOJI_KEY_PLACEMENT = int(
+        "emoji_key_placement",
+        EMOJI_KEY_COMMA,
+        EMOJI_KEY_TOOLBAR..EMOJI_KEY_OWN,
+        SettingsGroup.LAYOUT
+    )
 
     /** Emoji picked lately, most recent first. */
     fun getRecentEmoji(context: Context): List<String> =
@@ -209,34 +211,15 @@ object KiboPrefs {
     }
 
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
-    fun getDefaultEmojiTone(context: Context): Int =
-        prefs(context).getInt(KEY_EMOJI_DEFAULT_TONE, 0).coerceIn(0, 5)
-
-    fun setDefaultEmojiTone(context: Context, tone: Int) {
-        prefs(context).edit().putInt(KEY_EMOJI_DEFAULT_TONE, tone.coerceIn(0, 5)).apply()
-    }
+    val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.LAYOUT)
 
     /** Background of the emoji panel's selected category; Material You themes take the wallpaper's accent. */
-    fun getEmojiTabColor(context: Context): Int =
-        prefs(context).getInt(KEY_EMOJI_TAB_COLOR, DEFAULT_SUGGESTION_ACCENT_COLOR)
-
-    fun setEmojiTabColor(context: Context, color: Int) {
-        prefs(context).edit().putInt(KEY_EMOJI_TAB_COLOR, color).apply()
-    }
+    val EMOJI_TAB_COLOR = int("emoji_tab_color", DEFAULT_SUGGESTION_ACCENT_COLOR, group = SettingsGroup.LAYOUT)
 
     /** Background of the emoji panel's ABC key, dark in every theme so the way back stands out. */
-    fun getEmojiAbcColor(context: Context): Int =
-        prefs(context).getInt(KEY_EMOJI_ABC_COLOR, DEFAULT_EMOJI_ABC_COLOR)
+    val EMOJI_ABC_COLOR = int("emoji_abc_color", DEFAULT_EMOJI_ABC_COLOR, group = SettingsGroup.LAYOUT)
 
-    fun setEmojiAbcColor(context: Context, color: Int) {
-        prefs(context).edit().putInt(KEY_EMOJI_ABC_COLOR, color).apply()
-    }
-
-    fun isKeySoundEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_KEY_SOUND, false)
-
-    fun setKeySoundEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_KEY_SOUND, enabled).apply()
-    }
+    val KEY_SOUND = bool("key_sound_enabled", false, SettingsGroup.FEEDBACK)
 
     const val MIN_KEY_HEIGHT_DP = 38
     const val MAX_KEY_HEIGHT_DP = 66
@@ -261,20 +244,11 @@ object KiboPrefs {
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,.";
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>";
 
-    private const val KEY_SUGGESTIONS_ENABLED = "suggestions_enabled"
-    private const val KEY_AUTO_CORRECT_ENABLED = "auto_correct_enabled"
-    private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
-    private const val KEY_UNDO_AUTOCORRECT = "undo_autocorrect_backspace"
-    private const val KEY_CORRECT_BEFORE_GLIDE = "correct_before_glide"
-    private const val KEY_SPLIT_WORDS = "split_words"
-    private const val KEY_SETTINGS_AMOLED = "settings_amoled"
     private const val KEY_BLOCKED_WORDS = "blocked_words"
     private const val KEY_KEPT_WORDS = "kept_words"
     private const val KEY_LEARNED_WORDS = "learned_words_v1"
 
-
     private const val KEY_ACTIVE_LANGUAGE = "active_language_code"
-    private const val KEY_BASE_DICT_ENABLED = "base_dict_enabled"
     private const val KEY_IMPORTED_DICTS = "imported_dicts_v2"
     private const val KEY_PERSONAL_WORDS = "personal_words_v1"
 
@@ -336,12 +310,8 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_ACTIVE_LANGUAGE, normalizeLangCode(langCode)).apply()
     }
 
-    fun isBaseDictionaryEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BASE_DICT_ENABLED, true)
-
-    fun setBaseDictionaryEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BASE_DICT_ENABLED, enabled).apply()
-    }
+    // No group: a reset would reload every dictionary.
+    val BASE_DICT_ENABLED = bool("base_dict_enabled", true, group = null)
 
     fun getDictionariesDir(context: Context): File {
         val dir = File(context.createDeviceProtectedStorageContext().filesDir, "dictionaries")
@@ -674,29 +644,12 @@ object KiboPrefs {
         return added
     }
 
-    fun isSuggestionsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SUGGESTIONS_ENABLED, true)
+    val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
 
-    fun setSuggestionsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SUGGESTIONS_ENABLED, enabled).apply()
-    }
-
-    fun isAutoCorrectEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_CORRECT_ENABLED, true)
-
-    fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AUTO_CORRECT_ENABLED, enabled).apply()
-    }
-
-    private const val KEY_EMOJI_SUGGESTIONS = "emoji_suggestions"
+    val AUTO_CORRECT_ENABLED = bool("auto_correct_enabled", true, SettingsGroup.TYPING)
 
     /** Whether a word that names an emoji offers it in the suggestion bar. */
-    fun isEmojiSuggestionsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_EMOJI_SUGGESTIONS, true)
-
-    fun setEmojiSuggestionsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_EMOJI_SUGGESTIONS, enabled).apply()
-    }
+    val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
 
     private const val KEY_AUTO_PAIRS = "auto_pairs"
 
@@ -718,71 +671,40 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_AUTO_PAIRS, openers.joinToString("")).apply()
     }
 
-    fun isUndoAutoCorrectEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_UNDO_AUTOCORRECT, true)
-
-    fun setUndoAutoCorrectEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_UNDO_AUTOCORRECT, enabled).apply()
-    }
+    val UNDO_AUTOCORRECT = bool("undo_autocorrect_backspace", true, SettingsGroup.TYPING)
 
     /** Whether a word typed right before a swipe is auto-corrected as Space would do. */
-    fun isCorrectBeforeGlideEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_CORRECT_BEFORE_GLIDE, true)
-
-    fun setCorrectBeforeGlideEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_CORRECT_BEFORE_GLIDE, enabled).apply()
-    }
+    val CORRECT_BEFORE_GLIDE = bool("correct_before_glide", true, SettingsGroup.TYPING)
 
     /** Whether letters typed without a space may be suggested, and corrected, as two words. */
-    fun isSplitWordsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SPLIT_WORDS, true)
-
-    fun setSplitWordsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SPLIT_WORDS, enabled).apply()
-        KrustBridge.safeSetSplitWords(enabled)
-    }
+    val SPLIT_WORDS = bool(
+        "split_words",
+        true,
+        SettingsGroup.TYPING,
+        onChange = { _, enabled -> KrustBridge.safeSetSplitWords(enabled) }
+    )
 
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
-    fun isSettingsAmoledEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SETTINGS_AMOLED, false)
+    val SETTINGS_AMOLED = bool("settings_amoled", false, SettingsGroup.APPEARANCE)
 
-    fun setSettingsAmoledEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SETTINGS_AMOLED, enabled).apply()
-    }
-
-    fun isDoubleSpacePeriodEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
-
-    fun setDoubleSpacePeriodEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DOUBLE_SPACE_PERIOD, enabled).apply()
-    }
-
-    private const val KEY_SUGGESTION_HIGHLIGHT_MODE = "suggestion_highlight_mode"
-    private const val KEY_SUGGESTION_ACCENT_COLOR = "suggestion_accent_color"
+    val DOUBLE_SPACE_PERIOD = bool("double_space_period", true, SettingsGroup.TYPING)
 
     const val SUGGESTION_HIGHLIGHT_BOLD = 0
     const val SUGGESTION_HIGHLIGHT_ACCENT = 1
     const val DEFAULT_SUGGESTION_ACCENT_COLOR = 0xFF4F8EF7.toInt()
 
-    fun getSuggestionHighlightMode(context: Context): Int =
-        prefs(context).getInt(KEY_SUGGESTION_HIGHLIGHT_MODE, SUGGESTION_HIGHLIGHT_BOLD)
-            .coerceIn(SUGGESTION_HIGHLIGHT_BOLD, SUGGESTION_HIGHLIGHT_ACCENT)
+    val SUGGESTION_HIGHLIGHT_MODE = int(
+        "suggestion_highlight_mode",
+        SUGGESTION_HIGHLIGHT_BOLD,
+        SUGGESTION_HIGHLIGHT_BOLD..SUGGESTION_HIGHLIGHT_ACCENT,
+        SettingsGroup.TYPING
+    )
 
-    fun setSuggestionHighlightMode(context: Context, mode: Int) {
-        prefs(context).edit()
-            .putInt(
-                KEY_SUGGESTION_HIGHLIGHT_MODE,
-                mode.coerceIn(SUGGESTION_HIGHLIGHT_BOLD, SUGGESTION_HIGHLIGHT_ACCENT)
-            )
-            .apply()
-    }
-
-    fun getSuggestionAccentColor(context: Context): Int =
-        prefs(context).getInt(KEY_SUGGESTION_ACCENT_COLOR, DEFAULT_SUGGESTION_ACCENT_COLOR)
-
-    fun setSuggestionAccentColor(context: Context, color: Int) {
-        prefs(context).edit().putInt(KEY_SUGGESTION_ACCENT_COLOR, color).apply()
-    }
+    val SUGGESTION_ACCENT_COLOR = int(
+        "suggestion_accent_color",
+        DEFAULT_SUGGESTION_ACCENT_COLOR,
+        group = SettingsGroup.TYPING
+    )
 
     /** A word the user writes: how strongly it is learned and in which languages it was written. */
     data class LearnedWord(val freq: Int, val languages: Set<String>) {
@@ -838,22 +760,13 @@ object KiboPrefs {
         KrustBridge.safeLearnWord(clean, if (previous?.confirmed == true) boost else learned.freq)
     }
 
-    private const val KEY_GLIDE_RECORDING = "glide_recording_enabled"
-
-    fun isGlideRecordingEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_GLIDE_RECORDING, false)
-
-    fun setGlideRecordingEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_GLIDE_RECORDING, enabled).apply()
-    }
+    // No group: a reset would stop a recording the user started on purpose.
+    val GLIDE_RECORDING = bool("glide_recording_enabled", false, group = null)
 
     private const val KEY_GLIDE_CALIBRATION = "glide_calibration"
     private const val KEY_GLIDE_CALIBRATION_RESULT = "glide_calibration_result"
-    private const val KEY_GLIDE_AUTO_TUNE = "glide_auto_tune"
-    private const val KEY_GLIDE_SWIPES_SINCE_TUNE = "glide_swipes_since_tune"
     private const val KEY_GLIDE_TUNED_AT = "glide_tuned_at"
     private const val KEY_GLIDE_TUNED_AUTO = "glide_tuned_auto"
-    private const val KEY_GLIDE_MISREAD_WORDS = "glide_misread_words"
     private const val KEY_RECENT_COLORS = "recent_colors"
     private const val MAX_RECENT_COLORS = 8
 
@@ -865,19 +778,9 @@ object KiboPrefs {
     fun getGlideCalibrationResult(context: Context): KrustBridge.GlideFit? =
         prefs(context).getString(KEY_GLIDE_CALIBRATION_RESULT, null)?.let(KrustBridge.GlideFit::parse)
 
-    fun isGlideAutoTuneEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_GLIDE_AUTO_TUNE, true)
+    val GLIDE_AUTO_TUNE = bool("glide_auto_tune", true, SettingsGroup.GLIDE)
 
-    fun setGlideAutoTuneEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_GLIDE_AUTO_TUNE, enabled).apply()
-    }
-
-    fun getGlideSwipesSinceTune(context: Context): Int =
-        prefs(context).getInt(KEY_GLIDE_SWIPES_SINCE_TUNE, 0)
-
-    fun setGlideSwipesSinceTune(context: Context, count: Int) {
-        prefs(context).edit().putInt(KEY_GLIDE_SWIPES_SINCE_TUNE, count).apply()
-    }
+    val GLIDE_SWIPES_SINCE_TUNE = int("glide_swipes_since_tune", 0, group = null, portable = false)
 
     /** Colors picked in the color picker, most recent first. */
     fun getRecentColors(context: Context): IntArray =
@@ -895,11 +798,7 @@ object KiboPrefs {
     fun getGlideTunedAt(context: Context): Long = prefs(context).getLong(KEY_GLIDE_TUNED_AT, 0L)
 
     /** Words with swipes Kibo misread at the last replay of all of them; -1 before any. */
-    fun getGlideMisreadWords(context: Context): Int = prefs(context).getInt(KEY_GLIDE_MISREAD_WORDS, -1)
-
-    fun setGlideMisreadWords(context: Context, count: Int) {
-        prefs(context).edit().putInt(KEY_GLIDE_MISREAD_WORDS, count).apply()
-    }
+    val GLIDE_MISREAD_WORDS = int("glide_misread_words", -1, group = SettingsGroup.GLIDE, portable = false)
 
     fun wasGlideTunedAutomatically(context: Context): Boolean = prefs(context).getBoolean(KEY_GLIDE_TUNED_AUTO, false)
 
@@ -1115,34 +1014,13 @@ object KiboPrefs {
      * 's'tring). Learned words, dictionaries, shortcuts and clipboard are user data and stay out.
      * Import checks each value against this type, since a mismatch would make the getter throw.
      */
-    private fun portableSettings(): Map<String, Char> = mapOf(
-        KEY_APPEARANCE_LOCKED to 'b', KEY_TOOLBAR_LOCKED to 'b', KEY_CLIPBOARD_LOCKED to 'b',
-        KEY_LAYOUT_LOCKED to 'b', KEY_TYPING_LOCKED to 'b', KEY_GLIDE_LOCKED to 'b', KEY_FEEDBACK_LOCKED to 'b',
-        KEY_THEME_MODE to 'i', KEY_KEY_BORDERS to 'b', KEY_KEY_PREVIEW to 'b',
-        KEY_TOOLBAR_ENABLED to 'b', KEY_TOOLBAR_MULTI_ROW to 'b', KEY_TOOLBAR_SHARED_ROW to 'b', KEY_TOOLBAR_ITEMS to 's',
-        KEY_AUTO_CAPS to 'b', KEY_NUMBER_ROW to 'b', KEY_SYMBOLS_NUMBER_ROW to 'b',
-        KEY_KEY_HEIGHT_DP to 'i', KEY_SPLIT_LANDSCAPE to 'b',
-        KEY_BACKSPACE_CHAR_SPEED_MS to 'i', KEY_BACKSPACE_BY_WORD to 'b', KEY_BACKSPACE_WORD_SPEED_MS to 'i',
-        KEY_LONG_PRESS_DELAY_MS to 'i', KEY_NUMPAD_LONG_PRESS_MS to 'i',
-        KEY_HAPTIC_ENABLED to 'b', KEY_HAPTIC_MUTE_DND to 'b', KEY_HAPTIC_MUTE_VIBRATE to 'b',
-        KEY_HAPTIC_MUTE_SILENT to 'b',
-        KEY_CUSTOM_SYM1_CHARS to 's', KEY_CUSTOM_SYM2_CHARS to 's', KEY_CUSTOM_LETTER_CHARS to 's',
-        KEY_CLIPBOARD_MAX_ITEMS to 'i', KEY_CLIPBOARD_TTL_MINUTES to 'i', KEY_CLIPBOARD_PINNED_TTL_MINUTES to 'i',
-        KEY_KEY_SOUND to 'b', KEY_SUGGESTIONS_ENABLED to 'b', KEY_AUTO_CORRECT_ENABLED to 'b',
-        KEY_DOUBLE_SPACE_PERIOD to 'b', KEY_BASE_DICT_ENABLED to 'b',
-        KEY_SUGGESTION_HIGHLIGHT_MODE to 'i', KEY_SUGGESTION_ACCENT_COLOR to 'i',
-        KEY_GLIDE_RECORDING to 'b', KEY_GLIDE_CALIBRATION to 's', KEY_GLIDE_CALIBRATION_RESULT to 's',
-        KEY_GLIDE_AUTO_TUNE to 'b', KEY_RECENT_COLORS to 's',
-        KEY_GLIDE_TYPING_ENABLED to 'b', KEY_GLIDE_TRAIL_ENABLED to 'b',
-        KEY_GLIDE_TRAIL_STYLE to 'i', KEY_GLIDE_TRAIL_COLOR to 'i',
-        KEY_KEY_HINTS to 'b', KEY_SWIPE_UP_ALTERNATE to 'b', KEY_SWIPE_UP_PREVIEW to 'b', KEY_SWIPE_UP_CHOICES to 's', KEY_ANIMATIONS to 'b', KEY_ONE_HANDED to 'b', KEY_ONE_HANDED_RIGHT to 'b', KEY_EMOJI_KEY_PLACEMENT to 'i',
-        KEY_EMOJI_TAB_COLOR to 'i', KEY_EMOJI_ABC_COLOR to 'i', KEY_EMOJI_DEFAULT_TONE to 'i', KEY_EMOJI_SUGGESTIONS to 'b', KEY_AUTO_PAIRS to 's',
-        KEY_UNDO_AUTOCORRECT to 'b', KEY_CORRECT_BEFORE_GLIDE to 'b', KEY_SPLIT_WORDS to 'b',
-        KEY_SETTINGS_AMOLED to 'b'
-    ) + SUPPORTED_LANGUAGES.associate { letterRowsKey(it) to 's' } + listOf(
-        KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT,
-        KEYBOARD_BOTTOM_PAD_DP, GLIDE_TRAIL_WIDTH_PCT, KEY_SOUND_VOLUME_PCT, ONE_HANDED_WIDTH_PCT
-    ).plus(ROW_HEIGHT_PCT).associate { it.key to 'i' }
+    private fun portableSettings(): Map<String, Char> =
+        settings.filter { it.portable }.associate { it.key to it.type } +
+            SettingsGroup.entries.associate { it.lockKey to 'b' } +
+            (listOf(
+                KEY_TOOLBAR_ITEMS, KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS,
+                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS, KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT
+            ) + SUPPORTED_LANGUAGES.map(::letterRowsKey)).associateWith { 's' }
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
@@ -1305,49 +1183,18 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(group.lockKey, locked).apply()
     }
 
-    fun getThemeMode(context: Context): Int =
-        prefs(context).getInt(KEY_THEME_MODE, THEME_DYNAMIC)
-            .coerceIn(THEME_DARK, THEME_DYNAMIC)
+    val THEME_MODE = int("theme_mode", THEME_DYNAMIC, THEME_DARK..THEME_DYNAMIC, SettingsGroup.APPEARANCE)
 
-    fun setThemeMode(context: Context, mode: Int) {
-        prefs(context).edit().putInt(KEY_THEME_MODE, mode.coerceIn(THEME_DARK, THEME_DYNAMIC)).apply()
-    }
+    val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 
-    fun isKeyBordersEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_KEY_BORDERS, false)
+    val KEY_PREVIEW = bool("key_preview", true, SettingsGroup.APPEARANCE)
 
-    fun setKeyBordersEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_KEY_BORDERS, enabled).apply()
-    }
+    val TOOLBAR_ENABLED = bool("toolbar_enabled", true, group = null)
 
-    fun isKeyPreviewEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_KEY_PREVIEW, true)
-
-    fun setKeyPreviewEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_KEY_PREVIEW, enabled).apply()
-    }
-
-    fun isToolbarEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_TOOLBAR_ENABLED, true)
-
-    fun setToolbarEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_TOOLBAR_ENABLED, enabled).apply()
-    }
-
-    fun isToolbarMultiRowEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_TOOLBAR_MULTI_ROW, false)
-
-    fun setToolbarMultiRowEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_TOOLBAR_MULTI_ROW, enabled).apply()
-    }
+    val TOOLBAR_MULTI_ROW = bool("toolbar_multi_row", false, group = null)
 
     /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
-    fun isToolbarInSuggestionRow(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_TOOLBAR_SHARED_ROW, false)
-
-    fun setToolbarInSuggestionRow(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_TOOLBAR_SHARED_ROW, enabled).apply()
-    }
+    val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, group = null)
 
     fun getToolbarConfig(context: Context): MutableList<ToolbarItemConfig> {
         val raw = prefs(context).getString(KEY_TOOLBAR_ITEMS, null)
@@ -1383,115 +1230,63 @@ object KiboPrefs {
         return getToolbarConfig(context)
     }
 
-    fun isAutoCapsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_CAPS, false)
+    val AUTO_CAPS = bool("auto_caps", false, SettingsGroup.TYPING, onChange = { context, _ -> syncToRust(context) })
 
-    fun setAutoCapsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AUTO_CAPS, enabled).apply()
-        syncToRust(context)
-    }
+    val NUMBER_ROW = bool("number_row", false, SettingsGroup.LAYOUT)
 
-    fun isNumberRowEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_NUMBER_ROW, false)
+    val SYMBOLS_NUMBER_ROW = bool("symbols_number_row", true, SettingsGroup.LAYOUT)
 
-    fun setNumberRowEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
-    }
+    val KEY_HEIGHT_DP = int(
+        "key_height_dp",
+        DEFAULT_KEY_HEIGHT_DP,
+        MIN_KEY_HEIGHT_DP..MAX_KEY_HEIGHT_DP,
+        SettingsGroup.LAYOUT
+    )
 
-    fun isSymbolsNumberRowEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SYMBOLS_NUMBER_ROW, true)
+    val SPLIT_LANDSCAPE = bool("split_landscape", true, SettingsGroup.LAYOUT)
 
-    fun setSymbolsNumberRowEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SYMBOLS_NUMBER_ROW, enabled).apply()
-    }
+    val BACKSPACE_CHAR_SPEED_MS = int(
+        "backspace_char_speed_ms",
+        DEFAULT_CHAR_DELETE_MS,
+        MIN_CHAR_DELETE_MS..MAX_CHAR_DELETE_MS,
+        SettingsGroup.FEEDBACK
+    )
 
-    fun getKeyHeightDp(context: Context): Int =
-        prefs(context).getInt(KEY_KEY_HEIGHT_DP, DEFAULT_KEY_HEIGHT_DP)
-            .coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
+    val BACKSPACE_BY_WORD = bool(
+        "backspace_by_word",
+        false,
+        SettingsGroup.FEEDBACK,
+        onChange = { context, _ -> syncToRust(context) }
+    )
 
-    fun setKeyHeightDp(context: Context, heightDp: Int) {
-        val clamped = heightDp.coerceIn(MIN_KEY_HEIGHT_DP, MAX_KEY_HEIGHT_DP)
-        prefs(context).edit().putInt(KEY_KEY_HEIGHT_DP, clamped).apply()
-    }
+    val BACKSPACE_WORD_SPEED_MS = int(
+        "backspace_word_speed_ms",
+        DEFAULT_WORD_DELETE_MS,
+        MIN_WORD_DELETE_MS..MAX_WORD_DELETE_MS,
+        SettingsGroup.FEEDBACK
+    )
 
-    fun isSplitLandscapeEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SPLIT_LANDSCAPE, true)
+    val LONG_PRESS_DELAY_MS = int(
+        "long_press_delay_ms",
+        DEFAULT_LONG_PRESS_MS,
+        MIN_LONG_PRESS_MS..MAX_LONG_PRESS_MS,
+        SettingsGroup.FEEDBACK
+    )
 
-    fun setSplitLandscapeEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SPLIT_LANDSCAPE, enabled).apply()
-    }
+    val NUMPAD_LONG_PRESS_MS = int(
+        "numpad_long_press_ms",
+        DEFAULT_NUMPAD_LONG_PRESS_MS,
+        MIN_NUMPAD_LONG_PRESS_MS..MAX_NUMPAD_LONG_PRESS_MS,
+        SettingsGroup.FEEDBACK
+    )
 
-    fun getBackspaceCharSpeedMs(context: Context): Int =
-        prefs(context).getInt(KEY_BACKSPACE_CHAR_SPEED_MS, DEFAULT_CHAR_DELETE_MS)
-            .coerceIn(MIN_CHAR_DELETE_MS, MAX_CHAR_DELETE_MS)
+    val HAPTIC_ENABLED = bool("haptic_enabled", true, SettingsGroup.FEEDBACK)
 
-    fun setBackspaceCharSpeedMs(context: Context, ms: Int) {
-        val clamped = ms.coerceIn(MIN_CHAR_DELETE_MS, MAX_CHAR_DELETE_MS)
-        prefs(context).edit().putInt(KEY_BACKSPACE_CHAR_SPEED_MS, clamped).apply()
-    }
+    val HAPTIC_MUTE_DND = bool("haptic_mute_dnd", true, SettingsGroup.FEEDBACK)
 
-    fun isBackspaceByWordEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BACKSPACE_BY_WORD, false)
+    val HAPTIC_MUTE_VIBRATE = bool("haptic_mute_vibrate", false, SettingsGroup.FEEDBACK)
 
-    fun setBackspaceByWordEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BACKSPACE_BY_WORD, enabled).apply()
-        syncToRust(context)
-    }
-
-    fun getBackspaceWordSpeedMs(context: Context): Int =
-        prefs(context).getInt(KEY_BACKSPACE_WORD_SPEED_MS, DEFAULT_WORD_DELETE_MS)
-            .coerceIn(MIN_WORD_DELETE_MS, MAX_WORD_DELETE_MS)
-
-    fun setBackspaceWordSpeedMs(context: Context, ms: Int) {
-        val clamped = ms.coerceIn(MIN_WORD_DELETE_MS, MAX_WORD_DELETE_MS)
-        prefs(context).edit().putInt(KEY_BACKSPACE_WORD_SPEED_MS, clamped).apply()
-    }
-
-    fun getLongPressDelayMs(context: Context): Int =
-        prefs(context).getInt(KEY_LONG_PRESS_DELAY_MS, DEFAULT_LONG_PRESS_MS)
-            .coerceIn(MIN_LONG_PRESS_MS, MAX_LONG_PRESS_MS)
-
-    fun setLongPressDelayMs(context: Context, ms: Int) {
-        val clamped = ms.coerceIn(MIN_LONG_PRESS_MS, MAX_LONG_PRESS_MS)
-        prefs(context).edit().putInt(KEY_LONG_PRESS_DELAY_MS, clamped).apply()
-    }
-
-    fun getNumpadLongPressMs(context: Context): Int =
-        prefs(context).getInt(KEY_NUMPAD_LONG_PRESS_MS, DEFAULT_NUMPAD_LONG_PRESS_MS)
-            .coerceIn(MIN_NUMPAD_LONG_PRESS_MS, MAX_NUMPAD_LONG_PRESS_MS)
-
-    fun setNumpadLongPressMs(context: Context, ms: Int) {
-        val clamped = ms.coerceIn(MIN_NUMPAD_LONG_PRESS_MS, MAX_NUMPAD_LONG_PRESS_MS)
-        prefs(context).edit().putInt(KEY_NUMPAD_LONG_PRESS_MS, clamped).apply()
-    }
-
-    fun isHapticEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_ENABLED, true)
-
-    fun setHapticEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
-    }
-
-    fun isHapticMuteDndEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_MUTE_DND, true)
-
-    fun setHapticMuteDndEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_DND, enabled).apply()
-    }
-
-    fun isHapticMuteVibrateEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_MUTE_VIBRATE, false)
-
-    fun setHapticMuteVibrateEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_VIBRATE, enabled).apply()
-    }
-
-    fun isHapticMuteSilentEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTIC_MUTE_SILENT, true)
-
-    fun setHapticMuteSilentEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_HAPTIC_MUTE_SILENT, enabled).apply()
-    }
+    val HAPTIC_MUTE_SILENT = bool("haptic_mute_silent", true, SettingsGroup.FEEDBACK)
 
     // --- Custom Key Layout with Automatic Swap ---
 
@@ -1589,36 +1384,18 @@ object KiboPrefs {
         FEEDBACK(KEY_FEEDBACK_LOCKED)
     }
 
-    private fun groupKeys(group: SettingsGroup): List<String> = when (group) {
-        SettingsGroup.APPEARANCE -> listOf(KEY_THEME_MODE, KEY_SETTINGS_AMOLED, KEY_KEY_BORDERS, KEY_KEY_PREVIEW, KEY_KEY_HINTS, KEY_SWIPE_UP_ALTERNATE, KEY_SWIPE_UP_PREVIEW,
-            KEY_SWIPE_UP_CHOICES, KEY_ANIMATIONS) +
-            listOf(KEY_CORNER_RADIUS_DP, KEY_GAP_DP, KEY_LABEL_SCALE_PCT, GLIDE_TRAIL_WIDTH_PCT).map { it.key }
-        SettingsGroup.LAYOUT -> listOf(
-            KEY_NUMBER_ROW, KEY_SYMBOLS_NUMBER_ROW, KEY_SPLIT_LANDSCAPE, KEY_KEY_HEIGHT_DP,
-            KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS, KEYBOARD_BOTTOM_PAD_DP.key,
-            KEY_ONE_HANDED, KEY_ONE_HANDED_RIGHT, ONE_HANDED_WIDTH_PCT.key, KEY_EMOJI_KEY_PLACEMENT,
-            KEY_EMOJI_TAB_COLOR, KEY_EMOJI_ABC_COLOR, KEY_EMOJI_DEFAULT_TONE
-        ) + ROW_HEIGHT_PCT.map { it.key } + SUPPORTED_LANGUAGES.map(::letterRowsKey)
-        SettingsGroup.CLIPBOARD -> listOf(KEY_CLIPBOARD_MAX_ITEMS, KEY_CLIPBOARD_TTL_MINUTES, KEY_CLIPBOARD_PINNED_TTL_MINUTES)
-        SettingsGroup.TOOLBAR -> listOf(KEY_TOOLBAR_ITEMS)
-        // Dictionary choice and glide recording are left alone: resetting them would reload or drop data.
-        SettingsGroup.TYPING -> listOf(
-            KEY_AUTO_CAPS, KEY_AUTO_CORRECT_ENABLED, KEY_UNDO_AUTOCORRECT, KEY_CORRECT_BEFORE_GLIDE, KEY_SPLIT_WORDS,
-            KEY_EMOJI_SUGGESTIONS, KEY_SUGGESTIONS_ENABLED, KEY_DOUBLE_SPACE_PERIOD,
-            KEY_SUGGESTION_HIGHLIGHT_MODE, KEY_SUGGESTION_ACCENT_COLOR, KEY_AUTO_PAIRS
-        )
-        SettingsGroup.GLIDE -> listOf(
-            KEY_GLIDE_TYPING_ENABLED, KEY_GLIDE_TRAIL_ENABLED, KEY_GLIDE_TRAIL_STYLE, KEY_GLIDE_TRAIL_COLOR,
-            KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_AUTO_TUNE,
-            KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO, KEY_GLIDE_MISREAD_WORDS
-        )
-        SettingsGroup.FEEDBACK -> listOf(
-            KEY_BACKSPACE_CHAR_SPEED_MS, KEY_BACKSPACE_BY_WORD, KEY_BACKSPACE_WORD_SPEED_MS,
-            KEY_LONG_PRESS_DELAY_MS, KEY_NUMPAD_LONG_PRESS_MS,
-            KEY_HAPTIC_ENABLED, KEY_HAPTIC_MUTE_DND, KEY_HAPTIC_MUTE_VIBRATE, KEY_HAPTIC_MUTE_SILENT,
-            KEY_KEY_SOUND, KEY_SOUND_VOLUME_PCT.key
-        )
-    }
+    private fun groupKeys(group: SettingsGroup): List<String> =
+        settings.filter { it.group == group }.map { it.key } + when (group) {
+            SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES)
+            SettingsGroup.LAYOUT -> listOf(KEY_CUSTOM_SYM1_CHARS, KEY_CUSTOM_SYM2_CHARS, KEY_CUSTOM_LETTER_CHARS) +
+                SUPPORTED_LANGUAGES.map(::letterRowsKey)
+            SettingsGroup.TOOLBAR -> listOf(KEY_TOOLBAR_ITEMS)
+            SettingsGroup.TYPING -> listOf(KEY_AUTO_PAIRS)
+            SettingsGroup.GLIDE -> listOf(
+                KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
+            )
+            SettingsGroup.CLIPBOARD, SettingsGroup.FEEDBACK -> emptyList()
+        }
 
     fun resetGroup(context: Context, group: SettingsGroup) {
         prefs(context).edit().apply { groupKeys(group).forEach(::remove) }.apply()
@@ -1633,85 +1410,59 @@ object KiboPrefs {
             .apply()
     }
 
-    fun getClipboardMaxItems(context: Context): Int =
-        prefs(context).getInt(KEY_CLIPBOARD_MAX_ITEMS, DEFAULT_CLIPBOARD_ITEMS)
-            .coerceIn(MIN_CLIPBOARD_ITEMS, MAX_CLIPBOARD_ITEMS)
+    // Reading the history drops what the new limits no longer allow.
+    private val trimClipboard: (Context, Int) -> Unit = { context, _ -> ClipboardHistory.entries(context) }
 
-    fun setClipboardMaxItems(context: Context, maxItems: Int) {
-        val clamped = maxItems.coerceIn(MIN_CLIPBOARD_ITEMS, MAX_CLIPBOARD_ITEMS)
-        prefs(context).edit().putInt(KEY_CLIPBOARD_MAX_ITEMS, clamped).apply()
-        ClipboardHistory.entries(context)
-    }
+    val CLIPBOARD_MAX_ITEMS = int(
+        "clipboard_max_items",
+        DEFAULT_CLIPBOARD_ITEMS,
+        MIN_CLIPBOARD_ITEMS..MAX_CLIPBOARD_ITEMS,
+        SettingsGroup.CLIPBOARD,
+        onChange = trimClipboard
+    )
 
-    fun getClipboardTtlMinutes(context: Context): Int =
-        prefs(context).getInt(KEY_CLIPBOARD_TTL_MINUTES, DEFAULT_CLIPBOARD_TTL_MIN)
-            .coerceIn(MIN_CLIPBOARD_TTL_MIN, MAX_CLIPBOARD_TTL_MIN)
-
-    fun setClipboardTtlMinutes(context: Context, minutes: Int) {
-        val clamped = minutes.coerceIn(MIN_CLIPBOARD_TTL_MIN, MAX_CLIPBOARD_TTL_MIN)
-        prefs(context).edit().putInt(KEY_CLIPBOARD_TTL_MINUTES, clamped).apply()
-        ClipboardHistory.entries(context)
-    }
+    val CLIPBOARD_TTL_MINUTES = int(
+        "clipboard_ttl_minutes",
+        DEFAULT_CLIPBOARD_TTL_MIN,
+        MIN_CLIPBOARD_TTL_MIN..MAX_CLIPBOARD_TTL_MIN,
+        SettingsGroup.CLIPBOARD,
+        onChange = trimClipboard
+    )
 
     fun isClipboardTtlKey(key: String?): Boolean =
-        key == KEY_CLIPBOARD_TTL_MINUTES || key == KEY_CLIPBOARD_PINNED_TTL_MINUTES
+        key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key
 
-    fun getClipboardPinnedTtlMinutes(context: Context): Int =
-        prefs(context).getInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, DEFAULT_CLIPBOARD_PINNED_TTL_MIN)
-            .coerceIn(MIN_CLIPBOARD_PINNED_TTL_MIN, MAX_CLIPBOARD_PINNED_TTL_MIN)
-
-    fun setClipboardPinnedTtlMinutes(context: Context, minutes: Int) {
-        val clamped = minutes.coerceIn(MIN_CLIPBOARD_PINNED_TTL_MIN, MAX_CLIPBOARD_PINNED_TTL_MIN)
-        prefs(context).edit().putInt(KEY_CLIPBOARD_PINNED_TTL_MINUTES, clamped).apply()
-        ClipboardHistory.entries(context)
-    }
+    val CLIPBOARD_PINNED_TTL_MINUTES = int(
+        "clipboard_pinned_ttl_minutes",
+        DEFAULT_CLIPBOARD_PINNED_TTL_MIN,
+        MIN_CLIPBOARD_PINNED_TTL_MIN..MAX_CLIPBOARD_PINNED_TTL_MIN,
+        SettingsGroup.CLIPBOARD,
+        onChange = trimClipboard
+    )
 
     fun syncToRust(context: Context) {
         KrustBridge.updateConfig(
-            autoCaps = isAutoCapsEnabled(context),
-            backspaceByWord = isBackspaceByWordEnabled(context),
+            autoCaps = AUTO_CAPS.get(context),
+            backspaceByWord = BACKSPACE_BY_WORD.get(context),
             density = context.resources.displayMetrics.density
         )
     }
 
-    private const val KEY_GLIDE_TYPING_ENABLED = "glide_typing_enabled"
-    private const val KEY_GLIDE_TRAIL_ENABLED = "glide_trail_enabled"
+    val GLIDE_TYPING_ENABLED = bool("glide_typing_enabled", true, SettingsGroup.GLIDE)
 
-    fun isGlideTypingEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_GLIDE_TYPING_ENABLED, true)
-
-    fun setGlideTypingEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_GLIDE_TYPING_ENABLED, enabled).apply()
-    }
-
-    fun isGlideTrailEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_GLIDE_TRAIL_ENABLED, true)
-
-    fun setGlideTrailEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_GLIDE_TRAIL_ENABLED, enabled).apply()
-    }
-
-    private const val KEY_GLIDE_TRAIL_STYLE = "glide_trail_style"
-    private const val KEY_GLIDE_TRAIL_COLOR = "glide_trail_color"
+    val GLIDE_TRAIL_ENABLED = bool("glide_trail_enabled", true, SettingsGroup.GLIDE)
 
     const val GLIDE_TRAIL_STYLE_TAPERED = 0
     const val GLIDE_TRAIL_STYLE_SMOOTH = 1
     const val DEFAULT_GLIDE_TRAIL_COLOR = 0xFF4F8EF7.toInt()
 
-    fun getGlideTrailStyle(context: Context): Int =
-        prefs(context).getInt(KEY_GLIDE_TRAIL_STYLE, GLIDE_TRAIL_STYLE_TAPERED)
-            .coerceIn(GLIDE_TRAIL_STYLE_TAPERED, GLIDE_TRAIL_STYLE_SMOOTH)
+    val GLIDE_TRAIL_STYLE = int(
+        "glide_trail_style",
+        GLIDE_TRAIL_STYLE_TAPERED,
+        GLIDE_TRAIL_STYLE_TAPERED..GLIDE_TRAIL_STYLE_SMOOTH,
+        SettingsGroup.GLIDE
+    )
 
-    fun setGlideTrailStyle(context: Context, style: Int) {
-        prefs(context).edit()
-            .putInt(KEY_GLIDE_TRAIL_STYLE, style.coerceIn(GLIDE_TRAIL_STYLE_TAPERED, GLIDE_TRAIL_STYLE_SMOOTH))
-            .apply()
-    }
+    val GLIDE_TRAIL_COLOR = int("glide_trail_color", DEFAULT_GLIDE_TRAIL_COLOR, group = SettingsGroup.GLIDE)
 
-    fun getGlideTrailColor(context: Context): Int =
-        prefs(context).getInt(KEY_GLIDE_TRAIL_COLOR, DEFAULT_GLIDE_TRAIL_COLOR)
-
-    fun setGlideTrailColor(context: Context, color: Int) {
-        prefs(context).edit().putInt(KEY_GLIDE_TRAIL_COLOR, color).apply()
-    }
 }

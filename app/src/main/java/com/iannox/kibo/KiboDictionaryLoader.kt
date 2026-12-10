@@ -48,7 +48,7 @@ object KiboDictionaryLoader {
                 KrustBridge.safeClearPersonalWords()
                 KrustBridge.safeSetActiveLanguageMask(activeMask)
 
-                if (KiboPrefs.isBaseDictionaryEnabled(appCtx)) {
+                if (KiboPrefs.BASE_DICT_ENABLED.get(appCtx)) {
                     val baseTsv = appCtx.assets.open("kibo_dict.tsv")
                         .bufferedReader(Charsets.UTF_8)
                         .use { it.readText() }
@@ -92,7 +92,7 @@ object KiboDictionaryLoader {
 
                 KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(appCtx))
                 KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(appCtx))
-                KrustBridge.safeSetSplitWords(KiboPrefs.isSplitWordsEnabled(appCtx))
+                KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(appCtx))
                 KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(appCtx))
             } catch (_: Throwable) {
                 initialLoaded.set(false)

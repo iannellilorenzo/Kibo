@@ -373,43 +373,43 @@ class KeyboardView(
     }
 
     fun reloadPreferences() {
-        themeMode = KiboPrefs.getThemeMode(context)
+        themeMode = KiboPrefs.THEME_MODE.get(context)
         palette = KeyboardPalette.resolve(context, themeMode)
-        keyBordersEnabled = KiboPrefs.isKeyBordersEnabled(context)
-        keyPreviewEnabled = KiboPrefs.isKeyPreviewEnabled(context)
-        keyHintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
-        swipeUpEnabled = KiboPrefs.isSwipeUpAlternateEnabled(context)
-        swipeUpPreviewEnabled = KiboPrefs.isSwipeUpPreviewEnabled(context)
+        keyBordersEnabled = KiboPrefs.KEY_BORDERS.get(context)
+        keyPreviewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
+        keyHintsEnabled = KiboPrefs.KEY_HINTS.get(context)
+        swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
+        swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
         swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
-        animationsEnabled = KiboPrefs.isAnimationsEnabled(context)
-        sharedRowTipShown = KiboPrefs.isSharedRowTipShown(context)
-        oneHandedEnabled = KiboPrefs.isOneHandedEnabled(context)
-        oneHandedRight = KiboPrefs.isOneHandedRight(context)
+        animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
+        sharedRowTipShown = KiboPrefs.SHARED_ROW_TIP_SHOWN.get(context)
+        oneHandedEnabled = KiboPrefs.ONE_HANDED.get(context)
+        oneHandedRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
 
-        toolbarEnabled = KiboPrefs.isToolbarEnabled(context)
-        toolbarMultiRowEnabled = KiboPrefs.isToolbarMultiRowEnabled(context)
-        toolbarInSuggestionRow = KiboPrefs.isToolbarInSuggestionRow(context)
-        emojiKeyPlacement = KiboPrefs.getEmojiKeyPlacement(context)
+        toolbarEnabled = KiboPrefs.TOOLBAR_ENABLED.get(context)
+        toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
+        toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
+        emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
         enabledToolbarTools = KiboPrefs.getToolbarConfig(context)
             .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiKeyPlacement == KiboPrefs.EMOJI_KEY_TOOLBAR) }
             .map { it.tool }
 
-        numberRowEnabled = KiboPrefs.isNumberRowEnabled(context)
-        symbolsNumberRowEnabled = KiboPrefs.isSymbolsNumberRowEnabled(context)
-        keyHeightDp = KiboPrefs.getKeyHeightDp(context)
-        splitLandscapeEnabled = KiboPrefs.isSplitLandscapeEnabled(context)
-        longPressDelayMs = KiboPrefs.getLongPressDelayMs(context).toLong()
-        numpadLongPressDelayMs = KiboPrefs.getNumpadLongPressMs(context).toLong()
-        charDeleteSpeedMs = KiboPrefs.getBackspaceCharSpeedMs(context).toLong()
-        backspaceByWord = KiboPrefs.isBackspaceByWordEnabled(context)
-        wordDeleteSpeedMs = KiboPrefs.getBackspaceWordSpeedMs(context).toLong()
+        numberRowEnabled = KiboPrefs.NUMBER_ROW.get(context)
+        symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
+        keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
+        splitLandscapeEnabled = KiboPrefs.SPLIT_LANDSCAPE.get(context)
+        longPressDelayMs = KiboPrefs.LONG_PRESS_DELAY_MS.get(context).toLong()
+        numpadLongPressDelayMs = KiboPrefs.NUMPAD_LONG_PRESS_MS.get(context).toLong()
+        charDeleteSpeedMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.get(context).toLong()
+        backspaceByWord = KiboPrefs.BACKSPACE_BY_WORD.get(context)
+        wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.get(context).toLong()
 
         customSym1Chars = KiboPrefs.getCustomSym1Chars(context)
         customSym2Chars = KiboPrefs.getCustomSym2Chars(context)
 
-        hapticEnabled = KiboPrefs.isHapticEnabled(context)
-        keySoundEnabled = KiboPrefs.isKeySoundEnabled(context)
+        hapticEnabled = KiboPrefs.HAPTIC_ENABLED.get(context)
+        keySoundEnabled = KiboPrefs.KEY_SOUND.get(context)
         keySoundVolume = KiboPrefs.KEY_SOUND_VOLUME_PCT.get(context) / 100f
         keyCornerRadiusDp = KiboPrefs.KEY_CORNER_RADIUS_DP.get(context)
         keyGapDp = KiboPrefs.KEY_GAP_DP.get(context)
@@ -417,9 +417,9 @@ class KeyboardView(
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         glide.trailWidthScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
-        hapticMuteDnd = KiboPrefs.isHapticMuteDndEnabled(context)
-        hapticMuteVibrate = KiboPrefs.isHapticMuteVibrateEnabled(context)
-        hapticMuteSilent = KiboPrefs.isHapticMuteSilentEnabled(context)
+        hapticMuteDnd = KiboPrefs.HAPTIC_MUTE_DND.get(context)
+        hapticMuteVibrate = KiboPrefs.HAPTIC_MUTE_VIBRATE.get(context)
+        hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
 
         setBackgroundColor(palette.background)
         altSelectedBg.setColor(palette.keyEnterBg)
@@ -431,13 +431,13 @@ class KeyboardView(
             setStroke(dp(1), palette.borderColor)
         }
 
-        glideTypingEnabled = KiboPrefs.isGlideTypingEnabled(context)
-        glide.trailEnabled = KiboPrefs.isGlideTrailEnabled(context)
-        glide.trailStyle = KiboPrefs.getGlideTrailStyle(context)
+        glideTypingEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context)
+        glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
+        glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)
         glide.trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
             palette.keyEnterBg
         } else {
-            KiboPrefs.getGlideTrailColor(context)
+            KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
         }
     }
 
@@ -632,7 +632,7 @@ class KeyboardView(
         val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
         val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
         // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
-        val shareRow = showToolbar && toolbarInSuggestionRow && KiboPrefs.isSuggestionsEnabled(context)
+        val shareRow = showToolbar && toolbarInSuggestionRow && KiboPrefs.SUGGESTIONS_ENABLED.get(context)
         val toolbarRowCount = if (!showToolbar || shareRow) {
             0
         } else if (toolbarMultiRowEnabled) {
@@ -714,7 +714,7 @@ class KeyboardView(
             toolbarContainer = row
             addView(row)
             updateSuggestions(currentSuggestions, currentWillAutoReplace)
-        } else if (KiboPrefs.isSuggestionsEnabled(context)) {
+        } else if (KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
             addView(buildSuggestionStrip())
         }
 
@@ -738,7 +738,7 @@ class KeyboardView(
         }
         if (panel == Panel.EMOJI) {
             // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
-            val stripPx = if (KiboPrefs.isSuggestionsEnabled(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
+            val stripPx = if (KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
             addView(emojiPanel.build(rowHeights.sum() + stripPx))
             return
         }
@@ -1866,7 +1866,7 @@ class KeyboardView(
 
     private fun setOneHanded(enabled: Boolean) {
         oneHandedEnabled = enabled
-        KiboPrefs.setOneHandedEnabled(context, enabled)
+        KiboPrefs.ONE_HANDED.set(context, enabled)
         // Rebuilding inside a child's click would remove that child mid-dispatch.
         mainHandler.post { renderLayout() }
     }
@@ -1886,7 +1886,7 @@ class KeyboardView(
                 "Move keyboard to the other side"
             ) {
                 oneHandedRight = !oneHandedRight
-                KiboPrefs.setOneHandedRight(context, oneHandedRight)
+                KiboPrefs.ONE_HANDED_RIGHT.set(context, oneHandedRight)
                 mainHandler.post { renderLayout() }
             })
             addView(oneHandedButton(R.drawable.ic_one_handed_exit, "Full-width keyboard") { setOneHanded(false) })
@@ -2078,7 +2078,7 @@ class KeyboardView(
         return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
             palette.keyEnterBg
         } else {
-            KiboPrefs.getSuggestionAccentColor(context)
+            KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
         }
     }
 
@@ -2239,7 +2239,7 @@ class KeyboardView(
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
-            visibility = if (KiboPrefs.isSuggestionsEnabled(context) && !panel.coversKeys) VISIBLE else GONE
+            visibility = if (KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys) VISIBLE else GONE
         }
 
         val pill = LinearLayout(context).apply {
@@ -2409,7 +2409,7 @@ class KeyboardView(
                 SHARED_ROW_TIP_MS
             )
             sharedRowTipAt = android.os.SystemClock.uptimeMillis()
-            KiboPrefs.setSharedRowTipShown(context)
+            KiboPrefs.SHARED_ROW_TIP_SHOWN.set(context, true)
         }
     }
 
@@ -2466,7 +2466,7 @@ class KeyboardView(
         }
         currentSuggestions = candidates
         currentWillAutoReplace = willAutoReplace
-        val enabled = KiboPrefs.isSuggestionsEnabled(context) && !panel.coversKeys
+        val enabled = KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys
         val bar = suggestionBarContainer ?: return
         val shared = sharedRowToolbar
         val hasWords = enabled && (pendingRemovalWord != null || !autoCorrectRevertWord.isNullOrEmpty() ||
@@ -2583,7 +2583,7 @@ class KeyboardView(
         if (suggestionSlots.size < 3) return
         for (divider in suggestionDividers) divider.visibility = VISIBLE
 
-        val highlightMode = KiboPrefs.getSuggestionHighlightMode(context)
+        val highlightMode = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(context)
 
         // Place top match in center slot (1), 2nd on left (0), 3rd on right (2)
         val slotOrder = arrayOf(

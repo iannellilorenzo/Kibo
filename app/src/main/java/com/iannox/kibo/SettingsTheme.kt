@@ -19,7 +19,7 @@ object SettingsTheme {
 
     /** Call from [Activity.attachBaseContext], before anything reads resources or the theme. */
     fun applyTo(activity: Activity, base: Context) {
-        if (!KiboPrefs.isSettingsAmoledEnabled(base)) return
+        if (!KiboPrefs.SETTINGS_AMOLED.get(base)) return
         val systemUiMode = base.resources.configuration.uiMode
         activity.applyOverrideConfiguration(Configuration().apply {
             uiMode = (systemUiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
@@ -27,7 +27,7 @@ object SettingsTheme {
     }
 
     fun color(context: Context, id: Int): Int {
-        if (KiboPrefs.isSettingsAmoledEnabled(context)) {
+        if (KiboPrefs.SETTINGS_AMOLED.get(context)) {
             when (id) {
                 R.color.kb_background -> return Color.BLACK
                 R.color.key_bg -> return AMOLED_CARD
@@ -44,7 +44,7 @@ object SettingsTheme {
      */
     fun styleDialog(dialog: Dialog) {
         val context = dialog.context
-        if (!KiboPrefs.isSettingsAmoledEnabled(context)) return
+        if (!KiboPrefs.SETTINGS_AMOLED.get(context)) return
         val density = context.resources.displayMetrics.density
         val shape = GradientDrawable().apply {
             cornerRadius = 28 * density

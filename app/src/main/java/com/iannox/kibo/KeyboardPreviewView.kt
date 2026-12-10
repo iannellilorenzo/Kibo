@@ -76,21 +76,21 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     fun refresh() {
-        val themeMode = KiboPrefs.getThemeMode(context)
+        val themeMode = KiboPrefs.THEME_MODE.get(context)
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
         palette = KeyboardPalette.resolve(context.applicationContext, themeMode)
-        rowHeightDp = KiboPrefs.getKeyHeightDp(context)
-        hintsEnabled = KiboPrefs.isKeyHintsEnabled(context)
+        rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
+        hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
         cornerChoices = KiboPrefs.getSwipeUpChoices(context)
         val lang = KiboPrefs.getActiveLanguage(context)
-        suggestionWords = if (KiboPrefs.isSuggestionsEnabled(context)) {
+        suggestionWords = if (KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
             listOf(SIDE_WORDS[lang]?.first ?: "the", trailWord, SIDE_WORDS[lang]?.second ?: "thanks")
         } else {
             emptyList()
         }
         // The same tools, in the same order, as KeyboardView.reloadPreferences picks.
-        val emojiInToolbar = KiboPrefs.getEmojiKeyPlacement(context) == KiboPrefs.EMOJI_KEY_TOOLBAR
-        tools = if (KiboPrefs.isToolbarEnabled(context)) {
+        val emojiInToolbar = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context) == KiboPrefs.EMOJI_KEY_TOOLBAR
+        tools = if (KiboPrefs.TOOLBAR_ENABLED.get(context)) {
             KiboPrefs.getToolbarConfig(context)
                 .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiInToolbar) }
                 .map { item ->
@@ -100,12 +100,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         } else {
             emptyList()
         }
-        toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KiboPrefs.isToolbarInSuggestionRow(context)
-        toolbarMultiRow = KiboPrefs.isToolbarMultiRowEnabled(context)
+        toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
+        toolbarMultiRow = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
         // Like the keyboard, a landscape split layout wins over one-handed mode.
         val config = resources.configuration
         val split = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            KiboPrefs.isSplitLandscapeEnabled(context) && config.screenWidthDp >= 560
+            KiboPrefs.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
         // KeyboardView.renderLayout's wrap, sized by the screen the keyboard spans, not this card.
         val toolSlotDp = if (config.screenWidthDp < 360) 40f else 44f
         val maxCols = ((config.screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
@@ -114,12 +114,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
             toolbarMultiRow -> (tools.size + maxCols - 1) / maxCols
             else -> 1
         }
-        oneHandedFraction = if (!split && KiboPrefs.isOneHandedEnabled(context)) {
+        oneHandedFraction = if (!split && KiboPrefs.ONE_HANDED.get(context)) {
             KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context) / 100f
         } else {
             1f
         }
-        oneHandedRight = KiboPrefs.isOneHandedRight(context)
+        oneHandedRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
         sideIcons = listOfNotNull(
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
@@ -135,13 +135,13 @@ class KeyboardPreviewView(context: Context) : View(context) {
         gapPx = dp(KiboPrefs.KEY_GAP_DP.get(context))
         bottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
-        trailEnabled = KiboPrefs.isGlideTypingEnabled(context) && KiboPrefs.isGlideTrailEnabled(context)
+        trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
-        trailSmooth = KiboPrefs.getGlideTrailStyle(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
-        trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.getGlideTrailColor(context)
+        trailSmooth = KiboPrefs.GLIDE_TRAIL_STYLE.get(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
+        trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
 
         val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
-        val border = if (KiboPrefs.isKeyBordersEnabled(context)) dp(1).toInt() else 0
+        val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
@@ -160,11 +160,11 @@ class KeyboardPreviewView(context: Context) : View(context) {
             return edge + keys(row, lang, top) + edge
         }
         return buildList {
-            if (KiboPrefs.isNumberRowEnabled(context)) add(keys("1234567890", lang, top))
+            if (KiboPrefs.NUMBER_ROW.get(context)) add(keys("1234567890", lang, top))
             add(padded(top))
             add(padded(middle))
             add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang, top) + Key("⌫", action, STYLE_ACTION))
-            val emojiKey = KiboPrefs.getEmojiKeyPlacement(context) == KiboPrefs.EMOJI_KEY_OWN
+            val emojiKey = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context) == KiboPrefs.EMOJI_KEY_OWN
             add(listOfNotNull(
                 Key("?123", 1.5f, STYLE_ACTION),
                 if (emojiKey) Key("☺", 1f, STYLE_ACTION) else null,

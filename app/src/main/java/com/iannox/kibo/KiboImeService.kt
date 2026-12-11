@@ -19,13 +19,8 @@ class KiboImeService : InputMethodService() {
 
     companion object {
 
-        // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
-        private const val DOUBLE_SPACE_WINDOW_MS = 900L
         // Ends a word and corrects it, as Space does: closing brackets and quotes too ("(cjao)").
         private const val WORD_END_PUNCTUATION = ".,!?;:)]}\"»”…"
-        // Punctuation that takes the place of the space a picked word left ("ciao )" -> "ciao) ");
-        // a straight quote may open the next word, so it stays after the space.
-        private const val AUTO_SPACE_SWAPS = ".,!?;:)]}»”…"
         // Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one.
         private const val WORD_APOSTROPHES = "'\u2019"
         // Characters that join words into one token (URLs, emails, file names, paths).
@@ -65,20 +60,9 @@ class KiboImeService : InputMethodService() {
     /** (previous word, word) of the last glide commit, retracted if the user swaps it from the bar. */
     private var lastGlideCommit: Pair<String, String>? = null
 
-    /**
-     * The space after a word, while the keyboard may still rework it: punctuation moves in front
-     * of it and a quick second Space turns it into ". ". [auto] spaces were inserted by the
-     * keyboard (glide, bar pick), so Space confirms them instead of doubling them. [tail] is the
-     * text expected before the cursor: any key consumes the soft space, and a cursor jump voids it.
-     */
-    private class SoftSpace(val tail: String, val auto: Boolean, val atMs: Long = SystemClock.uptimeMillis())
-
-    private var softSpace: SoftSpace? = null
+    private val softSpaces = SoftSpaces()
 
     private val autoPairs = AutoPairs()
-
-    private fun SoftSpace.isBeforeCursor(ic: InputConnection): Boolean =
-        ic.getTextBeforeCursor(tail.length, 0)?.toString() == tail
 
     /** Restored by Backspace right after its autocorrection, so the next Space keeps it. */
     private var autoCorrectBlockedWord: String? = null
@@ -262,7 +246,7 @@ class KiboImeService : InputMethodService() {
         ic.commitText(" $emoji ", 1)
         KiboPrefs.recordRecentEmoji(this, emoji)
         resetWordPrediction()
-        softSpace = SoftSpace("$emoji ", auto = true)
+        softSpaces.inserted(emoji)
     }
 
     private fun applySuggestionFromBar(chosenWord: String) {
@@ -307,7 +291,7 @@ class KiboImeService : InputMethodService() {
         restoreIfRemoved(chosenWord)
         learnCommittedWord(prevWord, chosenWord, 250)
         resetWordPrediction()
-        softSpace = SoftSpace("$chosenWord ", auto = true)
+        softSpaces.inserted(chosenWord)
     }
 
     /** Swaps the glided word for an alternative from the bar; it still waits for its space. */
@@ -354,32 +338,16 @@ class KiboImeService : InputMethodService() {
     // Set by a correction and cleared by the next key, so only an immediate Backspace undoes it.
     private var undoArmed = false
 
-    private fun commitSpace(ic: InputConnection, soft: SoftSpace?) {
-        if (soft?.auto == true) {
-            softSpace = SoftSpace(soft.tail, auto = false)
-            return
-        }
-        if (soft != null &&
-            SystemClock.uptimeMillis() - soft.atMs <= DOUBLE_SPACE_WINDOW_MS &&
-            soft.tail.length >= 2 && soft.tail[soft.tail.length - 2].isLetterOrDigit() &&
-            KiboPrefs.DOUBLE_SPACE_PERIOD.get(this)
-        ) {
-            ic.beginBatchEdit()
-            try {
-                ic.deleteSurroundingText(1, 0)
-                ic.commitText(". ", 1)
-            } finally {
-                ic.endBatchEdit()
-            }
+    private fun commitSpace(ic: InputConnection) {
+        if (softSpaces.confirm(ic)) return
+        if (softSpaces.period(ic, KiboPrefs.DOUBLE_SPACE_PERIOD.get(this))) {
             resetWordPrediction()
             return
         }
         if (!handleWordEndWithAutoCorrect(" ")) {
             ic.commitText(" ", 1)
         }
-        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
-        val token = before.removeSuffix(" ").takeLastWhile { !it.isWhitespace() }
-        softSpace = if (before.endsWith(' ') && token.isNotEmpty()) SoftSpace("$token ", auto = false) else null
+        softSpaces.typed(ic)
     }
 
     /**
@@ -522,7 +490,7 @@ class KiboImeService : InputMethodService() {
         }
         restoreIfRemoved(word)
         resetWordPrediction()
-        softSpace = if (endsWithSpace) SoftSpace("$word ", auto = true) else null
+        if (endsWithSpace) softSpaces.inserted(word) else softSpaces.clear()
     }
 
     private fun dismissActiveAutoCorrection() {
@@ -621,7 +589,7 @@ class KiboImeService : InputMethodService() {
         }
 
         val formattedTop = applyShiftToWord(top, shiftState)
-        softSpace = null
+        softSpaces.clear()
         // A word typed right before the swipe ends here, corrected as Space would (as on Gboard)
         // unless the user turned that off.
         if (!glidedWordAtCursor(ic) && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
@@ -723,7 +691,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.setFieldKind(fieldKind)
         capsRequest = autoCapsRequest(inputType)
         lastGlideCommit = null
-        softSpace = null
+        softSpaces.clear()
         autoPairs.clear()
         undoArmed = false
         autoCorrectBlockedWord = null
@@ -759,7 +727,7 @@ class KiboImeService : InputMethodService() {
             text == " " -> {
                 ic.commitText(" ", 1)
                 resetWordPrediction()
-                softSpace = SoftSpace("${lastGlideCommit?.second.orEmpty()} ", auto = false)
+                softSpaces.typed(lastGlideCommit?.second.orEmpty())
             }
             Character.isLetterOrDigit(payload) -> {
                 ic.commitText(" $text", 1)
@@ -775,8 +743,7 @@ class KiboImeService : InputMethodService() {
 
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
         val ic = currentInputConnection ?: return false
-        val pendingSoftSpace = softSpace
-        softSpace = null
+        softSpaces.keyPressed()
         val armed = undoArmed
         undoArmed = false
         val glided = glidedWordAtCursor(ic)
@@ -792,21 +759,10 @@ class KiboImeService : InputMethodService() {
                     return true
                 }
                 val ch = text.firstOrNull()
-                // ";" and ":" stay after a space the user typed: " :)" is a smiley, not punctuation.
-                val swapsWithSpace = ch != null && ch in (if (pendingSoftSpace?.auto == true) AUTO_SPACE_SWAPS else ".,!?")
-                val soft = pendingSoftSpace?.takeIf { (text == " " || swapsWithSpace) && it.isBeforeCursor(ic) }
                 if (text == " ") {
-                    commitSpace(ic, soft)
-                } else if (soft != null) {
-                    ic.beginBatchEdit()
-                    try {
-                        ic.deleteSurroundingText(1, 0)
-                        ic.commitText("$ch ", 1)
-                    } finally {
-                        ic.endBatchEdit()
-                    }
+                    commitSpace(ic)
+                } else if (ch != null && softSpaces.punctuate(ic, ch)) {
                     resetWordPrediction()
-                    softSpace = SoftSpace(soft.tail.dropLast(1) + "$ch ", auto = true)
                 } else if (ch == null || ch !in WORD_END_PUNCTUATION || !handleWordEndWithAutoCorrect(text)) {
                     if (armed && Character.isLetterOrDigit(payload) &&
                         corrections.lastSeparator != " "
@@ -890,7 +846,7 @@ class KiboImeService : InputMethodService() {
 
     private fun perform(command: EditorCommand): Boolean {
         val ic = currentInputConnection ?: return false
-        softSpace = null
+        softSpaces.clear()
         undoArmed = false
         lastGlidedWordLen = 0
         return when (command) {

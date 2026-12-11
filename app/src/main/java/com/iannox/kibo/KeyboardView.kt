@@ -357,9 +357,7 @@ class KeyboardView(
         toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
         toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
         emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
-        enabledToolbarTools = KiboPrefs.getToolbarConfig(context)
-            .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiKeyPlacement == KiboPrefs.EMOJI_KEY_TOOLBAR) }
-            .map { it.tool }
+        enabledToolbarTools = KiboPrefs.getVisibleToolbarTools(context)
 
         numberRowEnabled = KiboPrefs.NUMBER_ROW.get(context)
         symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)

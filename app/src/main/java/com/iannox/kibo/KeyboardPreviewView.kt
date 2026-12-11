@@ -88,15 +88,11 @@ class KeyboardPreviewView(context: Context) : View(context) {
         } else {
             emptyList()
         }
-        // The same tools, in the same order, as KeyboardView.reloadPreferences picks.
-        val emojiInToolbar = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context) == KiboPrefs.EMOJI_KEY_TOOLBAR
         tools = if (KiboPrefs.TOOLBAR_ENABLED.get(context)) {
-            KiboPrefs.getToolbarConfig(context)
-                .filter { it.enabled && (it.tool != KiboPrefs.EMOJI_TOOL || emojiInToolbar) }
-                .map { item ->
-                    val icon = item.tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
-                    Tool(icon, item.tool.textLabel)
-                }
+            KiboPrefs.getVisibleToolbarTools(context).map { tool ->
+                val icon = tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
+                Tool(icon, tool.textLabel)
+            }
         } else {
             emptyList()
         }

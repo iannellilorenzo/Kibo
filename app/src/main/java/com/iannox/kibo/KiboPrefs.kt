@@ -162,15 +162,18 @@ object KiboPrefs {
     private const val KEY_EMOJI_TONES = "emoji_tones"
     const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()
     private const val MAX_RECENT_EMOJI = 32
-    const val EMOJI_KEY_TOOLBAR = 0
+    const val EMOJI_KEY_NONE = 0
     const val EMOJI_KEY_COMMA = 1
     const val EMOJI_KEY_OWN = 2
 
-    /** Where the emoji panel opens from: the toolbar, a long press on the comma, or a key of its own. */
+    /**
+     * Which key opens the emoji panel: none, a long press on the comma, or a key of its own. The
+     * toolbar's emoji tool shows by its own switch, whichever is picked.
+     */
     val EMOJI_KEY_PLACEMENT = int(
         "emoji_key_placement",
         EMOJI_KEY_COMMA,
-        EMOJI_KEY_TOOLBAR..EMOJI_KEY_OWN,
+        EMOJI_KEY_NONE..EMOJI_KEY_OWN,
         SettingsGroup.LAYOUT
     )
 
@@ -931,10 +934,8 @@ object KiboPrefs {
         var enabled: Boolean
     )
 
-    val EMOJI_TOOL = ToolbarTool("emoji", KeyboardTool.EMOJI, "Emoji", R.drawable.ic_key_emoji)
-
     val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
-        EMOJI_TOOL,
+        ToolbarTool("emoji", KeyboardTool.EMOJI, "Emoji", R.drawable.ic_key_emoji),
         ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, "Clipboard history", R.drawable.ic_tb_clipboard),
         ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
         ToolbarTool("undo", EditorTool.UNDO, "Undo", R.drawable.ic_tb_undo),
@@ -1187,6 +1188,10 @@ object KiboPrefs {
         }
         return result
     }
+
+    /** The tools the toolbar shows, in the user's order. */
+    fun getVisibleToolbarTools(context: Context): List<ToolbarTool> =
+        getToolbarConfig(context).filter { it.enabled }.map { it.tool }
 
     fun saveToolbarConfig(context: Context, items: List<ToolbarItemConfig>) {
         val serialized = items.joinToString(",") { "${it.tool.id}:${if (it.enabled) "1" else "0"}" }

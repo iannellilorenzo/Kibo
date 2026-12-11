@@ -50,14 +50,14 @@ internal fun SettingsActivity.createLayoutCard(): View {
         setPadding(0, dp(8), 0, dp(6))
         addView(subsectionTitle("Emoji key"))
         addView(subsectionSubtitle(
-            "Where the emoji panel opens from: a toolbar button (move it with the other tools), " +
-                "a long press on the comma, or a key of its own beside the space bar"
+            "Which key opens the emoji panel: a long press on the comma, a key of its own beside " +
+                "the space bar, or none. The toolbar's emoji button is set on the Toolbar page"
         ))
         addView(createSegmentedSelector(
             options = listOf(
-                KiboPrefs.EMOJI_KEY_TOOLBAR to "Toolbar",
                 KiboPrefs.EMOJI_KEY_COMMA to "Hold comma",
-                KiboPrefs.EMOJI_KEY_OWN to "Own key"
+                KiboPrefs.EMOJI_KEY_OWN to "Own key",
+                KiboPrefs.EMOJI_KEY_NONE to "None"
             ),
             current = { KiboPrefs.EMOJI_KEY_PLACEMENT.get(this@createLayoutCard) }
         ) { placement ->

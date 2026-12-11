@@ -256,46 +256,66 @@ private fun SettingsActivity.buildDraggableToolbarRow(
         }
     }
 
+    // The row follows the finger and the others slide aside; the list itself is reordered once,
+    // on release, because removing the touched row mid-drag makes Android cancel the gesture.
+    var fromIndex = -1
+    var toIndex = -1
+    var startRawY = 0f
+    fun settle() {
+        if (fromIndex < 0) return
+        for (i in 0 until listContainer.childCount) listContainer.getChildAt(i).translationY = 0f
+        row.background = normalBg
+        row.elevation = 0f
+        if (toIndex != fromIndex) {
+            items.add(toIndex, items.removeAt(fromIndex))
+            listContainer.removeView(row)
+            listContainer.addView(row, toIndex)
+        }
+        fromIndex = -1
+        KiboPrefs.saveToolbarConfig(this, items)
+    }
+
     dragHandle.setOnTouchListener { v, event ->
         if (!v.isEnabled) return@setOnTouchListener false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 v.parent?.requestDisallowInterceptTouchEvent(true)
+                fromIndex = listContainer.indexOfChild(row)
+                toIndex = fromIndex
+                startRawY = event.rawY
                 row.background = draggingBg
                 row.elevation = dp(4).toFloat()
                 row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
             MotionEvent.ACTION_MOVE -> {
-                val currentIndex = listContainer.indexOfChild(row)
-                if (currentIndex == -1) return@setOnTouchListener true
-                val pointerYInRow = event.y + v.top
-                val rowCenterY = row.top + pointerYInRow
-
-                if (rowCenterY < row.top && currentIndex > 0) {
-                    val prevView = listContainer.getChildAt(currentIndex - 1)
-                    if (rowCenterY < prevView.top + prevView.height / 2f) {
-                        val moved = items.removeAt(currentIndex)
-                        items.add(currentIndex - 1, moved)
-                        listContainer.removeViewAt(currentIndex)
-                        listContainer.addView(row, currentIndex - 1)
-                        row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                if (fromIndex < 0) return@setOnTouchListener true
+                val first = listContainer.getChildAt(0)
+                val last = listContainer.getChildAt(listContainer.childCount - 1)
+                row.translationY = (event.rawY - startRawY)
+                    .coerceIn((first.top - row.top).toFloat(), (last.top - row.top).toFloat())
+                val center = row.top + row.translationY + row.height / 2f
+                var target = fromIndex
+                for (i in 0 until listContainer.childCount) {
+                    val other = listContainer.getChildAt(i)
+                    val otherCenter = other.top + other.height / 2f
+                    if (i < fromIndex && center < otherCenter) target = minOf(target, i)
+                    if (i > fromIndex && center > otherCenter) target = maxOf(target, i)
+                }
+                if (target != toIndex) {
+                    toIndex = target
+                    val slot = (row.height + (row.layoutParams as LinearLayout.LayoutParams).bottomMargin).toFloat()
+                    for (i in 0 until listContainer.childCount) {
+                        if (i == fromIndex) continue
+                        listContainer.getChildAt(i).translationY = when (i) {
+                            in fromIndex + 1..toIndex -> -slot
+                            in toIndex until fromIndex -> slot
+                            else -> 0f
+                        }
                     }
-                } else if (rowCenterY > row.bottom && currentIndex < listContainer.childCount - 1) {
-                    val nextView = listContainer.getChildAt(currentIndex + 1)
-                    if (rowCenterY > nextView.top + nextView.height / 2f) {
-                        val moved = items.removeAt(currentIndex)
-                        items.add(currentIndex + 1, moved)
-                        listContainer.removeViewAt(currentIndex)
-                        listContainer.addView(row, currentIndex + 1)
-                        row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
+                    row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                row.background = normalBg
-                row.elevation = 0f
-                KiboPrefs.saveToolbarConfig(this@buildDraggableToolbarRow, items)
-            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> listContainer.post { settle() }
         }
         true
     }

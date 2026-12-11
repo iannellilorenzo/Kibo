@@ -65,8 +65,14 @@ pub(crate) struct KeyboardState {
     gesture_origin_x: f32,
     gesture_origin_y: f32,
     gesture_last_step_x: f32,
-    pending_pointer_id: i32,
-    pending_code: i32,
+    pending: Option<PendingKey>,
+}
+
+/// A character key that types when its finger lifts, unless a gesture or a long press takes over.
+#[derive(Clone, Copy)]
+struct PendingKey {
+    pointer_id: i32,
+    code: i32,
 }
 
 impl Default for KeyboardState {
@@ -88,8 +94,7 @@ impl Default for KeyboardState {
             gesture_origin_x: 0.0,
             gesture_origin_y: 0.0,
             gesture_last_step_x: 0.0,
-            pending_pointer_id: -1,
-            pending_code: 0,
+            pending: None,
         }
     }
 }
@@ -108,43 +113,68 @@ fn dp_to_px(density: f32, dp: f32) -> f32 {
     dp * density
 }
 
-// 64-bit packed command:
-// [0..31]  payload (Unicode scalar, flushed codepoint, or signed cursor step delta)
-// [32..39] action code
-// [40]     full UI rebuild flag
-// [41]     cancel long-press / repeat timer flag
-// [42]     flush deferred character in payload before executing action
-// [43]     lightweight in-place Shift label/style refresh flag
-// [48..55] hit key index (0xFF = none)
-fn pack_command(
+/// What one pointer event asks the Kotlin side to do, packed into 64 bits by [`Command::pack`].
+#[derive(Clone, Copy)]
+struct Command {
     action: u64,
+    /// A Unicode scalar, the flushed codepoint, or a signed cursor step.
+    payload: u32,
+    /// Rebuilds the whole keyboard; it covers what `refresh_shift` would redraw.
     refresh_ui: bool,
+    /// Redraws only the Shift key and the letter case.
     refresh_shift: bool,
-    cancel_lp: bool,
+    cancel_long_press: bool,
+    /// The payload is a character another finger left waiting, typed before the action.
     flush_char: bool,
     key_idx: i32,
-    payload: u32,
-) -> i64 {
-    let mut bits = (action << 32) | (payload as u64);
-    if refresh_ui {
-        bits |= FLAG_REFRESH_UI;
+}
+
+impl Command {
+    const NONE: Command = Command::new(ACTION_NONE);
+
+    const fn new(action: u64) -> Self {
+        Self {
+            action,
+            payload: 0,
+            refresh_ui: false,
+            refresh_shift: false,
+            cancel_long_press: false,
+            flush_char: false,
+            key_idx: -1,
+        }
     }
-    if refresh_shift {
-        bits |= FLAG_REFRESH_SHIFT;
+
+    /// The cursor moves or a word goes: whatever a long press on the key was about to do stops.
+    const fn cancelling(action: u64) -> Self {
+        Self {
+            cancel_long_press: true,
+            ..Self::new(action)
+        }
     }
-    if cancel_lp {
-        bits |= FLAG_CANCEL_LONG_PRESS;
+
+    // [0..31] payload, [32..39] action, [40] refresh UI, [41] cancel long press, [42] flush char,
+    // [43] refresh Shift, [48..55] hit key index (0xFF = none).
+    fn pack(self) -> i64 {
+        let mut bits = (self.action << 32) | (self.payload as u64);
+        if self.refresh_ui {
+            bits |= FLAG_REFRESH_UI;
+        }
+        if self.refresh_shift {
+            bits |= FLAG_REFRESH_SHIFT;
+        }
+        if self.cancel_long_press {
+            bits |= FLAG_CANCEL_LONG_PRESS;
+        }
+        if self.flush_char {
+            bits |= FLAG_FLUSH_CHAR;
+        }
+        let idx_byte = if (0..255).contains(&self.key_idx) {
+            self.key_idx as u64
+        } else {
+            0xFF
+        };
+        (bits | idx_byte << 48) as i64
     }
-    if flush_char {
-        bits |= FLAG_FLUSH_CHAR;
-    }
-    let idx_byte = if (0..255).contains(&key_idx) {
-        key_idx as u64
-    } else {
-        0xFF
-    };
-    bits |= idx_byte << 48;
-    bits as i64
 }
 
 fn is_browser_package(pkg: &str) -> bool {
@@ -302,8 +332,7 @@ impl KeyboardState {
         self.last_shift_tap_ms = 0;
         self.gesture_pointer_id = -1;
         self.gesture_mode = GESTURE_NONE;
-        self.pending_pointer_id = -1;
-        self.pending_code = 0;
+        self.pending = None;
 
         if class_mask == 2 || class_mask == 3 {
             self.layout_mode = LAYOUT_NUMPAD;
@@ -337,24 +366,15 @@ impl KeyboardState {
     pub(crate) fn pointer_down(&mut self, pointer_id: i32, x: f32, y: f32, event_time_ms: i64) -> i64 {
         let key_idx = hit_test_internal(&self.keys, self.density, x, y);
         if key_idx < 0 {
-            return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
+            return Command::NONE.pack();
         }
-
         let code = self.keys[key_idx as usize].code;
-        let mut flushed_cp: u32 = 0;
-        let mut flushed_ui = false;
-        let mut flushed_shift = false;
 
-        if self.pending_pointer_id != -1 {
-            let prev_code = self.pending_code;
-            self.pending_pointer_id = -1;
-            self.pending_code = 0;
-            if let Some(raw_ch) = char::from_u32(prev_code as u32) {
-                let (ch, ref_ui, ref_shift) = self.process_char_commit(raw_ch, true);
-                flushed_cp = ch as u32;
-                flushed_ui = ref_ui;
-                flushed_shift = ref_shift;
-            }
+        // Another finger's letter is still down: it types first, ahead of this key.
+        let mut cmd = Command { key_idx, ..Command::NONE };
+        if let Some(raw_ch) = self.pending.take().and_then(|p| char::from_u32(p.code as u32)) {
+            let (ch, refresh_ui, refresh_shift) = self.process_char_commit(raw_ch, true);
+            cmd = Command { payload: ch as u32, refresh_ui, refresh_shift, flush_char: true, ..cmd };
         }
 
         // Hand over gesture tracking immediately if no active drag gesture is in progress,
@@ -369,17 +389,8 @@ impl KeyboardState {
         }
 
         if code > 0 {
-            self.pending_pointer_id = pointer_id;
-            self.pending_code = code;
-            return pack_command(
-                ACTION_NONE,
-                flushed_ui,
-                flushed_shift,
-                false,
-                flushed_cp != 0,
-                key_idx,
-                flushed_cp,
-            );
+            self.pending = Some(PendingKey { pointer_id, code });
+            return cmd.pack();
         }
 
         match code {
@@ -398,143 +409,95 @@ impl KeyboardState {
                         SHIFT_OFF
                     }
                 };
-                pack_command(
-                    ACTION_NONE,
-                    flushed_ui,
-                    true,
-                    false,
-                    flushed_cp != 0,
-                    key_idx,
-                    flushed_cp,
-                )
+                cmd.refresh_shift = true;
             }
             KEY_BACKSPACE => {
                 self.last_char = None;
-                pack_command(
-                    ACTION_BACKSPACE,
-                    flushed_ui,
-                    flushed_shift,
-                    false,
-                    flushed_cp != 0,
-                    key_idx,
-                    flushed_cp,
-                )
+                cmd.action = ACTION_BACKSPACE;
             }
             KEY_TO_SYMBOLS => {
                 self.layout_mode = LAYOUT_SYMBOLS;
                 self.shift_state = SHIFT_OFF;
-                pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
+                cmd.refresh_ui = true;
             }
             KEY_TO_LETTERS => {
                 self.layout_mode = LAYOUT_LETTERS;
-                pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
+                cmd.refresh_ui = true;
             }
             KEY_TO_SYMBOLS_ALT => {
                 self.layout_mode = LAYOUT_SYMBOLS_ALT;
-                pack_command(ACTION_NONE, true, false, false, flushed_cp != 0, key_idx, flushed_cp)
+                cmd.refresh_ui = true;
             }
             KEY_ENTER => {
                 self.last_char = None;
-                let mut ref_shift = flushed_shift;
                 if self.auto_caps && !self.is_password && self.layout_mode == LAYOUT_LETTERS {
                     self.shift_state = SHIFT_ONCE;
-                    ref_shift = true;
+                    cmd.refresh_shift = true;
                 }
-                pack_command(
-                    ACTION_ENTER,
-                    flushed_ui,
-                    ref_shift,
-                    false,
-                    flushed_cp != 0,
-                    key_idx,
-                    flushed_cp,
-                )
+                cmd.action = ACTION_ENTER;
             }
-            _ => pack_command(
-                ACTION_NONE,
-                flushed_ui,
-                flushed_shift,
-                false,
-                flushed_cp != 0,
-                key_idx,
-                flushed_cp,
-            ),
+            _ => {}
         }
+        cmd.pack()
     }
 
     pub(crate) fn pointer_move(&mut self, pointer_id: i32, x: f32, y: f32) -> i64 {
         if pointer_id != self.gesture_pointer_id {
-            return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
+            return Command::NONE.pack();
         }
-
-        let density = self.density;
 
         if self.gesture_key_code == ' ' as i32 {
             let dx = x - self.gesture_origin_x;
-            let deadzone = dp_to_px(density, 10.0);
-            if self.gesture_mode == GESTURE_NONE && dx.abs() > deadzone {
+            if self.gesture_mode == GESTURE_NONE && dx.abs() > dp_to_px(self.density, 10.0) {
                 self.gesture_mode = GESTURE_TRACKPAD;
-                if self.pending_pointer_id == pointer_id {
-                    self.pending_pointer_id = -1;
-                    self.pending_code = 0;
-                }
+                self.drop_pending(pointer_id);
                 self.gesture_last_step_x = x;
-                return pack_command(ACTION_NONE, false, false, true, false, -1, 0);
+                return Command::cancelling(ACTION_NONE).pack();
             }
             if self.gesture_mode == GESTURE_TRACKPAD {
-                let step_px = dp_to_px(density, 9.0);
-                let delta = x - self.gesture_last_step_x;
-                let steps = (delta / step_px) as i32;
+                let step_px = dp_to_px(self.density, 9.0);
+                let steps = ((x - self.gesture_last_step_x) / step_px) as i32;
                 if steps != 0 {
                     self.gesture_last_step_x += (steps as f32) * step_px;
-                    return pack_command(
-                        ACTION_MOVE_CURSOR,
-                        false,
-                        false,
-                        true,
-                        false,
-                        -1,
-                        steps as u32,
-                    );
+                    return Command {
+                        payload: steps as u32,
+                        ..Command::cancelling(ACTION_MOVE_CURSOR)
+                    }
+                    .pack();
                 }
             }
         } else if self.gesture_key_code == KEY_BACKSPACE {
             if !self.backspace_by_word {
-                return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
+                return Command::NONE.pack();
             }
             let dx = x - self.gesture_origin_x;
-            let deadzone = dp_to_px(density, 12.0);
-            if self.gesture_mode == GESTURE_NONE && dx < -deadzone {
+            if self.gesture_mode == GESTURE_NONE && dx < -dp_to_px(self.density, 12.0) {
                 self.gesture_mode = GESTURE_BACKSPACE_SWIPE;
                 self.gesture_last_step_x = x;
-                return pack_command(ACTION_DELETE_WORD, false, false, true, false, -1, 0);
+                return Command::cancelling(ACTION_DELETE_WORD).pack();
             }
             if self.gesture_mode == GESTURE_BACKSPACE_SWIPE {
-                let step_px = dp_to_px(density, 16.0);
-                let delta = x - self.gesture_last_step_x;
-                if delta < -step_px {
+                let step_px = dp_to_px(self.density, 16.0);
+                if x - self.gesture_last_step_x < -step_px {
                     self.gesture_last_step_x -= step_px;
-                    return pack_command(ACTION_DELETE_WORD, false, false, true, false, -1, 0);
+                    return Command::cancelling(ACTION_DELETE_WORD).pack();
                 }
             }
         } else if self.gesture_key_code > 0 {
-            let slop = dp_to_px(density, 18.0);
+            let slop = dp_to_px(self.density, 18.0);
             let dx = (x - self.gesture_origin_x).abs();
             let dy = (y - self.gesture_origin_y).abs();
             if dx > slop || dy > slop {
-                return pack_command(ACTION_NONE, false, false, true, false, -1, 0);
+                return Command::cancelling(ACTION_NONE).pack();
             }
         }
 
-        pack_command(ACTION_NONE, false, false, false, false, -1, 0)
+        Command::NONE.pack()
     }
 
     /// The popup took the touch over: the letter waiting for this finger to lift is dropped.
     pub(crate) fn long_press_activated(&mut self, pointer_id: i32) {
-        if self.pending_pointer_id == pointer_id {
-            self.pending_pointer_id = -1;
-            self.pending_code = 0;
-        }
+        self.drop_pending(pointer_id);
     }
 
     pub(crate) fn pointer_up(&mut self, pointer_id: i32) -> i64 {
@@ -543,49 +506,40 @@ impl KeyboardState {
             self.gesture_mode = GESTURE_NONE;
         }
 
-        if pointer_id == self.pending_pointer_id {
-            let code = self.pending_code;
-            self.pending_pointer_id = -1;
-            self.pending_code = 0;
-            if let Some(raw_ch) = char::from_u32(code as u32) {
-                let (ch, ref_ui, ref_shift) = self.process_char_commit(raw_ch, true);
-                return pack_command(
-                    ACTION_COMMIT_CHAR,
-                    ref_ui,
-                    ref_shift,
-                    false,
-                    false,
-                    -1,
-                    ch as u32,
-                );
-            }
+        let lifted = self.pending.take_if(|p| p.pointer_id == pointer_id);
+        match lifted.and_then(|p| char::from_u32(p.code as u32)) {
+            Some(raw_ch) => self.commit_char(raw_ch, true),
+            None => Command::NONE.pack(),
         }
-
-        pack_command(ACTION_NONE, false, false, false, false, -1, 0)
     }
 
     pub(crate) fn pointer_cancel(&mut self) {
         self.gesture_pointer_id = -1;
         self.gesture_mode = GESTURE_NONE;
-        self.pending_pointer_id = -1;
-        self.pending_code = 0;
+        self.pending = None;
     }
 
     /// A character typed from outside the keys (an accent from the popup, a swipe-up), as is.
     pub(crate) fn direct_char(&mut self, codepoint: i32) -> i64 {
-        let Some(raw_ch) = char::from_u32(codepoint as u32) else {
-            return pack_command(ACTION_NONE, false, false, false, false, -1, 0);
-        };
-        let (ch, ref_ui, ref_shift) = self.process_char_commit(raw_ch, false);
-        pack_command(
-            ACTION_COMMIT_CHAR,
-            ref_ui,
-            ref_shift,
-            false,
-            false,
-            -1,
-            ch as u32,
-        )
+        match char::from_u32(codepoint as u32) {
+            Some(raw_ch) => self.commit_char(raw_ch, false),
+            None => Command::NONE.pack(),
+        }
+    }
+
+    fn commit_char(&mut self, raw_ch: char, apply_case: bool) -> i64 {
+        let (ch, refresh_ui, refresh_shift) = self.process_char_commit(raw_ch, apply_case);
+        Command {
+            payload: ch as u32,
+            refresh_ui,
+            refresh_shift,
+            ..Command::new(ACTION_COMMIT_CHAR)
+        }
+        .pack()
+    }
+
+    fn drop_pending(&mut self, pointer_id: i32) {
+        self.pending.take_if(|p| p.pointer_id == pointer_id);
     }
 
     /// Applies the editor's caps mode to the one-shot shift. Caps lock is the user's choice and is

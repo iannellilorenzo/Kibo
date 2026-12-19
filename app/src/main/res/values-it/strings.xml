@@ -81,6 +81,9 @@
     <string name="replace_key_with">Sostituisci \'%1$s\' con:</string>
     <string name="copy_letters_to">Copia le lettere di %1$s in</string>
     <string name="layout_copied_to">Disposizione copiata in %1$s</string>
+    <string name="move_up">Sposta su</string>
+    <string name="move_down">Sposta giù</string>
+    <string name="place_in_list">%1$d di %2$d</string>
     <string name="drag_to_reorder">Trascina per riordinare %1$s</string>
     <string name="close_pair">Chiudi %1$s in automatico</string>
     <string name="pick_any_color">%1$s, scegli un colore qualsiasi</string>
@@ -95,6 +98,7 @@
     <string name="undo_removing">Annulla la rimozione di %1$s</string>
     <string name="remove_from_suggestions">Rimuovi %1$s dai suggerimenti</string>
     <string name="tab_learned">Imparate</string>
+    <string name="tab_held">Sospese</string>
     <string name="tab_removed">Rimosse</string>
     <string name="tab_swipes">Swipe</string>
     <string name="checking_swipes">Controllo quali swipe Kibo legge male… %1$d%%</string>
@@ -109,6 +113,8 @@
     <string name="swipes_file_all_under">Sposta tutti i %1$d swipe in %2$s</string>
     <string name="delete_swipes_message">Verranno eliminati %1$s di %2$s. La scrittura con swipe non cambia.</string>
     <string name="forget_typos_message">%1$s\n\nLa prossima volta che le scrivi, la correzione automatica le sistemerà di nuovo.</string>
+    <string name="held_correction">la correzione la suggerisce e basta</string>
+    <string name="held_swipe">lo swipe scrive %1$s al suo posto</string>
     <string name="typo_of">errore per %1$s?</string>
     <string name="split_of_words">divisione di parole attaccate</string>
     <string name="misread">%1$d di %2$d letti male</string>
@@ -394,14 +400,17 @@
     <string name="swipes_all_right">Kibo legge bene tutti gli swipe che riesce a riprodurre</string>
     <string name="show_them">Mostrale</string>
     <string name="tab_learned_desc">Le parole che Kibo ha imparato da come scrivi, con quante volte le hai usate. Se ne dimentichi una perde priorità e contesto; la reimpara solo se continui a usarla.</string>
+    <string name="tab_held_desc">Le parole che Kibo non scrive più da solo, perché le hai annullate o sostituite più di una volta. Restano tra i suggerimenti. Scegline una dalla barra, o ripristinala qui, e Kibo torna a scriverla.</string>
     <string name="tab_removed_desc">I suggerimenti che hai tolto dalla barra tenendoli premuti o con uno swipe verso l\'alto, comprese le divisioni di parole attaccate. Kibo non li propone più, anche se sono in un dizionario. Ripristinane uno per rivederlo.</string>
     <string name="tab_swipes_desc">Gli swipe conservati per la calibrazione, raggruppati per la parola che hai tenuto, con quanti sono. Tocca una parola per vedere i suoi swipe e come li legge ora Kibo, o per eliminarli, per esempio se hanno la parola sbagliata. Escono dal telefono solo se li esporti.</string>
+    <string name="restore_all_held">Ripristina tutte le parole sospese</string>
     <string name="restore_all_words">Ripristina tutte le parole rimosse</string>
     <string name="delete_all_swipes">Elimina tutti gli swipe registrati</string>
     <string name="loading_swipes">Carico gli swipe…</string>
     <string name="checking_swipes_empty">Controllo quali swipe Kibo legge male…</string>
     <string name="swipes_all_right_empty">Kibo legge bene tutti gli swipe che riesce a riprodurre.</string>
     <string name="no_swipes">Nessuno swipe registrato. Attiva Registra gli swipe per la calibrazione in Impostazioni > Scrittura con swipe.</string>
+    <string name="nothing_held">Niente di sospeso. Se annulli due volte la stessa correzione, Kibo smette di scriverla da solo.</string>
     <string name="nothing_removed">Niente di rimosso. Tieni premuto un suggerimento sulla tastiera, o trascinalo in alto, per toglierlo.</string>
     <string name="nothing_learned">Ancora nessuna parola imparata</string>
     <string name="older_swipe">Swipe precedente</string>

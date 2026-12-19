@@ -82,6 +82,9 @@
     <string name="replace_key_with">Replace \'%1$s\' with:</string>
     <string name="copy_letters_to">Copy the %1$s letters to</string>
     <string name="layout_copied_to">Layout copied to %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="place_in_list">%1$d of %2$d</string>
     <string name="drag_to_reorder">Drag to reorder %1$s</string>
     <string name="close_pair">Close %1$s automatically</string>
     <string name="pick_any_color">%1$s, pick any color</string>
@@ -96,6 +99,7 @@
     <string name="undo_removing">Undo removing %1$s</string>
     <string name="remove_from_suggestions">Remove %1$s from suggestions</string>
     <string name="tab_learned">Learned</string>
+    <string name="tab_held">On hold</string>
     <string name="tab_removed">Removed</string>
     <string name="tab_swipes">Swipes</string>
     <string name="checking_swipes">Checking which swipes Kibo misreads… %1$d%%</string>
@@ -110,6 +114,8 @@
     <string name="swipes_file_all_under">File all %1$d swipes under %2$s</string>
     <string name="delete_swipes_message">%1$s of %2$s will be deleted. Glide typing itself is not affected.</string>
     <string name="forget_typos_message">%1$s\n\nAutocorrect will fix them again the next time you type them.</string>
+    <string name="held_correction">autocorrect only suggests it</string>
+    <string name="held_swipe">swipes write %1$s instead</string>
     <string name="typo_of">typo of %1$s?</string>
     <string name="split_of_words">split of words typed together</string>
     <string name="misread">%1$d of %2$d misread</string>
@@ -395,14 +401,17 @@
     <string name="swipes_all_right">Kibo reads every swipe it can replay right</string>
     <string name="show_them">Show them</string>
     <string name="tab_learned_desc">Words Kibo picked up from your typing and swiping, with how often you wrote them. Forgetting a word removes its boost and its sentence context; it is learned again only if you keep using it.</string>
+    <string name="tab_held_desc">Words Kibo no longer writes by itself, because you undid them or replaced them more than once. They are still suggested. Pick one from the bar, or restore it here, and Kibo writes it again.</string>
     <string name="tab_removed_desc">Suggestions you removed from the bar with a long press or a swipe up, splits of words typed together included. Kibo never offers them again, even if a dictionary has them. Restore one to see it again.</string>
     <string name="tab_swipes_desc">Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. Tap a word to see its swipes, how Kibo reads them now, or delete them, as when they were labelled with the wrong word. They leave the phone only if you export them.</string>
+    <string name="restore_all_held">Restore all words on hold</string>
     <string name="restore_all_words">Restore all removed words</string>
     <string name="delete_all_swipes">Delete all recorded swipes</string>
     <string name="loading_swipes">Loading swipes…</string>
     <string name="checking_swipes_empty">Checking which swipes Kibo misreads…</string>
     <string name="swipes_all_right_empty">Kibo reads every swipe it can replay right.</string>
     <string name="no_swipes">No swipes recorded. Turn on Record swipes for tuning in Settings > Glide typing.</string>
+    <string name="nothing_held">Nothing on hold. Undo the same correction twice, and Kibo stops writing it by itself.</string>
     <string name="nothing_removed">Nothing removed. Long-press or swipe up a suggestion on the keyboard to remove it.</string>
     <string name="nothing_learned">Nothing learned yet</string>
     <string name="older_swipe">Older swipe</string>

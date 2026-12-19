@@ -40,8 +40,8 @@ import com.iannox.kibo.showStyled
 import com.iannox.kibo.uiColor
 
 /**
- * Lists learned words, and words removed from suggestions, with fuzzy search: learned words can
- * be forgotten, removed ones restored.
+ * Lists learned words, words Kibo stopped writing by itself, and words removed from suggestions,
+ * with fuzzy search: learned words can be forgotten, the others restored.
  */
 class LearnedWordsActivity : Activity() {
 
@@ -54,7 +54,8 @@ class LearnedWordsActivity : Activity() {
     private class Row(
         val entry: LearnedVocabulary.Entry,
         val typoOf: String? = null,
-        val misread: GlideTuner.Misread? = null
+        val misread: GlideTuner.Misread? = null,
+        val held: LearnedVocabulary.Held? = null
     ) {
         val key = FuzzyMatcher.Key(entry.word)
     }
@@ -68,7 +69,7 @@ class LearnedWordsActivity : Activity() {
     }
 
     private enum class Tab(val label: Int) {
-        LEARNED(R.string.tab_learned), REMOVED(R.string.tab_removed), SWIPES(R.string.tab_swipes)
+        LEARNED(R.string.tab_learned), HELD(R.string.tab_held), REMOVED(R.string.tab_removed), SWIPES(R.string.tab_swipes)
     }
 
     private var tab = Tab.LEARNED
@@ -96,7 +97,7 @@ class LearnedWordsActivity : Activity() {
 
     private lateinit var search: EditText
     private lateinit var description: TextView
-    private val tabs = ArrayList<TextView>(3)
+    private val tabs = ArrayList<TextView>(4)
     private lateinit var summary: TextView
     private lateinit var typoBar: LinearLayout
     private lateinit var typoLabel: TextView
@@ -261,7 +262,7 @@ class LearnedWordsActivity : Activity() {
             setOnClickListener {
                 when (tab) {
                     Tab.LEARNED -> confirmForgetAll()
-                    Tab.REMOVED -> restore(rows.map { it.entry.word })
+                    Tab.HELD, Tab.REMOVED -> restore(rows)
                     Tab.SWIPES -> confirmDeleteSwipes()
                 }
             }
@@ -348,7 +349,7 @@ class LearnedWordsActivity : Activity() {
                     ::confirmForgetTypos
                 )
             }
-            Tab.REMOVED -> typoBar.visibility = View.GONE
+            Tab.HELD, Tab.REMOVED -> typoBar.visibility = View.GONE
             Tab.SWIPES -> {
                 val found = misreads
                 val misreadWords = found?.count { it.value.wrong > 0 } ?: 0
@@ -380,6 +381,7 @@ class LearnedWordsActivity : Activity() {
 
     private fun reload() {
         rows = when (tab) {
+            Tab.HELD -> LearnedVocabulary.heldWords(this).map { Row(LearnedVocabulary.Entry(it.word, 0), held = it) }
             Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
             Tab.SWIPES -> swipeCounts
                 ?.map { Row(it, misread = misreads?.get(it.word)) }
@@ -399,11 +401,13 @@ class LearnedWordsActivity : Activity() {
         }
         description.text = when (tab) {
             Tab.LEARNED -> getString(R.string.tab_learned_desc)
+            Tab.HELD -> getString(R.string.tab_held_desc)
             Tab.REMOVED -> getString(R.string.tab_removed_desc)
             Tab.SWIPES -> getString(R.string.tab_swipes_desc)
         }
         forgetAll.text = when (tab) {
             Tab.LEARNED -> getString(R.string.forget_all_learned_words)
+            Tab.HELD -> getString(R.string.restore_all_held)
             Tab.REMOVED -> getString(R.string.restore_all_words)
             Tab.SWIPES -> getString(R.string.delete_all_swipes)
         }
@@ -428,6 +432,7 @@ class LearnedWordsActivity : Activity() {
             tab == Tab.SWIPES && misreadOnly && misreads == null && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.checking_swipes_empty)
             tab == Tab.SWIPES && misreadOnly && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.swipes_all_right_empty)
             tab == Tab.SWIPES -> getString(R.string.no_swipes)
+            tab == Tab.HELD -> getString(R.string.nothing_held)
             showRemoved -> getString(R.string.nothing_removed)
             else -> getString(R.string.nothing_learned)
         }
@@ -715,8 +720,10 @@ class LearnedWordsActivity : Activity() {
         reload()
     }
 
-    private fun restore(words: List<String>) {
-        LearnedVocabulary.restore(this, words)
+    private fun restore(restored: List<Row>) {
+        val (held, removed) = restored.partition { it.held != null }
+        held.mapNotNull { it.held }.forEach { LearnedVocabulary.release(this, it) }
+        if (removed.isNotEmpty()) LearnedVocabulary.restore(this, removed.map { it.entry.word })
         reload()
     }
 
@@ -785,16 +792,16 @@ class LearnedWordsActivity : Activity() {
             setTextColor(uiColor(R.color.key_enter_bg))
             setPadding(dp(8), 0, dp(8), 0)
         }
-        private var bound: LearnedVocabulary.Entry? = null
-        private val forgetButton = iconButton(R.drawable.ic_set_close, getString(R.string.forget)) { bound?.word?.let(::forget) }
+        private var bound: Row? = null
+        private val forgetButton = iconButton(R.drawable.ic_set_close, getString(R.string.forget)) { bound?.entry?.word?.let(::forget) }
         private val restoreButton = pillButton(getString(R.string.restore), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            restore(listOf(bound?.word ?: return@pillButton))
+            restore(listOf(bound ?: return@pillButton))
         }
         private val preview = pillButton(getString(R.string.show_swipes), uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
-            showSwipes(bound?.word ?: return@pillButton)
+            showSwipes(bound?.entry?.word ?: return@pillButton)
         }.apply { (layoutParams as LayoutParams).marginEnd = dp(2) }
         private val keep = pillButton(getString(R.string.keep), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            keepAsWritten(bound?.word ?: return@pillButton)
+            keepAsWritten(bound?.entry?.word ?: return@pillButton)
         }.apply {
             contentDescription = getString(R.string.not_a_typo)
             (layoutParams as LayoutParams).marginEnd = dp(6)
@@ -821,12 +828,16 @@ class LearnedWordsActivity : Activity() {
 
         fun bind(row: Row) {
             val entry = row.entry
-            bound = entry
+            bound = row
             word.text = entry.word
             // A removed entry with a space is a split the engine offered for words typed together.
             val split = showRemoved && ' ' in entry.word
             val misread = row.misread?.takeIf { it.wrong > 0 }
+            val restorable = showRemoved || row.held != null
             val hint = row.typoOf?.let { getString(R.string.typo_of, it) }
+                ?: row.held?.let { held ->
+                    held.swipedAs?.let { getString(R.string.held_swipe, it) } ?: getString(R.string.held_correction)
+                }
                 ?: getString(R.string.split_of_words).takeIf { split }
                 ?: misread?.let { m ->
                     when {
@@ -844,7 +855,7 @@ class LearnedWordsActivity : Activity() {
             val expanded = swipes && entry.word == expandedSwipeWord
             preview.visibility = if (expanded) View.VISIBLE else View.GONE
             uses.visibility = if (expanded) View.GONE else View.VISIBLE
-            forgetButton.visibility = if (showRemoved || (swipes && !expanded)) View.GONE else View.VISIBLE
+            forgetButton.visibility = if (restorable || (swipes && !expanded)) View.GONE else View.VISIBLE
             if (swipes) {
                 setOnClickListener {
                     expandedSwipeWord = entry.word.takeIf { it != expandedSwipeWord }
@@ -854,11 +865,11 @@ class LearnedWordsActivity : Activity() {
                 setOnClickListener(null)
                 isClickable = false
             }
-            restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
+            restoreButton.visibility = if (restorable) View.VISIBLE else View.GONE
             forgetButton.contentDescription = getString(if (swipes) R.string.delete_swipes_of else R.string.forget_word, entry.word)
             restoreButton.contentDescription = getString(R.string.restore_word, entry.word)
             contentDescription = when {
-                split -> getString(R.string.word_with_details, entry.word, getString(R.string.split_of_words))
+                restorable && hint != null -> getString(R.string.word_with_details, entry.word, hint)
                 showRemoved -> entry.word
                 else -> getString(
                     R.string.word_with_details,

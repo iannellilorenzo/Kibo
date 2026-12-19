@@ -18,7 +18,7 @@ use std::time::Instant;
 // No layout: every letter maps to its a-z base key, enough to tell which words are glideable.
 const NO_KEYS: [Option<(f32, f32)>; KEY_SLOTS] = [None; KEY_SLOTS];
 
-struct Rng(u64);
+pub(super) struct Rng(pub(super) u64);
 
 impl Rng {
     fn next_u32(&mut self) -> u32 {
@@ -28,11 +28,11 @@ impl Rng {
         (self.0 >> 16) as u32
     }
 
-    fn uniform(&mut self) -> f32 {
+    pub(super) fn uniform(&mut self) -> f32 {
         (self.next_u32() as f32 + 0.5) / 4_294_967_296.0
     }
 
-    fn gauss(&mut self) -> f32 {
+    pub(super) fn gauss(&mut self) -> f32 {
         let u1 = self.uniform().max(1e-7);
         let u2 = self.uniform();
         (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos()
@@ -113,15 +113,15 @@ fn synth(engine: &PredictorEngine, word: &str, style: Style, rng: &mut Rng) -> O
     Some((xs, ys))
 }
 
-struct EvalDict {
+pub(super) struct EvalDict {
     /// `word freq` lines, most frequent first: the vocabulary test words are drawn from.
-    text: String,
-    aosp: Option<Vec<u8>>,
+    pub(super) text: String,
+    pub(super) aosp: Option<Vec<u8>>,
     /// (previous word, word) pairs of an AOSP dictionary whose previous word is common.
     pairs: Vec<(String, String)>,
 }
 
-fn read_dict(var: &str) -> Option<EvalDict> {
+pub(super) fn read_dict(var: &str) -> Option<EvalDict> {
     let bytes = std::fs::read(std::env::var(var).ok()?).ok()?;
     if !aosp_dict::is_aosp_dict(&bytes) {
         return Some(EvalDict { text: String::from_utf8_lossy(&bytes).into_owned(), aosp: None, pairs: Vec::new() });

@@ -1,6 +1,7 @@
 //! Typed-word prediction: corrections, completions, run-together words and next words.
 
 use super::history::count_in;
+use super::italian::ELIDED;
 use super::*;
 
 /// Typed-word beam width and how many letters a completion may add.
@@ -28,13 +29,15 @@ struct Candidate {
     /// What the candidate earns by spelling the typed letters (`SPELLED_WORD_MARGIN`...).
     margin: f32,
     vouched: bool,
+    /// Letters the candidate adds past the ones typed.
+    added: u8,
 }
 
 struct Prediction {
     words: Vec<String>,
     /// Some candidate is what the letters spell up to accents and apostrophes.
     spells_a_word: bool,
-    /// Score of `words[0]`, or -inf when there is none.
+    /// Score of the best candidate as a whole word, or -inf when there is none.
     top_score: f32,
 }
 
@@ -253,7 +256,7 @@ impl PredictorEngine {
         found
     }
 
-    fn spatial_cost(&self, tap: Option<(f32, f32)>, typed_ch: char, target_ch: char) -> f32 {
+    pub(super) fn spatial_cost(&self, tap: Option<(f32, f32)>, typed_ch: char, target_ch: char) -> f32 {
         let s = &self.inner;
         let base_target = Self::base_char(target_ch);
         let base_typed = Self::base_char(typed_ch);
@@ -269,7 +272,9 @@ impl PredictorEngine {
         if let (Some((tx, ty)), Some((kx, ky))) = (tap, target_pos) {
             let dist = key_dist(tx, ty, kx, ky);
             if dist <= NEIGHBOUR_KEY_DIST {
-                return dist * 0.52;
+                let hit = Self::letter_index(&s.key_coords, typed_ch).and_then(|i| s.key_coords[i]);
+                let own = hit.map_or(0.0, |(hx, hy)| key_dist(tx, ty, hx, hy));
+                return NEIGHBOUR_TAP_COST + NEIGHBOUR_TAP_W * (dist * dist - own * own).max(0.0);
             }
             return 1.35 + dist * 0.4;
         }
@@ -308,12 +313,22 @@ impl PredictorEngine {
                 max_results,
             ),
         });
-        if !prediction.spells_a_word {
+        if let Some(written) = self.unlisted_italian(typed_word) {
+            prediction.words.retain(|w| *w != written);
+            prediction.words.insert(0, written);
+            prediction.words.truncate(max_results.max(1));
+        } else if !prediction.spells_a_word {
             if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
                 return elided;
             }
             let mut best = prediction.top_score;
-            let unknown = self.unknown_word_score();
+            if best < self.unknown_word_score() {
+                if let Some(owned) = self.predict_possessive(typed_word, tap_xs, tap_ys, prev_word, max_results) {
+                    return owned;
+                }
+            }
+            let means_a_name = Self::starts_a_name(typed_word, prev_word) && self.inner.active_lang_mask & LANG_DE == 0;
+            let unknown = self.unknown_word_score() + if means_a_name { CAPITAL_MARGIN } else { 0.0 };
             if let Some((split, score)) = self.split_run_together(typed_word) {
                 let confident = score >= unknown + SPLIT_AUTOCORRECT_MARGIN;
                 let at = if score > best && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
@@ -357,6 +372,12 @@ impl PredictorEngine {
         out
     }
 
+    /// A capital mid-sentence says the user means a name; one at a sentence start is the
+    /// keyboard's, and lowercase letters spell a name only by chance.
+    fn starts_a_name(typed_word: &str, prev_word: &str) -> bool {
+        !prev_word.is_empty() && typed_word.starts_with(char::is_uppercase)
+    }
+
     /// The score typed letters spelling no word would have as a word of `UNKNOWN_WORD_P`.
     fn unknown_word_score(&self) -> f32 {
         let s = &self.inner;
@@ -384,10 +405,12 @@ impl PredictorEngine {
         }
 
         let max_edits: u8 = match sc.input.len() {
-            1..=2 => 0,
-            3..=5 => 1,
+            1 => 0,
+            2..=5 => 1,
             _ => 2,
         };
+        // Two letters hold too little to tell which one is missing or extra.
+        let may_drop_letters = sc.input.len() > 2;
         sc.beam.push(BeamState { node_idx: 0, path: ROOT_PATH, cost: 0.0, rank: 0.0, edits: 0 });
 
         for step in 0..sc.input.len() {
@@ -448,7 +471,7 @@ impl PredictorEngine {
                     });
                 }
 
-                if state.edits < max_edits {
+                if state.edits < max_edits && may_drop_letters {
                     // A letter left out ("qundo", "iao"): the trie takes a step the typing skipped.
                     let skip_cost = if step == 0 { MISSING_LETTER_COST * 1.35 } else { MISSING_LETTER_COST };
                     for &(edge_ch, child_idx) in &node.children {
@@ -471,8 +494,10 @@ impl PredictorEngine {
                 }
 
                 if state.edits < max_edits && step > 0 {
-                    // The typed character is extra: stay on this node.
-                    sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
+                    if may_drop_letters {
+                        // The typed character is extra: stay on this node.
+                        sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
+                    }
                     // Two characters typed in swapped order.
                     for &(edge_ch, child_idx) in &node.children {
                         if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
@@ -525,9 +550,7 @@ impl PredictorEngine {
         let mut spells_a_word = false;
         let mut spells_a_vouched_word = false;
         let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
-        // A capital mid-sentence says the user means the name; one at a sentence start is the
-        // keyboard's, and lowercase letters spell a name only by chance.
-        let means_a_name = title_case && !prev_word.is_empty();
+        let means_a_name = Self::starts_a_name(typed_word, prev_word);
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
             sc.spell(candidate.path);
@@ -583,7 +606,14 @@ impl PredictorEngine {
 
         sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
         let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
-        let top_score = sc.candidates.first().map_or(f32::NEG_INFINITY, |c| c.score);
+        // Space writes the first word: a correction goes there before a completion.
+        let as_whole_word = |c: &Candidate| c.score - WHOLE_WORD_COST * c.added as f32;
+        let first = (0..sc.candidates.len())
+            .max_by(|&a, &b| as_whole_word(&sc.candidates[a]).total_cmp(&as_whole_word(&sc.candidates[b])).then(b.cmp(&a)));
+        let top_score = first.map_or(f32::NEG_INFINITY, |i| as_whole_word(&sc.candidates[i]));
+        if let Some(first) = first.filter(|_| top_score >= self.unknown_word_score()) {
+            sc.candidates[..=first].rotate_right(1);
+        }
         let mut words = Vec::with_capacity(max_results);
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
@@ -603,8 +633,9 @@ impl PredictorEngine {
         Prediction { words, spells_a_word, top_score }
     }
 
-    /// A typed apostrophe that spells no word is an elision ("dell'acqua", "j'aime"): only the
-    /// word after it is predicted, so the article in front is never corrected away.
+    /// An Italian or French apostrophe that spells no word is an elision ("dell'acqua", "j'aime"):
+    /// the word after it is predicted on its own, so the article in front is never corrected away.
+    /// In other languages it is a letter like any other ("didn'r" is "didn't").
     fn predict_after_elision(
         &self,
         typed_word: &str,
@@ -612,6 +643,9 @@ impl PredictorEngine {
         tap_ys: &[f32],
         max_results: usize,
     ) -> Option<Vec<String>> {
+        if self.inner.active_lang_mask & (LANG_IT | LANG_FR) == 0 {
+            return None;
+        }
         let (at, apostrophe) = typed_word
             .char_indices()
             .rfind(|&(_, c)| normalize_apostrophe(c) == '\'')?;
@@ -623,7 +657,51 @@ impl PredictorEngine {
         let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
         let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
         let words = self.predict(tail, tail_xs, tail_ys, "", max_results);
-        Some(words.into_iter().map(|w| format!("{head}{w}")).collect())
+        let (article, mark) = head.split_at(at);
+        let article = self.elided_meant(article, tap_xs, tap_ys).unwrap_or(article);
+        Some(words.into_iter().map(|w| format!("{article}{mark}{w}")).collect())
+    }
+
+    /// An English possessive no dictionary lists ("Yumi's"): its owner is what may need correcting.
+    fn predict_possessive(
+        &self,
+        typed_word: &str,
+        tap_xs: &[f32],
+        tap_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+    ) -> Option<Vec<String>> {
+        if self.inner.active_lang_mask & LANG_EN == 0 {
+            return None;
+        }
+        let owner = ["'s", "\u{2019}s"].iter().find_map(|end| typed_word.strip_suffix(end))?;
+        let ending = &typed_word[owner.len()..];
+        let owners = self.predict(owner, tap_xs, tap_ys, prev_word, max_results);
+        (!owners.is_empty()).then(|| owners.into_iter().map(|w| format!("{w}{ending}")).collect())
+    }
+
+    /// The shortened word (lowercase) a slip turned into `head` ("dwll'" for "dell'"), if it is one.
+    fn elided_meant(&self, head: &str, tap_xs: &[f32], tap_ys: &[f32]) -> Option<&'static str> {
+        if self.inner.active_lang_mask & LANG_IT == 0 || ELIDED.contains(&head) || !head.chars().all(char::is_lowercase) {
+            return None;
+        }
+        let cost = |word: &str| -> Option<f32> {
+            let mut slips = 0;
+            let mut cost = 0.0;
+            for (i, (typed, meant)) in head.chars().zip(word.chars()).enumerate() {
+                let tap = tap_xs.get(i).zip(tap_ys.get(i)).filter(|(x, _)| **x >= 0.0).map(|(x, y)| (*x, *y));
+                slips += (typed != meant) as usize;
+                cost += self.spatial_cost(tap, typed, meant);
+            }
+            (slips == 1 && cost <= ELISION_SLIP_MAX_COST).then_some(cost)
+        };
+        let letters = head.chars().count();
+        ELIDED
+            .iter()
+            .filter(|word| word.chars().count() == letters)
+            .filter_map(|&word| Some((cost(word)?, word)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, word)| word)
     }
 
     /// Scores the word at `node_idx` and the words up to `PREDICT_COMPLETION_CHARS` letters
@@ -639,9 +717,9 @@ impl PredictorEngine {
             };
             let freq_bonus = (freq as f32 + 1.0).ln() * TYPING_FREQ_W;
             let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
-            let completion_penalty = depth as f32 * 0.38;
-            let score = freq_bonus + lang_bonus - cost * 1.45 - completion_penalty;
-            sc.candidates.push(Candidate { node_idx, path, score, margin: 0.0, vouched: false });
+            let completion_penalty = depth as f32 * COMPLETED_LETTER_COST;
+            let score = freq_bonus + lang_bonus - cost * SLIP_W - completion_penalty;
+            sc.candidates.push(Candidate { node_idx, path, score, margin: 0.0, vouched: false, added: depth as u8 });
         }
         if depth >= PREDICT_COMPLETION_CHARS {
             return;

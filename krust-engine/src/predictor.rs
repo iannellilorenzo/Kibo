@@ -22,9 +22,12 @@ mod glide_calibration;
 #[cfg(test)]
 mod glide_eval;
 mod history;
+mod italian;
 #[cfg(test)]
 mod tests;
 mod typing;
+#[cfg(test)]
+mod typing_eval;
 
 use history::UserHistory;
 
@@ -78,6 +81,20 @@ const APOSTROPHE_SKIP_COST: f32 = 0.15;
 const EXTRA_LETTER_COST: f32 = 1.25;
 /// A letter left out of the word costs about what one typed too many does.
 const MISSING_LETTER_COST: f32 = 1.3;
+/// A letter completing a word costs this much; `WHOLE_WORD_COST` more where Space would write it,
+/// since who ends a word has typed all of it ("ul" is "il", not "ulivi").
+const COMPLETED_LETTER_COST: f32 = 0.38;
+const WHOLE_WORD_COST: f32 = 1.0;
+/// Converts the cost of slips into the scale of `TYPING_FREQ_W`.
+const SLIP_W: f32 = 1.45;
+/// A tap read as a neighbouring key: a fixed price, plus how much farther (squared, in key units)
+/// the tap landed from that key than from the one it hit. A tap on the border between two keys
+/// is then almost free to read either way, one in the middle of a key is not. Measured with
+/// `typing_eval`, like the constants around it.
+const NEIGHBOUR_TAP_COST: f32 = 0.1;
+const NEIGHBOUR_TAP_W: f32 = 0.8;
+/// Farthest a slip may be, as a cost, to turn the start of an elision into a known one.
+const ELISION_SLIP_MAX_COST: f32 = 1.0;
 /// Share of the glide's sentence context a typed word gets. Capped below `SPELLED_WORD_MARGIN`,
 /// so context ranks the corrections of a typo but never overrides a word typed correctly.
 const TYPING_CONTEXT_W: f32 = TYPING_FREQ_W / 0.85;
@@ -106,6 +123,9 @@ const AGREED_SUCCESSOR_BONUS: f32 = 0.5;
 /// nothing are kept unless a correction beats such a word. A frequent word then wins over a slip
 /// or two, a rare one only over a near miss, as on Gboard.
 const UNKNOWN_WORD_P: f32 = 3e-8;
+/// A capital the user typed mid-sentence says name: a correction must be that much better. German
+/// capitalizes every noun, so there it says nothing.
+const CAPITAL_MARGIN: f32 = 2.0;
 /// Farthest a key can be, in key units, from the tap and still read as the one meant: the ring
 /// of neighbours around a key, diagonals included.
 const NEIGHBOUR_KEY_DIST: f32 = 1.6;

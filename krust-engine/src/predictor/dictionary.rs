@@ -296,8 +296,20 @@ impl PredictorEngine {
             let base: String = w.chars().filter(|&c| c != '\'').map(Self::base_char).collect();
             groups.entry(base).or_default().push(i);
         }
+        let lists = |word: &str| words.binary_search_by(|(w, _)| w.as_str().cmp(word));
         for (base, mut idxs) in groups {
-            if let Ok(plain) = words.binary_search_by(|(w, _)| w.as_str().cmp(&base)) {
+            if let Ok(plain) = lists(&base) {
+                // "penso" is no unaccented "pensò": encyclopedic lists favour the past, but people
+                // write the present far more often, so it takes the frequency of both.
+                let present = [("o", "are"), ("i", "ire")].iter().any(|(ending, infinitive)| {
+                    base.strip_suffix(ending).is_some_and(|stem| stem.len() >= 3 && lists(&format!("{stem}{infinitive}")).is_ok())
+                });
+                if present {
+                    for &i in &idxs {
+                        glide_freqs[plain] = glide_freqs[plain].saturating_add(words[i].1);
+                    }
+                    continue;
+                }
                 idxs.push(plain);
             }
             let Some(&acc) = idxs

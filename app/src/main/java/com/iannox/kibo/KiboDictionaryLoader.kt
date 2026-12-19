@@ -8,6 +8,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object KiboDictionaryLoader {
+    private val BUNDLED_WORDS = mapOf(
+        "kibo_it.tsv" to KrustBridge.LANG_MASK_IT,
+        "kibo_en.tsv" to KrustBridge.LANG_MASK_EN
+    )
+
     private val initialLoaded = AtomicBoolean(false)
     private val loaderExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "kibo-dict-loader").apply { isDaemon = true }
@@ -49,10 +54,10 @@ object KiboDictionaryLoader {
                 KrustBridge.safeSetActiveLanguageMask(activeMask)
 
                 if (KiboPrefs.BASE_DICT_ENABLED.get(appCtx)) {
-                    val baseTsv = appCtx.assets.open("kibo_dict.tsv")
-                        .bufferedReader(Charsets.UTF_8)
-                        .use { it.readText() }
-                    KrustBridge.safeMergeDictionary(baseTsv, KrustBridge.LANG_MASK_IT)
+                    for ((asset, langMask) in BUNDLED_WORDS) {
+                        val words = appCtx.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        KrustBridge.safeMergeDictionary(words, langMask)
+                    }
                 }
 
                 val dictDir = KiboPrefs.getDictionariesDir(appCtx)

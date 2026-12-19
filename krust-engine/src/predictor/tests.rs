@@ -738,3 +738,92 @@ fn elisions_are_learned_as_the_word_after_the_article() {
     assert_eq!(engine.learnable_form("po'"), "po'");
     assert_eq!(engine.learnable_form("casa"), "casa");
 }
+
+/// The word Space would write for `typed`.
+fn written(engine: &PredictorEngine, typed: &str, prev: &str) -> String {
+    engine.predict(typed, &[], &[], prev, 3).first().cloned().unwrap_or_default()
+}
+
+fn engine_with(words: &str, mask: u8) -> PredictorEngine {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary(words, mask);
+    engine.set_active_language_mask(mask);
+    engine
+}
+
+#[test]
+fn regular_italian_forms_no_dictionary_lists_are_kept() {
+    let engine = engine_with(
+        "provare\t9000\nprovano\t9000\naiutare\t9000\naiutati\t9000\ngiocare\t9000\n\
+        giocherai\t9000\nveloce\t9000\nche\t900000\n",
+        LANG_IT,
+    );
+    for word in ["provavi", "aiutarvi", "giocheremo", "velocemente", "provandoci", "Provavi"] {
+        assert_eq!(written(&engine, word, ""), word);
+    }
+    assert_eq!(written(&engine, "provero", ""), "proverò");
+    assert_eq!(written(&engine, "Provera", ""), "Proverà");
+    assert_eq!(written(&engine, "darebbero", ""), "darebbero");
+}
+
+#[test]
+fn the_italian_present_is_not_taken_for_an_unaccented_past() {
+    let engine = engine_with("penso\t400\npensò\t1500\npensare\t3000\nperò\t9000\npero\t300\n", LANG_IT);
+    assert_eq!(written(&engine, "penso", ""), "penso");
+    assert_eq!(written(&engine, "pero", ""), "però");
+}
+
+#[test]
+fn an_apostrophe_typed_for_an_accent_becomes_one() {
+    let engine = engine_with("perché\t9000\nè\t90000\ne\t90000\npo'\t9000\ndì\t900\npuò\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "perche'", ""), "perché");
+    assert_eq!(written(&engine, "e'", ""), "è");
+    assert_eq!(written(&engine, "E'", ""), "È");
+    assert_eq!(written(&engine, "PUO'", ""), "PUÒ");
+    assert_eq!(written(&engine, "po'", ""), "po'");
+    assert_eq!(written(&engine, "di'", ""), "di'");
+}
+
+#[test]
+fn slips_before_an_italian_apostrophe_are_put_right() {
+    let engine = engine_with("acqua\t9000\nanno\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "dwll'acqua", ""), "dell'acqua");
+    assert_eq!(written(&engine, "quest'anni", ""), "quest'anno");
+}
+
+#[test]
+fn english_apostrophes_are_letters_or_possessives() {
+    let engine = engine_with("didn't\t90000\nrun\t900\nit's\t90000\nthe\t9000000\n", LANG_EN);
+    assert_eq!(written(&engine, "didn'r", ""), "didn't");
+    assert_eq!(written(&engine, "ot's", ""), "it's");
+    assert_eq!(written(&engine, "Yumi's", "with"), "Yumi's");
+}
+
+#[test]
+fn two_letter_slips_are_fixed_and_not_completed() {
+    let engine = engine_with("il\t900000\nulivi\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "ul", "vede"), "il");
+}
+
+#[test]
+fn where_the_tap_landed_decides_between_neighbouring_keys() {
+    let engine = engine_with("casa\t50000\n", LANG_IT);
+    let key = |c: char| PredictorEngine::letter_index(&engine.inner.key_coords, c).and_then(|i| engine.inner.key_coords[i]).unwrap();
+    let taps = |last: (f32, f32)| {
+        let mut all: Vec<(f32, f32)> = "cas".chars().map(key).collect();
+        all.push(last);
+        all.into_iter().unzip::<f32, f32, Vec<f32>, Vec<f32>>()
+    };
+    let cost = |last: (f32, f32)| engine.spatial_cost(Some(last), 's', 'a');
+    let ((ax, y), (sx, _)) = (key('a'), key('s'));
+    assert!(cost((ax + (sx - ax) * 0.55, y)) < cost((sx, y)) * 0.4);
+    let (xs, ys) = taps((ax + (sx - ax) * 0.55, y));
+    assert_eq!(engine.predict("cass", &xs, &ys, "", 3)[0], "casa");
+}
+
+#[test]
+fn a_capital_mid_sentence_protects_an_unknown_name() {
+    let engine = engine_with("roman\t30\nthe\t9000000\n", LANG_EN);
+    assert_eq!(written(&engine, "Romsn", ""), "Roman");
+    assert_eq!(written(&engine, "Romsn", "with"), "Romsn");
+}

@@ -1,0 +1,36 @@
+package com.iannox.kibo
+
+/**
+ * Which words autocorrect may write by itself, learned from the corrections the user undid. A word
+ * undone more often than kept is still suggested, but no longer written unasked, until it is
+ * picked from the bar.
+ */
+internal class CorrectionTrust(saved: Map<String, Int> = emptyMap()) {
+    private val doubts = LinkedHashMap(saved)
+
+    /** Doubt per word, least recently undone first; words never undone have none. */
+    val entries: Map<String, Int> get() = doubts
+
+    fun mayWrite(word: String): Boolean = (doubts[word] ?: 0) < MAX_DOUBT
+
+    /** Autocorrect wrote [word], or the user picked it. True when [entries] changed. */
+    fun onWritten(word: String): Boolean {
+        val doubt = doubts[word] ?: return false
+        if (doubt > 1) doubts[word] = doubt - 1 else doubts.remove(word)
+        return true
+    }
+
+    fun onUndone(word: String) {
+        val doubt = (doubts.remove(word) ?: 0) + UNDONE_DOUBT
+        doubts[word] = doubt.coerceAtMost(MAX_DOUBT)
+        if (doubts.size > MAX_WORDS) doubts.remove(doubts.keys.first())
+    }
+
+    private companion object {
+        // Being written takes one doubt away, so undoing it adds one on balance.
+        const val UNDONE_DOUBT = 2
+        // Reached by undoing the same word twice in a row: once may be a slip.
+        const val MAX_DOUBT = 3
+        const val MAX_WORDS = 200
+    }
+}

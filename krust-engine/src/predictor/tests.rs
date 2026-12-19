@@ -827,3 +827,22 @@ fn a_capital_mid_sentence_protects_an_unknown_name() {
     assert_eq!(written(&engine, "Romsn", ""), "Roman");
     assert_eq!(written(&engine, "Romsn", "with"), "Romsn");
 }
+
+#[test]
+fn unlearning_a_word_takes_back_its_boost_everywhere() {
+    let mut engine = engine_with("casa\t900\ncosa\t400\nche\t90000\n", LANG_IT);
+    let glide_freq = |e: &PredictorEngine| {
+        e.inner.glide_buckets[&('c', 'a')].iter().map(|w| (w.word.clone(), w.freq)).collect::<Vec<_>>()
+    };
+    let before = glide_freq(&engine);
+    engine.insert_word("cosa", 700);
+    assert_eq!(glide_freq(&engine)[0].0, "cosa");
+    engine.unlearn_word("Cosa", 700);
+    assert_eq!(engine.lexicon_freqs("cosa").map(|f| f.max_in(LANG_IT)), Some(400));
+    assert_eq!(glide_freq(&engine), before);
+    // More than it has, or a word nobody knows: nothing to take.
+    engine.unlearn_word("cosa", 5000);
+    engine.unlearn_word("cos", 10);
+    engine.unlearn_word("xyzzy", 10);
+    assert_eq!(engine.lexicon_freqs("cosa").map(|f| f.max_in(LANG_IT)), Some(0));
+}

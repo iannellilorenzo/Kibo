@@ -233,6 +233,14 @@ impl LangFreqs {
         }
     }
 
+    fn take(&mut self, freq: u32, mask: u8) {
+        for (bit, f) in self.by_lang.iter_mut().enumerate() {
+            if mask & (1 << bit) != 0 {
+                *f = f.saturating_sub(freq);
+            }
+        }
+    }
+
     fn merge(&mut self, other: &LangFreqs) {
         self.mask |= other.mask;
         self.vouched |= other.vouched;

@@ -158,4 +158,14 @@ class AutoCorrectionsTest {
         assertFalse(AutoCorrections.changes("dell'", "dello"))
         assertFalse(AutoCorrections.changes("quell'", "quella"))
     }
+
+    @Test
+    fun whatReplacesAnUndoneCorrectionTellsWhetherItWasWrong() {
+        val casa = AutoCorrections.Record("casq", "casa", "", " ", 0, 4)
+        assertTrue(casa.wasWrong("casq"))
+        assertTrue(casa.wasWrong("Cash"))
+        assertFalse("the undo was the slip", casa.wasWrong("Casa"))
+        assertFalse("another word was started", casa.wasWrong("treno"))
+        assertFalse(casa.wasWrong(""))
+    }
 }

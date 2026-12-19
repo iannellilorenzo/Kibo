@@ -15,7 +15,16 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
         val separator: String,
         var start: Int,
         var end: Int,
-    )
+    ) {
+        /**
+         * Whether [written], which the user left where this correction was undone, shows it was
+         * wrong. Writing the correction after all says the undo was the slip, and another first
+         * letter that a different word was started.
+         */
+        fun wasWrong(written: String): Boolean =
+            !written.equals(replacement, ignoreCase = true) &&
+                written.take(1).equals(original.take(1), ignoreCase = true)
+    }
 
     private val records = ArrayDeque<Record>()
     var active: Record? = null

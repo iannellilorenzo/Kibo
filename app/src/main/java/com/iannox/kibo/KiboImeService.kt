@@ -67,8 +67,8 @@ class KiboImeService : InputMethodService() {
 
     private val autoPairs = AutoPairs()
 
-    /** Restored by Backspace right after its autocorrection, so the next Space keeps it. */
-    private var autoCorrectBlockedWord: String? = null
+    /** Undone by Backspace right after it was made, so the next Space keeps its original. */
+    private var undoneCorrection: AutoCorrections.Record? = null
 
     /** Caps modes to ask the editor for, from the field's input type; 0 for addresses and passwords. */
     private var capsRequest = 0
@@ -205,8 +205,9 @@ class KiboImeService : InputMethodService() {
         val willReplace = autoCorrectAllowed &&
                 KiboPrefs.AUTO_CORRECT_ENABLED.get(this) &&
                 word.length >= 2 &&
-                word != autoCorrectBlockedWord &&
-                AutoCorrections.changes(word, top)
+                word != undoneCorrection?.original &&
+                AutoCorrections.changes(word, top) &&
+                KiboPrefs.mayAutoCorrectTo(this, top.orEmpty())
 
         // As on Gboard: the typed word on the left, the word Space will write in the middle.
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
@@ -273,8 +274,10 @@ class KiboImeService : InputMethodService() {
         } finally {
             ic.endBatchEdit()
         }
+        settleUndoneCorrection(chosenWord)
         restoreIfRemoved(chosenWord)
         learnCommittedWord(prevWord, chosenWord, LEARN_PICKED)
+        if (learningAllowed) KiboPrefs.recordCorrectionWritten(this, chosenWord)
         resetWordPrediction()
         softSpaces.inserted(chosenWord)
     }
@@ -334,9 +337,23 @@ class KiboImeService : InputMethodService() {
     private fun revertLastAutoCorrection(ic: InputConnection, keepSeparator: Boolean): Boolean {
         val rec = corrections.revertLast(ic, keepSeparator) ?: return false
         if (corrections.active === rec) dismissActiveAutoCorrection()
-        if (learningAllowed) KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
-        autoCorrectBlockedWord = rec.original
+        unlearnCorrection(rec)
+        undoneCorrection = rec
         return true
+    }
+
+    /** What writing the correction taught goes with it, or each wrong one would make the next likelier. */
+    private fun unlearnCorrection(rec: AutoCorrections.Record) {
+        if (!learningAllowed) return
+        KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
+        KiboPrefs.unlearnWord(this, rec.replacement, LEARN_CORRECTED)
+    }
+
+    /** The word a correction was undone on ended as [written], which tells whether it was wrong. */
+    private fun settleUndoneCorrection(written: String) {
+        val undone = undoneCorrection ?: return
+        undoneCorrection = null
+        if (learningAllowed && undone.wasWrong(written)) KiboPrefs.recordCorrectionUndone(this, undone.replacement)
     }
 
     /**
@@ -350,9 +367,9 @@ class KiboImeService : InputMethodService() {
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
         val prevWord = if (learningAllowed) previousWord(token.length) else ""
-        val blockedWord = autoCorrectBlockedWord
-        autoCorrectBlockedWord = null
+        val blockedWord = undoneCorrection?.original
         if (shortcutMatch != null) {
+            undoneCorrection = null
             ic.beginBatchEdit()
             try {
                 ic.deleteSurroundingText(token.length, 0)
@@ -367,6 +384,7 @@ class KiboImeService : InputMethodService() {
 
         // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
         val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
+        if (insideToken) undoneCorrection = null else settleUndoneCorrection(typed)
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
         val englishI = typed == "i" && activeLang == "EN"
         if (correct &&
@@ -380,7 +398,10 @@ class KiboImeService : InputMethodService() {
             // The bar is reused only while it still belongs to this word, not to the next-word row.
             val top = if (englishI) "I" else keyboardView?.getPrimarySuggestion()?.takeIf { lastSyncedWord == typed }
                 ?: typedPredictions(typed, previousWord(typed.length)).firstOrNull()
-            if (top != null && (englishI || AutoCorrections.changes(typed, top))) {
+            if (top != null &&
+                (englishI || AutoCorrections.changes(typed, top)) &&
+                KiboPrefs.mayAutoCorrectTo(this, top)
+            ) {
                 val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
                 val styledTop = buildAutoCorrectedText(top, typed)
@@ -400,6 +421,7 @@ class KiboImeService : InputMethodService() {
                 }
 
                 learnCommittedWord(prevWord, top, LEARN_CORRECTED)
+                if (learningAllowed) KiboPrefs.recordCorrectionWritten(this, top)
                 resetWordPrediction()
                 return true
             }
@@ -461,8 +483,9 @@ class KiboImeService : InputMethodService() {
         val cursor = ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart
         val endsWithSpace = corrections.replaceActive(ic, word, cursor) ?: return dismissActiveAutoCorrection()
         undoArmed = false
+        unlearnCorrection(rec)
         if (learningAllowed) {
-            KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
+            KiboPrefs.recordCorrectionUndone(this, rec.replacement)
             if (reverting) KiboPrefs.recordLearnedWord(this, word, LEARN_INSISTED) else learnCommittedWord(rec.prevWord, word, LEARN_PICKED)
         }
         restoreIfRemoved(word)
@@ -652,7 +675,7 @@ class KiboImeService : InputMethodService() {
         softSpaces.clear()
         autoPairs.clear()
         undoArmed = false
-        autoCorrectBlockedWord = null
+        undoneCorrection = null
         GlideSampleRecorder.flush(this)
         clipboardSync.sync()
         keyboardView?.reloadPreferences()

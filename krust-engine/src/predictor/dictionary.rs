@@ -340,6 +340,42 @@ impl PredictorEngine {
         Self::insert_word_internal(s, raw_word, freq, lang_mask, false);
     }
 
+    /// Takes back a boost `insert_word` gave in the active language, for a word the user undid.
+    /// `max_subtree_freq` keeps it: that is an upper bound, and stays one.
+    pub fn unlearn_word(&mut self, word: &str, boost: u32) {
+        let s = Arc::make_mut(&mut self.inner);
+        let mask = s.active_lang_mask;
+        let word = word.to_lowercase();
+        let Some(node) = Self::find_node(s, &word) else {
+            return;
+        };
+        let Some(freqs) = s.word_freqs.get_mut(s.nodes[node].word as usize) else {
+            return;
+        };
+        freqs.take(boost, mask);
+        let Some(key) = Self::glide_bucket_key(&word) else {
+            return;
+        };
+        if let Some(bucket) = s.glide_buckets.get_mut(&key) {
+            if let Some(entry) = bucket.iter_mut().find(|e| e.word == word) {
+                entry.freq = entry.freq.saturating_sub(boost);
+                entry.freqs.take(boost, mask);
+            }
+            bucket.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
+        }
+    }
+
+    fn find_node(s: &PredictorState, word: &str) -> Option<usize> {
+        word.chars().try_fold(0usize, |node, ch| s.nodes[node].find_child(ch))
+    }
+
+    /// The first and last letters of `word`, or None with fewer than two to draw a line between.
+    fn glide_bucket_key(word: &str) -> Option<(char, char)> {
+        let mut letters = word.chars().map(Self::base_char).filter(char::is_ascii_lowercase);
+        let first = letters.next()?;
+        Some((first, letters.last()?))
+    }
+
     fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, source: Source, lowercase: bool) {
         let mut curr = 0usize;
         if freq > s.nodes[curr].max_subtree_freq {
@@ -378,11 +414,7 @@ impl PredictorEngine {
     /// The frequencies of `word` (lowercase) if the trie holds it.
     pub(super) fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
         let s = &self.inner;
-        let mut node = 0usize;
-        for ch in word.chars() {
-            node = s.nodes[node].find_child(ch)?;
-        }
-        s.word_freqs_of(&s.nodes[node])
+        s.word_freqs_of(&s.nodes[Self::find_node(s, word)?])
     }
 
     /// What learning a written word records. An elision no dictionary holds ("dell'acqua") is an
@@ -417,21 +449,7 @@ impl PredictorEngine {
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
         Self::insert_trie_only(s, &word, freq, effective_mask, Source::USER, true);
 
-        let mut first_ch = None;
-        let mut last_ch = None;
-        let mut alpha_count = 0usize;
-        for ch in word.chars() {
-            let b = Self::base_char(ch);
-            if b.is_ascii_lowercase() {
-                if first_ch.is_none() {
-                    first_ch = Some(b);
-                }
-                last_ch = Some(b);
-                alpha_count += 1;
-            }
-        }
-        if alpha_count >= 2 {
-            let bucket_key = (first_ch.unwrap(), last_ch.unwrap());
+        if let Some(bucket_key) = Self::glide_bucket_key(&word) {
             let is_personal = force_personal
                 || s.personal_words
                     .iter()

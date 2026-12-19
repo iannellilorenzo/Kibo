@@ -738,6 +738,49 @@ object KiboPrefs {
         KrustBridge.safeLearnWord(clean, if (previous?.confirmed == true) boost else learned.freq)
     }
 
+    /** Takes back the [boost] of [recordLearnedWord], for a word the keyboard wrote and the user undid. */
+    @Synchronized
+    fun unlearnWord(context: Context, rawWord: String, boost: Int) {
+        val word = KrustBridge.safeLearnableWord(rawWord.trim().lowercase())
+        val current = LinkedHashMap(getLearnedWords(context))
+        val previous = current[word] ?: return
+        val left = previous.copy(freq = previous.freq - boost)
+        if (left.freq > NEW_LEARNED_FREQ) current[word] = left else current.remove(word)
+        prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(current)).apply()
+        // Unconfirmed words never reach the engine, so one that is so again leaves it altogether.
+        if (previous.confirmed) KrustBridge.safeUnlearnWord(word, if (left.confirmed) boost else previous.freq)
+    }
+
+    private const val KEY_CORRECTION_DOUBTS = "correction_doubts"
+    private var correctionTrustCache: CorrectionTrust? = null
+
+    private fun correctionTrust(context: Context): CorrectionTrust =
+        correctionTrustCache
+            ?: CorrectionTrust(parseCounts(prefs(context).getString(KEY_CORRECTION_DOUBTS, null)))
+                .also { correctionTrustCache = it }
+
+    private fun correctionKey(context: Context, word: String) = getActiveLanguage(context) + SEP + word.lowercase()
+
+    /** Whether autocorrect may write [word] unasked, rather than only suggest it. */
+    @Synchronized
+    fun mayAutoCorrectTo(context: Context, word: String): Boolean =
+        correctionTrust(context).mayWrite(correctionKey(context, word))
+
+    /** Autocorrect wrote [word], or the user picked it from the bar. */
+    @Synchronized
+    fun recordCorrectionWritten(context: Context, word: String) {
+        if (correctionTrust(context).onWritten(correctionKey(context, word))) saveCorrectionTrust(context)
+    }
+
+    @Synchronized
+    fun recordCorrectionUndone(context: Context, word: String) {
+        correctionTrust(context).onUndone(correctionKey(context, word))
+        saveCorrectionTrust(context)
+    }
+
+    private fun saveCorrectionTrust(context: Context) =
+        prefs(context).edit().putString(KEY_CORRECTION_DOUBTS, serializeCounts(correctionTrust(context).entries)).apply()
+
     // No group: a reset would stop a recording the user started on purpose.
     val GLIDE_RECORDING = bool("glide_recording_enabled", false, group = null)
 
@@ -808,13 +851,17 @@ object KiboPrefs {
      */
     private fun wordHistory(context: Context): LinkedHashMap<String, Int> {
         wordHistoryCache?.let { return it }
+        return parseCounts(prefs(context).getString(KEY_WORD_HISTORY, null)).also { wordHistoryCache = it }
+    }
+
+    /** Reads what [serializeCounts] wrote, in the same order. */
+    private fun parseCounts(stored: String?): LinkedHashMap<String, Int> {
         val map = LinkedHashMap<String, Int>()
-        prefs(context).getString(KEY_WORD_HISTORY, null)?.split(ENTRY_SEP)?.forEach { entry ->
+        stored?.split(ENTRY_SEP)?.forEach { entry ->
             val countAt = entry.lastIndexOf(SEP)
             val count = entry.substring(countAt + 1).toIntOrNull()
             if (countAt > 0 && count != null) map[entry.substring(0, countAt)] = count
         }
-        wordHistoryCache = map
         return map
     }
 
@@ -925,7 +972,12 @@ object KiboPrefs {
     @Synchronized
     fun clearLearnedWords(context: Context) {
         wordHistory(context).clear()
-        prefs(context).edit().remove(KEY_LEARNED_WORDS).remove(KEY_WORD_HISTORY).apply()
+        correctionTrustCache = null
+        prefs(context).edit()
+            .remove(KEY_LEARNED_WORDS)
+            .remove(KEY_WORD_HISTORY)
+            .remove(KEY_CORRECTION_DOUBTS)
+            .apply()
     }
 
     data class ToolbarTool(

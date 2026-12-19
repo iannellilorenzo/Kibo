@@ -38,6 +38,22 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnWord<'local>(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeUnlearnWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+    boost: jint,
+) {
+    let text: String = match env.get_string(&word) {
+        Ok(s) => s.into(),
+        Err(_) => return,
+    };
+    if let Ok(mut engine) = predictor::global_predictor().write() {
+        engine.unlearn_word(&text, boost.max(0) as u32);
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeClearDictionary<'local>(
     _env: JNIEnv<'local>,
     _class: JObject<'local>,

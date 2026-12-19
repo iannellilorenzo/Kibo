@@ -62,6 +62,7 @@ object KrustBridge {
     ): Array<String>
     external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>
     external fun nativeLearnWord(word: String, boost: Int = 250)
+    external fun nativeUnlearnWord(word: String, boost: Int)
     external fun nativeClearDictionary()
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
@@ -228,6 +229,7 @@ object KrustBridge {
         guarded(word) { nativeLearnableWord(word) ?: word }
 
     fun safeLearnWord(word: String, boost: Int = 250) = guarded(Unit) { nativeLearnWord(word, boost) }
+    fun safeUnlearnWord(word: String, boost: Int) = guarded(Unit) { nativeUnlearnWord(word, boost) }
 
     fun safeDecodeGlide(
         xs: FloatArray,

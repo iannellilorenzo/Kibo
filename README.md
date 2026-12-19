@@ -47,7 +47,8 @@ Autocorrect knows the keyboard's geometry: a slip onto a neighbouring key is a t
 away is not. It writes the accents and apostrophes your taps leave out (`perche` → `perché`,
 `lho` → `l'ho`), splits words typed together (`ciaocome` → `ciao come`), and leaves names and
 slang alone unless it is confident. Every correction is underlined and a tap reverts it. Backspace
-right after it does the same.
+right after it does the same. A word you keep undoing is only suggested from then on, until you
+pick it yourself.
 
 ### 🪶 A keyboard that stays out of the way
 - **Slim by default:** a 38dp suggestion strip, a 34dp toolbar, and compact Gboard-style popups.

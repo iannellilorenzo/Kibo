@@ -67,6 +67,7 @@ class KeyboardView(
         internal const val STYLE_ACTION = 1
         internal const val STYLE_ENTER = 2
         const val SUGGESTION_STRIP_DP = 38
+        private const val SOUND_MODE_MAX_AGE_MS = 1000L
         private const val SHARED_ROW_FADE_MS = 150L
         private const val SHARED_ROW_TIP_MS = 6000L
         private const val SHARED_ROW_TIP_MIN_MS = 1500L
@@ -82,8 +83,6 @@ class KeyboardView(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-
-    // Every tile is rebuilt on each refresh: a cache smaller than the history re-decodes them all from disk.
 
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
@@ -388,6 +387,7 @@ class KeyboardView(
         hapticMuteDnd = KiboPrefs.HAPTIC_MUTE_DND.get(context)
         hapticMuteVibrate = KiboPrefs.HAPTIC_MUTE_VIBRATE.get(context)
         hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
+        soundModeReadAt = 0L
 
         setBackgroundColor(palette.background)
         previewText.setTextColor(palette.keyText)
@@ -421,9 +421,22 @@ class KeyboardView(
         btn.isSelected = active
     }
 
+    // Asking for the phone's sound mode takes up to three calls to the system, too many for each key of
+    // a fast typist or each letter a held Backspace deletes.
+    private var soundModeReadAt = 0L
+    private var soundModeAllowsHaptic = true
+
     private fun shouldAllowHaptic(): Boolean {
         if (!hapticEnabled) return false
+        val now = SystemClock.uptimeMillis()
+        if (soundModeReadAt == 0L || now - soundModeReadAt > SOUND_MODE_MAX_AGE_MS) {
+            soundModeReadAt = now
+            soundModeAllowsHaptic = readSoundModeAllowsHaptic()
+        }
+        return soundModeAllowsHaptic
+    }
 
+    private fun readSoundModeAllowsHaptic(): Boolean {
         if (hapticMuteDnd) {
             val filter = notificationManager?.currentInterruptionFilter
             if (filter != null && filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
@@ -1049,7 +1062,6 @@ class KeyboardView(
 
         return container
     }
-
 
     private fun startToolbarRepeat(tool: EditorTool) {
         repeatingTool = tool
@@ -1925,7 +1937,6 @@ class KeyboardView(
             KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
         }
     }
-
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {

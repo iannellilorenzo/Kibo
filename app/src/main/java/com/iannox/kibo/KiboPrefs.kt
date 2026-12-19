@@ -911,8 +911,13 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_WORD_HISTORY, serializeCounts(history)).apply()
     }
 
-    internal fun serializeCounts(map: Map<String, Int>): String =
-        map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
+    // Written after every word, thousands of entries at a time: no string for each of them.
+    internal fun serializeCounts(map: Map<String, Int>): String = buildString(map.size * 20) {
+        for ((key, count) in map) {
+            if (isNotEmpty()) append(ENTRY_SEP)
+            append(key).append(SEP).append(count)
+        }
+    }
 
     /** How many times each word was committed, summed over the words that preceded it. */
     @Synchronized
@@ -1013,9 +1018,14 @@ object KiboPrefs {
         return idSeed
     }
 
+    // Kept: getting there builds a new Context each time, and a key press reads several settings.
+    @Volatile
+    private var storage: SharedPreferences? = null
+
     internal fun prefs(context: Context): SharedPreferences =
-        context.createDeviceProtectedStorageContext()
+        storage ?: context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .also { storage = it }
 
     /** SharedPreferences keeps listeners weakly: the caller must hold [listener] while registered. */
     fun registerChangeListener(context: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) =

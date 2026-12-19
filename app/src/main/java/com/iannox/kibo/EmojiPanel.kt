@@ -47,6 +47,12 @@ internal class EmojiPanel(private val host: PanelHost) {
         if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
     }
 
+    private fun commitForm(grid: EmojiGridView, forms: List<String>, form: String) {
+        commit(form)
+        KiboPrefs.setEmojiTone(context, forms[0], form)
+        grid.tones = KiboPrefs.getEmojiTones(context)
+    }
+
     fun build(totalHeightPx: Int): View {
         val recent = KiboPrefs.getRecentEmoji(context)
         // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
@@ -62,6 +68,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             tones = KiboPrefs.getEmojiTones(context)
             defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
             onPick = { commit(it) }
+            onPickForm = { forms, form -> commitForm(this, forms, form) }
             onLongPress = { forms, cell ->
                 if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
             }
@@ -107,6 +114,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
         bar.addView(TextView(context).apply {
             text = "ABC"
+            contentDescription = context.getString(R.string.letters)
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = host.labelFont
@@ -162,6 +170,11 @@ internal class EmojiPanel(private val host: PanelHost) {
                 }
                 true
             }
+            // For screen readers, whose taps are no touches.
+            setOnClickListener {
+                host.pressBackspace()
+                host.releaseBackspace()
+            }
         })
 
         panel.addView(scroller)
@@ -213,9 +226,7 @@ internal class EmojiPanel(private val host: PanelHost) {
                 })
                 setOnClickListener {
                     host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    commit(variant)
-                    KiboPrefs.setEmojiTone(context, variants[0], variant)
-                    grid.tones = KiboPrefs.getEmojiTones(context)
+                    commitForm(grid, variants, variant)
                     dismissVariants()
                 }
             })

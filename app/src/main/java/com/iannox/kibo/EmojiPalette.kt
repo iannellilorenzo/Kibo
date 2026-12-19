@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeProvider
 import java.io.IOException
 import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
@@ -202,6 +203,9 @@ class EmojiGridView(context: Context) : View(context) {
 
     var onPick: ((String) -> Unit)? = null
 
+    /** One of an emoji's forms was picked by name, rather than the one shown. */
+    var onPickForm: ((forms: List<String>, form: String) -> Unit)? = null
+
     /** Long press on an emoji: its forms (just itself without skin tones) and the cell, in this view's coordinates. */
     var onLongPress: ((List<String>, Rect) -> Unit)? = null
 
@@ -266,7 +270,7 @@ class EmojiGridView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun toned(forms: List<String>): String = EmojiData.toned(forms, tones, defaultTone)
+    fun toned(forms: List<String>): String = EmojiData.toned(forms, tones, defaultTone)
 
     fun sectionTop(index: Int): Int = sections.getOrNull(index)?.top ?: 0
 
@@ -351,18 +355,48 @@ class EmojiGridView(context: Context) : View(context) {
     }
 
     private fun setPressedCell(x: Float, y: Float) {
-        pressedSection = -1
-        pressedIndex = -1
-        val s = sections.indexOfLast { it.top <= y }
-        val section = sections.getOrNull(s) ?: return
-        val gridY = y.toInt() - section.top - headerPx
-        if (gridY < 0) return
-        val i = (gridY / cellPx) * cols + (x.toInt() / cellPx).coerceIn(0, cols - 1)
-        if (i >= section.emoji.size) return
-        pressedSection = s
-        pressedIndex = i
-        invalidate()
+        val cell = cellAt(x, y)
+        pressedSection = cell?.let(::sectionOf) ?: -1
+        pressedIndex = cell?.let(::indexOf) ?: -1
+        if (cell != null) invalidate()
     }
+
+    // A cell is named by its section and its place there, packed in an int as a virtual view id.
+    private fun cellId(section: Int, index: Int) = (section shl 16) or index
+    private fun sectionOf(cell: Int) = cell shr 16
+    private fun indexOf(cell: Int) = cell and 0xFFFF
+
+    /** The emoji at ([x], [y]), if there is one. */
+    internal fun cellAt(x: Float, y: Float): Int? {
+        val s = sections.indexOfLast { it.top <= y }
+        val section = sections.getOrNull(s) ?: return null
+        val gridY = y.toInt() - section.top - headerPx
+        if (gridY < 0) return null
+        val i = (gridY / cellPx) * cols + (x.toInt() / cellPx).coerceIn(0, cols - 1)
+        return if (i < section.emoji.size) cellId(s, i) else null
+    }
+
+    internal fun formsAt(cell: Int): List<String>? = sections.getOrNull(sectionOf(cell))?.emoji?.getOrNull(indexOf(cell))
+
+    internal fun cellBounds(cell: Int): Rect = cellBounds(sectionOf(cell), indexOf(cell))
+
+    internal fun visibleCells(): List<Int> {
+        val visible = Rect()
+        if (!getLocalVisibleRect(visible)) return emptyList()
+        return sections.flatMapIndexed { s, section ->
+            val gridTop = section.top + headerPx
+            val first = ((visible.top - gridTop) / cellPx).coerceAtLeast(0) * cols
+            val end = (((visible.bottom - gridTop + cellPx - 1) / cellPx) * cols).coerceAtMost(section.emoji.size)
+            (first until end).map { cellId(s, it) }
+        }
+    }
+
+    private val accessibility = EmojiGridAccessibility(this)
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = accessibility
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.onHover(event) || super.dispatchHoverEvent(event)
 
     private fun clearPressed() {
         removeCallbacks(longPress)

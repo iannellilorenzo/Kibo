@@ -70,6 +70,8 @@ with another the swipe also fits, and that one comes first.
   apps. Items expire on your timer, and clips password managers mark sensitive are never saved.
 - **Toolbar:** reorder the tools by dragging. Undo and Redo work in every app, Chrome and
   WhatsApp included.
+- **TalkBack:** keys, suggestions, emoji, clipboard and toolbar all work with a screen reader;
+  what a long press offers is among the actions.
 
 ### 🌍 Five languages, real dictionaries
 Italian, English, Spanish, German and French, switched from the space bar, each with its own
@@ -352,6 +354,8 @@ Kibo/
 │   ├── SettingsActivity.kt       # Searchable settings pages
 │   ├── ColorPickerView.kt        # Full color picker: hue, saturation, hex, recent colors
 │   ├── KiboNotice.kt             # Themed in-app notices
+│   ├── KeyAccessibility.kt       # Keys for screen readers
+│   ├── EmojiGridAccessibility.kt # Drawn emoji for screen readers
 │   ├── dict/PersonalDictManager.kt
 │   └── learning/
 │       ├── LearnedWordsActivity.kt  # Learned words, removed words, recorded swipes

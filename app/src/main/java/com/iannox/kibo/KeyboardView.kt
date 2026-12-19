@@ -18,6 +18,7 @@ import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -284,7 +285,9 @@ class KeyboardView(
     }
 
     // Holding ?123 opens the numpad; a quick tap still goes to symbols, on release.
-    private val symbolsHold = PointerHold(mainHandler) {
+    private val symbolsHold = PointerHold(mainHandler, ::openNumpad)
+
+    private fun openNumpad() {
         dismissKeyPreview()
         cancelLongPressTimer()
         stopBackspaceRepeat()
@@ -415,6 +418,7 @@ class KeyboardView(
             btn.setTextColor(fg)
         }
         btn.background = toolbarButtonBackground(active)
+        btn.isSelected = active
     }
 
     private fun shouldAllowHaptic(): Boolean {
@@ -558,6 +562,80 @@ class KeyboardView(
         }
     }
 
+    /** What a screen reader calls what is on show; it reads each change out. */
+    private fun nameOfLayout(layoutMode: Int): Int = when {
+        panel == Panel.CLIPBOARD -> R.string.tool_clipboard
+        panel == Panel.EMOJI -> R.string.emoji
+        panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
+        layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
+        layoutMode == KrustBridge.LAYOUT_SYMBOLS_ALT -> R.string.more_symbols
+        layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
+        else -> R.string.letters
+    }
+
+    /** The spoken name of a key whose label does not say it; null where it does. */
+    private fun nameOfKey(code: Int): Int? = when (code) {
+        KrustBridge.KEY_SHIFT -> R.string.shift
+        KrustBridge.KEY_BACKSPACE -> R.string.delete
+        KrustBridge.KEY_TO_SYMBOLS -> R.string.symbols
+        KrustBridge.KEY_TO_SYMBOLS_ALT -> R.string.more_symbols
+        KrustBridge.KEY_TO_LETTERS, KEY_EXIT_NUMPAD_OVERRIDE -> R.string.letters
+        KrustBridge.KEY_ENTER -> when (KrustBridge.getImeAction()) {
+            EditorInfo.IME_ACTION_SEARCH -> R.string.enter_search
+            EditorInfo.IME_ACTION_SEND -> R.string.enter_send
+            EditorInfo.IME_ACTION_GO -> R.string.enter_go
+            EditorInfo.IME_ACTION_NEXT -> R.string.enter_next
+            EditorInfo.IME_ACTION_DONE -> R.string.done
+            else -> R.string.enter
+        }
+        KEY_EMOJI -> R.string.emoji
+        ' '.code -> R.string.space
+        else -> null
+    }
+
+    private fun shiftState(shiftState: Int): String = context.getString(
+        when (shiftState) {
+            KrustBridge.SHIFT_CAPS -> R.string.shift_locked
+            KrustBridge.SHIFT_OFF -> R.string.shift_off
+            else -> R.string.shift_on
+        }
+    )
+
+    private fun accessibilityOf(key: View, code: Int) = KeyAccessibility(
+        press = { tapKey(key) },
+        choices = {
+            altKeysFor(code).map { text ->
+                KeyAccessibility.Choice(if (text == EMOJI_OPENER) context.getString(R.string.emoji) else text) { writeAltChar(text) }
+            }
+        },
+        hold = when (code) {
+            ' '.code -> KeyAccessibility.Hold(R.string.change_keyboard) { onSpaceLongPress?.invoke() }
+            KrustBridge.KEY_SHIFT -> KeyAccessibility.Hold(R.string.lock_shift) { lockShift(key) }
+            KrustBridge.KEY_TO_SYMBOLS -> KeyAccessibility.Hold(R.string.numpad, ::openNumpad)
+            KrustBridge.KEY_BACKSPACE -> KeyAccessibility.Hold(R.string.delete_word) { onCommand(KrustBridge.ACTION_DELETE_WORD, 0) }
+            else -> null
+        }
+    )
+
+    /** Two quick taps lock Shift, after one more where a capital was already due: too fast to ask of a screen reader. */
+    private fun lockShift(key: View) = repeat(3) {
+        if (KrustBridge.getShiftState() != KrustBridge.SHIFT_CAPS) tapKey(key)
+    }
+
+    /** Presses a key as a finger would, so it goes through everything a touch does. */
+    private fun tapKey(key: View) {
+        tempRect.set(0, 0, key.width, key.height)
+        offsetDescendantRectToMyCoords(key, tempRect)
+        val x = tempRect.exactCenterX()
+        val y = tempRect.exactCenterY()
+        val now = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, now, action, x, y, 0)
+            onTouchEvent(event)
+            event.recycle()
+        }
+    }
+
     fun renderLayout() {
         cancelActiveTouches()
         clipboardPanel.detach()
@@ -579,6 +657,7 @@ class KeyboardView(
 
         val rustLayoutMode = KrustBridge.getLayoutMode()
         val effectiveLayoutMode = if (numpadOverrideActive) KrustBridge.LAYOUT_NUMPAD else rustLayoutMode
+        accessibilityPaneTitle = context.getString(nameOfLayout(effectiveLayoutMode))
         val shiftState = KrustBridge.getShiftState()
         val isLandscape = windowWidthDp > windowHeightDp
         val isSplit = splitLandscapeEnabled && isLandscape && windowWidthDp >= 560f
@@ -681,6 +760,7 @@ class KeyboardView(
             refreshSuggestionRow()
         } else if (KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
             addView(buildSuggestionStrip())
+            refreshSuggestionRow()
         }
 
         if (showToolbar && !shareRow) {
@@ -746,12 +826,6 @@ class KeyboardView(
                         setImageResource(spec.iconRes)
                         imageTintList = ColorStateList.valueOf(fgColor)
                         scaleType = ImageView.ScaleType.CENTER
-                        contentDescription = when (spec.code) {
-                            KrustBridge.KEY_SHIFT -> context.getString(R.string.shift)
-                            KrustBridge.KEY_BACKSPACE -> context.getString(R.string.delete)
-                            KEY_EMOJI -> context.getString(R.string.emoji)
-                            else -> null
-                        }
                         background = bgDrawable
                         layoutParams = keyParams
                     }
@@ -783,6 +857,9 @@ class KeyboardView(
                     }
                 }
 
+                keyView.contentDescription = nameOfKey(spec.code)?.let(context::getString)
+                if (spec.code == KrustBridge.KEY_SHIFT) keyView.stateDescription = shiftState(shiftState)
+                keyView.accessibilityDelegate = accessibilityOf(keyView, spec.code)
                 keyView.stateListAnimator = if (animationsEnabled) keyPressAnimator() else null
                 keyViews.add(keyView)
                 keySpecs.add(spec)
@@ -845,6 +922,7 @@ class KeyboardView(
             }
         }
 
+        btnView.isSelected = active
         if (action == EditorTool.TOGGLE_SELECT) selectToggleView = btnView
 
         if (action is EditorTool && action.repeats) {
@@ -862,6 +940,8 @@ class KeyboardView(
                 }
                 true
             }
+            // For screen readers, whose taps are no touches.
+            btnView.setOnClickListener { runTool(action) }
         } else {
             btnView.setOnLongClickListener {
                 triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
@@ -991,6 +1071,7 @@ class KeyboardView(
             if (spec.code == KrustBridge.KEY_SHIFT) {
                 val icon = keyViews[i] as? ImageView ?: continue
                 icon.setImageResource(shiftIcon(shiftState))
+                icon.stateDescription = shiftState(shiftState)
                 icon.imageTintList = ColorStateList.valueOf(if (upper) palette.keyEnterText else palette.keyText)
                 icon.background = keyBackgroundForStyle(if (upper) STYLE_ENTER else STYLE_ACTION)
                 continue
@@ -1451,9 +1532,11 @@ class KeyboardView(
     }
 
     private fun commitSelectedAltChar() {
-        val chosen = altKeys.takeSelection()
+        altKeys.takeSelection()?.let(::writeAltChar)
+    }
+
+    private fun writeAltChar(chosen: String) {
         when {
-            chosen == null -> Unit
             chosen == EMOJI_OPENER -> togglePanel(Panel.EMOJI)
             chosen.codePointCount(0, chosen.length) == 1 ->
                 dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
@@ -1907,7 +1990,7 @@ class KeyboardView(
                 context.getString(R.string.shared_row_tip),
                 SHARED_ROW_TIP_MS
             )
-            sharedRowTipAt = android.os.SystemClock.uptimeMillis()
+            sharedRowTipAt = SystemClock.uptimeMillis()
             KiboPrefs.SHARED_ROW_TIP_SHOWN.set(context, true)
         }
     }

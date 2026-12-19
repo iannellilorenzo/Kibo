@@ -143,7 +143,7 @@ internal class ClipboardPanel(
         topBar.addView(button("ABC", STYLE_ENTER, 12f, 12, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32))) {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             host.switchTo(Panel.NONE)
-        })
+        }.apply { contentDescription = context.getString(R.string.letters) })
 
         panel.addView(topBar)
 
@@ -308,6 +308,7 @@ internal class ClipboardPanel(
             val imageView = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageBitmap(loadThumbnail(entry.imageFileName))
+                contentDescription = context.getString(R.string.image)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(6).toFloat()
@@ -410,9 +411,37 @@ internal class ClipboardPanel(
             actionsBar.addView(button("✕", STYLE_ACTION, 11.5f, 8, LayoutParams(dp(30), dp(30))) {
                 expandedId = null
                 refresh()
-            })
+            }.apply { contentDescription = context.getString(R.string.dismiss) })
 
             card.addView(actionsBar)
+        }
+
+        fun paste() {
+            val ok = if (entry.isImage && entry.imageFileName != null) {
+                host.perform(PasteImage(entry.imageFileName))
+            } else {
+                host.perform(CommitText(entry.text))
+            }
+            if (!ok && entry.isImage) {
+                // The panel stays open on the tile, so the user can pick text instead.
+                host.haptic(HapticFeedbackConstants.REJECT)
+                host.tooltip.flash(card, context.getString(R.string.images_not_accepted), 2500L)
+                return
+            }
+            if (ok) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            host.switchTo(Panel.NONE)
+        }
+
+        fun toggleActions() {
+            expandedId = if (expandedId == entry.id) null else entry.id
+            refresh()
+        }
+
+        // For screen readers, whose taps are no touches; the touch listener below handles fingers.
+        card.setOnClickListener { paste() }
+        card.setOnLongClickListener {
+            toggleActions()
+            true
         }
 
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -426,10 +455,9 @@ internal class ClipboardPanel(
             if (!swiping) {
                 longPressed = true
                 host.haptic(HapticFeedbackConstants.LONG_PRESS)
-                expandedId = if (expandedId == entry.id) null else entry.id
                 cardTouched = false
                 refreshDeferred = false
-                refresh()
+                toggleActions()
             }
         }
 
@@ -492,19 +520,7 @@ internal class ClipboardPanel(
                             v.animate().translationX(0f).alpha(1f).setDuration(140L).start()
                         }
                     } else if (!longPressed) {
-                        val ok = if (entry.isImage && entry.imageFileName != null) {
-                            host.perform(PasteImage(entry.imageFileName))
-                        } else {
-                            host.perform(CommitText(entry.text))
-                        }
-                        if (!ok && entry.isImage) {
-                            // The panel stays open on the tile, so the user can pick text instead.
-                            host.haptic(HapticFeedbackConstants.REJECT)
-                            host.tooltip.flash(v, context.getString(R.string.images_not_accepted), 2500L)
-                            return@setOnTouchListener true
-                        }
-                        if (ok) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        host.switchTo(Panel.NONE)
+                        paste()
                     }
                     true
                 }

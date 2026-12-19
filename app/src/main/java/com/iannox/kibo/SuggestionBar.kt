@@ -232,6 +232,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            contentDescription = context.getString(R.string.dismiss)
             setPadding(dp(8), dp(2), dp(8), dp(2))
             setOnClickListener {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -445,9 +446,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for ((i, slot) in slots.withIndex()) {
             val word = slotOrder[i]
             slot.visibility = View.VISIBLE
-            slot.text = word
-            slot.isClickable = word.isNotEmpty()
-            if (i == 1 && word.isNotEmpty() && willAutoReplace) {
+            fill(slot, word)
+            val replaces = i == 1 && word.isNotEmpty() && willAutoReplace
+            slot.stateDescription = if (replaces) context.getString(R.string.space_writes_it) else null
+            if (replaces) {
                 slot.typeface = host.boldFont
                 slot.setTextColor(if (accentHighlight) accentColor else palette.keyText)
                 slot.background = GradientDrawable().apply {
@@ -460,6 +462,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 slot.background = null
             }
         }
+    }
+
+    private fun fill(slot: TextView, word: String) {
+        slot.text = word
+        slot.isClickable = word.isNotEmpty()
+        // An empty slot is a button without a name to a screen reader.
+        slot.importantForAccessibility =
+            if (word.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
     private fun renderNotice(bar: LinearLayout, notice: Notice, accentColor: Int) {
@@ -510,8 +520,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for ((i, slot) in slots.withIndex()) {
             val alternative = if (i == 0) null else alternatives.getOrNull(i - 1)
             slot.visibility = if (alternatives.isEmpty() || i == 0) View.GONE else View.VISIBLE
-            slot.text = alternative.orEmpty()
-            slot.isClickable = alternative != null
+            fill(slot, alternative.orEmpty())
+            slot.stateDescription = null
             slot.typeface = host.keyFont
             slot.setTextColor(palette.keyText)
             slot.background = null
@@ -529,6 +539,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         revertLabel.apply {
             text = "↩ \"$word\""
+            contentDescription = context.getString(R.string.restore_word, word)
             setTextColor(accentColor)
         }
         revertClose.setTextColor(accentColor)

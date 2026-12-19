@@ -85,6 +85,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     for (item in items) {
         listContainer.addView(buildDraggableToolbarRow(item, items, reorder))
     }
+    reorder.describePlaces()
     return createLockableGroupCard(
         title = R.string.page_toolbar,
         icon = R.drawable.ic_set_toolbar,
@@ -244,8 +245,12 @@ private fun SettingsActivity.buildDraggableToolbarRow(
         }
     }
 
+    // The handle and the checkbox both say the tool's name already.
+    badgeView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+
     val titleView = TextView(this).apply {
         text = getString(item.tool.title)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(uiColor(R.color.key_text))
@@ -254,6 +259,7 @@ private fun SettingsActivity.buildDraggableToolbarRow(
 
     val checkBox = CheckBox(this).apply {
         isChecked = item.enabled
+        contentDescription = getString(item.tool.title)
         buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
         setOnCheckedChangeListener { _, isChecked ->
             item.enabled = isChecked

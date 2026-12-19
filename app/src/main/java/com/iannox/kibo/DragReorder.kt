@@ -1,10 +1,14 @@
 package com.iannox.kibo
 
 import android.annotation.SuppressLint
+import android.graphics.Rect
+import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.animation.AnimationUtils
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -14,7 +18,7 @@ import kotlin.math.roundToInt
  * Reorders the rows of [list] as one is dragged by its handle, scrolling [page] while the finger
  * is near its top or bottom. The row follows the finger and the others slide aside; the list
  * itself is reordered once, on release, because removing the touched row mid-drag makes Android
- * cancel the gesture.
+ * cancel the gesture. Screen readers get "move up" and "move down" actions on the handle instead.
  */
 internal class DragReorder(
     private val list: LinearLayout,
@@ -31,9 +35,12 @@ internal class DragReorder(
     private var scrolling = false
     private var lastFrameMs = 0L
     private val pageLocation = IntArray(2)
+    private val handles = HashMap<View, View>()
 
     @SuppressLint("ClickableViewAccessibility")
     fun attach(handle: View, row: View) {
+        handles[row] = handle
+        handle.accessibilityDelegate = MoveActions(row)
         handle.setOnTouchListener { v, event ->
             if (!v.isEnabled) return@setOnTouchListener false
             when (event.actionMasked) {
@@ -52,6 +59,46 @@ internal class DragReorder(
             }
             true
         }
+    }
+
+    /** Says where each row stands on its handle; to be called once the rows are in the list. */
+    fun describePlaces() {
+        for (i in 0 until list.childCount) {
+            handles[list.getChildAt(i)]?.stateDescription =
+                list.context.getString(R.string.place_in_list, i + 1, list.childCount)
+        }
+    }
+
+    private inner class MoveActions(private val row: View) : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            if (!host.isEnabled) return
+            val at = list.indexOfChild(row)
+            val context = list.context
+            if (at > 0) info.addAction(AccessibilityAction(R.id.action_move_up, context.getString(R.string.move_up)))
+            if (at < list.childCount - 1) {
+                info.addAction(AccessibilityAction(R.id.action_move_down, context.getString(R.string.move_down)))
+            }
+        }
+
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
+            R.id.action_move_up -> host.isEnabled && step(row, -1)
+            R.id.action_move_down -> host.isEnabled && step(row, 1)
+            else -> super.performAccessibilityAction(host, action, args)
+        }
+    }
+
+    private fun step(moved: View, by: Int): Boolean {
+        val at = list.indexOfChild(moved)
+        val neighbour = list.getChildAt(at + by)
+        if (row != null || neighbour == null) return false
+        // The neighbour changes sides: a row taken out of the list would lose the reader's focus.
+        list.removeView(neighbour)
+        list.addView(neighbour, at)
+        onMoved(at, at + by)
+        describePlaces()
+        list.post { moved.requestRectangleOnScreen(Rect(0, 0, moved.width, moved.height)) }
+        return true
     }
 
     private fun lift(lifted: View, y: Float) {
@@ -137,6 +184,7 @@ internal class DragReorder(
         list.removeView(dropped)
         list.addView(dropped, to)
         onMoved(from, to)
+        describePlaces()
     }
 
     companion object {

@@ -30,6 +30,7 @@ import com.iannox.kibo.KeyboardView.Companion.STYLE_ACTION
 import com.iannox.kibo.KeyboardView.Companion.STYLE_ENTER
 import com.iannox.kibo.KeyboardView.Companion.STYLE_NORMAL
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /**
@@ -78,7 +79,6 @@ internal class ClipboardPanel(
         stopTicker()
         list = null
     }
-
 
     /** The panel's flat bold buttons; Enter-styled ones take the Enter key's text color. */
     private fun button(
@@ -198,8 +198,8 @@ internal class ClipboardPanel(
                 }
                 setOnClickListener {
                     val intent = Intent(context, SettingsActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra("request_media_permission", true)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra(SettingsActivity.EXTRA_ASK_PHOTO_ACCESS, true)
                     }
                     context.startActivity(intent)
                 }
@@ -258,10 +258,23 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun loadThumbnail(fileName: String): Bitmap? {
-        thumbnailCache.get(fileName)?.let { cached ->
-            if (!cached.isRecycled) return cached
+    /** A screenshot takes tens of milliseconds to decode: the first time, its card fills in a moment later. */
+    private fun showThumbnail(view: ImageView, fileName: String) {
+        val cached = thumbnailCache.get(fileName)
+        if (cached != null) {
+            view.setImageBitmap(cached)
+            return
         }
+        thumbnailDecoder.execute {
+            // A rebuilt list asks again for what it was still waiting for.
+            val bitmap = thumbnailCache.get(fileName)
+                ?: decodeThumbnail(fileName)?.also { thumbnailCache.put(fileName, it) }
+                ?: return@execute
+            handler.post { view.setImageBitmap(bitmap) }
+        }
+    }
+
+    private fun decodeThumbnail(fileName: String): Bitmap? {
         val file = File(KiboClipboardProvider.getImagesDir(context), fileName)
         if (!file.exists()) return null
 
@@ -273,9 +286,7 @@ internal class ClipboardPanel(
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
-            thumbnailCache.put(fileName, bmp)
-            bmp
+            BitmapFactory.decodeFile(file.absolutePath, opts)
         } catch (_: Throwable) {
             null
         }
@@ -307,7 +318,7 @@ internal class ClipboardPanel(
 
             val imageView = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(loadThumbnail(entry.imageFileName))
+                showThumbnail(this, entry.imageFileName)
                 contentDescription = context.getString(R.string.image)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
@@ -449,6 +460,7 @@ internal class ClipboardPanel(
         var downRawX = 0f
         var downRawY = 0f
         var swiping = false
+        var scrolling = false
         var longPressed = false
 
         val longPressRunnable = Runnable {
@@ -467,6 +479,7 @@ internal class ClipboardPanel(
                     downRawX = ev.rawX
                     downRawY = ev.rawY
                     swiping = false
+                    scrolling = false
                     longPressed = false
                     cardTouched = true
                     v.isPressed = true
@@ -481,6 +494,11 @@ internal class ClipboardPanel(
                         v.isPressed = false
                         handler.removeCallbacks(longPressRunnable)
                         v.parent?.requestDisallowInterceptTouchEvent(true)
+                    } else if (!swiping && abs(dy) > touchSlop) {
+                        // A list too short to scroll never takes the gesture over, and lifting would paste.
+                        scrolling = true
+                        v.isPressed = false
+                        handler.removeCallbacks(longPressRunnable)
                     }
                     if (swiping) {
                         v.translationX = dx
@@ -519,7 +537,7 @@ internal class ClipboardPanel(
                         } else {
                             v.animate().translationX(0f).alpha(1f).setDuration(140L).start()
                         }
-                    } else if (!longPressed) {
+                    } else if (!longPressed && !scrolling) {
                         paste()
                     }
                     true
@@ -538,5 +556,11 @@ internal class ClipboardPanel(
         }
 
         return card
+    }
+
+    private companion object {
+        val thumbnailDecoder = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "kibo-thumbnails").apply { isDaemon = true }
+        }
     }
 }

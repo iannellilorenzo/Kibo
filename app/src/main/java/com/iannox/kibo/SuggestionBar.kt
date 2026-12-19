@@ -340,6 +340,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     /** Lifting a suggestion a bar's height above where it was touched removes it. */
     private fun enableDragToRemove(slot: TextView) {
         var downY = 0f
+        // Fixed as the drag starts: new suggestions may reach the slot before the finger lifts.
+        var word = ""
         var dragging = false
         var armed = false
         var restingBg: Drawable? = null
@@ -374,6 +376,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                     val lift = (downY - event.rawY).coerceAtLeast(0f)
                     if (!dragging && lift > slop * 2 && isRemovable(slot.text.toString().trim())) {
                         dragging = true
+                        word = slot.text.toString().trim()
                         restingBg = slot.background
                         restingColor = slot.currentTextColor
                         slot.background = dragBg
@@ -400,7 +403,6 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 MotionEvent.ACTION_UP -> {
                     if (!dragging) return@setOnTouchListener false
                     val remove = armed
-                    val word = slot.text.toString().trim()
                     reset()
                     if (remove) {
                         host.haptic(HapticFeedbackConstants.LONG_PRESS)
@@ -533,7 +535,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             visibility = View.VISIBLE
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor((accentColor and 0x00FFFFFF) or (38 shl 24))
+                setColor(withAlpha(accentColor, 0.15f))
                 setStroke(dp(1), accentColor)
             }
         }

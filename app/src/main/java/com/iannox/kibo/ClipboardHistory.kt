@@ -330,20 +330,12 @@ object ClipboardHistory {
             }
 
             val recentCutoffSec = (System.currentTimeMillis() - 120_000L) / 1000L
-            val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                arrayOf(
-                    MediaStore.Images.Media._ID,
-                    MediaStore.Images.Media.RELATIVE_PATH,
-                    MediaStore.Images.Media.DISPLAY_NAME,
-                    MediaStore.MediaColumns.IS_PENDING
-                )
-            } else {
-                arrayOf(
-                    MediaStore.Images.Media._ID,
-                    MediaStore.Images.Media.DATA,
-                    MediaStore.Images.Media.DISPLAY_NAME
-                )
-            }
+            val projection = arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.RELATIVE_PATH,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.MediaColumns.IS_PENDING
+            )
 
             val selection = "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
             val args = arrayOf(lastSeenId.toString(), recentCutoffSec.toString())
@@ -361,12 +353,7 @@ object ClipboardHistory {
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                 val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
                 val relPathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
-                val dataCol = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
-                val pendingCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
-                } else {
-                    -1
-                }
+                val pendingCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -379,11 +366,9 @@ object ClipboardHistory {
                     }
 
                     val relPath = if (relPathCol != -1) cursor.getString(relPathCol) ?: "" else ""
-                    val dataPath = if (dataCol != -1) cursor.getString(dataCol) ?: "" else ""
                     val displayName = if (nameCol != -1) cursor.getString(nameCol) ?: "" else ""
 
                     val isScreenshot = relPath.contains("screenshot", ignoreCase = true) ||
-                            dataPath.contains("screenshot", ignoreCase = true) ||
                             displayName.startsWith("Screenshot", ignoreCase = true)
 
                     if (isScreenshot) {

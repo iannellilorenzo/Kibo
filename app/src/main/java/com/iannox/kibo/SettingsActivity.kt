@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -392,9 +393,10 @@ class SettingsActivity : Activity() {
         }
     }
 
+    // Android 12 path: OnBackInvokedCallback needs API 33.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Android 12 path: OnBackInvokedCallback needs API 33.
         if (openSection != null || isSearching()) goHome() else super.onBackPressed()
     }
 

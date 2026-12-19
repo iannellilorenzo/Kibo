@@ -247,6 +247,7 @@ class EmojiGridView(context: Context) : View(context) {
     }
     private val pressPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cellRect = RectF()
+    private val clip = Rect()
 
     private var pressedSection = -1
     private var pressedIndex = -1
@@ -293,7 +294,7 @@ class EmojiGridView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val clip = canvas.clipBounds
+        canvas.getClipBounds(clip)
         val emojiBaseline = cellPx / 2f - (emojiPaint.ascent() + emojiPaint.descent()) / 2f
         for ((s, section) in sections.withIndex()) {
             val gridTop = section.top + headerPx

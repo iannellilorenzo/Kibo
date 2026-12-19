@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.os.Build
 
 data class KeyboardPalette(
     val background: Int,
@@ -74,9 +73,6 @@ data class KeyboardPalette(
         )
 
         private fun dynamic(context: Context): KeyboardPalette {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                return dark()
-            }
             val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES
 

@@ -449,12 +449,13 @@ impl PredictorEngine {
                 .fold(f32::INFINITY, f32::min)
                 .max(EXTRA_LETTER_COST);
 
+            let typed_base = Self::base_char(typed_ch);
             sc.next.clear();
             for i in 0..sc.beam.len() {
                 let state = sc.beam[i];
                 let node = &s.nodes[state.node_idx];
-                for &(edge_ch, child_idx) in &node.children {
-                    let is_same = Self::base_char(typed_ch) == Self::base_char(edge_ch);
+                for (edge_ch, child_idx) in node.children() {
+                    let is_same = typed_base == Self::base_char(edge_ch);
                     let edits = if is_same { state.edits } else { state.edits.saturating_add(1) };
                     if edits > max_edits {
                         continue;
@@ -474,12 +475,9 @@ impl PredictorEngine {
                 if state.edits < max_edits && may_drop_letters {
                     // A letter left out ("qundo", "iao"): the trie takes a step the typing skipped.
                     let skip_cost = if step == 0 { MISSING_LETTER_COST * 1.35 } else { MISSING_LETTER_COST };
-                    for &(edge_ch, child_idx) in &node.children {
-                        let grandchild = s.nodes[child_idx]
-                            .children
-                            .iter()
-                            .find(|&&(ch, _)| Self::base_char(ch) == Self::base_char(typed_ch));
-                        if let Some(&(next_ch, grandchild_idx)) = grandchild {
+                    for (edge_ch, child_idx) in node.children() {
+                        let grandchild = s.nodes[child_idx].children().find(|&(ch, _)| Self::base_char(ch) == typed_base);
+                        if let Some((next_ch, grandchild_idx)) = grandchild {
                             let via = sc.extend_path(state.path, edge_ch);
                             let path = sc.extend_path(via, next_ch);
                             sc.next.push(BeamState {
@@ -499,7 +497,7 @@ impl PredictorEngine {
                         sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
                     }
                     // Two characters typed in swapped order.
-                    for &(edge_ch, child_idx) in &node.children {
+                    for (edge_ch, child_idx) in node.children() {
                         if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
                             let via = sc.extend_path(state.path, edge_ch);
                             let path = sc.extend_path(via, typed_ch);
@@ -543,8 +541,7 @@ impl PredictorEngine {
         sc.candidates.dedup_by_key(|c| c.node_idx);
 
         sc.typed_lower.extend(sc.input.iter().flat_map(|c| c.to_lowercase()));
-        let history = self.history.context(prev_word, s.active_lang_mask);
-        let after_prev = history.after_prev.filter(|_| history.prev_total > 0);
+        let after_prev = self.history.after(prev_word, s.active_lang_mask).filter(|after| after.total > 0);
         let corpus_next = s.corpus_bigrams.get(prev_word);
         let inv_corpus_total = 1.0 / s.active_total();
         let mut spells_a_word = false;
@@ -568,10 +565,10 @@ impl PredictorEngine {
             };
             // Only the pair counts: the user's single-word habits are already in the frequencies.
             let mut context = 0.0;
-            if let Some(after) = after_prev {
-                let count = after.get(sc.word.as_str()).map_or(0, |c| count_in(c, s.active_lang_mask));
+            if let Some(after) = &after_prev {
+                let count = after.count(&sc.word);
                 let p_corpus = freqs.max_in(s.active_lang_mask) as f32 * inv_corpus_total;
-                context += UserHistory::excess(HISTORY_BIGRAM_W, count, history.prev_total, p_corpus);
+                context += UserHistory::excess(HISTORY_BIGRAM_W, count, after.total, p_corpus);
             }
             if let Some(next) = corpus_next {
                 let hash = word_hash(&sc.word);
@@ -727,7 +724,7 @@ impl PredictorEngine {
 
         // Most frequent subtrees first; on ties the earlier child, as a stable sort would.
         let mut best: [Option<(u32, usize, char)>; 3] = [None; 3];
-        for &(ch, child_idx) in &node.children {
+        for (ch, child_idx) in node.children() {
             let freq = s.nodes[child_idx].max_subtree_freq;
             if let Some(at) = best.iter().position(|b| b.is_none_or(|(f, _, _)| freq > f)) {
                 best.copy_within(at..2, at + 1);

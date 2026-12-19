@@ -1,5 +1,7 @@
 //! Building the trie: word lists, AOSP binary dictionaries, learned and personal words.
 
+use std::cmp::Reverse;
+
 use super::*;
 
 impl PredictorEngine {
@@ -40,14 +42,14 @@ impl PredictorEngine {
 
         let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
         let s = Arc::make_mut(&mut self.inner);
-        for &(prev, next, lift) in &dict.bigrams {
-            s.corpus_bigrams.entry(lower[prev as usize].clone()).or_default().push(CorpusBigram {
+        // The file lists a word's pairs together.
+        for pairs in dict.bigrams.chunk_by(|a, b| a.0 == b.0) {
+            let list = s.corpus_bigrams.entry(lower[pairs[0].0 as usize].clone()).or_default();
+            list.extend(pairs.iter().map(|&(_, next, lift)| CorpusBigram {
                 next_hash: word_hash(&lower[next as usize]),
                 lift: lift * AOSP_NATS_PER_CLASS,
                 lang_mask: effective_mask,
-            });
-        }
-        for list in s.corpus_bigrams.values_mut() {
+            }));
             list.sort_unstable_by(|a, b| a.next_hash.cmp(&b.next_hash).then(b.lift.total_cmp(&a.lift)));
             list.dedup_by(|dup, kept| {
                 let same = dup.next_hash == kept.next_hash;
@@ -71,16 +73,17 @@ impl PredictorEngine {
             .sum::<f64>()
             .max(1.0)
             .ln() as f32;
-        let mut by_prev: HashMap<u32, Vec<(u32, f32)>> = HashMap::new();
-        for &(prev, next, lift) in &dict.bigrams {
-            let ln_next = (aosp_class_count(dict.words[next as usize].1) as f32).ln() - ln_total;
-            by_prev.entry(prev).or_default().push((next, lift * AOSP_NATS_PER_CLASS + ln_next));
-        }
         let mut ids: HashMap<Box<str>, u32> =
             s.successor_words.iter().enumerate().map(|(i, w)| (w.clone(), i as u32)).collect();
-        for (prev, mut nexts) in by_prev {
+        let mut nexts: Vec<(u32, f32)> = Vec::new();
+        for pairs in dict.bigrams.chunk_by(|a, b| a.0 == b.0) {
+            nexts.clear();
+            nexts.extend(pairs.iter().map(|&(_, next, lift)| {
+                let ln_next = (aosp_class_count(dict.words[next as usize].1) as f32).ln() - ln_total;
+                (next, lift * AOSP_NATS_PER_CLASS + ln_next)
+            }));
             nexts.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
-            let list = s.corpus_successors.entry(lower[prev as usize].clone()).or_default();
+            let list = s.corpus_successors.entry(lower[pairs[0].0 as usize].clone()).or_default();
             for &(next, ln_p) in nexts.iter().take(CORPUS_SUCCESSORS_KEPT) {
                 let word = lower[next as usize].as_str();
                 let id = *ids.entry(word.into()).or_insert_with(|| {
@@ -208,21 +211,7 @@ impl PredictorEngine {
                 continue;
             }
             Self::insert_trie_only(s, &word, freq, effective_mask, source, lowercase);
-            let mut first_ch = None;
-            let mut last_ch = None;
-            let mut alpha_count = 0usize;
-            for ch in word.chars() {
-                let b = Self::base_char(ch);
-                if b.is_ascii_lowercase() {
-                    if first_ch.is_none() {
-                        first_ch = Some(b);
-                    }
-                    last_ch = Some(b);
-                    alpha_count += 1;
-                }
-            }
-            if alpha_count >= 2 {
-                let bucket_key = (first_ch.unwrap(), last_ch.unwrap());
+            if let Some(bucket_key) = Self::glide_bucket_key(&word) {
                 let is_personal = s
                     .personal_words
                     .iter()
@@ -238,41 +227,21 @@ impl PredictorEngine {
         for (bucket_key, mut incoming) in staged_buckets {
             let bucket = s.glide_buckets.entry(bucket_key).or_default();
             if bucket.is_empty() {
-                incoming.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
                 *bucket = incoming;
             } else {
+                bucket.append(&mut incoming);
                 bucket.sort_unstable_by(|a, b| a.word.cmp(&b.word));
-                let mut merged = Vec::with_capacity(bucket.len() + incoming.len());
-                let mut old_iter = std::mem::take(bucket).into_iter().peekable();
-                let mut new_iter = incoming.into_iter().peekable();
-                loop {
-                    match (old_iter.peek(), new_iter.peek()) {
-                        (Some(o), Some(n)) => match o.word.cmp(&n.word) {
-                            Ordering::Less => merged.push(old_iter.next().unwrap()),
-                            Ordering::Greater => merged.push(new_iter.next().unwrap()),
-                            Ordering::Equal => {
-                                let mut o_val = old_iter.next().unwrap();
-                                let n_val = new_iter.next().unwrap();
-                                o_val.freq = o_val.freq.saturating_add(n_val.freq);
-                                o_val.freqs.merge(&n_val.freqs);
-                                o_val.is_personal |= n_val.is_personal;
-                                merged.push(o_val);
-                            }
-                        },
-                        (Some(_), None) => {
-                            merged.extend(old_iter);
-                            break;
-                        }
-                        (None, Some(_)) => {
-                            merged.extend(new_iter);
-                            break;
-                        }
-                        (None, None) => break,
+                bucket.dedup_by(|same, kept| {
+                    let is_same = same.word == kept.word;
+                    if is_same {
+                        kept.freq = kept.freq.saturating_add(same.freq);
+                        kept.freqs.merge(&same.freqs);
+                        kept.is_personal |= same.is_personal;
                     }
-                }
-                merged.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
-                *bucket = merged;
+                    is_same
+                });
             }
+            bucket.sort_unstable_by_key(|e| Reverse(e.freq));
         }
     }
 
@@ -361,7 +330,7 @@ impl PredictorEngine {
                 entry.freq = entry.freq.saturating_sub(boost);
                 entry.freqs.take(boost, mask);
             }
-            bucket.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
+            bucket.sort_unstable_by_key(|e| Reverse(e.freq));
         }
     }
 
@@ -373,7 +342,7 @@ impl PredictorEngine {
     fn glide_bucket_key(word: &str) -> Option<(char, char)> {
         let mut letters = word.chars().map(Self::base_char).filter(char::is_ascii_lowercase);
         let first = letters.next()?;
-        Some((first, letters.last()?))
+        Some((first, letters.next_back()?))
     }
 
     fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, source: Source, lowercase: bool) {
@@ -468,7 +437,7 @@ impl PredictorEngine {
             } else {
                 bucket.push(DictEntry::new(word, keys, ideal_len, is_personal, freq, effective_mask));
             }
-            bucket.sort_unstable_by(|a, b| b.freq.cmp(&a.freq));
+            bucket.sort_unstable_by_key(|e| Reverse(e.freq));
         }
     }
 }

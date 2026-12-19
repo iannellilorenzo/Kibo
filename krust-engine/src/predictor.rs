@@ -173,7 +173,8 @@ impl Default for GlideParams {
 
 #[derive(Clone, Debug)]
 struct TrieNode {
-    children: Vec<(char, usize)>,
+    /// Sorted by letter. Narrow indices: with several languages there are hundreds of thousands of edges.
+    children: Vec<(char, u32)>,
     max_subtree_freq: u32,
     /// Index into `PredictorState::word_freqs`, or `NO_WORD`.
     word: u32,
@@ -188,18 +189,26 @@ impl TrieNode {
         }
     }
 
+    fn children(&self) -> impl Iterator<Item = (char, usize)> + '_ {
+        self.children.iter().map(|&(ch, idx)| (ch, idx as usize))
+    }
+
     fn find_child(&self, ch: char) -> Option<usize> {
         self.children
             .binary_search_by_key(&ch, |&(c, _)| c)
             .ok()
-            .map(|idx| self.children[idx].1)
+            .map(|idx| self.children[idx].1 as usize)
     }
 
     fn get_or_insert_child(&mut self, ch: char, next_idx: usize) -> usize {
         match self.children.binary_search_by_key(&ch, |&(c, _)| c) {
-            Ok(idx) => self.children[idx].1,
+            Ok(idx) => self.children[idx].1 as usize,
             Err(insert_pos) => {
-                self.children.insert(insert_pos, (ch, next_idx));
+                // Most nodes have a single child, where growing as usual would make room for four.
+                if self.children.is_empty() {
+                    self.children.reserve_exact(1);
+                }
+                self.children.insert(insert_pos, (ch, next_idx as u32));
                 next_idx
             }
         }
@@ -652,25 +661,22 @@ impl PredictorEngine {
         }
 
         pts.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal));
-        let mut row_ys: Vec<f32> = Vec::with_capacity(4);
-        let mut row_counts: Vec<usize> = Vec::with_capacity(4);
+        // Each row's average height, and how many keys it averages.
+        let mut rows: Vec<(f32, f32)> = Vec::with_capacity(4);
         for &(_, y) in &pts {
-            if let Some(last_y) = row_ys.last_mut() {
-                if (y - *last_y).abs() <= 0.035 {
-                    let c = row_counts.last_mut().unwrap();
-                    *last_y = (*last_y * (*c as f32) + y) / ((*c + 1) as f32);
-                    *c += 1;
-                    continue;
+            match rows.last_mut() {
+                Some((row_y, keys)) if (y - *row_y).abs() <= 0.035 => {
+                    *row_y = (*row_y * *keys + y) / (*keys + 1.0);
+                    *keys += 1.0;
                 }
+                _ => rows.push((y, 1.0)),
             }
-            row_ys.push(y);
-            row_counts.push(1);
         }
 
-        if row_ys.len() >= 2 {
-            let mut dys: Vec<f32> = row_ys
+        if rows.len() >= 2 {
+            let mut dys: Vec<f32> = rows
                 .windows(2)
-                .map(|w| w[1] - w[0])
+                .map(|w| w[1].0 - w[0].0)
                 .filter(|&d| d > 0.02)
                 .collect();
             if !dys.is_empty() {
@@ -681,7 +687,7 @@ impl PredictorEngine {
         }
 
         let mut dxs: Vec<f32> = Vec::with_capacity(24);
-        for &ry in &row_ys {
+        for &(ry, _) in &rows {
             let mut row_xs: Vec<f32> = pts
                 .iter()
                 .filter(|&&(_, y)| (y - ry).abs() <= 0.035)
@@ -804,7 +810,11 @@ impl PredictorEngine {
         }
     }
 
+    #[inline]
     fn base_char(ch: char) -> char {
+        if ch.is_ascii() {
+            return ch.to_ascii_lowercase();
+        }
         match ch.to_lowercase().next().unwrap_or(ch) {
             'à' | 'á' | 'â' | 'ä' => 'a',
             'è' | 'é' | 'ê' | 'ë' => 'e',

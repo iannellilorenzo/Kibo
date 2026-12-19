@@ -53,32 +53,38 @@ impl UserHistory {
         }
     }
 
-    /// Per-gesture totals in the active languages, computed once so that scoring a candidate
-    /// costs two hash lookups.
     /// The words the user wrote after `prev`, with their counts.
     pub(super) fn successors(&self, prev: &str) -> Option<&HashMap<String, LangCounts>> {
         self.bigrams.get(prev)
     }
 
+    /// What the user wrote after `prev` in the languages of `lang_mask`, if anything.
+    pub(super) fn after(&self, prev: &str, lang_mask: u8) -> Option<AfterWord<'_>> {
+        let counts = self.bigrams.get(prev)?;
+        let (mut total, mut max) = (0u64, 0u32);
+        for c in counts.values() {
+            let c = count_in(c, lang_mask);
+            total += c as u64;
+            max = max.max(c);
+        }
+        Some(AfterWord { counts, lang_mask, total, max })
+    }
+
+    /// Per-gesture totals in the active languages, computed once so that scoring a candidate
+    /// costs two hash lookups. Goes through every word of the history: too much for a key press.
     pub(super) fn context(&self, prev: &str, lang_mask: u8) -> HistoryContext<'_> {
-        let after_prev = self.bigrams.get(prev);
+        let after_prev = self.after(prev, lang_mask);
         let (mut total, mut max_uni) = (0u64, 0u32);
         for c in self.unigrams.values() {
             let c = count_in(c, lang_mask);
             total += c as u64;
             max_uni = max_uni.max(c);
         }
-        let (mut prev_total, mut max_bi) = (0u64, 0u32);
-        for c in after_prev.into_iter().flat_map(|m| m.values()) {
-            let c = count_in(c, lang_mask);
-            prev_total += c as u64;
-            max_bi = max_bi.max(c);
-        }
+        let max_bi = after_prev.as_ref().map_or(0, |after| after.max);
         HistoryContext {
             after_prev,
             lang_mask,
             total,
-            prev_total,
             // Upper bound of `bonus`, since the expected count in `excess` is never negative.
             max_bonus: (HISTORY_UNIGRAM_W * (max_uni as f32).ln_1p()
                 + HISTORY_BIGRAM_W * (max_bi as f32).ln_1p())
@@ -95,18 +101,30 @@ impl UserHistory {
 
     pub(super) fn bonus(&self, ctx: &HistoryContext, word: &str, p_corpus: f32) -> f32 {
         let unigram = self.unigrams.get(word).map_or(0, |c| count_in(c, ctx.lang_mask));
-        let bigram = ctx.after_prev.and_then(|m| m.get(word)).map_or(0, |c| count_in(c, ctx.lang_mask));
+        let (bigram, prev_total) = ctx.after_prev.as_ref().map_or((0, 0), |after| (after.count(word), after.total));
         (Self::excess(HISTORY_UNIGRAM_W, unigram, ctx.total, p_corpus)
-            + Self::excess(HISTORY_BIGRAM_W, bigram, ctx.prev_total, p_corpus))
+            + Self::excess(HISTORY_BIGRAM_W, bigram, prev_total, p_corpus))
         .min(HISTORY_MAX_BONUS)
     }
 }
 
+pub(super) struct AfterWord<'a> {
+    counts: &'a HashMap<String, LangCounts>,
+    lang_mask: u8,
+    pub(super) total: u64,
+    max: u32,
+}
+
+impl AfterWord<'_> {
+    pub(super) fn count(&self, word: &str) -> u32 {
+        self.counts.get(word).map_or(0, |c| count_in(c, self.lang_mask))
+    }
+}
+
 pub(super) struct HistoryContext<'a> {
-    pub(super) after_prev: Option<&'a HashMap<String, LangCounts>>,
+    after_prev: Option<AfterWord<'a>>,
     lang_mask: u8,
     total: u64,
-    pub(super) prev_total: u64,
     pub(super) max_bonus: f32,
 }
 

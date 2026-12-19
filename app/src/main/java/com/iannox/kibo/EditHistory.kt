@@ -112,6 +112,14 @@ class EditHistory {
         if (batchDepth == 0) expectSelection()
     }
 
+    /** The Delete key was pressed: it takes the selection or the character after the cursor. */
+    fun onForwardDelete(target: InputConnection) {
+        if (selStart != selEnd) return unknownEdit()
+        // Long enough for the longest emoji sequences, as Backspace reads.
+        val after = target.getTextAfterCursor(32, 0)?.toString() ?: return unknownEdit()
+        if (after.isNotEmpty()) onDelete(target, 0, TextScan.characterForward(after))
+    }
+
     fun onSetSelection(start: Int, end: Int) {
         selStart = start
         selEnd = end
@@ -306,11 +314,11 @@ class RecordingInputConnection(
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(event.keyCode)) {
-            // A plain Enter in a multi-line field is a new line; anything else is the editor's to tell.
-            if (event.keyCode == KeyEvent.KEYCODE_ENTER && event.hasNoModifiers()) {
-                history.onCommit(target, "\n", 1)
-            } else {
-                history.unknownEdit()
+            // A plain Enter in a multi-line field is a new line; what other keys do is the editor's to tell.
+            when (event.keyCode.takeIf { event.hasNoModifiers() }) {
+                KeyEvent.KEYCODE_ENTER -> history.onCommit(target, "\n", 1)
+                KeyEvent.KEYCODE_FORWARD_DEL -> history.onForwardDelete(target)
+                else -> history.unknownEdit()
             }
         }
         return super.sendKeyEvent(event)

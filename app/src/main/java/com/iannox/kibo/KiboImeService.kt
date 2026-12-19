@@ -2,7 +2,6 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.inputmethodservice.InputMethodService
-import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -841,9 +840,7 @@ class KiboImeService : InputMethodService() {
     private fun sendCtrlShortcut(ic: InputConnection, keyCode: Int, shift: Boolean): Boolean {
         val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
             (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
-        val now = SystemClock.uptimeMillis()
-        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
-        return ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
+        return ic.pressKey(keyCode, meta)
     }
 
     private fun perform(command: EditorCommand): Boolean {

@@ -1,6 +1,9 @@
 package com.iannox.kibo
 
 import android.icu.text.BreakIterator
+import android.os.SystemClock
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import kotlin.math.abs
@@ -118,13 +121,17 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         return true
     }
 
+    /**
+     * Presses Delete rather than use deleteSurroundingText, which Chrome and WebViews announce to
+     * the page as a Backspace whichever side it deletes: editors that go by that name, such as
+     * Obsidian's, then take the character before the cursor.
+     */
     fun deleteCharAfter(ic: InputConnection): Boolean {
         if (deleteSelection(ic)) return true
-        val after = ic.getTextAfterCursor(2, 0)
-        if (after.isNullOrEmpty()) return false
-        val surrogatePair = after.length >= 2 && Character.isHighSurrogate(after[0]) && Character.isLowSurrogate(after[1])
-        ic.deleteSurroundingText(0, if (surrogatePair) 2 else 1)
-        return true
+        val atEnd = ic.getTextAfterCursor(1, 0)?.isEmpty() == true
+        // Pressed at the end too: some editors take the key but show no text to the keyboard.
+        ic.pressKey(KeyEvent.KEYCODE_FORWARD_DEL)
+        return !atEnd
     }
 
     fun deleteWordBefore(ic: InputConnection): Boolean {
@@ -183,4 +190,13 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         const val WORD_WINDOW = 64
         const val LINE_WINDOW = 512
     }
+}
+
+/** Presses and releases a key as a hardware keyboard would, with the [meta] keys held. */
+internal fun InputConnection.pressKey(keyCode: Int, meta: Int = 0): Boolean {
+    val now = SystemClock.uptimeMillis()
+    val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+    fun send(action: Int) =
+        sendKeyEvent(KeyEvent(now, now, action, keyCode, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags))
+    return send(KeyEvent.ACTION_DOWN) && send(KeyEvent.ACTION_UP)
 }

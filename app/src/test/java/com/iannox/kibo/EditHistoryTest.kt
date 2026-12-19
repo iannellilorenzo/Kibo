@@ -127,6 +127,27 @@ class EditHistoryTest {
     }
 
     @Test
+    fun theDeleteKeyCanBeUndone() {
+        val ed = editor()
+        ed.type("ciao")
+        ed.cursor = 1
+        ed.history.onSelectionUpdate(1, 1)
+        ed.history.onForwardDelete(ed)
+        ed.text.delete(1, 2)
+        assertTrue(ed.history.undo(ed))
+        assertEquals("ciao", ed.text.toString())
+    }
+
+    @Test
+    fun deletingAtTheEndOfTheTextIsNoStep() {
+        val ed = editor()
+        ed.type("ciao")
+        ed.history.onForwardDelete(ed)
+        assertTrue(ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
+    }
+
+    @Test
     fun aChangeTheHistoryCannotExplainClearsIt() {
         val ed = editor()
         ed.type("ciao")

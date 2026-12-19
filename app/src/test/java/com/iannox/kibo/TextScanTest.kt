@@ -54,6 +54,13 @@ class TextScanTest {
     }
 
     @Test
+    fun aCharacterForwardTakesAWholeEmoji() {
+        assertEquals(1, TextScan.characterForward("abc"))
+        assertEquals(2, TextScan.characterForward("\uD83D\uDE42a"))
+        assertEquals(0, TextScan.characterForward(""))
+    }
+
+    @Test
     fun theWordAtTheEndHoldsItsApostrophesButNoOpeningQuote() {
         assertEquals("l'ho", TextScan.wordAtEnd("io l'ho"))
         assertEquals("perche'", TextScan.wordAtEnd("perche'"))

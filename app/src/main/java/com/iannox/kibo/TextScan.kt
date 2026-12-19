@@ -1,5 +1,7 @@
 package com.iannox.kibo
 
+import java.text.BreakIterator
+
 /** Where words and lines end around the cursor, counted in chars from it. */
 internal object TextScan {
     /** Ends a word and corrects it, as Space does: closing brackets and quotes too ("(cjao)"). */
@@ -47,6 +49,10 @@ internal object TextScan {
         }
         return i
     }
+
+    /** Chars in the first character of [after] as the user sees it: an emoji takes several. */
+    fun characterForward(after: String): Int =
+        if (after.isEmpty()) 0 else BreakIterator.getCharacterInstance().apply { setText(after) }.next()
 
     /** Chars from the end of [before] back to the start of its line. */
     fun lineBack(before: CharSequence): Int {

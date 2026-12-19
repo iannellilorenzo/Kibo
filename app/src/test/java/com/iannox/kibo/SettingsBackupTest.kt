@@ -75,6 +75,23 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun learnedWordsAreReadOnlyFromTheirOwnPart() {
+        val json = """{"format":"kibo-settings","version":2,"values":{"learned_words_v1":"x"},""" +
+            """"learned":{"learned_words_v1":"ciao","blocked_words":7,"theme_mode":"1"}}"""
+        assertEquals(mapOf("learned_words_v1" to "ciao"), KiboPrefs.parseLearned(json))
+        assertTrue(KiboPrefs.parseLearned(file("")).isEmpty())
+    }
+
+    @Test
+    fun mergedEntriesKeepTheOnesHereLongest() {
+        val here = mapOf("a" to 5, "b" to 1)
+        val there = mapOf("c" to 2, "b" to 9, "d" to 4)
+        val merged = mergeOlder(here, there, 3) { x, y -> maxOf(x, y) }
+        assertEquals(listOf("d" to 4, "a" to 5, "b" to 9), merged.toList())
+        assertEquals(merged, mergeOlder(merged, there, 3) { x, y -> maxOf(x, y) })
+    }
+
+    @Test
     fun userDataInTheFileIsIgnored() {
         val parsed = KiboPrefs.parseSettings(file(
             """"learned_words_v1":"ciao","clipboard_history_v4":"secret","blocked_words":"x""""

@@ -31,6 +31,13 @@ internal class WritingTrust(saved: Map<String, Int> = emptyMap()) {
         return couldWrite && !mayWrite(word)
     }
 
+    /** Adds the doubts another phone gathered, as older than the ones here. */
+    fun merge(other: Map<String, Int>) {
+        val merged = mergeOlder(doubts, other, MAX_WORDS) { here, there -> maxOf(here, there) }
+        doubts.clear()
+        for ((word, doubt) in merged) doubts[word] = doubt.coerceIn(1, MAX_DOUBT)
+    }
+
     fun forget(matches: (String) -> Boolean) {
         doubts.keys.removeAll(matches)
     }

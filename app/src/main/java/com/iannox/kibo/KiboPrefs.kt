@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import com.iannox.kibo.learning.LearnedVocabulary
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -215,9 +216,9 @@ object KiboPrefs {
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,.";
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>";
 
-    private const val KEY_BLOCKED_WORDS = "blocked_words"
-    private const val KEY_KEPT_WORDS = "kept_words"
-    private const val KEY_LEARNED_WORDS = "learned_words_v1"
+    internal const val KEY_BLOCKED_WORDS = "blocked_words"
+    internal const val KEY_KEPT_WORDS = "kept_words"
+    internal const val KEY_LEARNED_WORDS = "learned_words_v1"
 
     private const val KEY_ACTIVE_LANGUAGE = "active_language_code"
     private const val KEY_IMPORTED_DICTS = "imported_dicts_v2"
@@ -696,10 +697,14 @@ object KiboPrefs {
 
     private const val NEW_LEARNED_FREQ = 400
     private const val CONFIRMED_LEARNED_FREQ = 550
+    private const val MAX_LEARNED_FREQ = 25_000
+    private const val MAX_LEARNED_WORDS = 300
 
     /** Least recently reinforced first. */
-    fun getLearnedWords(context: Context): Map<String, LearnedWord> {
-        val raw = prefs(context).getString(KEY_LEARNED_WORDS, null) ?: return emptyMap()
+    fun getLearnedWords(context: Context): Map<String, LearnedWord> =
+        parseLearnedWords(prefs(context).getString(KEY_LEARNED_WORDS, null).orEmpty())
+
+    private fun parseLearnedWords(raw: String): Map<String, LearnedWord> {
         val result = LinkedHashMap<String, LearnedWord>()
         for (entry in raw.split(ENTRY_SEP)) {
             val parts = entry.split(SEP)
@@ -724,13 +729,13 @@ object KiboPrefs {
         val current = LinkedHashMap(getLearnedWords(context))
         val previous = current.remove(clean)
         val learned = LearnedWord(
-            freq = ((previous?.freq ?: NEW_LEARNED_FREQ) + boost).coerceAtMost(25_000),
+            freq = ((previous?.freq ?: NEW_LEARNED_FREQ) + boost).coerceAtMost(MAX_LEARNED_FREQ),
             languages = previous?.languages.orEmpty() + getActiveLanguage(context)
         )
         current[clean] = learned
 
-        // Keep the 300 most recently reinforced words
-        val trimmed = current.entries.toList().takeLast(300).associate { it.key to it.value }
+        // The most recently reinforced ones stay.
+        val trimmed = current.entries.toList().takeLast(MAX_LEARNED_WORDS).associate { it.key to it.value }
         prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(trimmed)).apply()
 
         if (!learned.confirmed) return
@@ -749,6 +754,18 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(current)).apply()
         // Unconfirmed words never reach the engine, so one that is so again leaves it altogether.
         if (previous.confirmed) KrustBridge.safeUnlearnWord(word, if (left.confirmed) boost else previous.freq)
+    }
+
+    /** Adds the words another phone [saved]. Returns how many of them are known now. */
+    @Synchronized
+    fun mergeLearnedWords(context: Context, saved: String): Int {
+        val incoming = parseLearnedWords(saved).filterKeys(::isWordSpelling)
+            .mapValues { it.value.copy(freq = it.value.freq.coerceIn(NEW_LEARNED_FREQ, MAX_LEARNED_FREQ)) }
+        val merged = mergeOlder(getLearnedWords(context), incoming, MAX_LEARNED_WORDS) { here, there ->
+            LearnedWord(maxOf(here.freq, there.freq), here.languages + there.languages)
+        }
+        prefs(context).edit().putString(KEY_LEARNED_WORDS, serializeLearnedWords(merged)).apply()
+        return incoming.keys.count { it in merged }
     }
 
     // No group: a reset would stop a recording the user started on purpose.
@@ -808,7 +825,7 @@ object KiboPrefs {
         KrustBridge.safeSetGlideCalibration(fit?.spec.orEmpty())
     }
 
-    private const val KEY_WORD_HISTORY = "word_history_v1"
+    internal const val KEY_WORD_HISTORY = "word_history_v1"
     // Keeps the persisted string around 60 KB; the least recently used pairs go first.
     private const val MAX_WORD_HISTORY_PAIRS = 3000
 
@@ -882,6 +899,18 @@ object KiboPrefs {
         KrustBridge.safeRecordWordHistory(p, w, delta)
     }
 
+    /** Adds the word pairs another phone [saved]. The engine takes them in on its next reload. */
+    @Synchronized
+    fun mergeWordHistory(context: Context, saved: String) {
+        val history = wordHistory(context)
+        val merged = mergeOlder(history, parseCounts(saved).filterValues { it > 0 }, MAX_WORD_HISTORY_PAIRS) { here, there ->
+            maxOf(here, there)
+        }
+        history.clear()
+        history.putAll(merged)
+        prefs(context).edit().putString(KEY_WORD_HISTORY, serializeCounts(history)).apply()
+    }
+
     internal fun serializeCounts(map: Map<String, Int>): String =
         map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
 
@@ -914,11 +943,10 @@ object KiboPrefs {
     }
 
     /** Lowercase words removed from suggestions, oldest first. */
-    fun getBlockedWords(context: Context): Set<String> =
-        prefs(context).getString(KEY_BLOCKED_WORDS, null)
-            ?.split('\n')
-            ?.filterTo(LinkedHashSet()) { it.isNotEmpty() }
-            ?: emptySet()
+    fun getBlockedWords(context: Context): Set<String> = parseWordLines(prefs(context).getString(KEY_BLOCKED_WORDS, null))
+
+    internal fun parseWordLines(stored: String?): Set<String> =
+        stored?.split('\n')?.filterTo(LinkedHashSet()) { it.isNotEmpty() } ?: emptySet()
 
     @Synchronized
     fun setBlockedWords(context: Context, words: Collection<String>) {
@@ -927,15 +955,11 @@ object KiboPrefs {
     }
 
     /** Learned words the user said are spelled as meant, though one slip from a dictionary word. */
-    fun getKeptWords(context: Context): Set<String> =
-        prefs(context).getString(KEY_KEPT_WORDS, null)
-            ?.split('\n')
-            ?.filterTo(LinkedHashSet()) { it.isNotEmpty() }
-            ?: emptySet()
+    fun getKeptWords(context: Context): Set<String> = parseWordLines(prefs(context).getString(KEY_KEPT_WORDS, null))
 
     @Synchronized
-    fun addKeptWord(context: Context, word: String) {
-        val kept = getKeptWords(context) + word.trim().lowercase()
+    fun addKeptWords(context: Context, words: Collection<String>) {
+        val kept = getKeptWords(context) + words.map { it.trim().lowercase() }
         prefs(context).edit().putString(KEY_KEPT_WORDS, kept.joinToString("\n")).apply()
     }
 
@@ -1001,6 +1025,7 @@ object KiboPrefs {
         prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
 
     private const val SETTINGS_FILE_FORMAT = "kibo-settings"
+    private const val LEARNED_IN_BACKUP = "learned"
 
     /**
      * Settings carried by export/import, with the type they are stored as ('b'oolean, 'i'nt,
@@ -1017,9 +1042,14 @@ object KiboPrefs {
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
-     * Personal words and imported dictionaries ride along only when asked for.
+     * Personal words, imported dictionaries and what Kibo learned ride along only when asked for.
      */
-    fun exportSettings(context: Context, includePersonalWords: Boolean, includeDictionaries: Boolean): String {
+    fun exportSettings(
+        context: Context,
+        includePersonalWords: Boolean,
+        includeDictionaries: Boolean,
+        includeLearned: Boolean
+    ): String {
         migrateLegacyLetters(context)
         val stored = prefs(context).all
         val values = JSONObject()
@@ -1057,15 +1087,20 @@ object KiboPrefs {
                 }
             })
         }
+        if (includeLearned) {
+            root.put(LEARNED_IN_BACKUP, JSONObject().apply {
+                for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
+            })
+        }
         return root.toString(2)
     }
 
-    data class ImportResult(val settings: Int, val personalWords: Int, val dictionaries: Int)
+    data class ImportResult(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int)
 
     /**
      * Applies a file from [exportSettings], or returns null if it is not one. Settings the file
-     * leaves out were at their default when exported, so they are reset too; personal words and
-     * dictionaries are added to the ones already here.
+     * leaves out were at their default when exported, so they are reset too; personal words,
+     * dictionaries and learned words are added to the ones already here.
      */
     fun importSettings(context: Context, json: String): ImportResult? {
         val root = parseRoot(json) ?: return null
@@ -1082,7 +1117,12 @@ object KiboPrefs {
         editor.apply()
         val words = parsePersonalWords(root)
         if (words.isNotEmpty()) mergePersonalWords(context, words)
-        return ImportResult(parsed.values.count { it != null }, words.size, importBackupDictionaries(context, root))
+        return ImportResult(
+            parsed.values.count { it != null },
+            words.size,
+            importBackupDictionaries(context, root),
+            LearnedVocabulary.merge(context, parseLearned(root))
+        )
     }
 
     private fun parseRoot(json: String): JSONObject? {
@@ -1120,6 +1160,13 @@ object KiboPrefs {
 
     internal fun parsePersonalWords(json: String): List<PersonalWordEntry> =
         parseRoot(json)?.let(::parsePersonalWords).orEmpty()
+
+    internal fun parseLearned(json: String): Map<String, String> = parseRoot(json)?.let(::parseLearned).orEmpty()
+
+    private fun parseLearned(root: JSONObject): Map<String, String> {
+        val learned = root.optJSONObject(LEARNED_IN_BACKUP) ?: return emptyMap()
+        return LearnedVocabulary.storedIn.mapNotNull { key -> (learned.opt(key) as? String)?.let { key to it } }.toMap()
+    }
 
     private fun parsePersonalWords(root: JSONObject): List<PersonalWordEntry> {
         val array = root.optJSONArray("personalWords") ?: return emptyList()
@@ -1426,4 +1473,17 @@ object KiboPrefs {
 
     val GLIDE_TRAIL_COLOR = int("glide_trail_color", DEFAULT_GLIDE_TRAIL_COLOR, group = SettingsGroup.GLIDE)
 
+}
+
+/**
+ * [current] with the entries of [older] before it, so they are the first to go past [limit]. A key
+ * in both keeps its place in [current], its value decided by [pick].
+ */
+internal fun <V> mergeOlder(current: Map<String, V>, older: Map<String, V>, limit: Int, pick: (V, V) -> V): Map<String, V> {
+    val all = LinkedHashMap(older)
+    for ((key, here) in current) {
+        val there = all.remove(key)
+        all[key] = if (there == null) here else pick(here, there)
+    }
+    return all.entries.toList().takeLast(limit).associate { it.key to it.value }
 }

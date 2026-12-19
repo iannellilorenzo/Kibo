@@ -58,6 +58,7 @@ class SettingsActivity : Activity() {
         internal const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
         private const val STATE_PAGE = "page"
+        private const val STATE_NOTICE = "notice"
         /** The title resource of the page to open on, as the keyboard asks for one. */
         const val EXTRA_PAGE = "open_page"
         // Material 3's "emphasized decelerate": quick to start, long to settle.
@@ -109,7 +110,10 @@ class SettingsActivity : Activity() {
     // Export choices wait here while the system file picker is open.
     private var exportPersonalWords = true
     private var exportDictionaries = true
+    private var exportLearned = false
     private var openCardMenu: PopupWindow? = null
+    // Shown once the screen is rebuilt: a notice goes away with the views recreate() drops.
+    private var noticeAfterRecreate: String? = null
     // Pickers whose colors follow the theme, filled in as their cards are built.
     internal val themeDependentRefreshers = ArrayList<() -> Unit>()
 
@@ -300,6 +304,7 @@ class SettingsActivity : Activity() {
             savedInstanceState.getInt(STATE_PAGE)
         }
         showPage(sections.find { it.title == page }, animate = false)
+        savedInstanceState?.getString(STATE_NOTICE)?.let { showNotice(it, NoticeTone.SUCCESS) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -316,6 +321,7 @@ class SettingsActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, openSection?.title ?: 0)
+        outState.putString(STATE_NOTICE, noticeAfterRecreate)
     }
 
     /** Shows [section] alone, or the home page with every category for null. */
@@ -439,8 +445,9 @@ class SettingsActivity : Activity() {
             count(R.plurals.settings_count, result.settings)
             if (result.personalWords > 0) count(R.plurals.personal_words_count, result.personalWords)
             if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
+            if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
         }.joinToString(", ")
-        showNotice(getString(R.string.imported_summary, summary), NoticeTone.SUCCESS)
+        noticeAfterRecreate = getString(R.string.imported_summary, summary)
         // Every row was built from the old values.
         recreate()
     }
@@ -498,16 +505,22 @@ class SettingsActivity : Activity() {
             getString(R.string.backup_desc)
         ))
         body.addView(createActionButton(getString(R.string.export_settings)) {
-            val choices = booleanArrayOf(true, true)
+            // What the user wrote day by day, which they may not want in a file they pass around.
+            val choices = booleanArrayOf(true, true, false)
             android.app.AlertDialog.Builder(this)
                 .setTitle(getString(R.string.also_include))
                 .setMultiChoiceItems(
-                    arrayOf(getString(R.string.personal_dictionary_and_shortcuts), getString(R.string.imported_dictionaries)),
+                    arrayOf(
+                        getString(R.string.personal_dictionary_and_shortcuts),
+                        getString(R.string.imported_dictionaries),
+                        getString(R.string.learned_removed_held_words)
+                    ),
                     choices
                 ) { _, which, isChecked -> choices[which] = isChecked }
                 .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
                     exportPersonalWords = choices[0]
                     exportDictionaries = choices[1]
+                    exportLearned = choices[2]
                     val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/json"
@@ -750,10 +763,11 @@ class SettingsActivity : Activity() {
             REQ_EXPORT_SETTINGS -> {
                 val withWords = exportPersonalWords
                 val withDicts = exportDictionaries
+                val withLearned = exportLearned
                 Thread {
                     val ok = try {
                         contentResolver.openOutputStream(uri)?.use {
-                            it.write(KiboPrefs.exportSettings(this, withWords, withDicts).toByteArray(Charsets.UTF_8))
+                            it.write(KiboPrefs.exportSettings(this, withWords, withDicts, withLearned).toByteArray())
                         } != null
                     } catch (_: Exception) {
                         false

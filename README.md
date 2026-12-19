@@ -304,8 +304,8 @@ cargo test --release --lib glide_eval_recorded_swipes -- --ignored --nocapture
 * **Opt-in recording:** swipe recording is off by default, and recordings stay on the device
   until you export or delete them.
 * **Clipboard expiry:** clipboard items expire on your timer, pinned ones included.
-* **Backups:** backups never include learned words or the clipboard. Including dictionaries is
-  your choice.
+* **Backups:** backups never include the clipboard or recorded swipes. Including dictionaries is
+  your choice, and so is including learned words, which are left out unless you tick them.
 
 ---
 

@@ -57,7 +57,7 @@ object LearnedVocabulary {
     /** Words the user kept as written: never flagged as likely typos again. */
     fun keptWords(context: Context): Set<String> = KiboPrefs.getKeptWords(context)
 
-    fun keep(context: Context, word: String) = KiboPrefs.addKeptWord(context, word)
+    fun keep(context: Context, word: String) = KiboPrefs.addKeptWords(context, listOf(word))
 
     fun forget(context: Context, words: Collection<String>) = KiboPrefs.forgetLearnedWords(context, words)
 
@@ -65,6 +65,28 @@ object LearnedVocabulary {
         KiboPrefs.clearLearnedWords(context)
         TrustStore.corrections.clear(context)
         SwipeTrust.clear(context)
+    }
+
+    /** The preferences all of this is stored in, which a backup may carry as they are. */
+    internal val storedIn = listOf(
+        KiboPrefs.KEY_LEARNED_WORDS, KiboPrefs.KEY_WORD_HISTORY, KiboPrefs.KEY_BLOCKED_WORDS,
+        KiboPrefs.KEY_KEPT_WORDS, TrustStore.corrections.prefKey, SwipeTrust.store.prefKey
+    )
+
+    /**
+     * Adds what another phone [saved], by preference: merging the same backup twice changes nothing
+     * more. Returns how many of its learned words are known now; [applyToEngine] has to follow.
+     */
+    internal fun merge(context: Context, saved: Map<String, String>): Int {
+        saved[KiboPrefs.KEY_WORD_HISTORY]?.let { KiboPrefs.mergeWordHistory(context, it) }
+        saved[KiboPrefs.KEY_BLOCKED_WORDS]?.let {
+            KiboPrefs.setBlockedWords(context, KiboPrefs.parseWordLines(it) + KiboPrefs.getBlockedWords(context))
+        }
+        saved[KiboPrefs.KEY_KEPT_WORDS]?.let { KiboPrefs.addKeptWords(context, KiboPrefs.parseWordLines(it)) }
+        for (store in listOf(TrustStore.corrections, SwipeTrust.store)) {
+            saved[store.prefKey]?.let { store.merge(context, it) }
+        }
+        return saved[KiboPrefs.KEY_LEARNED_WORDS]?.let { KiboPrefs.mergeLearnedWords(context, it) } ?: 0
     }
 
     /** Rebuilds the engine, which still holds the boosts of forgotten words. */

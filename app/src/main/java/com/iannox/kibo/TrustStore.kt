@@ -4,7 +4,7 @@ import android.content.Context
 import com.iannox.kibo.KiboPrefs.SEP
 
 /** A [WritingTrust] saved under [prefKey], counting each typing language on its own. */
-internal class TrustStore(private val prefKey: String) {
+internal class TrustStore(val prefKey: String) {
     private var cache: WritingTrust? = null
 
     private fun trust(context: Context): WritingTrust =
@@ -32,7 +32,15 @@ internal class TrustStore(private val prefKey: String) {
 
     @Synchronized
     fun restore(context: Context, what: String) {
-        trust(context).forget { it.substringAfter(SEP) == what }
+        val restored = what.lowercase()
+        trust(context).forget { it.substringAfter(SEP) == restored }
+        save(context)
+    }
+
+    /** Adds what another phone [saved] under [prefKey]. */
+    @Synchronized
+    fun merge(context: Context, saved: String) {
+        trust(context).merge(KiboPrefs.parseCounts(saved))
         save(context)
     }
 

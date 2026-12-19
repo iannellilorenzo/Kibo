@@ -11,7 +11,7 @@ internal object SwipeTrust {
     /** [word] is what Kibo would write, [meant] what it writes instead. */
     data class Swap(val word: String, val meant: String)
 
-    private val store = TrustStore("swipe_doubts")
+    val store = TrustStore("swipe_doubts")
 
     private fun key(word: String, meant: String) = word + SEP + meant
 

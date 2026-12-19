@@ -161,11 +161,12 @@
     <string name="not_a_backup">Questo file non è un backup delle impostazioni di Kibo, quindi non è cambiato nulla.</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti e impostazioni di scrittura, o caricali su un altro telefono. Scegli tu se includere i dizionari personale e importati; parole imparate e appunti restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti e impostazioni di scrittura, o caricali su un altro telefono. Scegli tu se includere i dizionari e le parole che Kibo ha imparato; appunti e swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
     <string name="personal_dictionary_and_shortcuts">Dizionario personale e scorciatoie</string>
     <string name="imported_dictionaries">Dizionari importati</string>
+    <string name="learned_removed_held_words">Parole imparate, rimosse e sospese</string>
     <string name="choose_file">Scegli file</string>
     <string name="cancel">Annulla</string>
     <string name="import_settings">Importa impostazioni</string>
@@ -443,6 +444,10 @@
     <plurals name="dictionaries_count">
         <item quantity="one">%d dizionario</item>
         <item quantity="other">%d dizionari</item>
+    </plurals>
+    <plurals name="learned_words_count">
+        <item quantity="one">%d parola imparata</item>
+        <item quantity="other">%d parole imparate</item>
     </plurals>
     <plurals name="words_count">
         <item quantity="one">%d parola</item>

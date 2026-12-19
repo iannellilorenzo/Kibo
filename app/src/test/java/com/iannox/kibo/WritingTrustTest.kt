@@ -58,6 +58,18 @@ class WritingTrustTest {
     }
 
     @Test
+    fun doubtsFromAnotherPhoneAddToTheOnesHere() {
+        repeat(2) { writeAndUndo("casa") }
+        trust.onUndone("cosa")
+        val merged = WritingTrust(trust.entries)
+        repeat(2) { merged.merge(mapOf("caso" to 3, "cosa" to 3, "case" to 900, "cose" to -4)) }
+        assertEquals(listOf("caso", "case", "casa", "cosa"), merged.held)
+        assertTrue(merged.mayWrite("cose"))
+        merged.onWritten("case")
+        assertTrue("no more doubt than an undo gives", merged.mayWrite("case"))
+    }
+
+    @Test
     fun heldWordsCanBeLetGo() {
         for (word in listOf("casa", "cosa", "caso")) writeAndUndo(word)
         for (word in listOf("cosa", "casa")) writeAndUndo(word)

@@ -162,11 +162,12 @@
     <string name="not_a_backup">This file is not a Kibo settings backup, so nothing was changed.</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
-    <string name="backup_desc">Save theme, key style, layouts, toolbar and typing settings to a file, or load them on another phone. You choose whether your personal and imported dictionaries come along; learned words and the clipboard always stay out.</string>
+    <string name="backup_desc">Save theme, key style, layouts, toolbar and typing settings to a file, or load them on another phone. You choose whether your dictionaries and the words Kibo learned come along; the clipboard and recorded swipes always stay out.</string>
     <string name="export_settings">Export settings</string>
     <string name="also_include">Also include</string>
     <string name="personal_dictionary_and_shortcuts">Personal dictionary and shortcuts</string>
     <string name="imported_dictionaries">Imported dictionaries</string>
+    <string name="learned_removed_held_words">Learned, removed and on hold words</string>
     <string name="choose_file">Choose file</string>
     <string name="cancel">Cancel</string>
     <string name="import_settings">Import settings</string>
@@ -444,6 +445,10 @@
     <plurals name="dictionaries_count">
         <item quantity="one">%d dictionary</item>
         <item quantity="other">%d dictionaries</item>
+    </plurals>
+    <plurals name="learned_words_count">
+        <item quantity="one">%d learned word</item>
+        <item quantity="other">%d learned words</item>
     </plurals>
     <plurals name="words_count">
         <item quantity="one">%d word</item>

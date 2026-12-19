@@ -278,8 +278,12 @@ object KiboPrefs {
     fun getActiveLanguage(context: Context): String =
         normalizeLangCode(prefs(context).getString(KEY_ACTIVE_LANGUAGE, "IT"))
 
+    /** The dictionaries of every language are loaded already: switching only tells the engine which to use. */
+    @Synchronized
     fun setActiveLanguage(context: Context, langCode: String) {
-        prefs(context).edit().putString(KEY_ACTIVE_LANGUAGE, normalizeLangCode(langCode)).apply()
+        val language = normalizeLangCode(langCode)
+        prefs(context).edit().putString(KEY_ACTIVE_LANGUAGE, language).apply()
+        KrustBridge.safeSetActiveLanguageMask(languageToMask(language))
     }
 
     // No group: a reset would reload every dictionary.

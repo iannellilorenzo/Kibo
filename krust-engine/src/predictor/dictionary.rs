@@ -5,23 +5,6 @@ use std::cmp::Reverse;
 use super::*;
 
 impl PredictorEngine {
-    pub fn load_dictionary(&mut self, raw_text: &str) {
-        self.clear_dictionary();
-        self.merge_dictionary(raw_text, LANG_ALL);
-    }
-
-    pub fn clear_dictionary(&mut self) {
-        let s = Arc::make_mut(&mut self.inner);
-        s.nodes.clear();
-        s.nodes.push(TrieNode::new());
-        s.word_freqs.clear();
-        s.glide_buckets.clear();
-        s.lang_totals = [0; LANG_COUNT];
-        s.corpus_bigrams.clear();
-        s.corpus_successors.clear();
-        s.successor_words.clear();
-    }
-
     /// Merges an AOSP binary dictionary: its words like a frequency list, plus its word pairs as
     /// sentence context for glide. Returns the number of words read.
     pub fn merge_aosp_dictionary(&mut self, bytes: &[u8], lang_mask: u8) -> Result<usize, &'static str> {
@@ -60,6 +43,7 @@ impl PredictorEngine {
             });
         }
         Self::merge_corpus_successors(s, &dict, &lower, effective_mask);
+        self.shrink();
         Ok(dict.words.len())
     }
 
@@ -193,9 +177,6 @@ impl PredictorEngine {
         }
 
         let s = Arc::make_mut(&mut self.inner);
-        if s.nodes.is_empty() {
-            s.nodes.push(TrieNode::new());
-        }
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
         let mut staged_buckets: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();

@@ -1,41 +1,26 @@
 //! Typed-word predictions, next words, the user's history, and the key geometry taps are
 //! measured against.
 
-use jni::objects::{JObject, JString};
-use jni::sys::{jboolean, jint, jstring, JNI_FALSE};
+use jni::objects::{JFloatArray, JObject, JString};
+use jni::sys::{jboolean, jint, jobjectArray, jstring, JNI_FALSE};
 use jni::JNIEnv;
 
-use super::to_java_strings;
-use crate::predictor;
+use super::{from_java, guarded, points_from_java, to_java, to_java_strings};
+use crate::predictor::shared;
 
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeUpdateKeyGeometry<'local>(
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     chars: JString<'local>,
-    xs: jni::objects::JFloatArray<'local>,
-    ys: jni::objects::JFloatArray<'local>,
+    xs: JFloatArray<'local>,
+    ys: JFloatArray<'local>,
 ) {
-    let key_chars: String = match env.get_string(&chars) {
-        Ok(s) => s.into(),
-        Err(_) => return,
-    };
-    let len_x = env.get_array_length(&xs).unwrap_or(0) as usize;
-    let len_y = env.get_array_length(&ys).unwrap_or(0) as usize;
-    let count = len_x.min(len_y);
-    if count == 0 {
-        return;
-    }
-    let mut x_buf = vec![0.0f32; count];
-    let mut y_buf = vec![0.0f32; count];
-    if env.get_float_array_region(&xs, 0, &mut x_buf).is_err()
-        || env.get_float_array_region(&ys, 0, &mut y_buf).is_err()
-    {
-        return;
-    }
-    if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.update_key_geometry(&key_chars, &x_buf, &y_buf);
-    }
+    guarded((), || {
+        let Some(chars) = from_java(&mut env, &chars) else { return };
+        let (xs, ys) = points_from_java(&env, &xs, &ys);
+        shared::write().update_key_geometry(&chars, &xs, &ys);
+    });
 }
 
 #[no_mangle]
@@ -43,33 +28,18 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     typed_word: JString<'local>,
-    tap_xs: jni::objects::JFloatArray<'local>,
-    tap_ys: jni::objects::JFloatArray<'local>,
+    tap_xs: JFloatArray<'local>,
+    tap_ys: JFloatArray<'local>,
     prev_word: JString<'local>,
-    max_results: jni::sys::jint,
-) -> jni::sys::jobjectArray {
-    let word: String = match env.get_string(&typed_word) {
-        Ok(s) => s.into(),
-        Err(_) => String::new(),
-    };
-    let prev: String = env.get_string(&prev_word).map(String::from).unwrap_or_default();
-    let len_x = env.get_array_length(&tap_xs).unwrap_or(0).max(0) as usize;
-    let len_y = env.get_array_length(&tap_ys).unwrap_or(0).max(0) as usize;
-    let count = len_x.min(len_y);
-
-    let mut x_buf = vec![0.0f32; count];
-    let mut y_buf = vec![0.0f32; count];
-    if count > 0 {
-        let _ = env.get_float_array_region(&tap_xs, 0, &mut x_buf);
-        let _ = env.get_float_array_region(&tap_ys, 0, &mut y_buf);
-    }
-
-    let results = if let Ok(engine) = predictor::global_predictor().read() {
-        engine.predict(&word, &x_buf, &y_buf, &prev, max_results.max(0) as usize)
-    } else {
-        Vec::new()
-    };
-    to_java_strings(&mut env, &results)
+    max_results: jint,
+) -> jobjectArray {
+    guarded(std::ptr::null_mut(), || {
+        let word = from_java(&mut env, &typed_word).unwrap_or_default();
+        let prev = from_java(&mut env, &prev_word).unwrap_or_default();
+        let (xs, ys) = points_from_java(&env, &tap_xs, &tap_ys);
+        let words = shared::read().predict(&word, &xs, &ys, &prev, max_results.max(0) as usize);
+        to_java_strings(&mut env, &words)
+    })
 }
 
 #[no_mangle]
@@ -77,14 +47,13 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictNextWords<'
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     prev_word: JString<'local>,
-    max_results: jni::sys::jint,
-) -> jni::sys::jobjectArray {
-    let prev: String = env.get_string(&prev_word).map(String::from).unwrap_or_default();
-    let results = match predictor::global_predictor().read() {
-        Ok(engine) => engine.predict_next(&prev, max_results.max(0) as usize),
-        Err(_) => Vec::new(),
-    };
-    to_java_strings(&mut env, &results)
+    max_results: jint,
+) -> jobjectArray {
+    guarded(std::ptr::null_mut(), || {
+        let prev = from_java(&mut env, &prev_word).unwrap_or_default();
+        let words = shared::read().predict_next(&prev, max_results.max(0) as usize);
+        to_java_strings(&mut env, &words)
+    })
 }
 
 #[no_mangle]
@@ -95,28 +64,10 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeRecordWordHistory<
     word: JString<'local>,
     delta: jint,
 ) {
-    let (Ok(prev), Ok(word)) = (env.get_string(&prev_word), env.get_string(&word)) else {
-        return;
-    };
-    let (prev, word): (String, String) = (prev.into(), word.into());
-    if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.record_history(&prev, &word, delta);
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLoadWordHistory<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JObject<'local>,
-    history_tsv: JString<'local>,
-) {
-    let Ok(text) = env.get_string(&history_tsv) else {
-        return;
-    };
-    let text: String = text.into();
-    if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.load_history(&text);
-    }
+    guarded((), || {
+        let (Some(prev), Some(word)) = (from_java(&mut env, &prev_word), from_java(&mut env, &word)) else { return };
+        shared::write().record_history(&prev, &word, delta);
+    });
 }
 
 #[no_mangle]
@@ -125,9 +76,9 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetSplitWords<'loc
     _class: JObject<'local>,
     enabled: jboolean,
 ) {
-    if let Ok(mut engine) = predictor::global_predictor().write() {
-        engine.set_split_words(enabled != JNI_FALSE);
-    }
+    guarded((), || {
+        shared::write().set_split_words(enabled != JNI_FALSE);
+    });
 }
 
 #[no_mangle]
@@ -137,13 +88,12 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeExplainPrediction<
     typed_word: JString<'local>,
     prev_word: JString<'local>,
 ) -> jstring {
-    let typed = env.get_string(&typed_word).map(String::from).unwrap_or_default();
-    let prev = env.get_string(&prev_word).map(String::from).unwrap_or_default();
-    let Ok(engine) = predictor::global_predictor().read() else {
-        return std::ptr::null_mut();
-    };
-    env.new_string(engine.explain(&typed, &prev))
-        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+    guarded(std::ptr::null_mut(), || {
+        let typed = from_java(&mut env, &typed_word).unwrap_or_default();
+        let prev = from_java(&mut env, &prev_word).unwrap_or_default();
+        let explained = shared::read().explain(&typed, &prev);
+        to_java(&env, explained)
+    })
 }
 
 #[no_mangle]
@@ -151,11 +101,10 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLikelyTypos<'local
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     words: JString<'local>,
-) -> jni::sys::jobjectArray {
-    let words: String = env.get_string(&words).map(String::from).unwrap_or_default();
-    let found = match predictor::global_predictor().read() {
-        Ok(engine) => engine.likely_typos(&words),
-        Err(_) => Vec::new(),
-    };
-    to_java_strings(&mut env, &found)
+) -> jobjectArray {
+    guarded(std::ptr::null_mut(), || {
+        let words = from_java(&mut env, &words).unwrap_or_default();
+        let found = shared::read().likely_typos(&words);
+        to_java_strings(&mut env, &found)
+    })
 }

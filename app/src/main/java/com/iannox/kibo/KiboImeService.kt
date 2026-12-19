@@ -1,13 +1,24 @@
 package com.iannox.kibo
 
+import android.content.ClipDescription
 import android.content.Context
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import android.text.style.SuggestionSpan
+import android.text.style.UpdateAppearance
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import com.iannox.kibo.learning.GlideSampleRecorder
@@ -35,7 +46,7 @@ class KiboImeService : InputMethodService() {
     private val corrections = AutoCorrections { rec ->
         if (rec != null) showRevertOptions(rec) else keyboardView?.setAutoCorrectRevertCandidate(null)
     }
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val clipboardSync = ClipboardSync(this) { keyboardView?.refreshClipboardPanel() }
 
     private var lastSyncedWord = ""
@@ -437,7 +448,7 @@ class KiboImeService : InputMethodService() {
                 (englishI || AutoCorrections.changes(typed, top)) &&
                 TrustStore.corrections.mayWrite(this, top)
             ) {
-                val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
                 val styledTop = buildAutoCorrectedText(top, typed)
 
@@ -541,7 +552,7 @@ class KiboImeService : InputMethodService() {
         // Without this the IME window stops at a landscape notch and leaves a bare strip there.
         window?.window?.let { w ->
             w.attributes = w.attributes.apply {
-                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
         }
         KiboPrefs.syncToRust(this)
@@ -570,12 +581,7 @@ class KiboImeService : InputMethodService() {
             ?: @Suppress("DEPRECATION") subtype?.locale
             ?: return
         val resolved = KiboPrefs.normalizeLangCode(tag)
-        if (KiboPrefs.getActiveLanguage(this) != resolved) {
-            KiboPrefs.setActiveLanguage(this, resolved)
-            KiboDictionaryLoader.reloadAllAsync(this) {
-                keyboardView?.post { keyboardView?.renderLayout() }
-            }
-        }
+        if (KiboPrefs.getActiveLanguage(this) != resolved) KiboPrefs.setActiveLanguage(this, resolved)
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -678,6 +684,7 @@ class KiboImeService : InputMethodService() {
         keyboardView = view
         return view
     }
+
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onWindowShown() {
@@ -907,9 +914,9 @@ class KiboImeService : InputMethodService() {
     private fun pasteImage(ic: InputConnection, fileName: String): Boolean {
         val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
         if (!file.exists()) return false
-        val info = android.view.inputmethod.InputContentInfo(
+        val info = InputContentInfo(
             KiboClipboardProvider.getUriForFile(this, file),
-            android.content.ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
+            ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
             null
         )
         return ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
@@ -918,14 +925,10 @@ class KiboImeService : InputMethodService() {
     private class ColoredUnderlineSpan(
         private val color: Int,
         private val thicknessPx: Float
-    ) : android.text.style.CharacterStyle(), android.text.style.UpdateAppearance {
-        override fun updateDrawState(tp: android.text.TextPaint) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                tp.underlineColor = color
-                tp.underlineThickness = thicknessPx
-            } else {
-                tp.isUnderlineText = true
-            }
+    ) : CharacterStyle(), UpdateAppearance {
+        override fun updateDrawState(tp: TextPaint) {
+            tp.underlineColor = color
+            tp.underlineThickness = thicknessPx
         }
     }
 
@@ -937,22 +940,18 @@ class KiboImeService : InputMethodService() {
             KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this)
         }
         val thickness = resources.displayMetrics.density * 2f
-        val spannable = android.text.SpannableString(replacement)
+        val spannable = SpannableString(replacement)
         spannable.setSpan(
-            android.text.style.SuggestionSpan(
-                this,
-                arrayOf(original),
-                android.text.style.SuggestionSpan.FLAG_AUTO_CORRECTION
-            ),
+            SuggestionSpan(this, arrayOf(original), SuggestionSpan.FLAG_AUTO_CORRECTION),
             0,
             replacement.length,
-            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         spannable.setSpan(
             ColoredUnderlineSpan(accentColor, thickness),
             0,
             replacement.length,
-            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         return spannable
     }

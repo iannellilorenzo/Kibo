@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -46,12 +47,8 @@ object KiboDictionaryLoader {
         val appCtx = context.applicationContext
         loaderExecutor.execute {
             try {
-                val activeLang = KiboPrefs.getActiveLanguage(appCtx)
-                val activeMask = KiboPrefs.languageToMask(activeLang)
-
-                KrustBridge.safeClearDictionary()
-                KrustBridge.safeClearPersonalWords()
-                KrustBridge.safeSetActiveLanguageMask(activeMask)
+                applySettings(appCtx)
+                KrustBridge.safeBeginLoad()
 
                 if (KiboPrefs.BASE_DICT_ENABLED.get(appCtx)) {
                     for ((asset, langMask) in BUNDLED_WORDS) {
@@ -75,35 +72,46 @@ object KiboDictionaryLoader {
                     }
                 }
 
-                // Each learned word only joins the languages it was written in.
-                KiboPrefs.getLearnedWords(appCtx).entries
-                    .filter { it.value.confirmed }
-                    .groupBy { KiboPrefs.languagesToMask(it.value.languages) }
-                    .forEach { (mask, words) ->
-                        val learnedTsv = buildString(words.size * 16) {
-                            for ((word, learned) in words) {
-                                append(word).append('\t').append(learned.freq).append('\n')
-                            }
-                        }
-                        KrustBridge.safeMergeLearnedWords(learnedTsv, mask)
-                    }
-
-                for (personal in KiboPrefs.getPersonalWords(appCtx)) {
-                    KrustBridge.safeAddPersonalWord(
-                        personal.word,
-                        KiboPrefs.languagesToMask(personal.languages)
-                    )
+                // A word learned between reading them and the switch would only reach the words being
+                // replaced: learning waits for this last, short part.
+                synchronized(KiboPrefs) {
+                    mergeUserWords(appCtx)
+                    KrustBridge.safeCommitLoad()
                 }
-
-                KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(appCtx))
-                KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(appCtx))
-                KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(appCtx))
-                KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(appCtx))
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
+                Log.w("KiboDictionaryLoader", "load failed, keeping the words in use", e)
                 initialLoaded.set(false)
             } finally {
+                KrustBridge.safeEndLoad()
                 onComplete?.invoke()
             }
         }
+    }
+
+    /** What the engine in use follows at once, dictionaries loaded or not. */
+    private fun applySettings(context: Context) = synchronized(KiboPrefs) {
+        KrustBridge.safeSetActiveLanguageMask(KiboPrefs.languageToMask(KiboPrefs.getActiveLanguage(context)))
+        KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(context))
+        KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(context))
+        KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(context))
+    }
+
+    private fun mergeUserWords(context: Context) {
+        // Each learned word only joins the languages it was written in.
+        KiboPrefs.getLearnedWords(context).entries
+            .filter { it.value.confirmed }
+            .groupBy { KiboPrefs.languagesToMask(it.value.languages) }
+            .forEach { (mask, words) ->
+                val learnedTsv = buildString(words.size * 16) {
+                    for ((word, learned) in words) {
+                        append(word).append('\t').append(learned.freq).append('\n')
+                    }
+                }
+                KrustBridge.safeMergeLearnedWords(learnedTsv, mask)
+            }
+        for (personal in KiboPrefs.getPersonalWords(context)) {
+            KrustBridge.safeAddPersonalWord(personal.word, KiboPrefs.languagesToMask(personal.languages))
+        }
+        KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(context))
     }
 }

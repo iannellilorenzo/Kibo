@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::Arc;
 
 pub const LANG_IT: u8 = 1 << 0;
 pub const LANG_EN: u8 = 1 << 1;
@@ -23,6 +23,7 @@ mod glide_calibration;
 mod glide_eval;
 mod history;
 mod italian;
+pub mod shared;
 #[cfg(test)]
 mod tests;
 mod typing;
@@ -540,31 +541,50 @@ impl PredictorEngine {
         }
     }
 
+    #[cfg(test)]
     pub fn get_indexed_word_count(&self) -> usize {
         self.inner.word_freqs.len()
     }
 
     pub fn set_blocked_words<'a>(&mut self, words: impl Iterator<Item = &'a str>) {
-        let s = Arc::make_mut(&mut self.inner);
-        s.blocked_words = words
+        let words: HashSet<String> = words
             .map(str::trim)
             .filter(|w| !w.is_empty())
             .map(|w| w.chars().flat_map(char::to_lowercase).collect())
             .collect();
+        if self.inner.blocked_words != words {
+            Arc::make_mut(&mut self.inner).blocked_words = words;
+        }
     }
 
     pub fn set_split_words(&mut self, enabled: bool) {
-        Arc::make_mut(&mut self.inner).split_words = enabled;
+        if self.inner.split_words != enabled {
+            Arc::make_mut(&mut self.inner).split_words = enabled;
+        }
     }
 
-    pub fn clear_personal_words(&mut self) {
+    /// Takes from `current` what is set on an engine rather than loaded into it.
+    fn adopt_settings(&mut self, current: &Self) {
+        self.set_key_coords(current.inner.key_coords);
+        let from = &current.inner;
         let s = Arc::make_mut(&mut self.inner);
-        s.personal_words.clear();
-        for bucket in s.glide_buckets.values_mut() {
-            for entry in bucket.iter_mut() {
-                entry.is_personal = false;
-            }
+        s.active_lang_mask = from.active_lang_mask;
+        s.split_words = from.split_words;
+        s.glide_params = from.glide_params;
+        s.glide_offset = from.glide_offset;
+        if s.blocked_words != from.blocked_words {
+            s.blocked_words.clone_from(&from.blocked_words);
         }
+    }
+
+    /// Gives back the room the largest lists grew past a big dictionary. Some stays for the words the
+    /// user adds: without it the first one learned would copy the whole list, during a key press.
+    fn shrink(&mut self) {
+        const SPARE_NODES: usize = 16_384;
+        let s = Arc::make_mut(&mut self.inner);
+        s.nodes.shrink_to(s.nodes.len() + SPARE_NODES);
+        s.word_freqs.shrink_to(s.word_freqs.len() + SPARE_NODES / 4);
+        s.glide_buckets.values_mut().for_each(Vec::shrink_to_fit);
     }
 
     pub fn add_personal_word(&mut self, raw_word: &str, lang_mask: u8) {
@@ -751,6 +771,10 @@ impl PredictorEngine {
                 next_coords[kidx] = Some((xs[idx], ys[idx]));
             }
         }
+        self.set_key_coords(next_coords);
+    }
+
+    fn set_key_coords(&mut self, next_coords: [Option<(f32, f32)>; KEY_SLOTS]) {
         let unchanged = self
             .inner
             .key_coords
@@ -827,10 +851,4 @@ impl PredictorEngine {
             other => other,
         }
     }
-}
-
-static PREDICTOR: OnceLock<RwLock<PredictorEngine>> = OnceLock::new();
-
-pub fn global_predictor() -> &'static RwLock<PredictorEngine> {
-    PREDICTOR.get_or_init(|| RwLock::new(PredictorEngine::new()))
 }

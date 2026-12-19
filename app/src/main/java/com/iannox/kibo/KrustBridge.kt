@@ -51,7 +51,6 @@ object KrustBridge {
     external fun getShiftState(): Int
     external fun setAutoShift(capitalize: Boolean): Boolean
     external fun getImeAction(): Int
-    external fun nativeLoadDictionary(dictTsv: String)
     external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)
     external fun nativePredictWord(
         typedWord: String,
@@ -59,22 +58,22 @@ object KrustBridge {
         tapYs: FloatArray,
         prevWord: String,
         maxResults: Int = 3
-    ): Array<String>
-    external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>
+    ): Array<String>?
+    external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeUnlearnWord(word: String, boost: Int)
-    external fun nativeClearDictionary()
+    external fun nativeBeginLoad()
+    external fun nativeCommitLoad()
+    external fun nativeEndLoad()
     external fun nativeMergeDictionary(dictText: String, langMask: Int)
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
-    external fun nativeLikelyTypos(words: String): Array<String>
+    external fun nativeLikelyTypos(words: String): Array<String>?
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     external fun nativeCountBinaryDictionary(dictBytes: ByteArray): Int
     external fun nativeBinaryDictionaryLocale(dictBytes: ByteArray): String?
     external fun nativeSetActiveLanguageMask(langMask: Int)
-    external fun nativeGetIndexedWordCount(): Int
-    external fun nativeClearPersonalWords()
     external fun nativeSetBlockedWords(words: String)
     external fun nativeSetSplitWords(enabled: Boolean)
     external fun nativeCalibrateGlide(samples: String): String?
@@ -86,12 +85,13 @@ object KrustBridge {
         ys: FloatArray,
         prevWord: String,
         maxResults: Int = 3
-    ): Array<String>
+    ): Array<String>?
     external fun nativeRecordWordHistory(prevWord: String, word: String, delta: Int)
     external fun nativeLoadWordHistory(historyTsv: String)
 
     // A mismatched native library throws UnsatisfiedLinkError: the feature behind the call falls back to
-    // [fallback] instead of crashing the keyboard, and logcat still shows why.
+    // [fallback] instead of crashing the keyboard, and logcat still shows why. Where the engine itself
+    // fails, the arrays and strings it returns are null.
     private inline fun <T> guarded(fallback: T, call: () -> T): T = try {
         call()
     } catch (e: Throwable) {
@@ -99,7 +99,16 @@ object KrustBridge {
         fallback
     }
 
-    fun safeClearDictionary() = guarded(Unit) { nativeClearDictionary() }
+    /**
+     * Starts a load: the dictionaries, learned and personal words and history merged from here on
+     * replace those in use all at once, with [safeCommitLoad]. Until then nothing changes for who types.
+     */
+    fun safeBeginLoad() = guarded(Unit) { nativeBeginLoad() }
+
+    fun safeCommitLoad() = guarded(Unit) { nativeCommitLoad() }
+
+    /** Frees the words a load replaced, or those of one that failed: always the last step. */
+    fun safeEndLoad() = guarded(Unit) { nativeEndLoad() }
 
     fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) =
         guarded(Unit) { nativeMergeDictionary(dictText, langMask) }
@@ -121,10 +130,6 @@ object KrustBridge {
         guarded(null) { nativeBinaryDictionaryLocale(dictBytes) }
 
     fun safeSetActiveLanguageMask(langMask: Int) = guarded(Unit) { nativeSetActiveLanguageMask(langMask) }
-
-    fun safeGetIndexedWordCount(): Int = guarded(0) { nativeGetIndexedWordCount() }
-
-    fun safeClearPersonalWords() = guarded(Unit) { nativeClearPersonalWords() }
 
     fun safeSetBlockedWords(words: Collection<String>) = guarded(Unit) { nativeSetBlockedWords(words.joinToString("\n")) }
 
@@ -207,11 +212,11 @@ object KrustBridge {
         tapYs: FloatArray,
         prevWord: String,
         maxResults: Int = 3
-    ): Array<String> = guarded(emptyArray()) { nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults) }
+    ): Array<String> = guarded(null) { nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults) } ?: emptyArray()
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
     fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String> =
-        guarded(emptyArray()) { nativePredictNextWords(prevWord, maxResults) }
+        guarded(null) { nativePredictNextWords(prevWord, maxResults) } ?: emptyArray()
 
     /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */
     fun safeExplainPrediction(typedWord: String, prevWord: String): String =
@@ -219,7 +224,7 @@ object KrustBridge {
 
     /** Each of [words] that looks like a slip of a dictionary word, mapped to that word. */
     fun safeLikelyTypos(words: Collection<String>): Map<String, String> = guarded(emptyMap()) {
-        nativeLikelyTypos(words.joinToString("\n")).mapNotNull { line ->
+        nativeLikelyTypos(words.joinToString("\n")).orEmpty().mapNotNull { line ->
             line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
         }.toMap()
     }
@@ -236,7 +241,7 @@ object KrustBridge {
         ys: FloatArray,
         prevWord: String = "",
         maxResults: Int = 3
-    ): Array<String> = guarded(emptyArray()) { nativeDecodeGlide(xs, ys, prevWord, maxResults) }
+    ): Array<String> = guarded(null) { nativeDecodeGlide(xs, ys, prevWord, maxResults) } ?: emptyArray()
 
     fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) =
         guarded(Unit) { nativeRecordWordHistory(prevWord, word, delta) }

@@ -29,7 +29,7 @@
             android:directBootAware="true"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
-            android:label="Learned words"
+            android:label="@string/learned_words_screen"
             android:windowSoftInputMode="adjustResize" />
 
         <service

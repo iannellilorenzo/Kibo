@@ -18,8 +18,8 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     })
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "AMOLED settings",
-        subtitle = "Pure black, always dark Settings screens",
+        title = getString(R.string.amoled_settings),
+        subtitle = getString(R.string.amoled_settings_desc),
         setting = KiboPrefs.SETTINGS_AMOLED
     ) {
         // Every color on screen was resolved under the old theme.
@@ -27,27 +27,27 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     })
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "Key borders",
-        subtitle = "Draw subtle 1dp outlines around keys",
+        title = getString(R.string.key_borders),
+        subtitle = getString(R.string.key_borders_desc),
         setting = KiboPrefs.KEY_BORDERS
     ))
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "Key press preview",
-        subtitle = "Show floating character bubble above pressed keys",
+        title = getString(R.string.key_press_preview),
+        subtitle = getString(R.string.key_press_preview_desc),
         setting = KiboPrefs.KEY_PREVIEW
     ))
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "Animations",
-        subtitle = "Scale keys as you press them and fade the suggestion row when it changes",
+        title = getString(R.string.animations),
+        subtitle = getString(R.string.animations_desc),
         setting = KiboPrefs.ANIMATIONS
     ))
     // Picking a corner character only matters while the corner shows it or a swipe up types it.
     val cornerCharsGroup = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(divider())
-        addView(createTapRow("Corner characters", ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))
+        addView(createTapRow(getString(R.string.corner_characters), ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))
     }
     fun updateCornerCharsGroup() {
         val used = KiboPrefs.KEY_HINTS.get(this) || KiboPrefs.SWIPE_UP_ALTERNATE.get(this)
@@ -62,21 +62,21 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     updateCornerCharsGroup()
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "Key hints",
-        subtitle = "Show each letter's corner character, like the 1 on q",
+        title = getString(R.string.key_hints),
+        subtitle = getString(R.string.key_hints_desc),
         setting = KiboPrefs.KEY_HINTS
     ) {
         updateCornerCharsGroup()
     })
     val swipeUpPreviewRow = createBoolSettingSwitch(
-        title = "Preview the swipe-up character",
-        subtitle = "Show it above the key while a swipe up will type it",
+        title = getString(R.string.swipe_up_preview),
+        subtitle = getString(R.string.swipe_up_preview_desc),
         setting = KiboPrefs.SWIPE_UP_PREVIEW
     )
     appearanceBody.addView(divider())
     appearanceBody.addView(createBoolSettingSwitch(
-        title = "Swipe up for the corner character",
-        subtitle = "A quick swipe up on a letter types its corner character, without holding",
+        title = getString(R.string.swipe_up_corner_char),
+        subtitle = getString(R.string.swipe_up_corner_char_desc),
         setting = KiboPrefs.SWIPE_UP_ALTERNATE
     ) { checked ->
         setViewTreeEnabled(swipeUpPreviewRow, checked)
@@ -87,25 +87,25 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     appearanceBody.addView(cornerCharsGroup)
     appearanceBody.addView(divider())
     appearanceBody.addView(createIntSettingSlider(
-        "Key corner radius", "From square keys to round pills", KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
+        getString(R.string.key_corner_radius), getString(R.string.key_corner_radius_desc), KiboPrefs.KEY_CORNER_RADIUS_DP, "dp"
     ))
     appearanceBody.addView(divider())
     appearanceBody.addView(createIntSettingSlider(
-        "Key spacing", "Gap between neighbouring keys", KiboPrefs.KEY_GAP_DP, "dp"
+        getString(R.string.key_spacing), getString(R.string.key_spacing_desc), KiboPrefs.KEY_GAP_DP, "dp"
     ))
     appearanceBody.addView(divider())
     appearanceBody.addView(createIntSettingSlider(
-        "Key label size", "Scale of letters and key labels", KiboPrefs.KEY_LABEL_SCALE_PCT, "%"
+        getString(R.string.key_label_size), getString(R.string.key_label_size_desc), KiboPrefs.KEY_LABEL_SCALE_PCT, "%"
     ))
     appearanceBody.addView(divider())
     appearanceBody.addView(createIntSettingSlider(
-        "Glide trail width", "Thickness of the trail drawn while swiping", KiboPrefs.GLIDE_TRAIL_WIDTH_PCT, "%"
+        getString(R.string.glide_trail_width), getString(R.string.glide_trail_width_desc), KiboPrefs.GLIDE_TRAIL_WIDTH_PCT, "%"
     ))
 
     return createLockableGroupCard(
-        groupTitle = "Appearance & Theme",
+        title = R.string.page_appearance,
         icon = R.drawable.ic_set_palette,
-        summary = "Theme, key style, glide trail",
+        summary = R.string.page_appearance_summary,
         body = appearanceBody,
         group = KiboPrefs.SettingsGroup.APPEARANCE,
         withPreview = true
@@ -121,10 +121,10 @@ private fun SettingsActivity.createThemeSelectorRow(
 ): LinearLayout {
     var current = initialMode
     val options = listOf(
-        KiboPrefs.THEME_DYNAMIC to "Dynamic",
-        KiboPrefs.THEME_DARK to "Dark",
+        KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
+        KiboPrefs.THEME_DARK to getString(R.string.dark),
         KiboPrefs.THEME_AMOLED to "AMOLED",
-        KiboPrefs.THEME_LIGHT to "Light"
+        KiboPrefs.THEME_LIGHT to getString(R.string.light)
     )
     val buttons = ArrayList<Button>(options.size)
 
@@ -133,14 +133,14 @@ private fun SettingsActivity.createThemeSelectorRow(
     }
 
     wrapper.addView(TextView(this).apply {
-        text = "Color theme"
+        text = getString(R.string.color_theme)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(uiColor(R.color.key_text))
     })
 
     wrapper.addView(TextView(this).apply {
-        text = "Material You wallpaper palette or fixed dark/light theme"
+        text = getString(R.string.color_theme_desc)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(uiColor(R.color.key_text))
         alpha = 0.7f
@@ -220,10 +220,8 @@ private fun SettingsActivity.createTapRow(title: String, subtitle: () -> String,
 }
 
 private fun SettingsActivity.swipeUpCharsSummary(): String = when (val picked = KiboPrefs.getSwipeUpChoices(this).size) {
-    0 -> "Pick which long-press character each letter shows in its corner and types on a swipe up, " +
-        "here or by tapping a letter in the preview"
-    1 -> "1 letter uses a character you picked"
-    else -> "$picked letters use a character you picked"
+    0 -> getString(R.string.corner_characters_desc)
+    else -> resources.getQuantityString(R.plurals.picked_corner_chars, picked, picked)
 }
 
 // Candidates come from the active language and layout; a pick they stop offering is skipped, not lost.
@@ -237,14 +235,14 @@ private fun SettingsActivity.showSwipeUpCharsDialog() {
     }
     val labels = letters.map { ch ->
         val hint = KeyboardLayouts.letterHint(ch.code, lang, false, topRow, choices[ch])
-        if (hint == choices[ch]) "$ch   →   $hint   (picked)" else "$ch   →   $hint"
+        "$ch   →   " + if (hint == choices[ch]) getString(R.string.corner_char_picked, hint.toString()) else hint
     }
     val builder = android.app.AlertDialog.Builder(this)
-        .setTitle("Corner characters")
+        .setTitle(getString(R.string.corner_characters))
         .setItems(labels.toTypedArray()) { _, which -> showSwipeUpCharPicker(letters[which], lang, topRow, backToList = true) }
-        .setNegativeButton("Done", null)
+        .setNegativeButton(getString(R.string.done), null)
     if (choices.isNotEmpty()) {
-        builder.setNeutralButton("Reset all") { _, _ -> KiboPrefs.clearSwipeUpChoices(this) }
+        builder.setNeutralButton(getString(R.string.reset_all)) { _, _ -> KiboPrefs.clearSwipeUpChoices(this) }
     }
     builder.showStyled()
 }
@@ -253,34 +251,34 @@ private fun SettingsActivity.showSwipeUpCharPicker(letter: Char, lang: String, t
     val options = KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).orEmpty()
     val default = KeyboardLayouts.letterHint(letter.code, lang, false, topRow)
     val current = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, KiboPrefs.getSwipeUpChoices(this)[letter])
-    val labels = options.map { if (it == default) "$it   (default)" else it.toString() }
+    val labels = options.map { if (it == default) getString(R.string.corner_char_default, it.toString()) else it.toString() }
     android.app.AlertDialog.Builder(this)
-        .setTitle("Corner character for $letter")
+        .setTitle(getString(R.string.corner_char_for, letter.toString()))
         .setSingleChoiceItems(labels.toTypedArray(), options.indexOf(current ?: ' ')) { dialog, which ->
             val picked = options[which]
             KiboPrefs.setSwipeUpChoice(this, letter, picked.takeIf { it != default })
             dialog.dismiss()
             if (backToList) showSwipeUpCharsDialog()
         }
-        .setNegativeButton(if (backToList) "Back" else "Cancel") { _, _ -> if (backToList) showSwipeUpCharsDialog() }
+        .setNegativeButton(getString(if (backToList) R.string.back else R.string.cancel)) { _, _ -> if (backToList) showSwipeUpCharsDialog() }
         .showStyled()
 }
 
 /** A letter tapped in a preview: its picker, while the corner shows it or a swipe up types it. */
 internal fun SettingsActivity.pickCornerCharFromPreview(letter: Char) {
     if (!KiboPrefs.KEY_HINTS.get(this) && !KiboPrefs.SWIPE_UP_ALTERNATE.get(this)) {
-        showNotice("Turn on key hints or swipe up for the corner character to pick one.", NoticeTone.INFO)
+        showNotice(getString(R.string.corner_char_turn_on_hints), NoticeTone.INFO)
         return
     }
     // The preview sits on other cards too, so it must not get round the Appearance lock.
     if (KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.APPEARANCE)) {
-        showNotice("Unlock Appearance & Theme to change corner characters.", NoticeTone.INFO)
+        showNotice(getString(R.string.corner_char_locked), NoticeTone.INFO)
         return
     }
     val lang = KiboPrefs.getActiveLanguage(this)
     val topRow = KiboPrefs.getLetterRows(this, lang).first()
     if (KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).isNullOrEmpty()) {
-        showNotice("$letter has no other characters to pick from.", NoticeTone.INFO)
+        showNotice(getString(R.string.corner_char_none, letter.toString()), NoticeTone.INFO)
         return
     }
     showSwipeUpCharPicker(letter, lang, topRow, backToList = false)

@@ -19,8 +19,8 @@ import com.iannox.kibo.learning.LearnedWordsActivity
 internal fun SettingsActivity.createDictionariesCard(): View {
     val dictionaryBody = verticalBody()
     dictionaryBody.addView(createBoolSettingSwitch(
-        title = "Built-in IT + EN dictionary",
-        subtitle = "Use Kibo's bundled core vocabulary alongside imported dictionaries",
+        title = getString(R.string.built_in_dictionary),
+        subtitle = getString(R.string.built_in_dictionary_desc),
         setting = KiboPrefs.BASE_DICT_ENABLED
     ) {
         KiboDictionaryLoader.reloadAllAsync(this)
@@ -35,7 +35,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     dictionaryBody.addView(dictsBox)
     refreshImportedDictionariesList()
 
-    dictionaryBody.addView(createActionButton("+ Import dictionary (.dict / .txt / .tsv)") {
+    dictionaryBody.addView(createActionButton(getString(R.string.import_dictionary)) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -46,9 +46,9 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     dictionaryBody.addView(divider())
 
     // Personal Dictionary Section (Maximum Priority & Exact Case)
-    dictionaryBody.addView(subsectionTitle("Personal dictionary (highest priority)"))
+    dictionaryBody.addView(subsectionTitle(getString(R.string.personal_dictionary)))
     dictionaryBody.addView(subsectionSubtitle(
-        "Exact-case words (e.g. 'Something') that override standard dictionaries for selected languages"
+        getString(R.string.personal_dictionary_desc)
     ))
 
     val personalInputRow = LinearLayout(this).apply {
@@ -63,7 +63,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     }
 
     val personalWordInput = EditText(this).apply {
-        hint = "Word, exact case"
+        hint = getString(R.string.word_exact_case)
         isSingleLine = true
         inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -79,7 +79,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     }
 
     val personalShortcutInput = EditText(this).apply {
-        hint = "Shortcut (optional)"
+        hint = getString(R.string.shortcut_optional)
         isSingleLine = true
         inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -118,7 +118,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     }
 
     val addPersonalBtn = Button(this).apply {
-        text = "Add"
+        text = getString(R.string.add)
         isAllCaps = false
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = mediumFont
@@ -135,7 +135,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
             if (rawWord.isEmpty()) return@setOnClickListener
             val selectedLangs = personalLangBoxes.filterValues { it.isChecked }.keys.toSet()
             if (selectedLangs.isEmpty()) {
-                showNotice("Pick at least one language for the word.", NoticeTone.ERROR)
+                showNotice(getString(R.string.pick_a_language), NoticeTone.ERROR)
                 return@setOnClickListener
             }
             val rawShortcut = personalShortcutInput.text?.toString()?.trim().orEmpty()
@@ -161,7 +161,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     dictionaryBody.addView(pBox)
     refreshPersonalWordsList()
 
-    dictionaryBody.addView(createActionButton("+ Import personal word list (.txt / .tsv)") {
+    dictionaryBody.addView(createActionButton(getString(R.string.import_personal_words)) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -170,27 +170,27 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         startActivityForResult(picker, REQ_IMPORT_PERSONAL)
     })
 
-    dictionaryBody.addView(createActionButton("Copy personal dictionary as Gboard TSV") {
+    dictionaryBody.addView(createActionButton(getString(R.string.copy_personal_dictionary)) {
         val tsv = KiboPrefs.exportPersonalWordsTsv(this)
         if (tsv.isEmpty()) {
-            showNotice("Your personal dictionary is empty: there is nothing to copy yet.")
+            showNotice(getString(R.string.personal_dictionary_empty))
         } else {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo Personal Dictionary", tsv))
-            noticeCopied("Personal dictionary copied as TSV")
+            noticeCopied(getString(R.string.personal_dictionary_copied))
         }
     })
     dictionaryBody.addView(divider())
 
-    dictionaryBody.addView(subsectionTitle("Learned words"))
+    dictionaryBody.addView(subsectionTitle(getString(R.string.learned_words)))
     dictionaryBody.addView(subsectionSubtitle(
-        "Search and forget the words Kibo learned from your typing. Drag a suggestion on the keyboard up, or long-press it, to stop seeing it"
+        getString(R.string.learned_words_desc)
     ))
-    learnedWordsButton = createActionButton("Manage learned and removed words") {
+    learnedWordsButton = createActionButton(getString(R.string.manage_learned_and_removed_words)) {
         startActivity(Intent(this, LearnedWordsActivity::class.java))
     }
     dictionaryBody.addView(learnedWordsButton)
-    return createPlainCard("Dictionaries", R.drawable.ic_set_book, "Imported, personal and learned words", dictionaryBody)
+    return createPlainCard(R.string.page_dictionaries, R.drawable.ic_set_book, R.string.page_dictionaries_summary, dictionaryBody)
 }
 
 private fun SettingsActivity.refreshPersonalWordsList() {
@@ -198,7 +198,7 @@ private fun SettingsActivity.refreshPersonalWordsList() {
     box.removeAllViews()
     val entries = KiboPrefs.getPersonalWords(this)
     if (entries.isEmpty()) {
-        box.addView(emptyListLabel("No personal words saved yet"))
+        box.addView(emptyListLabel(getString(R.string.no_personal_words)))
         return
     }
 
@@ -215,13 +215,13 @@ private fun SettingsActivity.refreshPersonalWordsList() {
             })
             addView(TextView(this@refreshPersonalWordsList).apply {
                 val langs = entry.languages.joinToString(" · ")
-                text = if (entry.shortcut.isNotEmpty()) "Shortcut “${entry.shortcut}” • $langs" else langs
+                text = if (entry.shortcut.isNotEmpty()) getString(R.string.shortcut_and_languages, entry.shortcut, langs) else langs
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(uiColor(R.color.key_text))
                 alpha = 0.65f
             })
         })
-        row.addView(iconButton(R.drawable.ic_set_close, "Delete ${entry.word}") {
+        row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, entry.word)) {
             KiboPrefs.deletePersonalWord(this@refreshPersonalWordsList, entry.id)
             refreshPersonalWordsList()
             KiboDictionaryLoader.reloadAllAsync(this@refreshPersonalWordsList)
@@ -235,7 +235,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
     box.removeAllViews()
     val dicts = KiboPrefs.getImportedDictionaries(this)
     if (dicts.isEmpty()) {
-        box.addView(emptyListLabel("No external dictionaries imported yet"))
+        box.addView(emptyListLabel(getString(R.string.no_imported_dictionaries)))
         return
     }
 
@@ -254,11 +254,12 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
             typeface = mediumFont
             setTextColor(uiColor(R.color.key_text))
         })
+        val words = resources.getQuantityString(R.plurals.words_count, dict.wordCount, dict.wordCount)
         val countLabel = when {
-            !dict.isBinaryDict -> "${dict.wordCount} words"
-            dict.wordCount > 0 -> "${dict.wordCount} words (.dict)"
-            dict.wordCount == 0 -> "Unreadable .dict, not loaded"
-            else -> "Binary .dict"
+            !dict.isBinaryDict -> words
+            dict.wordCount > 0 -> "$words (.dict)"
+            dict.wordCount == 0 -> getString(R.string.dict_not_loaded)
+            else -> getString(R.string.binary_dict)
         }
         infoCol.addView(TextView(this).apply {
             text = "$countLabel • ${dict.languages.joinToString(" · ")}"
@@ -269,7 +270,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
         row.addView(infoCol)
 
         val langBtn = Button(this).apply {
-            text = "Lang"
+            text = getString(R.string.lang)
             isAllCaps = false
             isSingleLine = true
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -289,7 +290,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
                 marginEnd = dp(6)
             }
             setOnClickListener {
-                showLanguageSelectionDialog("Languages for ${dict.displayName}", dict.languages) { updated ->
+                showLanguageSelectionDialog(getString(R.string.languages_for, dict.displayName), dict.languages) { updated ->
                     KiboPrefs.setImportedDictionaryLanguages(this@refreshImportedDictionariesList, dict.id, updated)
                     refreshImportedDictionariesList()
                     KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
@@ -303,7 +304,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
             KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
         })
 
-        row.addView(iconButton(R.drawable.ic_set_close, "Delete ${dict.displayName}") {
+        row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, dict.displayName)) {
             KiboPrefs.deleteImportedDictionary(this@refreshImportedDictionariesList, dict.id)
             refreshImportedDictionariesList()
             KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
@@ -331,10 +332,10 @@ internal fun SettingsActivity.showLanguageSelectionDialog(
             checked[which] = isChecked
             syncApply()
         }
-        .setPositiveButton("Apply") { _, _ ->
+        .setPositiveButton(getString(R.string.apply)) { _, _ ->
             onConfirm(langs.indices.filter { checked[it] }.map { langs[it] }.toSet())
         }
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
     syncApply()
 }

@@ -655,6 +655,13 @@ object KiboPrefs {
         onChange = { _, enabled -> KrustBridge.safeSetSplitWords(enabled) }
     )
 
+    const val APP_LANGUAGE_SYSTEM = 0
+    const val APP_LANGUAGE_ENGLISH = 1
+    const val APP_LANGUAGE_ITALIAN = 2
+
+    /** The language of Kibo's own text, whatever languages are typed in. */
+    val APP_LANGUAGE = int("app_language", APP_LANGUAGE_SYSTEM, APP_LANGUAGE_SYSTEM..APP_LANGUAGE_ITALIAN, group = null)
+
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
     val SETTINGS_AMOLED = bool("settings_amoled", false, SettingsGroup.APPEARANCE)
 
@@ -924,7 +931,7 @@ object KiboPrefs {
     data class ToolbarTool(
         val id: String,
         val action: ToolAction,
-        val title: String,
+        val title: Int,
         val iconRes: Int = 0,
         val textLabel: String? = null
     )
@@ -935,25 +942,25 @@ object KiboPrefs {
     )
 
     val ALL_TOOLBAR_TOOLS: List<ToolbarTool> = listOf(
-        ToolbarTool("emoji", KeyboardTool.EMOJI, "Emoji", R.drawable.ic_key_emoji),
-        ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, "Clipboard history", R.drawable.ic_tb_clipboard),
-        ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, "One-handed mode", R.drawable.ic_tb_one_handed),
-        ToolbarTool("undo", EditorTool.UNDO, "Undo", R.drawable.ic_tb_undo),
-        ToolbarTool("redo", EditorTool.REDO, "Redo", R.drawable.ic_tb_redo),
-        ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, "Move cursor left", R.drawable.ic_tb_left),
-        ToolbarTool("cursor_right", EditorTool.CURSOR_RIGHT, "Move cursor right", R.drawable.ic_tb_right),
-        ToolbarTool("select_mode", EditorTool.TOGGLE_SELECT, "Selection anchor mode", R.drawable.ic_tb_select_mode),
-        ToolbarTool("select_word", EditorTool.SELECT_WORD, "Select current word", R.drawable.ic_tb_select_word),
-        ToolbarTool("select_all", EditorTool.SELECT_ALL, "Select all", R.drawable.ic_tb_select_all),
-        ToolbarTool("cut", EditorTool.CUT, "Cut", R.drawable.ic_tb_cut),
-        ToolbarTool("copy", EditorTool.COPY, "Copy", R.drawable.ic_tb_copy),
-        ToolbarTool("paste", EditorTool.PASTE, "Paste", R.drawable.ic_tb_paste),
-        ToolbarTool("forward_delete", EditorTool.FORWARD_DELETE, "Forward delete", textLabel = "del"),
-        ToolbarTool("word_left", EditorTool.WORD_LEFT, "Previous word", R.drawable.ic_tb_word_left),
-        ToolbarTool("word_right", EditorTool.WORD_RIGHT, "Next word", R.drawable.ic_tb_word_right),
-        ToolbarTool("line_start", EditorTool.LINE_START, "Start of line", R.drawable.ic_tb_line_start),
-        ToolbarTool("line_end", EditorTool.LINE_END, "End of line", R.drawable.ic_tb_line_end),
-        ToolbarTool("settings", KeyboardTool.SETTINGS, "Kibo settings", R.drawable.ic_tb_settings)
+        ToolbarTool("emoji", KeyboardTool.EMOJI, R.string.emoji, R.drawable.ic_key_emoji),
+        ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, R.string.tool_clipboard, R.drawable.ic_tb_clipboard),
+        ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, R.string.one_handed_mode, R.drawable.ic_tb_one_handed),
+        ToolbarTool("undo", EditorTool.UNDO, R.string.undo, R.drawable.ic_tb_undo),
+        ToolbarTool("redo", EditorTool.REDO, R.string.tool_redo, R.drawable.ic_tb_redo),
+        ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, R.string.tool_cursor_left, R.drawable.ic_tb_left),
+        ToolbarTool("cursor_right", EditorTool.CURSOR_RIGHT, R.string.tool_cursor_right, R.drawable.ic_tb_right),
+        ToolbarTool("select_mode", EditorTool.TOGGLE_SELECT, R.string.tool_select_mode, R.drawable.ic_tb_select_mode),
+        ToolbarTool("select_word", EditorTool.SELECT_WORD, R.string.tool_select_word, R.drawable.ic_tb_select_word),
+        ToolbarTool("select_all", EditorTool.SELECT_ALL, R.string.tool_select_all, R.drawable.ic_tb_select_all),
+        ToolbarTool("cut", EditorTool.CUT, R.string.tool_cut, R.drawable.ic_tb_cut),
+        ToolbarTool("copy", EditorTool.COPY, R.string.copy, R.drawable.ic_tb_copy),
+        ToolbarTool("paste", EditorTool.PASTE, R.string.tool_paste, R.drawable.ic_tb_paste),
+        ToolbarTool("forward_delete", EditorTool.FORWARD_DELETE, R.string.tool_forward_delete, textLabel = "del"),
+        ToolbarTool("word_left", EditorTool.WORD_LEFT, R.string.tool_word_left, R.drawable.ic_tb_word_left),
+        ToolbarTool("word_right", EditorTool.WORD_RIGHT, R.string.tool_word_right, R.drawable.ic_tb_word_right),
+        ToolbarTool("line_start", EditorTool.LINE_START, R.string.tool_line_start, R.drawable.ic_tb_line_start),
+        ToolbarTool("line_end", EditorTool.LINE_END, R.string.tool_line_end, R.drawable.ic_tb_line_end),
+        ToolbarTool("settings", KeyboardTool.SETTINGS, R.string.tool_settings, R.drawable.ic_tb_settings)
     )
 
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLBAR_TOOLS.associateBy { it.id }

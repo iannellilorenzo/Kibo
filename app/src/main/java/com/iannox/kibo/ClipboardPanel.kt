@@ -118,8 +118,8 @@ internal class ClipboardPanel(
         }
 
         topBar.addView(TextView(context).apply {
-            text = "CLIPBOARD • TAP PASTE • SWIPE DEL • HOLD PIN"
-            maxLines = 1
+            text = context.getString(R.string.clipboard_header)
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
@@ -131,7 +131,7 @@ internal class ClipboardPanel(
             }
         })
 
-        topBar.addView(button("Clear", STYLE_ACTION, 12f, 10, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
+        topBar.addView(button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
             marginEnd = dp(6)
         }) {
             expandedId = null
@@ -186,7 +186,7 @@ internal class ClipboardPanel(
 
         if (!ClipboardHistory.hasScreenshotReadPermission(context)) {
             listBox.addView(Button(context).apply {
-                text = "Tap to allow photo access for automatic screenshots"
+                text = context.getString(R.string.allow_photo_access)
                 isAllCaps = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = Typeface.DEFAULT_BOLD
@@ -214,7 +214,7 @@ internal class ClipboardPanel(
 
         if (entries.isEmpty()) {
             listBox.addView(TextView(context).apply {
-                text = "Clipboard is empty — copy text or screenshots to see them here"
+                text = context.getString(R.string.clipboard_empty)
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(palette.keyText)
@@ -361,7 +361,7 @@ internal class ClipboardPanel(
             }
 
             footerRow.addView(TextView(context).apply {
-                text = if (entry.pinned) "📌 Pinned" else ""
+                text = if (entry.pinned) context.getString(R.string.pinned) else ""
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.keyText)
@@ -389,7 +389,7 @@ internal class ClipboardPanel(
                 }
             }
 
-            actionsBar.addView(button(if (entry.pinned) "Unpin" else "Pin", STYLE_ENTER, 11.5f, 8, LayoutParams(0, dp(30), 1f).apply {
+            actionsBar.addView(button(context.getString(if (entry.pinned) R.string.unpin else R.string.pin), STYLE_ENTER, 11.5f, 8, LayoutParams(0, dp(30), 1f).apply {
                 marginEnd = dp(4)
             }) {
                 expandedId = null
@@ -398,7 +398,7 @@ internal class ClipboardPanel(
                 refresh()
             })
 
-            actionsBar.addView(button("Del", STYLE_ACTION, 11.5f, 8, LayoutParams(0, dp(30), 1f).apply {
+            actionsBar.addView(button(context.getString(R.string.del), STYLE_ACTION, 11.5f, 8, LayoutParams(0, dp(30), 1f).apply {
                 marginEnd = dp(4)
             }) {
                 expandedId = null
@@ -500,7 +500,7 @@ internal class ClipboardPanel(
                         if (!ok && entry.isImage) {
                             // The panel stays open on the tile, so the user can pick text instead.
                             host.haptic(HapticFeedbackConstants.REJECT)
-                            host.tooltip.flash(v, "This field can't take images", 2500L)
+                            host.tooltip.flash(v, context.getString(R.string.images_not_accepted), 2500L)
                             return@setOnTouchListener true
                         }
                         if (ok) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)

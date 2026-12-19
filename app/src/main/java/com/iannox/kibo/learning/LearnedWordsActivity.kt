@@ -67,7 +67,9 @@ class LearnedWordsActivity : Activity() {
         private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    private enum class Tab(val label: String) { LEARNED("Learned"), REMOVED("Removed"), SWIPES("Swipes") }
+    private enum class Tab(val label: Int) {
+        LEARNED(R.string.tab_learned), REMOVED(R.string.tab_removed), SWIPES(R.string.tab_swipes)
+    }
 
     private var tab = Tab.LEARNED
     private val showRemoved get() = tab == Tab.REMOVED
@@ -121,9 +123,9 @@ class LearnedWordsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(iconButton(R.drawable.ic_set_back, "Back") { finish() })
+        header.addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
         header.addView(TextView(this).apply {
-            text = "Your words"
+            text = getString(R.string.learned_words_screen)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setTextColor(uiColor(R.color.key_text))
             setPadding(dp(6), 0, 0, 0)
@@ -141,7 +143,7 @@ class LearnedWordsActivity : Activity() {
         }
         for (t in Tab.entries) {
             val tabView = TextView(this).apply {
-                text = t.label
+                text = getString(t.label)
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = MEDIUM
@@ -173,7 +175,7 @@ class LearnedWordsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         search = EditText(this).apply {
-            hint = "Search words"
+            hint = getString(R.string.search_words)
             setTextColor(uiColor(R.color.key_text))
             setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
             setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -195,7 +197,7 @@ class LearnedWordsActivity : Activity() {
             })
         }
         searchRow.addView(search)
-        searchRow.addView(iconButton(R.drawable.ic_set_close, "Clear search") {
+        searchRow.addView(iconButton(R.drawable.ic_set_close, getString(R.string.clear_search)) {
             search.setText("")
         }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
         content.addView(searchRow)
@@ -246,7 +248,7 @@ class LearnedWordsActivity : Activity() {
         })
 
         forgetAll = Button(this).apply {
-            text = "Forget all learned words"
+            text = getString(R.string.forget_all_learned_words)
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
@@ -341,9 +343,8 @@ class LearnedWordsActivity : Activity() {
                 val typoCount = rows.count { it.typoOf != null }
                 if (typoCount == 0) typoBar.visibility = View.GONE
                 else show(
-                    if (typoCount == 1) "1 word looks like a typo of a dictionary word"
-                    else "$typoCount words look like typos of dictionary words",
-                    "Forget them",
+                    resources.getQuantityString(R.plurals.likely_typos, typoCount, typoCount),
+                    getString(R.string.forget_them),
                     ::confirmForgetTypos
                 )
             }
@@ -353,16 +354,16 @@ class LearnedWordsActivity : Activity() {
                 val misreadWords = found?.count { it.value.wrong > 0 } ?: 0
                 when {
                     swipeCounts.isNullOrEmpty() -> typoBar.visibility = View.GONE
-                    found == null -> show("Checking which swipes Kibo misreads\u2026 ${checkProgress.coerceAtLeast(0)}%", null)
-                    found.isEmpty() -> show("Open the keyboard once, then come back: Kibo replays swipes on its keys as they are now.", null)
+                    found == null -> show(getString(R.string.checking_swipes, checkProgress.coerceAtLeast(0)), null)
+                    found.isEmpty() -> show(getString(R.string.swipes_need_keyboard), null)
                     misreadOnly -> show(
-                        "Words whose swipes Kibo misreads, most misread first",
-                        "Show all"
+                        getString(R.string.misread_words_header),
+                        getString(R.string.show_all)
                     ) { misreadOnly = false; reload() }
-                    misreadWords == 0 -> show("Kibo reads every swipe it can replay right", null)
+                    misreadWords == 0 -> show(getString(R.string.swipes_all_right), null)
                     else -> show(
-                        if (misreadWords == 1) "1 word has swipes Kibo misreads" else "$misreadWords words have swipes Kibo misreads",
-                        "Show them"
+                        resources.getQuantityString(R.plurals.words_misread, misreadWords, misreadWords),
+                        getString(R.string.show_them)
                     ) { misreadOnly = true; reload() }
                 }
             }
@@ -397,24 +398,19 @@ class LearnedWordsActivity : Activity() {
             tabView.background = if (active) rounded(uiColor(R.color.key_enter_bg), 20) else null
         }
         description.text = when (tab) {
-            Tab.LEARNED -> "Words Kibo picked up from your typing and swiping, with how often you wrote them. " +
-                "Forgetting a word removes its boost and its sentence context; it is learned again only if you keep using it."
-            Tab.REMOVED -> "Suggestions you removed from the bar with a long press or a swipe up, splits of words " +
-                "typed together included. Kibo never offers them again, even if a dictionary has them. " +
-                "Restore one to see it again."
-            Tab.SWIPES -> "Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. " +
-                "Tap a word to see its swipes, how Kibo reads them now, or delete them, as when they were labelled " +
-                "with the wrong word. They leave the phone only if you export them."
+            Tab.LEARNED -> getString(R.string.tab_learned_desc)
+            Tab.REMOVED -> getString(R.string.tab_removed_desc)
+            Tab.SWIPES -> getString(R.string.tab_swipes_desc)
         }
         forgetAll.text = when (tab) {
-            Tab.LEARNED -> "Forget all learned words"
-            Tab.REMOVED -> "Restore all removed words"
-            Tab.SWIPES -> "Delete all recorded swipes"
+            Tab.LEARNED -> getString(R.string.forget_all_learned_words)
+            Tab.REMOVED -> getString(R.string.restore_all_words)
+            Tab.SWIPES -> getString(R.string.delete_all_swipes)
         }
         applyFilter()
     }
 
-    private fun wordCount(n: Int) = if (n == 1) "1 word" else "$n words"
+    private fun wordCount(n: Int) = resources.getQuantityString(R.plurals.words_count, n, n)
 
     private fun applyFilter() {
         val query = search.text?.toString().orEmpty()
@@ -423,17 +419,17 @@ class LearnedWordsActivity : Activity() {
         summary.text = when {
             rows.isEmpty() -> ""
             query.isBlank() -> wordCount(rows.size)
-            else -> "${visible.size} of ${wordCount(rows.size)}"
+            else -> getString(R.string.shown_of_words, visible.size, wordCount(rows.size))
         }
         emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
         emptyState.text = when {
-            rows.isNotEmpty() -> "No word matches \"$query\""
-            tab == Tab.SWIPES && swipeCounts == null -> "Loading swipes\u2026"
-            tab == Tab.SWIPES && misreadOnly && misreads == null && swipeCounts.orEmpty().isNotEmpty() -> "Checking which swipes Kibo misreads\u2026"
-            tab == Tab.SWIPES && misreadOnly && swipeCounts.orEmpty().isNotEmpty() -> "Kibo reads every swipe it can replay right."
-            tab == Tab.SWIPES -> "No swipes recorded. Turn on Record swipes for tuning in Settings > Glide typing."
-            showRemoved -> "Nothing removed. Long-press or swipe up a suggestion on the keyboard to remove it."
-            else -> "Nothing learned yet"
+            rows.isNotEmpty() -> getString(R.string.no_word_matches, query)
+            tab == Tab.SWIPES && swipeCounts == null -> getString(R.string.loading_swipes)
+            tab == Tab.SWIPES && misreadOnly && misreads == null && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.checking_swipes_empty)
+            tab == Tab.SWIPES && misreadOnly && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.swipes_all_right_empty)
+            tab == Tab.SWIPES -> getString(R.string.no_swipes)
+            showRemoved -> getString(R.string.nothing_removed)
+            else -> getString(R.string.nothing_learned)
         }
         forgetAll.isEnabled = rows.isNotEmpty()
         forgetAll.alpha = if (rows.isEmpty()) 0.4f else 1f
@@ -498,14 +494,14 @@ class LearnedWordsActivity : Activity() {
             typeface = MEDIUM
             setPadding(0, dp(8), 0, 0)
         }
-        val older = iconButton(R.drawable.ic_set_back, "Older swipe") {}
-        val newer = iconButton(R.drawable.ic_set_back, "Newer swipe") {}.apply { rotation = 180f }
+        val older = iconButton(R.drawable.ic_set_back, getString(R.string.older_swipe)) {}
+        val newer = iconButton(R.drawable.ic_set_back, getString(R.string.newer_swipe)) {}.apply { rotation = 180f }
         val movedLabel = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setTextColor(uiColor(R.color.key_text))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val undoMove = pillButton("Undo", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {}
+        val undoMove = pillButton(getString(R.string.undo), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {}
         // Stays until the next step, so a mistaken tap is one tap from undone.
         val movedRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -524,7 +520,7 @@ class LearnedWordsActivity : Activity() {
             setTextColor(uiColor(R.color.key_text))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val moveAll = pillButton("Move all", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}
+        val moveAll = pillButton(getString(R.string.move_all), uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}
         // When every replayable swipe reads as one other word, they were likely all filed under the
         // wrong one: offered up front, so fixing them is one tap instead of one per swipe.
         val allRow = LinearLayout(this).apply {
@@ -544,26 +540,27 @@ class LearnedWordsActivity : Activity() {
         fun render() {
             val sample = samples[at]
             trace.show(sample, reads[at]?.takeIf { !it.first }?.second)
-            position.text = "${at + 1} of ${samples.size}" + sample.prev.takeIf { it.isNotBlank() }?.let { " · after “$it”" }.orEmpty()
+            position.text = if (sample.prev.isBlank()) getString(R.string.swipe_position, at + 1, samples.size)
+                else getString(R.string.swipe_position_after, at + 1, samples.size, sample.prev)
             val read = reads[at]
             verdict.text = when {
-                read == null -> "Drawn on other keys: Kibo can't replay it on the current layout"
-                read.first -> "Kibo reads it right"
-                read.second.isEmpty() -> "Kibo finds no word in it"
-                else -> "Kibo reads it as “${read.second}”, the dashed path"
+                read == null -> getString(R.string.swipe_unreplayable)
+                read.first -> getString(R.string.swipe_read_right)
+                read.second.isEmpty() -> getString(R.string.swipe_no_word)
+                else -> getString(R.string.swipe_read_as, read.second)
             }
             verdict.setTextColor(if (read?.first == false) errorColor() else uiColor(R.color.key_text))
             verdict.alpha = if (read?.first == false) 1f else 0.7f
             val guess = read?.takeIf { !it.first }?.second.orEmpty()
-            meant.text = "I meant \u201C$guess\u201D"
-            meant.contentDescription = "File this swipe under $guess"
+            meant.text = getString(R.string.swipe_i_meant, guess)
+            meant.contentDescription = getString(R.string.swipe_file_under, guess)
             meant.visibility = if (guess.isNotEmpty()) View.VISIBLE else View.GONE
             val shared = sharedGuess()
             allRow.visibility = if (shared != null) View.VISIBLE else View.GONE
             if (shared != null) {
                 val n = reads.count { it != null }
-                allLabel.text = "Kibo reads all $n of these swipes as \u201C$shared\u201D"
-                moveAll.contentDescription = "File all $n swipes under $shared"
+                allLabel.text = getString(R.string.swipes_all_read_as, n, shared)
+                moveAll.contentDescription = getString(R.string.swipes_file_all_under, n, shared)
             }
             older.isEnabled = at > 0
             older.alpha = if (at > 0) 1f else 0.3f
@@ -581,7 +578,7 @@ class LearnedWordsActivity : Activity() {
         fun afterDrop() {
             if (samples.isEmpty()) dialog.dismiss() else { at = at.coerceAtMost(samples.lastIndex); render() }
         }
-        val delete = pillButton("Delete this swipe", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
+        val delete = pillButton(getString(R.string.delete_swipe), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             movedRow.visibility = View.GONE
             GlideSampleRecorder.deleteSample(this, dropCurrent().first)
             reload()
@@ -606,13 +603,13 @@ class LearnedWordsActivity : Activity() {
                 reload()
                 back
             }
-            val what = if (taken.size == 1) "Swipe moved" else "${taken.size} swipes moved"
+            val done = resources.getQuantityString(R.plurals.swipes_moved_to, taken.size, taken.size, guess)
             if (samples.isEmpty()) {
                 dialog.dismiss()
-                showNotice("$what to \u201C$guess\u201D.", NoticeTone.SUCCESS, actionLabel = "Undo", action = { undo() })
+                showNotice("$done.", NoticeTone.SUCCESS, actionLabel = getString(R.string.undo), action = { undo() })
                 return
             }
-            movedLabel.text = "$what to \u201C$guess\u201D"
+            movedLabel.text = done
             movedRow.visibility = View.VISIBLE
             undoMove.setOnClickListener {
                 // Deleting hides this row and another move replaces this listener, so the indices hold.
@@ -667,7 +664,7 @@ class LearnedWordsActivity : Activity() {
         dialog = AlertDialog.Builder(this)
             .setTitle(word)
             .setView(body)
-            .setPositiveButton("Close", null)
+            .setPositiveButton(getString(R.string.close), null)
             .showStyled()
     }
 
@@ -695,16 +692,20 @@ class LearnedWordsActivity : Activity() {
     private fun confirmDeleteSwipes() {
         val total = swipeCounts.orEmpty().sumOf { it.uses }
         AlertDialog.Builder(this)
-            .setTitle("Delete all recorded swipes?")
-            .setMessage("${if (total == 1) "1 swipe" else "$total swipes"} of ${wordCount(rows.size)} will be deleted. Glide typing itself is not affected.")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(getString(R.string.delete_all_swipes_title))
+            .setMessage(getString(
+                R.string.delete_swipes_message,
+                resources.getQuantityString(R.plurals.swipes_count, total, total),
+                wordCount(rows.size)
+            ))
+            .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 GlideSampleRecorder.clear(this)
                 swipeCounts = emptyList()
                 misreads = emptyMap()
                 misreadOnly = false
                 reload()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
@@ -722,30 +723,29 @@ class LearnedWordsActivity : Activity() {
     private fun confirmForgetTypos() {
         val slips = rows.filter { it.typoOf != null }
         AlertDialog.Builder(this)
-            .setTitle("Forget likely typos?")
+            .setTitle(getString(R.string.forget_typos_title))
             .setMessage(
-                slips.joinToString("\n") { "${it.entry.word} → ${it.typoOf}" } +
-                    "\n\nAutocorrect will fix them again the next time you type them."
+                getString(R.string.forget_typos_message, slips.joinToString("\n") { "${it.entry.word} → ${it.typoOf}" })
             )
-            .setPositiveButton("Forget") { _, _ ->
+            .setPositiveButton(getString(R.string.forget)) { _, _ ->
                 LearnedVocabulary.forget(this, slips.map { it.entry.word })
                 engineStale = true
                 reload()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
     private fun confirmForgetAll() {
         AlertDialog.Builder(this)
-            .setTitle("Forget all learned words?")
-            .setMessage("${rows.size} words and their sentence context will be removed. Personal dictionary entries are kept.")
-            .setPositiveButton("Forget all") { _, _ ->
+            .setTitle(getString(R.string.forget_all_title))
+            .setMessage(resources.getQuantityString(R.plurals.forget_all_message, rows.size, rows.size))
+            .setPositiveButton(getString(R.string.forget_all)) { _, _ ->
                 LearnedVocabulary.forgetAll(this)
                 engineStale = true
                 reload()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
@@ -786,17 +786,17 @@ class LearnedWordsActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
         }
         private var bound: LearnedVocabulary.Entry? = null
-        private val forgetButton = iconButton(R.drawable.ic_set_close, "Forget") { bound?.word?.let(::forget) }
-        private val restoreButton = pillButton("Restore", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
+        private val forgetButton = iconButton(R.drawable.ic_set_close, getString(R.string.forget)) { bound?.word?.let(::forget) }
+        private val restoreButton = pillButton(getString(R.string.restore), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             restore(listOf(bound?.word ?: return@pillButton))
         }
-        private val preview = pillButton("Show swipes", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
+        private val preview = pillButton(getString(R.string.show_swipes), uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
             showSwipes(bound?.word ?: return@pillButton)
         }.apply { (layoutParams as LayoutParams).marginEnd = dp(2) }
-        private val keep = pillButton("Keep", uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
+        private val keep = pillButton(getString(R.string.keep), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
             keepAsWritten(bound?.word ?: return@pillButton)
         }.apply {
-            contentDescription = "Not a typo"
+            contentDescription = getString(R.string.not_a_typo)
             (layoutParams as LayoutParams).marginEnd = dp(6)
         }
 
@@ -826,15 +826,14 @@ class LearnedWordsActivity : Activity() {
             // A removed entry with a space is a split the engine offered for words typed together.
             val split = showRemoved && ' ' in entry.word
             val misread = row.misread?.takeIf { it.wrong > 0 }
-            val hint = row.typoOf?.let { "typo of $it?" }
-                ?: "split of words typed together".takeIf { split }
+            val hint = row.typoOf?.let { getString(R.string.typo_of, it) }
+                ?: getString(R.string.split_of_words).takeIf { split }
                 ?: misread?.let { m ->
-                    val how = when {
-                        m.allAsOneWord -> ", all as “${m.topAs}”"
-                        m.topAs.isNotEmpty() -> ", mostly as “${m.topAs}”"
-                        else -> ""
+                    when {
+                        m.allAsOneWord -> getString(R.string.misread_all_as, m.wrong, m.checked, m.topAs)
+                        m.topAs.isNotEmpty() -> getString(R.string.misread_mostly_as, m.wrong, m.checked, m.topAs)
+                        else -> getString(R.string.misread, m.wrong, m.checked)
                     }
-                    "${m.wrong} of ${m.checked} misread$how"
                 }
             subtitle.text = hint.orEmpty()
             subtitle.visibility = if (hint != null) View.VISIBLE else View.GONE
@@ -856,13 +855,18 @@ class LearnedWordsActivity : Activity() {
                 isClickable = false
             }
             restoreButton.visibility = if (showRemoved) View.VISIBLE else View.GONE
-            forgetButton.contentDescription = if (swipes) "Delete swipes of ${entry.word}" else "Forget ${entry.word}"
-            restoreButton.contentDescription = "Restore ${entry.word}"
+            forgetButton.contentDescription = getString(if (swipes) R.string.delete_swipes_of else R.string.forget_word, entry.word)
+            restoreButton.contentDescription = getString(R.string.restore_word, entry.word)
             contentDescription = when {
-                split -> "${entry.word}, split of words typed together"
-                tab == Tab.SWIPES -> "${entry.word}, ${entry.uses} swipes recorded"
+                split -> getString(R.string.word_with_details, entry.word, getString(R.string.split_of_words))
                 showRemoved -> entry.word
-                else -> "${entry.word}, used ${entry.uses} times"
+                else -> getString(
+                    R.string.word_with_details,
+                    entry.word,
+                    resources.getQuantityString(
+                        if (swipes) R.plurals.swipes_recorded else R.plurals.used_times, entry.uses, entry.uses
+                    )
+                )
             }
         }
     }

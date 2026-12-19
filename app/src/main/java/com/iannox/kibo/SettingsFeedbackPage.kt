@@ -5,20 +5,20 @@ import android.view.View
 internal fun SettingsActivity.createFeedbackCard(): View {
     val feedbackBody = verticalBody()
     val hapticMuteDndRow = createBoolSettingSwitch(
-        title = "Disable in Do Not Disturb",
-        subtitle = "Mute haptic feedback when DND interruption filter is active",
+        title = getString(R.string.haptic_mute_dnd),
+        subtitle = getString(R.string.haptic_mute_dnd_desc),
         setting = KiboPrefs.HAPTIC_MUTE_DND
     )
 
     val hapticMuteVibrateRow = createBoolSettingSwitch(
-        title = "Disable in Vibrate mode",
-        subtitle = "Mute haptic feedback when phone ringer is set to Vibrate",
+        title = getString(R.string.haptic_mute_vibrate),
+        subtitle = getString(R.string.haptic_mute_vibrate_desc),
         setting = KiboPrefs.HAPTIC_MUTE_VIBRATE
     )
 
     val hapticMuteSilentRow = createBoolSettingSwitch(
-        title = "Disable in Silent mode",
-        subtitle = "Mute haptic feedback when phone ringer is muted or silent",
+        title = getString(R.string.haptic_mute_silent),
+        subtitle = getString(R.string.haptic_mute_silent_desc),
         setting = KiboPrefs.HAPTIC_MUTE_SILENT
     )
 
@@ -29,8 +29,8 @@ internal fun SettingsActivity.createFeedbackCard(): View {
     }
 
     feedbackBody.addView(createBoolSettingSwitch(
-        title = "Haptic feedback",
-        subtitle = "Vibrate on key presses and cursor gestures",
+        title = getString(R.string.haptic_feedback),
+        subtitle = getString(R.string.haptic_feedback_desc),
         setting = KiboPrefs.HAPTIC_ENABLED
     ) { checked ->
         applyHapticSubRowsState(checked)
@@ -45,11 +45,11 @@ internal fun SettingsActivity.createFeedbackCard(): View {
     feedbackBody.addView(divider())
 
     val keySoundVolumeRow = createIntSettingSlider(
-        "Key sound volume", "Loudness of the click, on the system sounds volume", KiboPrefs.KEY_SOUND_VOLUME_PCT, "%"
+        getString(R.string.key_sound_volume), getString(R.string.key_sound_volume_desc), KiboPrefs.KEY_SOUND_VOLUME_PCT, "%"
     )
     feedbackBody.addView(createBoolSettingSwitch(
-        title = "Key press sound",
-        subtitle = "Play a click on every key press",
+        title = getString(R.string.key_press_sound),
+        subtitle = getString(R.string.key_press_sound_desc),
         setting = KiboPrefs.KEY_SOUND
     ) { checked ->
         setViewTreeEnabled(keySoundVolumeRow, checked)
@@ -59,39 +59,39 @@ internal fun SettingsActivity.createFeedbackCard(): View {
     feedbackBody.addView(divider())
 
     feedbackBody.addView(createIntSettingSlider(
-        title = "Long-press delay (accents)",
-        subtitle = "Hold duration before accented character popup opens",
+        title = getString(R.string.long_press_delay),
+        subtitle = getString(R.string.long_press_delay_desc),
         setting = KiboPrefs.LONG_PRESS_DELAY_MS,
         unit = "ms"
     ))
     feedbackBody.addView(divider())
 
     feedbackBody.addView(createIntSettingSlider(
-        title = "Numpad long-press delay",
-        subtitle = "Hold duration on ?123 key to open dedicated numeric pad",
+        title = getString(R.string.numpad_long_press_delay),
+        subtitle = getString(R.string.numpad_long_press_delay_desc),
         setting = KiboPrefs.NUMPAD_LONG_PRESS_MS,
         unit = "ms"
     ))
     feedbackBody.addView(divider())
 
     feedbackBody.addView(createIntSettingSlider(
-        title = "Backspace char speed",
-        subtitle = "Interval between character deletions while holding backspace",
+        title = getString(R.string.backspace_char_speed),
+        subtitle = getString(R.string.backspace_char_speed_desc),
         setting = KiboPrefs.BACKSPACE_CHAR_SPEED_MS,
         unit = "ms"
     ))
     feedbackBody.addView(divider())
 
     val wordSpeedSlider = createIntSettingSlider(
-        title = "Backspace word speed",
-        subtitle = "Interval between word deletions when holding or swiping",
+        title = getString(R.string.backspace_word_speed),
+        subtitle = getString(R.string.backspace_word_speed_desc),
         setting = KiboPrefs.BACKSPACE_WORD_SPEED_MS,
         unit = "ms"
     )
 
     feedbackBody.addView(createBoolSettingSwitch(
-        title = "Backspace by word",
-        subtitle = "Delete whole words on long-press escalation or leftward swipe",
+        title = getString(R.string.backspace_by_word),
+        subtitle = getString(R.string.backspace_by_word_desc),
         setting = KiboPrefs.BACKSPACE_BY_WORD
     ) { checked ->
         setViewTreeEnabled(wordSpeedSlider, checked)
@@ -100,9 +100,9 @@ internal fun SettingsActivity.createFeedbackCard(): View {
     feedbackBody.addView(wordSpeedSlider)
 
     return createLockableGroupCard(
-        groupTitle = "Keys & feedback",
+        title = R.string.page_feedback,
         icon = R.drawable.ic_set_vibration,
-        summary = "Vibration, sound, long-press and backspace",
+        summary = R.string.page_feedback_summary,
         body = feedbackBody,
         group = KiboPrefs.SettingsGroup.FEEDBACK,
         onApplyExtraState = { locked ->

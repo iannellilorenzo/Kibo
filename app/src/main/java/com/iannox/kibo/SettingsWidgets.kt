@@ -198,8 +198,8 @@ internal fun SettingsActivity.createColorSwatchRow(
     }
 
     row.addView(Button(this).apply {
-        text = "Custom"
-        contentDescription = "$dialogTitle, pick any color"
+        text = getString(R.string.custom)
+        contentDescription = getString(R.string.pick_any_color, dialogTitle)
         isAllCaps = false
         isSingleLine = true
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -225,12 +225,12 @@ internal fun SettingsActivity.createColorSwatchRow(
             android.app.AlertDialog.Builder(this@createColorSwatchRow)
                 .setTitle(dialogTitle)
                 .setView(ScrollView(this@createColorSwatchRow).apply { addView(picker) })
-                .setPositiveButton("Apply") { _, _ ->
+                .setPositiveButton(getString(R.string.apply)) { _, _ ->
                     onPick(picker.color)
                     KiboPrefs.addRecentColor(this@createColorSwatchRow, picker.color)
                     refresh()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .showStyled()
         }
     })
@@ -260,9 +260,12 @@ internal fun SettingsActivity.createActionButton(label: String, onClick: () -> U
         setTextColor(uiColor(R.color.key_enter_text))
         background = rippleBackground(24, uiColor(R.color.key_enter_bg))
         stateListAnimator = null
+        // Grows for a label that needs a second line, in a longer language or a larger font.
+        minimumHeight = dp(48)
+        setPadding(dp(16), dp(8), dp(16), dp(8))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(48)
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             bottomMargin = dp(10)
         }
@@ -365,7 +368,7 @@ internal fun SettingsActivity.createPrecisionSliderRow(
         setTextColor(uiColor(R.color.key_enter_bg))
         background = rippleBackground(14, withAlpha(uiColor(R.color.key_enter_bg), 0x1F))
         setPadding(dp(12), dp(6), dp(12), dp(6))
-        contentDescription = "$title: tap to type a value"
+        contentDescription = getString(R.string.tap_to_type_value, title)
     }
     header.addView(valueText)
     wrapper.addView(header)
@@ -494,7 +497,8 @@ private fun SettingsActivity.promptNumber(
         setPadding(dp(22), dp(8), dp(22), 0)
         addView(input)
         addView(subsectionSubtitle(
-            "Between $min and $max $unit" + if (step > 1) ", in steps of $step" else ""
+            if (step > 1) getString(R.string.value_range_steps, min, max, unit, step)
+            else getString(R.string.value_range, min, max, unit)
         ))
     }
 
@@ -502,13 +506,15 @@ private fun SettingsActivity.promptNumber(
     fun commit(): Boolean {
         val typed = input.text?.toString()?.trim()?.toIntOrNull()
         if (typed == null) {
-            input.error = "Enter a whole number"
+            input.error = getString(R.string.enter_a_whole_number)
             return false
         }
         val snapped = (min + Math.round((typed.coerceIn(min, max) - min) / step.toFloat()) * step).coerceIn(min, max)
         if (snapped != typed) {
-            val steps = if (step > 1) ", in steps of $step" else ""
-            showNotice("Set to $snapped $unit, the nearest allowed value ($min\u2013$max$steps).")
+            showNotice(
+                if (step > 1) getString(R.string.value_snapped_steps, snapped, unit, min, max, step)
+                else getString(R.string.value_snapped, snapped, unit, min, max)
+            )
         }
         onPick(snapped)
         return true
@@ -517,10 +523,10 @@ private fun SettingsActivity.promptNumber(
     val builder = android.app.AlertDialog.Builder(this)
         .setTitle(title)
         .setView(box)
-        .setPositiveButton("Set", null)
-        .setNegativeButton("Cancel", null)
+        .setPositiveButton(getString(R.string.set), null)
+        .setNegativeButton(getString(R.string.cancel), null)
     if (defaultValue != null) {
-        builder.setNeutralButton("Default ($defaultValue)") { _, _ -> onPick(defaultValue) }
+        builder.setNeutralButton(getString(R.string.default_value, defaultValue)) { _, _ -> onPick(defaultValue) }
     }
     val dialog = builder.create()
     input.setOnEditorActionListener { _, actionId, _ ->

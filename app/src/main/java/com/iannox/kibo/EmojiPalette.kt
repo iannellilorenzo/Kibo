@@ -19,8 +19,19 @@ import kotlin.math.abs
 /** Emoji from assets/emoji.txt, generated from Unicode's emoji-test.txt in the order keyboards use. */
 object EmojiData {
 
+    private val CATEGORY_NAMES = mapOf(
+        "Smileys & people" to R.string.emoji_smileys,
+        "Animals & nature" to R.string.emoji_animals,
+        "Food & drink" to R.string.emoji_food,
+        "Activities" to R.string.emoji_activities,
+        "Travel & places" to R.string.emoji_travel,
+        "Objects" to R.string.emoji_objects,
+        "Symbols" to R.string.emoji_symbols,
+        "Flags" to R.string.emoji_flags
+    )
+
     /** Each emoji is its default form followed by its skin tones, if it has any. */
-    class Category(val name: String, val icon: String, val emoji: List<List<String>>)
+    class Category(val name: Int, val icon: String, val emoji: List<List<String>>)
 
     @Volatile
     private var loaded: List<Category>? = null
@@ -37,8 +48,9 @@ object EmojiData {
                 lines.mapNotNull { line ->
                     val cols = line.split('\t')
                     if (cols.size != 3) return@mapNotNull null
+                    val name = CATEGORY_NAMES[cols[0]] ?: return@mapNotNull null
                     val emoji = cols[2].split(' ').map { it.split(',') }.filter { paint.hasGlyph(it[0]) }
-                    Category(cols[0], cols[1], emoji)
+                    Category(name, cols[1], emoji)
                 }.toList()
             }
         } catch (_: IOException) {
@@ -245,7 +257,7 @@ class EmojiGridView(context: Context) : View(context) {
     }
 
     fun setContent(categories: List<EmojiData.Category>, textColor: Int, pressColor: Int, emptyHint: String) {
-        sections = categories.map { Section(it.name, it.emoji) }
+        sections = categories.map { Section(context.getString(it.name), it.emoji) }
         this.emptyHint = emptyHint
         headerPaint.color = textColor
         headerPaint.alpha = 160

@@ -58,9 +58,8 @@ class SettingsActivity : Activity() {
         internal const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
         private const val STATE_PAGE = "page"
-        /** The title of the page to open on, as the keyboard asks for one. */
+        /** The title resource of the page to open on, as the keyboard asks for one. */
         const val EXTRA_PAGE = "open_page"
-        const val PAGE_TOOLBAR = "Command toolbar"
         // Material 3's "emphasized decelerate": quick to start, long to settle.
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -88,7 +87,7 @@ class SettingsActivity : Activity() {
      * A settings page: listed on the home page with [icon] and [summary], opened alone, and
      * filtered row by row through the children of [body] by the search.
      */
-    private class Section(val title: String, val icon: Int, val summary: String, val card: View, val body: ViewGroup)
+    private class Section(val title: Int, val icon: Int, val summary: Int, val card: View, val body: ViewGroup)
 
     private val sections = ArrayList<Section>()
     // Visibility each view had before the search hid it, restored when the query changes.
@@ -185,7 +184,7 @@ class SettingsActivity : Activity() {
         container.addView(titleRow)
 
         container.addView(TextView(this).apply {
-            text = "Your keyboard, offline and on your terms"
+            text = getString(R.string.tagline)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(uiColor(R.color.key_text))
             alpha = 0.7f
@@ -212,7 +211,7 @@ class SettingsActivity : Activity() {
         container.addView(createDictionariesCard())
         container.addView(createGlideCard())
         container.addView(createFeedbackCard())
-        container.addView(createBackupCard())
+        container.addView(createPreferencesCard())
         container.addView(createCategoryList().also { categoryList = it }, categoriesIndex)
         homeViews = (0..categoriesIndex).map(container::getChildAt)
         scrollRoot = root
@@ -236,7 +235,7 @@ class SettingsActivity : Activity() {
         }
 
         val testInput = EditText(this).apply {
-            hint = "Test Kibo here\u2026"
+            hint = getString(R.string.test_kibo_here)
             setTextColor(onSurface)
             setHintTextColor(withAlpha(onSurface, 0x99))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -254,7 +253,7 @@ class SettingsActivity : Activity() {
             imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
             scaleType = ImageView.ScaleType.CENTER
             background = rippleBackground(24, uiColor(R.color.key_enter_bg))
-            contentDescription = "Clear"
+            contentDescription = getString(R.string.clear)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             setOnClickListener { testInput.setText("") }
         }
@@ -296,27 +295,27 @@ class SettingsActivity : Activity() {
         rootLayout.requestApplyInsets()
         // A reset or an import recreates the activity: stay on the page it happened on, even home.
         val page = if (savedInstanceState == null) {
-            intent?.getStringExtra(EXTRA_PAGE)
+            intent?.getIntExtra(EXTRA_PAGE, 0)
         } else {
-            savedInstanceState.getString(STATE_PAGE)
+            savedInstanceState.getInt(STATE_PAGE)
         }
         showPage(sections.find { it.title == page }, animate = false)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openPage(intent.getStringExtra(EXTRA_PAGE) ?: return)
+        if (intent.hasExtra(EXTRA_PAGE)) openPage(intent.getIntExtra(EXTRA_PAGE, 0))
     }
 
     // A search keeps rows hidden on every card, the page opened included.
-    private fun openPage(title: String) {
+    private fun openPage(title: Int) {
         if (isSearching()) searchBar?.setText("")
         sections.find { it.title == title }?.let { showPage(it) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(STATE_PAGE, openSection?.title)
+        outState.putInt(STATE_PAGE, openSection?.title ?: 0)
     }
 
     /** Shows [section] alone, or the home page with every category for null. */
@@ -395,7 +394,7 @@ class SettingsActivity : Activity() {
 
     private fun noticeSaved(ok: Boolean, done: String) =
         if (ok) showNotice(done, NoticeTone.SUCCESS)
-        else showNotice("The file could not be written. Try another folder.", NoticeTone.ERROR, title = "Not saved")
+        else showNotice(getString(R.string.file_not_written), NoticeTone.ERROR, title = getString(R.string.not_saved))
 
     // Android 13 and later confirm every copy themselves; a second message would only repeat it.
     internal fun noticeCopied(message: String) {
@@ -404,7 +403,7 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        learnedWordsButton?.text = "Manage learned and removed words (${LearnedVocabulary.entries(this).size})"
+        learnedWordsButton?.text = getString(R.string.manage_words_count, LearnedVocabulary.entries(this).size)
         refreshSetupCard()
         // The recordings file runs to megabytes: counting it here would stall the screen.
         refreshGlideTuning?.invoke()
@@ -430,17 +429,18 @@ class SettingsActivity : Activity() {
     private fun onSettingsImported(result: KiboPrefs.ImportResult?) {
         if (isDestroyed) return
         if (result == null) {
-            showNotice("This file is not a Kibo settings backup, so nothing was changed.", NoticeTone.ERROR, title = "Can't import")
+            showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
             return
         }
         KiboPrefs.syncToRust(this)
         KiboDictionaryLoader.reloadAllAsync(this)
         val summary = buildList {
-            add("${result.settings} settings")
-            if (result.personalWords > 0) add("${result.personalWords} personal words")
-            if (result.dictionaries > 0) add("${result.dictionaries} dictionaries")
+            fun count(id: Int, n: Int) = add(resources.getQuantityString(id, n, n))
+            count(R.plurals.settings_count, result.settings)
+            if (result.personalWords > 0) count(R.plurals.personal_words_count, result.personalWords)
+            if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
         }.joinToString(", ")
-        showNotice("Imported $summary", NoticeTone.SUCCESS)
+        showNotice(getString(R.string.imported_summary, summary), NoticeTone.SUCCESS)
         // Every row was built from the old values.
         recreate()
     }
@@ -450,36 +450,62 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(14) }
-        contentDescription = "Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it."
+        contentDescription = getString(R.string.keyboard_preview)
         onLetterTap = ::pickCornerCharFromPreview
-        onToolbarTap = { openPage(PAGE_TOOLBAR) }
+        onToolbarTap = { openPage(R.string.page_toolbar) }
         keyboardPreviews.add(this)
     }
 
-    internal fun createPlainCard(title: String, icon: Int, summary: String, body: LinearLayout): View {
+    internal fun createPlainCard(title: Int, icon: Int, summary: Int, body: LinearLayout): View {
         val card = createCardContainer()
-        card.addView(createCardHeader().apply { addView(cardTitle(title)) })
+        card.addView(createCardHeader().apply { addView(cardTitle(getString(title))) })
         card.addView(body)
         addSection(title, icon, summary, card, body)
         return card
     }
 
-    private fun createBackupCard(): View {
+    private fun createPreferencesCard(): View {
         val body = verticalBody()
+        body.addView(createAppLanguageSection())
+        body.addView(divider())
+        body.addView(createBackupSection())
+        return createPlainCard(R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary, body)
+    }
+
+    private fun createAppLanguageSection() = verticalBody().apply {
+        addView(subsectionTitle(getString(R.string.app_language)))
+        addView(subsectionSubtitle(getString(R.string.app_language_desc)))
+        addView(createSegmentedSelector(
+            // Each language under its own name, so it can be found from any other.
+            listOf(
+                KiboPrefs.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),
+                KiboPrefs.APP_LANGUAGE_ENGLISH to "English",
+                KiboPrefs.APP_LANGUAGE_ITALIAN to "Italiano"
+            ),
+            current = { KiboPrefs.APP_LANGUAGE.get(this@SettingsActivity) }
+        ) { picked ->
+            if (picked != KiboPrefs.APP_LANGUAGE.get(this@SettingsActivity)) {
+                KiboPrefs.APP_LANGUAGE.set(this@SettingsActivity, picked)
+                recreate()
+            }
+        })
+    }
+
+    private fun createBackupSection(): View {
+        val body = verticalBody()
+        body.addView(subsectionTitle(getString(R.string.backup_title)))
         body.addView(subsectionSubtitle(
-            "Save theme, key style, layouts, toolbar and typing settings to a file, or load them on " +
-                "another phone. You choose whether your personal and imported dictionaries come along; " +
-                "learned words and the clipboard always stay out."
+            getString(R.string.backup_desc)
         ))
-        body.addView(createActionButton("Export settings") {
+        body.addView(createActionButton(getString(R.string.export_settings)) {
             val choices = booleanArrayOf(true, true)
             android.app.AlertDialog.Builder(this)
-                .setTitle("Also include")
+                .setTitle(getString(R.string.also_include))
                 .setMultiChoiceItems(
-                    arrayOf("Personal dictionary and shortcuts", "Imported dictionaries"),
+                    arrayOf(getString(R.string.personal_dictionary_and_shortcuts), getString(R.string.imported_dictionaries)),
                     choices
                 ) { _, which, isChecked -> choices[which] = isChecked }
-                .setPositiveButton("Choose file") { _, _ ->
+                .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
                     exportPersonalWords = choices[0]
                     exportDictionaries = choices[1]
                     val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -490,10 +516,10 @@ class SettingsActivity : Activity() {
                     @Suppress("DEPRECATION")
                     startActivityForResult(picker, REQ_EXPORT_SETTINGS)
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .showStyled()
         })
-        body.addView(createActionButton("Import settings") {
+        body.addView(createActionButton(getString(R.string.import_settings)) {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 // Some file managers report .json as text/plain or octet-stream.
@@ -502,7 +528,7 @@ class SettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(picker, REQ_IMPORT_SETTINGS)
         })
-        return createPlainCard("Backup & restore", R.drawable.ic_set_backup, "Move your settings to another phone", body)
+        return body
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -523,7 +549,7 @@ class SettingsActivity : Activity() {
             card.background = roundedBox(withAlpha(accent, 0x1F), 20)
             card.setPadding(dp(16), dp(12), dp(16), dp(12))
             card.addView(TextView(this).apply {
-                text = "\u2713  Kibo is your active keyboard"
+                text = getString(R.string.kibo_active)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(accent)
@@ -532,16 +558,16 @@ class SettingsActivity : Activity() {
         }
         card.background = roundedBox(uiColor(R.color.key_bg), 24)
         card.setPadding(dp(18), dp(16), dp(18), dp(10))
-        card.addView(cardTitle("Get started").apply {
+        card.addView(cardTitle(getString(R.string.get_started)).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(4) }
         })
-        card.addView(createSetupStep(1, "Enable Kibo", "Turn it on in the system keyboard list", enabled) {
+        card.addView(createSetupStep(1, getString(R.string.enable_kibo), getString(R.string.enable_kibo_desc), enabled) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
-        card.addView(createSetupStep(2, "Switch to Kibo", "Make it the keyboard you type with", selected) {
+        card.addView(createSetupStep(2, getString(R.string.switch_to_kibo), getString(R.string.switch_to_kibo_desc), selected) {
             imm.showInputMethodPicker()
         })
     }
@@ -568,7 +594,7 @@ class SettingsActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 addView(subsectionTitle(title))
-                addView(subsectionSubtitle(if (done) "Done" else subtitle).apply { setPadding(0, dp(2), 0, 0) })
+                addView(subsectionSubtitle(if (done) getString(R.string.done) else subtitle).apply { setPadding(0, dp(2), 0, 0) })
             })
             if (!done) {
                 addView(TextView(this@SettingsActivity).apply {
@@ -584,7 +610,7 @@ class SettingsActivity : Activity() {
         }
 
     private fun createSettingsSearchBar(): EditText = EditText(this).apply {
-        hint = "Search settings"
+        hint = getString(R.string.search_settings)
         setCompoundDrawablesRelativeWithIntrinsicBounds(
             getDrawable(R.drawable.ic_set_search)?.mutate()?.apply { setTint(withAlpha(uiColor(R.color.key_text), 0xB3)) },
             null, null, null
@@ -633,7 +659,7 @@ class SettingsActivity : Activity() {
         }
 
         for (section in sections) {
-            if (matches(section.title)) continue
+            if (matches(getString(section.title))) continue
             var anyVisible = false
             for (i in 0 until section.body.childCount) {
                 val row = section.body.getChildAt(i)
@@ -690,13 +716,13 @@ class SettingsActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     addView(TextView(this@SettingsActivity).apply {
-                        text = section.title
+                        text = getString(section.title)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
                         typeface = mediumFont
                         setTextColor(onSurface)
                     })
                     addView(TextView(this@SettingsActivity).apply {
-                        text = section.summary
+                        text = getString(section.summary)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                         setTextColor(withAlpha(onSurface, 0xB3))
                         setPadding(0, dp(2), 0, 0)
@@ -706,7 +732,7 @@ class SettingsActivity : Activity() {
                     setImageResource(R.drawable.ic_set_chevron)
                     imageTintList = ColorStateList.valueOf(withAlpha(onSurface, 0x80))
                 })
-                contentDescription = "${section.title}: ${section.summary}"
+                contentDescription = getString(R.string.page_content_description, getString(section.title), getString(section.summary))
                 setOnClickListener { showPage(section) }
             })
         }
@@ -733,7 +759,7 @@ class SettingsActivity : Activity() {
                         false
                     }
                     runOnUiThread {
-                        noticeSaved(ok, "Settings exported")
+                        noticeSaved(ok, getString(R.string.settings_exported))
                     }
                 }.start()
             }
@@ -754,7 +780,7 @@ class SettingsActivity : Activity() {
                 } catch (_: Exception) {
                     false
                 }
-                noticeSaved(ok, "Swipes exported")
+                noticeSaved(ok, getString(R.string.swipes_exported))
             }
             REQ_IMPORT_DICT -> {
                 val displayName = queryFileDisplayName(uri)
@@ -766,19 +792,25 @@ class SettingsActivity : Activity() {
                 // A dictionary tagged with every language mixes them up ("pero" in Italian), so the
                 // dialog starts from the one it is for.
                 val suggested = setOf(KiboPrefs.dictionaryLanguage(this, bytes))
-                showLanguageSelectionDialog("Assign languages to $displayName", suggested) { langs ->
+                showLanguageSelectionDialog(getString(R.string.assign_languages, displayName), suggested) { langs ->
                     val imported = KiboPrefs.importDictionaryBytes(this, bytes, displayName, langs)
                     if (imported != null) {
                         refreshImportedDictionariesList()
                         KiboDictionaryLoader.reloadAllAsync(this)
-                        showNotice("${imported.displayName} is ready, with ${imported.wordCount} words.", NoticeTone.SUCCESS, title = "Dictionary imported")
+                        showNotice(
+                            resources.getQuantityString(
+                                R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName
+                            ),
+                            NoticeTone.SUCCESS,
+                            title = getString(R.string.dictionary_imported)
+                        )
                     } else {
                         val reason = if (displayName.endsWith(".dict", ignoreCase = true)) {
-                            "Unsupported .dict: only AOSP main dictionaries (format 2) can be read"
+                            getString(R.string.dictionary_unsupported)
                         } else {
-                            "Could not read dictionary file"
+                            getString(R.string.dictionary_unreadable)
                         }
-                        showNotice(reason, NoticeTone.ERROR, title = "Couldn't import the dictionary")
+                        showNotice(reason, NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
                     }
                 }
             }
@@ -807,9 +839,9 @@ class SettingsActivity : Activity() {
         }
 
     internal fun createLockableGroupCard(
-        groupTitle: String,
+        title: Int,
         icon: Int,
-        summary: String,
+        summary: Int,
         body: LinearLayout,
         group: KiboPrefs.SettingsGroup,
         withPreview: Boolean = false,
@@ -818,7 +850,7 @@ class SettingsActivity : Activity() {
         var locked = KiboPrefs.isGroupLocked(this, group)
         val card = createCardContainer()
         val header = createCardHeader()
-        header.addView(cardTitle(groupTitle))
+        header.addView(cardTitle(getString(title)))
 
         lateinit var menu: CardMenu
         fun renderLockState() {
@@ -827,7 +859,7 @@ class SettingsActivity : Activity() {
             menu.renderLock(locked)
         }
         menu = CardMenu(
-            title = groupTitle,
+            title = getString(title),
             previewHost = if (withPreview) body else null,
             isLocked = { locked },
             onToggleLock = {
@@ -847,7 +879,7 @@ class SettingsActivity : Activity() {
         header.addView(menu.view)
         card.addView(header)
         card.addView(body)
-        addSection(groupTitle, icon, summary, card, body)
+        addSection(title, icon, summary, card, body)
         return card
     }
 
@@ -869,7 +901,7 @@ class SettingsActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER
             imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
             background = roundedBox(uiColor(R.color.key_enter_bg), 16)
-            contentDescription = "Unlock $title"
+            contentDescription = getString(R.string.unlock_page, title)
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(4) }
             setOnClickListener { onToggleLock() }
         }
@@ -881,7 +913,7 @@ class SettingsActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(uiColor(R.color.key_text))
             background = rippleBackground(18)
-            contentDescription = "$title options"
+            contentDescription = getString(R.string.page_options, title)
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             setOnClickListener { showMenu(it) }
         }
@@ -928,9 +960,11 @@ class SettingsActivity : Activity() {
                     }
                 })
             }
-            if (previewHost != null) item(if (preview == null) "Show preview" else "Hide preview", action = ::togglePreview)
-            item(if (isLocked()) "Unlock section" else "Lock section", action = onToggleLock)
-            item("Reset to defaults…", enabled = !isLocked(), action = ::confirmReset)
+            if (previewHost != null) {
+                item(getString(if (preview == null) R.string.show_preview else R.string.hide_preview), action = ::togglePreview)
+            }
+            item(getString(if (isLocked()) R.string.unlock_section else R.string.lock_section), action = onToggleLock)
+            item(getString(R.string.reset_to_defaults), enabled = !isLocked(), action = ::confirmReset)
             openCardMenu = popup
             popup.showAsDropDown(anchor, 0, 0, Gravity.END)
         }
@@ -949,15 +983,15 @@ class SettingsActivity : Activity() {
 
         private fun confirmReset() {
             android.app.AlertDialog.Builder(this@SettingsActivity)
-                .setTitle("Reset $title?")
-                .setMessage("Every setting in this section goes back to its default.")
-                .setPositiveButton("Reset") { _, _ -> onReset() }
-                .setNegativeButton("Cancel", null)
+                .setTitle(getString(R.string.reset_page, title))
+                .setMessage(getString(R.string.reset_page_message))
+                .setPositiveButton(getString(R.string.reset)) { _, _ -> onReset() }
+                .setNegativeButton(getString(R.string.cancel), null)
                 .showStyled()
         }
     }
 
-    internal fun addSection(title: String, icon: Int, summary: String, card: View, body: LinearLayout) {
+    internal fun addSection(title: Int, icon: Int, summary: Int, card: View, body: LinearLayout) {
         body.background = roundedBox(uiColor(R.color.key_bg), 26)
         body.setPadding(dp(18), dp(16), dp(18), dp(16))
         sections.add(Section(title, icon, summary, card, body))
@@ -980,7 +1014,7 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) }
-        addView(iconButton(R.drawable.ic_set_back, "Back") { goHome() }.apply {
+        addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { goHome() }.apply {
             tag = BACK_TAG
             visibility = View.GONE
             (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(6)

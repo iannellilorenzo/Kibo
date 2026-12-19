@@ -10,8 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 
 /**
- * The AMOLED look of Kibo's own screens: forced dark, so the values-night colors apply in any
- * system mode, with pure black surfaces instead of Material You's dark greys.
+ * The look of Kibo's own screens, in the app language. AMOLED is forced dark, so the values-night
+ * colors apply in any system mode, with pure black surfaces instead of Material You's dark greys.
  */
 object SettingsTheme {
     private const val AMOLED_CARD = 0xFF101010.toInt()
@@ -19,11 +19,17 @@ object SettingsTheme {
 
     /** Call from [Activity.attachBaseContext], before anything reads resources or the theme. */
     fun applyTo(activity: Activity, base: Context) {
-        if (!KiboPrefs.SETTINGS_AMOLED.get(base)) return
-        val systemUiMode = base.resources.configuration.uiMode
-        activity.applyOverrideConfiguration(Configuration().apply {
-            uiMode = (systemUiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
-        })
+        // An activity takes one override only, so the app language goes in with the dark mode.
+        val language = AppLanguage.override(base)
+        val amoled = KiboPrefs.SETTINGS_AMOLED.get(base)
+        if (language == null && !amoled) return
+        val override = language ?: Configuration()
+        if (amoled) {
+            val systemUiMode = base.resources.configuration.uiMode
+            override.uiMode =
+                (systemUiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        }
+        activity.applyOverrideConfiguration(override)
     }
 
     fun color(context: Context, id: Int): Int {

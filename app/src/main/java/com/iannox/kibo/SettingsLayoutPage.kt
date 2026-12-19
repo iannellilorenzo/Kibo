@@ -16,48 +16,46 @@ import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
 internal fun SettingsActivity.createLayoutCard(): View {
     val layoutBody = verticalBody()
     layoutBody.addView(createBoolSettingSwitch(
-        title = "Number row (letters)",
-        subtitle = "Pin a dedicated 1-0 row above ABC letters",
+        title = getString(R.string.number_row_letters),
+        subtitle = getString(R.string.number_row_letters_desc),
         setting = KiboPrefs.NUMBER_ROW
     ))
     layoutBody.addView(divider())
     layoutBody.addView(createBoolSettingSwitch(
-        title = "Number row (symbols)",
-        subtitle = "Show 1-0 row inside ?123 special characters",
+        title = getString(R.string.number_row_symbols),
+        subtitle = getString(R.string.number_row_symbols_desc),
         setting = KiboPrefs.SYMBOLS_NUMBER_ROW
     ))
     layoutBody.addView(divider())
     layoutBody.addView(createBoolSettingSwitch(
-        title = "Split layout in landscape",
-        subtitle = "Separate left and right key clusters on wide screens",
+        title = getString(R.string.split_landscape),
+        subtitle = getString(R.string.split_landscape_desc),
         setting = KiboPrefs.SPLIT_LANDSCAPE
     ))
     layoutBody.addView(divider())
     layoutBody.addView(createBoolSettingSwitch(
-        title = "One-handed mode",
-        subtitle = "Narrower keys on one side; the buttons beside them switch sides or go back to " +
-            "full width. Also on the toolbar. A landscape split layout takes precedence",
+        title = getString(R.string.one_handed_mode),
+        subtitle = getString(R.string.one_handed_mode_desc),
         setting = KiboPrefs.ONE_HANDED
     ))
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
-        "One-handed width", "How much of the screen the keys take in one-handed mode",
+        getString(R.string.one_handed_width), getString(R.string.one_handed_width_desc),
         KiboPrefs.ONE_HANDED_WIDTH_PCT, "%"
     ))
     layoutBody.addView(divider())
     layoutBody.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(6))
-        addView(subsectionTitle("Emoji key"))
+        addView(subsectionTitle(getString(R.string.emoji_key)))
         addView(subsectionSubtitle(
-            "Which key opens the emoji panel: a long press on the comma, a key of its own beside " +
-                "the space bar, or none. The toolbar's emoji button is set on the Toolbar page"
+            getString(R.string.emoji_key_desc)
         ))
         addView(createSegmentedSelector(
             options = listOf(
-                KiboPrefs.EMOJI_KEY_COMMA to "Hold comma",
-                KiboPrefs.EMOJI_KEY_OWN to "Own key",
-                KiboPrefs.EMOJI_KEY_NONE to "None"
+                KiboPrefs.EMOJI_KEY_COMMA to getString(R.string.emoji_key_comma),
+                KiboPrefs.EMOJI_KEY_OWN to getString(R.string.emoji_key_own),
+                KiboPrefs.EMOJI_KEY_NONE to getString(R.string.emoji_key_none)
             ),
             current = { KiboPrefs.EMOJI_KEY_PLACEMENT.get(this@createLayoutCard) }
         ) { placement ->
@@ -66,7 +64,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
     })
     layoutBody.addView(divider())
     val emojiTabSwatches = createColorSwatchRow(
-        dialogTitle = "Emoji tab color",
+        dialogTitle = getString(R.string.emoji_tab_color),
         current = { KiboPrefs.EMOJI_TAB_COLOR.get(this) },
         onPick = { KiboPrefs.EMOJI_TAB_COLOR.set(this, it) }
     )
@@ -75,10 +73,10 @@ internal fun SettingsActivity.createLayoutCard(): View {
     layoutBody.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(4))
-        addView(subsectionTitle("Emoji category color"))
+        addView(subsectionTitle(getString(R.string.emoji_category_color)))
         addView(subsectionSubtitle(
-            if (dynamicTheme) "Inherited automatically from Material You wallpaper palette"
-            else "Behind the emoji category you are looking at"
+            if (dynamicTheme) getString(R.string.color_from_material_you)
+            else getString(R.string.emoji_tab_color_desc)
         ))
         addView(emojiTabSwatches)
     })
@@ -86,10 +84,10 @@ internal fun SettingsActivity.createLayoutCard(): View {
     layoutBody.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(4))
-        addView(subsectionTitle("Emoji ABC key color"))
-        addView(subsectionSubtitle("The key that leaves the emoji panel, in every theme"))
+        addView(subsectionTitle(getString(R.string.emoji_abc_key_color)))
+        addView(subsectionSubtitle(getString(R.string.emoji_abc_key_color_desc)))
         addView(createColorSwatchRow(
-            dialogTitle = "ABC key color",
+            dialogTitle = getString(R.string.abc_key_color),
             current = { KiboPrefs.EMOJI_ABC_COLOR.get(this@createLayoutCard) },
             presets = DARK_SWATCH_COLORS,
             onPick = { KiboPrefs.EMOJI_ABC_COLOR.set(this@createLayoutCard, it) }
@@ -99,9 +97,9 @@ internal fun SettingsActivity.createLayoutCard(): View {
     layoutBody.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(6))
-        addView(subsectionTitle("Default skin tone"))
+        addView(subsectionTitle(getString(R.string.default_skin_tone)))
         addView(subsectionSubtitle(
-            "For every emoji that has skin tones; a tone picked by holding an emoji stays its own"
+            getString(R.string.default_skin_tone_desc)
         ))
         addView(createSegmentedSelector(
             options = listOf("", "🏻", "🏼", "🏽", "🏾", "🏿")
@@ -113,28 +111,28 @@ internal fun SettingsActivity.createLayoutCard(): View {
     })
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
-        title = "Key row height",
-        subtitle = "Vertical height of each keyboard row",
+        title = getString(R.string.key_row_height),
+        subtitle = getString(R.string.key_row_height_desc),
         setting = KiboPrefs.KEY_HEIGHT_DP,
         unit = "dp"
     ))
     layoutBody.addView(divider())
     layoutBody.addView(createIntSettingSlider(
-        "Bottom padding",
-        "Extra space under the keyboard, so the bottom row sits where your thumbs rest",
+        getString(R.string.bottom_padding),
+        getString(R.string.bottom_padding_desc),
         KiboPrefs.KEYBOARD_BOTTOM_PAD_DP,
         "dp"
     ))
     layoutBody.addView(divider())
     layoutBody.addView(subsectionSubtitle(
-        "Row heights, relative to Key row height: make the rows your thumbs reach most taller"
+        getString(R.string.row_heights_desc)
     ))
     val rowNames = listOf(
-        "Space bar row" to "?123, comma, space, period and Enter",
-        "Bottom letter row" to "Between Shift and Backspace",
-        "Middle letter row" to "The second row of letters",
-        "Top letter row" to "The first row of letters",
-        "Number row" to "Only shown while the number row is on"
+        getString(R.string.space_bar_row) to getString(R.string.space_bar_row_desc),
+        getString(R.string.bottom_letter_row) to getString(R.string.bottom_letter_row_desc),
+        getString(R.string.middle_letter_row) to getString(R.string.middle_letter_row_desc),
+        getString(R.string.top_letter_row) to getString(R.string.top_letter_row_desc),
+        getString(R.string.number_row) to getString(R.string.number_row_desc)
     )
     for (i in rowNames.indices.reversed()) {
         layoutBody.addView(createIntSettingSlider(
@@ -145,9 +143,9 @@ internal fun SettingsActivity.createLayoutCard(): View {
     layoutBody.addView(createKeyLayoutEditorSection())
 
     return createLockableGroupCard(
-        groupTitle = "Layout & Geometry",
+        title = R.string.page_layout,
         icon = R.drawable.ic_set_keyboard,
-        summary = "Number rows, one-handed, layouts",
+        summary = R.string.page_layout_summary,
         body = layoutBody,
         group = KiboPrefs.SettingsGroup.LAYOUT,
         withPreview = true
@@ -176,15 +174,14 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
     }
 
     labelCol.addView(TextView(this).apply {
-        text = "Customize key positions"
+        text = getString(R.string.key_positions)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(uiColor(R.color.key_text))
     })
 
     labelCol.addView(TextView(this).apply {
-        text = "Tap any key below and type its replacement (existing keys swap automatically). " +
-            "Each language has its own letter layout"
+        text = getString(R.string.key_positions_desc)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(uiColor(R.color.key_text))
         alpha = 0.7f
@@ -192,7 +189,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
     })
 
     val resetLayoutBtn = Button(this).apply {
-        text = "Reset"
+        text = getString(R.string.reset)
         isAllCaps = false
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = Typeface.DEFAULT_BOLD
@@ -272,7 +269,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
     }
 
     val applyBtn = Button(this).apply {
-        text = "Swap"
+        text = getString(R.string.swap)
         isAllCaps = false
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
@@ -374,7 +371,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
                     }
                     setOnClickListener {
                         selectedSlot = slot
-                        promptLabel.text = "Replace '$ch' with:"
+                        promptLabel.text = getString(R.string.replace_key_with, ch.toString())
                         charInput.setText("")
                         editorBar.visibility = View.VISIBLE
                         rebuildPreview()
@@ -398,7 +395,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
                     if (KeyboardLayouts.isLetterKey(newChar)) {
                         KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
                     } else {
-                        showNotice("Letter keys take a letter or an apostrophe. Symbols go on the symbol pages.", NoticeTone.ERROR)
+                        showNotice(getString(R.string.key_positions_letters_only), NoticeTone.ERROR)
                     }
                 } else {
                     KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
@@ -440,15 +437,15 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
 
     resetLayoutBtn.setOnClickListener {
         android.app.AlertDialog.Builder(this)
-            .setTitle("Reset key layout?")
-            .setMessage("Every language's letters and both symbol pages go back to the standard order.")
-            .setPositiveButton("Reset") { _, _ ->
+            .setTitle(getString(R.string.reset_key_layout))
+            .setMessage(getString(R.string.reset_key_layout_message))
+            .setPositiveButton(getString(R.string.reset)) { _, _ ->
                 KiboPrefs.resetCustomLayouts(this)
                 selectedSlot = -1
                 editorBar.visibility = View.GONE
                 rebuildPreview()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
@@ -479,7 +476,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
     }
     langBar.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
     langBar.addView(TextView(this).apply {
-        text = "Copy to\u2026"
+        text = getString(R.string.copy_to)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(uiColor(R.color.key_text))
@@ -490,16 +487,19 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
             val names = targets.map { KeyboardLayouts.spaceLabel(it) }.toTypedArray()
             val checked = BooleanArray(targets.size)
             android.app.AlertDialog.Builder(this@createKeyLayoutEditorSection)
-                .setTitle("Copy the ${KeyboardLayouts.spaceLabel(editLang)} letters to")
+                .setTitle(getString(R.string.copy_letters_to, KeyboardLayouts.spaceLabel(editLang)))
                 .setMultiChoiceItems(names, checked) { _, which, isChecked -> checked[which] = isChecked }
-                .setPositiveButton("Copy") { _, _ ->
+                .setPositiveButton(getString(R.string.copy)) { _, _ ->
                     val chosen = targets.filterIndexed { i, _ -> checked[i] }
                     if (chosen.isNotEmpty()) {
                         KiboPrefs.copyLetterRows(this@createKeyLayoutEditorSection, editLang, chosen)
-                        showNotice("Layout copied to ${chosen.joinToString { KeyboardLayouts.spaceLabel(it) }}", NoticeTone.SUCCESS)
+                        showNotice(
+                            getString(R.string.layout_copied_to, chosen.joinToString { KeyboardLayouts.spaceLabel(it) }),
+                            NoticeTone.SUCCESS
+                        )
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getString(R.string.cancel), null)
                 .showStyled()
         }
     })

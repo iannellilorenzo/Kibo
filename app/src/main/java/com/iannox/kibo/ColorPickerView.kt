@@ -50,7 +50,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
 
         val before = View(context).apply {
             background = swatch(initial or OPAQUE, left = true)
-            contentDescription = "Previous color, tap to go back to it"
+            contentDescription = context.getString(R.string.previous_color)
             setOnClickListener { setColor(initial or OPAQUE) }
         }
         val compare = LinearLayout(context).apply {
@@ -72,7 +72,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
                 setColor(context.uiColor(R.color.key_action_bg))
             }
             setPadding(dp(12), 0, dp(12), 0)
-            contentDescription = "Hex color"
+            contentDescription = context.getString(R.string.hex_color)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -99,7 +99,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
     /** Colors picked before, so one can be reused for another part of the keyboard in one tap. */
     private fun addRecentRow(recent: IntArray) {
         addView(TextView(context).apply {
-            text = "Recent"
+            text = context.getString(R.string.recent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(ink)
             alpha = 0.7f
@@ -108,7 +108,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         for (c in recent) {
             val opaque = c or OPAQUE
             val dot = View(context).apply {
-                contentDescription = "Recent color ${hexOf(c)}"
+                contentDescription = context.getString(R.string.recent_color, hexOf(c))
                 setOnClickListener { setColor(opaque) }
             }
             recentDots += dot to opaque
@@ -125,7 +125,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
     private fun render() {
         color = Color.HSVToColor(hsv)
         after.background = swatch(color, left = false)
-        after.contentDescription = "New color ${hexOf(color)}"
+        after.contentDescription = context.getString(R.string.new_color, hexOf(color))
         if (!typing) {
             typing = true
             hex.setText(hexOf(color))
@@ -205,7 +205,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
 
         init {
-            contentDescription = "Saturation and brightness"
+            contentDescription = context.getString(R.string.saturation_and_brightness)
         }
 
         override fun pick(x: Float, y: Float) {
@@ -236,7 +236,7 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         private val bar = RectF()
 
         init {
-            contentDescription = "Hue"
+            contentDescription = context.getString(R.string.hue)
         }
 
         override fun pick(x: Float, y: Float) {

@@ -167,7 +167,7 @@ private class NoticeView(
             alpha = 0.7f
             scaleType = ImageView.ScaleType.CENTER
             background = ripple(text)
-            contentDescription = "Dismiss"
+            contentDescription = context.getString(R.string.dismiss)
             setOnClickListener { dismiss(animate = true) }
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
 

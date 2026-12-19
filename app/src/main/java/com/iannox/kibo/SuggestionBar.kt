@@ -8,7 +8,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.text.SpannableStringBuilder
+import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.StyleSpan
@@ -234,7 +234,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            contentDescription = "Dismiss"
+            contentDescription = context.getString(R.string.dismiss)
             setPadding(dp(12), 0, dp(10), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
@@ -428,10 +428,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         removalLabel.apply {
             val quoted = "“$word”"
-            val (before, after) = if (removalDone) "" to " won’t be suggested" else "Never suggest " to "?"
-            text = SpannableStringBuilder(before).apply {
-                append(quoted, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append(after)
+            val message = context.getString(if (removalDone) R.string.wont_be_suggested else R.string.never_suggest, quoted)
+            val start = message.indexOf(quoted)
+            text = SpannableString(message).apply {
+                setSpan(StyleSpan(Typeface.BOLD), start, start + quoted.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             setTextColor(palette.keyText)
             val icon = context.getDrawable(R.drawable.ic_sugg_remove)?.mutate()?.apply {
@@ -442,8 +442,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             setCompoundDrawablesRelative(icon, null, null, null)
         }
         removalConfirm.apply {
-            text = if (removalDone) "Undo" else "Remove"
-            contentDescription = if (removalDone) "Undo removing $word" else "Remove $word from suggestions"
+            text = context.getString(if (removalDone) R.string.undo else R.string.remove)
+            contentDescription =
+                context.getString(if (removalDone) R.string.undo_removing else R.string.remove_from_suggestions, word)
             setTextColor(if (removalDone) accentColor else onRemovalColor())
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()

@@ -51,14 +51,14 @@ internal class EmojiPanel(private val host: PanelHost) {
         val recent = KiboPrefs.getRecentEmoji(context)
         // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
         val recentForms = recent.map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
-        val sections = listOf(EmojiData.Category("Recent", "\uD83D\uDD58", recentForms)) +
+        val sections = listOf(EmojiData.Category(R.string.recent, "\uD83D\uDD58", recentForms)) +
             EmojiData.categories(context)
         val panel = LinearLayout(context).apply {
             orientation = VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, totalHeightPx)
         }
         val grid = EmojiGridView(context).apply {
-            setContent(sections, palette.keyText, palette.keyBg, "Emoji you use show up here")
+            setContent(sections, palette.keyText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
             tones = KiboPrefs.getEmojiTones(context)
             defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
             onPick = { commit(it) }
@@ -119,7 +119,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             setImageResource(R.drawable.ic_key_enter_search)
             imageTintList = ColorStateList.valueOf(palette.keyText)
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Search emoji"
+            contentDescription = context.getString(R.string.search_emoji)
             layoutParams = LayoutParams(dp(40), LayoutParams.MATCH_PARENT)
             setOnClickListener { openSearch() }
         })
@@ -132,7 +132,7 @@ internal class EmojiPanel(private val host: PanelHost) {
                 text = section.icon
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                contentDescription = section.name
+                contentDescription = context.getString(section.name)
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener {
                     host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -146,7 +146,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             setImageResource(R.drawable.ic_key_backspace)
             imageTintList = ColorStateList.valueOf(palette.keyText)
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Delete"
+            contentDescription = context.getString(R.string.delete)
             background = host.keyBackground(STYLE_ACTION)
             layoutParams = LayoutParams(dp(56), LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) }
             setOnTouchListener { v, ev ->
@@ -294,7 +294,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             setImageResource(R.drawable.ic_tb_left)
             imageTintList = ColorStateList.valueOf(palette.keyText)
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "Back to emoji"
+            contentDescription = context.getString(R.string.back_to_emoji)
             layoutParams = LayoutParams(dp(36), LayoutParams.MATCH_PARENT)
             setOnClickListener { switchTo(Panel.EMOJI) }
         })
@@ -332,7 +332,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     private fun updateSearch() {
         val query = query.toString()
         searchLabel?.apply {
-            text = query.ifEmpty { "Search emoji" }
+            text = query.ifEmpty { context.getString(R.string.search_emoji) }
             setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
         }
         val results = searchResults ?: return

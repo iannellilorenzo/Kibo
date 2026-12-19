@@ -15,8 +15,8 @@ import android.widget.TextView
 internal fun SettingsActivity.createCorrectionCard(): View {
     val correctionBody = verticalBody()
     val autoCorrectRow = createBoolSettingSwitch(
-        title = "Auto-correction",
-        subtitle = "Replace clear typos with the primary suggestion when a word ends with Space or punctuation",
+        title = getString(R.string.auto_correction),
+        subtitle = getString(R.string.auto_correction_desc),
         setting = KiboPrefs.AUTO_CORRECT_ENABLED
     )
 
@@ -26,11 +26,11 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     }
 
     val accentSubtitleView = subsectionSubtitle("")
-    accentPickerSection.addView(subsectionTitle("Replacement accent color"))
+    accentPickerSection.addView(subsectionTitle(getString(R.string.replacement_accent_color)))
     accentPickerSection.addView(accentSubtitleView)
 
     val swatchesRow = createColorSwatchRow(
-        dialogTitle = "Accent color",
+        dialogTitle = getString(R.string.accent_color),
         current = { KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this) },
         onPick = { KiboPrefs.SUGGESTION_ACCENT_COLOR.set(this, it) }
     )
@@ -42,9 +42,9 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         val isDynamicTheme = KiboPrefs.THEME_MODE.get(this) == KiboPrefs.THEME_DYNAMIC
 
         accentSubtitleView.text = when {
-            !isAccentMode -> "Switch highlight style to Accent to customize color"
-            isDynamicTheme -> "Inherited automatically from Material You wallpaper palette"
-            else -> "Choose accent color for static Dark, AMOLED, and Light themes"
+            !isAccentMode -> getString(R.string.accent_color_needs_accent)
+            isDynamicTheme -> getString(R.string.color_from_material_you)
+            else -> getString(R.string.accent_color_desc)
         }
         val allowCustomColor = suggestionsOn && isAccentMode && !isDynamicTheme
         setViewTreeEnabled(swatchesRow, allowCustomColor)
@@ -55,14 +55,14 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(6))
     }
-    highlightSelectorContainer.addView(subsectionTitle("Replacement highlight style"))
+    highlightSelectorContainer.addView(subsectionTitle(getString(R.string.highlight_style)))
     highlightSelectorContainer.addView(
-        subsectionSubtitle("Visual indicator on the primary suggestion that Space will insert")
+        subsectionSubtitle(getString(R.string.highlight_style_desc))
     )
     highlightSelectorContainer.addView(createSegmentedSelector(
         options = listOf(
-            KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to "Bold",
-            KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to "Accent"
+            KiboPrefs.SUGGESTION_HIGHLIGHT_BOLD to getString(R.string.highlight_bold),
+            KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT to getString(R.string.highlight_accent)
         ),
         current = { KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(this) }
     ) { modeVal ->
@@ -71,8 +71,8 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     })
 
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Suggestion strip",
-        subtitle = "Show offline word predictions and corrections above the toolbar",
+        title = getString(R.string.suggestion_strip),
+        subtitle = getString(R.string.suggestion_strip_desc),
         setting = KiboPrefs.SUGGESTIONS_ENABLED
     ) { checked ->
         setViewTreeEnabled(autoCorrectRow, checked)
@@ -82,39 +82,39 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     correctionBody.addView(autoCorrectRow)
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Backspace undoes a correction",
-        subtitle = "Right after an auto-correction, Backspace brings back what you typed",
+        title = getString(R.string.undo_autocorrect),
+        subtitle = getString(R.string.undo_autocorrect_desc),
         setting = KiboPrefs.UNDO_AUTOCORRECT
     ))
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Correct the word before a swipe",
-        subtitle = "Swiping right after a typed word fixes that word as Space would; off, it stays as typed",
+        title = getString(R.string.correct_before_glide),
+        subtitle = getString(R.string.correct_before_glide_desc),
         setting = KiboPrefs.CORRECT_BEFORE_GLIDE
     ))
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Split words typed together",
-        subtitle = "Offer “ciao come” for “ciaocome”, and correct to it when it is clear",
+        title = getString(R.string.split_words),
+        subtitle = getString(R.string.split_words_desc),
         setting = KiboPrefs.SPLIT_WORDS
     ))
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Emoji suggestions",
-        subtitle = "A word that names an emoji offers it in the suggestion bar (pizza \u2192 \uD83C\uDF55); a tap writes it after the word",
+        title = getString(R.string.emoji_suggestions),
+        subtitle = getString(R.string.emoji_suggestions_desc),
         setting = KiboPrefs.EMOJI_SUGGESTIONS
     ))
     correctionBody.addView(divider())
 
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Auto-capitalization",
-        subtitle = "Capitalize first word and after sentence punctuation",
+        title = getString(R.string.auto_capitalization),
+        subtitle = getString(R.string.auto_capitalization_desc),
         setting = KiboPrefs.AUTO_CAPS
     ))
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
-        title = "Double-space period",
-        subtitle = "Tap Space twice quickly after a word to end the sentence",
+        title = getString(R.string.double_space_period),
+        subtitle = getString(R.string.double_space_period_desc),
         setting = KiboPrefs.DOUBLE_SPACE_PERIOD
     ))
     correctionBody.addView(divider())
@@ -130,9 +130,9 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     themeDependentRefreshers += { updateAccentPickerState() }
 
     return createLockableGroupCard(
-        groupTitle = "Text correction",
+        title = R.string.page_typing,
         icon = R.drawable.ic_set_typing,
-        summary = "Autocorrect, suggestions, capitals",
+        summary = R.string.page_typing_summary,
         body = correctionBody,
         group = KiboPrefs.SettingsGroup.TYPING,
         onApplyExtraState = { locked ->
@@ -150,10 +150,9 @@ private fun SettingsActivity.createAutoPairSection(): View {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(8))
     }
-    section.addView(subsectionTitle("Close brackets and quotes"))
+    section.addView(subsectionTitle(getString(R.string.auto_pairs)))
     section.addView(subsectionSubtitle(
-        "Typing an opening one writes its pair with the cursor in between, or wraps the selected text. " +
-            "Typing the closing one steps over it, and Backspace on an empty pair removes both"
+        getString(R.string.auto_pairs_desc)
     ))
     val perRow = 4
     for (rowPairs in KiboPrefs.AUTO_PAIRS.chunked(perRow)) {
@@ -179,7 +178,7 @@ private fun SettingsActivity.autoPairChip(pair: String) = TextView(this).apply {
     gravity = Gravity.CENTER
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
     typeface = mediumFont
-    contentDescription = "Close $pair automatically"
+    contentDescription = getString(R.string.close_pair, pair)
     setPadding(0, dp(10), 0, dp(10))
     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
         marginEnd = dp(6)
@@ -206,10 +205,9 @@ private fun SettingsActivity.createAutocorrectDiagnostics(): View {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(8))
     }
-    section.addView(subsectionTitle("Autocorrect diagnostics"))
+    section.addView(subsectionTitle(getString(R.string.autocorrect_diagnostics)))
     section.addView(subsectionSubtitle(
-        "Type a word (cjao, say) and the one before it to see the candidates Kibo weighs, with their scores and dictionary counts. " +
-            "A word no dictionary knows stays as typed unless a candidate scores above the bar shown"
+        getString(R.string.autocorrect_diagnostics_desc)
     ))
     fun input(hintText: String) = EditText(this).apply {
         hint = hintText
@@ -222,10 +220,10 @@ private fun SettingsActivity.createAutocorrectDiagnostics(): View {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
     }
-    val prevInput = input("Previous word").apply {
+    val prevInput = input(getString(R.string.tool_word_left)).apply {
         (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
     }
-    val wordInput = input("Typed word")
+    val wordInput = input(getString(R.string.typed_word))
     section.addView(LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(0, dp(8), 0, dp(8))
@@ -255,12 +253,12 @@ private fun SettingsActivity.createAutocorrectDiagnostics(): View {
         output.text = "typed: $typed  after: ${prev.ifEmpty { "-" }}\nlearned from you: $learnedState\n" +
             KrustBridge.safeExplainPrediction(typed, prev)
     }
-    section.addView(createActionButton("Copy result") {
+    section.addView(createActionButton(getString(R.string.copy_result)) {
         val text = output.text?.toString().orEmpty()
         if (text.isEmpty()) return@createActionButton
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo autocorrect diagnostics", text))
-        noticeCopied("Diagnostics copied")
+        noticeCopied(getString(R.string.diagnostics_copied))
     })
     val watcher = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

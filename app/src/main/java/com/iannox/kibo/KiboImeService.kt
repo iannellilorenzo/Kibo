@@ -31,6 +31,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private var keyboardView: KeyboardView? = null
+    private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
     private val corrections = AutoCorrections { rec ->
         if (rec != null) showRevertOptions(rec) else keyboardView?.setAutoCorrectRevertCandidate(null)
@@ -576,8 +577,9 @@ class KiboImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         clipboardSync.sync()
+        viewLanguage = KiboPrefs.APP_LANGUAGE.get(this)
         val view = KeyboardView(
-            context = this,
+            context = AppLanguage.localize(this),
             sendCommand = { action, payload -> handleRustCommand(action, payload) },
             onEditorCommand = { perform(it) },
             clipboardProvider = {
@@ -622,6 +624,8 @@ class KiboImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // The keyboard's texts are looked up as its views are built.
+        if (KiboPrefs.APP_LANGUAGE.get(this) != viewLanguage) setInputView(onCreateInputView())
         editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)

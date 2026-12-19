@@ -73,7 +73,8 @@ right after it does the same.
 Italian, English, Spanish, German and French, switched from the space bar, each with its own
 layout and accent order. Import AOSP `.dict` files (e.g. HeliBoard's) or plain frequency lists:
 word pairs give sentence context from day one. A personal dictionary holds your exact spellings
-and text shortcuts, and imports and exports Gboard's TSV.
+and text shortcuts, and imports and exports Gboard's TSV. Kibo's own screens and buttons
+speak English or Italian, picked in **Preferences** or following the phone.
 
 ### 🎨 Make it yours, and see it as you go
 Four themes (Material You, Dark, AMOLED and Light), a color picker for the glide trail and

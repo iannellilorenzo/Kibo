@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import com.iannox.kibo.SettingsActivity.Companion.PAGE_TOOLBAR
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,10 +21,10 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     }
 
     val modeSelector = createTwoOptionSelectorRow(
-        title = "Toolbar overflow behavior",
-        subtitle = "Swipe horizontally on 1 row or wrap tools evenly onto multiple rows",
-        leftLabel = "Scrollable (1 row)",
-        rightLabel = "Multi-row wrap",
+        title = getString(R.string.toolbar_overflow),
+        subtitle = getString(R.string.toolbar_overflow_desc),
+        leftLabel = getString(R.string.toolbar_scrollable),
+        rightLabel = getString(R.string.toolbar_multi_row),
         initialRightSelected = KiboPrefs.TOOLBAR_MULTI_ROW.get(this)
     ) { multiRow ->
         KiboPrefs.TOOLBAR_MULTI_ROW.set(this, multiRow)
@@ -36,7 +35,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     }
 
     val subtitleHint = TextView(this).apply {
-        text = "Drag ⋮⋮ on the left to reorder • Check items to show in toolbar"
+        text = getString(R.string.toolbar_reorder_hint)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(uiColor(R.color.key_text))
         alpha = 0.7f
@@ -53,15 +52,15 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     }
 
     body.addView(createBoolSettingSwitch(
-        title = "Show command toolbar",
-        subtitle = "Pin customizable action bar above keyboard",
+        title = getString(R.string.show_toolbar),
+        subtitle = getString(R.string.show_toolbar_desc),
         setting = KiboPrefs.TOOLBAR_ENABLED
     ) { checked ->
         applySubControlsState(checked)
     })
     sharedRow = createBoolSettingSwitch(
-        title = "Share the suggestion row",
-        subtitle = "Tools show while there are no words to suggest, so the keyboard is one row shorter",
+        title = getString(R.string.shared_row),
+        subtitle = getString(R.string.shared_row_desc),
         setting = KiboPrefs.TOOLBAR_SHARED_ROW
     ) {
         applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
@@ -78,9 +77,9 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
         listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
     }
     return createLockableGroupCard(
-        groupTitle = PAGE_TOOLBAR,
+        title = R.string.page_toolbar,
         icon = R.drawable.ic_set_toolbar,
-        summary = "Which tools show, in what order",
+        summary = R.string.page_toolbar_summary,
         body = body,
         group = KiboPrefs.SettingsGroup.TOOLBAR,
         withPreview = true
@@ -211,7 +210,7 @@ private fun SettingsActivity.buildDraggableToolbarRow(
         imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
         alpha = 0.65f
         scaleType = ImageView.ScaleType.CENTER
-        contentDescription = "Drag to reorder ${item.tool.title}"
+        contentDescription = getString(R.string.drag_to_reorder, getString(item.tool.title))
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
     }
 
@@ -240,7 +239,7 @@ private fun SettingsActivity.buildDraggableToolbarRow(
     }
 
     val titleView = TextView(this).apply {
-        text = item.tool.title
+        text = getString(item.tool.title)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(uiColor(R.color.key_text))

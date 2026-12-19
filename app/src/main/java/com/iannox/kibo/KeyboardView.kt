@@ -662,7 +662,7 @@ class KeyboardView(
                 setOnClickListener { flipSharedRow() }
                 setOnLongClickListener {
                     triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                    openSettings(SettingsActivity.PAGE_TOOLBAR)
+                    openSettings(R.string.page_toolbar)
                     true
                 }
             }
@@ -746,9 +746,9 @@ class KeyboardView(
                         imageTintList = ColorStateList.valueOf(fgColor)
                         scaleType = ImageView.ScaleType.CENTER
                         contentDescription = when (spec.code) {
-                            KrustBridge.KEY_SHIFT -> "Shift"
-                            KrustBridge.KEY_BACKSPACE -> "Delete"
-                            KEY_EMOJI -> "Emoji"
+                            KrustBridge.KEY_SHIFT -> context.getString(R.string.shift)
+                            KrustBridge.KEY_BACKSPACE -> context.getString(R.string.delete)
+                            KEY_EMOJI -> context.getString(R.string.emoji)
                             else -> null
                         }
                         background = bgDrawable
@@ -825,7 +825,7 @@ class KeyboardView(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(fg)
-                contentDescription = tool.title
+                contentDescription = context.getString(tool.title)
                 background = bg
                 isClickable = true
                 isFocusable = true
@@ -836,7 +836,7 @@ class KeyboardView(
                 setImageResource(tool.iconRes)
                 imageTintList = ColorStateList.valueOf(fg)
                 scaleType = ImageView.ScaleType.CENTER
-                contentDescription = tool.title
+                contentDescription = context.getString(tool.title)
                 background = bg
                 minimumWidth = 0
                 minimumHeight = 0
@@ -864,7 +864,7 @@ class KeyboardView(
         } else {
             btnView.setOnLongClickListener {
                 triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                tooltip.show(it, tool.title)
+                tooltip.show(it, context.getString(tool.title))
                 true
             }
             btnView.setOnTouchListener { _, ev ->
@@ -894,7 +894,7 @@ class KeyboardView(
     }
 
     /** CLEAR_TOP + SINGLE_TOP reuse an open Settings, which then switches to [page] in onNewIntent. */
-    private fun openSettings(page: String? = null) {
+    private fun openSettings(page: Int? = null) {
         val intent = Intent(context, SettingsActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (page != null) putExtra(SettingsActivity.EXTRA_PAGE, page)
@@ -1643,13 +1643,13 @@ class KeyboardView(
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, (100 - oneHandedWidthPct).toFloat())
             addView(oneHandedButton(
                 if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right,
-                "Move keyboard to the other side"
+                context.getString(R.string.one_handed_switch_side)
             ) {
                 oneHandedRight = !oneHandedRight
                 KiboPrefs.ONE_HANDED_RIGHT.set(context, oneHandedRight)
                 mainHandler.post { renderLayout() }
             })
-            addView(oneHandedButton(R.drawable.ic_one_handed_exit, "Full-width keyboard") { setOneHanded(false) })
+            addView(oneHandedButton(R.drawable.ic_one_handed_exit, context.getString(R.string.full_width_keyboard)) { setOneHanded(false) })
         }
         oneHandedControls = controls
         addView(LinearLayout(context).apply {
@@ -1894,7 +1894,7 @@ class KeyboardView(
             }
             tooltip.flash(
                 toggle,
-                "Tap: tools over the words\nSwipe the row sideways: switch\nHold: toolbar settings",
+                context.getString(R.string.shared_row_tip),
                 SHARED_ROW_TIP_MS
             )
             sharedRowTipAt = android.os.SystemClock.uptimeMillis()
@@ -1966,7 +1966,7 @@ class KeyboardView(
             visibility = if (hasWords) VISIBLE else GONE
             background = toolbarButtonBackground(toolsOverWords)
             imageTintList = ColorStateList.valueOf(if (toolsOverWords) palette.keyEnterText else palette.keyText)
-            contentDescription = if (toolsOverWords) "Show suggestions" else "Show tools"
+            contentDescription = context.getString(if (toolsOverWords) R.string.show_suggestions else R.string.show_tools)
         }
         if (hasWords && !sharedRowTipShown) showSharedRowTip()
         if (shared == null) {

@@ -92,7 +92,7 @@ class SettingsActivity : Activity() {
     private val sections = ArrayList<Section>()
     // Visibility each view had before the search hid it, restored when the query changes.
     internal val hiddenBySearch = HashMap<View, Int>()
-    private var scrollRoot: ScrollView? = null
+    internal var scrollRoot: ScrollView? = null
     private var setupCard: LinearLayout? = null
     private var searchBar: EditText? = null
     private var categoryList: View? = null

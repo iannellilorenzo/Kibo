@@ -2,11 +2,8 @@ package com.iannox.kibo
 
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -73,8 +70,20 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
     body.addView(subtitleHint)
     body.addView(listContainer)
 
+    val reorder = DragReorder(
+        list = listContainer,
+        page = ::scrollRoot,
+        onLifted = { row, lifted ->
+            row.background = toolbarRowBackground(lifted)
+            row.elevation = if (lifted) dp(4).toFloat() else 0f
+        },
+        onMoved = { from, to ->
+            items.add(to, items.removeAt(from))
+            KiboPrefs.saveToolbarConfig(this, items)
+        }
+    )
     for (item in items) {
-        listContainer.addView(buildDraggableToolbarRow(item, items, listContainer))
+        listContainer.addView(buildDraggableToolbarRow(item, items, reorder))
     }
     return createLockableGroupCard(
         title = R.string.page_toolbar,
@@ -179,23 +188,20 @@ private fun SettingsActivity.createTwoOptionSelectorRow(
     return wrapper
 }
 
-private fun SettingsActivity.buildDraggableToolbarRow(
-    item: KiboPrefs.ToolbarItemConfig,
-    items: MutableList<KiboPrefs.ToolbarItemConfig>,
-    listContainer: LinearLayout
-): LinearLayout {
-    val normalBg = roundedBox(uiColor(R.color.key_action_bg), 10)
-    val draggingBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(10).toFloat()
-        setColor(uiColor(R.color.key_action_bg))
-        setStroke(dp(2), uiColor(R.color.key_enter_bg))
+private fun SettingsActivity.toolbarRowBackground(lifted: Boolean) =
+    roundedBox(uiColor(R.color.key_action_bg), 10).apply {
+        if (lifted) setStroke(dp(2), uiColor(R.color.key_enter_bg))
     }
 
+private fun SettingsActivity.buildDraggableToolbarRow(
+    item: KiboPrefs.ToolbarItemConfig,
+    items: List<KiboPrefs.ToolbarItemConfig>,
+    reorder: DragReorder
+): LinearLayout {
     val row = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = normalBg
+        background = toolbarRowBackground(lifted = false)
         setPadding(dp(6), dp(6), dp(10), dp(6))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -255,69 +261,7 @@ private fun SettingsActivity.buildDraggableToolbarRow(
         }
     }
 
-    // The row follows the finger and the others slide aside; the list itself is reordered once,
-    // on release, because removing the touched row mid-drag makes Android cancel the gesture.
-    var fromIndex = -1
-    var toIndex = -1
-    var startRawY = 0f
-    fun settle() {
-        if (fromIndex < 0) return
-        for (i in 0 until listContainer.childCount) listContainer.getChildAt(i).translationY = 0f
-        row.background = normalBg
-        row.elevation = 0f
-        if (toIndex != fromIndex) {
-            items.add(toIndex, items.removeAt(fromIndex))
-            listContainer.removeView(row)
-            listContainer.addView(row, toIndex)
-        }
-        fromIndex = -1
-        KiboPrefs.saveToolbarConfig(this, items)
-    }
-
-    dragHandle.setOnTouchListener { v, event ->
-        if (!v.isEnabled) return@setOnTouchListener false
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                v.parent?.requestDisallowInterceptTouchEvent(true)
-                fromIndex = listContainer.indexOfChild(row)
-                toIndex = fromIndex
-                startRawY = event.rawY
-                row.background = draggingBg
-                row.elevation = dp(4).toFloat()
-                row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (fromIndex < 0) return@setOnTouchListener true
-                val first = listContainer.getChildAt(0)
-                val last = listContainer.getChildAt(listContainer.childCount - 1)
-                row.translationY = (event.rawY - startRawY)
-                    .coerceIn((first.top - row.top).toFloat(), (last.top - row.top).toFloat())
-                val center = row.top + row.translationY + row.height / 2f
-                var target = fromIndex
-                for (i in 0 until listContainer.childCount) {
-                    val other = listContainer.getChildAt(i)
-                    val otherCenter = other.top + other.height / 2f
-                    if (i < fromIndex && center < otherCenter) target = minOf(target, i)
-                    if (i > fromIndex && center > otherCenter) target = maxOf(target, i)
-                }
-                if (target != toIndex) {
-                    toIndex = target
-                    val slot = (row.height + (row.layoutParams as LinearLayout.LayoutParams).bottomMargin).toFloat()
-                    for (i in 0 until listContainer.childCount) {
-                        if (i == fromIndex) continue
-                        listContainer.getChildAt(i).translationY = when (i) {
-                            in fromIndex + 1..toIndex -> -slot
-                            in toIndex until fromIndex -> slot
-                            else -> 0f
-                        }
-                    }
-                    row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> listContainer.post { settle() }
-        }
-        true
-    }
+    reorder.attach(dragHandle, row)
 
     row.addView(dragHandle)
     row.addView(badgeView)

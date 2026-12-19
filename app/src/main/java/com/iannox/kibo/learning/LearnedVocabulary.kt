@@ -3,6 +3,8 @@ package com.iannox.kibo.learning
 import android.content.Context
 import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.SwipeTrust
+import com.iannox.kibo.TrustStore
 
 /**
  * The words Kibo learned from the user: frequency boosts from committed words plus the
@@ -20,6 +22,16 @@ object LearnedVocabulary {
         words.addAll(uses.keys)
         return words.map { Entry(it, uses[it] ?: 0) }.sortedByDescending { it.uses }
     }
+
+    /** A [word] Kibo stopped writing by itself: autocorrect, or swipes that write [swipedAs] instead. */
+    data class Held(val word: String, val swipedAs: String? = null)
+
+    fun heldWords(context: Context): List<Held> =
+        TrustStore.corrections.held(context).map { Held(it) } + SwipeTrust.held(context).map { Held(it.word, it.meant) }
+
+    fun release(context: Context, held: Held) =
+        if (held.swipedAs == null) TrustStore.corrections.restore(context, held.word)
+        else SwipeTrust.restore(context, SwipeTrust.Swap(held.word, held.swipedAs))
 
     /** Removed words, newest first. */
     fun removedWords(context: Context): List<String> = KiboPrefs.getBlockedWords(context).reversed()
@@ -49,7 +61,11 @@ object LearnedVocabulary {
 
     fun forget(context: Context, words: Collection<String>) = KiboPrefs.forgetLearnedWords(context, words)
 
-    fun forgetAll(context: Context) = KiboPrefs.clearLearnedWords(context)
+    fun forgetAll(context: Context) {
+        KiboPrefs.clearLearnedWords(context)
+        TrustStore.corrections.clear(context)
+        SwipeTrust.clear(context)
+    }
 
     /** Rebuilds the engine, which still holds the boosts of forgotten words. */
     fun applyToEngine(context: Context, onComplete: (() -> Unit)? = null) =

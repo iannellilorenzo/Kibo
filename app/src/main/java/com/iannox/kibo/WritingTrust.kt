@@ -1,11 +1,10 @@
 package com.iannox.kibo
 
 /**
- * Which words autocorrect may write by itself, learned from the corrections the user undid. A word
- * undone more often than kept is still suggested, but no longer written unasked, until it is
- * picked from the bar.
+ * What Kibo may write by itself, learned from what the user undid. A word undone more often than
+ * kept is still suggested, but no longer written unasked, until it is picked from the bar.
  */
-internal class CorrectionTrust(saved: Map<String, Int> = emptyMap()) {
+internal class WritingTrust(saved: Map<String, Int> = emptyMap()) {
     private val doubts = LinkedHashMap(saved)
 
     /** Doubt per word, least recently undone first; words never undone have none. */
@@ -13,7 +12,10 @@ internal class CorrectionTrust(saved: Map<String, Int> = emptyMap()) {
 
     fun mayWrite(word: String): Boolean = (doubts[word] ?: 0) < MAX_DOUBT
 
-    /** Autocorrect wrote [word], or the user picked it. True when [entries] changed. */
+    /** The words not to write, least recently undone first. */
+    val held: List<String> get() = doubts.keys.filterNot(::mayWrite)
+
+    /** Kibo wrote [word], or the user picked it. True when [entries] changed. */
     fun onWritten(word: String): Boolean {
         val doubt = doubts[word] ?: return false
         if (doubt > 1) doubts[word] = doubt - 1 else doubts.remove(word)
@@ -24,6 +26,10 @@ internal class CorrectionTrust(saved: Map<String, Int> = emptyMap()) {
         val doubt = (doubts.remove(word) ?: 0) + UNDONE_DOUBT
         doubts[word] = doubt.coerceAtMost(MAX_DOUBT)
         if (doubts.size > MAX_WORDS) doubts.remove(doubts.keys.first())
+    }
+
+    fun forget(matches: (String) -> Boolean) {
+        doubts.keys.removeAll(matches)
     }
 
     private companion object {

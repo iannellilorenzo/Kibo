@@ -5,8 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CorrectionTrustTest {
-    private val trust = CorrectionTrust()
+class WritingTrustTest {
+    private val trust = WritingTrust()
 
     private fun writeAndUndo(word: String) {
         trust.onWritten(word)
@@ -47,6 +47,16 @@ class CorrectionTrustTest {
         for (i in 0..200) trust.onUndone("word$i")
         assertEquals(200, trust.entries.size)
         assertFalse("word0" in trust.entries)
-        assertEquals(trust.entries, CorrectionTrust(trust.entries).entries)
+        assertEquals(trust.entries, WritingTrust(trust.entries).entries)
+    }
+
+    @Test
+    fun heldWordsCanBeLetGo() {
+        for (word in listOf("casa", "cosa", "caso")) writeAndUndo(word)
+        for (word in listOf("cosa", "casa")) writeAndUndo(word)
+        assertEquals(listOf("cosa", "casa"), trust.held)
+        trust.forget { it == "cosa" }
+        assertEquals(listOf("casa"), trust.held)
+        assertTrue(trust.mayWrite("cosa"))
     }
 }

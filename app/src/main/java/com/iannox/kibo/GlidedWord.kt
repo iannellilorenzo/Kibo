@@ -8,12 +8,16 @@ import android.view.inputmethod.InputConnection
  * whole and the bar can swap it for another reading.
  */
 internal class GlidedWord {
-    class Glide(val prevWord: String, val word: String)
+    /** [readings] are the words the swipe fits, [word] among them. */
+    class Glide(val prevWord: String, val word: String, val readings: List<String>) {
+        fun mayHaveMeant(other: String): Boolean =
+            !other.equals(word, ignoreCase = true) && readings.any { it.equals(other, ignoreCase = true) }
+    }
 
     private var waiting: Glide? = null
 
     /** Writes [word] after [prevWord], with the space the text before it still lacks. */
-    fun write(ic: InputConnection, word: String, prevWord: String) {
+    fun write(ic: InputConnection, word: String, prevWord: String, readings: List<String> = listOf(word)): Glide {
         val before = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
         val needsSpace = before != null && (before.isLetterOrDigit() || before in TextScan.WORD_END_PUNCTUATION)
         // A batch of its own: each glided word is one undo step.
@@ -23,7 +27,7 @@ internal class GlidedWord {
         } finally {
             ic.endBatchEdit()
         }
-        waiting = Glide(prevWord, word)
+        return Glide(prevWord, word, readings).also { waiting = it }
     }
 
     fun isAtCursor(ic: InputConnection): Boolean = atCursor(ic) != null
@@ -41,7 +45,7 @@ internal class GlidedWord {
         } finally {
             ic.endBatchEdit()
         }
-        waiting = Glide(replaced.prevWord, word)
+        waiting = Glide(replaced.prevWord, word, replaced.readings)
         return replaced
     }
 

@@ -63,6 +63,9 @@ class KiboImeService : InputMethodService() {
 
     private val glidedWord = GlidedWord()
 
+    /** Deleted whole by the user; the word written in its place may tell what the swipe meant. */
+    private var deletedGlide: GlidedWord.Glide? = null
+
     private val softSpaces = SoftSpaces()
 
     private val autoPairs = AutoPairs()
@@ -110,10 +113,24 @@ class KiboImeService : InputMethodService() {
         return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
     }
 
-    /** The user deleted the word a glide wrote: its pair count and sample go too. */
+    /** The user deleted the word a glide wrote: what it taught and its sample go too. */
     private fun retract(glide: GlidedWord.Glide) {
-        if (learningAllowed) KiboPrefs.recordWordHistory(this, glide.prevWord, glide.word, -1)
+        unlearnGlide(glide)
+        deletedGlide = glide
         GlideSampleRecorder.discard()
+    }
+
+    private fun unlearnGlide(glide: GlidedWord.Glide) {
+        if (!learningAllowed) return
+        KiboPrefs.recordWordHistory(this, glide.prevWord, glide.word, -1)
+        KiboPrefs.unlearnWord(this, glide.word, LEARN_GLIDED)
+    }
+
+    /** [word] was written and kept after [prevWord], perhaps where a glided word was deleted. */
+    private fun settleDeletedGlide(prevWord: String, word: String) {
+        val deleted = deletedGlide ?: return
+        deletedGlide = null
+        if (learningAllowed && deleted.prevWord == prevWord) SwipeTrust.onReplaced(this, deleted, word)
     }
 
     private fun learnCommittedWord(prevWord: String, word: String, boost: Int) {
@@ -207,7 +224,7 @@ class KiboImeService : InputMethodService() {
                 word.length >= 2 &&
                 word != undoneCorrection?.original &&
                 AutoCorrections.changes(word, top) &&
-                KiboPrefs.mayAutoCorrectTo(this, top.orEmpty())
+                TrustStore.corrections.mayWrite(this, top.orEmpty())
 
         // As on Gboard: the typed word on the left, the word Space will write in the middle.
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
@@ -275,9 +292,10 @@ class KiboImeService : InputMethodService() {
             ic.endBatchEdit()
         }
         settleUndoneCorrection(chosenWord)
+        settleDeletedGlide(prevWord, chosenWord)
         restoreIfRemoved(chosenWord)
         learnCommittedWord(prevWord, chosenWord, LEARN_PICKED)
-        if (learningAllowed) KiboPrefs.recordCorrectionWritten(this, chosenWord)
+        if (learningAllowed) TrustStore.corrections.onWritten(this, chosenWord)
         resetWordPrediction()
         softSpaces.inserted(chosenWord)
     }
@@ -285,8 +303,9 @@ class KiboImeService : InputMethodService() {
     /** Swaps the glided word for an alternative from the bar; it still waits for its space. */
     private fun replaceGlidedWord(ic: InputConnection, chosenWord: String) {
         val replaced = glidedWord.swap(ic, chosenWord) ?: return
+        unlearnGlide(replaced)
         if (learningAllowed) {
-            KiboPrefs.recordWordHistory(this, replaced.prevWord, replaced.word, -1)
+            SwipeTrust.onReplaced(this, replaced, chosenWord)
             GlideSampleRecorder.relabel(chosenWord)
         }
         restoreIfRemoved(chosenWord)
@@ -353,7 +372,7 @@ class KiboImeService : InputMethodService() {
     private fun settleUndoneCorrection(written: String) {
         val undone = undoneCorrection ?: return
         undoneCorrection = null
-        if (learningAllowed && undone.wasWrong(written)) KiboPrefs.recordCorrectionUndone(this, undone.replacement)
+        if (learningAllowed && undone.wasWrong(written)) TrustStore.corrections.onUndone(this, undone.replacement)
     }
 
     /**
@@ -400,7 +419,7 @@ class KiboImeService : InputMethodService() {
                 ?: typedPredictions(typed, previousWord(typed.length)).firstOrNull()
             if (top != null &&
                 (englishI || AutoCorrections.changes(typed, top)) &&
-                KiboPrefs.mayAutoCorrectTo(this, top)
+                TrustStore.corrections.mayWrite(this, top)
             ) {
                 val extracted = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                 val cursorBefore = extracted?.selectionEnd ?: -1
@@ -420,14 +439,16 @@ class KiboImeService : InputMethodService() {
                     undoArmed = true
                 }
 
+                settleDeletedGlide(prevWord, top)
                 learnCommittedWord(prevWord, top, LEARN_CORRECTED)
-                if (learningAllowed) KiboPrefs.recordCorrectionWritten(this, top)
+                if (learningAllowed) TrustStore.corrections.onWritten(this, top)
                 resetWordPrediction()
                 return true
             }
         }
 
         if (typed.length >= 2 && !insideToken) {
+            settleDeletedGlide(prevWord, typed)
             // Kept after undoing its correction: no slip, so one use is enough to know it by.
             learnCommittedWord(prevWord, typed, if (typed == blockedWord) LEARN_INSISTED else LEARN_TYPED)
         }
@@ -485,7 +506,7 @@ class KiboImeService : InputMethodService() {
         undoArmed = false
         unlearnCorrection(rec)
         if (learningAllowed) {
-            KiboPrefs.recordCorrectionUndone(this, rec.replacement)
+            TrustStore.corrections.onUndone(this, rec.replacement)
             if (reverting) KiboPrefs.recordLearnedWord(this, word, LEARN_INSISTED) else learnCommittedWord(rec.prevWord, word, LEARN_PICKED)
         }
         restoreIfRemoved(word)
@@ -548,11 +569,12 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun handleGlideResult(
-        candidates: List<String>,
+        decoded: List<String>,
         initialCharCommitted: Boolean,
         shiftState: Int,
         isFinal: Boolean
     ) {
+        val candidates = SwipeTrust.bestFirst(this, decoded)
         if (!isFinal) {
             // The bar now shows the swipe's words: a word typed before it must not be corrected
             // from them (it would become the glided word, written twice).
@@ -581,13 +603,17 @@ class KiboImeService : InputMethodService() {
         softSpaces.clear()
         // A word typed right before the swipe ends here, corrected as Space would (as on Gboard)
         // unless the user turned that off.
-        if (!glidedWord.isAtCursor(ic) && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
+        val kept = glidedWord.take(ic)
+        if (kept != null) {
+            settleDeletedGlide(kept.prevWord, kept.word)
+        } else if (ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
             handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(this))
         }
         undoArmed = false
         val prevWord = previousWord(0)
-        glidedWord.write(ic, formattedTop, prevWord)
+        val glide = glidedWord.write(ic, formattedTop, prevWord, candidates)
         learnCommittedWord(prevWord, formattedTop, LEARN_GLIDED)
+        if (learningAllowed) SwipeTrust.onWritten(this, glide)
         val trace = keyboardView?.lastGlideTrace
         if (trace != null && learningAllowed && KiboPrefs.GLIDE_RECORDING.get(this)) {
             GlideSampleRecorder.begin(this, prevWord, formattedTop, trace)
@@ -676,6 +702,7 @@ class KiboImeService : InputMethodService() {
         autoPairs.clear()
         undoArmed = false
         undoneCorrection = null
+        deletedGlide = null
         GlideSampleRecorder.flush(this)
         clipboardSync.sync()
         keyboardView?.reloadPreferences()
@@ -721,6 +748,9 @@ class KiboImeService : InputMethodService() {
         val armed = undoArmed
         undoArmed = false
         val glided = glidedWord.take(ic)
+        if (glided != null && (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER)) {
+            settleDeletedGlide(glided.prevWord, glided.word)
+        }
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 cursorEditor.stopSelecting()
@@ -772,6 +802,7 @@ class KiboImeService : InputMethodService() {
             KrustBridge.ACTION_DELETE_WORD -> {
                 cursorEditor.stopSelecting()
                 val deleted = cursorEditor.deleteWordBefore(ic)
+                if (glided != null) retract(glided)
                 syncWordPredictionFromCursor()
                 deleted
             }

@@ -751,36 +751,6 @@ object KiboPrefs {
         if (previous.confirmed) KrustBridge.safeUnlearnWord(word, if (left.confirmed) boost else previous.freq)
     }
 
-    private const val KEY_CORRECTION_DOUBTS = "correction_doubts"
-    private var correctionTrustCache: CorrectionTrust? = null
-
-    private fun correctionTrust(context: Context): CorrectionTrust =
-        correctionTrustCache
-            ?: CorrectionTrust(parseCounts(prefs(context).getString(KEY_CORRECTION_DOUBTS, null)))
-                .also { correctionTrustCache = it }
-
-    private fun correctionKey(context: Context, word: String) = getActiveLanguage(context) + SEP + word.lowercase()
-
-    /** Whether autocorrect may write [word] unasked, rather than only suggest it. */
-    @Synchronized
-    fun mayAutoCorrectTo(context: Context, word: String): Boolean =
-        correctionTrust(context).mayWrite(correctionKey(context, word))
-
-    /** Autocorrect wrote [word], or the user picked it from the bar. */
-    @Synchronized
-    fun recordCorrectionWritten(context: Context, word: String) {
-        if (correctionTrust(context).onWritten(correctionKey(context, word))) saveCorrectionTrust(context)
-    }
-
-    @Synchronized
-    fun recordCorrectionUndone(context: Context, word: String) {
-        correctionTrust(context).onUndone(correctionKey(context, word))
-        saveCorrectionTrust(context)
-    }
-
-    private fun saveCorrectionTrust(context: Context) =
-        prefs(context).edit().putString(KEY_CORRECTION_DOUBTS, serializeCounts(correctionTrust(context).entries)).apply()
-
     // No group: a reset would stop a recording the user started on purpose.
     val GLIDE_RECORDING = bool("glide_recording_enabled", false, group = null)
 
@@ -855,7 +825,7 @@ object KiboPrefs {
     }
 
     /** Reads what [serializeCounts] wrote, in the same order. */
-    private fun parseCounts(stored: String?): LinkedHashMap<String, Int> {
+    internal fun parseCounts(stored: String?): LinkedHashMap<String, Int> {
         val map = LinkedHashMap<String, Int>()
         stored?.split(ENTRY_SEP)?.forEach { entry ->
             val countAt = entry.lastIndexOf(SEP)
@@ -912,7 +882,7 @@ object KiboPrefs {
         KrustBridge.safeRecordWordHistory(p, w, delta)
     }
 
-    private fun serializeCounts(map: Map<String, Int>): String =
+    internal fun serializeCounts(map: Map<String, Int>): String =
         map.entries.joinToString(ENTRY_SEP) { "${it.key}$SEP${it.value}" }
 
     /** How many times each word was committed, summed over the words that preceded it. */
@@ -972,12 +942,7 @@ object KiboPrefs {
     @Synchronized
     fun clearLearnedWords(context: Context) {
         wordHistory(context).clear()
-        correctionTrustCache = null
-        prefs(context).edit()
-            .remove(KEY_LEARNED_WORDS)
-            .remove(KEY_WORD_HISTORY)
-            .remove(KEY_CORRECTION_DOUBTS)
-            .apply()
+        prefs(context).edit().remove(KEY_LEARNED_WORDS).remove(KEY_WORD_HISTORY).apply()
     }
 
     data class ToolbarTool(

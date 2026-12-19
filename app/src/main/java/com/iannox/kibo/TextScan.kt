@@ -2,6 +2,19 @@ package com.iannox.kibo
 
 /** Where words and lines end around the cursor, counted in chars from it. */
 internal object TextScan {
+    /** Ends a word and corrects it, as Space does: closing brackets and quotes too ("(cjao)"). */
+    const val WORD_END_PUNCTUATION = ".,!?;:)]}\"»”…"
+
+    /** Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one. */
+    const val APOSTROPHES = "'\u2019"
+
+    /**
+     * The word [text] ends with: letters and the apostrophes in them ("l'ho", or "l'" while the
+     * next letters are still to come). A leading apostrophe is a quote, not part of the word.
+     */
+    fun wordAtEnd(text: String): String =
+        text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.trimStart { it in APOSTROPHES }
+
     fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
 
     /**

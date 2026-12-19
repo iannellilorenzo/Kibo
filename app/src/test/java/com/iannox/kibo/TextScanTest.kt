@@ -52,4 +52,12 @@ class TextScanTest {
         assertEquals("aa ", TextScan.besideFocus("aa ", "", focusAtEnd = true, forward = false))
         assertEquals(" cc", TextScan.besideFocus(" cc", "", focusAtEnd = true, forward = true))
     }
+
+    @Test
+    fun theWordAtTheEndHoldsItsApostrophesButNoOpeningQuote() {
+        assertEquals("l'ho", TextScan.wordAtEnd("io l'ho"))
+        assertEquals("perche'", TextScan.wordAtEnd("perche'"))
+        assertEquals("ciao", TextScan.wordAtEnd("dice 'ciao"))
+        assertEquals("", TextScan.wordAtEnd("ciao "))
+    }
 }

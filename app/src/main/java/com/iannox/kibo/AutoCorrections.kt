@@ -195,8 +195,22 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
         return outsideBefore?.isLetterOrDigit() != true && outsideAfter?.isLetterOrDigit() != true
     }
 
-    private companion object {
-        const val MAX_TRACKED = 5
-        const val READ_WINDOW = 256
+    companion object {
+        private const val MAX_TRACKED = 5
+        private const val READ_WINDOW = 256
+        private const val ACCENTED_VOWELS = "àèéìòù"
+
+        /**
+         * Whether autocorrect would change [typed] into [top] beyond case or the apostrophe's
+         * style. A word ending in an apostrophe is left as written, "po'" being complete and
+         * "dell'" unfinished, unless it stands for an accent ("perche'").
+         */
+        fun changes(typed: String, top: String?): Boolean = when {
+            top == null || typed.isEmpty() -> false
+            typed.last() in TextScan.APOSTROPHES ->
+                top.isNotEmpty() && top.last().lowercaseChar() in ACCENTED_VOWELS &&
+                    top.dropLast(1).equals(typed.dropLast(2), ignoreCase = true)
+            else -> !top.equals(typed.replace('\u2019', '\''), ignoreCase = true)
+        }
     }
 }

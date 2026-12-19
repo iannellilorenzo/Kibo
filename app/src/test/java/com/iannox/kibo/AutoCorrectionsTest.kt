@@ -141,4 +141,21 @@ class AutoCorrectionsTest {
         moveCursor(field, 2, 6)
         assertTrue(moveCursor(field, 6, 2))
     }
+
+    @Test
+    fun onlyASpellingChangeIsACorrection() {
+        assertTrue(AutoCorrections.changes("cjao", "ciao"))
+        assertFalse(AutoCorrections.changes("Ciao", "ciao"))
+        assertFalse(AutoCorrections.changes("l\u2019ho", "l'ho"))
+        assertFalse(AutoCorrections.changes("cjao", null))
+    }
+
+    @Test
+    fun aFinalApostropheIsOnlyCorrectedIntoTheAccentItStandsFor() {
+        assertTrue(AutoCorrections.changes("perche'", "perché"))
+        assertTrue(AutoCorrections.changes("E'", "È"))
+        assertFalse(AutoCorrections.changes("po'", "po"))
+        assertFalse(AutoCorrections.changes("dell'", "dello"))
+        assertFalse(AutoCorrections.changes("quell'", "quella"))
+    }
 }

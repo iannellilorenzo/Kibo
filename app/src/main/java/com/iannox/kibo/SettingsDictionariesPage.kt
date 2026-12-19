@@ -1,8 +1,12 @@
 package com.iannox.kibo
 
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -65,8 +69,8 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     val personalWordInput = EditText(this).apply {
         hint = getString(R.string.word_exact_case)
         isSingleLine = true
-        inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(uiColor(R.color.key_text))
         setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
@@ -81,8 +85,8 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     val personalShortcutInput = EditText(this).apply {
         hint = getString(R.string.shortcut_optional)
         isSingleLine = true
-        inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(uiColor(R.color.key_text))
         setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
@@ -175,8 +179,8 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         if (tsv.isEmpty()) {
             showNotice(getString(R.string.personal_dictionary_empty))
         } else {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("Kibo Personal Dictionary", tsv))
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Kibo Personal Dictionary", tsv))
             noticeCopied(getString(R.string.personal_dictionary_copied))
         }
     })
@@ -191,6 +195,59 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     }
     dictionaryBody.addView(learnedWordsButton)
     return createPlainCard(R.string.page_dictionaries, R.drawable.ic_set_book, R.string.page_dictionaries_summary, dictionaryBody)
+}
+
+internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
+    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+    // A dictionary tagged with every language mixes them up ("pero" in Italian), so the dialog
+    // starts from the one it is for.
+    Triple(queryFileDisplayName(uri), bytes, KiboPrefs.dictionaryLanguage(this, bytes))
+}) { file ->
+    if (file == null) {
+        showNotice(getString(R.string.dictionary_unreadable), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
+        return@inBackground
+    }
+    val (name, bytes, language) = file
+    showLanguageSelectionDialog(getString(R.string.assign_languages, name), setOf(language)) { langs ->
+        inBackground({
+            KiboPrefs.importDictionaryBytes(this, bytes, name, langs)?.also { KiboDictionaryLoader.reloadAllAsync(this) }
+        }) { imported ->
+            if (imported == null) {
+                val reason = if (name.endsWith(".dict", ignoreCase = true)) R.string.dictionary_unsupported else R.string.dictionary_unreadable
+                showNotice(getString(reason), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
+                return@inBackground
+            }
+            refreshImportedDictionariesList()
+            showNotice(
+                resources.getQuantityString(R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName),
+                NoticeTone.SUCCESS,
+                title = getString(R.string.dictionary_imported)
+            )
+        }
+    }
+}
+
+internal fun SettingsActivity.importPersonalWordsFrom(uri: Uri) = inBackground({
+    val text = contentResolver.openInputStream(uri)?.use { KiboDictionaryLoader.decodeText(it.readBytes()) }.orEmpty()
+    queryFileDisplayName(uri) to text
+}) { file ->
+    val (name, text) = file ?: ("" to "")
+    if (KiboPrefs.parsePersonalWordList(text, KiboPrefs.ALL_LANGUAGES).isEmpty()) {
+        showNotice(getString(R.string.no_words_in_file), NoticeTone.ERROR, title = getString(R.string.import_failed))
+        return@inBackground
+    }
+    showLanguageSelectionDialog(getString(R.string.assign_languages, name), KiboPrefs.ALL_LANGUAGES) { langs ->
+        inBackground({
+            KiboPrefs.importPersonalWords(this, text, langs).also { KiboDictionaryLoader.reloadAllAsync(this) }
+        }) { added ->
+            refreshPersonalWordsList()
+            val count = added ?: 0
+            showNotice(
+                getString(R.string.imported_summary, resources.getQuantityString(R.plurals.personal_words_count, count, count)),
+                NoticeTone.SUCCESS
+            )
+        }
+    }
 }
 
 private fun SettingsActivity.refreshPersonalWordsList() {
@@ -321,12 +378,12 @@ internal fun SettingsActivity.showLanguageSelectionDialog(
 ) {
     val langs = KiboPrefs.SUPPORTED_LANGUAGES.toTypedArray()
     val checked = BooleanArray(langs.size) { idx -> langs[idx] in initialSelected }
-    lateinit var dialog: android.app.AlertDialog
+    lateinit var dialog: AlertDialog
     // Apply waits for a language instead of failing after the dialog is gone.
     fun syncApply() {
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
     }
-    dialog = android.app.AlertDialog.Builder(this)
+    dialog = AlertDialog.Builder(this)
         .setTitle(title)
         .setMultiChoiceItems(langs, checked) { _, which, isChecked ->
             checked[which] = isChecked

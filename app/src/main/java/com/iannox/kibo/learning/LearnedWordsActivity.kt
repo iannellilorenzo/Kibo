@@ -3,13 +3,11 @@ package com.iannox.kibo.learning
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import android.os.Process
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -23,7 +21,6 @@ import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -35,9 +32,13 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
 import com.iannox.kibo.dp
 import com.iannox.kibo.errorColor
+import com.iannox.kibo.iconButton
+import com.iannox.kibo.rippleBackground
+import com.iannox.kibo.roundedBox
 import com.iannox.kibo.showNotice
 import com.iannox.kibo.showStyled
 import com.iannox.kibo.uiColor
+import com.iannox.kibo.withAlpha
 
 /**
  * Lists learned words, words Kibo stopped writing by itself, and words removed from suggestions,
@@ -65,6 +66,8 @@ class LearnedWordsActivity : Activity() {
         const val EXTRA_SHOW_SWIPES = "show_swipes"
         /** With [EXTRA_SHOW_SWIPES]: only the words whose swipes Kibo misreads. */
         const val EXTRA_MISREAD_ONLY = "misread_only"
+        private const val STATE_TAB = "tab"
+        private const val STATE_MISREAD_ONLY = "misread_only"
         private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
@@ -135,7 +138,7 @@ class LearnedWordsActivity : Activity() {
 
         val tabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(uiColor(R.color.key_action_bg), 22)
+            background = roundedBox(uiColor(R.color.key_action_bg), 22)
             setPadding(dp(3), dp(3), dp(3), dp(3))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -188,7 +191,7 @@ class LearnedWordsActivity : Activity() {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = rounded(uiColor(R.color.key_bg), 28)
+            background = roundedBox(uiColor(R.color.key_bg), 28)
             setPadding(dp(18), dp(14), dp(18), dp(14))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
@@ -219,7 +222,7 @@ class LearnedWordsActivity : Activity() {
         typoBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(uiColor(R.color.key_action_bg), 18)
+            background = roundedBox(uiColor(R.color.key_action_bg), 18)
             setPadding(dp(14), dp(6), dp(6), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -254,7 +257,7 @@ class LearnedWordsActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(uiColor(R.color.key_enter_text))
-            background = ripple(uiColor(R.color.key_enter_bg), 24)
+            background = rippleBackground(24, uiColor(R.color.key_enter_bg))
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(10)
@@ -279,6 +282,10 @@ class LearnedWordsActivity : Activity() {
         setContentView(root)
         if (intent.getBooleanExtra(EXTRA_SHOW_SWIPES, false)) tab = Tab.SWIPES
         misreadOnly = intent.getBooleanExtra(EXTRA_MISREAD_ONLY, false)
+        if (savedInstanceState != null) {
+            tab = Tab.entries[savedInstanceState.getInt(STATE_TAB)]
+            misreadOnly = savedInstanceState.getBoolean(STATE_MISREAD_ONLY)
+        }
         reload()
         findTypos()
     }
@@ -298,6 +305,12 @@ class LearnedWordsActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, tab.ordinal)
+        outState.putBoolean(STATE_MISREAD_ONLY, misreadOnly)
+    }
+
     override fun onDestroy() {
         closing = true
         super.onDestroy()
@@ -314,7 +327,7 @@ class LearnedWordsActivity : Activity() {
         KiboDictionaryLoader.ensureLoadedAsync(this)
         KiboDictionaryLoader.runAfterLoad {
             Thread {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 val result = GlideTuner.replayAll(appCtx, cancelled = { closing }) { percent ->
                     runOnUiThread {
                         checkProgress = percent
@@ -397,7 +410,7 @@ class LearnedWordsActivity : Activity() {
         for ((i, tabView) in tabs.withIndex()) {
             val active = i == tab.ordinal
             tabView.setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
-            tabView.background = if (active) rounded(uiColor(R.color.key_enter_bg), 20) else null
+            tabView.background = if (active) roundedBox(uiColor(R.color.key_enter_bg), 20) else null
         }
         description.text = when (tab) {
             Tab.LEARNED -> getString(R.string.tab_learned_desc)
@@ -484,7 +497,7 @@ class LearnedWordsActivity : Activity() {
     ) {
         var at = reads.indexOfLast { it?.first == false }.takeIf { it >= 0 } ?: samples.lastIndex
         val trace = SwipeTraceView(this).apply {
-            background = rounded(uiColor(R.color.kb_background), 16)
+            background = roundedBox(uiColor(R.color.kb_background), 16)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         val position = TextView(this).apply {
@@ -511,7 +524,7 @@ class LearnedWordsActivity : Activity() {
         val movedRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(uiColor(R.color.key_action_bg), 18)
+            background = roundedBox(uiColor(R.color.key_action_bg), 18)
             setPadding(dp(14), dp(4), dp(4), dp(4))
             visibility = View.GONE
             addView(movedLabel)
@@ -531,7 +544,7 @@ class LearnedWordsActivity : Activity() {
         val allRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(uiColor(R.color.key_action_bg), 18)
+            background = roundedBox(uiColor(R.color.key_action_bg), 18)
             setPadding(dp(14), dp(6), dp(6), dp(6))
             addView(allLabel)
             addView(moveAll)
@@ -765,7 +778,7 @@ class LearnedWordsActivity : Activity() {
             val row = convertView as? WordRowView ?: WordRowView()
             row.bind(visible[position])
             // The group's outer corners are round, the ones between rows nearly square.
-            row.background = rounded(
+            row.background = roundedBox(
                 uiColor(R.color.key_bg),
                 if (position == 0) 24 else 6,
                 if (position == visible.lastIndex) 24 else 6
@@ -888,7 +901,7 @@ class LearnedWordsActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(fg)
-        background = ripple(bg, 18)
+        background = rippleBackground(18, bg)
         stateListAnimator = null
         minimumWidth = 0
         minimumHeight = 0
@@ -897,31 +910,6 @@ class LearnedWordsActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        setOnClickListener { onClick() }
-    }
-
-    private fun rounded(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp) = GradientDrawable().apply {
-        val top = dp(radiusDp).toFloat()
-        val bottom = dp(bottomRadiusDp).toFloat()
-        cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-        setColor(color)
-    }
-
-    private fun ripple(fill: Int, radiusDp: Int) = RippleDrawable(
-        ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)),
-        rounded(fill, radiusDp),
-        rounded(Color.WHITE, radiusDp)
-    )
-
-    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
-
-    private fun iconButton(icon: Int, label: String, onClick: () -> Unit) = ImageView(this).apply {
-        setImageResource(icon)
-        imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
-        scaleType = ImageView.ScaleType.CENTER
-        background = ripple(Color.TRANSPARENT, 22)
-        contentDescription = label
-        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         setOnClickListener { onClick() }
     }
 }

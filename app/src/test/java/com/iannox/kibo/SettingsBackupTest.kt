@@ -46,6 +46,16 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun personalWordListsAreReadWithOrWithoutColumns() {
+        val words = KiboPrefs.parsePersonalWordList(
+            "# mine\r\nKibo\tkb\tIT,ES\r\nNew York\t\tALL\r\n\r\nciao 900\r\nsole\tsl", setOf("EN")
+        )
+        assertEquals(listOf("Kibo", "New York", "ciao", "sole"), words.map { it.word })
+        assertEquals(listOf("kb", "", "", "sl"), words.map { it.shortcut })
+        assertEquals(listOf(setOf("IT", "ES"), KiboPrefs.ALL_LANGUAGES, setOf("EN"), setOf("EN")), words.map { it.languages })
+    }
+
+    @Test
     fun personalWordsAreReadCleanedAndBlankOnesDropped() {
         val json = """{"format":"kibo-settings","version":2,"values":{},"personalWords":[""" +
             """{"word":" Kibo ","languages":"IT,ES","shortcut":"kb"},{"word":"  "},{"word":"ciao"}]}"""

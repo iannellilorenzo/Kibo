@@ -264,6 +264,7 @@
     <string name="learned_words">Parole imparate</string>
     <string name="learned_words_desc">Cerca e dimentica le parole che Kibo ha imparato da come scrivi. Trascina in alto un suggerimento sulla tastiera, o tienilo premuto, per non vederlo più</string>
     <string name="manage_learned_and_removed_words">Parole imparate e rimosse</string>
+    <string name="no_words_in_file">In questo file non ci sono parole.</string>
     <string name="no_personal_words">Ancora nessuna parola personale</string>
     <string name="no_imported_dictionaries">Ancora nessun dizionario importato</string>
     <string name="dict_not_loaded">.dict illeggibile, non caricato</string>

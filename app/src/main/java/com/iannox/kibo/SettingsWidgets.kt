@@ -1,6 +1,8 @@
 package com.iannox.kibo
 
+import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -26,7 +28,7 @@ import com.iannox.kibo.SettingsActivity.Companion.PRESET_SWATCH_COLORS
 
 internal fun SettingsActivity.verticalBody() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-internal fun SettingsActivity.iconButton(icon: Int, label: String, onClick: () -> Unit) = ImageView(this).apply {
+internal fun Context.iconButton(icon: Int, label: String, onClick: () -> Unit) = ImageView(this).apply {
     setImageResource(icon)
     imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
     scaleType = ImageView.ScaleType.CENTER
@@ -69,16 +71,16 @@ internal fun SettingsActivity.cardTitle(label: String) = TextView(this).apply {
     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 }
 
-internal fun SettingsActivity.withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+internal fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 
-internal fun SettingsActivity.rippleBackground(
+internal fun Context.rippleBackground(
     radiusDp: Int,
-    fill: Int = android.graphics.Color.TRANSPARENT,
+    fill: Int = Color.TRANSPARENT,
     bottomRadiusDp: Int = radiusDp
 ): RippleDrawable = RippleDrawable(
     ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)),
     roundedBox(fill, radiusDp, bottomRadiusDp),
-    roundedBox(android.graphics.Color.WHITE, radiusDp, bottomRadiusDp)
+    roundedBox(Color.WHITE, radiusDp, bottomRadiusDp)
 )
 
 internal fun SettingsActivity.setViewTreeEnabled(view: View, enabled: Boolean) {
@@ -559,7 +561,7 @@ private fun SettingsActivity.createStepButton(symbol: String, onClick: () -> Uni
         setOnClickListener { onClick() }
     }
 
-internal fun SettingsActivity.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp): GradientDrawable =
+internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp): GradientDrawable =
     GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         val top = dp(radiusDp).toFloat()

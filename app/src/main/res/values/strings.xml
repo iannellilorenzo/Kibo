@@ -265,6 +265,7 @@
     <string name="learned_words">Learned words</string>
     <string name="learned_words_desc">Search and forget the words Kibo learned from your typing. Drag a suggestion on the keyboard up, or long-press it, to stop seeing it</string>
     <string name="manage_learned_and_removed_words">Manage learned and removed words</string>
+    <string name="no_words_in_file">No words were found in this file.</string>
     <string name="no_personal_words">No personal words saved yet</string>
     <string name="no_imported_dictionaries">No external dictionaries imported yet</string>
     <string name="dict_not_loaded">Unreadable .dict, not loaded</string>

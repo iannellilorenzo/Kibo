@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -13,6 +14,7 @@ import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
@@ -52,16 +54,22 @@ class SettingsActivity : Activity() {
         internal const val REQ_IMPORT_DICT = 204
         internal const val REQ_IMPORT_PERSONAL = 205
         internal const val REQ_EXPORT_GLIDE_SAMPLES = 206
-        private const val REQ_EXPORT_SETTINGS = 207
-        private const val REQ_IMPORT_SETTINGS = 208
+        internal const val REQ_EXPORT_SETTINGS = 207
+        internal const val REQ_IMPORT_SETTINGS = 208
         private const val REQUEST_MEDIA_PERMISSION = 209
+
+        /** Plain "w" may leave the end of a longer file in place. */
+        internal const val OVERWRITE = "wt"
 
         internal const val DIVIDER_TAG = "divider"
         private const val BACK_TAG = "back"
         private const val STATE_PAGE = "page"
         private const val STATE_NOTICE = "notice"
+        private const val STATE_BACKUP_CHOICES = "backup_choices"
         /** The title resource of the page to open on, as the keyboard asks for one. */
         const val EXTRA_PAGE = "open_page"
+        /** Asks for access to the photos on opening, which a keyboard cannot do itself. */
+        const val EXTRA_ASK_PHOTO_ACCESS = "request_media_permission"
         // Material 3's "emphasized decelerate": quick to start, long to settle.
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -108,13 +116,11 @@ class SettingsActivity : Activity() {
     private val keyboardPreviews = ArrayList<KeyboardPreviewView>()
     // Tap rows restate a saved pick, which a dialog or the preview may change.
     internal val tapRowRefreshers = ArrayList<() -> Unit>()
-    // Export choices wait here while the system file picker is open.
-    private var exportPersonalWords = true
-    private var exportDictionaries = true
-    private var exportLearned = false
+    // What to export, kept while the system file picker is open: the screen may be rebuilt behind it.
+    internal var backupChoices = DEFAULT_BACKUP_CHOICES
     private var openCardMenu: PopupWindow? = null
     // Shown once the screen is rebuilt: a notice goes away with the views recreate() drops.
-    private var noticeAfterRecreate: String? = null
+    internal var noticeAfterRecreate: String? = null
     // Pickers whose colors follow the theme, filled in as their cards are built.
     internal val themeDependentRefreshers = ArrayList<() -> Unit>()
 
@@ -137,11 +143,8 @@ class SettingsActivity : Activity() {
         // Hide redundant system ActionBar so the custom Kibo header sits flush at the top
         actionBar?.hide()
 
-        if (intent?.getBooleanExtra("request_media_permission", false) == true &&
-            !ClipboardHistory.hasScreenshotReadPermission(this)
-        ) {
-            requestPermissions(arrayOf(ClipboardHistory.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
-        }
+        if (savedInstanceState == null) askPhotoAccess(intent)
+        savedInstanceState?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
 
         KiboPrefs.syncToRust(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
@@ -271,9 +274,9 @@ class SettingsActivity : Activity() {
             isFocusable = true
             isFocusableInTouchMode = true
             setBackgroundColor(uiColor(R.color.kb_background))
-            layoutParams = android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
             addView(root)
             addView(stickyFooter)
@@ -310,7 +313,14 @@ class SettingsActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        askPhotoAccess(intent)
         if (intent.hasExtra(EXTRA_PAGE)) openPage(intent.getIntExtra(EXTRA_PAGE, 0))
+    }
+
+    private fun askPhotoAccess(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_ASK_PHOTO_ACCESS, false) && !ClipboardHistory.hasScreenshotReadPermission(this)) {
+            requestPermissions(arrayOf(ClipboardHistory.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
+        }
     }
 
     // A search keeps rows hidden on every card, the page opened included.
@@ -323,6 +333,7 @@ class SettingsActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, openSection?.title ?: 0)
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
+        outState.putBooleanArray(STATE_BACKUP_CHOICES, backupChoices)
     }
 
     /** Shows [section] alone, or the home page with every category for null. */
@@ -389,7 +400,11 @@ class SettingsActivity : Activity() {
                 content()?.animate()?.translationX(0f)?.alpha(1f)?.setDuration(150)?.start()
             }
 
-            override fun onBackInvoked() = goHome()
+            // Leaving a search changes no page, so nothing else would put the content back in place.
+            override fun onBackInvoked() {
+                onBackCancelled()
+                goHome()
+            }
         }
     }
 
@@ -400,7 +415,7 @@ class SettingsActivity : Activity() {
         if (openSection != null || isSearching()) goHome() else super.onBackPressed()
     }
 
-    private fun noticeSaved(ok: Boolean, done: String) =
+    internal fun noticeSaved(ok: Boolean, done: String) =
         if (ok) showNotice(done, NoticeTone.SUCCESS)
         else showNotice(getString(R.string.file_not_written), NoticeTone.ERROR, title = getString(R.string.not_saved))
 
@@ -434,26 +449,6 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun onSettingsImported(result: KiboPrefs.ImportResult?) {
-        if (isDestroyed) return
-        if (result == null) {
-            showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
-            return
-        }
-        KiboPrefs.syncToRust(this)
-        KiboDictionaryLoader.reloadAllAsync(this)
-        val summary = buildList {
-            fun count(id: Int, n: Int) = add(resources.getQuantityString(id, n, n))
-            count(R.plurals.settings_count, result.settings)
-            if (result.personalWords > 0) count(R.plurals.personal_words_count, result.personalWords)
-            if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
-            if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
-        }.joinToString(", ")
-        noticeAfterRecreate = getString(R.string.imported_summary, summary)
-        // Every row was built from the old values.
-        recreate()
-    }
-
     private fun createKeyboardPreview(): KeyboardPreviewView = KeyboardPreviewView(this).apply {
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -471,79 +466,6 @@ class SettingsActivity : Activity() {
         card.addView(body)
         addSection(title, icon, summary, card, body)
         return card
-    }
-
-    private fun createPreferencesCard(): View {
-        val body = verticalBody()
-        body.addView(createAppLanguageSection())
-        body.addView(divider())
-        body.addView(createBackupSection())
-        return createPlainCard(R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary, body)
-    }
-
-    private fun createAppLanguageSection() = verticalBody().apply {
-        addView(subsectionTitle(getString(R.string.app_language)))
-        addView(subsectionSubtitle(getString(R.string.app_language_desc)))
-        addView(createSegmentedSelector(
-            // Each language under its own name, so it can be found from any other.
-            listOf(
-                KiboPrefs.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),
-                KiboPrefs.APP_LANGUAGE_ENGLISH to "English",
-                KiboPrefs.APP_LANGUAGE_ITALIAN to "Italiano"
-            ),
-            current = { KiboPrefs.APP_LANGUAGE.get(this@SettingsActivity) }
-        ) { picked ->
-            if (picked != KiboPrefs.APP_LANGUAGE.get(this@SettingsActivity)) {
-                KiboPrefs.APP_LANGUAGE.set(this@SettingsActivity, picked)
-                recreate()
-            }
-        })
-    }
-
-    private fun createBackupSection(): View {
-        val body = verticalBody()
-        body.addView(subsectionTitle(getString(R.string.backup_title)))
-        body.addView(subsectionSubtitle(
-            getString(R.string.backup_desc)
-        ))
-        body.addView(createActionButton(getString(R.string.export_settings)) {
-            // What the user wrote day by day, which they may not want in a file they pass around.
-            val choices = booleanArrayOf(true, true, false)
-            android.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.also_include))
-                .setMultiChoiceItems(
-                    arrayOf(
-                        getString(R.string.personal_dictionary_and_shortcuts),
-                        getString(R.string.imported_dictionaries),
-                        getString(R.string.learned_removed_held_words)
-                    ),
-                    choices
-                ) { _, which, isChecked -> choices[which] = isChecked }
-                .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
-                    exportPersonalWords = choices[0]
-                    exportDictionaries = choices[1]
-                    exportLearned = choices[2]
-                    val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_TITLE, "kibo_settings.json")
-                    }
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(picker, REQ_EXPORT_SETTINGS)
-                }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .showStyled()
-        })
-        body.addView(createActionButton(getString(R.string.import_settings)) {
-            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                // Some file managers report .json as text/plain or octet-stream.
-                type = "*/*"
-            }
-            @Suppress("DEPRECATION")
-            startActivityForResult(picker, REQ_IMPORT_SETTINGS)
-        })
-        return body
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -761,81 +683,29 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
 
         when (requestCode) {
-            // Dictionaries can make the file several MB: encode, decode and copy off the main thread.
-            REQ_EXPORT_SETTINGS -> {
-                val withWords = exportPersonalWords
-                val withDicts = exportDictionaries
-                val withLearned = exportLearned
-                Thread {
-                    val ok = try {
-                        contentResolver.openOutputStream(uri)?.use {
-                            it.write(KiboPrefs.exportSettings(this, withWords, withDicts, withLearned).toByteArray())
-                        } != null
-                    } catch (_: Exception) {
-                        false
-                    }
-                    runOnUiThread {
-                        noticeSaved(ok, getString(R.string.settings_exported))
-                    }
-                }.start()
-            }
-            REQ_IMPORT_SETTINGS -> {
-                Thread {
-                    val json = try {
-                        contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    } catch (_: Exception) {
-                        null
-                    }
-                    val result = json?.let { KiboPrefs.importSettings(this, it) }
-                    runOnUiThread { onSettingsImported(result) }
-                }.start()
-            }
-            REQ_EXPORT_GLIDE_SAMPLES -> {
-                val ok = try {
-                    contentResolver.openOutputStream(uri)?.use { GlideSampleRecorder.exportTo(this, it) } != null
-                } catch (_: Exception) {
-                    false
-                }
-                noticeSaved(ok, getString(R.string.swipes_exported))
-            }
-            REQ_IMPORT_DICT -> {
-                val displayName = queryFileDisplayName(uri)
-                val bytes = try {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } catch (_: Exception) {
-                    null
-                } ?: ByteArray(0)
-                // A dictionary tagged with every language mixes them up ("pero" in Italian), so the
-                // dialog starts from the one it is for.
-                val suggested = setOf(KiboPrefs.dictionaryLanguage(this, bytes))
-                showLanguageSelectionDialog(getString(R.string.assign_languages, displayName), suggested) { langs ->
-                    val imported = KiboPrefs.importDictionaryBytes(this, bytes, displayName, langs)
-                    if (imported != null) {
-                        refreshImportedDictionariesList()
-                        KiboDictionaryLoader.reloadAllAsync(this)
-                        showNotice(
-                            resources.getQuantityString(
-                                R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName
-                            ),
-                            NoticeTone.SUCCESS,
-                            title = getString(R.string.dictionary_imported)
-                        )
-                    } else {
-                        val reason = if (displayName.endsWith(".dict", ignoreCase = true)) {
-                            getString(R.string.dictionary_unsupported)
-                        } else {
-                            getString(R.string.dictionary_unreadable)
-                        }
-                        showNotice(reason, NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
-                    }
-                }
-            }
+            REQ_EXPORT_SETTINGS -> exportSettingsTo(uri)
+            REQ_IMPORT_SETTINGS -> importSettingsFrom(uri)
+            REQ_EXPORT_GLIDE_SAMPLES -> inBackground({
+                contentResolver.openOutputStream(uri, OVERWRITE)?.use { GlideSampleRecorder.exportTo(this, it) }
+            }) { noticeSaved(it != null, getString(R.string.swipes_exported)) }
+            REQ_IMPORT_DICT -> importDictionaryFrom(uri)
+            REQ_IMPORT_PERSONAL -> importPersonalWordsFrom(uri)
         }
     }
 
-    private fun queryFileDisplayName(uri: android.net.Uri): String {
+    /** Files can run to megabytes or come from a slow cloud: [work] runs off the main thread, and [done] gets null if it failed. */
+    internal fun <T> inBackground(work: () -> T?, done: (T?) -> Unit) = Thread {
+        val result = try {
+            work()
+        } catch (_: Exception) {
+            null
+        }
+        runOnUiThread { if (!isDestroyed) done(result) }
+    }.start()
+
+    internal fun queryFileDisplayName(uri: Uri): String {
         try {
-            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c ->
                     if (c.moveToFirst()) {
                         val name = c.getString(0)
@@ -849,9 +719,9 @@ class SettingsActivity : Activity() {
 
     private fun resolveVersionName(): String =
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.9.0"
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         } catch (_: Exception) {
-            "0.9.0"
+            ""
         }
 
     internal fun createLockableGroupCard(
@@ -998,7 +868,7 @@ class SettingsActivity : Activity() {
         }
 
         private fun confirmReset() {
-            android.app.AlertDialog.Builder(this@SettingsActivity)
+            AlertDialog.Builder(this@SettingsActivity)
                 .setTitle(getString(R.string.reset_page, title))
                 .setMessage(getString(R.string.reset_page_message))
                 .setPositiveButton(getString(R.string.reset)) { _, _ -> onReset() }

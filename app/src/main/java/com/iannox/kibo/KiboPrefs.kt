@@ -2,7 +2,6 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.net.Uri
 import com.iannox.kibo.learning.LearnedVocabulary
 import org.json.JSONArray
 import org.json.JSONException
@@ -363,89 +362,44 @@ object KiboPrefs {
                 (b0 == 0x78 && b1 == 0xB1)
     }
 
-    @Synchronized
+    /** Keeps a copy of a dictionary file; null if it holds no words. Off the main thread: it may be large. */
     fun importDictionaryBytes(
         context: Context,
         rawBytes: ByteArray,
         displayName: String,
         languages: Set<String>
-    ): ImportedDictionary? {
-        return try {
+    ): ImportedDictionary? = try {
+        val binary = isBinaryLatinImeDict(displayName, rawBytes)
+        val (content, words) = if (binary) {
+            rawBytes to KrustBridge.safeCountBinaryDictionary(rawBytes)
+        } else {
+            val lines = wordLines(KiboDictionaryLoader.decodeText(rawBytes)).toList()
+            lines.joinToString("\n", postfix = "\n").toByteArray() to lines.size
+        }
+        if (words <= 0) {
+            null
+        } else {
             // Unique even for several imports in the same millisecond, as a settings restore does.
             val id = nextId().toString()
-            if (rawBytes.isEmpty()) return null
-
-            val safeName = displayName
-                .replace(SEP, "_")
-                .replace(ENTRY_SEP, "_")
-                .ifBlank { "Dictionary $id" }
-
-            if (isBinaryLatinImeDict(displayName, rawBytes)) {
-                val words = KrustBridge.safeCountBinaryDictionary(rawBytes)
-                if (words <= 0) return null
-                val fileName = "dict_$id.dict"
-                val outFile = File(getDictionariesDir(context), fileName)
-                outFile.writeBytes(rawBytes)
-                val entry = ImportedDictionary(
-                    id = id,
-                    displayName = safeName,
-                    fileName = fileName,
-                    wordCount = words,
-                    enabled = true,
-                    languages = languages.ifEmpty { ALL_LANGUAGES }
-                )
-                val current = getImportedDictionaries(context)
-                current.add(entry)
-                saveImportedDictionaries(context, current)
-                return entry
-            }
-
-            val fileName = "dict_$id.txt"
-            val outFile = File(getDictionariesDir(context), fileName)
-            var validWordLines = 0
-
-            val detectedCharset = when {
-                rawBytes.size >= 2 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
-                rawBytes.size >= 2 && rawBytes[0] == 0xFE.toByte() && rawBytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
-                else -> Charsets.UTF_8
-            }
-            val decoder = detectedCharset.newDecoder()
-                .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
-                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
-            val decodedText = decoder.decode(java.nio.ByteBuffer.wrap(rawBytes)).toString()
-
-            outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
-                decodedText.lineSequence().forEach { line ->
-                    val trimmed = line.trim().removePrefix("\uFEFF")
-                    if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                        writer.write(trimmed)
-                        writer.newLine()
-                        validWordLines++
-                    }
-                }
-            }
-
-            if (validWordLines == 0) {
-                outFile.delete()
-                return null
-            }
-
             val entry = ImportedDictionary(
                 id = id,
-                displayName = safeName,
-                fileName = fileName,
-                wordCount = validWordLines,
+                displayName = cleanEntryField(displayName).ifEmpty { "Dictionary $id" },
+                fileName = "dict_$id." + if (binary) "dict" else "txt",
+                wordCount = words,
                 enabled = true,
                 languages = languages.ifEmpty { ALL_LANGUAGES }
             )
-            val current = getImportedDictionaries(context)
-            current.add(entry)
-            saveImportedDictionaries(context, current)
+            File(getDictionariesDir(context), entry.fileName).writeBytes(content)
+            synchronized(this) { saveImportedDictionaries(context, getImportedDictionaries(context) + entry) }
             entry
-        } catch (_: Throwable) {
-            null
         }
+    } catch (_: Throwable) {
+        null
     }
+
+    /** The lines of a word list that hold words: neither blank nor comments. */
+    private fun wordLines(text: String): Sequence<String> =
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
     @Synchronized
     fun setImportedDictionaryLanguages(context: Context, id: String, languages: Set<String>) {
@@ -523,7 +477,7 @@ object KiboPrefs {
         languages: Set<String> = ALL_LANGUAGES,
         rawShortcut: String = ""
     ): PersonalWordEntry? {
-        val clean = rawWord.trim()
+        val clean = cleanEntryField(rawWord)
         if (clean.isEmpty()) return null
         val cleanShortcut = cleanEntryField(rawShortcut)
         val targetLangs = languages.ifEmpty { ALL_LANGUAGES }
@@ -569,55 +523,31 @@ object KiboPrefs {
             "${entry.word}\t${entry.shortcut}\t$langTag"
         }
 
-    @Synchronized
-    fun importPersonalWordsFromUri(
-        context: Context,
-        uri: Uri,
-        defaultLanguages: Set<String> = ALL_LANGUAGES
-    ): Int {
-        val fallbackLangs = defaultLanguages.ifEmpty { ALL_LANGUAGES }
-        val current = getPersonalWords(context)
-        var added = 0
-        try {
-            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                reader.forEachLine { line ->
-                    val trimmed = line.trim().removePrefix("\uFEFF")
-                    if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachLine
-                    val tsvParts = trimmed.split('\t')
-                    val wordToken: String
-                    val shortcutToken: String
-                    val lineLangs: Set<String>
-                    if (tsvParts.size >= 2) {
-                        wordToken = tsvParts[0].trim()
-                        shortcutToken = tsvParts.getOrNull(1)?.trim().orEmpty()
-                        val rawLang = tsvParts.getOrNull(2)?.trim()
-                        lineLangs = if (!rawLang.isNullOrEmpty()) parseLanguagesSet(rawLang) else fallbackLangs
-                    } else {
-                        wordToken = trimmed.split(Regex("[\\s,;]+"), limit = 2).firstOrNull()?.trim().orEmpty()
-                        shortcutToken = ""
-                        lineLangs = fallbackLangs
-                    }
-                    if (wordToken.isNotEmpty()) {
-                        current.removeAll { it.word.equals(wordToken, ignoreCase = true) }
-                        current.add(
-                            0,
-                            PersonalWordEntry(
-                                id = nextId().toString(),
-                                word = wordToken,
-                                languages = lineLangs,
-                                shortcut = shortcutToken
-                            )
-                        )
-                        added++
-                    }
-                }
-            }
-            if (added > 0) {
-                savePersonalWords(context, current)
-            }
-        } catch (_: Throwable) {
-        }
-        return added
+    private val LIST_SEPARATORS = Regex("[\\s,;]+")
+
+    /**
+     * Reads `word<tab>shortcut<tab>languages` lines, as [exportPersonalWordsTsv] writes them, or a
+     * plain list. Lines that name no language are for [defaultLanguages].
+     */
+    internal fun parsePersonalWordList(text: String, defaultLanguages: Set<String>): List<PersonalWordEntry> =
+        wordLines(text).mapNotNull { line ->
+            val columns = line.split('\t')
+            val word = cleanEntryField(if (columns.size > 1) columns[0] else line.split(LIST_SEPARATORS, limit = 2)[0])
+            if (word.isEmpty()) return@mapNotNull null
+            val languages = columns.getOrNull(2)?.takeIf { it.isNotBlank() }
+            PersonalWordEntry(
+                id = "",
+                word = word,
+                languages = if (languages != null) parseLanguagesSet(languages) else defaultLanguages,
+                shortcut = cleanEntryField(columns.getOrElse(1) { "" })
+            )
+        }.toList()
+
+    /** Returns how many words were read; those already there take the new languages and shortcut. */
+    fun importPersonalWords(context: Context, text: String, defaultLanguages: Set<String>): Int {
+        val words = parsePersonalWordList(text, defaultLanguages)
+        if (words.isNotEmpty()) mergePersonalWords(context, words)
+        return words.size
     }
 
     val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
@@ -1199,13 +1129,9 @@ object KiboPrefs {
 
     @Synchronized
     private fun mergePersonalWords(context: Context, incoming: List<PersonalWordEntry>) {
-        val current = getPersonalWords(context)
-        // Inserted at the top one by one, so walk backwards to keep the exported order.
-        for (entry in incoming.asReversed()) {
-            current.removeAll { it.word.equals(entry.word, ignoreCase = true) }
-            current.add(0, entry.copy(id = nextId().toString()))
-        }
-        savePersonalWords(context, current)
+        val known = HashSet<String>()
+        val added = incoming.filter { known.add(it.word.lowercase()) }.map { it.copy(id = nextId().toString()) }
+        savePersonalWords(context, added + getPersonalWords(context).filter { it.word.lowercase() !in known })
     }
 
     /** A dictionary whose name is already imported is skipped, so importing twice adds nothing. */

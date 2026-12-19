@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -41,7 +42,7 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle. In their place it shows the pill that
- * undoes an autocorrection, or the question before removing a word from suggestions.
+ * undoes an autocorrection, or a [Notice].
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val palette get() = host.palette
@@ -62,26 +63,39 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private lateinit var revertLabel: TextView
     private lateinit var revertClose: TextView
 
-    // Long-press asks before removing: a slightly slow tap must not silently drop a word.
-    // Dragging a suggestion up removes it at once, as on Gboard; the pill then offers Undo.
-    private var pendingRemoval: String? = null
-    private var removalDone = false
-    private lateinit var removalPill: LinearLayout
-    private lateinit var removalLabel: TextView
-    private lateinit var removalConfirm: TextView
-    private lateinit var removalCancel: TextView
-    private val cancelPendingRemoval = Runnable { setPendingRemoval(null) }
+    /**
+     * A message over the whole bar with one button: the question before removing a word, or what
+     * Kibo just did, with Undo. [readMs] is how long it stays though new suggestions arrive.
+     */
+    private class Notice(
+        val message: CharSequence,
+        val button: Int,
+        val buttonDescription: String,
+        val isQuestion: Boolean,
+        val icon: Int = 0,
+        val readMs: Long = 0L,
+        val onButton: () -> Unit
+    ) {
+        val shownAt = SystemClock.uptimeMillis()
+    }
 
-    /** Whether there is anything to show: words, the undo pill or the removal question. */
+    private var notice: Notice? = null
+    private lateinit var noticePill: LinearLayout
+    private lateinit var noticeLabel: TextView
+    private lateinit var noticeButton: TextView
+    private lateinit var noticeClose: TextView
+    private val closeNotice = Runnable { show(null) }
+
+    /** Whether there is anything to show: words, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = pendingRemoval != null || !revertWord.isNullOrEmpty() || candidates.any { it.isNotBlank() }
+        get() = notice != null || !revertWord.isNullOrEmpty() || candidates.any { it.isNotBlank() }
 
     fun setCandidates(words: List<String>, autoReplace: Boolean) {
-        // New suggestions mean the user moved on: the removal question no longer applies.
-        if (words != candidates && pendingRemoval != null) {
-            handler.removeCallbacks(cancelPendingRemoval)
-            pendingRemoval = null
-            removalDone = false
+        // New suggestions mean the user moved on, unless they come with the notice itself.
+        val showing = notice
+        if (showing != null && words != candidates && SystemClock.uptimeMillis() - showing.shownAt >= showing.readMs) {
+            handler.removeCallbacks(closeNotice)
+            notice = null
         }
         candidates = words
         willAutoReplace = autoReplace
@@ -93,18 +107,60 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         revertAlternatives = if (original == null) emptyList() else alternatives
     }
 
-    private fun setPendingRemoval(word: String?, done: Boolean = false) {
-        handler.removeCallbacks(cancelPendingRemoval)
-        pendingRemoval = word
-        removalDone = done
-        if (word != null) handler.postDelayed(cancelPendingRemoval, if (done) 4_000L else 6_000L)
+    private fun show(next: Notice?) {
+        handler.removeCallbacks(closeNotice)
+        notice = next
+        if (next != null) handler.postDelayed(closeNotice, if (next.isQuestion) 6_000L else 4_000L)
         host.refresh()
     }
 
+    /** [message] about [words], which it puts in bold, with a button that runs [onUndo]. */
+    fun announce(message: Int, vararg words: String, onUndo: () -> Unit) =
+        show(
+            Notice(
+                quoting(message, *words),
+                R.string.undo,
+                context.getString(R.string.undo),
+                isQuestion = false,
+                readMs = READ_MS,
+                onButton = onUndo
+            )
+        )
+
+    // Long-press asks before removing: a slightly slow tap must not silently drop a word.
+    private fun askToRemove(word: String) = show(
+        Notice(
+            quoting(R.string.never_suggest, word),
+            R.string.remove,
+            context.getString(R.string.remove_from_suggestions, word),
+            isQuestion = true,
+            icon = R.drawable.ic_sugg_remove
+        ) { removeNow(word) }
+    )
+
+    // Dragging a suggestion up removes it at once, as on Gboard; the notice then offers Undo.
     private fun removeNow(word: String) {
         host.remove(word)
-        // After the callback, whose fresh suggestions would dismiss the pill.
-        setPendingRemoval(word, done = true)
+        // After the callback, whose fresh suggestions would dismiss the notice.
+        show(
+            Notice(
+                quoting(R.string.wont_be_suggested, word),
+                R.string.undo,
+                context.getString(R.string.undo_removing, word),
+                isQuestion = false,
+                icon = R.drawable.ic_sugg_remove
+            ) { host.undoRemove(word) }
+        )
+    }
+
+    private fun quoting(message: Int, vararg words: String): CharSequence {
+        val quoted = words.map { "“$it”" }
+        return SpannableString(context.getString(message, *quoted.toTypedArray())).apply {
+            for (word in quoted) {
+                val start = indexOf(word)
+                setSpan(StyleSpan(Typeface.BOLD), start, start + word.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
     }
 
     private fun isRemovable(word: String) = word.any(Char::isLetter) && host.canRemoveWords
@@ -132,7 +188,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             visibility = if (visible) View.VISIBLE else View.GONE
         }
         buildRevertPill(bar)
-        buildRemovalPill(bar)
+        buildNoticePill(bar)
         for (slotIdx in 0 until 3) {
             if (slotIdx > 0) {
                 bar.addView(View(context).apply {
@@ -190,7 +246,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         revertClose = close
     }
 
-    private fun buildRemovalPill(bar: LinearLayout) {
+    private fun buildNoticePill(bar: LinearLayout) {
         val pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -202,15 +258,17 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             )
         }
         val label = TextView(context).apply {
-            textSize = 14f
+            setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
             compoundDrawablePadding = dp(8)
+            // Read out by a screen reader as it appears: it is gone again in a few seconds.
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(0, 0, dp(8), 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
         }
-        val confirm = TextView(context).apply {
+        val button = TextView(context).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -219,17 +277,13 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             )
             setOnClickListener {
-                val word = pendingRemoval ?: return@setOnClickListener
+                val answered = notice ?: return@setOnClickListener
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                if (removalDone) {
-                    setPendingRemoval(null)
-                    host.undoRemove(word)
-                } else {
-                    removeNow(word)
-                }
+                if (!answered.isQuestion) show(null)
+                answered.onButton()
             }
         }
-        val cancel = TextView(context).apply {
+        val close = TextView(context).apply {
             text = "✕"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
@@ -241,17 +295,17 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             )
             setOnClickListener {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                setPendingRemoval(null)
+                show(null)
             }
         }
         pill.addView(label)
-        pill.addView(confirm)
-        pill.addView(cancel)
+        pill.addView(button)
+        pill.addView(close)
         bar.addView(pill)
-        removalPill = pill
-        removalLabel = label
-        removalConfirm = confirm
-        removalCancel = cancel
+        noticePill = pill
+        noticeLabel = label
+        noticeButton = button
+        noticeClose = close
     }
 
     private fun buildSlot(isPrimary: Boolean, first: Boolean) = TextView(context).apply {
@@ -276,7 +330,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             val chosen = text?.toString()?.trim().orEmpty()
             if (!isRemovable(chosen)) return@setOnLongClickListener false
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            setPendingRemoval(chosen)
+            askToRemove(chosen)
             true
         }
         enableDragToRemove(this)
@@ -366,12 +420,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     fun render() {
         val bar = view ?: return
         val accentColor = host.accentColor
-        val removal = pendingRemoval
-        if (removal != null) {
-            renderRemoval(bar, removal, accentColor)
+        val notice = notice
+        if (notice != null) {
+            renderNotice(bar, notice, accentColor)
             return
         }
-        removalPill.visibility = View.GONE
+        noticePill.visibility = View.GONE
         val revert = revertWord
         if (!revert.isNullOrEmpty()) {
             renderRevert(bar, revert, accentColor)
@@ -408,50 +462,45 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
     }
 
-    private fun renderRemoval(bar: LinearLayout, word: String, accentColor: Int) {
+    private fun renderNotice(bar: LinearLayout, notice: Notice, accentColor: Int) {
         bar.gravity = Gravity.CENTER
         for (slot in slots) slot.visibility = View.GONE
         for (divider in dividers) divider.visibility = View.GONE
         revertPill.visibility = View.GONE
-        if (removalPill.visibility != View.VISIBLE) {
-            removalPill.visibility = View.VISIBLE
+        if (noticePill.visibility != View.VISIBLE) {
+            noticePill.visibility = View.VISIBLE
             if (host.animationsEnabled) {
-                removalPill.alpha = 0f
-                removalPill.animate().alpha(1f).setDuration(140L).start()
+                noticePill.alpha = 0f
+                noticePill.animate().alpha(1f).setDuration(140L).start()
             }
         }
         val danger = removalColor()
-        removalPill.background = GradientDrawable().apply {
+        noticePill.background = GradientDrawable().apply {
             cornerRadius = dp(17).toFloat()
             setColor(palette.keyBg)
-            if (!removalDone) setStroke(dp(1), withAlpha(danger, 0.5f))
+            if (notice.isQuestion) setStroke(dp(1), withAlpha(danger, 0.5f))
         }
-        removalLabel.apply {
-            val quoted = "“$word”"
-            val message = context.getString(if (removalDone) R.string.wont_be_suggested else R.string.never_suggest, quoted)
-            val start = message.indexOf(quoted)
-            text = SpannableString(message).apply {
-                setSpan(StyleSpan(Typeface.BOLD), start, start + quoted.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+        noticeLabel.apply {
+            // Set once: each time counts as news to a screen reader.
+            if (text.toString() != notice.message.toString()) text = notice.message
             setTextColor(palette.keyText)
-            val icon = context.getDrawable(R.drawable.ic_sugg_remove)?.mutate()?.apply {
-                setTint(if (removalDone) palette.keyText else danger)
-                alpha = if (removalDone) 150 else 255
+            val icon = notice.icon.takeIf { it != 0 }?.let(context::getDrawable)?.mutate()?.apply {
+                setTint(if (notice.isQuestion) danger else palette.keyText)
+                alpha = if (notice.isQuestion) 255 else 150
                 setBounds(0, 0, dp(18), dp(18))
             }
             setCompoundDrawablesRelative(icon, null, null, null)
         }
-        removalConfirm.apply {
-            text = context.getString(if (removalDone) R.string.undo else R.string.remove)
-            contentDescription =
-                context.getString(if (removalDone) R.string.undo_removing else R.string.remove_from_suggestions, word)
-            setTextColor(if (removalDone) accentColor else onRemovalColor())
+        noticeButton.apply {
+            text = context.getString(notice.button)
+            contentDescription = notice.buttonDescription
+            setTextColor(if (notice.isQuestion) onRemovalColor() else accentColor)
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
-                if (removalDone) setStroke(dp(1), accentColor) else setColor(danger)
+                if (notice.isQuestion) setColor(danger) else setStroke(dp(1), accentColor)
             }
         }
-        removalCancel.setTextColor(withAlpha(palette.keyText, 0.7f))
+        noticeClose.setTextColor(withAlpha(palette.keyText, 0.7f))
     }
 
     // The pill leads; the two slots after it hold the alternatives, when there are any.
@@ -483,5 +532,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             setTextColor(accentColor)
         }
         revertClose.setTextColor(accentColor)
+    }
+
+    private companion object {
+        /** Time to notice an announcement while typing on. */
+        const val READ_MS = 2_000L
     }
 }

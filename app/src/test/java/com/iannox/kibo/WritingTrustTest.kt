@@ -8,9 +8,9 @@ import org.junit.Test
 class WritingTrustTest {
     private val trust = WritingTrust()
 
-    private fun writeAndUndo(word: String) {
+    private fun writeAndUndo(word: String): Boolean {
         trust.onWritten(word)
-        trust.onUndone(word)
+        return trust.onUndone(word)
     }
 
     @Test
@@ -20,6 +20,13 @@ class WritingTrustTest {
         writeAndUndo("casa")
         assertFalse(trust.mayWrite("casa"))
         assertTrue(trust.mayWrite("cosa"))
+    }
+
+    @Test
+    fun onlyTheUndoThatHoldsAWordBackSaysSo() {
+        assertFalse(writeAndUndo("casa"))
+        assertTrue(writeAndUndo("casa"))
+        assertFalse("already held", trust.onUndone("casa"))
     }
 
     @Test

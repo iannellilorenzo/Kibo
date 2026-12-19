@@ -22,10 +22,13 @@ internal class WritingTrust(saved: Map<String, Int> = emptyMap()) {
         return true
     }
 
-    fun onUndone(word: String) {
+    /** True when this is what stops Kibo from writing [word]. */
+    fun onUndone(word: String): Boolean {
+        val couldWrite = mayWrite(word)
         val doubt = (doubts.remove(word) ?: 0) + UNDONE_DOUBT
         doubts[word] = doubt.coerceAtMost(MAX_DOUBT)
         if (doubts.size > MAX_WORDS) doubts.remove(doubts.keys.first())
+        return couldWrite && !mayWrite(word)
     }
 
     fun forget(matches: (String) -> Boolean) {

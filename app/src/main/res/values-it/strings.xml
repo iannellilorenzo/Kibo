@@ -95,6 +95,8 @@
     <string name="default_value">Predefinito (%1$d)</string>
     <string name="wont_be_suggested">%1$s non verrà più suggerito</string>
     <string name="never_suggest">Non suggerire più %1$s?</string>
+    <string name="held_notice">Non scriverò più %1$s da solo</string>
+    <string name="swapped_notice">Swipe: %1$s prima di %2$s</string>
     <string name="undo_removing">Annulla la rimozione di %1$s</string>
     <string name="remove_from_suggestions">Rimuovi %1$s dai suggerimenti</string>
     <string name="tab_learned">Imparate</string>

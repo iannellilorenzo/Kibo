@@ -96,6 +96,8 @@
     <string name="default_value">Default (%1$d)</string>
     <string name="wont_be_suggested">%1$s won’t be suggested</string>
     <string name="never_suggest">Never suggest %1$s?</string>
+    <string name="held_notice">Won’t write %1$s by itself</string>
+    <string name="swapped_notice">Swipes: %1$s before %2$s</string>
     <string name="undo_removing">Undo removing %1$s</string>
     <string name="remove_from_suggestions">Remove %1$s from suggestions</string>
     <string name="tab_learned">Learned</string>

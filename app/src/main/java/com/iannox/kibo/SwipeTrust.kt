@@ -23,12 +23,16 @@ internal object SwipeTrust {
         for (other in glide.readings) store.onWritten(context, key(glide.word, other))
     }
 
-    /** [meant] took the place of [wrong]. Only a word the swipe also fitted tells how to read it. */
-    fun onReplaced(context: Context, wrong: GlidedWord.Glide, meant: String) {
-        if (!wrong.mayHaveMeant(meant)) return
-        store.onUndone(context, key(wrong.word, meant))
+    /**
+     * [meant] took the place of [wrong]. Only a word the swipe also fitted tells how to read it.
+     * Returns the swap when this is what starts it.
+     */
+    fun onReplaced(context: Context, wrong: GlidedWord.Glide, meant: String): Swap? {
+        if (!wrong.mayHaveMeant(meant)) return null
+        val swapped = store.onUndone(context, key(wrong.word, meant))
         // Had the two been swapped because of earlier replacements, this one speaks against it.
         store.onWritten(context, key(meant, wrong.word))
+        return if (swapped) Swap(wrong.word, meant) else null
     }
 
     fun held(context: Context): List<Swap> =

@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -1842,6 +1843,15 @@ class KeyboardView(
         }
     }
 
+
+    /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
+    fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
+        if (held.swipedAs == null) {
+            suggestionBar.announce(R.string.held_notice, held.word, onUndo = onUndo)
+        } else {
+            suggestionBar.announce(R.string.swapped_notice, held.swipedAs, held.word, onUndo = onUndo)
+        }
+    }
 
     fun removeSuggestion(word: String) =
         updateSuggestions(suggestionBar.candidates.filterNot { it.equals(word, ignoreCase = true) })

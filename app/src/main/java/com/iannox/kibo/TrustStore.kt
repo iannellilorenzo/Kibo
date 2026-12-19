@@ -21,11 +21,10 @@ internal class TrustStore(private val prefKey: String) {
         if (trust(context).onWritten(key(context, what))) save(context)
     }
 
+    /** True when from now on Kibo no longer writes [what]. */
     @Synchronized
-    fun onUndone(context: Context, what: String) {
-        trust(context).onUndone(key(context, what))
-        save(context)
-    }
+    fun onUndone(context: Context, what: String): Boolean =
+        trust(context).onUndone(key(context, what)).also { save(context) }
 
     /** What is held back in any language, the latest first. */
     @Synchronized

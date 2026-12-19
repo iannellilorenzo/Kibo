@@ -129,7 +129,24 @@ class KiboImeService : InputMethodService() {
     private fun settleDeletedGlide(prevWord: String, word: String) {
         val deleted = deletedGlide ?: return
         deletedGlide = null
-        if (learningAllowed && deleted.prevWord == prevWord) SwipeTrust.onReplaced(this, deleted, word)
+        if (learningAllowed && deleted.prevWord == prevWord) onSwipeReplaced(deleted, word)
+    }
+
+    private fun onSwipeReplaced(wrong: GlidedWord.Glide, meant: String) {
+        SwipeTrust.onReplaced(this, wrong, meant)?.let { announce(LearnedVocabulary.Held(it.word, it.meant)) }
+    }
+
+    private fun onCorrectionUndone(word: String) {
+        if (TrustStore.corrections.onUndone(this, word)) announce(LearnedVocabulary.Held(word))
+    }
+
+    /** Kibo just stopped writing a word by itself: the bar says so, in case that was not meant. */
+    private fun announce(held: LearnedVocabulary.Held) {
+        keyboardView?.announceHeld(held) {
+            LearnedVocabulary.release(this, held)
+            forgetSyncedWord()
+            syncWordPredictionFromCursor()
+        }
     }
 
     private fun learnCommittedWord(prevWord: String, word: String, boost: Int) {
@@ -304,7 +321,7 @@ class KiboImeService : InputMethodService() {
         val replaced = glidedWord.swap(ic, chosenWord) ?: return
         unlearnGlide(replaced)
         if (learningAllowed) {
-            SwipeTrust.onReplaced(this, replaced, chosenWord)
+            onSwipeReplaced(replaced, chosenWord)
             GlideSampleRecorder.relabel(chosenWord)
         }
         restoreIfRemoved(chosenWord)
@@ -371,7 +388,7 @@ class KiboImeService : InputMethodService() {
     private fun settleUndoneCorrection(written: String) {
         val undone = undoneCorrection ?: return
         undoneCorrection = null
-        if (learningAllowed && undone.wasWrong(written)) TrustStore.corrections.onUndone(this, undone.replacement)
+        if (learningAllowed && undone.wasWrong(written)) onCorrectionUndone(undone.replacement)
     }
 
     /**
@@ -505,7 +522,7 @@ class KiboImeService : InputMethodService() {
         undoArmed = false
         unlearnCorrection(rec)
         if (learningAllowed) {
-            TrustStore.corrections.onUndone(this, rec.replacement)
+            onCorrectionUndone(rec.replacement)
             if (reverting) KiboPrefs.recordLearnedWord(this, word, LEARN_INSISTED) else learnCommittedWord(rec.prevWord, word, LEARN_PICKED)
         }
         restoreIfRemoved(word)

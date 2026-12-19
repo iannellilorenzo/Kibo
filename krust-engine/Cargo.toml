@@ -1,6 +1,6 @@
 [package]
 name = "krust-engine"
-version = "0.39.0"
+version = "0.39.1"
 edition = "2021"
 
 [lib]
@@ -15,4 +15,4 @@ opt-level = 3     # Glide decoder and beam search run on every touch frame
 lto = true
 codegen-units = 1   # Whole-crate optimization at the cost of build time
 strip = true        # Drop debug symbols from the shipped .so
-panic = "unwind"    # Lets catch_unwind at JNI boundaries keep the IME alive
+panic = "unwind"    # Lets `bridge::guarded` keep the IME alive

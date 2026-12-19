@@ -4,6 +4,7 @@
 //! takes the place of the one in use: a key pressed meanwhile neither waits for the load nor finds
 //! the words gone.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::PredictorEngine;
@@ -34,6 +35,15 @@ pub fn begin_load() {
     let mut next = PredictorEngine::new();
     next.adopt_settings(&read());
     *loading() = Some(next);
+}
+
+/// Merges a dictionary into the engine being loaded. A panic part way would leave it with half of
+/// it, so that engine is dropped: `None`, then and until the next [`begin_load`].
+pub fn merge<R>(add: impl FnOnce(&mut PredictorEngine) -> R) -> Option<R> {
+    catch_unwind(AssertUnwindSafe(|| loading().as_mut().map(add))).unwrap_or_else(|_| {
+        end_load();
+        None
+    })
 }
 
 /// Puts the loaded engine in use. The one it replaces is left to [`end_load`]: freeing it takes a
@@ -99,5 +109,16 @@ mod tests {
         end_load();
         commit_load();
         assert_eq!(read().get_indexed_word_count(), 2, "with no load begun there is nothing to take in");
+
+        begin_load();
+        assert_eq!(merge(|engine| engine.merge_dictionary("topo\t900\n", LANG_IT)), Some(()));
+        let broken: Option<()> = merge(|engine| {
+            engine.merge_dictionary("lupo\t900\n", LANG_IT);
+            panic!("bad dictionary");
+        });
+        assert_eq!(broken, None);
+        assert_eq!(merge(|_| ()), None, "a load that lost a dictionary half way takes no more");
+        commit_load();
+        assert!(read().lexicon_freqs("gatto").is_some() && read().lexicon_freqs("topo").is_none());
     }
 }

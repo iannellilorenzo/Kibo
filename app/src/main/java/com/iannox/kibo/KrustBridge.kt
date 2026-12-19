@@ -33,6 +33,9 @@ object KrustBridge {
     const val LANG_MASK_FR = 16
     const val LANG_MASK_ALL = LANG_MASK_IT or LANG_MASK_EN or LANG_MASK_ES or LANG_MASK_DE or LANG_MASK_FR
 
+    /** A merge's answer when the dictionary made the engine fail: the load has to begin again without it. */
+    const val LOAD_LOST = -2
+
     init {
         System.loadLibrary("krust")
     }
@@ -65,7 +68,7 @@ object KrustBridge {
     external fun nativeBeginLoad()
     external fun nativeCommitLoad()
     external fun nativeEndLoad()
-    external fun nativeMergeDictionary(dictText: String, langMask: Int)
+    external fun nativeMergeDictionary(dictText: String, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
@@ -110,14 +113,15 @@ object KrustBridge {
     /** Frees the words a load replaced, or those of one that failed: always the last step. */
     fun safeEndLoad() = guarded(Unit) { nativeEndLoad() }
 
-    fun safeMergeDictionary(dictText: String, langMask: Int = LANG_MASK_ALL) =
-        guarded(Unit) { nativeMergeDictionary(dictText, langMask) }
+    /** Merges a word list; negative if it failed, as for [safeMergeBinaryDictionary]. */
+    fun safeMergeDictionary(dictText: String, langMask: Int): Int =
+        guarded(-1) { nativeMergeDictionary(dictText, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =
         guarded(Unit) { nativeMergeLearnedWords(wordsText, langMask) }
 
-    /** Merges an AOSP `.dict` file; returns the words read, or -1 if it cannot be decoded. */
+    /** Merges an AOSP `.dict` file; returns the words read, -1 if it cannot be decoded, or [LOAD_LOST]. */
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =
         guarded(-1) { nativeMergeBinaryDictionary(dictBytes, langMask) }
 

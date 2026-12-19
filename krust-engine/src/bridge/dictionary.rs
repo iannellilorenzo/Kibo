@@ -7,6 +7,10 @@ use jni::JNIEnv;
 use super::{from_java, guarded, to_java};
 use crate::predictor::{self, shared};
 
+// What the merges answer instead of a word count; KrustBridge.LOAD_LOST is the second.
+const UNREADABLE: jint = -1;
+const LOAD_LOST: jint = -2;
+
 /// Starts a load: what is merged next reaches the suggestions with nativeCommitLoad, all at once.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeBeginLoad<'local>(
@@ -33,22 +37,22 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeEndLoad<'local>(
     guarded((), shared::end_load);
 }
 
+/// Returns 0, or a negative value as nativeMergeBinaryDictionary does.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'local>(
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     dict_text: JString<'local>,
     lang_mask: jint,
-) {
-    guarded((), || {
-        let Some(text) = from_java(&mut env, &dict_text) else { return };
-        if let Some(engine) = shared::loading().as_mut() {
-            engine.merge_dictionary(&text, lang_mask.max(0) as u8);
-        }
-    });
+) -> jint {
+    guarded(UNREADABLE, || {
+        let Some(text) = from_java(&mut env, &dict_text) else { return UNREADABLE };
+        shared::merge(|engine| engine.merge_dictionary(&text, lang_mask.max(0) as u8)).map_or(LOAD_LOST, |()| 0)
+    })
 }
 
-/// Returns the number of words read, or -1 if the file is not a readable AOSP dictionary.
+/// Returns the number of words read, `UNREADABLE` if the file is not an AOSP dictionary, or
+/// `LOAD_LOST` if it made the engine fail: the load then has to begin again without it.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeBinaryDictionary<'local>(
     env: JNIEnv<'local>,
@@ -56,12 +60,13 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeBinaryDiction
     dict_bytes: JByteArray<'local>,
     lang_mask: jint,
 ) -> jint {
-    guarded(-1, || {
-        let Ok(bytes) = env.convert_byte_array(&dict_bytes) else { return -1 };
-        shared::loading()
-            .as_mut()
-            .and_then(|engine| engine.merge_aosp_dictionary(&bytes, lang_mask.max(0) as u8).ok())
-            .map_or(-1, |words| words.min(jint::MAX as usize) as jint)
+    guarded(UNREADABLE, || {
+        let Ok(bytes) = env.convert_byte_array(&dict_bytes) else { return UNREADABLE };
+        match shared::merge(|engine| engine.merge_aosp_dictionary(&bytes, lang_mask.max(0) as u8)) {
+            Some(Ok(words)) => words.min(jint::MAX as usize) as jint,
+            Some(Err(_)) => UNREADABLE,
+            None => LOAD_LOST,
+        }
     })
 }
 

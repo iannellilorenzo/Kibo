@@ -3,12 +3,12 @@ package com.iannox.kibo
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object KiboDictionaryLoader {
+    private const val TAG = "KiboDictionaryLoader"
     private val BUNDLED_WORDS = mapOf(
         "kibo_it.tsv" to KrustBridge.LANG_MASK_IT,
         "kibo_en.tsv" to KrustBridge.LANG_MASK_EN
@@ -27,20 +27,14 @@ object KiboDictionaryLoader {
     /** Runs [block] off the main thread once the load queued before it is done. */
     fun runAfterLoad(block: () -> Unit) = loaderExecutor.execute(block)
 
-    fun readFileTolerant(file: File): String {
-        val bytes = file.readBytes()
-        if (bytes.isEmpty()) return ""
-        val charset: Charset = when {
+    /** The text of a file from anywhere: UTF-8, or UTF-16 with its mark; what cannot be read is replaced. */
+    internal fun decodeText(bytes: ByteArray): String {
+        val charset = when {
             bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
             bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
             else -> Charsets.UTF_8
         }
-        val decoder = charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPLACE)
-            .onUnmappableCharacter(CodingErrorAction.REPLACE)
-        return decoder.decode(java.nio.ByteBuffer.wrap(bytes))
-            .toString()
-            .removePrefix("\uFEFF")
+        return String(bytes, charset).removePrefix("\uFEFF")
     }
 
     fun reloadAllAsync(context: Context, onComplete: (() -> Unit)? = null) {
@@ -48,29 +42,16 @@ object KiboDictionaryLoader {
         loaderExecutor.execute {
             try {
                 applySettings(appCtx)
-                KrustBridge.safeBeginLoad()
-
-                if (KiboPrefs.BASE_DICT_ENABLED.get(appCtx)) {
-                    for ((asset, langMask) in BUNDLED_WORDS) {
-                        val words = appCtx.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        KrustBridge.safeMergeDictionary(words, langMask)
+                // One dictionary must not cost the words of all the others: start over without it.
+                val broken = HashSet<String>()
+                do {
+                    KrustBridge.safeBeginLoad()
+                    val failed = mergeDictionaries(appCtx, broken)
+                    if (failed != null) {
+                        Log.w(TAG, "$failed made the engine fail, loading without it")
+                        broken += failed
                     }
-                }
-
-                val dictDir = KiboPrefs.getDictionariesDir(appCtx)
-                for (dict in KiboPrefs.getImportedDictionaries(appCtx)) {
-                    if (!dict.enabled) continue
-                    val file = File(dictDir, dict.fileName)
-                    if (!file.exists()) continue
-                    val langMask = KiboPrefs.languagesToMask(dict.languages)
-                    if (dict.isBinaryDict) {
-                        val words = KrustBridge.safeMergeBinaryDictionary(file.readBytes(), langMask)
-                        KiboPrefs.setImportedDictionaryWordCount(appCtx, dict.id, words.coerceAtLeast(0))
-                    } else {
-                        val content = readFileTolerant(file)
-                        if (content.isNotEmpty()) KrustBridge.safeMergeDictionary(content, langMask)
-                    }
-                }
+                } while (failed != null)
 
                 // A word learned between reading them and the switch would only reach the words being
                 // replaced: learning waits for this last, short part.
@@ -79,13 +60,44 @@ object KiboDictionaryLoader {
                     KrustBridge.safeCommitLoad()
                 }
             } catch (e: Throwable) {
-                Log.w("KiboDictionaryLoader", "load failed, keeping the words in use", e)
+                Log.w(TAG, "load failed, keeping the words in use", e)
                 initialLoaded.set(false)
             } finally {
                 KrustBridge.safeEndLoad()
                 onComplete?.invoke()
             }
         }
+    }
+
+    /** Merges all but the [broken] ones; returns the file that made the engine drop the load, if any. */
+    private fun mergeDictionaries(context: Context, broken: Set<String>): String? {
+        if (KiboPrefs.BASE_DICT_ENABLED.get(context)) {
+            for ((asset, langMask) in BUNDLED_WORDS) {
+                if (asset in broken) continue
+                val words = context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                if (KrustBridge.safeMergeDictionary(words, langMask) == KrustBridge.LOAD_LOST) return asset
+            }
+        }
+        val dir = KiboPrefs.getDictionariesDir(context)
+        for (dict in KiboPrefs.getImportedDictionaries(context)) {
+            if (!dict.enabled || dict.fileName in broken) continue
+            val bytes = try {
+                File(dir, dict.fileName).readBytes()
+            } catch (e: IOException) {
+                Log.w(TAG, "skipping ${dict.fileName}", e)
+                continue
+            }
+            val langMask = KiboPrefs.languagesToMask(dict.languages)
+            val words = if (dict.isBinaryDict) {
+                KrustBridge.safeMergeBinaryDictionary(bytes, langMask).also {
+                    KiboPrefs.setImportedDictionaryWordCount(context, dict.id, it.coerceAtLeast(0))
+                }
+            } else {
+                KrustBridge.safeMergeDictionary(decodeText(bytes), langMask)
+            }
+            if (words == KrustBridge.LOAD_LOST) return dict.fileName
+        }
+        return null
     }
 
     /** What the engine in use follows at once, dictionaries loaded or not. */

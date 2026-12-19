@@ -2,7 +2,6 @@
 <resources>
     <color name="kb_background">@android:color/system_neutral1_100</color>
     <color name="key_bg">@android:color/system_neutral1_0</color>
-    <color name="key_bg_pressed">@android:color/system_accent1_100</color>
     <color name="key_action_bg">@android:color/system_neutral2_200</color>
     <color name="key_enter_bg">@android:color/system_accent1_600</color>
     <color name="key_text">@android:color/system_neutral1_900</color>

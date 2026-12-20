@@ -48,6 +48,10 @@ jobs:
         with:
           workspaces: krust-engine
 
+      - name: Test the Rust engine
+        working-directory: krust-engine
+        run: cargo test --lib
+
       # :app:buildRustJni runs `cargo ndk`; the cache above keeps the installed binary.
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked --version "^4"
@@ -83,13 +87,13 @@ jobs:
           fi
           echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > app/debug.keystore
 
-      - name: Build debug and release APKs
+      - name: Run the Kotlin tests and build both APKs
         env:
           ORG_GRADLE_PROJECT_kiboDebugKeystorePassword: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleDebug assembleRelease
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease
 
       - uses: actions/upload-artifact@v7
         with:

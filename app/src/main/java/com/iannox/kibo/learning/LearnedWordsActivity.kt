@@ -27,15 +27,14 @@ import android.widget.TextView
 import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
-import com.iannox.kibo.NoticeTone
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
 import com.iannox.kibo.dp
 import com.iannox.kibo.errorColor
 import com.iannox.kibo.iconButton
+import com.iannox.kibo.pillButton
 import com.iannox.kibo.rippleBackground
 import com.iannox.kibo.roundedBox
-import com.iannox.kibo.showNotice
 import com.iannox.kibo.showStyled
 import com.iannox.kibo.uiColor
 import com.iannox.kibo.withAlpha
@@ -68,7 +67,7 @@ class LearnedWordsActivity : Activity() {
         const val EXTRA_MISREAD_ONLY = "misread_only"
         private const val STATE_TAB = "tab"
         private const val STATE_MISREAD_ONLY = "misread_only"
-        private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        internal val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private enum class Tab(val label: Int) {
@@ -392,7 +391,7 @@ class LearnedWordsActivity : Activity() {
         }
     }
 
-    private fun reload() {
+    internal fun reload() {
         rows = when (tab) {
             Tab.HELD -> LearnedVocabulary.heldWords(this).map { Row(LearnedVocabulary.Entry(it.word, 0), held = it) }
             Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
@@ -486,211 +485,15 @@ class LearnedWordsActivity : Activity() {
         Thread {
             val samples = GlideSampleRecorder.samples(appCtx, word).toMutableList()
             val reads = KrustBridge.safeReadRecordedSwipes(samples.map { it.line }).toMutableList()
-            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) showSwipeDialog(word, samples, reads) }
+            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) SwipeDialog(this, word, samples, reads).show() }
         }.start()
-    }
-
-    private fun showSwipeDialog(
-        word: String,
-        samples: MutableList<GlideSampleRecorder.Sample>,
-        reads: MutableList<Pair<Boolean, String>?>
-    ) {
-        var at = reads.indexOfLast { it?.first == false }.takeIf { it >= 0 } ?: samples.lastIndex
-        val trace = SwipeTraceView(this).apply {
-            background = roundedBox(uiColor(R.color.kb_background), 16)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        val position = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(uiColor(R.color.key_text))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val verdict = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            typeface = MEDIUM
-            setPadding(0, dp(8), 0, 0)
-        }
-        val older = iconButton(R.drawable.ic_set_back, getString(R.string.older_swipe)) {}
-        val newer = iconButton(R.drawable.ic_set_back, getString(R.string.newer_swipe)) {}.apply { rotation = 180f }
-        val movedLabel = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTextColor(uiColor(R.color.key_text))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val undoMove = pillButton(getString(R.string.undo), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {}
-        // Stays until the next step, so a mistaken tap is one tap from undone.
-        val movedRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(uiColor(R.color.key_action_bg), 18)
-            setPadding(dp(14), dp(4), dp(4), dp(4))
-            visibility = View.GONE
-            addView(movedLabel)
-            addView(undoMove)
-        }
-        val meant = pillButton("", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
-        }
-        val allLabel = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTextColor(uiColor(R.color.key_text))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val moveAll = pillButton(getString(R.string.move_all), uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}
-        // When every replayable swipe reads as one other word, they were likely all filed under the
-        // wrong one: offered up front, so fixing them is one tap instead of one per swipe.
-        val allRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(uiColor(R.color.key_action_bg), 18)
-            setPadding(dp(14), dp(6), dp(6), dp(6))
-            addView(allLabel)
-            addView(moveAll)
-        }
-        fun sharedGuess(): String? {
-            val known = reads.filterNotNull()
-            val guess = known.firstOrNull()?.second ?: return null
-            return guess.takeIf { known.size >= 2 && guess.isNotEmpty() && known.all { !it.first && it.second == guess } }
-        }
-        lateinit var dialog: AlertDialog
-        fun render() {
-            val sample = samples[at]
-            trace.show(sample, reads[at]?.takeIf { !it.first }?.second)
-            position.text = if (sample.prev.isBlank()) getString(R.string.swipe_position, at + 1, samples.size)
-                else getString(R.string.swipe_position_after, at + 1, samples.size, sample.prev)
-            val read = reads[at]
-            verdict.text = when {
-                read == null -> getString(R.string.swipe_unreplayable)
-                read.first -> getString(R.string.swipe_read_right)
-                read.second.isEmpty() -> getString(R.string.swipe_no_word)
-                else -> getString(R.string.swipe_read_as, read.second)
-            }
-            verdict.setTextColor(if (read?.first == false) errorColor() else uiColor(R.color.key_text))
-            verdict.alpha = if (read?.first == false) 1f else 0.7f
-            val guess = read?.takeIf { !it.first }?.second.orEmpty()
-            meant.text = getString(R.string.swipe_i_meant, guess)
-            meant.contentDescription = getString(R.string.swipe_file_under, guess)
-            meant.visibility = if (guess.isNotEmpty()) View.VISIBLE else View.GONE
-            val shared = sharedGuess()
-            allRow.visibility = if (shared != null) View.VISIBLE else View.GONE
-            if (shared != null) {
-                val n = reads.count { it != null }
-                allLabel.text = getString(R.string.swipes_all_read_as, n, shared)
-                moveAll.contentDescription = getString(R.string.swipes_file_all_under, n, shared)
-            }
-            older.isEnabled = at > 0
-            older.alpha = if (at > 0) 1f else 0.3f
-            newer.isEnabled = at < samples.lastIndex
-            newer.alpha = if (at < samples.lastIndex) 1f else 0.3f
-        }
-        older.setOnClickListener { if (at > 0) { at--; movedRow.visibility = View.GONE; render() } }
-        newer.setOnClickListener { if (at < samples.lastIndex) { at++; movedRow.visibility = View.GONE; render() } }
-        fun dropCurrent(): Pair<GlideSampleRecorder.Sample, Pair<Boolean, String>?> {
-            val sample = samples.removeAt(at)
-            val read = reads.removeAt(at)
-            countSwipe(word, read, -1)
-            return sample to read
-        }
-        fun afterDrop() {
-            if (samples.isEmpty()) dialog.dismiss() else { at = at.coerceAtMost(samples.lastIndex); render() }
-        }
-        val delete = pillButton(getString(R.string.delete_swipe), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            movedRow.visibility = View.GONE
-            GlideSampleRecorder.deleteSample(this, dropCurrent().first)
-            reload()
-            afterDrop()
-        }
-        fun move(indices: List<Int>, guess: String) {
-            movedRow.visibility = View.GONE
-            // Taken from the end so earlier indices hold, then kept in their original order.
-            val taken = indices.sortedDescending().map { i -> Triple(i, samples.removeAt(i), reads.removeAt(i)) }.reversed()
-            for ((_, _, read) in taken) {
-                countSwipe(word, read, -1)
-                countSwipe(guess, true to guess, +1)
-            }
-            val moved = GlideSampleRecorder.relabelSamples(this, taken.map { it.second }, guess)
-            reload()
-            val undo = {
-                val back = GlideSampleRecorder.relabelSamples(this, moved, word)
-                for ((_, _, read) in taken) {
-                    countSwipe(guess, true to guess, -1)
-                    countSwipe(word, read, +1)
-                }
-                reload()
-                back
-            }
-            val done = resources.getQuantityString(R.plurals.swipes_moved_to, taken.size, taken.size, guess)
-            if (samples.isEmpty()) {
-                dialog.dismiss()
-                showNotice("$done.", NoticeTone.SUCCESS, actionLabel = getString(R.string.undo), action = { undo() })
-                return
-            }
-            movedLabel.text = done
-            movedRow.visibility = View.VISIBLE
-            undoMove.setOnClickListener {
-                // Deleting hides this row and another move replaces this listener, so the indices hold.
-                for ((t, back) in taken.zip(undo())) {
-                    samples.add(t.first, back)
-                    reads.add(t.first, t.third)
-                }
-                at = taken.first().first
-                movedRow.visibility = View.GONE
-                render()
-            }
-            afterDrop()
-        }
-        meant.setOnClickListener {
-            val guess = reads[at]?.takeIf { !it.first }?.second?.takeIf { it.isNotEmpty() } ?: return@setOnClickListener
-            move(listOf(at), guess)
-        }
-        moveAll.setOnClickListener {
-            val guess = sharedGuess() ?: return@setOnClickListener
-            move(reads.indices.filter { reads[it] != null }, guess)
-        }
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(allRow, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
-            addView(trace)
-            addView(verdict)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(6), 0, 0)
-                addView(older)
-                addView(position)
-                addView(newer)
-            })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(8), 0, 0)
-                addView(meant)
-                addView(delete)
-            })
-            addView(movedRow, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) })
-        }
-        render()
-        dialog = AlertDialog.Builder(this)
-            .setTitle(word)
-            .setView(body)
-            .setPositiveButton(getString(R.string.close), null)
-            .showStyled()
     }
 
     /**
      * Keeps the per-word counts and misread marks in step with the file, one swipe of [word]
      * added ([delta] 1) or taken away (-1). [read] is how Kibo reads it, null if it cannot.
      */
-    private fun countSwipe(word: String, read: Pair<Boolean, String>?, delta: Int) {
+    internal fun countSwipe(word: String, read: Pair<Boolean, String>?, delta: Int) {
         val counts = swipeCounts.orEmpty()
         swipeCounts = if (counts.none { it.word == word }) {
             if (delta > 0) counts + LearnedVocabulary.Entry(word, delta) else counts
@@ -893,23 +696,5 @@ class LearnedWordsActivity : Activity() {
                 )
             }
         }
-    }
-
-    private fun pillButton(label: String, bg: Int, fg: Int, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(fg)
-        background = rippleBackground(18, bg)
-        stateListAnimator = null
-        minimumWidth = 0
-        minimumHeight = 0
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        setOnClickListener { onClick() }
     }
 }

@@ -39,6 +39,24 @@ internal fun Context.iconButton(icon: Int, label: String, onClick: () -> Unit) =
 }
 
 /** A row of a list drawn as one rounded group: round outer corners, nearly square inner ones. */
+internal fun Context.pillButton(label: String, bg: Int, fg: Int, onClick: () -> Unit) = Button(this).apply {
+    text = label
+    isAllCaps = false
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    typeface = Typeface.DEFAULT_BOLD
+    setTextColor(fg)
+    background = rippleBackground(18, bg)
+    stateListAnimator = null
+    minimumWidth = 0
+    minimumHeight = 0
+    setPadding(dp(14), dp(8), dp(14), dp(8))
+    layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+    setOnClickListener { onClick() }
+}
+
 internal fun SettingsActivity.groupedRow(position: Int, count: Int) = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL

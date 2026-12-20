@@ -356,13 +356,13 @@ Kibo/
 │   ├── KiboNotice.kt             # Themed in-app notices
 │   ├── KeyAccessibility.kt       # Keys for screen readers
 │   ├── EmojiGridAccessibility.kt # Drawn emoji for screen readers
-│   ├── dict/PersonalDictManager.kt
 │   └── learning/
 │       ├── LearnedWordsActivity.kt  # Learned words, removed words, recorded swipes
 │       ├── LearnedVocabulary.kt     # Learned words + word-pair history
 │       ├── FuzzyMatcher.kt          # Accent- and typo-tolerant search in any script
 │       ├── GlideSampleRecorder.kt   # Opt-in swipe recording
 │       ├── GlideTuner.kt            # On-demand and automatic personal tuning
+│       ├── SwipeDialog.kt           # Review, refile or delete recorded swipes
 │       └── SwipeTraceView.kt        # Draws a recorded swipe over the keys
 └── krust-engine/src/
     ├── lib.rs                       # JNI entry points, input state machine, key alternates

@@ -268,7 +268,7 @@
     <string name="no_words_in_file">No words were found in this file.</string>
     <string name="no_personal_words">No personal words saved yet</string>
     <string name="no_imported_dictionaries">No external dictionaries imported yet</string>
-    <string name="dict_not_loaded">Unreadable .dict, not loaded</string>
+    <string name="dict_not_loaded">Can\'t be read, not loaded</string>
     <string name="binary_dict">Binary .dict</string>
     <string name="lang">Lang</string>
     <string name="apply">Apply</string>

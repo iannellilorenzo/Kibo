@@ -19,6 +19,11 @@ object KiboDictionaryLoader {
         Thread(r, "kibo-dict-loader").apply { isDaemon = true }
     }
 
+    /** File names of the dictionaries the last load had to leave out. */
+    @Volatile
+    var leftOut: Set<String> = emptySet()
+        private set
+
     fun ensureLoadedAsync(context: Context) {
         if (!initialLoaded.compareAndSet(false, true)) return
         reloadAllAsync(context)
@@ -44,14 +49,8 @@ object KiboDictionaryLoader {
                 applySettings(appCtx)
                 // One dictionary must not cost the words of all the others: start over without it.
                 val broken = HashSet<String>()
-                do {
-                    KrustBridge.safeBeginLoad()
-                    val failed = mergeDictionaries(appCtx, broken)
-                    if (failed != null) {
-                        Log.w(TAG, "$failed made the engine fail, loading without it")
-                        broken += failed
-                    }
-                } while (failed != null)
+                do KrustBridge.safeBeginLoad() while (!mergeDictionaries(appCtx, broken))
+                leftOut = broken
 
                 // A word learned between reading them and the switch would only reach the words being
                 // replaced: learning waits for this last, short part.
@@ -69,13 +68,17 @@ object KiboDictionaryLoader {
         }
     }
 
-    /** Merges all but the [broken] ones; returns the file that made the engine drop the load, if any. */
-    private fun mergeDictionaries(context: Context, broken: Set<String>): String? {
+    /** Merges all but the [broken] ones, adding those that fail; false if one made the engine drop the load. */
+    private fun mergeDictionaries(context: Context, broken: MutableSet<String>): Boolean {
         if (KiboPrefs.BASE_DICT_ENABLED.get(context)) {
             for ((asset, langMask) in BUNDLED_WORDS) {
                 if (asset in broken) continue
                 val words = context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                if (KrustBridge.safeMergeDictionary(words, langMask) == KrustBridge.LOAD_LOST) return asset
+                if (KrustBridge.safeMergeDictionary(words, langMask) == KrustBridge.LOAD_LOST) {
+                    Log.w(TAG, "$asset made the engine fail")
+                    broken += asset
+                    return false
+                }
             }
         }
         val dir = KiboPrefs.getDictionariesDir(context)
@@ -85,6 +88,7 @@ object KiboDictionaryLoader {
                 File(dir, dict.fileName).readBytes()
             } catch (e: IOException) {
                 Log.w(TAG, "skipping ${dict.fileName}", e)
+                broken += dict.fileName
                 continue
             }
             val langMask = KiboPrefs.languagesToMask(dict.languages)
@@ -95,9 +99,13 @@ object KiboDictionaryLoader {
             } else {
                 KrustBridge.safeMergeDictionary(decodeText(bytes), langMask)
             }
-            if (words == KrustBridge.LOAD_LOST) return dict.fileName
+            if (words < 0) {
+                Log.w(TAG, "${dict.fileName} could not be loaded: $words")
+                broken += dict.fileName
+            }
+            if (words == KrustBridge.LOAD_LOST) return false
         }
-        return null
+        return true
     }
 
     /** What the engine in use follows at once, dictionaries loaded or not. */

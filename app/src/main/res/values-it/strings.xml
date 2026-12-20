@@ -267,7 +267,7 @@
     <string name="no_words_in_file">In questo file non ci sono parole.</string>
     <string name="no_personal_words">Ancora nessuna parola personale</string>
     <string name="no_imported_dictionaries">Ancora nessun dizionario importato</string>
-    <string name="dict_not_loaded">.dict illeggibile, non caricato</string>
+    <string name="dict_not_loaded">Illeggibile, non caricato</string>
     <string name="binary_dict">.dict binario</string>
     <string name="lang">Lingue</string>
     <string name="apply">Applica</string>

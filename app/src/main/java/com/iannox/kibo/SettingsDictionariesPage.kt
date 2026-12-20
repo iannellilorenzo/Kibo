@@ -27,7 +27,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         subtitle = getString(R.string.built_in_dictionary_desc),
         setting = KiboPrefs.BASE_DICT_ENABLED
     ) {
-        KiboDictionaryLoader.reloadAllAsync(this)
+        reloadDictionaries()
     })
     dictionaryBody.addView(divider())
 
@@ -38,6 +38,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     importedDictsListContainer = dictsBox
     dictionaryBody.addView(dictsBox)
     refreshImportedDictionariesList()
+    markLeftOutAfterLoad()
 
     dictionaryBody.addView(createActionButton(getString(R.string.import_dictionary)) {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -147,7 +148,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
             personalWordInput.setText("")
             personalShortcutInput.setText("")
             refreshPersonalWordsList()
-            KiboDictionaryLoader.reloadAllAsync(this@createDictionariesCard)
+            reloadDictionaries()
         }
     }
 
@@ -197,6 +198,22 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     return createPlainCard(R.string.page_dictionaries, R.drawable.ic_set_book, R.string.page_dictionaries_summary, dictionaryBody)
 }
 
+private fun SettingsActivity.reloadDictionaries() {
+    KiboDictionaryLoader.reloadAllAsync(this)
+    markLeftOutAfterLoad()
+}
+
+/** Shows which dictionaries could not be loaded, once that is known. */
+private fun SettingsActivity.markLeftOutAfterLoad() {
+    val shown = KiboDictionaryLoader.leftOut
+    // The rows are only rebuilt for a change: the finger may be on one of their switches.
+    afterLoad { if (KiboDictionaryLoader.leftOut != shown) refreshImportedDictionariesList() }
+}
+
+private fun SettingsActivity.afterLoad(block: () -> Unit) = KiboDictionaryLoader.runAfterLoad {
+    runOnUiThread { if (!isDestroyed) block() }
+}
+
 internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
     // A dictionary tagged with every language mixes them up ("pero" in Italian), so the dialog
@@ -210,7 +227,7 @@ internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
     val (name, bytes, language) = file
     showLanguageSelectionDialog(getString(R.string.assign_languages, name), setOf(language)) { langs ->
         inBackground({
-            KiboPrefs.importDictionaryBytes(this, bytes, name, langs)?.also { KiboDictionaryLoader.reloadAllAsync(this) }
+            KiboPrefs.importDictionaryBytes(this, bytes, name, langs)?.also { reloadDictionaries() }
         }) { imported ->
             if (imported == null) {
                 val reason = if (name.endsWith(".dict", ignoreCase = true)) R.string.dictionary_unsupported else R.string.dictionary_unreadable
@@ -218,11 +235,17 @@ internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
                 return@inBackground
             }
             refreshImportedDictionariesList()
-            showNotice(
-                resources.getQuantityString(R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName),
-                NoticeTone.SUCCESS,
-                title = getString(R.string.dictionary_imported)
-            )
+            afterLoad {
+                if (imported.fileName in KiboDictionaryLoader.leftOut) {
+                    showNotice(getString(R.string.dict_not_loaded), NoticeTone.ERROR, title = imported.displayName)
+                } else {
+                    showNotice(
+                        resources.getQuantityString(R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName),
+                        NoticeTone.SUCCESS,
+                        title = getString(R.string.dictionary_imported)
+                    )
+                }
+            }
         }
     }
 }
@@ -238,7 +261,7 @@ internal fun SettingsActivity.importPersonalWordsFrom(uri: Uri) = inBackground({
     }
     showLanguageSelectionDialog(getString(R.string.assign_languages, name), KiboPrefs.ALL_LANGUAGES) { langs ->
         inBackground({
-            KiboPrefs.importPersonalWords(this, text, langs).also { KiboDictionaryLoader.reloadAllAsync(this) }
+            KiboPrefs.importPersonalWords(this, text, langs).also { reloadDictionaries() }
         }) { added ->
             refreshPersonalWordsList()
             val count = added ?: 0
@@ -281,7 +304,7 @@ private fun SettingsActivity.refreshPersonalWordsList() {
         row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, entry.word)) {
             KiboPrefs.deletePersonalWord(this@refreshPersonalWordsList, entry.id)
             refreshPersonalWordsList()
-            KiboDictionaryLoader.reloadAllAsync(this@refreshPersonalWordsList)
+            reloadDictionaries()
         })
         box.addView(row)
     }
@@ -312,17 +335,18 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
             setTextColor(uiColor(R.color.key_text))
         })
         val words = resources.getQuantityString(R.plurals.words_count, dict.wordCount, dict.wordCount)
+        val notLoaded = dict.fileName in KiboDictionaryLoader.leftOut || (dict.isBinaryDict && dict.wordCount == 0)
         val countLabel = when {
+            notLoaded -> getString(R.string.dict_not_loaded)
             !dict.isBinaryDict -> words
             dict.wordCount > 0 -> "$words (.dict)"
-            dict.wordCount == 0 -> getString(R.string.dict_not_loaded)
             else -> getString(R.string.binary_dict)
         }
         infoCol.addView(TextView(this).apply {
             text = "$countLabel • ${dict.languages.joinToString(" · ")}"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(uiColor(R.color.key_text))
-            alpha = 0.65f
+            setTextColor(if (notLoaded) errorColor() else uiColor(R.color.key_text))
+            alpha = if (notLoaded) 1f else 0.65f
         })
         row.addView(infoCol)
 
@@ -350,7 +374,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
                 showLanguageSelectionDialog(getString(R.string.languages_for, dict.displayName), dict.languages) { updated ->
                     KiboPrefs.setImportedDictionaryLanguages(this@refreshImportedDictionariesList, dict.id, updated)
                     refreshImportedDictionariesList()
-                    KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
+                    reloadDictionaries()
                 }
             }
         }
@@ -358,13 +382,13 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
 
         row.addView(materialSwitch(dict.enabled) {
             KiboPrefs.toggleImportedDictionary(this@refreshImportedDictionariesList, dict.id)
-            KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
+            reloadDictionaries()
         })
 
         row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, dict.displayName)) {
             KiboPrefs.deleteImportedDictionary(this@refreshImportedDictionariesList, dict.id)
             refreshImportedDictionariesList()
-            KiboDictionaryLoader.reloadAllAsync(this@refreshImportedDictionariesList)
+            reloadDictionaries()
         }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
 
         box.addView(row)

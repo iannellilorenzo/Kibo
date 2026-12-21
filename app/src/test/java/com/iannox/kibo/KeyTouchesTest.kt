@@ -1,0 +1,779 @@
+package com.iannox.kibo
+
+import android.view.HapticFeedbackConstants
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import kotlin.math.hypot
+
+/**
+ * Fingers on a keyboard of 100 x 150 px keys: three rows of letters, then ?123, the comma, a space
+ * four keys wide, the period and Enter. Time only passes when a test lets it.
+ */
+class KeyTouchesTest {
+
+    private val clock = FakeTimer()
+    private val engine = FakeEngine()
+    private val popup = FakePopup()
+    private val glide = FakeGlide()
+    private val keyboard = FakeKeyboard()
+    private val context = FakeContext(File("unused"))
+    private val touches = KeyTouches(keyboard, popup, glide, clock, engine)
+
+    private class FakeTimer : Timer {
+        var now = 1_000L
+        private val due = LinkedHashMap<Runnable, Long>()
+
+        override fun start(task: Runnable, delayMs: Long) {
+            due[task] = now + delayMs
+        }
+
+        override fun cancel(task: Runnable) {
+            due.remove(task)
+        }
+
+        fun pass(ms: Long) {
+            val end = now + ms
+            while (true) {
+                val (task, time) = due.minByOrNull { it.value }?.takeIf { it.value <= end } ?: break
+                due.remove(task)
+                now = time
+                task.run()
+            }
+            now = end
+        }
+    }
+
+    /** As much of keyboard.rs as the touches depend on: a letter waits until its finger lifts or another lands. */
+    private inner class FakeEngine : TouchEngine {
+        var layout = KrustBridge.LAYOUT_LETTERS
+        var shift = KrustBridge.SHIFT_OFF
+        private var pending: Pair<Int, Int>? = null
+        private var trackpad = -1
+        private var lastX = 0f
+        val fingers = HashSet<Int>()
+
+        private fun command(action: Int = 0, payload: Int = 0, flags: Long = 0L, key: Int = 0xFF) =
+            (key.toLong() shl 48) or flags or (action.toLong() shl 32) or (payload.toLong() and 0xFFFFFFFFL)
+
+        private fun typed(code: Int): Pair<Int, Long> {
+            if (shift == KrustBridge.SHIFT_OFF || layout != KrustBridge.LAYOUT_LETTERS) return code to 0L
+            if (shift == KrustBridge.SHIFT_ONCE) shift = KrustBridge.SHIFT_OFF
+            return code.toChar().uppercaseChar().code to REFRESH_SHIFT
+        }
+
+        override fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long {
+            fingers += pointerId
+            val key = keyboard.keyAt(x, y)
+            val code = keyboard.codeOf(key)
+            var payload = 0
+            var flags = 0L
+            pending?.let { (_, waiting) ->
+                val (char, refresh) = typed(waiting)
+                payload = char
+                flags = FLUSH or refresh
+            }
+            pending = if (code > 0) pointerId to code else null
+            trackpad = if (code == ' '.code) pointerId else -1
+            lastX = x
+            var action = 0
+            when (code) {
+                KrustBridge.KEY_SHIFT -> {
+                    shift = KrustBridge.SHIFT_ONCE
+                    flags = flags or REFRESH_SHIFT
+                }
+                KrustBridge.KEY_BACKSPACE -> action = KrustBridge.ACTION_BACKSPACE
+                KrustBridge.KEY_ENTER -> action = KrustBridge.ACTION_ENTER
+                KrustBridge.KEY_TO_SYMBOLS -> {
+                    layout = KrustBridge.LAYOUT_SYMBOLS
+                    flags = flags or REFRESH_UI
+                }
+            }
+            return command(action, payload, flags, key and 0xFF)
+        }
+
+        override fun onPointerMove(pointerId: Int, x: Float, y: Float): Long {
+            if (pointerId != trackpad) return command()
+            val steps = ((x - lastX) / 30).toInt()
+            if (steps == 0) return command()
+            lastX = x
+            pending = null
+            return command(KrustBridge.ACTION_MOVE_CURSOR, steps, CANCEL_LONG_PRESS)
+        }
+
+        override fun onLongPressActivated(pointerId: Int) {
+            if (pending?.first == pointerId) pending = null
+        }
+
+        override fun onPointerUp(pointerId: Int): Long {
+            fingers -= pointerId
+            val code = pending?.takeIf { it.first == pointerId }?.second ?: return command()
+            pending = null
+            val (char, refresh) = typed(code)
+            return command(KrustBridge.ACTION_COMMIT_CHAR, char, refresh)
+        }
+
+        override fun onPointerCancel() {
+            fingers.clear()
+            pending = null
+        }
+
+        /** Written as it is, but it uses up Shift like any other. */
+        override fun onDirectChar(codepoint: Int): Long {
+            val (_, refresh) = typed(codepoint)
+            if (layout == KrustBridge.LAYOUT_SYMBOLS && codepoint == '\''.code) {
+                layout = KrustBridge.LAYOUT_LETTERS
+                return command(KrustBridge.ACTION_COMMIT_CHAR, codepoint, REFRESH_UI)
+            }
+            return command(KrustBridge.ACTION_COMMIT_CHAR, codepoint, refresh)
+        }
+        override fun getLayoutMode() = layout
+        override fun getShiftState() = shift
+    }
+
+    private inner class FakePopup : AltKeys {
+        var texts = emptyList<String>()
+        private var picked = 0
+        override var pointerId = -1
+        override val isShowing get() = pointerId != -1
+
+        fun show(finger: Int, choices: List<String>) {
+            pointerId = finger
+            texts = choices
+            picked = 0
+        }
+
+        /** One choice every 50 px of the keyboard's width. */
+        override fun select(x: Float, y: Float): Boolean {
+            val before = picked
+            picked = (x / 50).toInt().coerceIn(texts.indices)
+            return picked != before
+        }
+
+        override fun takeSelection() = texts.getOrNull(picked).also { dismiss() }
+
+        override fun dismiss() {
+            pointerId = -1
+            texts = emptyList()
+        }
+    }
+
+    private class FakeGlide : GlideGesture {
+        override var pointerId = -1
+        override var isActive = false
+        override var initialCharCommitted = false
+        val points = ArrayList<Pair<Float, Float>>()
+        private var word = ""
+        private var shift = 0
+
+        override fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int) {
+            cancel()
+            this.pointerId = pointerId
+            this.initialCharCommitted = initialCharCommitted
+            shift = startShift
+            points += x to y
+        }
+
+        override fun passedSlop(x: Float, y: Float, slopPx: Float) =
+            !isActive && hypot(x - points[0].first, y - points[0].second) > slopPx
+
+        override fun start(prevWord: String) {
+            word = prevWord
+            isActive = true
+        }
+
+        override fun addSamples(finger: FingerMove) {
+            for (h in 0 until finger.historySize) points += finger.historicalX(h) to finger.historicalY(h)
+            points += finger.x to finger.y
+        }
+
+        override fun finish(): GlideTracker.Stroke? {
+            val stroke = if (isActive) {
+                val xs = FloatArray(points.size) { points[it].first }
+                val ys = FloatArray(points.size) { points[it].second }
+                GlideTracker.Stroke(xs, ys, word, initialCharCommitted, shift)
+            } else {
+                null
+            }
+            cancel()
+            return stroke
+        }
+
+        override fun cancel() {
+            pointerId = -1
+            isActive = false
+            points.clear()
+        }
+    }
+
+    private inner class FakeKeyboard : TouchedKeyboard {
+        val text = StringBuilder()
+        /** What happened besides typing, in order. */
+        val events = ArrayList<String>()
+        val pressed = HashSet<Int>()
+        val clicks = ArrayList<Int>()
+        val haptics = ArrayList<Int>()
+        var preview: String? = null
+        var stroke: GlideTracker.Stroke? = null
+        var timesAllLifted = 0
+        var onDelete = {}
+
+        private val letters = listOf("qwertyuiop", "asdfghjkl;").flatMap { row -> row.map { it.code } } +
+            KrustBridge.KEY_SHIFT + "zxcvbnm'".map { it.code } + KrustBridge.KEY_BACKSPACE
+        private val bottom = listOf(KrustBridge.KEY_TO_SYMBOLS, ','.code, ' '.code, ' '.code, ' '.code, ' '.code, '.'.code, KrustBridge.KEY_ENTER)
+
+        private fun codes(): List<Int> = when {
+            numpadOpen -> List(30) { '7'.code } + KeySpec.KEY_EXIT_NUMPAD_OVERRIDE
+            engine.layout == KrustBridge.LAYOUT_SYMBOLS -> List(30) { '#'.code } + ','.code + KrustBridge.KEY_TO_LETTERS + KeySpec.KEY_EMOJI
+            else -> letters + bottom
+        }
+
+        override val width = 1000
+        override val height = 600
+        override var numpadOpen = false
+        override var searchingEmoji = false
+        override val previewShowing get() = preview != null
+
+        override fun px(dp: Int) = dp.toFloat()
+        override fun keyAt(x: Float, y: Float) = (y / 150).toInt() * 10 + (x / 100).toInt()
+        override fun codeOf(key: Int) = codes().getOrElse(key) { 0 }
+        override fun keyWidth(key: Int) = 100
+        override fun keyHeight(key: Int) = 150
+        override fun keyCenterX(key: Int) = key % 10 * 100 + 50f
+        override fun keyCenterY(key: Int) = key / 10 * 150 + 75f
+
+        override fun alternatesOf(code: Int) = when (code) {
+            'e'.code -> listOf("è", "é")
+            ','.code -> listOf(if (engine.layout == KrustBridge.LAYOUT_SYMBOLS) "'" else KeyTouches.EMOJI_OPENER)
+            '.'.code -> listOf(".com")
+            else -> emptyList()
+        }
+        override fun cornerCharOf(key: Int): Char? = if (codeOf(key) == 'a'.code) 'à' else null
+
+        override fun showPressed(key: Int, x: Float, y: Float) { pressed += key }
+        override fun showReleased(key: Int) { pressed -= key }
+        override fun showPreview(key: Int, text: String?) { preview = text ?: codeOf(key).toChar().toString() }
+        override fun hidePreview() { preview = null }
+        override fun showAlternates(pointerId: Int, texts: List<String>, key: Int) = popup.show(pointerId, texts)
+        override fun haptic(constant: Int) { haptics += constant }
+        override fun click(code: Int) { clicks += code }
+
+        override fun perform(action: Int, payload: Int): Boolean {
+            when (action) {
+                KrustBridge.ACTION_COMMIT_CHAR -> text.appendCodePoint(payload)
+                KrustBridge.ACTION_BACKSPACE -> {
+                    if (text.isEmpty()) return false
+                    text.deleteCharAt(text.length - 1)
+                    onDelete()
+                }
+                KrustBridge.ACTION_DELETE_WORD -> events += "word deleted"
+                KrustBridge.ACTION_ENTER -> text.append('\n')
+                KrustBridge.ACTION_MOVE_CURSOR -> events += "cursor $payload"
+            }
+            return true
+        }
+        override fun commitText(text: String) { this.text.append(text) }
+
+        // As the view does: whatever was held belongs to keys that are gone.
+        override fun render() {
+            events += "render"
+            touches.cancel()
+        }
+        override fun renderSoon() { events += "render soon" }
+        override fun updateShift() { events += "shift" }
+        override fun openNumpad() {
+            numpadOpen = true
+            render()
+        }
+        override fun toggleEmoji() { events += "emoji" }
+        override fun spaceHeld() { events += "space held" }
+        override fun wordBeforeGlide(initialCharCommitted: Boolean) = "before"
+        override fun glided(stroke: GlideTracker.Stroke) { this.stroke = stroke }
+        override fun allLifted() { timesAllLifted++ }
+    }
+
+    private class Move(
+        override val pointerId: Int,
+        private val samples: List<Pair<Float, Float>>,
+        override val time: Long
+    ) : FingerMove {
+        override val x get() = samples.last().first
+        override val y get() = samples.last().second
+        override val historySize get() = samples.size - 1
+        override fun historicalX(index: Int) = samples[index].first
+        override fun historicalY(index: Int) = samples[index].second
+    }
+
+    @Before
+    fun setUp() = touches.reloadPreferences(context)
+
+    private fun set(setting: KiboPrefs.BoolSetting, on: Boolean) {
+        // Not through the setting: some tell the engine at once.
+        FakePreferences.edit().putBoolean(setting.key, on).apply()
+        touches.reloadPreferences(context)
+    }
+
+    // The middle of a key, by what it types on the letters' page.
+    private fun at(code: Int): Pair<Float, Float> {
+        val key = (0 until 40).first { keyboard.codeOf(it) == code }
+        return keyboard.keyCenterX(key) to keyboard.keyCenterY(key)
+    }
+
+    private fun at(char: Char) = at(char.code)
+
+    private fun down(where: Pair<Float, Float>, finger: Int = 0) = touches.down(finger, where.first, where.second, clock.now)
+    private fun move(vararg samples: Pair<Float, Float>, finger: Int = 0) = touches.move(Move(finger, samples.toList(), clock.now))
+    private fun up(where: Pair<Float, Float>, finger: Int = 0) = touches.up(finger, where.first, where.second, clock.now)
+
+    private fun tap(where: Pair<Float, Float>) {
+        down(where)
+        clock.pass(50)
+        up(where)
+    }
+
+    private fun type(word: String) = word.forEach { tap(at(it)) }
+
+    private infix fun Pair<Float, Float>.by(offset: Pair<Float, Float>) = first + offset.first to second + offset.second
+
+    private fun typed() = keyboard.text.toString()
+
+    private fun assertNothingHeld() {
+        assertFalse(touches.anyFingerDown)
+        assertEquals(emptySet<Int>(), keyboard.pressed)
+        assertEquals(emptySet<Int>(), engine.fingers)
+        val before = typed() to keyboard.events.toList()
+        clock.pass(5_000)
+        assertEquals("nothing left running", before, typed() to keyboard.events.toList())
+    }
+
+    @Test
+    fun aTapTypesItsLetterWhenTheFingerLifts() {
+        down(at('c'))
+        assertEquals("", typed())
+        assertEquals("c", keyboard.preview)
+        assertEquals(1, keyboard.pressed.size)
+        up(at('c'))
+        assertEquals("c", typed())
+        assertEquals(null, keyboard.preview)
+        assertEquals(listOf('c'.code), keyboard.clicks)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), keyboard.haptics)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun overlappingThumbsTypeInTheOrderTheyLanded() {
+        down(at('c'), 0)
+        down(at('i'), 1)
+        up(at('c'), 0)
+        down(at('a'), 0)
+        up(at('i'), 1)
+        down(at(' '), 1)
+        up(at('a'), 0)
+        up(at(' '), 1)
+        assertEquals("cia ", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun shiftIsRedrawnOnceUsed() {
+        tap(at(KrustBridge.KEY_SHIFT))
+        type("ab")
+        assertEquals("Ab", typed())
+        assertEquals(listOf("shift", "shift"), keyboard.events)
+    }
+
+    @Test
+    fun aLongPressWritesTheAlternateTheFingerSlidesTo() {
+        down(at('e'))
+        clock.pass(KiboPrefs.LONG_PRESS_DELAY_MS.default.toLong())
+        assertEquals(listOf("è", "é"), popup.texts)
+        assertEquals(null, keyboard.preview)
+        move(60f to 75f)
+        move(70f to 75f)
+        assertEquals(
+            "one tick for the one change",
+            listOf(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.CLOCK_TICK),
+            keyboard.haptics
+        )
+        up(70f to 75f)
+        assertEquals("é", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aLongPressWithNothingToOfferStillTypesTheLetter() {
+        down(at('q'))
+        clock.pass(2_000)
+        assertFalse(popup.isShowing)
+        up(at('q'))
+        assertEquals("q", typed())
+    }
+
+    @Test
+    fun rollingOntoTheNextKeyWritesTheAlternateFirst() {
+        down(at('e'), 0)
+        clock.pass(1_000)
+        down(at('r'), 1)
+        assertEquals("è", typed())
+        up(at('e'), 0)
+        up(at('r'), 1)
+        assertEquals("èr", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun alternatesMayBeWholeTextsOrOpenTheEmoji() {
+        for (key in listOf('.', ',')) {
+            down(at(key))
+            clock.pass(1_000)
+            up(at(key))
+        }
+        assertEquals(".com", typed())
+        assertEquals(listOf("emoji"), keyboard.events)
+    }
+
+    @Test
+    fun anAlternateThatChangesPageIsNotATapOnTheNewOne() {
+        val symbols = at(KrustBridge.KEY_TO_SYMBOLS)
+        engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertEquals("the comma is where ?123 will be", symbols, at(','))
+        down(symbols)
+        clock.pass(1_000)
+        up(symbols)
+        assertEquals("'", typed())
+        assertEquals(KrustBridge.LAYOUT_LETTERS, engine.layout)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun theSymbolsKeyOpensThemWhenTheFingerLifts() {
+        down(at(KrustBridge.KEY_TO_SYMBOLS))
+        assertEquals(KrustBridge.LAYOUT_LETTERS, engine.layout)
+        up(50f to 525f)
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+        assertEquals(listOf("render"), keyboard.events)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun theSymbolsKeyHeldOpensTheNumpadInstead() {
+        down(at(KrustBridge.KEY_TO_SYMBOLS))
+        clock.pass(KiboPrefs.NUMPAD_LONG_PRESS_MS.default.toLong())
+        assertTrue(keyboard.numpadOpen)
+        up(50f to 525f)
+        assertEquals("lifting changes nothing more", KrustBridge.LAYOUT_LETTERS, engine.layout)
+        assertNothingHeld()
+
+        tap(at(KeySpec.KEY_EXIT_NUMPAD_OVERRIDE))
+        assertFalse(keyboard.numpadOpen)
+        assertEquals(listOf("render", "render soon"), keyboard.events)
+    }
+
+    @Test
+    fun strayingOffTheSymbolsKeyGivesUpTheNumpadOnly() {
+        val key = at(KrustBridge.KEY_TO_SYMBOLS)
+        down(key)
+        move(key by (0f to -40f))
+        move(key by (0f to -60f))
+        clock.pass(2_000)
+        assertFalse(keyboard.numpadOpen)
+        up(key by (0f to -60f))
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+    }
+
+    @Test
+    fun theEmojiKeyOpensThePanel() {
+        engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        tap(at(KeySpec.KEY_EMOJI))
+        assertEquals(listOf("emoji"), keyboard.events)
+        assertEquals("", typed())
+    }
+
+    @Test
+    fun aHeldSpaceDoesItsOwnThingAndTypesNothing() {
+        down(at(' '))
+        clock.pass(420)
+        assertEquals(listOf("space held"), keyboard.events)
+        up(at(' '))
+        assertEquals("", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aSpaceThatMovesIsATrackpad() {
+        val space = at(' ')
+        down(space)
+        move(space by (-65f to 0f))
+        clock.pass(2_000)
+        up(space by (-65f to 0f))
+        assertEquals(listOf("cursor -2"), keyboard.events)
+        assertEquals("", typed())
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, keyboard.haptics.last())
+    }
+
+    @Test
+    fun spaceUnderASecondFingerIsJustASpace() {
+        down(at('a'), 0)
+        down(at(' '), 1)
+        clock.pass(2_000)
+        up(at(' '), 1)
+        up(at('a'), 0)
+        assertEquals("a ", typed())
+        assertEquals(emptyList<String>(), keyboard.events)
+    }
+
+    @Test
+    fun aHeldBackspaceKeepsDeletingUntilItLifts() {
+        keyboard.text.append("x".repeat(20))
+        val speed = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default.toLong()
+        down(at(KrustBridge.KEY_BACKSPACE))
+        assertEquals(19, typed().length)
+        clock.pass(399)
+        assertEquals(19, typed().length)
+        clock.pass(1 + 4 * speed)
+        assertEquals(14, typed().length)
+        up(at(KrustBridge.KEY_BACKSPACE))
+        assertEquals(14, typed().length)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aLongHeldBackspaceMovesOnToWords() {
+        set(KiboPrefs.BACKSPACE_BY_WORD, true)
+        keyboard.text.append("x".repeat(30))
+        down(at(KrustBridge.KEY_BACKSPACE))
+        clock.pass(400 + 20L * KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default)
+        assertEquals("one at once, then twenty by the letter", 9, typed().length)
+        assertEquals(listOf("word deleted"), keyboard.events)
+        clock.pass(KiboPrefs.BACKSPACE_WORD_SPEED_MS.default.toLong())
+        assertEquals(2, keyboard.events.size)
+        up(at(KrustBridge.KEY_BACKSPACE))
+        assertNothingHeld()
+    }
+
+    @Test
+    fun backspaceVibratesOnlyWhenItDeletes() {
+        tap(at(KrustBridge.KEY_BACKSPACE))
+        assertEquals(emptyList<Int>(), keyboard.haptics)
+        keyboard.text.append("x")
+        tap(at(KrustBridge.KEY_BACKSPACE))
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), keyboard.haptics)
+    }
+
+    @Test
+    fun aPageRebuiltWhileDeletingEndsTheRepeat() {
+        keyboard.text.append("x".repeat(20))
+        down(at(KrustBridge.KEY_BACKSPACE))
+        keyboard.onDelete = { keyboard.render() }
+        clock.pass(2_000)
+        assertEquals(18, typed().length)
+        up(at(KrustBridge.KEY_BACKSPACE))
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aQuickSwipeUpTypesTheCornerCharacter() {
+        val key = at('a')
+        down(key)
+        clock.pass(60)
+        move(key by (0f to -40f))
+        move(key by (5f to -100f))
+        assertEquals("à", keyboard.preview)
+        up(key by (5f to -120f))
+        assertEquals("à", typed())
+        assertEquals(null, keyboard.stroke)
+        assertTaps("à", listOf(key))
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aSwipeUpUsesShiftUpOnTheKeysToo() {
+        tap(at(KrustBridge.KEY_SHIFT))
+        val key = at('a')
+        down(key)
+        up(key by (0f to -100f))
+        assertEquals("à", typed())
+        assertEquals("redrawn when it goes on, then off", listOf("shift", "shift"), keyboard.events)
+    }
+
+    @Test
+    fun aSecondFingerNeverSwipesUp() {
+        val key = at('a')
+        down(at('s'), 0)
+        down(key, 1)
+        move(key by (0f to -100f), finger = 1)
+        up(key by (0f to -100f), 1)
+        up(at('s'), 0)
+        assertEquals("sa", typed())
+    }
+
+    @Test
+    fun aSwipeUpOffAKeyWithoutACornerCharacterIsAGlide() {
+        val key = at('s')
+        down(key)
+        move(key by (0f to -100f))
+        up(key by (0f to -100f))
+        assertEquals("", typed())
+        assertTrue(keyboard.stroke != null)
+    }
+
+    @Test
+    fun theCornerPreviewGoesWhenLiftingWouldNoLongerTypeIt() {
+        val key = at('a')
+        down(key)
+        move(key by (0f to -40f))
+        move(key by (0f to -100f))
+        assertEquals("à", keyboard.preview)
+        clock.pass(SwipeUpTracker.MAX_MS + 1)
+        assertEquals(null, keyboard.preview)
+        up(key by (0f to -100f))
+        assertEquals("a slow one is a glide", "", typed())
+        assertTrue(keyboard.stroke != null)
+    }
+
+    @Test
+    fun aWobbleBetweenFramesMakesItAGlide() {
+        val key = at('a')
+        down(key)
+        move(key by (40f to -50f), key by (0f to -100f))
+        assertEquals(null, keyboard.preview)
+        up(key by (0f to -100f))
+        assertEquals("", typed())
+        assertTrue(keyboard.stroke != null)
+    }
+
+    @Test
+    fun swipingUpCanBeSwitchedOff() {
+        set(KiboPrefs.SWIPE_UP_ALTERNATE, false)
+        val key = at('a')
+        down(key)
+        move(key by (0f to -100f))
+        up(key by (0f to -100f))
+        assertEquals("", typed())
+        assertTrue(keyboard.stroke != null)
+    }
+
+    @Test
+    fun aGlideHandsOverEverySampleAndTypesNoLetter() {
+        val (e, i, o) = "eio".map { at(it) }
+        tap(at(KrustBridge.KEY_SHIFT))
+        down(e)
+        move(e by (10f to 0f))
+        assertFalse(glide.isActive)
+        move(e by (20f to 40f), i)
+        assertEquals(emptySet<Int>(), keyboard.pressed)
+        clock.pass(5_000)
+        assertFalse("no long press once it moved", popup.isShowing)
+        move(o)
+        up(o)
+        val stroke = keyboard.stroke!!
+        val expected = listOf(e, e by (20f to 40f), i, o)
+        assertArrayEquals(expected.map { it.first }.toFloatArray(), stroke.xs, 0f)
+        assertArrayEquals(expected.map { it.second }.toFloatArray(), stroke.ys, 0f)
+        assertEquals(listOf("before", false, KrustBridge.SHIFT_ONCE), listOf(stroke.prevWord, stroke.initialCharCommitted, stroke.startShift))
+        assertEquals("", typed())
+        assertTaps("", emptyList())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aSecondFingerMakesItTypingNotAGlide() {
+        down(at('c'), 0)
+        down(at('i'), 1)
+        move(at('v'), finger = 0)
+        move(at('p'), finger = 1)
+        up(at('v'), 0)
+        up(at('p'), 1)
+        assertEquals("ci", typed())
+        assertEquals(null, keyboard.stroke)
+    }
+
+    @Test
+    fun nothingGlidesWhileSearchingEmojiOrOffTheLettersOrSwitchedOff() {
+        fun strokeFrom(key: Pair<Float, Float>): GlideTracker.Stroke? {
+            down(key)
+            move(key by (200f to 0f))
+            up(key by (200f to 0f))
+            return keyboard.stroke.also { keyboard.stroke = null }
+        }
+        assertTrue(strokeFrom(at('s')) != null)
+        keyboard.searchingEmoji = true
+        assertEquals(null, strokeFrom(at('s')))
+        keyboard.searchingEmoji = false
+        engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertEquals(null, strokeFrom(150f to 200f))
+        engine.layout = KrustBridge.LAYOUT_LETTERS
+        assertEquals(null, strokeFrom(at('\'')))
+        set(KiboPrefs.GLIDE_TYPING_ENABLED, false)
+        assertEquals(null, strokeFrom(at('s')))
+    }
+
+    private fun assertTaps(word: String, where: List<Pair<Float, Float>>) {
+        val (xs, ys) = touches.letterTaps.ofWord(word.length)
+        assertArrayEquals(where.map { it.first / keyboard.width }.toFloatArray(), xs, 0.0001f)
+        assertArrayEquals(where.map { it.second / keyboard.height }.toFloatArray(), ys, 0.0001f)
+    }
+
+    @Test
+    fun tapsFollowTheLettersOfTheWord() {
+        type("l'hoo")
+        assertTaps("l'hoo", "l'hoo".map { at(it) })
+        tap(at(KrustBridge.KEY_BACKSPACE))
+        assertTaps("l'ho", "l'ho".map { at(it) })
+        assertArrayEquals("not this word's", FloatArray(3) { -1f }, touches.letterTaps.ofWord(3).first, 0f)
+        tap(at(KrustBridge.KEY_ENTER))
+        type("a")
+        assertTaps("a", listOf(at('a')))
+    }
+
+    @Test
+    fun aCancelledTouchTypesNothing() {
+        for (key in listOf(at('e'), at(' '), at(KrustBridge.KEY_TO_SYMBOLS), at(KrustBridge.KEY_BACKSPACE))) {
+            down(key)
+            touches.cancel()
+            assertNothingHeld()
+        }
+        down(at('e'))
+        clock.pass(1_000)
+        touches.cancel()
+        assertFalse(popup.isShowing)
+        up(at('e'))
+        assertEquals("", typed())
+        assertEquals(KrustBridge.LAYOUT_LETTERS, engine.layout)
+    }
+
+    @Test
+    fun theKeyboardHearsWhenTheLastFingerLifts() {
+        down(at('a'), 0)
+        down(at('s'), 1)
+        up(at('a'), 0)
+        assertEquals(0, keyboard.timesAllLifted)
+        assertTrue(touches.anyFingerDown)
+        up(at('s'), 1)
+        assertEquals(1, keyboard.timesAllLifted)
+    }
+
+    @Test
+    fun withKeyPreviewsOffOnlyTheCornerCharacterShows() {
+        set(KiboPrefs.KEY_PREVIEW, false)
+        val key = at('a')
+        down(key)
+        assertEquals(null, keyboard.preview)
+        move(key by (0f to -40f))
+        move(key by (0f to -100f))
+        assertEquals("à", keyboard.preview)
+        move(key by (90f to -100f))
+        assertEquals(null, keyboard.preview)
+    }
+
+    private companion object {
+        const val REFRESH_UI = 1L shl 40
+        const val CANCEL_LONG_PRESS = 1L shl 41
+        const val FLUSH = 1L shl 42
+        const val REFRESH_SHIFT = 1L shl 43
+    }
+}

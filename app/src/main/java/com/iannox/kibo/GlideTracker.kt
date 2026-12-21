@@ -6,20 +6,40 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.MotionEvent
 import android.view.View
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.hypot
 
+/** A glide as [KeyTouches] follows it; host tests replace it. */
+internal interface GlideGesture {
+    /** The finger being tracked, or -1. */
+    val pointerId: Int
+
+    /** True once the finger left its starting key's slop: from then on it is a glide, not a tap. */
+    val isActive: Boolean
+
+    /** Whether the first key's letter was already typed when the finger went down. */
+    val initialCharCommitted: Boolean
+
+    fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int)
+    fun passedSlop(x: Float, y: Float, slopPx: Float): Boolean
+    fun start(prevWord: String)
+    fun addSamples(finger: FingerMove)
+
+    /** Ends the gesture. The stroke to decode, or null when the finger never left its key. */
+    fun finish(): GlideTracker.Stroke?
+    fun cancel()
+}
+
 /**
  * One finger's glide over the letter keys: its samples, the live decode while it moves and the
- * trail it leaves. [KeyboardView] decides which touches may glide and what the words found mean.
+ * trail it leaves. [KeyTouches] decides which touches may glide.
  */
 internal class GlideTracker(
     private val view: View,
     private val onLiveCandidates: (words: List<String>, initialCharCommitted: Boolean, startShift: Int) -> Unit
-) {
+) : GlideGesture {
     /** A finished glide, normalized to the keyboard, for its final decode. */
     class Stroke(
         val xs: FloatArray,
@@ -34,16 +54,13 @@ internal class GlideTracker(
     var trailColor = KiboPrefs.DEFAULT_GLIDE_TRAIL_COLOR
     var trailWidthScale = 1f
 
-    /** The finger being tracked, or -1. */
-    var pointerId = -1
+    override var pointerId = -1
         private set
 
-    /** True once the finger left its starting key's slop: from then on it is a glide, not a tap. */
-    var isActive = false
+    override var isActive = false
         private set
 
-    /** Whether the first key's letter was already typed when the finger went down. */
-    var initialCharCommitted = false
+    override var initialCharCommitted = false
         private set
 
     private var downX = 0f
@@ -79,7 +96,7 @@ internal class GlideTracker(
         }
     }
 
-    fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int) {
+    override fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int) {
         handler.removeCallbacks(fadeStep)
         this.pointerId = pointerId
         this.initialCharCommitted = initialCharCommitted
@@ -94,22 +111,22 @@ internal class GlideTracker(
         addPoint(x, y)
     }
 
-    fun passedSlop(x: Float, y: Float, slopPx: Float): Boolean = !isActive && hypot(x - downX, y - downY) > slopPx
+    override fun passedSlop(x: Float, y: Float, slopPx: Float): Boolean = !isActive && hypot(x - downX, y - downY) > slopPx
 
-    fun start(prevWord: String) {
+    override fun start(prevWord: String) {
         this.prevWord = prevWord
         isActive = true
         trailAlpha = 1f
     }
 
-    /** Adds the move's samples at [index], and decodes what is there so far at most every 45 ms. */
-    fun addSamples(event: MotionEvent, index: Int) {
+    /** Decodes what is there so far, too, at most every 45 ms. */
+    override fun addSamples(finger: FingerMove) {
         // Android batches touch samples per frame; on fast swipes the in-between ones carry the
         // corners the decoder needs.
-        for (h in 0 until event.historySize) {
-            addPoint(event.getHistoricalX(index, h), event.getHistoricalY(index, h))
+        for (h in 0 until finger.historySize) {
+            addPoint(finger.historicalX(h), finger.historicalY(h))
         }
-        addPoint(event.getX(index), event.getY(index))
+        addPoint(finger.x, finger.y)
         if (trailEnabled) view.invalidate()
 
         val now = SystemClock.uptimeMillis()
@@ -131,8 +148,7 @@ internal class GlideTracker(
         }
     }
 
-    /** Ends the gesture. The stroke to decode, or null when the finger never left its key. */
-    fun finish(): Stroke? {
+    override fun finish(): Stroke? {
         val stroke = if (isActive) {
             Stroke(normXs.toFloatArray(), normYs.toFloatArray(), prevWord, initialCharCommitted, startShift)
         } else {
@@ -142,7 +158,7 @@ internal class GlideTracker(
         return stroke
     }
 
-    fun cancel() = reset(fadeOut = false)
+    override fun cancel() = reset(fadeOut = false)
 
     private fun reset(fadeOut: Boolean) {
         decodeGen.incrementAndGet()

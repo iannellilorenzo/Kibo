@@ -19,7 +19,19 @@ interface LearningEngine {
     fun safeSetBlockedWords(words: Collection<String>)
 }
 
-object KrustBridge : DictionaryEngine, LearningEngine {
+/** What a touch asks of the engine, which host tests replace too. Most calls answer with a packed command. */
+interface TouchEngine {
+    fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long
+    fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
+    fun onLongPressActivated(pointerId: Int)
+    fun onPointerUp(pointerId: Int): Long
+    fun onPointerCancel()
+    fun onDirectChar(codepoint: Int): Long
+    fun getLayoutMode(): Int
+    fun getShiftState(): Int
+}
+
+object KrustBridge : DictionaryEngine, LearningEngine, TouchEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -60,15 +72,15 @@ object KrustBridge : DictionaryEngine, LearningEngine {
     external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean, density: Float)
     external fun syncEditorInfo(packageName: String, inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
-    external fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long
-    external fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
-    external fun onLongPressActivated(pointerId: Int)
-    external fun onPointerUp(pointerId: Int): Long
-    external fun onPointerCancel()
-    external fun onDirectChar(codepoint: Int): Long
+    external override fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long
+    external override fun onPointerMove(pointerId: Int, x: Float, y: Float): Long
+    external override fun onLongPressActivated(pointerId: Int)
+    external override fun onPointerUp(pointerId: Int): Long
+    external override fun onPointerCancel()
+    external override fun onDirectChar(codepoint: Int): Long
     external fun getAlternates(code: Int): String
-    external fun getLayoutMode(): Int
-    external fun getShiftState(): Int
+    external override fun getLayoutMode(): Int
+    external override fun getShiftState(): Int
     external fun setAutoShift(capitalize: Boolean): Boolean
     external fun getImeAction(): Int
     external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)

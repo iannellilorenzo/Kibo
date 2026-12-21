@@ -3,11 +3,27 @@ package com.iannox.kibo
 import android.os.Handler
 import kotlin.math.hypot
 
+/** Runs a task later: a [Handler], which host tests do not have. */
+internal interface Timer {
+    /** Runs [task] once after [delayMs], instead of any run of it still to come. */
+    fun start(task: Runnable, delayMs: Long)
+    fun cancel(task: Runnable)
+}
+
+internal class HandlerTimer(private val handler: Handler) : Timer {
+    override fun start(task: Runnable, delayMs: Long) {
+        handler.removeCallbacks(task)
+        handler.postDelayed(task, delayMs)
+    }
+
+    override fun cancel(task: Runnable) = handler.removeCallbacks(task)
+}
+
 /**
  * A finger held on a key: [onHold] runs once it has stayed down for the delay without straying
  * past the slop, and never after it lifted, strayed or was cancelled.
  */
-internal class PointerHold(private val handler: Handler, private val onHold: () -> Unit) {
+internal class PointerHold(private val timer: Timer, private val onHold: () -> Unit) {
     var pointerId = -1
         private set
     private var downX = 0f
@@ -26,7 +42,7 @@ internal class PointerHold(private val handler: Handler, private val onHold: () 
         downX = x
         downY = y
         this.slopPx = slopPx
-        handler.postDelayed(trigger, delayMs)
+        timer.start(trigger, delayMs)
     }
 
     fun move(pointerId: Int, x: Float, y: Float) {
@@ -39,6 +55,6 @@ internal class PointerHold(private val handler: Handler, private val onHold: () 
 
     fun cancel() {
         pointerId = -1
-        handler.removeCallbacks(trigger)
+        timer.cancel(trigger)
     }
 }

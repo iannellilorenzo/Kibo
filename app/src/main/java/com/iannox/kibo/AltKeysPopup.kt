@@ -14,6 +14,21 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.min
 
+/** The popup as [KeyTouches] uses it; host tests replace it. */
+internal interface AltKeys {
+    val isShowing: Boolean
+
+    /** The finger picking, or -1. */
+    val pointerId: Int
+
+    /** Picks the choice under a finger at ([x], [y]) in the keyboard's coordinates. True when the pick changed. */
+    fun select(x: Float, y: Float): Boolean
+
+    /** The picked text, closing the popup. */
+    fun takeSelection(): String?
+    fun dismiss()
+}
+
 /**
  * The characters a long press offers above its key. The finger that opened it slides along the
  * cells to pick one; it never takes touches itself, so the keyboard keeps the whole gesture.
@@ -22,7 +37,7 @@ internal class AltKeysPopup(
     private val keyboard: View,
     private val typeface: Typeface,
     private val palette: () -> KeyboardPalette
-) {
+) : AltKeys {
     private class Cell(val view: TextView, val text: String, val row: Int, val centerX: Float)
 
     private val cells = ArrayList<Cell>()
@@ -34,9 +49,9 @@ internal class AltKeysPopup(
     private var rowSwitchPx = 0
     private val selectedBg = GradientDrawable()
 
-    var pointerId = -1
+    override var pointerId = -1
         private set
-    val isShowing get() = popup != null
+    override val isShowing get() = popup != null
 
     /**
      * [alts] over [anchor], a key in the keyboard's coordinates, with the cell nearest it picked.
@@ -138,11 +153,8 @@ internal class AltKeysPopup(
         highlight(nearest)
     }
 
-    /**
-     * Picks the cell under a finger at ([x], [y]) in the keyboard's coordinates: the upper row once
-     * it has risen far enough, otherwise the one nearest it. True when the pick changed.
-     */
-    fun select(x: Float, y: Float): Boolean {
+    /** On the upper row once the finger has risen far enough, and there the cell nearest it. */
+    override fun select(x: Float, y: Float): Boolean {
         val row = if (rowCount > 1 && anchorCenterY - y > rowSwitchPx) 0 else rowCount - 1
         var best = -1
         var bestDist = Float.MAX_VALUE
@@ -158,14 +170,13 @@ internal class AltKeysPopup(
         return true
     }
 
-    /** The picked text, closing the popup. */
-    fun takeSelection(): String? {
+    override fun takeSelection(): String? {
         val text = cells.getOrNull(selected)?.text
         dismiss()
         return text
     }
 
-    fun dismiss() {
+    override fun dismiss() {
         popup?.dismiss()
         popup = null
         cells.clear()

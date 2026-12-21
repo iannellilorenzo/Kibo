@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.SparseIntArray
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -21,7 +20,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.iannox.kibo.KeySpec.Companion.KEY_EMOJI
 import com.iannox.kibo.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -41,10 +39,6 @@ class KeyboardView(
 
     companion object {
         const val SUGGESTION_STRIP_DP = 38
-        // Held this long without drifting, space opens the system keyboard picker instead of typing.
-        private const val SPACE_HOLD_MS = 420L
-        // Long-press cell that opens the emoji panel instead of typing itself.
-        private const val EMOJI_OPENER = "\uD83D\uDE42"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -53,12 +47,10 @@ class KeyboardView(
     private val baseBottomPad = dp(6)
     private val keyViews = ArrayList<View>(50)
     private val keySpecs = ArrayList<KeySpec>(50)
-    private val activePointers = SparseIntArray()
     private val tempRect = Rect()
 
     private var themeMode = KiboPrefs.THEME_DYNAMIC
     private var palette = KeyboardPalette.resolve(context, themeMode)
-    private var keyPreviewEnabled = true
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
@@ -66,11 +58,6 @@ class KeyboardView(
     private var symbolsNumberRowEnabled = true
     private var keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var splitLandscapeEnabled = true
-    private var longPressDelayMs = KiboPrefs.LONG_PRESS_DELAY_MS.default.toLong()
-    private var numpadLongPressDelayMs = KiboPrefs.NUMPAD_LONG_PRESS_MS.default.toLong()
-    private var charDeleteSpeedMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default.toLong()
-    private var backspaceByWord = false
-    private var wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.default.toLong()
 
     private var customSym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var customSym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
@@ -85,12 +72,9 @@ class KeyboardView(
     private val keys = KeyViews(context, letterTypeface, labelTypeface, { palette }, ::cornerChar)
     private val keyPreview = KeyPreviewPopup(this, letterTypeface)
     private val feedback = KeyFeedback(this)
-    private var swipeUpEnabled = true
-    private var swipeUpPreviewEnabled = true
     private var swipeUpChoices: Map<Char, Char> = emptyMap()
     private var animationsEnabled = true
     private var toolbarInSuggestionRow = false
-    private val swipeUp = SwipeUpTracker()
     // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
     private var letterTopRow = ""
     private var oneHandedEnabled = false
@@ -115,9 +99,9 @@ class KeyboardView(
         override fun perform(command: EditorCommand) = onEditorCommand(command)
         override fun pressBackspace() {
             if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            startBackspaceRepeat()
+            touches.startBackspaceRepeat()
         }
-        override fun releaseBackspace() = stopBackspaceRepeat()
+        override fun releaseBackspace() = touches.stopBackspaceRepeat()
     }
     private val clipboardPanel = ClipboardPanel(
         panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
@@ -146,13 +130,7 @@ class KeyboardView(
     var glideContextProvider: ((initialCharCommitted: Boolean) -> String)? = null
 
     var onSpaceLongPress: (() -> Unit)? = null
-    private val spaceHold = PointerHold(mainHandler) {
-        cancelActiveTouches()
-        triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-        onSpaceLongPress?.invoke()
-    }
 
-    private var glideTypingEnabled = true
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
         onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
     }
@@ -177,44 +155,77 @@ class KeyboardView(
         override fun refresh() = refreshSuggestionRow()
     })
 
-    private var backspaceHeld = false
-    private var backspaceTicks = 0
-    private val backspaceRepeater = object : Runnable {
-        override fun run() {
-            if (!backspaceHeld) return
-            backspaceTicks++
-            val useWordDelete = backspaceByWord && backspaceTicks > 20
-            val executed = if (useWordDelete) {
-                onCommand(KrustBridge.ACTION_DELETE_WORD, 0)
-            } else {
-                onCommand(KrustBridge.ACTION_BACKSPACE, 0)
-            }
-            if (executed) {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
-            val nextDelay = if (useWordDelete) wordDeleteSpeedMs else charDeleteSpeedMs
-            mainHandler.postDelayed(this, nextDelay)
+    private val touchedKeyboard = object : TouchedKeyboard {
+        override val width: Int get() = this@KeyboardView.width
+        override val height: Int get() = this@KeyboardView.height
+        override var numpadOpen: Boolean by this@KeyboardView::numpadOverrideActive
+        override val searchingEmoji: Boolean get() = panel == Panel.EMOJI_SEARCH
+        override val previewShowing: Boolean get() = keyPreview.isShowing
+        override fun px(dp: Int) = dp(dp).toFloat()
+        override fun keyAt(x: Float, y: Float) = findKeyIndexAt(x, y)
+        override fun codeOf(key: Int) = keySpecs.getOrNull(key)?.code ?: 0
+        override fun keyWidth(key: Int) = keyViews[key].width
+        override fun keyHeight(key: Int) = keyViews[key].height
+        override fun keyCenterX(key: Int) = boundsOf(keyViews[key]).exactCenterX()
+        override fun keyCenterY(key: Int) = boundsOf(keyViews[key]).exactCenterY()
+        override fun alternatesOf(code: Int) = altKeysFor(code)
+        override fun cornerCharOf(key: Int): Char? {
+            val upper = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
+            return cornerChar(keySpecs[key].code, KiboPrefs.getActiveLanguage(context), upper)
+        }
+        override fun showPressed(key: Int, x: Float, y: Float) {
+            val view = keyViews[key]
+            val bounds = boundsOf(view)
+            view.drawableHotspotChanged(x - bounds.left, y - bounds.top)
+            view.isPressed = true
+        }
+        override fun showReleased(key: Int) { keyViews.getOrNull(key)?.isPressed = false }
+        override fun showPreview(key: Int, text: String?) {
+            if (!isAttachedToWindow) return
+            val spec = keySpecs.getOrNull(key) ?: return
+            if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
+            val view = keyViews[key]
+            keyPreview.show(text ?: (view as? TextView)?.text ?: spec.label, boundsOf(view))
+        }
+        override fun hidePreview() = keyPreview.dismiss()
+        override fun showAlternates(pointerId: Int, texts: List<String>, key: Int) =
+            altKeys.show(pointerId, texts, boundsOf(keyViews[key]), lastAppliedEffectiveHeightDp)
+        override fun haptic(constant: Int) = triggerHaptic(constant)
+        override fun click(code: Int) = feedback.click(code)
+        override fun perform(action: Int, payload: Int) = onCommand(action, payload)
+        override fun commitText(text: String) { onEditorCommand(CommitText(text)) }
+        override fun render() = renderLayout()
+        // Posted: rebuilding inside a touch would remove the key it is on.
+        override fun renderSoon() { mainHandler.post { renderLayout() } }
+        override fun updateShift() = updateShiftVisuals()
+        override fun openNumpad() = this@KeyboardView.openNumpad()
+        override fun toggleEmoji() = togglePanel(Panel.EMOJI)
+        override fun spaceHeld() { onSpaceLongPress?.invoke() }
+        override fun wordBeforeGlide(initialCharCommitted: Boolean) =
+            glideContextProvider?.invoke(initialCharCommitted).orEmpty()
+        override fun glided(stroke: GlideTracker.Stroke) = onGlided(stroke)
+        override fun allLifted() {
+            if (!pendingHitboxSyncAfterRelease) return
+            pendingHitboxSyncAfterRelease = false
+            syncHitboxesToRust()
         }
     }
+    private val touches = KeyTouches(touchedKeyboard, altKeys, glide, HandlerTimer(mainHandler))
 
-    private var pendingLongPressKeyIdx = -1
-    private var pendingLongPressPointerId = -1
-
-    private val longPressTrigger = Runnable {
-        val keyIdx = pendingLongPressKeyIdx
-        val pointerId = pendingLongPressPointerId
-        if (keyIdx in keySpecs.indices && pointerId != -1) {
-            showAltPopup(keyIdx, pointerId)
-        }
+    /** The finger [onTouchEvent] is on, kept so that following it allocates nothing. */
+    private val movedFinger = object : FingerMove {
+        lateinit var event: MotionEvent
+        var index = 0
+        override val pointerId get() = event.getPointerId(index)
+        override val x get() = event.getX(index)
+        override val y get() = event.getY(index)
+        override val time get() = event.eventTime
+        override val historySize get() = event.historySize
+        override fun historicalX(index: Int) = event.getHistoricalX(this.index, index)
+        override fun historicalY(index: Int) = event.getHistoricalY(this.index, index)
     }
-
-    // Holding ?123 opens the numpad; a quick tap still goes to symbols, on release.
-    private val symbolsHold = PointerHold(mainHandler, ::openNumpad)
 
     private fun openNumpad() {
-        keyPreview.dismiss()
-        cancelLongPressTimer()
-        stopBackspaceRepeat()
         numpadOverrideActive = true
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
         renderLayout()
@@ -235,7 +246,7 @@ class KeyboardView(
         val hadOverride = numpadOverrideActive
         numpadOverrideActive = false
         val panelClosed = setPanel(Panel.NONE)
-        symbolsHold.cancel()
+        touches.cancelNumpadHold()
         if (hadOverride || panelClosed) {
             renderLayout()
         }
@@ -269,9 +280,6 @@ class KeyboardView(
     fun reloadPreferences() {
         themeMode = KiboPrefs.THEME_MODE.get(context)
         palette = KeyboardPalette.resolve(context, themeMode)
-        keyPreviewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
-        swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
-        swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
         swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
         oneHandedEnabled = KiboPrefs.ONE_HANDED.get(context)
@@ -287,15 +295,11 @@ class KeyboardView(
         symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
         keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         splitLandscapeEnabled = KiboPrefs.SPLIT_LANDSCAPE.get(context)
-        longPressDelayMs = KiboPrefs.LONG_PRESS_DELAY_MS.get(context).toLong()
-        numpadLongPressDelayMs = KiboPrefs.NUMPAD_LONG_PRESS_MS.get(context).toLong()
-        charDeleteSpeedMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.get(context).toLong()
-        backspaceByWord = KiboPrefs.BACKSPACE_BY_WORD.get(context)
-        wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.get(context).toLong()
 
         customSym1Chars = CustomLayouts.sym1Chars(context)
         customSym2Chars = CustomLayouts.sym2Chars(context)
 
+        touches.reloadPreferences(context)
         keys.reloadPreferences()
         feedback.reloadPreferences()
         toolbar.reloadPreferences()
@@ -307,7 +311,6 @@ class KeyboardView(
         setBackgroundColor(palette.background)
         keyPreview.setPalette(palette)
 
-        glideTypingEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context)
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)
         glide.trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
@@ -328,26 +331,9 @@ class KeyboardView(
         glide.draw(canvas)
     }
 
-    fun cancelActiveTouches() {
-        keyPreview.dismiss()
-        altKeys.dismiss()
-        cancelLongPressTimer()
-        symbolsHold.cancel()
-        spaceHold.cancel()
-        glide.cancel()
-        swipeUp.disarm()
-        stopBackspaceRepeat()
+    private fun cancelActiveTouches() {
         toolbar.stopRepeat()
-        KrustBridge.onPointerCancel()
-        for (i in 0 until activePointers.size()) {
-            val keyIdx = activePointers.valueAt(i)
-            if (keyIdx in keyViews.indices) keyViews[keyIdx].isPressed = false
-        }
-        activePointers.clear()
-        if (pendingHitboxSyncAfterRelease) {
-            pendingHitboxSyncAfterRelease = false
-            syncHitboxesToRust()
-        }
+        touches.cancel()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
@@ -425,7 +411,7 @@ class KeyboardView(
         press = { tapKey(key) },
         choices = {
             altKeysFor(code).map { text ->
-                KeyAccessibility.Choice(if (text == EMOJI_OPENER) context.getString(R.string.emoji) else text) { writeAltChar(text) }
+                KeyAccessibility.Choice(if (text == KeyTouches.EMOJI_OPENER) context.getString(R.string.emoji) else text) { touches.writeAlternate(text) }
             }
         },
         hold = when (code) {
@@ -619,10 +605,10 @@ class KeyboardView(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (activePointers.size() == 0) {
-            syncHitboxesToRust()
-        } else {
+        if (touches.anyFingerDown) {
             pendingHitboxSyncAfterRelease = true
+        } else {
+            syncHitboxesToRust()
         }
     }
 
@@ -678,287 +664,32 @@ class KeyboardView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (panel.coversKeys) return super.onTouchEvent(event)
+        val i = event.actionIndex
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 sharedRow.onKeyDown(event.eventTime)
-                // A finger landing while another holds a long-press popup releases that one first,
-                // as LatinIME does: rolling onto the next key still writes the accent picked.
-                if (altKeys.isShowing) {
-                    commitSelectedAltChar()
-                }
-                val idx = event.actionIndex
-                val pointerId = event.getPointerId(idx)
-                val x = event.getX(idx)
-                val y = event.getY(idx)
-                val localKeyIdx = findKeyIndexAt(x, y)
-                val localCode = if (localKeyIdx in keySpecs.indices) keySpecs[localKeyIdx].code else 0
-
-                // Defer ?123 switch so quick tap -> Symbols and hold -> Numpad
-                if (localCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive &&
-                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
-                ) {
-                    activePointers.put(pointerId, localKeyIdx)
-                    pressKeyVisual(localKeyIdx, x, y, emitHaptic = true)
-                    keyPreview.dismiss()
-                    symbolsHold.start(pointerId, x, y, numpadLongPressDelayMs, dp(48).toFloat())
-                    return true
-                }
-
-                val shiftBeforeDown = KrustBridge.getShiftState()
-                val packed = KrustBridge.onPointerDown(pointerId, x, y, event.eventTime)
-                val rustKeyIdx = ((packed ushr 48) and 0xFFL).toInt()
-                val keyIdx = if (rustKeyIdx in keyViews.indices) rustKeyIdx else localKeyIdx
-                val action = ((packed ushr 32) and 0xFFL).toInt()
-                val flushChar = ((packed ushr 42) and 1L) == 1L
-
-                if (keyIdx in keyViews.indices) {
-                    activePointers.put(pointerId, keyIdx)
-                    val code = keySpecs[keyIdx].code
-
-                    // Apostrophes are taps of the word too ("l'ho"), so taps and letters stay aligned.
-                    if (code > 0 && KeyboardLayouts.isLetterKey(code.toChar()) && width > 0 && height > 0) {
-                        recentTapXs.add((x / width.toFloat()).coerceIn(0f, 1f))
-                        recentTapYs.add((y / height.toFloat()).coerceIn(0f, 1f))
-                    } else if (code == KrustBridge.KEY_BACKSPACE) {
-                        popLastLetterTap()
-                    } else if (code == KrustBridge.KEY_ENTER) {
-                        clearLetterTaps()
-                    }
-
-                    val deferHaptic = code == KrustBridge.KEY_BACKSPACE && action == KrustBridge.ACTION_BACKSPACE
-                    pressKeyVisual(keyIdx, x, y, emitHaptic = !deferHaptic)
-                    when {
-                        code == KrustBridge.KEY_BACKSPACE -> {
-                            startBackspaceRepeat()
-                        }
-                        code > 0 && code != ' '.code -> {
-                            showKeyPreview(keyIdx)
-                            scheduleLongPress(keyIdx, pointerId, longPressDelayMs)
-                        }
-                        else -> {
-                            keyPreview.dismiss()
-                        }
-                    }
-                }
-                dispatchPackedCommand(packed)
-
-                if (keyIdx in keySpecs.indices &&
-                    keySpecs[keyIdx].code == ' '.code &&
-                    activePointers.size() == 1
-                ) {
-                    spaceHold.start(pointerId, x, y, SPACE_HOLD_MS, dp(10).toFloat())
-                }
-
-                val onLetter = !numpadOverrideActive &&
-                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
-                    keyIdx in keySpecs.indices &&
-                    keySpecs[keyIdx].code > 0 &&
-                    keySpecs[keyIdx].code.toChar().isLetter()
-                if (swipeUpEnabled && onLetter && activePointers.size() == 1) {
-                    swipeUp.arm(pointerId, keyIdx, x, y, event.eventTime)
-                    // A finger held still sends no moves, so the preview could outlive the flick window.
-                    mainHandler.removeCallbacks(swipeUpPreviewExpiry)
-                    if (swipeUpPreviewEnabled) mainHandler.postDelayed(swipeUpPreviewExpiry, SwipeUpTracker.MAX_MS)
-                } else {
-                    swipeUp.disarm()
-                    // With key previews on, this finger's key already took the popup over.
-                    if (swipeUp.previewShown && !keyPreviewEnabled) keyPreview.dismiss()
-                    swipeUp.previewShown = false
-                }
-
-                // Arm glide tracking when a single finger touches down on a letter key in letters layout
-                if (glideTypingEnabled &&
-                    onLetter &&
-                    panel != Panel.EMOJI_SEARCH &&
-                    activePointers.size() == 1 &&
-                    width > 0 &&
-                    height > 0
-                ) {
-                    val initialCharCommitted = action == KrustBridge.ACTION_COMMIT_CHAR || flushChar
-                    glide.arm(pointerId, x, y, initialCharCommitted, shiftBeforeDown)
-                } else if (activePointers.size() > 1) {
-                    // Multi-touch fast chord typing cancels single-finger glide
-                    glide.cancel()
-                }
+                touches.down(event.getPointerId(i), event.getX(i), event.getY(i), event.eventTime)
             }
             MotionEvent.ACTION_MOVE -> {
-                for (i in 0 until event.pointerCount) {
-                    val pointerId = event.getPointerId(i)
-                    val x = event.getX(i)
-                    val y = event.getY(i)
-                    spaceHold.move(pointerId, x, y)
-
-                    if (pointerId == swipeUp.pointerId) {
-                        for (h in 0 until event.historySize) swipeUp.track(event.getHistoricalX(i, h))
-                        swipeUp.track(x)
-                        if (swipeUpPreviewEnabled) previewSwipeUp(x, y, event.eventTime)
-                    }
-
-                    if (pointerId == symbolsHold.pointerId) {
-                        symbolsHold.move(pointerId, x, y)
-                        continue
-                    }
-
-                    if (pointerId == glide.pointerId && !altKeys.isShowing && width > 0 && height > 0) {
-                        if (glide.passedSlop(x, y, dp(20).toFloat())) {
-                            popLastLetterTap()
-                            keyPreview.dismiss()
-                            cancelLongPressTimer()
-                            val startIdx = activePointers.get(pointerId, -1)
-                            if (startIdx in keyViews.indices) {
-                                keyViews[startIdx].isPressed = false
-                            }
-                            glide.start(glideContextProvider?.invoke(glide.initialCharCommitted).orEmpty())
-                        }
-                        if (glide.isActive) glide.addSamples(event, i)
-                        continue
-                    }
-
-                    if (altKeys.isShowing && pointerId == altKeys.pointerId) {
-                        if (altKeys.select(x, y)) triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
-                    } else {
-                        val packed = KrustBridge.onPointerMove(pointerId, x, y)
-                        dispatchPackedCommand(packed)
-                    }
+                movedFinger.event = event
+                for (finger in 0 until event.pointerCount) {
+                    movedFinger.index = finger
+                    touches.move(movedFinger)
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                val idx = event.actionIndex
-                val pointerId = event.getPointerId(idx)
-                val keyIdx = activePointers.get(pointerId, -1)
-                if (pointerId == pendingLongPressPointerId) {
-                    cancelLongPressTimer()
-                }
-                keyPreview.dismiss()
-                if (altKeys.isShowing && pointerId == altKeys.pointerId) {
-                    commitSelectedAltChar()
-                }
-
-                spaceHold.release(pointerId)
-                val releasedCode = if (keyIdx in keySpecs.indices) keySpecs[keyIdx].code else 0
-                releasePointer(pointerId)
-
-                val swipedUp = if (pointerId == swipeUp.pointerId) {
-                    swipeUp.disarm()
-                    swipeUpChar(event.getX(idx), event.getY(idx), event.eventTime)
-                } else null
-                if (swipedUp != null) {
-                    if (pointerId == glide.pointerId) {
-                        // The glide took back the tap its first key recorded; the flicked character is that tap.
-                        if (glide.isActive && width > 0 && height > 0) {
-                            recentTapXs.add((swipeUp.downX / width).coerceIn(0f, 1f))
-                            recentTapYs.add((swipeUp.downY / height).coerceIn(0f, 1f))
-                        }
-                        glide.cancel()
-                    }
-                    // Drop the letter still pending in the engine, then release the finger there.
-                    KrustBridge.onLongPressActivated(pointerId)
-                    KrustBridge.onPointerUp(pointerId)
-                    dispatchPackedCommand(KrustBridge.onDirectChar(swipedUp.code))
-                    return true
-                }
-
-                val stroke = if (pointerId == glide.pointerId) glide.finish() else null
-                if (stroke != null) {
-                    KrustBridge.onPointerUp(pointerId)
-                    updateShiftVisuals()
-                    val candidates = GlideTracker.decode(stroke.xs, stroke.ys, stroke.prevWord)
-                    lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
-                        GlideSampleRecorder.Trace(stroke.xs, stroke.ys, chars, kxs, kys, height / width.toFloat())
-                    }
-                    onGlideCandidates?.invoke(candidates, stroke.initialCharCommitted, stroke.startShift, true)
-                    return true
-                }
-
-                // Quick tap on ?123 -> switch Rust engine to Symbols layout cleanly
-                if (releasedCode == KrustBridge.KEY_TO_SYMBOLS && !numpadOverrideActive &&
-                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
-                ) {
-                    symbolsHold.cancel()
-                    if (keyIdx in keyViews.indices) {
-                        val key = boundsOf(keyViews[keyIdx])
-                        val cx = key.exactCenterX()
-                        val cy = key.exactCenterY()
-                        val downPacked = KrustBridge.onPointerDown(pointerId, cx, cy, event.eventTime)
-                        dispatchPackedCommand(downPacked)
-                        val upPacked = KrustBridge.onPointerUp(pointerId)
-                        dispatchPackedCommand(upPacked)
-                    }
-                    return true
-                }
-
-                val packed = KrustBridge.onPointerUp(pointerId)
-                if (releasedCode == KEY_EXIT_NUMPAD_OVERRIDE) {
-                    numpadOverrideActive = false
-                    mainHandler.post { renderLayout() }
-                } else if (releasedCode == KEY_EMOJI) {
-                    togglePanel(Panel.EMOJI)
-                } else {
-                    if (releasedCode == KrustBridge.KEY_TO_LETTERS) {
-                        numpadOverrideActive = false
-                    }
-                    dispatchPackedCommand(packed)
-                }
-            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                touches.up(event.getPointerId(i), event.getX(i), event.getY(i), event.eventTime)
             MotionEvent.ACTION_CANCEL -> cancelActiveTouches()
         }
         return true
     }
 
-    private fun dispatchPackedCommand(packed: Long) {
-        val refreshShift = ((packed ushr 43) and 1L) == 1L
-        val flushChar = ((packed ushr 42) and 1L) == 1L
-        val cancelLp = ((packed ushr 41) and 1L) == 1L
-        val refreshUi = ((packed ushr 40) and 1L) == 1L
-        val action = ((packed ushr 32) and 0xFFL).toInt()
-        val payload = (packed and 0xFFFFFFFFL).toInt()
-
-        if (cancelLp) {
-            keyPreview.dismiss()
-            cancelLongPressTimer()
-            stopBackspaceRepeat()
+    private fun onGlided(stroke: GlideTracker.Stroke) {
+        val candidates = GlideTracker.decode(stroke.xs, stroke.ys, stroke.prevWord)
+        lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
+            GlideSampleRecorder.Trace(stroke.xs, stroke.ys, chars, kxs, kys, height / width.toFloat())
         }
-        if (flushChar && payload > 0) {
-            onCommand(KrustBridge.ACTION_COMMIT_CHAR, payload)
-        }
-        if (action != KrustBridge.ACTION_NONE) {
-            val executed = onCommand(action, payload)
-            if (executed) {
-                when (action) {
-                    KrustBridge.ACTION_BACKSPACE -> triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                    KrustBridge.ACTION_MOVE_CURSOR,
-                    KrustBridge.ACTION_DELETE_WORD -> triggerHaptic(HapticFeedbackConstants.CLOCK_TICK)
-                }
-            }
-        }
-        if (refreshUi) {
-            renderLayout()
-        } else if (refreshShift) {
-            updateShiftVisuals()
-        }
-    }
-
-    /** [label] stands in for the key's own, and shows even with key previews off. */
-    private fun showKeyPreview(keyIdx: Int, label: CharSequence? = null) {
-        if ((!keyPreviewEnabled && label == null) || altKeys.isShowing || !isAttachedToWindow) return
-        val spec = keySpecs.getOrNull(keyIdx) ?: return
-        if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
-
-        val key = keyViews[keyIdx]
-        keyPreview.show(label ?: (key as? TextView)?.text ?: spec.label, boundsOf(key))
-    }
-
-    private fun scheduleLongPress(keyIdx: Int, pointerId: Int, delayMs: Long) {
-        cancelLongPressTimer()
-        pendingLongPressKeyIdx = keyIdx
-        pendingLongPressPointerId = pointerId
-        mainHandler.postDelayed(longPressTrigger, delayMs)
-    }
-
-    private fun cancelLongPressTimer() {
-        pendingLongPressKeyIdx = -1
-        pendingLongPressPointerId = -1
-        mainHandler.removeCallbacks(longPressTrigger)
+        onGlideCandidates?.invoke(candidates, stroke.initialCharCommitted, stroke.startShift, true)
     }
 
     /** What a long press on [code] offers: accents, domain endings in addresses, or symbols. */
@@ -969,104 +700,15 @@ class KeyboardView(
         KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
         val symbols = KrustBridge.getAlternates(code).map(Char::toString)
-        return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(EMOJI_OPENER) + symbols else symbols
-    }
-
-    // Shown only while lifting the finger would type it: drifting aside or taking too long takes it back.
-    private fun previewSwipeUp(x: Float, y: Float, time: Long) {
-        val ch = swipeUpChar(x, y, time)
-        if (ch != null) {
-            if (!swipeUp.previewShown || !keyPreview.isShowing) showKeyPreview(swipeUp.keyIdx, ch.toString())
-            swipeUp.previewShown = true
-        } else {
-            retractSwipeUpPreview()
-        }
-    }
-
-    private val swipeUpPreviewExpiry = Runnable { if (swipeUp.pointerId != -1) retractSwipeUpPreview() }
-
-    private fun retractSwipeUpPreview() {
-        if (!swipeUp.previewShown) return
-        swipeUp.previewShown = false
-        if (glide.isActive || !keyPreviewEnabled) keyPreview.dismiss() else showKeyPreview(swipeUp.keyIdx)
-    }
-
-    /** The corner character lifting the swiping finger at ([x], [y]) would type, if any. */
-    private fun swipeUpChar(x: Float, y: Float, time: Long): Char? {
-        val key = keyViews.getOrNull(swipeUp.keyIdx) ?: return null
-        if (!swipeUp.completesAt(x, y, time, key.width, key.height)) return null
-        val upper = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-        return cornerChar(keySpecs[swipeUp.keyIdx].code, KiboPrefs.getActiveLanguage(context), upper)
+        return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols
     }
 
     private fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
         KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])
 
-    private fun showAltPopup(keyIdx: Int, pointerId: Int) {
-        val alts = altKeysFor(keySpecs[keyIdx].code)
-        if (alts.isEmpty()) return
-        if (pointerId == swipeUp.pointerId) swipeUp.disarm()
-
-        keyPreview.dismiss()
-        KrustBridge.onLongPressActivated(pointerId)
-        triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-        altKeys.show(pointerId, alts, boundsOf(keyViews[keyIdx]), lastAppliedEffectiveHeightDp)
-    }
-
-    private fun commitSelectedAltChar() {
-        altKeys.takeSelection()?.let(::writeAltChar)
-    }
-
-    private fun writeAltChar(chosen: String) {
-        when {
-            chosen == EMOJI_OPENER -> togglePanel(Panel.EMOJI)
-            chosen.codePointCount(0, chosen.length) == 1 ->
-                dispatchPackedCommand(KrustBridge.onDirectChar(chosen.codePointAt(0)))
-            else -> onEditorCommand(CommitText(chosen))
-        }
-    }
-
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
     private fun onCommand(action: Int, payload: Int): Boolean =
         if (panel == Panel.EMOJI_SEARCH) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
-
-    private fun pressKeyVisual(keyIdx: Int, rootX: Float, rootY: Float, emitHaptic: Boolean) {
-        val view = keyViews[keyIdx]
-        val bounds = boundsOf(view)
-        view.drawableHotspotChanged(rootX - bounds.left, rootY - bounds.top)
-        view.isPressed = true
-        if (emitHaptic) {
-            triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            feedback.click(keySpecs[keyIdx].code)
-        }
-    }
-
-    private fun releasePointer(pointerId: Int) {
-        val keyIdx = activePointers.get(pointerId, -1)
-        activePointers.delete(pointerId)
-        if (keyIdx in keyViews.indices) {
-            keyViews[keyIdx].isPressed = false
-            if (keySpecs[keyIdx].code == KrustBridge.KEY_BACKSPACE) {
-                stopBackspaceRepeat()
-            }
-        }
-        if (activePointers.size() == 0 && pendingHitboxSyncAfterRelease) {
-            pendingHitboxSyncAfterRelease = false
-            syncHitboxesToRust()
-        }
-    }
-
-    private fun startBackspaceRepeat() {
-        backspaceHeld = true
-        backspaceTicks = 0
-        mainHandler.removeCallbacks(backspaceRepeater)
-        mainHandler.postDelayed(backspaceRepeater, 400L)
-    }
-
-    private fun stopBackspaceRepeat() {
-        backspaceHeld = false
-        mainHandler.removeCallbacks(backspaceRepeater)
-    }
 
     private fun syncHitboxesToRust() {
         val count = keyViews.size
@@ -1217,25 +859,9 @@ class KeyboardView(
 
     fun getPrimarySuggestion(): String? = suggestionBar.candidates.firstOrNull()?.takeIf { it.isNotEmpty() }
 
-    private val recentTapXs = ArrayList<Float>(32)
-    private val recentTapYs = ArrayList<Float>(32)
+    fun clearLetterTaps() = touches.letterTaps.clear()
 
-    fun clearLetterTaps() {
-        recentTapXs.clear()
-        recentTapYs.clear()
-    }
-
-    fun popLastLetterTap() {
-        if (recentTapXs.isNotEmpty()) recentTapXs.removeAt(recentTapXs.size - 1)
-        if (recentTapYs.isNotEmpty()) recentTapYs.removeAt(recentTapYs.size - 1)
-    }
-
-    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> {
-        if (wordLen <= 0 || recentTapXs.size != wordLen || recentTapYs.size != wordLen) {
-            return FloatArray(wordLen) { -1f } to FloatArray(wordLen) { -1f }
-        }
-        return recentTapXs.toFloatArray() to recentTapYs.toFloatArray()
-    }
+    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> = touches.letterTaps.ofWord(wordLen)
 
     var onRevertAutoCorrect: ((String) -> Unit)? = null
     var onDismissAutoCorrectRevert: (() -> Unit)? = null

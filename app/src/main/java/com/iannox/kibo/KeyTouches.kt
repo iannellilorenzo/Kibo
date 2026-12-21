@@ -218,8 +218,8 @@ internal class KeyTouches(
         // Backspace vibrates only if it finds something to delete, which carrying it out tells.
         if (!(code == KrustBridge.KEY_BACKSPACE && deletes)) {
             keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            keyboard.click(code)
         }
+        keyboard.click(code)
         when {
             code == KrustBridge.KEY_BACKSPACE -> startBackspaceRepeat()
             code > 0 && code != ' '.code -> {

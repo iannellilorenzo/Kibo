@@ -565,6 +565,12 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun backspaceClicksLikeAnyKeyEvenWithNothingToDelete() {
+        tap(at(KrustBridge.KEY_BACKSPACE))
+        assertEquals(listOf(KrustBridge.KEY_BACKSPACE), keyboard.clicks)
+    }
+
+    @Test
     fun aPageRebuiltWhileDeletingEndsTheRepeat() {
         keyboard.text.append("x".repeat(20))
         down(at(KrustBridge.KEY_BACKSPACE))

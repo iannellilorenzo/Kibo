@@ -17,23 +17,13 @@ object CustomLayouts {
     internal val storedIn: List<String> =
         listOf(KEY_SYM1_CHARS, KEY_SYM2_CHARS, KEY_LEGACY_LETTERS) + Languages.SUPPORTED.map(::letterRowsKey)
 
-    fun sym1Chars(context: Context): String {
-        val raw = KiboPrefs.prefs(context).getString(KEY_SYM1_CHARS, null) ?: return DEFAULT_SYM1_CHARS
-        if (raw.length == DEFAULT_SYM1_CHARS.length) return raw
-        if (raw == "@#€_&-+()*\"':;!?,. ") {
-            KiboPrefs.prefs(context).edit().putString(KEY_SYM1_CHARS, DEFAULT_SYM1_CHARS).apply()
-        }
-        return DEFAULT_SYM1_CHARS
-    }
+    fun sym1Chars(context: Context): String = symbols(context, KEY_SYM1_CHARS, DEFAULT_SYM1_CHARS)
 
-    fun sym2Chars(context: Context): String {
-        val raw = KiboPrefs.prefs(context).getString(KEY_SYM2_CHARS, null) ?: return DEFAULT_SYM2_CHARS
-        if (raw.length == DEFAULT_SYM2_CHARS.length) return raw
-        if (raw == "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>") {
-            KiboPrefs.prefs(context).edit().putString(KEY_SYM2_CHARS, DEFAULT_SYM2_CHARS).apply()
-        }
-        return DEFAULT_SYM2_CHARS
-    }
+    fun sym2Chars(context: Context): String = symbols(context, KEY_SYM2_CHARS, DEFAULT_SYM2_CHARS)
+
+    // Before 0.9.4 each page had one key less: a page stored then no longer fits the keys.
+    private fun symbols(context: Context, key: String, default: String): String =
+        KiboPrefs.prefs(context).getString(key, null)?.takeIf { it.length == default.length } ?: default
 
     /** The letter rows the keyboard shows for [lang]. */
     fun letterRows(context: Context, lang: String): List<String> {

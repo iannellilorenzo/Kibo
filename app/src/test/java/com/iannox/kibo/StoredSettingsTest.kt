@@ -107,6 +107,14 @@ class StoredSettingsTest {
     }
 
     @Test
+    fun symbolPagesStoredWithOneKeyLessGiveWayToTheNewOnes() {
+        store("custom_sym1_chars_v1", "@#€_&-+()*\"':;!?,.")
+        store("custom_sym2_chars_v1", "~`|•√π÷×§Δ£¢¥^°={}\\%©®™✓[]<>")
+        assertEquals(CustomLayouts.DEFAULT_SYM1_CHARS, CustomLayouts.sym1Chars(context))
+        assertEquals(CustomLayouts.DEFAULT_SYM2_CHARS, CustomLayouts.sym2Chars(context))
+    }
+
+    @Test
     fun theSingleLetterOrderOfOldVersionsBecomesTheOneOfQwertyLanguages() {
         store("custom_letter_chars_v1", "pwertyuioqasdfghjklzxcvbnm")
         assertEquals("pwertyuioq", CustomLayouts.letterRows(context, "IT").first())

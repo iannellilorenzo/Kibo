@@ -7,6 +7,7 @@ import com.iannox.kibo.KiboPrefs.ENTRY_SEP
 import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.Languages
+import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.mergeOlder
 
 /** A word the user writes: how strongly it is learned and in which languages it was written. */
@@ -69,9 +70,9 @@ object LearnedWords {
         KiboPrefs.prefs(context).edit().putString(KEY_WORDS, serializeWords(words)).apply()
 
     /** Learns [rawWord] in the active language, where it alone will be suggested and glided. */
-    fun record(context: Context, rawWord: String, boost: Int = 250) {
+    fun record(context: Context, rawWord: String, boost: Int, engine: LearningEngine = KrustBridge) {
         synchronized(KiboPrefs) {
-            val clean = KrustBridge.safeLearnableWord(rawWord.trim().lowercase())
+            val clean = engine.safeLearnableWord(rawWord.trim().lowercase())
             if (clean.length < 2 || !isWordSpelling(clean)) return
 
             val current = LinkedHashMap(words(context))
@@ -87,21 +88,21 @@ object LearnedWords {
 
             if (!learned.confirmed) return
             // The engine gets the whole frequency once, as a reload would, then each boost.
-            KrustBridge.safeLearnWord(clean, if (previous?.confirmed == true) boost else learned.freq)
+            engine.safeLearnWord(clean, if (previous?.confirmed == true) boost else learned.freq)
         }
     }
 
     /** Takes back the [boost] of [record], for a word the keyboard wrote and the user undid. */
-    fun unlearn(context: Context, rawWord: String, boost: Int) {
+    fun unlearn(context: Context, rawWord: String, boost: Int, engine: LearningEngine = KrustBridge) {
         synchronized(KiboPrefs) {
-            val word = KrustBridge.safeLearnableWord(rawWord.trim().lowercase())
+            val word = engine.safeLearnableWord(rawWord.trim().lowercase())
             val current = LinkedHashMap(words(context))
             val previous = current[word] ?: return
             val left = previous.copy(freq = previous.freq - boost)
             if (left.freq > LearnedWord.NEW_FREQ) current[word] = left else current.remove(word)
             saveWords(context, current)
             // Unconfirmed words never reach the engine, so one that is so again leaves it altogether.
-            if (previous.confirmed) KrustBridge.safeUnlearnWord(word, if (left.confirmed) boost else previous.freq)
+            if (previous.confirmed) engine.safeUnlearnWord(word, if (left.confirmed) boost else previous.freq)
         }
     }
 
@@ -160,9 +161,15 @@ object LearnedWords {
      * Counts [word] as committed right after [prevWord] ("" at the start of a sentence).
      * A negative [delta] retracts a word the user rejected just after the keyboard wrote it.
      */
-    fun recordPair(context: Context, prevWord: String, word: String, delta: Int) {
+    fun recordPair(
+        context: Context,
+        prevWord: String,
+        word: String,
+        delta: Int,
+        engine: LearningEngine = KrustBridge
+    ) {
         synchronized(KiboPrefs) {
-            val w = KrustBridge.safeLearnableWord(word.trim().lowercase())
+            val w = engine.safeLearnableWord(word.trim().lowercase())
             if (w.length < 2 || !isWordSpelling(w)) return
             // Kept as written: glide decoding looks the pair up by the raw word before the cursor.
             val p = prevWord.trim().lowercase()
@@ -178,7 +185,7 @@ object LearnedWords {
                 map.remove(map.keys.first())
             }
             saveHistory(context, map)
-            KrustBridge.safeRecordWordHistory(p, w, delta)
+            engine.safeRecordWordHistory(p, w, delta)
         }
     }
 

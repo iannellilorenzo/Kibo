@@ -9,7 +9,15 @@ interface DictionaryEngine {
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
 }
 
-object KrustBridge : DictionaryEngine {
+/** What learning the user's words asks of the engine, which host tests replace too. */
+interface LearningEngine {
+    fun safeLearnableWord(word: String): String
+    fun safeLearnWord(word: String, boost: Int)
+    fun safeUnlearnWord(word: String, boost: Int)
+    fun safeRecordWordHistory(prevWord: String, word: String, delta: Int)
+}
+
+object KrustBridge : DictionaryEngine, LearningEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -241,11 +249,11 @@ object KrustBridge : DictionaryEngine {
     }
 
     /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
-    fun safeLearnableWord(word: String): String =
+    override fun safeLearnableWord(word: String): String =
         guarded(word) { nativeLearnableWord(word) ?: word }
 
-    fun safeLearnWord(word: String, boost: Int = 250) = guarded(Unit) { nativeLearnWord(word, boost) }
-    fun safeUnlearnWord(word: String, boost: Int) = guarded(Unit) { nativeUnlearnWord(word, boost) }
+    override fun safeLearnWord(word: String, boost: Int) = guarded(Unit) { nativeLearnWord(word, boost) }
+    override fun safeUnlearnWord(word: String, boost: Int) = guarded(Unit) { nativeUnlearnWord(word, boost) }
 
     fun safeDecodeGlide(
         xs: FloatArray,
@@ -254,7 +262,7 @@ object KrustBridge : DictionaryEngine {
         maxResults: Int = 3
     ): Array<String> = guarded(null) { nativeDecodeGlide(xs, ys, prevWord, maxResults) } ?: emptyArray()
 
-    fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) =
+    override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) =
         guarded(Unit) { nativeRecordWordHistory(prevWord, word, delta) }
 
     fun safeLoadWordHistory(historyTsv: String) = guarded(Unit) { nativeLoadWordHistory(historyTsv) }

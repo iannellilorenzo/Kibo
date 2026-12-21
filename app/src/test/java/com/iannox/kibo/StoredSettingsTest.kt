@@ -5,13 +5,12 @@ import com.iannox.kibo.learning.LearnedWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** What is read back from storage, as earlier versions wrote it and through a backup. */
+/** What is read back from storage, as earlier versions wrote it. */
 class StoredSettingsTest {
 
     @get:Rule
@@ -31,53 +30,6 @@ class StoredSettingsTest {
     private fun store(key: String, value: String) = FakePreferences.edit().putString(key, value).apply()
 
     private fun entry(vararg fields: String) = fields.joinToString("\u001F")
-
-    private fun export(everything: Boolean) = SettingsBackup.export(context, everything, everything, everything)
-
-    @Test
-    fun aBackupBringsEverythingToAnotherPhone() {
-        KiboPrefs.KEY_BORDERS.set(context, true)
-        KiboPrefs.KEY_GAP_DP.set(context, 10)
-        KiboPrefs.setGroupLocked(context, KiboPrefs.SettingsGroup.TYPING, true)
-        KiboPrefs.setSwipeUpChoice(context, 'e', 'è')
-        CustomLayouts.assignLetter(context, "IT", 0, 'p')
-        ToolbarConfig.save(context, ToolbarConfig.items(context).onEach { it.enabled = it.tool.id == "undo" })
-        PersonalWords.addOrUpdate(context, "Kibo", setOf("IT"), "kb")
-        val dict = ImportedDictionaries.import(context, "ciao\nsole".toByteArray(), "mine.txt", setOf("IT", "ES"))!!
-        ImportedDictionaries.toggle(context, dict.id)
-        store("learned_words_v1", entry("ciao", "900", "IT"))
-        val backup = export(everything = true)
-
-        context = FakeContext(files.newFolder())
-        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(6, 1, 1, 1), SettingsBackup.import(context, backup))
-
-        assertTrue(KiboPrefs.KEY_BORDERS.get(context))
-        assertEquals(10, KiboPrefs.KEY_GAP_DP.get(context))
-        assertEquals("left out of the backup, so reset", KiboPrefs.THEME_DYNAMIC, KiboPrefs.THEME_MODE.get(context))
-        assertTrue(KiboPrefs.isGroupLocked(context, KiboPrefs.SettingsGroup.TYPING))
-        assertEquals(mapOf('e' to 'è'), KiboPrefs.getSwipeUpChoices(context))
-        assertEquals("pwertyuioq", CustomLayouts.letterRows(context, "IT").first())
-        assertEquals(listOf("undo"), ToolbarConfig.visibleTools(context).map { it.id })
-        assertEquals("Kibo", PersonalWords.matchShortcut(context, "KB", "it")?.word)
-        assertNull(PersonalWords.matchShortcut(context, "kb", "EN"))
-        val imported = ImportedDictionaries.list(context).single()
-        assertEquals(listOf("mine.txt", 2, false, setOf("IT", "ES")), imported.run { listOf(displayName, wordCount, enabled, languages) })
-        assertEquals(LearnedWord(900, setOf("IT")), LearnedWords.words(context)["ciao"])
-
-        SettingsBackup.import(context, backup)
-        assertEquals("importing twice adds nothing", 1, ImportedDictionaries.list(context).size)
-        assertEquals(1, PersonalWords.list(context).size)
-    }
-
-    @Test
-    fun userDataStaysOutOfABackupUnlessAsked() {
-        PersonalWords.addOrUpdate(context, "Kibo")
-        store("learned_words_v1", entry("ciao", "900", "IT"))
-        val backup = export(everything = false)
-        assertFalse(backup.contains("Kibo"))
-        assertFalse(backup.contains("ciao"))
-    }
 
     @Test
     fun aGroupResetClearsOnlyItsOwnSettings() {

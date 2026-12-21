@@ -93,11 +93,12 @@ object ImportedDictionaries {
         context: Context,
         rawBytes: ByteArray,
         displayName: String,
-        languages: Set<String>
+        languages: Set<String>,
+        engine: DictionaryEngine = KrustBridge
     ): ImportedDictionary? = try {
         val binary = isBinaryLatinImeDict(displayName, rawBytes)
         val (content, words) = if (binary) {
-            rawBytes to KrustBridge.safeCountBinaryDictionary(rawBytes)
+            rawBytes to engine.safeCountBinaryDictionary(rawBytes)
         } else {
             val lines = KiboDictionaryLoader.wordLines(KiboDictionaryLoader.decodeText(rawBytes)).toList()
             lines.joinToString("\n", postfix = "\n").toByteArray() to lines.size

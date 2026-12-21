@@ -238,10 +238,10 @@ object LearnedWords {
     /** Lowercase words removed from suggestions, oldest first. */
     fun blocked(context: Context): Set<String> = parseLines(KiboPrefs.prefs(context).getString(KEY_BLOCKED, null))
 
-    fun setBlocked(context: Context, words: Collection<String>) {
+    fun setBlocked(context: Context, words: Collection<String>, engine: LearningEngine = KrustBridge) {
         synchronized(KiboPrefs) {
             KiboPrefs.prefs(context).edit().putString(KEY_BLOCKED, words.joinToString("\n")).apply()
-            KrustBridge.safeSetBlockedWords(words)
+            engine.safeSetBlockedWords(words)
         }
     }
 

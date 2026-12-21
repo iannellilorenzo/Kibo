@@ -76,7 +76,12 @@ object SettingsBackup {
      * were at their default when exported, so they are reset too; personal words, dictionaries and
      * learned words are added to the ones already here.
      */
-    fun import(context: Context, json: String): Result? {
+    fun import(
+        context: Context,
+        json: String,
+        dictionaries: DictionaryEngine = KrustBridge,
+        learning: LearningEngine = KrustBridge
+    ): Result? {
         val root = parseRoot(json) ?: return null
         val parsed = parseValues(root.getJSONObject("values"))
         val editor = KiboPrefs.prefs(context).edit()
@@ -94,8 +99,8 @@ object SettingsBackup {
         return Result(
             parsed.values.count { it != null },
             words.size,
-            importDictionaries(context, root),
-            LearnedVocabulary.merge(context, parseLearned(root))
+            importDictionaries(context, root, dictionaries),
+            LearnedVocabulary.merge(context, parseLearned(root), learning)
         )
     }
 
@@ -157,22 +162,25 @@ object SettingsBackup {
         return LearnedVocabulary.storedIn.mapNotNull { key -> (learned.opt(key) as? String)?.let { key to it } }.toMap()
     }
 
-    /** A dictionary whose name is already imported is skipped, so importing twice adds nothing. */
-    private fun importDictionaries(context: Context, root: JSONObject): Int {
+    /**
+     * A dictionary whose name is already here is skipped, so importing twice adds nothing. Two of the
+     * same name inside the file are two dictionaries: nothing stops the user from importing both.
+     */
+    private fun importDictionaries(context: Context, root: JSONObject, engine: DictionaryEngine): Int {
         val array = root.optJSONArray("dictionaries") ?: return 0
         val existing = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
         var imported = 0
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val name = obj.optString("name")
-            if (name.isBlank() || !existing.add(name)) continue
+            if (name.isBlank() || name in existing) continue
             val bytes = try {
                 Base64.getDecoder().decode(obj.optString("data"))
             } catch (_: IllegalArgumentException) {
                 continue
             }
-            val dict = ImportedDictionaries.import(context, bytes, name, Languages.parseSet(obj.optString("languages")))
-                ?: continue
+            val languages = Languages.parseSet(obj.optString("languages"))
+            val dict = ImportedDictionaries.import(context, bytes, name, languages, engine) ?: continue
             if (!obj.optBoolean("enabled", true)) ImportedDictionaries.toggle(context, dict.id)
             imported++
         }

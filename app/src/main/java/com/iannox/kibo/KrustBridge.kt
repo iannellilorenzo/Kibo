@@ -2,11 +2,12 @@ package com.iannox.kibo
 
 import android.util.Log
 
-/** What loading the dictionaries asks of the engine: host tests, where krust cannot run, replace it. */
+/** What the dictionaries ask of the engine: host tests, where krust cannot run, replace it. */
 interface DictionaryEngine {
     fun safeBeginLoad()
     fun safeMergeDictionary(dictText: String, langMask: Int): Int
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
+    fun safeCountBinaryDictionary(dictBytes: ByteArray): Int
 }
 
 /** What learning the user's words asks of the engine, which host tests replace too. */
@@ -15,6 +16,7 @@ interface LearningEngine {
     fun safeLearnWord(word: String, boost: Int)
     fun safeUnlearnWord(word: String, boost: Int)
     fun safeRecordWordHistory(prevWord: String, word: String, delta: Int)
+    fun safeSetBlockedWords(words: Collection<String>)
 }
 
 object KrustBridge : DictionaryEngine, LearningEngine {
@@ -141,7 +143,7 @@ object KrustBridge : DictionaryEngine, LearningEngine {
         guarded(-1) { nativeMergeBinaryDictionary(dictBytes, langMask) }
 
     /** Words in an AOSP `.dict` file without loading it, or -1 if the engine cannot read it. */
-    fun safeCountBinaryDictionary(dictBytes: ByteArray): Int =
+    override fun safeCountBinaryDictionary(dictBytes: ByteArray): Int =
         guarded(-1) { nativeCountBinaryDictionary(dictBytes) }
 
     /** The locale an AOSP dictionary declares ("it", "en_US"); null for word lists. */
@@ -150,7 +152,8 @@ object KrustBridge : DictionaryEngine, LearningEngine {
 
     fun safeSetActiveLanguageMask(langMask: Int) = guarded(Unit) { nativeSetActiveLanguageMask(langMask) }
 
-    fun safeSetBlockedWords(words: Collection<String>) = guarded(Unit) { nativeSetBlockedWords(words.joinToString("\n")) }
+    override fun safeSetBlockedWords(words: Collection<String>) =
+        guarded(Unit) { nativeSetBlockedWords(words.joinToString("\n")) }
 
     fun safeSetSplitWords(enabled: Boolean) = guarded(Unit) { nativeSetSplitWords(enabled) }
 

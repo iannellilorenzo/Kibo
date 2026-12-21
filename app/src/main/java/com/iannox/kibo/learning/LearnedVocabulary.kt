@@ -3,6 +3,8 @@ package com.iannox.kibo.learning
 import android.content.Context
 import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.SwipeTrust
 import com.iannox.kibo.TrustStore
 
@@ -77,10 +79,10 @@ object LearnedVocabulary {
      * Adds what another phone [saved], by preference: merging the same backup twice changes nothing
      * more. Returns how many of its learned words are known now; [applyToEngine] has to follow.
      */
-    internal fun merge(context: Context, saved: Map<String, String>): Int {
+    internal fun merge(context: Context, saved: Map<String, String>, engine: LearningEngine = KrustBridge): Int {
         saved[LearnedWords.KEY_HISTORY]?.let { LearnedWords.mergeHistory(context, it) }
         saved[LearnedWords.KEY_BLOCKED]?.let {
-            LearnedWords.setBlocked(context, LearnedWords.parseLines(it) + LearnedWords.blocked(context))
+            LearnedWords.setBlocked(context, LearnedWords.parseLines(it) + LearnedWords.blocked(context), engine)
         }
         saved[LearnedWords.KEY_KEPT]?.let { LearnedWords.keep(context, LearnedWords.parseLines(it)) }
         for (store in listOf(TrustStore.corrections, SwipeTrust.store)) {

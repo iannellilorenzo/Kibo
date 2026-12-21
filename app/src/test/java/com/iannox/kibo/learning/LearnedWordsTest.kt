@@ -25,6 +25,7 @@ class LearnedWordsTest {
         override fun safeLearnWord(word: String, boost: Int) = add(words, word, boost)
         override fun safeUnlearnWord(word: String, boost: Int) = add(words, word, -boost)
         override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = add(pairs, prevWord to word, delta)
+        override fun safeSetBlockedWords(words: Collection<String>) = Unit
 
         private fun <K> add(counts: HashMap<K, Int>, key: K, by: Int) {
             val sum = (counts[key] ?: 0) + by

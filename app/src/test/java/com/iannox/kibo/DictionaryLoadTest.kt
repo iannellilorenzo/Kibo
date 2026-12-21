@@ -30,6 +30,7 @@ class DictionaryLoadTest {
         override fun safeMergeDictionary(dictText: String, langMask: Int) = merge(dictText.trim(), langMask)
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) =
             merge("binary " + String(dictBytes), langMask)
+        override fun safeCountBinaryDictionary(dictBytes: ByteArray) = answers["binary " + String(dictBytes)] ?: 1
 
         private fun merge(text: String, langMask: Int): Int {
             val answer = answers[text] ?: 1
@@ -47,19 +48,13 @@ class DictionaryLoadTest {
         KiboDictionaryLoader.mergeDictionaries(context, engine) { asset -> asset.byteInputStream() }
 
     private fun import(words: String, languages: Set<String> = setOf("IT")): ImportedDictionary =
-        ImportedDictionaries.import(context, words.toByteArray(), "$words.txt", languages)!!
+        ImportedDictionaries.import(context, words.toByteArray(), "$words.txt", languages, engine)!!
 
-    /** Stored as a file krust reads by itself: importing one needs krust to count its words. */
+    /** Not counted yet, as the ones imported before 0.11.0. */
     private fun importBinary(content: String): ImportedDictionary {
-        val text = import(content)
-        val binary = text.copy(fileName = text.fileName.replace(".txt", ".dict"), wordCount = -1)
-        val dir = ImportedDictionaries.dir(context)
-        File(dir, text.fileName).delete()
-        File(dir, binary.fileName).writeText(content)
-        val prefs = KiboPrefs.prefs(context)
-        val stored = prefs.getString("imported_dicts_v2", null)!!
-        prefs.edit().putString("imported_dicts_v2", stored.replace(text.fileName, binary.fileName)).apply()
-        return binary
+        val dict = ImportedDictionaries.import(context, content.toByteArray(), "$content.dict", setOf("IT"), engine)!!
+        ImportedDictionaries.setWordCount(context, dict.id, -1)
+        return dict
     }
 
     private fun wordCount(dict: ImportedDictionary) =
@@ -154,7 +149,7 @@ class DictionaryLoadTest {
         val dict = import("# mine\r\n\r\nciao\r\n sole \r\n")
         assertEquals(2, dict.wordCount)
         assertEquals("ciao\nsole\n", File(ImportedDictionaries.dir(context), dict.fileName).readText())
-        assertNull(ImportedDictionaries.import(context, "# only a comment".toByteArray(), "empty.txt", setOf("IT")))
+        assertNull(ImportedDictionaries.import(context, "# only a comment".toByteArray(), "empty.txt", setOf("IT"), engine))
     }
 
     @Test

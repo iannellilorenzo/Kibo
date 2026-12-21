@@ -336,6 +336,16 @@ cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring
 ./gradlew compileDebugKotlin            # full Kotlin + Rust JNI build check
 ```
 
+**See what a change does to the keyboard.** With Python 3 and an Android emulator:
+
+```bash
+python tools/compare_screens.py                 # working tree against the last release
+python tools/compare_screens.py --only letters  # one scene; --help lists them
+```
+
+It walks both builds through the same pages, themes and gestures, and compares the pictures, the
+text written and the names a screen reader gets. What differs is left in `build/screens`.
+
 <details>
 <summary><b>Repository layout</b></summary>
 
@@ -343,7 +353,8 @@ cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring
 Kibo/
 ├── app/src/main/java/com/iannox/kibo/
 │   ├── KiboImeService.kt         # InputMethodService lifecycle, text commits, autocorrect tracking
-│   ├── KeyboardView.kt           # Puts the keyboard together and routes its touches
+│   ├── KeyboardView.kt           # Puts the keyboard together
+│   ├── KeyTouches.kt             # What the fingers on the keys mean: taps, holds, glides, swipes up
 │   ├── KeyRows.kt / KeyViews.kt  # Which keys each page has, and how they look
 │   ├── KeyPreviewPopup.kt        # Enlarged character above a pressed key
 │   ├── KeyFeedback.kt            # Vibration and key sounds
@@ -376,6 +387,7 @@ Kibo/
 │       ├── GlideTuner.kt            # On-demand and automatic personal tuning
 │       ├── SwipeDialog.kt           # Review, refile or delete recorded swipes
 │       └── SwipeTraceView.kt        # Draws a recorded swipe over the keys
+├── tools/compare_screens.py         # Compares two builds of the keyboard on an emulator
 └── krust-engine/src/
     ├── lib.rs                       # JNI entry points, input state machine, key alternates
     ├── predictor.rs                 # Trie, spatial beam search, glide decoder, user history

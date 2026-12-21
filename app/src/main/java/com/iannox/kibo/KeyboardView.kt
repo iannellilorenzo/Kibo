@@ -1,44 +1,30 @@
 package com.iannox.kibo
 
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.StateListAnimator
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.SparseIntArray
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
-import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.TextView
+import com.iannox.kibo.KeySpec.Companion.KEY_EMOJI
+import com.iannox.kibo.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.min
@@ -53,35 +39,15 @@ class KeyboardView(
     onClearClipboard: () -> Unit
 ) : LinearLayout(context) {
 
-    private data class KeySpec(
-        val label: String,
-        val code: Int,
-        val weight: Float = 1f,
-        val style: Int = STYLE_NORMAL,
-        val iconRes: Int = 0,
-        val isSpacer: Boolean = false
-    )
-
     companion object {
-        internal const val STYLE_NORMAL = 0
-        internal const val STYLE_ACTION = 1
-        internal const val STYLE_ENTER = 2
         const val SUGGESTION_STRIP_DP = 38
-        private const val SOUND_MODE_MAX_AGE_MS = 1000L
-        private const val SHARED_ROW_FADE_MS = 150L
-        private const val SHARED_ROW_TIP_MS = 6000L
-        private const val SHARED_ROW_TIP_MIN_MS = 1500L
         // Held this long without drifting, space opens the system keyboard picker instead of typing.
         private const val SPACE_HOLD_MS = 420L
-        private const val KEY_EXIT_NUMPAD_OVERRIDE = -910
-        private const val KEY_EMOJI = -920
         // Long-press cell that opens the emoji panel instead of typing itself.
         private const val EMOJI_OPENER = "\uD83D\uDE42"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
 
     private val baseBottomPad = dp(6)
@@ -89,16 +55,13 @@ class KeyboardView(
     private val keySpecs = ArrayList<KeySpec>(50)
     private val activePointers = SparseIntArray()
     private val tempRect = Rect()
-    private val screenLoc = IntArray(2)
 
     private var themeMode = KiboPrefs.THEME_DYNAMIC
     private var palette = KeyboardPalette.resolve(context, themeMode)
-    private var keyBordersEnabled = false
     private var keyPreviewEnabled = true
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
-    private var enabledToolbarTools: List<ToolbarTool> = emptyList()
     private var numberRowEnabled = false
     private var symbolsNumberRowEnabled = true
     private var keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
@@ -112,12 +75,6 @@ class KeyboardView(
     private var customSym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var customSym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
 
-    private var hapticEnabled = true
-    private var keySoundEnabled = false
-    private var keySoundVolume = 0.4f
-    private var keyCornerRadiusDp = 8
-    private var keyGapDp = 6
-    private var keyLabelScale = 1f
     private var extraBottomPadPx = 0
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
     // the lookup falls back to the default sans-serif.
@@ -125,22 +82,14 @@ class KeyboardView(
     private val letterTypeface = Typeface.create(keyFont, 500, false)
     private val altKeys = AltKeysPopup(this, letterTypeface) { palette }
     private val labelTypeface = Typeface.create(keyFont, 600, false)
-    private var keyHintsEnabled = false
+    private val keys = KeyViews(context, letterTypeface, labelTypeface, { palette }, ::cornerChar)
+    private val keyPreview = KeyPreviewPopup(this, letterTypeface)
+    private val feedback = KeyFeedback(this)
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
     private var swipeUpChoices: Map<Char, Char> = emptyMap()
     private var animationsEnabled = true
-    private var sharedRowTipShown = false
-    // When the tip went up, 0 once it is gone: it covers the top rows, so typing on dismisses it.
-    private var sharedRowTipAt = 0L
     private var toolbarInSuggestionRow = false
-    // Set while the toolbar shares the suggestion row: it then shows only with nothing to suggest.
-    private var sharedRowToolbar: View? = null
-    private var sharedRowToggle: ImageButton? = null
-    // The tools brought up over the words with the row's toggle; typing brings the words back.
-    private var toolsOverWords = false
-    // What the shared row last showed, null right after a rebuild so the first state lands unanimated.
-    private var sharedRowShowsWords: Boolean? = null
     private val swipeUp = SwipeUpTracker()
     // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
     private var letterTopRow = ""
@@ -149,12 +98,8 @@ class KeyboardView(
     private var oneHandedWidthPct = 82
     private var oneHandedControls: View? = null
     private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
-    private var hapticMuteDnd = true
-    private var hapticMuteVibrate = false
-    private var hapticMuteSilent = true
 
     private var lastAppliedEffectiveHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
-    private var selectionModeVisual = false
     private val tooltip = KeyboardTooltip(this) { palette }
     private var panel = Panel.NONE
     private val panelHost = object : PanelHost {
@@ -163,8 +108,8 @@ class KeyboardView(
         override val tooltip: KeyboardTooltip get() = this@KeyboardView.tooltip
         override val keyFont: Typeface get() = this@KeyboardView.keyFont
         override val labelFont: Typeface get() = labelTypeface
-        override val keyCornerRadiusPx: Float get() = dp(keyCornerRadiusDp).toFloat()
-        override fun keyBackground(style: Int) = keyBackgroundForStyle(style)
+        override val keyCornerRadiusPx: Float get() = keys.cornerRadiusPx
+        override fun keyBackground(style: Int) = keys.background(style)
         override fun haptic(constant: Int) = triggerHaptic(constant)
         override fun switchTo(panel: Panel) = switchPanel(panel)
         override fun perform(command: EditorCommand) = onEditorCommand(command)
@@ -178,6 +123,10 @@ class KeyboardView(
         panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
     )
     private val emojiPanel = EmojiPanel(panelHost)
+    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
+    private val sharedRow = SharedRow(
+        panelHost, toolbar, refresh = ::refreshSuggestionRow, openSettings = { openSettings(R.string.page_toolbar) }
+    )
 
     private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
     private var fieldKind = FieldKind.TEXT
@@ -185,7 +134,6 @@ class KeyboardView(
     private var pendingHitboxSyncAfterRelease = false
 
     private var toolbarContainer: View? = null
-    private var selectToggleView: View? = null
 
     var onSuggestionPicked: ((String) -> Unit)? = null
 
@@ -249,29 +197,6 @@ class KeyboardView(
         }
     }
 
-    private var repeatingTool: EditorTool? = null
-    private val toolbarRepeater = object : Runnable {
-        override fun run() {
-            val tool = repeatingTool ?: return
-            val executed = onEditorCommand(tool)
-            if (executed) {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
-            mainHandler.postDelayed(this, charDeleteSpeedMs.coerceAtLeast(35L))
-        }
-    }
-
-    private val previewText = TextView(context).apply {
-        gravity = Gravity.CENTER
-        typeface = letterTypeface
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-        elevation = dp(4).toFloat()
-    }
-    private val previewPopup = PopupWindow(previewText, dp(48), dp(54), false).apply {
-        isTouchable = false
-        isClippingEnabled = false
-    }
-
     private var pendingLongPressKeyIdx = -1
     private var pendingLongPressPointerId = -1
 
@@ -287,7 +212,7 @@ class KeyboardView(
     private val symbolsHold = PointerHold(mainHandler, ::openNumpad)
 
     private fun openNumpad() {
-        dismissKeyPreview()
+        keyPreview.dismiss()
         cancelLongPressTimer()
         stopBackspaceRepeat()
         numpadOverrideActive = true
@@ -344,14 +269,11 @@ class KeyboardView(
     fun reloadPreferences() {
         themeMode = KiboPrefs.THEME_MODE.get(context)
         palette = KeyboardPalette.resolve(context, themeMode)
-        keyBordersEnabled = KiboPrefs.KEY_BORDERS.get(context)
         keyPreviewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
-        keyHintsEnabled = KiboPrefs.KEY_HINTS.get(context)
         swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
         swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
         swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
-        sharedRowTipShown = KiboPrefs.SHARED_ROW_TIP_SHOWN.get(context)
         oneHandedEnabled = KiboPrefs.ONE_HANDED.get(context)
         oneHandedRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
         oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
@@ -360,7 +282,6 @@ class KeyboardView(
         toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
         toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
         emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
-        enabledToolbarTools = ToolbarConfig.visibleTools(context)
 
         numberRowEnabled = KiboPrefs.NUMBER_ROW.get(context)
         symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
@@ -375,28 +296,16 @@ class KeyboardView(
         customSym1Chars = CustomLayouts.sym1Chars(context)
         customSym2Chars = CustomLayouts.sym2Chars(context)
 
-        hapticEnabled = KiboPrefs.HAPTIC_ENABLED.get(context)
-        keySoundEnabled = KiboPrefs.KEY_SOUND.get(context)
-        keySoundVolume = KiboPrefs.KEY_SOUND_VOLUME_PCT.get(context) / 100f
-        keyCornerRadiusDp = KiboPrefs.KEY_CORNER_RADIUS_DP.get(context)
-        keyGapDp = KiboPrefs.KEY_GAP_DP.get(context)
-        keyLabelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
+        keys.reloadPreferences()
+        feedback.reloadPreferences()
+        toolbar.reloadPreferences()
+        sharedRow.reloadPreferences()
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         glide.trailWidthScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
-        hapticMuteDnd = KiboPrefs.HAPTIC_MUTE_DND.get(context)
-        hapticMuteVibrate = KiboPrefs.HAPTIC_MUTE_VIBRATE.get(context)
-        hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
-        soundModeReadAt = 0L
 
         setBackgroundColor(palette.background)
-        previewText.setTextColor(palette.keyText)
-        previewText.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(palette.popupBg)
-            setStroke(dp(1), palette.borderColor)
-        }
+        keyPreview.setPalette(palette)
 
         glideTypingEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context)
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
@@ -409,82 +318,18 @@ class KeyboardView(
     }
 
     fun setSelectionModeVisual(active: Boolean) {
-        selectionModeVisual = active
-        val btn = selectToggleView ?: return
-        val fg = if (active) palette.keyEnterText else palette.keyText
-        if (btn is ImageButton) {
-            btn.imageTintList = ColorStateList.valueOf(fg)
-        } else if (btn is TextView) {
-            btn.setTextColor(fg)
-        }
-        btn.background = toolbarButtonBackground(active)
-        btn.isSelected = active
+        toolbar.selecting = active
     }
 
-    // Asking for the phone's sound mode takes up to three calls to the system, too many for each key of
-    // a fast typist or each letter a held Backspace deletes.
-    private var soundModeReadAt = 0L
-    private var soundModeAllowsHaptic = true
+    private fun triggerHaptic(constant: Int) = feedback.haptic(constant)
 
-    private fun shouldAllowHaptic(): Boolean {
-        if (!hapticEnabled) return false
-        val now = SystemClock.uptimeMillis()
-        if (soundModeReadAt == 0L || now - soundModeReadAt > SOUND_MODE_MAX_AGE_MS) {
-            soundModeReadAt = now
-            soundModeAllowsHaptic = readSoundModeAllowsHaptic()
-        }
-        return soundModeAllowsHaptic
-    }
-
-    private fun readSoundModeAllowsHaptic(): Boolean {
-        if (hapticMuteDnd) {
-            val filter = notificationManager?.currentInterruptionFilter
-            if (filter != null && filter != NotificationManager.INTERRUPTION_FILTER_ALL) {
-                return false
-            }
-        }
-
-        val am = audioManager
-        if (am != null) {
-            val ringer = am.ringerMode
-            if (hapticMuteVibrate && ringer == AudioManager.RINGER_MODE_VIBRATE) {
-                return false
-            }
-            if (hapticMuteSilent) {
-                val ringVolumeZero = ringer == AudioManager.RINGER_MODE_SILENT ||
-                        (ringer == AudioManager.RINGER_MODE_NORMAL &&
-                                am.getStreamVolume(AudioManager.STREAM_RING) == 0)
-                if (ringVolumeZero) return false
-            }
-        }
-
-        return true
-    }
-
-    private fun playKeyClick(code: Int) {
-        if (!keySoundEnabled) return
-        val effect = when (code) {
-            ' '.code -> AudioManager.FX_KEYPRESS_SPACEBAR
-            KrustBridge.KEY_BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
-            KrustBridge.KEY_ENTER -> AudioManager.FX_KEYPRESS_RETURN
-            else -> AudioManager.FX_KEYPRESS_STANDARD
-        }
-        audioManager?.playSoundEffect(effect, keySoundVolume)
-    }
-
-    private fun triggerHaptic(constant: Int) {
-        if (shouldAllowHaptic()) {
-            performHapticFeedback(constant)
-        }
-    }
-
-    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+    override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         glide.draw(canvas)
     }
 
     fun cancelActiveTouches() {
-        dismissKeyPreview()
+        keyPreview.dismiss()
         altKeys.dismiss()
         cancelLongPressTimer()
         symbolsHold.cancel()
@@ -492,7 +337,7 @@ class KeyboardView(
         glide.cancel()
         swipeUp.disarm()
         stopBackspaceRepeat()
-        stopToolbarRepeat()
+        toolbar.stopRepeat()
         KrustBridge.onPointerCancel()
         for (i in 0 until activePointers.size()) {
             val keyIdx = activePointers.valueAt(i)
@@ -565,16 +410,6 @@ class KeyboardView(
         }
     }
 
-    private fun keyBackgroundForStyle(style: Int): Drawable {
-        val radiusPx = dp(keyCornerRadiusDp).toFloat()
-        val borderPx = if (keyBordersEnabled) dp(1) else 0
-        return when (style) {
-            STYLE_ENTER -> palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radiusPx, 0)
-            STYLE_ACTION -> palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radiusPx, borderPx)
-            else -> palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radiusPx, borderPx)
-        }
-    }
-
     /** What a screen reader calls what is on show; it reads each change out. */
     private fun nameOfLayout(layoutMode: Int): Int = when {
         panel == Panel.CLIPBOARD -> R.string.tool_clipboard
@@ -585,34 +420,6 @@ class KeyboardView(
         layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
         else -> R.string.letters
     }
-
-    /** The spoken name of a key whose label does not say it; null where it does. */
-    private fun nameOfKey(code: Int): Int? = when (code) {
-        KrustBridge.KEY_SHIFT -> R.string.shift
-        KrustBridge.KEY_BACKSPACE -> R.string.delete
-        KrustBridge.KEY_TO_SYMBOLS -> R.string.symbols
-        KrustBridge.KEY_TO_SYMBOLS_ALT -> R.string.more_symbols
-        KrustBridge.KEY_TO_LETTERS, KEY_EXIT_NUMPAD_OVERRIDE -> R.string.letters
-        KrustBridge.KEY_ENTER -> when (KrustBridge.getImeAction()) {
-            EditorInfo.IME_ACTION_SEARCH -> R.string.enter_search
-            EditorInfo.IME_ACTION_SEND -> R.string.enter_send
-            EditorInfo.IME_ACTION_GO -> R.string.enter_go
-            EditorInfo.IME_ACTION_NEXT -> R.string.enter_next
-            EditorInfo.IME_ACTION_DONE -> R.string.done
-            else -> R.string.enter
-        }
-        KEY_EMOJI -> R.string.emoji
-        ' '.code -> R.string.space
-        else -> null
-    }
-
-    private fun shiftState(shiftState: Int): String = context.getString(
-        when (shiftState) {
-            KrustBridge.SHIFT_CAPS -> R.string.shift_locked
-            KrustBridge.SHIFT_OFF -> R.string.shift_off
-            else -> R.string.shift_on
-        }
-    )
 
     private fun accessibilityOf(key: View, code: Int) = KeyAccessibility(
         press = { tapKey(key) },
@@ -637,10 +444,9 @@ class KeyboardView(
 
     /** Presses a key as a finger would, so it goes through everything a touch does. */
     private fun tapKey(key: View) {
-        tempRect.set(0, 0, key.width, key.height)
-        offsetDescendantRectToMyCoords(key, tempRect)
-        val x = tempRect.exactCenterX()
-        val y = tempRect.exactCenterY()
+        val bounds = boundsOf(key)
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
         val now = SystemClock.uptimeMillis()
         for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val event = MotionEvent.obtain(now, now, action, x, y, 0)
@@ -655,10 +461,8 @@ class KeyboardView(
         keyViews.clear()
         keySpecs.clear()
         toolbarContainer = null
-        sharedRowToolbar = null
-        sharedRowToggle = null
-        sharedRowShowsWords = null
-        selectToggleView = null
+        toolbar.detach()
+        sharedRow.detach()
         oneHandedControls = null
         removeAllViews()
 
@@ -681,10 +485,10 @@ class KeyboardView(
             0f
         }
 
-        val rows = buildRows(effectiveLayoutMode, shiftState, isSplit, splitGapWeight)
+        val rows = buildRows(effectiveLayoutMode, shiftState, splitGapWeight)
         val rowCount = rows.size.coerceAtLeast(1)
 
-        val showToolbar = toolbarEnabled && enabledToolbarTools.isNotEmpty()
+        val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
         val singleToolbarRowDp = if (isLandscape) 30 else 34
         val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
         val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
@@ -693,7 +497,7 @@ class KeyboardView(
         val toolbarRowCount = if (!showToolbar || shareRow) {
             0
         } else if (toolbarMultiRowEnabled) {
-            ceil(enabledToolbarTools.size.toDouble() / maxColsPerRow).toInt().coerceAtLeast(1)
+            ceil(toolbar.tools.size.toDouble() / maxColsPerRow).toInt().coerceAtLeast(1)
         } else {
             1
         }
@@ -714,60 +518,8 @@ class KeyboardView(
             toolbarContainer = strip
             addView(strip)
         } else if (shareRow) {
-            val row = object : LinearLayout(context) {
-                private var downX = 0f
-                private var downY = 0f
-                private var swiping = false
-
-                override fun onInterceptTouchEvent(ev: MotionEvent) = trackSwipe(ev)
-
-                // Also swallows taps in the gaps around the toggle, which would otherwise reach the
-                // nearest key through findKeyIndexAt's slop.
-                override fun onTouchEvent(ev: MotionEvent): Boolean {
-                    trackSwipe(ev)
-                    return true
-                }
-
-                private fun trackSwipe(ev: MotionEvent): Boolean {
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
-                            downX = ev.x
-                            downY = ev.y
-                            swiping = false
-                        }
-                        MotionEvent.ACTION_MOVE -> if (!swiping) swiping = startsSharedRowSwipe(ev.x - downX, ev.y - downY)
-                        MotionEvent.ACTION_UP -> if (swiping && abs(ev.x - downX) >= dp(32)) flipSharedRow()
-                    }
-                    return swiping
-                }
-            }.apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(palette.background)
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(SUGGESTION_STRIP_DP))
-            }
-            sharedRowToggle = ImageButton(context).apply {
-                setImageResource(R.drawable.ic_set_toolbar)
-                scaleType = ImageView.ScaleType.CENTER
-                minimumWidth = 0
-                minimumHeight = 0
-                layoutParams = LayoutParams(dp(34), dp(30)).apply { marginStart = dp(4) }
-                setOnClickListener { flipSharedRow() }
-                setOnLongClickListener {
-                    triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                    openSettings(R.string.page_toolbar)
-                    true
-                }
-            }
-            row.addView(sharedRowToggle)
-            val slot = FrameLayout(context).apply {
-                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-            }
-            slot.addView(buildSuggestionStrip())
-            val tools = buildScrollableToolbar(dp(SUGGESTION_STRIP_DP), effectiveContentWidthDp)
-            slot.addView(tools)
-            row.addView(slot)
-            sharedRowToolbar = tools
+            val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), effectiveContentWidthDp)
+            val row = sharedRow.build(buildSuggestionStrip(), tools)
             toolbarContainer = row
             addView(row)
             refreshSuggestionRow()
@@ -778,17 +530,15 @@ class KeyboardView(
 
         if (showToolbar && !shareRow) {
             val tbView = if (toolbarMultiRowEnabled) {
-                buildMultiRowToolbar(dp(singleToolbarRowDp), toolbarRowCount)
+                toolbar.buildRows(dp(singleToolbarRowDp), toolbarRowCount)
             } else {
-                buildScrollableToolbar(dp(singleToolbarRowDp), effectiveContentWidthDp)
+                toolbar.buildStrip(dp(singleToolbarRowDp), effectiveContentWidthDp)
             }
             toolbarContainer = tbView
             addView(tbView)
         }
 
         val rowHeights = IntArray(rows.size) { dp(Math.round(effectiveHeightDp * rowScales[it])) }
-        // Each key takes half the gap on every side, so neighbours end up keyGapDp apart.
-        val keyMargin = dp(keyGapDp) / 2
 
         if (panel == Panel.CLIPBOARD) {
             addView(clipboardPanel.build(rowHeights.sum()))
@@ -801,13 +551,9 @@ class KeyboardView(
             return
         }
 
-        val charTextSp = (effectiveHeightDp * 0.40f).coerceIn(15f, 23f) * keyLabelScale
-        val actionTextSp = (effectiveHeightDp * 0.28f).coerceIn(11f, 16f) * keyLabelScale
-
         // A split keyboard already puts the keys under both thumbs, so it takes precedence.
         val keysParent = if (oneHandedEnabled && !isSplit) buildOneHandedFrame() else this
         val lang = KiboPrefs.getActiveLanguage(context)
-        val upper = shiftState > KrustBridge.SHIFT_OFF
         for ((rowIdx, row) in rows.withIndex()) {
             val rowLayout = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -823,152 +569,21 @@ class KeyboardView(
                     continue
                 }
 
-                val effectiveStyle = if (spec.code == KrustBridge.KEY_SHIFT && upper) {
-                    STYLE_ENTER
-                } else {
-                    spec.style
-                }
-                val fgColor = if (effectiveStyle == STYLE_ENTER) palette.keyEnterText else palette.keyText
-                val bgDrawable = keyBackgroundForStyle(effectiveStyle)
-                val keyParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight).apply {
-                    setMargins(keyMargin, keyMargin, keyMargin, keyMargin)
-                }
-
-                val keyView: View = if (spec.iconRes != 0) {
-                    ImageView(context).apply {
-                        setImageResource(spec.iconRes)
-                        imageTintList = ColorStateList.valueOf(fgColor)
-                        scaleType = ImageView.ScaleType.CENTER
-                        background = bgDrawable
-                        layoutParams = keyParams
-                    }
-                } else {
-                    val isSpaceLetterKey = spec.code == ' '.code && effectiveLayoutMode == KrustBridge.LAYOUT_LETTERS
-                    val displayLabel = if (isSpaceLetterKey) {
-                        KeyboardLayouts.spaceLabel(lang)
-                    } else {
-                        spec.label
-                    }
-                    val resolvedTextSp = when {
-                        isSpaceLetterKey -> 12.5f
-                        spec.label.length > 1 -> actionTextSp
-                        else -> charTextSp
-                    }
-                    KeyLabelView(context).apply {
-                        cornerHint = keyHint(spec.code, lang, upper)
-                        hintPaint.textSize = sp(resolvedTextSp * 0.5f)
-                        hintInset = dp(5).toFloat()
-                        text = displayLabel
-                        gravity = Gravity.CENTER
-                        isAllCaps = false
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, resolvedTextSp)
-                        typeface = if (effectiveStyle != STYLE_NORMAL || isSpaceLetterKey) labelTypeface else letterTypeface
-                        setTextColor(fgColor)
-                        alpha = if (isSpaceLetterKey) 0.65f else 1f
-                        background = bgDrawable
-                        layoutParams = keyParams
-                    }
-                }
-
-                keyView.contentDescription = nameOfKey(spec.code)?.let(context::getString)
-                if (spec.code == KrustBridge.KEY_SHIFT) keyView.stateDescription = shiftState(shiftState)
-                keyView.accessibilityDelegate = accessibilityOf(keyView, spec.code)
-                keyView.stateListAnimator = if (animationsEnabled) keyPressAnimator() else null
-                keyViews.add(keyView)
+                val key = keys.build(spec, effectiveHeightDp, effectiveLayoutMode, shiftState, lang)
+                key.accessibilityDelegate = accessibilityOf(key, spec.code)
+                keyViews.add(key)
                 keySpecs.add(spec)
-                rowLayout.addView(keyView)
+                rowLayout.addView(key)
             }
             keysParent.addView(rowLayout)
         }
     }
 
-    // Bare icons with a round highlight, as on Gboard: key-like tiles made the toolbar read as a
-    // second row of keys.
-    private fun toolbarButtonBackground(active: Boolean) = StateListDrawable().apply {
-        fun pill(color: Int) = GradientDrawable().apply {
-            cornerRadius = dp(100).toFloat()
-            setColor(color)
-        }
-        addState(intArrayOf(android.R.attr.state_pressed), pill(if (active) palette.keyEnterPressed else palette.keyActionPressed))
-        if (active) addState(intArrayOf(), pill(palette.keyEnterBg))
-    }
-
-    private fun createToolbarButtonView(
-        tool: ToolbarTool,
-        params: LayoutParams
-    ): View {
-        val action = tool.action
-        val active = when (action) {
-            EditorTool.TOGGLE_SELECT -> selectionModeVisual
-            KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
-            KeyboardTool.EMOJI -> panel == Panel.EMOJI
-            KeyboardTool.ONE_HANDED -> oneHandedEnabled
-            else -> false
-        }
-        val fg = if (active) palette.keyEnterText else palette.keyText
-        val bg = toolbarButtonBackground(active)
-
-        val btnView: View = if (tool.textLabel != null) {
-            TextView(context).apply {
-                text = tool.textLabel
-                gravity = Gravity.CENTER
-                isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(fg)
-                contentDescription = context.getString(tool.title)
-                background = bg
-                isClickable = true
-                isFocusable = true
-                layoutParams = params
-            }
-        } else {
-            ImageButton(context).apply {
-                setImageResource(tool.iconRes)
-                imageTintList = ColorStateList.valueOf(fg)
-                scaleType = ImageView.ScaleType.CENTER
-                contentDescription = context.getString(tool.title)
-                background = bg
-                minimumWidth = 0
-                minimumHeight = 0
-                layoutParams = params
-            }
-        }
-
-        btnView.isSelected = active
-        if (action == EditorTool.TOGGLE_SELECT) selectToggleView = btnView
-
-        if (action is EditorTool && action.repeats) {
-            btnView.setOnTouchListener { v, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.isPressed = true
-                        if (onEditorCommand(action)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startToolbarRepeat(action)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.isPressed = false
-                        stopToolbarRepeat()
-                    }
-                }
-                true
-            }
-            // For screen readers, whose taps are no touches.
-            btnView.setOnClickListener { runTool(action) }
-        } else {
-            btnView.setOnLongClickListener {
-                triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-                tooltip.show(it, context.getString(tool.title))
-                true
-            }
-            btnView.setOnTouchListener { _, ev ->
-                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) tooltip.hideSoon()
-                false
-            }
-            btnView.setOnClickListener { runTool(action) }
-        }
-
-        return btnView
+    private fun isToolActive(action: ToolAction): Boolean = when (action) {
+        KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
+        KeyboardTool.EMOJI -> panel == Panel.EMOJI
+        KeyboardTool.ONE_HANDED -> oneHandedEnabled
+        else -> false
     }
 
     private fun runTool(action: ToolAction) {
@@ -996,110 +611,10 @@ class KeyboardView(
         context.startActivity(intent)
     }
 
-    private fun buildScrollableToolbar(barHeightPx: Int, contentWidthDp: Float): View {
-        val scroller = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, barHeightPx).apply {
-                bottomMargin = dp(2)
-            }
-        }
-
-        val strip = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
-        }
-
-        val btnHeight = (barHeightPx - dp(4)).coerceAtLeast(dp(26))
-        val btnWidth = dp(if (contentWidthDp < 360f) 38 else 42)
-        val btnMargin = dp(2)
-
-        for (tool in enabledToolbarTools) {
-            val params = LayoutParams(btnWidth, btnHeight).apply {
-                setMargins(btnMargin, 0, btnMargin, 0)
-            }
-            strip.addView(createToolbarButtonView(tool, params))
-        }
-
-        scroller.addView(strip)
-        return scroller
-    }
-
-    private fun buildMultiRowToolbar(rowHeightPx: Int, rowCount: Int): View {
-        val container = LinearLayout(context).apply {
-            orientation = VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(2)
-            }
-        }
-
-        val btnHeight = (rowHeightPx - dp(4)).coerceAtLeast(dp(26))
-        val btnMargin = dp(2)
-        val total = enabledToolbarTools.size
-
-        for (r in 0 until rowCount) {
-            val start = (r * total) / rowCount
-            val end = ((r + 1) * total) / rowCount
-            val rowTools = enabledToolbarTools.subList(start, end)
-            if (rowTools.isEmpty()) continue
-
-            val rowStrip = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeightPx)
-            }
-
-            for (tool in rowTools) {
-                val params = LayoutParams(0, btnHeight, 1f).apply {
-                    setMargins(btnMargin, 0, btnMargin, 0)
-                }
-                rowStrip.addView(createToolbarButtonView(tool, params))
-            }
-
-            container.addView(rowStrip)
-        }
-
-        return container
-    }
-
-    private fun startToolbarRepeat(tool: EditorTool) {
-        repeatingTool = tool
-        mainHandler.removeCallbacks(toolbarRepeater)
-        mainHandler.postDelayed(toolbarRepeater, 380L)
-    }
-
-    private fun stopToolbarRepeat() {
-        repeatingTool = null
-        mainHandler.removeCallbacks(toolbarRepeater)
-    }
-
     fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
-        val upper = shiftState > KrustBridge.SHIFT_OFF
         val lang = KiboPrefs.getActiveLanguage(context)
-        for (i in keySpecs.indices) {
-            val spec = keySpecs[i]
-            if (spec.code == KrustBridge.KEY_SHIFT) {
-                val icon = keyViews[i] as? ImageView ?: continue
-                icon.setImageResource(shiftIcon(shiftState))
-                icon.stateDescription = shiftState(shiftState)
-                icon.imageTintList = ColorStateList.valueOf(if (upper) palette.keyEnterText else palette.keyText)
-                icon.background = keyBackgroundForStyle(if (upper) STYLE_ENTER else STYLE_ACTION)
-                continue
-            }
-            val view = keyViews[i] as? TextView ?: continue
-            if (spec.code > 0 && spec.code != ' '.code) {
-                val ch = spec.code.toChar()
-                if (ch.isLetter()) {
-                    val nextLabel = if (upper) ch.uppercaseChar().toString() else ch.toString()
-                    if (view.text != nextLabel) {
-                        view.text = nextLabel
-                        (view as? KeyLabelView)?.cornerHint = keyHint(spec.code, lang, upper)
-                    }
-                }
-            }
-        }
+        for (i in keySpecs.indices) keys.updateShift(keyViews[i], keySpecs[i], shiftState, lang)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -1122,39 +637,34 @@ class KeyboardView(
             return false
         }
         val controls = oneHandedControls
-        if (controls != null) {
-            tempRect.set(0, 0, controls.width, controls.height)
-            offsetDescendantRectToMyCoords(controls, tempRect)
-            if (tempRect.contains(ev.x.toInt(), ev.y.toInt())) return false
-        }
-        return true
+        return controls == null || !boundsOf(controls).contains(ev.x.toInt(), ev.y.toInt())
+    }
+
+    /** Where [view], anywhere below this one, sits in its coordinates. Good until the next call. */
+    private fun boundsOf(view: View): Rect {
+        tempRect.set(0, 0, view.width, view.height)
+        offsetDescendantRectToMyCoords(view, tempRect)
+        return tempRect
     }
 
     private fun findKeyIndexAt(x: Float, y: Float): Int {
         val ix = x.toInt()
         val iy = y.toInt()
         for (i in keyViews.indices) {
-            val v = keyViews[i]
-            tempRect.set(0, 0, v.width, v.height)
-            offsetDescendantRectToMyCoords(v, tempRect)
-            if (tempRect.contains(ix, iy)) {
-                return i
-            }
+            if (boundsOf(keyViews[i]).contains(ix, iy)) return i
         }
         var bestIdx = -1
         var bestDist = dp(24).toFloat()
         for (i in keyViews.indices) {
-            val v = keyViews[i]
-            tempRect.set(0, 0, v.width, v.height)
-            offsetDescendantRectToMyCoords(v, tempRect)
+            val key = boundsOf(keyViews[i])
             val dx = when {
-                x < tempRect.left -> tempRect.left - x
-                x > tempRect.right -> x - tempRect.right
+                x < key.left -> key.left - x
+                x > key.right -> x - key.right
                 else -> 0f
             }
             val dy = when {
-                y < tempRect.top -> tempRect.top - y
-                y > tempRect.bottom -> y - tempRect.bottom
+                y < key.top -> key.top - y
+                y > key.bottom -> y - key.bottom
                 else -> 0f
             }
             val dist = hypot(dx, dy)
@@ -1170,15 +680,7 @@ class KeyboardView(
         if (panel.coversKeys) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                // Not before it had a moment to be read: the first keys after it are mid-word.
-                if (sharedRowTipAt != 0L && event.eventTime - sharedRowTipAt > SHARED_ROW_TIP_MIN_MS) {
-                    sharedRowTipAt = 0L
-                    tooltip.hide()
-                }
-                if (toolsOverWords) {
-                    toolsOverWords = false
-                    refreshSuggestionRow()
-                }
+                sharedRow.onKeyDown(event.eventTime)
                 // A finger landing while another holds a long-press popup releases that one first,
                 // as LatinIME does: rolling onto the next key still writes the accent picked.
                 if (altKeys.isShowing) {
@@ -1197,7 +699,7 @@ class KeyboardView(
                 ) {
                     activePointers.put(pointerId, localKeyIdx)
                     pressKeyVisual(localKeyIdx, x, y, emitHaptic = true)
-                    dismissKeyPreview()
+                    keyPreview.dismiss()
                     symbolsHold.start(pointerId, x, y, numpadLongPressDelayMs, dp(48).toFloat())
                     return true
                 }
@@ -1234,7 +736,7 @@ class KeyboardView(
                             scheduleLongPress(keyIdx, pointerId, longPressDelayMs)
                         }
                         else -> {
-                            dismissKeyPreview()
+                            keyPreview.dismiss()
                         }
                     }
                 }
@@ -1260,7 +762,7 @@ class KeyboardView(
                 } else {
                     swipeUp.disarm()
                     // With key previews on, this finger's key already took the popup over.
-                    if (swipeUp.previewShown && !keyPreviewEnabled) dismissKeyPreview()
+                    if (swipeUp.previewShown && !keyPreviewEnabled) keyPreview.dismiss()
                     swipeUp.previewShown = false
                 }
 
@@ -1300,7 +802,7 @@ class KeyboardView(
                     if (pointerId == glide.pointerId && !altKeys.isShowing && width > 0 && height > 0) {
                         if (glide.passedSlop(x, y, dp(20).toFloat())) {
                             popLastLetterTap()
-                            dismissKeyPreview()
+                            keyPreview.dismiss()
                             cancelLongPressTimer()
                             val startIdx = activePointers.get(pointerId, -1)
                             if (startIdx in keyViews.indices) {
@@ -1327,7 +829,7 @@ class KeyboardView(
                 if (pointerId == pendingLongPressPointerId) {
                     cancelLongPressTimer()
                 }
-                dismissKeyPreview()
+                keyPreview.dismiss()
                 if (altKeys.isShowing && pointerId == altKeys.pointerId) {
                     commitSelectedAltChar()
                 }
@@ -1374,11 +876,9 @@ class KeyboardView(
                 ) {
                     symbolsHold.cancel()
                     if (keyIdx in keyViews.indices) {
-                        val v = keyViews[keyIdx]
-                        tempRect.set(0, 0, v.width, v.height)
-                        offsetDescendantRectToMyCoords(v, tempRect)
-                        val cx = tempRect.exactCenterX()
-                        val cy = tempRect.exactCenterY()
+                        val key = boundsOf(keyViews[keyIdx])
+                        val cx = key.exactCenterX()
+                        val cy = key.exactCenterY()
                         val downPacked = KrustBridge.onPointerDown(pointerId, cx, cy, event.eventTime)
                         dispatchPackedCommand(downPacked)
                         val upPacked = KrustBridge.onPointerUp(pointerId)
@@ -1414,7 +914,7 @@ class KeyboardView(
         val payload = (packed and 0xFFFFFFFFL).toInt()
 
         if (cancelLp) {
-            dismissKeyPreview()
+            keyPreview.dismiss()
             cancelLongPressTimer()
             stopBackspaceRepeat()
         }
@@ -1444,35 +944,8 @@ class KeyboardView(
         val spec = keySpecs.getOrNull(keyIdx) ?: return
         if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
 
-        val anchor = keyViews[keyIdx]
-        val tv = anchor as? TextView
-        previewText.text = label ?: tv?.text ?: spec.label
-
-        tempRect.set(0, 0, anchor.width, anchor.height)
-        offsetDescendantRectToMyCoords(anchor, tempRect)
-        getLocationInWindow(screenLoc)
-
-        val popW = (anchor.width + dp(4)).coerceIn(dp(36), dp(56))
-        val popH = anchor.height.coerceIn(dp(44), dp(60))
-        val rawX = screenLoc[0] + tempRect.centerX() - popW / 2
-        val minX = screenLoc[0] + dp(2)
-        val maxX = (screenLoc[0] + width - popW - dp(2)).coerceAtLeast(minX)
-        val clampedX = rawX.coerceIn(minX, maxX)
-        val popY = screenLoc[1] + tempRect.top - popH - dp(4)
-
-        if (previewPopup.isShowing) {
-            previewPopup.update(clampedX, popY, popW, popH)
-        } else {
-            previewPopup.width = popW
-            previewPopup.height = popH
-            previewPopup.showAtLocation(this, Gravity.NO_GRAVITY, clampedX, popY)
-        }
-    }
-
-    private fun dismissKeyPreview() {
-        if (previewPopup.isShowing) {
-            previewPopup.dismiss()
-        }
+        val key = keyViews[keyIdx]
+        keyPreview.show(label ?: (key as? TextView)?.text ?: spec.label, boundsOf(key))
     }
 
     private fun scheduleLongPress(keyIdx: Int, pointerId: Int, delayMs: Long) {
@@ -1503,7 +976,7 @@ class KeyboardView(
     private fun previewSwipeUp(x: Float, y: Float, time: Long) {
         val ch = swipeUpChar(x, y, time)
         if (ch != null) {
-            if (!swipeUp.previewShown || !previewPopup.isShowing) showKeyPreview(swipeUp.keyIdx, ch.toString())
+            if (!swipeUp.previewShown || !keyPreview.isShowing) showKeyPreview(swipeUp.keyIdx, ch.toString())
             swipeUp.previewShown = true
         } else {
             retractSwipeUpPreview()
@@ -1515,7 +988,7 @@ class KeyboardView(
     private fun retractSwipeUpPreview() {
         if (!swipeUp.previewShown) return
         swipeUp.previewShown = false
-        if (glide.isActive || !keyPreviewEnabled) dismissKeyPreview() else showKeyPreview(swipeUp.keyIdx)
+        if (glide.isActive || !keyPreviewEnabled) keyPreview.dismiss() else showKeyPreview(swipeUp.keyIdx)
     }
 
     /** The corner character lifting the swiping finger at ([x], [y]) would type, if any. */
@@ -1534,13 +1007,10 @@ class KeyboardView(
         if (alts.isEmpty()) return
         if (pointerId == swipeUp.pointerId) swipeUp.disarm()
 
-        dismissKeyPreview()
+        keyPreview.dismiss()
         KrustBridge.onLongPressActivated(pointerId)
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
-        val anchor = keyViews[keyIdx]
-        tempRect.set(0, 0, anchor.width, anchor.height)
-        offsetDescendantRectToMyCoords(anchor, tempRect)
-        altKeys.show(pointerId, alts, tempRect, lastAppliedEffectiveHeightDp)
+        altKeys.show(pointerId, alts, boundsOf(keyViews[keyIdx]), lastAppliedEffectiveHeightDp)
     }
 
     private fun commitSelectedAltChar() {
@@ -1562,13 +1032,12 @@ class KeyboardView(
 
     private fun pressKeyVisual(keyIdx: Int, rootX: Float, rootY: Float, emitHaptic: Boolean) {
         val view = keyViews[keyIdx]
-        tempRect.set(0, 0, view.width, view.height)
-        offsetDescendantRectToMyCoords(view, tempRect)
-        view.drawableHotspotChanged(rootX - tempRect.left, rootY - tempRect.top)
+        val bounds = boundsOf(view)
+        view.drawableHotspotChanged(rootX - bounds.left, rootY - bounds.top)
         view.isPressed = true
         if (emitHaptic) {
             triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            playKeyClick(keySpecs[keyIdx].code)
+            feedback.click(keySpecs[keyIdx].code)
         }
     }
 
@@ -1607,16 +1076,14 @@ class KeyboardView(
         val bounds = FloatArray(count * 4)
 
         for (i in 0 until count) {
-            val v = keyViews[i]
-            tempRect.set(0, 0, v.width, v.height)
-            offsetDescendantRectToMyCoords(v, tempRect)
+            val key = boundsOf(keyViews[i])
             ids[i] = i
             codes[i] = keySpecs[i].code
             val b = i * 4
-            bounds[b] = tempRect.left.toFloat()
-            bounds[b + 1] = tempRect.top.toFloat()
-            bounds[b + 2] = tempRect.right.toFloat()
-            bounds[b + 3] = tempRect.bottom.toFloat()
+            bounds[b] = key.left.toFloat()
+            bounds[b + 1] = key.top.toFloat()
+            bounds[b + 2] = key.right.toFloat()
+            bounds[b + 3] = key.bottom.toFloat()
         }
 
         KrustBridge.updateKeyMap(ids, codes, bounds)
@@ -1646,80 +1113,6 @@ class KeyboardView(
         }
     }
 
-    private fun enterIconRes(): Int =
-        when (KrustBridge.getImeAction()) {
-            EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_key_enter_search
-            EditorInfo.IME_ACTION_SEND -> R.drawable.ic_key_enter_send
-            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_key_enter_go
-            EditorInfo.IME_ACTION_DONE -> R.drawable.ic_key_enter_done
-            else -> R.drawable.ic_key_enter_return
-        }
-
-    private fun bottomRow(
-        symbolsKeyLabel: String,
-        symbolsKeyCode: Int,
-        leftSym: Char,
-        rightSym: Char,
-        isSplit: Boolean,
-        splitGapWeight: Float,
-        emojiKey: Boolean = false
-    ): List<KeySpec> {
-        val enter = KeySpec(
-            label = "",
-            code = KrustBridge.KEY_ENTER,
-            weight = 1.5f,
-            style = STYLE_ENTER,
-            iconRes = enterIconRes()
-        )
-        val leading = listOfNotNull(
-            KeySpec(symbolsKeyLabel, symbolsKeyCode, 1.5f, STYLE_ACTION),
-            if (emojiKey) KeySpec("", KEY_EMOJI, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_emoji) else null,
-            KeySpec(leftSym.toString(), leftSym.code, 1f)
-        )
-        // The emoji key takes its width from the space bar, as Gboard's does.
-        val spaceShare = if (emojiKey) 1f else 0f
-        return if (isSplit) {
-            leading + listOf(
-                KeySpec(" ", ' '.code, 2.5f - spaceShare),
-                spacer(splitGapWeight),
-                KeySpec(" ", ' '.code, 2.5f),
-                KeySpec(rightSym.toString(), rightSym.code, 1f),
-                enter
-            )
-        } else {
-            leading + listOf(
-                KeySpec(" ", ' '.code, 5.0f - spaceShare),
-                KeySpec(rightSym.toString(), rightSym.code, 1f),
-                enter
-            )
-        }
-    }
-
-    private fun splitRow(left: List<KeySpec>, right: List<KeySpec>, isSplit: Boolean, splitGapWeight: Float): List<KeySpec> =
-        if (isSplit) left + listOf(spacer(splitGapWeight)) + right else left + right
-
-    private fun spacer(weight: Float): KeySpec =
-        KeySpec(label = "", code = 0, weight = weight, isSpacer = true)
-
-    // Keys sink a little while held, a press cue that stays visible around the thumb covering the key.
-    // Hitboxes come from layout bounds, not transforms, so the scale never moves them.
-    private fun keyPressAnimator() = StateListAnimator().apply {
-        addState(intArrayOf(android.R.attr.state_pressed), keyScale(0.94f, 40L))
-        addState(IntArray(0), keyScale(1f, 120L))
-    }
-
-    private fun keyScale(scale: Float, durationMs: Long) = ObjectAnimator.ofPropertyValuesHolder(
-        null as Any?,
-        PropertyValuesHolder.ofFloat(View.SCALE_X, scale),
-        PropertyValuesHolder.ofFloat(View.SCALE_Y, scale)
-    ).setDuration(durationMs)
-
-    private fun keyHint(code: Int, lang: String, upper: Boolean): String? = if (keyHintsEnabled) {
-        cornerChar(code, lang, upper)?.toString()
-    } else {
-        null
-    }
-
     private fun setOneHanded(enabled: Boolean) {
         oneHandedEnabled = enabled
         KiboPrefs.ONE_HANDED.set(context, enabled)
@@ -1729,7 +1122,7 @@ class KeyboardView(
 
     /** Adds the one-handed row (keys plus a side column of controls) and returns the keys column. */
     private fun buildOneHandedFrame(): LinearLayout {
-        val keys = LinearLayout(context).apply {
+        val keysColumn = LinearLayout(context).apply {
             orientation = VERTICAL
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, oneHandedWidthPct.toFloat())
         }
@@ -1753,13 +1146,13 @@ class KeyboardView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
             if (oneHandedRight) {
                 addView(controls)
-                addView(keys)
+                addView(keysColumn)
             } else {
-                addView(keys)
+                addView(keysColumn)
                 addView(controls)
             }
         })
-        return keys
+        return keysColumn
     }
 
     private fun oneHandedButton(iconRes: Int, description: String, onClick: () -> Unit) =
@@ -1768,7 +1161,7 @@ class KeyboardView(
             imageTintList = ColorStateList.valueOf(palette.keyText)
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = description
-            background = keyBackgroundForStyle(STYLE_ACTION)
+            background = keys.background(KeySpec.STYLE_ACTION)
             layoutParams = LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) }
             setOnClickListener {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1776,159 +1169,31 @@ class KeyboardView(
             }
         }
 
-    private fun sp(value: Float): Float =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
-
-    /** A key label with an optional corner hint: the first character its long-press offers. */
-    private class KeyLabelView(context: Context) : TextView(context) {
-        val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
-        var hintInset = 0f
-        // Not named `hint`: that would shadow TextView's empty-text hint.
-        var cornerHint: String? = null
-            set(value) {
-                if (field != value) {
-                    field = value
-                    invalidate()
-                }
-            }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val h = cornerHint ?: return
-            hintPaint.color = currentTextColor
-            hintPaint.alpha = 140
-            canvas.drawText(h, width - hintInset, hintInset - hintPaint.ascent(), hintPaint)
-        }
-    }
-
-    private fun shiftIcon(shiftState: Int): Int = when (shiftState) {
-        KrustBridge.SHIFT_CAPS -> R.drawable.ic_key_caps_lock
-        KrustBridge.SHIFT_OFF -> R.drawable.ic_key_shift
-        else -> R.drawable.ic_key_shift_on
-    }
-
-    private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean, splitGapWeight: Float): List<List<KeySpec>> {
+    private fun buildRows(layoutMode: Int, shiftState: Int, splitGap: Float): List<List<KeySpec>> {
+        val rows = KeyRows(KrustBridge.getImeAction(), splitGap)
         return when (layoutMode) {
-            KrustBridge.LAYOUT_SYMBOLS -> {
-                val s = if (customSym1Chars.length >= 19) customSym1Chars else CustomLayouts.DEFAULT_SYM1_CHARS
-                val rows = ArrayList<List<KeySpec>>(4)
-                if (symbolsNumberRowEnabled) {
-                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
+            KrustBridge.LAYOUT_SYMBOLS -> rows.symbols(customSym1Chars, symbolsNumberRowEnabled)
+            KrustBridge.LAYOUT_SYMBOLS_ALT -> rows.moreSymbols(customSym2Chars, symbolsNumberRowEnabled)
+            KrustBridge.LAYOUT_NUMPAD -> rows.numpad(
+                when {
+                    !numpadOverrideActive -> null
+                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
+                    else -> KEY_EXIT_NUMPAD_OVERRIDE
                 }
-                rows.add(splitRow(rowChars(s.substring(0, 5)), rowChars(s.substring(5, 10)), isSplit, splitGapWeight))
-                rows.add(
-                    splitRow(
-                        listOf(KeySpec("=\\<", KrustBridge.KEY_TO_SYMBOLS_ALT, 1.5f, STYLE_ACTION)) +
-                                rowChars(s.substring(10, 14)),
-                        rowChars(s.substring(14, 17)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
-                        isSplit,
-                        splitGapWeight
-                    )
-                )
-                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[17], s[18], isSplit, splitGapWeight))
-                rows
-            }
-            KrustBridge.LAYOUT_SYMBOLS_ALT -> {
-                val s = if (customSym2Chars.length >= 29) customSym2Chars else CustomLayouts.DEFAULT_SYM2_CHARS
-                val rows = ArrayList<List<KeySpec>>(5)
-                if (symbolsNumberRowEnabled) {
-                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
-                }
-                rows.add(splitRow(rowChars(s.substring(0, 5)), rowChars(s.substring(5, 10)), isSplit, splitGapWeight))
-                rows.add(splitRow(rowChars(s.substring(10, 15)), rowChars(s.substring(15, 20)), isSplit, splitGapWeight))
-                rows.add(
-                    splitRow(
-                        listOf(KeySpec("?123", KrustBridge.KEY_TO_SYMBOLS, 1.5f, STYLE_ACTION)) +
-                                rowChars(s.substring(20, 24)),
-                        rowChars(s.substring(24, 27)) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1.5f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
-                        isSplit,
-                        splitGapWeight
-                    )
-                )
-                rows.add(bottomRow("ABC", KrustBridge.KEY_TO_LETTERS, s[27], s[28], isSplit, splitGapWeight))
-                rows
-            }
-            KrustBridge.LAYOUT_NUMPAD -> {
-                val bottomLeftKey = if (numpadOverrideActive) {
-                    val exitCode = if (KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS) {
-                        KrustBridge.KEY_TO_LETTERS
-                    } else {
-                        KEY_EXIT_NUMPAD_OVERRIDE
-                    }
-                    KeySpec("ABC", exitCode, 1f, STYLE_ACTION)
-                } else {
-                    KeySpec(" ", ' '.code, 1f, STYLE_ACTION)
-                }
-                // A computer keyboard's numeric pad: 7-8-9 on top, 1-2-3 just above the 0.
-                listOf(
-                    rowChars("789") + listOf(KeySpec("-", '-'.code, 1f, STYLE_ACTION)),
-                    rowChars("456") + listOf(KeySpec(",", ','.code, 1f, STYLE_ACTION)),
-                    rowChars("123") + listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, 1f, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
-                    listOf(
-                        bottomLeftKey,
-                        KeySpec("0", '0'.code, 1f),
-                        KeySpec(".", '.'.code, 1f, STYLE_ACTION),
-                        KeySpec("", KrustBridge.KEY_ENTER, 1f, STYLE_ENTER, iconRes = enterIconRes())
-                    )
-                )
-            }
+            )
             else -> {
-                val upper = shiftState > KrustBridge.SHIFT_OFF
-                val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                val (top, middle, lower) = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
-                letterTopRow = top
-                // Rows are measured against the wider of the top two: a shorter one gets equal gaps at
-                // its edges (asdf…l), and Shift and Backspace take what the bottom letters leave.
-                val width = maxOf(top.length, middle.length)
-                val actionWeight = ((width - lower.length) / 2f).coerceAtLeast(1f)
-                val rows = ArrayList<List<KeySpec>>(5)
-                if (numberRowEnabled) {
-                    rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
-                }
-                for (row in listOf(top, middle)) {
-                    val edge = if (row.length < width) listOf(spacer((width - row.length) / 2f)) else emptyList()
-                    val half = (row.length + 1) / 2
-                    rows.add(
-                        splitRow(
-                            edge + rowLetters(row.substring(0, half), upper),
-                            rowLetters(row.substring(half), upper) + edge,
-                            isSplit,
-                            splitGapWeight
-                        )
-                    )
-                }
-                val lowerHalf = (lower.length + 1) / 2
-                rows.add(
-                    splitRow(
-                        listOf(KeySpec(shiftLabel, KrustBridge.KEY_SHIFT, actionWeight, STYLE_ACTION, iconRes = shiftIcon(shiftState))) +
-                                rowLetters(lower.substring(0, lowerHalf), upper),
-                        rowLetters(lower.substring(lowerHalf), upper) +
-                                listOf(KeySpec("⌫", KrustBridge.KEY_BACKSPACE, actionWeight, STYLE_ACTION, iconRes = R.drawable.ic_key_backspace)),
-                        isSplit,
-                        splitGapWeight
-                    )
+                val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
+                letterTopRow = letters[0]
+                rows.letters(
+                    letters,
+                    shiftState,
+                    numberRowEnabled,
+                    KeyboardLayouts.commaKey(fieldKind),
+                    emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
                 )
-                rows.add(
-                    bottomRow(
-                        "?123", KrustBridge.KEY_TO_SYMBOLS, KeyboardLayouts.commaKey(fieldKind), '.', isSplit, splitGapWeight,
-                        emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
-                    )
-                )
-                rows
             }
         }
     }
-
-    private fun rowLetters(chars: String, upper: Boolean): List<KeySpec> =
-        chars.map { c ->
-            val display = if (upper) c.uppercaseChar().toString() else c.toString()
-            KeySpec(display, c.code, 1f)
-        }
-
-    private fun rowChars(chars: String): List<KeySpec> =
-        chars.map { c -> KeySpec(c.toString(), c.code, 1f) }
 
     private fun resolveSuggestionAccentColor(): Int {
         return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
@@ -1984,72 +1249,6 @@ class KeyboardView(
         refreshSuggestionRow()
     }
 
-    /**
-     * Once ever, the first time the toggle shows: the row's swipe and long press leave nothing on
-     * screen to find them by. Counted as seen only once the bubble is actually up.
-     */
-    private fun showSharedRowTip() {
-        val toggle = sharedRowToggle ?: return
-        sharedRowTipShown = true
-        toggle.post {
-            if (!toggle.isAttachedToWindow || toggle.visibility != VISIBLE) {
-                sharedRowTipShown = false
-                return@post
-            }
-            tooltip.flash(
-                toggle,
-                context.getString(R.string.shared_row_tip),
-                SHARED_ROW_TIP_MS
-            )
-            sharedRowTipAt = SystemClock.uptimeMillis()
-            KiboPrefs.SHARED_ROW_TIP_SHOWN.set(context, true)
-        }
-    }
-
-    private fun flipSharedRow() {
-        toolsOverWords = !toolsOverWords
-        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        refreshSuggestionRow()
-    }
-
-    /**
-     * A sideways swipe on the shared row flips words and tools, while the toggle offers both. From
-     * the tools it waits for their strip to reach its end, so scrolling them still works.
-     */
-    private fun startsSharedRowSwipe(dx: Float, dy: Float): Boolean {
-        if (abs(dx) <= ViewConfiguration.get(context).scaledTouchSlop || abs(dx) < abs(dy) * 1.5f) return false
-        if (sharedRowToggle?.visibility != VISIBLE) return false
-        return sharedRowShowsWords == true || sharedRowToolbar?.canScrollHorizontally(if (dx > 0) -1 else 1) == false
-    }
-
-    // Words and tools share one FrameLayout slot, so the swap cross-fades in place.
-    private fun switchSharedRow(words: View, tools: View, showWords: Boolean) {
-        val previous = sharedRowShowsWords
-        if (previous == showWords) return
-        sharedRowShowsWords = showWords
-        val incoming = if (showWords) words else tools
-        val outgoing = if (showWords) tools else words
-        incoming.animate().cancel()
-        outgoing.animate().cancel()
-        if (previous == null || !animationsEnabled) {
-            incoming.alpha = 1f
-            incoming.visibility = VISIBLE
-            outgoing.alpha = 1f
-            outgoing.visibility = GONE
-            return
-        }
-        // A swap reversed mid-fade carries on from the current alpha instead of blinking.
-        if (incoming.visibility != VISIBLE) incoming.alpha = 0f
-        incoming.visibility = VISIBLE
-        // The fading view still takes taps, so the one being revealed must sit on top of it.
-        incoming.bringToFront()
-        incoming.animate().alpha(1f).setDuration(SHARED_ROW_FADE_MS).start()
-        outgoing.animate().alpha(0f).setDuration(SHARED_ROW_FADE_MS).withEndAction {
-            outgoing.visibility = GONE
-            outgoing.alpha = 1f
-        }.start()
-    }
-
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
         suggestionBar.setCandidates(candidates, willAutoReplace)
         refreshSuggestionRow()
@@ -2062,21 +1261,11 @@ class KeyboardView(
     private fun refreshSuggestionRow() {
         val bar = suggestionBar.view ?: return
         val enabled = KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys
-        val shared = sharedRowToolbar
-        val hasWords = enabled && suggestionBar.hasContent
-        val showWords = if (shared == null) enabled else hasWords && !toolsOverWords
-        sharedRowToggle?.apply {
-            // Only with words to swap the tools for; with none, the tools already show.
-            visibility = if (hasWords) VISIBLE else GONE
-            background = toolbarButtonBackground(toolsOverWords)
-            imageTintList = ColorStateList.valueOf(if (toolsOverWords) palette.keyEnterText else palette.keyText)
-            contentDescription = context.getString(if (toolsOverWords) R.string.show_suggestions else R.string.show_tools)
-        }
-        if (hasWords && !sharedRowTipShown) showSharedRowTip()
-        if (shared == null) {
-            bar.visibility = if (showWords) VISIBLE else GONE
+        val showWords = if (sharedRow.isBuilt) {
+            sharedRow.show(bar, hasWords = enabled && suggestionBar.hasContent)
         } else {
-            switchSharedRow(bar, shared, showWords)
+            bar.visibility = if (enabled) VISIBLE else GONE
+            enabled
         }
         if (showWords) suggestionBar.render()
     }

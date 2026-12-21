@@ -20,7 +20,7 @@ import android.widget.LinearLayout.VERTICAL
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
-import com.iannox.kibo.KeyboardView.Companion.STYLE_ACTION
+import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
 
 /**
  * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys

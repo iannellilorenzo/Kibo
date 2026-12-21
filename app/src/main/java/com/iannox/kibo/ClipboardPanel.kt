@@ -26,9 +26,9 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.LinearLayout.VERTICAL
 import android.widget.ScrollView
 import android.widget.TextView
-import com.iannox.kibo.KeyboardView.Companion.STYLE_ACTION
-import com.iannox.kibo.KeyboardView.Companion.STYLE_ENTER
-import com.iannox.kibo.KeyboardView.Companion.STYLE_NORMAL
+import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
+import com.iannox.kibo.KeySpec.Companion.STYLE_ENTER
+import com.iannox.kibo.KeySpec.Companion.STYLE_NORMAL
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs

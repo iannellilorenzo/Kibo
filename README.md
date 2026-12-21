@@ -343,7 +343,12 @@ cd krust-engine && cargo test --lib     # decoder, dictionary reader and scoring
 Kibo/
 ├── app/src/main/java/com/iannox/kibo/
 │   ├── KiboImeService.kt         # InputMethodService lifecycle, text commits, autocorrect tracking
-│   ├── KeyboardView.kt           # Programmatic key grid, touch routing, popups, glide trail
+│   ├── KeyboardView.kt           # Puts the keyboard together and routes its touches
+│   ├── KeyRows.kt / KeyViews.kt  # Which keys each page has, and how they look
+│   ├── KeyPreviewPopup.kt        # Enlarged character above a pressed key
+│   ├── KeyFeedback.kt            # Vibration and key sounds
+│   ├── KeyboardToolbar.kt        # Toolbar buttons, scrolling or in rows
+│   ├── SharedRow.kt              # Suggestions and toolbar in one row
 │   ├── KeyboardLayouts.kt        # Per-language letter rows, accents, corner characters
 │   ├── KeyboardPreviewView.kt    # Tappable Settings sketch of the keyboard
 │   ├── KrustBridge.kt            # JNI declarations and packed-command constants

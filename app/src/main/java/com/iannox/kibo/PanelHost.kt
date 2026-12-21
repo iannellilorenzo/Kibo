@@ -16,7 +16,7 @@ internal enum class Panel {
     val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI
 }
 
-/** What the clipboard and emoji panels may ask of the keyboard that shows them. */
+/** What the panels and the toolbar may ask of the keyboard that shows them. */
 internal interface PanelHost {
     /** The keyboard itself: popups anchor to it and stay within its width. */
     val view: View
@@ -26,7 +26,7 @@ internal interface PanelHost {
     val labelFont: Typeface
     val keyCornerRadiusPx: Float
 
-    /** The background of a key in one of KeyboardView's STYLE_ constants. */
+    /** The background of a key in one of [KeySpec]'s STYLE_ constants. */
     fun keyBackground(style: Int): Drawable
     fun haptic(constant: Int)
     fun switchTo(panel: Panel)

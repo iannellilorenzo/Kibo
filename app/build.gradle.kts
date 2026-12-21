@@ -113,6 +113,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    // Host tests run code that logs or takes a Context, and android.jar's stubs would throw.
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {

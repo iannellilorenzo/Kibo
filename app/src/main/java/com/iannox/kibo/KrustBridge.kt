@@ -2,7 +2,14 @@ package com.iannox.kibo
 
 import android.util.Log
 
-object KrustBridge {
+/** What loading the dictionaries asks of the engine: host tests, where krust cannot run, replace it. */
+interface DictionaryEngine {
+    fun safeBeginLoad()
+    fun safeMergeDictionary(dictText: String, langMask: Int): Int
+    fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
+}
+
+object KrustBridge : DictionaryEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -106,7 +113,7 @@ object KrustBridge {
      * Starts a load: the dictionaries, learned and personal words and history merged from here on
      * replace those in use all at once, with [safeCommitLoad]. Until then nothing changes for who types.
      */
-    fun safeBeginLoad() = guarded(Unit) { nativeBeginLoad() }
+    override fun safeBeginLoad() = guarded(Unit) { nativeBeginLoad() }
 
     fun safeCommitLoad() = guarded(Unit) { nativeCommitLoad() }
 
@@ -114,7 +121,7 @@ object KrustBridge {
     fun safeEndLoad() = guarded(Unit) { nativeEndLoad() }
 
     /** Merges a word list; negative if it failed, as for [safeMergeBinaryDictionary]. */
-    fun safeMergeDictionary(dictText: String, langMask: Int): Int =
+    override fun safeMergeDictionary(dictText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeDictionary(dictText, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
@@ -122,7 +129,7 @@ object KrustBridge {
         guarded(Unit) { nativeMergeLearnedWords(wordsText, langMask) }
 
     /** Merges an AOSP `.dict` file; returns the words read, -1 if it cannot be decoded, or [LOAD_LOST]. */
-    fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =
+    override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =
         guarded(-1) { nativeMergeBinaryDictionary(dictBytes, langMask) }
 
     /** Words in an AOSP `.dict` file without loading it, or -1 if the engine cannot read it. */

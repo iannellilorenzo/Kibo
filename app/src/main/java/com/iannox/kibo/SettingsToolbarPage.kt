@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
-    val items = KiboPrefs.getToolbarConfig(this)
+    val items = ToolbarConfig.items(this)
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -79,7 +79,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
         },
         onMoved = { from, to ->
             items.add(to, items.removeAt(from))
-            KiboPrefs.saveToolbarConfig(this, items)
+            ToolbarConfig.save(this, items)
         }
     )
     for (item in items) {
@@ -195,8 +195,8 @@ private fun SettingsActivity.toolbarRowBackground(lifted: Boolean) =
     }
 
 private fun SettingsActivity.buildDraggableToolbarRow(
-    item: KiboPrefs.ToolbarItemConfig,
-    items: List<KiboPrefs.ToolbarItemConfig>,
+    item: ToolbarItem,
+    items: List<ToolbarItem>,
     reorder: DragReorder
 ): LinearLayout {
     val row = LinearLayout(this).apply {
@@ -263,7 +263,7 @@ private fun SettingsActivity.buildDraggableToolbarRow(
         buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
         setOnCheckedChangeListener { _, isChecked ->
             item.enabled = isChecked
-            KiboPrefs.saveToolbarConfig(this@buildDraggableToolbarRow, items)
+            ToolbarConfig.save(this@buildDraggableToolbarRow, items)
         }
     }
 

@@ -24,6 +24,7 @@ import android.view.inputmethod.InputMethodSubtype
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.GlideTuner
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.learning.LearnedWords
 
 class KiboImeService : InputMethodService() {
 
@@ -132,8 +133,8 @@ class KiboImeService : InputMethodService() {
 
     private fun unlearnGlide(glide: GlidedWord.Glide) {
         if (!learningAllowed) return
-        KiboPrefs.recordWordHistory(this, glide.prevWord, glide.word, -1)
-        KiboPrefs.unlearnWord(this, glide.word, LEARN_GLIDED)
+        LearnedWords.recordPair(this, glide.prevWord, glide.word, -1)
+        LearnedWords.unlearn(this, glide.word, LEARN_GLIDED)
     }
 
     /** [word] was written and kept after [prevWord], perhaps where a glided word was deleted. */
@@ -162,8 +163,8 @@ class KiboImeService : InputMethodService() {
 
     private fun learnCommittedWord(prevWord: String, word: String, boost: Int) {
         if (!learningAllowed) return
-        KiboPrefs.recordLearnedWord(this, word, boost)
-        KiboPrefs.recordWordHistory(this, prevWord, word, 1)
+        LearnedWords.record(this, word, boost)
+        LearnedWords.recordPair(this, prevWord, word, 1)
     }
 
     private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
@@ -226,7 +227,7 @@ class KiboImeService : InputMethodService() {
         lastSyncedToken = token
         lastSyncedLang = activeLang
 
-        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(this, token, activeLang)
         if (shortcutMatch != null) {
             glidedWord.clear()
             keyboardView?.updateSuggestions(
@@ -296,7 +297,7 @@ class KiboImeService : InputMethodService() {
         }
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
-        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(this, token, activeLang)
         val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
         val prevWord = when {
             usesShortcut -> previousWord(token.length)
@@ -391,8 +392,8 @@ class KiboImeService : InputMethodService() {
     /** What writing the correction taught goes with it, or each wrong one would make the next likelier. */
     private fun unlearnCorrection(rec: AutoCorrections.Record) {
         if (!learningAllowed) return
-        KiboPrefs.recordWordHistory(this, rec.prevWord, rec.replacement, -1)
-        KiboPrefs.unlearnWord(this, rec.replacement, LEARN_CORRECTED)
+        LearnedWords.recordPair(this, rec.prevWord, rec.replacement, -1)
+        LearnedWords.unlearn(this, rec.replacement, LEARN_CORRECTED)
     }
 
     /** The word a correction was undone on ended as [written], which tells whether it was wrong. */
@@ -411,7 +412,7 @@ class KiboImeService : InputMethodService() {
         val ic = currentInputConnection ?: return false
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
-        val shortcutMatch = KiboPrefs.matchPersonalShortcut(this, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(this, token, activeLang)
         val prevWord = if (learningAllowed) previousWord(token.length) else ""
         val blockedWord = undoneCorrection?.original
         if (shortcutMatch != null) {
@@ -534,7 +535,7 @@ class KiboImeService : InputMethodService() {
         unlearnCorrection(rec)
         if (learningAllowed) {
             onCorrectionUndone(rec.replacement)
-            if (reverting) KiboPrefs.recordLearnedWord(this, word, LEARN_INSISTED) else learnCommittedWord(rec.prevWord, word, LEARN_PICKED)
+            if (reverting) LearnedWords.record(this, word, LEARN_INSISTED) else learnCommittedWord(rec.prevWord, word, LEARN_PICKED)
         }
         restoreIfRemoved(word)
         resetWordPrediction()
@@ -580,7 +581,7 @@ class KiboImeService : InputMethodService() {
         val tag = subtype?.languageTag?.takeIf { it.isNotBlank() }
             ?: @Suppress("DEPRECATION") subtype?.locale
             ?: return
-        val resolved = KiboPrefs.normalizeLangCode(tag)
+        val resolved = Languages.normalize(tag)
         if (KiboPrefs.getActiveLanguage(this) != resolved) KiboPrefs.setActiveLanguage(this, resolved)
     }
 

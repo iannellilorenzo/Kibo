@@ -89,7 +89,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
             emptyList()
         }
         tools = if (KiboPrefs.TOOLBAR_ENABLED.get(context)) {
-            KiboPrefs.getVisibleToolbarTools(context).map { tool ->
+            ToolbarConfig.visibleTools(context).map { tool ->
                 val icon = tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
                 Tool(icon, tool.textLabel)
             }
@@ -147,7 +147,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private fun buildRows(): List<List<Key>> {
         val lang = KiboPrefs.getActiveLanguage(context)
-        val (top, middle, lower) = KiboPrefs.getLetterRows(context, lang)
+        val (top, middle, lower) = CustomLayouts.letterRows(context, lang)
         // Same proportions as KeyboardView.buildRows.
         val width = maxOf(top.length, middle.length)
         val action = ((width - lower.length) / 2f).coerceAtLeast(1f)

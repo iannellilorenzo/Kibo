@@ -98,7 +98,7 @@ class KeyboardView(
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
-    private var enabledToolbarTools: List<KiboPrefs.ToolbarTool> = emptyList()
+    private var enabledToolbarTools: List<ToolbarTool> = emptyList()
     private var numberRowEnabled = false
     private var symbolsNumberRowEnabled = true
     private var keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
@@ -109,8 +109,8 @@ class KeyboardView(
     private var backspaceByWord = false
     private var wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.default.toLong()
 
-    private var customSym1Chars = KiboPrefs.DEFAULT_SYM1_CHARS
-    private var customSym2Chars = KiboPrefs.DEFAULT_SYM2_CHARS
+    private var customSym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
+    private var customSym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
 
     private var hapticEnabled = true
     private var keySoundEnabled = false
@@ -360,7 +360,7 @@ class KeyboardView(
         toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
         toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
         emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
-        enabledToolbarTools = KiboPrefs.getVisibleToolbarTools(context)
+        enabledToolbarTools = ToolbarConfig.visibleTools(context)
 
         numberRowEnabled = KiboPrefs.NUMBER_ROW.get(context)
         symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
@@ -372,8 +372,8 @@ class KeyboardView(
         backspaceByWord = KiboPrefs.BACKSPACE_BY_WORD.get(context)
         wordDeleteSpeedMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.get(context).toLong()
 
-        customSym1Chars = KiboPrefs.getCustomSym1Chars(context)
-        customSym2Chars = KiboPrefs.getCustomSym2Chars(context)
+        customSym1Chars = CustomLayouts.sym1Chars(context)
+        customSym2Chars = CustomLayouts.sym2Chars(context)
 
         hapticEnabled = KiboPrefs.HAPTIC_ENABLED.get(context)
         keySoundEnabled = KiboPrefs.KEY_SOUND.get(context)
@@ -894,7 +894,7 @@ class KeyboardView(
     }
 
     private fun createToolbarButtonView(
-        tool: KiboPrefs.ToolbarTool,
+        tool: ToolbarTool,
         params: LayoutParams
     ): View {
         val action = tool.action
@@ -1810,7 +1810,7 @@ class KeyboardView(
     private fun buildRows(layoutMode: Int, shiftState: Int, isSplit: Boolean, splitGapWeight: Float): List<List<KeySpec>> {
         return when (layoutMode) {
             KrustBridge.LAYOUT_SYMBOLS -> {
-                val s = if (customSym1Chars.length >= 19) customSym1Chars else KiboPrefs.DEFAULT_SYM1_CHARS
+                val s = if (customSym1Chars.length >= 19) customSym1Chars else CustomLayouts.DEFAULT_SYM1_CHARS
                 val rows = ArrayList<List<KeySpec>>(4)
                 if (symbolsNumberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
@@ -1830,7 +1830,7 @@ class KeyboardView(
                 rows
             }
             KrustBridge.LAYOUT_SYMBOLS_ALT -> {
-                val s = if (customSym2Chars.length >= 29) customSym2Chars else KiboPrefs.DEFAULT_SYM2_CHARS
+                val s = if (customSym2Chars.length >= 29) customSym2Chars else CustomLayouts.DEFAULT_SYM2_CHARS
                 val rows = ArrayList<List<KeySpec>>(5)
                 if (symbolsNumberRowEnabled) {
                     rows.add(splitRow(rowChars("12345"), rowChars("67890"), isSplit, splitGapWeight))
@@ -1877,7 +1877,7 @@ class KeyboardView(
             else -> {
                 val upper = shiftState > KrustBridge.SHIFT_OFF
                 val shiftLabel = if (shiftState == KrustBridge.SHIFT_CAPS) "⇪" else "⇧"
-                val (top, middle, lower) = KiboPrefs.getLetterRows(context, KiboPrefs.getActiveLanguage(context))
+                val (top, middle, lower) = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
                 letterTopRow = top
                 // Rows are measured against the wider of the top two: a shorter one gets equal gaps at
                 // its edges (asdf…l), and Shift and Backspace take what the bottom letters leave.

@@ -347,7 +347,13 @@ Kibo/
 │   ├── KeyboardLayouts.kt        # Per-language letter rows, accents, corner characters
 │   ├── KeyboardPreviewView.kt    # Tappable Settings sketch of the keyboard
 │   ├── KrustBridge.kt            # JNI declarations and packed-command constants
-│   ├── KiboPrefs.kt              # Direct Boot preferences, backup, clipboard & dictionary storage
+│   ├── KiboPrefs.kt              # Every setting, and the Direct Boot storage behind them
+│   ├── SettingsBackup.kt         # Settings export and import
+│   ├── CustomLayouts.kt          # Symbols and letters moved to other keys
+│   ├── ToolbarConfig.kt          # Toolbar tools and their order
+│   ├── Languages.kt              # Supported languages and their engine masks
+│   ├── ImportedDictionaries.kt   # Dictionary files added by the user
+│   ├── PersonalWords.kt          # Personal words and their shortcuts
 │   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)
 │   ├── KiboClipboardProvider.kt  # ContentProvider for pasting clipboard images
 │   ├── KeyboardTheme.kt          # Material You, Dark, AMOLED and Light palettes
@@ -358,7 +364,8 @@ Kibo/
 │   ├── EmojiGridAccessibility.kt # Drawn emoji for screen readers
 │   └── learning/
 │       ├── LearnedWordsActivity.kt  # Learned words, removed words, recorded swipes
-│       ├── LearnedVocabulary.kt     # Learned words + word-pair history
+│       ├── LearnedVocabulary.kt     # What Kibo learned, as the settings screens use it
+│       ├── LearnedWords.kt          # Storage of learned words, word pairs, removed and kept words
 │       ├── FuzzyMatcher.kt          # Accent- and typo-tolerant search in any script
 │       ├── GlideSampleRecorder.kt   # Opt-in swipe recording
 │       ├── GlideTuner.kt            # On-demand and automatic personal tuning

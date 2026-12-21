@@ -227,7 +227,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) }
     }
-    val langButtons = ArrayList<Button>(KiboPrefs.SUPPORTED_LANGUAGES.size)
+    val langButtons = ArrayList<Button>(Languages.SUPPORTED.size)
 
     val previewGrid = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -287,7 +287,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
 
     fun refreshLangBar() {
         langBar.visibility = if (activePage == 0) View.VISIBLE else View.GONE
-        for ((i, lang) in KiboPrefs.SUPPORTED_LANGUAGES.withIndex()) {
+        for ((i, lang) in Languages.SUPPORTED.withIndex()) {
             val sel = lang == editLang
             langButtons[i].setTextColor(uiColor(if (sel) R.color.key_enter_text else R.color.key_text))
             langButtons[i].background = roundedBox(uiColor(if (sel) R.color.key_enter_bg else R.color.key_bg), 16)
@@ -316,7 +316,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
 
         when (activePage) {
             1 -> {
-                chars = KiboPrefs.getCustomSym1Chars(this)
+                chars = CustomLayouts.sym1Chars(this)
                 rowsIndices = listOf(
                     (0..9).toList(),
                     (10..16).toList(),
@@ -324,7 +324,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
                 )
             }
             2 -> {
-                chars = KiboPrefs.getCustomSym2Chars(this)
+                chars = CustomLayouts.sym2Chars(this)
                 rowsIndices = listOf(
                     (0..9).toList(),
                     (10..19).toList(),
@@ -333,7 +333,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
                 )
             }
             else -> {
-                val rows = KiboPrefs.getLetterRows(this, editLang)
+                val rows = CustomLayouts.letterRows(this, editLang)
                 chars = rows.joinToString("")
                 var start = 0
                 rowsIndices = rows.map { row -> (start until start + row.length).toList().also { start += row.length } }
@@ -393,12 +393,12 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
             if (!newChar.isWhitespace()) {
                 if (activePage == 0) {
                     if (KeyboardLayouts.isLetterKey(newChar)) {
-                        KiboPrefs.assignLetterWithSwap(this, editLang, selectedSlot, newChar)
+                        CustomLayouts.assignLetter(this, editLang, selectedSlot, newChar)
                     } else {
                         showNotice(getString(R.string.key_positions_letters_only), NoticeTone.ERROR)
                     }
                 } else {
-                    KiboPrefs.assignSymbolWithSwap(this, activePage, selectedSlot, newChar)
+                    CustomLayouts.assignSymbol(this, activePage, selectedSlot, newChar)
                 }
             }
             selectedSlot = -1
@@ -440,7 +440,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
             .setTitle(getString(R.string.reset_key_layout))
             .setMessage(getString(R.string.reset_key_layout_message))
             .setPositiveButton(getString(R.string.reset)) { _, _ ->
-                KiboPrefs.resetCustomLayouts(this)
+                CustomLayouts.reset(this)
                 selectedSlot = -1
                 editorBar.visibility = View.GONE
                 rebuildPreview()
@@ -449,7 +449,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
             .showStyled()
     }
 
-    for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
+    for (lang in Languages.SUPPORTED) {
         val btn = Button(this).apply {
             text = KeyboardLayouts.spaceLabel(lang)
             isAllCaps = false
@@ -483,7 +483,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
         background = rippleBackground(14)
         setPadding(dp(10), dp(6), dp(10), dp(6))
         setOnClickListener {
-            val targets = KiboPrefs.SUPPORTED_LANGUAGES.filter { it != editLang }
+            val targets = Languages.SUPPORTED.filter { it != editLang }
             val names = targets.map { KeyboardLayouts.spaceLabel(it) }.toTypedArray()
             val checked = BooleanArray(targets.size)
             android.app.AlertDialog.Builder(this@createKeyLayoutEditorSection)
@@ -492,7 +492,7 @@ private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {
                 .setPositiveButton(getString(R.string.copy)) { _, _ ->
                     val chosen = targets.filterIndexed { i, _ -> checked[i] }
                     if (chosen.isNotEmpty()) {
-                        KiboPrefs.copyLetterRows(this@createKeyLayoutEditorSection, editLang, chosen)
+                        CustomLayouts.copyLetterRows(this@createKeyLayoutEditorSection, editLang, chosen)
                         showNotice(
                             getString(R.string.layout_copied_to, chosen.joinToString { KeyboardLayouts.spaceLabel(it) }),
                             NoticeTone.SUCCESS

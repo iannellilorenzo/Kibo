@@ -109,7 +109,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         }
     }
     val personalLangBoxes = LinkedHashMap<String, CheckBox>()
-    for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
+    for (lang in Languages.SUPPORTED) {
         val cb = CheckBox(this).apply {
             text = lang
             isChecked = true
@@ -144,7 +144,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
                 return@setOnClickListener
             }
             val rawShortcut = personalShortcutInput.text?.toString()?.trim().orEmpty()
-            KiboPrefs.addOrUpdatePersonalWord(this@createDictionariesCard, rawWord, selectedLangs, rawShortcut)
+            PersonalWords.addOrUpdate(this@createDictionariesCard, rawWord, selectedLangs, rawShortcut)
             personalWordInput.setText("")
             personalShortcutInput.setText("")
             refreshPersonalWordsList()
@@ -176,7 +176,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     })
 
     dictionaryBody.addView(createActionButton(getString(R.string.copy_personal_dictionary)) {
-        val tsv = KiboPrefs.exportPersonalWordsTsv(this)
+        val tsv = PersonalWords.exportTsv(this)
         if (tsv.isEmpty()) {
             showNotice(getString(R.string.personal_dictionary_empty))
         } else {
@@ -218,7 +218,7 @@ internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
     // A dictionary tagged with every language mixes them up ("pero" in Italian), so the dialog
     // starts from the one it is for.
-    Triple(queryFileDisplayName(uri), bytes, KiboPrefs.dictionaryLanguage(this, bytes))
+    Triple(queryFileDisplayName(uri), bytes, ImportedDictionaries.languageOf(this, bytes))
 }) { file ->
     if (file == null) {
         showNotice(getString(R.string.dictionary_unreadable), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
@@ -227,7 +227,7 @@ internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
     val (name, bytes, language) = file
     showLanguageSelectionDialog(getString(R.string.assign_languages, name), setOf(language)) { langs ->
         inBackground({
-            KiboPrefs.importDictionaryBytes(this, bytes, name, langs)?.also { reloadDictionaries() }
+            ImportedDictionaries.import(this, bytes, name, langs)?.also { reloadDictionaries() }
         }) { imported ->
             if (imported == null) {
                 val reason = if (name.endsWith(".dict", ignoreCase = true)) R.string.dictionary_unsupported else R.string.dictionary_unreadable
@@ -255,13 +255,13 @@ internal fun SettingsActivity.importPersonalWordsFrom(uri: Uri) = inBackground({
     queryFileDisplayName(uri) to text
 }) { file ->
     val (name, text) = file ?: ("" to "")
-    if (KiboPrefs.parsePersonalWordList(text, KiboPrefs.ALL_LANGUAGES).isEmpty()) {
+    if (PersonalWords.parseList(text, Languages.ALL).isEmpty()) {
         showNotice(getString(R.string.no_words_in_file), NoticeTone.ERROR, title = getString(R.string.import_failed))
         return@inBackground
     }
-    showLanguageSelectionDialog(getString(R.string.assign_languages, name), KiboPrefs.ALL_LANGUAGES) { langs ->
+    showLanguageSelectionDialog(getString(R.string.assign_languages, name), Languages.ALL) { langs ->
         inBackground({
-            KiboPrefs.importPersonalWords(this, text, langs).also { reloadDictionaries() }
+            PersonalWords.import(this, text, langs).also { reloadDictionaries() }
         }) { added ->
             refreshPersonalWordsList()
             val count = added ?: 0
@@ -276,7 +276,7 @@ internal fun SettingsActivity.importPersonalWordsFrom(uri: Uri) = inBackground({
 private fun SettingsActivity.refreshPersonalWordsList() {
     val box = personalWordsListContainer ?: return
     box.removeAllViews()
-    val entries = KiboPrefs.getPersonalWords(this)
+    val entries = PersonalWords.list(this)
     if (entries.isEmpty()) {
         box.addView(emptyListLabel(getString(R.string.no_personal_words)))
         return
@@ -302,7 +302,7 @@ private fun SettingsActivity.refreshPersonalWordsList() {
             })
         })
         row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, entry.word)) {
-            KiboPrefs.deletePersonalWord(this@refreshPersonalWordsList, entry.id)
+            PersonalWords.delete(this@refreshPersonalWordsList, entry.id)
             refreshPersonalWordsList()
             reloadDictionaries()
         })
@@ -313,7 +313,7 @@ private fun SettingsActivity.refreshPersonalWordsList() {
 internal fun SettingsActivity.refreshImportedDictionariesList() {
     val box = importedDictsListContainer ?: return
     box.removeAllViews()
-    val dicts = KiboPrefs.getImportedDictionaries(this)
+    val dicts = ImportedDictionaries.list(this)
     if (dicts.isEmpty()) {
         box.addView(emptyListLabel(getString(R.string.no_imported_dictionaries)))
         return
@@ -372,7 +372,7 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
             }
             setOnClickListener {
                 showLanguageSelectionDialog(getString(R.string.languages_for, dict.displayName), dict.languages) { updated ->
-                    KiboPrefs.setImportedDictionaryLanguages(this@refreshImportedDictionariesList, dict.id, updated)
+                    ImportedDictionaries.setLanguages(this@refreshImportedDictionariesList, dict.id, updated)
                     refreshImportedDictionariesList()
                     reloadDictionaries()
                 }
@@ -381,12 +381,12 @@ internal fun SettingsActivity.refreshImportedDictionariesList() {
         row.addView(langBtn)
 
         row.addView(materialSwitch(dict.enabled) {
-            KiboPrefs.toggleImportedDictionary(this@refreshImportedDictionariesList, dict.id)
+            ImportedDictionaries.toggle(this@refreshImportedDictionariesList, dict.id)
             reloadDictionaries()
         })
 
         row.addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, dict.displayName)) {
-            KiboPrefs.deleteImportedDictionary(this@refreshImportedDictionariesList, dict.id)
+            ImportedDictionaries.delete(this@refreshImportedDictionariesList, dict.id)
             refreshImportedDictionariesList()
             reloadDictionaries()
         }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
@@ -400,7 +400,7 @@ internal fun SettingsActivity.showLanguageSelectionDialog(
     initialSelected: Set<String>,
     onConfirm: (Set<String>) -> Unit
 ) {
-    val langs = KiboPrefs.SUPPORTED_LANGUAGES.toTypedArray()
+    val langs = Languages.SUPPORTED.toTypedArray()
     val checked = BooleanArray(langs.size) { idx -> langs[idx] in initialSelected }
     lateinit var dialog: AlertDialog
     // Apply waits for a language instead of failing after the dialog is gone.

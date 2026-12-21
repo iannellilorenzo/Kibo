@@ -88,14 +88,14 @@ internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
     val (withWords, withDictionaries, withLearned) = backupChoices.toList()
     inBackground({
         contentResolver.openOutputStream(uri, OVERWRITE)?.use {
-            it.write(KiboPrefs.exportSettings(this, withWords, withDictionaries, withLearned).toByteArray())
+            it.write(SettingsBackup.export(this, withWords, withDictionaries, withLearned).toByteArray())
         }
     }) { noticeSaved(it != null, getString(R.string.settings_exported)) }
 }
 
 internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
     contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-        ?.let { KiboPrefs.importSettings(this, it) }
+        ?.let { SettingsBackup.import(this, it) }
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
             KiboPrefs.syncToRust(this)

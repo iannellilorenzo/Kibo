@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.iannox.kibo.learning.LearnedWords
 
 internal fun SettingsActivity.createCorrectionCard(): View {
     val correctionBody = verticalBody()
@@ -244,7 +245,7 @@ private fun SettingsActivity.createAutocorrectDiagnostics(): View {
             output.text = ""
             return
         }
-        val learned = KiboPrefs.getLearnedWords(this)[KrustBridge.safeLearnableWord(typed.lowercase())]
+        val learned = LearnedWords.words(this)[KrustBridge.safeLearnableWord(typed.lowercase())]
         val learnedState = when {
             learned == null -> "no"
             learned.confirmed -> "yes (${learned.freq})"

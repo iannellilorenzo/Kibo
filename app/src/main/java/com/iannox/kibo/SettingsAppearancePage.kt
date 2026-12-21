@@ -227,7 +227,7 @@ private fun SettingsActivity.swipeUpCharsSummary(): String = when (val picked = 
 // Candidates come from the active language and layout; a pick they stop offering is skipped, not lost.
 private fun SettingsActivity.showSwipeUpCharsDialog() {
     val lang = KiboPrefs.getActiveLanguage(this)
-    val rows = KiboPrefs.getLetterRows(this, lang)
+    val rows = CustomLayouts.letterRows(this, lang)
     val topRow = rows.first()
     val choices = KiboPrefs.getSwipeUpChoices(this)
     val letters = rows.joinToString("").filter {
@@ -276,7 +276,7 @@ internal fun SettingsActivity.pickCornerCharFromPreview(letter: Char) {
         return
     }
     val lang = KiboPrefs.getActiveLanguage(this)
-    val topRow = KiboPrefs.getLetterRows(this, lang).first()
+    val topRow = CustomLayouts.letterRows(this, lang).first()
     if (KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).isNullOrEmpty()) {
         showNotice(getString(R.string.corner_char_none, letter.toString()), NoticeTone.INFO)
         return

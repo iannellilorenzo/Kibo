@@ -1,0 +1,181 @@
+package com.iannox.kibo
+
+import android.content.Context
+import com.iannox.kibo.learning.LearnedVocabulary
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.util.Base64
+
+/** The settings file: written by one phone, read by another. */
+object SettingsBackup {
+    private const val FORMAT = "kibo-settings"
+    private const val LEARNED = "learned"
+
+    /** What a file brought in, by kind. */
+    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int)
+
+    /**
+     * Every setting the user changed, as JSON; untouched ones keep following future defaults.
+     * Personal words, imported dictionaries and what Kibo learned ride along only when asked for.
+     */
+    fun export(
+        context: Context,
+        includePersonalWords: Boolean,
+        includeDictionaries: Boolean,
+        includeLearned: Boolean
+    ): String {
+        CustomLayouts.migrateLegacyLetters(context)
+        val stored = KiboPrefs.prefs(context).all
+        val values = JSONObject()
+        for (key in KiboPrefs.portableSettings().keys) {
+            stored[key]?.let { values.put(key, it) }
+        }
+        val root = JSONObject()
+            .put("format", FORMAT)
+            .put("version", 2)
+            .put("values", values)
+        if (includePersonalWords) {
+            root.put("personalWords", JSONArray().apply {
+                for (p in PersonalWords.list(context)) {
+                    put(JSONObject()
+                        .put("word", p.word)
+                        .put("languages", p.languages.joinToString(","))
+                        .put("shortcut", p.shortcut))
+                }
+            })
+        }
+        if (includeDictionaries) {
+            val dir = ImportedDictionaries.dir(context)
+            root.put("dictionaries", JSONArray().apply {
+                for (d in ImportedDictionaries.list(context)) {
+                    val bytes = try {
+                        File(dir, d.fileName).readBytes()
+                    } catch (_: Exception) {
+                        continue
+                    }
+                    put(JSONObject()
+                        .put("name", d.displayName)
+                        .put("languages", d.languages.joinToString(","))
+                        .put("enabled", d.enabled)
+                        .put("data", Base64.getEncoder().encodeToString(bytes)))
+                }
+            })
+        }
+        if (includeLearned) {
+            root.put(LEARNED, JSONObject().apply {
+                for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
+            })
+        }
+        return root.toString(2)
+    }
+
+    /**
+     * Applies a file from [export], or returns null if it is not one. Settings the file leaves out
+     * were at their default when exported, so they are reset too; personal words, dictionaries and
+     * learned words are added to the ones already here.
+     */
+    fun import(context: Context, json: String): Result? {
+        val root = parseRoot(json) ?: return null
+        val parsed = parseValues(root.getJSONObject("values"))
+        val editor = KiboPrefs.prefs(context).edit()
+        for ((key, value) in parsed) {
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is String -> editor.putString(key, value)
+            }
+        }
+        editor.apply()
+        val words = parsePersonalWords(root)
+        PersonalWords.merge(context, words)
+        return Result(
+            parsed.values.count { it != null },
+            words.size,
+            importDictionaries(context, root),
+            LearnedVocabulary.merge(context, parseLearned(root))
+        )
+    }
+
+    private fun parseRoot(json: String): JSONObject? {
+        val root = try {
+            JSONObject(json)
+        } catch (_: JSONException) {
+            return null
+        }
+        return root.takeIf { it.optString("format") == FORMAT && it.optJSONObject("values") != null }
+    }
+
+    /**
+     * What [import] would write: a value per setting in the file, null for each one it leaves out
+     * (reset), and no entry for a wrongly typed value, which keeps the current one.
+     */
+    internal fun parseSettings(json: String): Map<String, Any?>? =
+        parseRoot(json)?.let { parseValues(it.getJSONObject("values")) }
+
+    private fun parseValues(values: JSONObject): Map<String, Any?> {
+        val parsed = HashMap<String, Any?>()
+        for ((key, type) in KiboPrefs.portableSettings()) {
+            val value = values.opt(key)
+            if (value == null) {
+                parsed[key] = null
+                continue
+            }
+            parsed[key] = when (type) {
+                'b' -> value as? Boolean
+                'i' -> (value as? Number)?.takeIf { it.toDouble() == it.toInt().toDouble() }?.toInt()
+                else -> value as? String
+            } ?: continue
+        }
+        return parsed
+    }
+
+    internal fun parsePersonalWords(json: String): List<PersonalWord> =
+        parseRoot(json)?.let(::parsePersonalWords).orEmpty()
+
+    private fun parsePersonalWords(root: JSONObject): List<PersonalWord> {
+        val array = root.optJSONArray("personalWords") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val obj = array.optJSONObject(i) ?: return@mapNotNull null
+            val word = KiboPrefs.cleanEntryField(obj.optString("word"))
+            if (word.isEmpty()) return@mapNotNull null
+            PersonalWord(
+                id = "",
+                word = word,
+                languages = Languages.parseSet(obj.optString("languages")),
+                shortcut = KiboPrefs.cleanEntryField(obj.optString("shortcut"))
+            )
+        }
+    }
+
+    internal fun parseLearned(json: String): Map<String, String> = parseRoot(json)?.let(::parseLearned).orEmpty()
+
+    private fun parseLearned(root: JSONObject): Map<String, String> {
+        val learned = root.optJSONObject(LEARNED) ?: return emptyMap()
+        return LearnedVocabulary.storedIn.mapNotNull { key -> (learned.opt(key) as? String)?.let { key to it } }.toMap()
+    }
+
+    /** A dictionary whose name is already imported is skipped, so importing twice adds nothing. */
+    private fun importDictionaries(context: Context, root: JSONObject): Int {
+        val array = root.optJSONArray("dictionaries") ?: return 0
+        val existing = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
+        var imported = 0
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val name = obj.optString("name")
+            if (name.isBlank() || !existing.add(name)) continue
+            val bytes = try {
+                Base64.getDecoder().decode(obj.optString("data"))
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            val dict = ImportedDictionaries.import(context, bytes, name, Languages.parseSet(obj.optString("languages")))
+                ?: continue
+            if (!obj.optBoolean("enabled", true)) ImportedDictionaries.toggle(context, dict.id)
+            imported++
+        }
+        return imported
+    }
+}

@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.util.Log
+import com.iannox.kibo.learning.LearnedWords
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -42,6 +43,10 @@ object KiboDictionaryLoader {
         }
         return String(bytes, charset).removePrefix("\uFEFF")
     }
+
+    /** The lines of a word list that hold words: neither blank nor comments. */
+    internal fun wordLines(text: String): Sequence<String> =
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
     fun reloadAllAsync(context: Context, onComplete: (() -> Unit)? = null) {
         val appCtx = context.applicationContext
@@ -96,8 +101,8 @@ object KiboDictionaryLoader {
                 }
             }
         }
-        val dir = KiboPrefs.getDictionariesDir(context)
-        for (dict in KiboPrefs.getImportedDictionaries(context)) {
+        val dir = ImportedDictionaries.dir(context)
+        for (dict in ImportedDictionaries.list(context)) {
             if (!dict.enabled || dict.fileName in broken) continue
             val bytes = try {
                 File(dir, dict.fileName).readBytes()
@@ -106,10 +111,10 @@ object KiboDictionaryLoader {
                 broken += dict.fileName
                 continue
             }
-            val langMask = KiboPrefs.languagesToMask(dict.languages)
+            val langMask = Languages.mask(dict.languages)
             val words = if (dict.isBinaryDict) {
                 engine.safeMergeBinaryDictionary(bytes, langMask).also {
-                    KiboPrefs.setImportedDictionaryWordCount(context, dict.id, it.coerceAtLeast(0))
+                    ImportedDictionaries.setWordCount(context, dict.id, it.coerceAtLeast(0))
                 }
             } else {
                 engine.safeMergeDictionary(decodeText(bytes), langMask)
@@ -125,17 +130,17 @@ object KiboDictionaryLoader {
 
     /** What the engine in use follows at once, dictionaries loaded or not. */
     private fun applySettings(context: Context) = synchronized(KiboPrefs) {
-        KrustBridge.safeSetActiveLanguageMask(KiboPrefs.languageToMask(KiboPrefs.getActiveLanguage(context)))
-        KrustBridge.safeSetBlockedWords(KiboPrefs.getBlockedWords(context))
+        KrustBridge.safeSetActiveLanguageMask(Languages.mask(KiboPrefs.getActiveLanguage(context)))
+        KrustBridge.safeSetBlockedWords(LearnedWords.blocked(context))
         KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(context))
         KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(context))
     }
 
     private fun mergeUserWords(context: Context) {
         // Each learned word only joins the languages it was written in.
-        KiboPrefs.getLearnedWords(context).entries
+        LearnedWords.words(context).entries
             .filter { it.value.confirmed }
-            .groupBy { KiboPrefs.languagesToMask(it.value.languages) }
+            .groupBy { Languages.mask(it.value.languages) }
             .forEach { (mask, words) ->
                 val learnedTsv = buildString(words.size * 16) {
                     for ((word, learned) in words) {
@@ -144,9 +149,9 @@ object KiboDictionaryLoader {
                 }
                 KrustBridge.safeMergeLearnedWords(learnedTsv, mask)
             }
-        for (personal in KiboPrefs.getPersonalWords(context)) {
-            KrustBridge.safeAddPersonalWord(personal.word, KiboPrefs.languagesToMask(personal.languages))
+        for (personal in PersonalWords.list(context)) {
+            KrustBridge.safeAddPersonalWord(personal.word, Languages.mask(personal.languages))
         }
-        KrustBridge.safeLoadWordHistory(KiboPrefs.getWordHistoryTsv(context))
+        KrustBridge.safeLoadWordHistory(LearnedWords.historyTsv(context))
     }
 }

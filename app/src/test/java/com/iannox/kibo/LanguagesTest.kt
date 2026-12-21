@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import com.iannox.kibo.learning.LearnedWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,29 +11,29 @@ class LanguagesTest {
 
     @Test
     fun languageBitsMatchTheEngine() {
-        assertEquals(KrustBridge.LANG_MASK_IT, KiboPrefs.languageToMask("IT"))
-        assertEquals(KrustBridge.LANG_MASK_EN, KiboPrefs.languageToMask("EN"))
-        assertEquals(KrustBridge.LANG_MASK_ES, KiboPrefs.languageToMask("ES"))
-        assertEquals(KrustBridge.LANG_MASK_DE, KiboPrefs.languageToMask("DE"))
-        assertEquals(KrustBridge.LANG_MASK_FR, KiboPrefs.languageToMask("FR"))
-        assertEquals(KrustBridge.LANG_MASK_ALL, KiboPrefs.languagesToMask(KiboPrefs.ALL_LANGUAGES))
+        assertEquals(KrustBridge.LANG_MASK_IT, Languages.mask("IT"))
+        assertEquals(KrustBridge.LANG_MASK_EN, Languages.mask("EN"))
+        assertEquals(KrustBridge.LANG_MASK_ES, Languages.mask("ES"))
+        assertEquals(KrustBridge.LANG_MASK_DE, Languages.mask("DE"))
+        assertEquals(KrustBridge.LANG_MASK_FR, Languages.mask("FR"))
+        assertEquals(KrustBridge.LANG_MASK_ALL, Languages.mask(Languages.ALL))
     }
 
     @Test
     fun localesNameTheSupportedLanguages() {
-        assertEquals("IT", KiboPrefs.supportedLanguageOf("it"))
-        assertEquals("EN", KiboPrefs.supportedLanguageOf("en_US"))
-        assertEquals("ES", KiboPrefs.supportedLanguageOf("es-419"))
-        assertNull(KiboPrefs.supportedLanguageOf("pt_BR"))
-        assertNull(KiboPrefs.supportedLanguageOf(null))
+        assertEquals("IT", Languages.supported("it"))
+        assertEquals("EN", Languages.supported("en_US"))
+        assertEquals("ES", Languages.supported("es-419"))
+        assertNull(Languages.supported("pt_BR"))
+        assertNull(Languages.supported(null))
     }
 
     @Test
     fun onlyInnerApostrophesBelongToALearnedWord() {
-        assertTrue(KiboPrefs.isWordSpelling("l'ho"))
-        assertTrue(KiboPrefs.isWordSpelling("perché"))
-        assertFalse(KiboPrefs.isWordSpelling("po'"))
-        assertFalse(KiboPrefs.isWordSpelling("'ciao"))
-        assertFalse(KiboPrefs.isWordSpelling("c3po"))
+        assertTrue(LearnedWords.isWordSpelling("l'ho"))
+        assertTrue(LearnedWords.isWordSpelling("perché"))
+        assertFalse(LearnedWords.isWordSpelling("po'"))
+        assertFalse(LearnedWords.isWordSpelling("'ciao"))
+        assertFalse(LearnedWords.isWordSpelling("c3po"))
     }
 }

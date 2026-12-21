@@ -12,15 +12,15 @@ class SettingsBackupTest {
 
     @Test
     fun rejectsAnythingThatIsNotAKiboSettingsFile() {
-        assertNull(KiboPrefs.parseSettings("not json"))
-        assertNull(KiboPrefs.parseSettings("""{"format":"other","values":{}}"""))
-        assertNull(KiboPrefs.parseSettings("""{"format":"kibo-settings"}"""))
-        assertNull(KiboPrefs.parseSettings("[]"))
+        assertNull(SettingsBackup.parseSettings("not json"))
+        assertNull(SettingsBackup.parseSettings("""{"format":"other","values":{}}"""))
+        assertNull(SettingsBackup.parseSettings("""{"format":"kibo-settings"}"""))
+        assertNull(SettingsBackup.parseSettings("[]"))
     }
 
     @Test
     fun appliesValuesOfTheRightType() {
-        val parsed = KiboPrefs.parseSettings(file(
+        val parsed = SettingsBackup.parseSettings(file(
             """"key_borders":true,"key_gap_dp":10,"custom_letter_chars_v1":"azertyuiopqsdfghjklmwxcvbn""""
         ))!!
         assertEquals(true, parsed["key_borders"])
@@ -30,14 +30,14 @@ class SettingsBackupTest {
 
     @Test
     fun settingsLeftOutOfTheFileAreReset() {
-        val parsed = KiboPrefs.parseSettings(file(""""key_borders":true"""))!!
+        val parsed = SettingsBackup.parseSettings(file(""""key_borders":true"""))!!
         assertTrue(parsed.containsKey("theme_mode"))
         assertNull(parsed["theme_mode"])
     }
 
     @Test
     fun wronglyTypedValuesKeepTheCurrentSetting() {
-        val parsed = KiboPrefs.parseSettings(file(
+        val parsed = SettingsBackup.parseSettings(file(
             """"key_borders":"yes","key_gap_dp":1.5,"theme_mode":"dark","toolbar_items_v1":42"""
         ))!!
         for (key in listOf("key_borders", "key_gap_dp", "theme_mode", "toolbar_items_v1")) {
@@ -47,39 +47,39 @@ class SettingsBackupTest {
 
     @Test
     fun personalWordListsAreReadWithOrWithoutColumns() {
-        val words = KiboPrefs.parsePersonalWordList(
+        val words = PersonalWords.parseList(
             "# mine\r\nKibo\tkb\tIT,ES\r\nNew York\t\tALL\r\n\r\nciao 900\r\nsole\tsl", setOf("EN")
         )
         assertEquals(listOf("Kibo", "New York", "ciao", "sole"), words.map { it.word })
         assertEquals(listOf("kb", "", "", "sl"), words.map { it.shortcut })
-        assertEquals(listOf(setOf("IT", "ES"), KiboPrefs.ALL_LANGUAGES, setOf("EN"), setOf("EN")), words.map { it.languages })
+        assertEquals(listOf(setOf("IT", "ES"), Languages.ALL, setOf("EN"), setOf("EN")), words.map { it.languages })
     }
 
     @Test
     fun personalWordsAreReadCleanedAndBlankOnesDropped() {
         val json = """{"format":"kibo-settings","version":2,"values":{},"personalWords":[""" +
             """{"word":" Kibo ","languages":"IT,ES","shortcut":"kb"},{"word":"  "},{"word":"ciao"}]}"""
-        val words = KiboPrefs.parsePersonalWords(json)
+        val words = SettingsBackup.parsePersonalWords(json)
         assertEquals(listOf("Kibo", "ciao"), words.map { it.word })
         assertEquals(setOf("IT", "ES"), words[0].languages)
         assertEquals("kb", words[0].shortcut)
-        assertEquals(KiboPrefs.ALL_LANGUAGES, words[1].languages)
-        assertTrue(KiboPrefs.parsePersonalWords(file("")).isEmpty())
+        assertEquals(Languages.ALL, words[1].languages)
+        assertTrue(SettingsBackup.parsePersonalWords(file("")).isEmpty())
     }
 
     @Test
     fun perLanguageLayoutsTravelWithTheSettings() {
-        val parsed = KiboPrefs.parseSettings(file(""""letter_rows_ES":"qwertyuiop\nasdfghjklñ\nzxcvbnm""""))!!
+        val parsed = SettingsBackup.parseSettings(file(""""letter_rows_ES":"qwertyuiop\nasdfghjklñ\nzxcvbnm""""))!!
         assertEquals("qwertyuiop\nasdfghjklñ\nzxcvbnm", parsed["letter_rows_ES"])
         assertTrue(parsed.containsKey("letter_rows_IT"))
     }
 
     @Test
     fun autoPairsTravelWithTheSettings() {
-        assertEquals("(<", KiboPrefs.parseSettings(file(""""auto_pairs":"(<""""))!!["auto_pairs"])
+        assertEquals("(<", SettingsBackup.parseSettings(file(""""auto_pairs":"(<""""))!!["auto_pairs"])
         // Every pair switched off is a choice too, not the default.
-        assertEquals("", KiboPrefs.parseSettings(file(""""auto_pairs":"""""))!!["auto_pairs"])
-        val untouched = KiboPrefs.parseSettings(file(""))!!
+        assertEquals("", SettingsBackup.parseSettings(file(""""auto_pairs":"""""))!!["auto_pairs"])
+        val untouched = SettingsBackup.parseSettings(file(""))!!
         assertTrue(untouched.containsKey("auto_pairs"))
         assertNull(untouched["auto_pairs"])
     }
@@ -88,8 +88,8 @@ class SettingsBackupTest {
     fun learnedWordsAreReadOnlyFromTheirOwnPart() {
         val json = """{"format":"kibo-settings","version":2,"values":{"learned_words_v1":"x"},""" +
             """"learned":{"learned_words_v1":"ciao","blocked_words":7,"theme_mode":"1"}}"""
-        assertEquals(mapOf("learned_words_v1" to "ciao"), KiboPrefs.parseLearned(json))
-        assertTrue(KiboPrefs.parseLearned(file("")).isEmpty())
+        assertEquals(mapOf("learned_words_v1" to "ciao"), SettingsBackup.parseLearned(json))
+        assertTrue(SettingsBackup.parseLearned(file("")).isEmpty())
     }
 
     @Test
@@ -103,7 +103,7 @@ class SettingsBackupTest {
 
     @Test
     fun userDataInTheFileIsIgnored() {
-        val parsed = KiboPrefs.parseSettings(file(
+        val parsed = SettingsBackup.parseSettings(file(
             """"learned_words_v1":"ciao","clipboard_history_v4":"secret","blocked_words":"x""""
         ))!!
         for (key in listOf("learned_words_v1", "clipboard_history_v4", "blocked_words")) {

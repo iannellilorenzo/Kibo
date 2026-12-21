@@ -46,14 +46,14 @@ class DictionaryLoadTest {
     private fun load(): Set<String> =
         KiboDictionaryLoader.mergeDictionaries(context, engine) { asset -> asset.byteInputStream() }
 
-    private fun import(words: String, languages: Set<String> = setOf("IT")): KiboPrefs.ImportedDictionary =
-        KiboPrefs.importDictionaryBytes(context, words.toByteArray(), "$words.txt", languages)!!
+    private fun import(words: String, languages: Set<String> = setOf("IT")): ImportedDictionary =
+        ImportedDictionaries.import(context, words.toByteArray(), "$words.txt", languages)!!
 
     /** Stored as a file krust reads by itself: importing one needs krust to count its words. */
-    private fun importBinary(content: String): KiboPrefs.ImportedDictionary {
+    private fun importBinary(content: String): ImportedDictionary {
         val text = import(content)
         val binary = text.copy(fileName = text.fileName.replace(".txt", ".dict"), wordCount = -1)
-        val dir = KiboPrefs.getDictionariesDir(context)
+        val dir = ImportedDictionaries.dir(context)
         File(dir, text.fileName).delete()
         File(dir, binary.fileName).writeText(content)
         val prefs = KiboPrefs.prefs(context)
@@ -62,8 +62,8 @@ class DictionaryLoadTest {
         return binary
     }
 
-    private fun wordCount(dict: KiboPrefs.ImportedDictionary) =
-        KiboPrefs.getImportedDictionaries(context).single { it.id == dict.id }.wordCount
+    private fun wordCount(dict: ImportedDictionary) =
+        ImportedDictionaries.list(context).single { it.id == dict.id }.wordCount
 
     private val bundled = listOf("kibo_it.tsv" to 1, "kibo_en.tsv" to 2)
 
@@ -79,7 +79,7 @@ class DictionaryLoadTest {
     @Test
     fun dictionariesSwitchedOffAreNotMerged() {
         KiboPrefs.BASE_DICT_ENABLED.set(context, false)
-        KiboPrefs.toggleImportedDictionary(context, import("ciao").id)
+        ImportedDictionaries.toggle(context, import("ciao").id)
         import("hello")
         assertEquals(emptySet<String>(), load())
         assertEquals(listOf("hello" to 1), engine.merged)
@@ -90,7 +90,7 @@ class DictionaryLoadTest {
         val broken = import("ciao")
         import("hello")
         // A folder exists but cannot be read as a file.
-        File(KiboPrefs.getDictionariesDir(context), broken.fileName).run { delete(); mkdir() }
+        File(ImportedDictionaries.dir(context), broken.fileName).run { delete(); mkdir() }
         assertEquals(setOf(broken.fileName), load())
         assertEquals(bundled + ("hello" to 1), engine.merged)
         assertEquals(1, engine.loads)
@@ -153,17 +153,17 @@ class DictionaryLoadTest {
     fun wordListsAreImportedWithoutBlankLinesAndComments() {
         val dict = import("# mine\r\n\r\nciao\r\n sole \r\n")
         assertEquals(2, dict.wordCount)
-        assertEquals("ciao\nsole\n", File(KiboPrefs.getDictionariesDir(context), dict.fileName).readText())
-        assertNull(KiboPrefs.importDictionaryBytes(context, "# only a comment".toByteArray(), "empty.txt", setOf("IT")))
+        assertEquals("ciao\nsole\n", File(ImportedDictionaries.dir(context), dict.fileName).readText())
+        assertNull(ImportedDictionaries.import(context, "# only a comment".toByteArray(), "empty.txt", setOf("IT")))
     }
 
     @Test
     fun aDictionaryWhoseFileIsGoneIsForgotten() {
         val gone = import("ciao")
         val kept = import("hello")
-        File(KiboPrefs.getDictionariesDir(context), gone.fileName).delete()
+        File(ImportedDictionaries.dir(context), gone.fileName).delete()
         assertEquals(emptySet<String>(), load())
-        assertEquals(listOf(kept), KiboPrefs.getImportedDictionaries(context))
+        assertEquals(listOf(kept), ImportedDictionaries.list(context))
     }
 
     @Test

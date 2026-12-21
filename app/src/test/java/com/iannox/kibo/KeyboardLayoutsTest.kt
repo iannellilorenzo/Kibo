@@ -15,7 +15,7 @@ class KeyboardLayoutsTest {
         assertEquals(KeyboardLayouts.defaultLetterRows("IT"), KeyboardLayouts.defaultLetterRows("EN"))
         assertEquals(listOf("qwertzuiopü", "asdfghjklöä", "yxcvbnm"), KeyboardLayouts.defaultLetterRows("DE"))
         assertEquals(listOf("azertyuiop", "qsdfghjklm", "wxcvbn'"), KeyboardLayouts.defaultLetterRows("FR"))
-        for (lang in KiboPrefs.SUPPORTED_LANGUAGES) {
+        for (lang in Languages.SUPPORTED) {
             val rows = KeyboardLayouts.defaultLetterRows(lang)
             assertEquals(lang, rows, KeyboardLayouts.decodeRows(KeyboardLayouts.encodeRows(rows)))
         }

@@ -71,9 +71,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                 lastSyncedClipAt = desc.timestamp
                 val item = clip.getItemAt(0)
                 val uri = item.uri ?: item.intent?.data
-                // A shared link or file carries its text next to the URI: that text is what gets saved,
-                // since decoding the URI as an image would fail and drop the clip.
-                if (uri != null && (desc.hasMimeType("image/*") || item.text == null)) {
+                if (uri != null && isPicture(uri.scheme, desc.hasMimeType("image/*"), item.text != null)) {
                     imageUri = uri
                     imageAt = desc.timestamp
                 } else {
@@ -164,8 +162,15 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         }
     }
 
-    private companion object {
+    companion object {
         // ClipDescription.EXTRA_IS_SENSITIVE, which password managers set; the constant is API 33.
-        const val EXTRA_CLIP_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        private const val EXTRA_CLIP_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+        /**
+         * Whether a clip's URI may hold a picture. A web link, or the text a shared file carries
+         * next to its URI, is saved as text: decoding it as an image would fail and drop the clip.
+         */
+        fun isPicture(scheme: String?, describedAsImage: Boolean, hasText: Boolean): Boolean =
+            (scheme == "content" || scheme == "file" || scheme == "android.resource") && (describedAsImage || !hasText)
     }
 }

@@ -58,6 +58,7 @@ class KiboImeService : InputMethodService() {
     private var learningAllowed = true
 
     private var fieldKind = FieldKind.TEXT
+    private var lastField: Pair<String?, Int?>? = null
 
     // Addresses and passwords are typed as they are, never corrected.
     private var autoCorrectAllowed = true
@@ -65,12 +66,17 @@ class KiboImeService : InputMethodService() {
     private val editHistory = EditHistory()
     private var recordingConnection: RecordingInputConnection? = null
 
-    /** Every edit goes through the recording wrapper, so undo works in apps that have none. */
-    override fun getCurrentInputConnection(): InputConnection? {
-        val target = super.getCurrentInputConnection() ?: return null
-        recordingConnection?.takeIf { it.wraps(target) }?.let { return it }
-        return RecordingInputConnection(target, editHistory).also { recordingConnection = it }
-    }
+    /**
+     * Every edit goes through this recording wrapper, so undo works in apps that have none. It never
+     * takes the place of [currentInputConnection]: Android looks for its own there when an image is
+     * pasted, and finding another it silently keeps the app from reading the image.
+     */
+    private val connection: InputConnection?
+        get() {
+            val target = currentInputConnection ?: return null
+            recordingConnection?.takeIf { it.wraps(target) }?.let { return it }
+            return RecordingInputConnection(target, editHistory).also { recordingConnection = it }
+        }
 
     private val glidedWord = GlidedWord()
 
@@ -110,13 +116,13 @@ class KiboImeService : InputMethodService() {
     private fun updateAutoShift() {
         if (!KiboPrefs.AUTO_CAPS.get(this)) return
         val capitalize = capsRequest != 0 &&
-            (currentInputConnection?.getCursorCapsMode(capsRequest) ?: 0) != 0
+            (connection?.getCursorCapsMode(capsRequest) ?: 0) != 0
         if (KrustBridge.setAutoShift(capitalize)) keyboardView?.updateShiftVisuals()
     }
 
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
     private fun previousWord(skip: Int): String =
-        previousWordIn(currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty(), skip)
+        previousWordIn(connection?.getTextBeforeCursor(64, 0)?.toString().orEmpty(), skip)
 
     private fun previousWordIn(before: String, skip: Int): String {
         val text = before.dropLast(skip).trimEnd(' ')
@@ -168,7 +174,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun extractWordAndTokenBeforeCursor(): Pair<String, String> {
-        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
+        val before = connection?.getTextBeforeCursor(48, 0)?.toString() ?: return "" to ""
         val token = before.takeLastWhile { !it.isWhitespace() }
         return TextScan.wordAtEnd(before) to token
     }
@@ -213,7 +219,7 @@ class KiboImeService : InputMethodService() {
         }
 
         val activeLang = KiboPrefs.getActiveLanguage(this)
-        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val before = connection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         val token = before.takeLastWhile { !it.isWhitespace() }
         val word = TextScan.wordAtEnd(before)
         // The bar keeps a glide's alternatives until its word gets its space.
@@ -272,7 +278,7 @@ class KiboImeService : InputMethodService() {
 
     /** An emoji picked from the bar follows the word, which stays as typed. */
     private fun commitEmojiAfterWord(emoji: String) {
-        val ic = currentInputConnection ?: return
+        val ic = connection ?: return
         val typed = extractWordAndTokenBeforeCursor().first
         if (typed.length >= 2) learnCommittedWord(previousWord(typed.length), typed, LEARN_TYPED)
         ic.commitText(" $emoji ", 1)
@@ -290,7 +296,7 @@ class KiboImeService : InputMethodService() {
             commitEmojiAfterWord(chosenWord)
             return
         }
-        val ic = currentInputConnection ?: return
+        val ic = connection ?: return
         if (glidedWord.isAtCursor(ic)) {
             replaceGlidedWord(ic, chosenWord)
             return
@@ -409,7 +415,7 @@ class KiboImeService : InputMethodService() {
      * caller then types the separator itself.
      */
     private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
-        val ic = currentInputConnection ?: return false
+        val ic = connection ?: return false
         val activeLang = KiboPrefs.getActiveLanguage(this)
         val (typed, token) = extractWordAndTokenBeforeCursor()
         val shortcutMatch = PersonalWords.matchShortcut(this, token, activeLang)
@@ -495,9 +501,9 @@ class KiboImeService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         editHistory.onSelectionUpdate(newSelStart, newSelEnd)
         if (newSelStart == newSelEnd) updateAutoShift()
-        autoPairs.onSelectionChanged(currentInputConnection)
+        autoPairs.onSelectionChanged(connection)
 
-        if (corrections.onSelectionChanged(currentInputConnection, oldSelStart, oldSelEnd, newSelStart, newSelEnd)) {
+        if (corrections.onSelectionChanged(connection, oldSelStart, oldSelEnd, newSelStart, newSelEnd)) {
             syncWordPredictionFromCursor()
         }
     }
@@ -528,7 +534,7 @@ class KiboImeService : InputMethodService() {
      */
     private fun replaceActiveCorrection(word: String, reverting: Boolean) {
         val rec = corrections.active ?: return
-        val ic = currentInputConnection ?: return
+        val ic = connection ?: return
         val cursor = ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart
         val endsWithSpace = corrections.replaceActive(ic, word, cursor) ?: return dismissActiveAutoCorrection()
         undoArmed = false
@@ -613,7 +619,7 @@ class KiboImeService : InputMethodService() {
             return
         }
 
-        val ic = currentInputConnection ?: return
+        val ic = connection ?: return
         // Outside the glide's batch, so undo sees the letter the swipe started on leave with it.
         if (initialCharCommitted) ic.deleteSurroundingText(1, 0)
         val top = candidates.firstOrNull()
@@ -699,6 +705,11 @@ class KiboImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         // The keyboard's texts are looked up as its views are built.
         if (KiboPrefs.APP_LANGUAGE.get(this) != viewLanguage) setInputView(onCreateInputView())
+        // The same field starts over when it gets the focus back, as once a screenshot's thumbnail
+        // goes: an open panel stays, or it would close just as the picture is about to be pasted.
+        val field = info?.packageName to info?.fieldId
+        if (field != lastField) keyboardView?.resetTransientModes()
+        lastField = field
         editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)
@@ -738,11 +749,6 @@ class KiboImeService : InputMethodService() {
         updateAutoShift()
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) {
-        super.onFinishInputView(finishingInput)
-        keyboardView?.resetTransientModes()
-    }
-
     override fun onWindowHidden() {
         super.onWindowHidden()
         keyboardView?.resetTransientModes()
@@ -767,7 +773,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun handleRustCommand(action: Int, payload: Int): Boolean {
-        val ic = currentInputConnection ?: return false
+        val ic = connection ?: return false
         softSpaces.keyPressed()
         val armed = undoArmed
         undoArmed = false
@@ -842,7 +848,7 @@ class KiboImeService : InputMethodService() {
                 if (resolvedAction != 0) {
                     ic.performEditorAction(resolvedAction)
                 } else {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                    ic.pressKey(KeyEvent.KEYCODE_ENTER)
                 }
                 true
             }
@@ -869,7 +875,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun perform(command: EditorCommand): Boolean {
-        val ic = currentInputConnection ?: return false
+        val ic = connection ?: return false
         softSpaces.clear()
         undoArmed = false
         glidedWord.clear()

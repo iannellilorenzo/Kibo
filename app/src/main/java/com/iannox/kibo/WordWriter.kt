@@ -117,6 +117,10 @@ internal class WordWriter(
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 cursorEditor.stopSelecting()
                 val text = String(Character.toChars(payload))
+                if (field.literal) {
+                    ic.commitText(text, 1)
+                    return true
+                }
                 val closedPair = autoPairs.stepOver(ic, text)
                 if (glided != null) {
                     commitAfterGlidedWord(ic, glided, text)

@@ -628,6 +628,17 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aPasswordTakesNoGlides() {
+        touches.glideAllowed = false
+        val key = at('s')
+        down(key)
+        move(key by (0f to -100f))
+        up(key by (0f to -100f))
+        assertEquals("s", typed())
+        assertEquals(null, keyboard.stroke)
+    }
+
+    @Test
     fun theCornerPreviewGoesWhenLiftingWouldNoLongerTypeIt() {
         val key = at('a')
         down(key)

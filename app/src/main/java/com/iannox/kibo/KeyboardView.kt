@@ -247,6 +247,7 @@ class KeyboardView(
 
     fun setFieldKind(kind: FieldKind) {
         pages.fieldKind = kind
+        touches.glideAllowed = kind != FieldKind.PASSWORD
     }
 
     fun reloadPreferences() {

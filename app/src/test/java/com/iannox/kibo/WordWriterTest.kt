@@ -280,6 +280,17 @@ class WordWriterTest {
     }
 
     @Test
+    fun aPasswordIsWrittenAsTheKeysSayAndNeverShown() {
+        PersonalWords.merge(context, listOf(PersonalWord("", "on my way", Languages.ALL, "omw")))
+        for ((typed, written) in listOf("a(b" to "a(b|", "ab  c" to "ab  c|", "ab !" to "ab !|", "omw." to "omw.|", "teh " to "teh |")) {
+            openField(field = WritingField(kind = FieldKind.PASSWORD))
+            type(typed)
+            assertEquals(written, text.toString())
+            assertTrue(bar.shown.isEmpty())
+        }
+    }
+
+    @Test
     fun nextWordsFollowShiftAndStayOutOfAddressesAndIncognito() {
         engine.next[""] = listOf("hello")
         engine.shift = KrustBridge.SHIFT_OFF + 1

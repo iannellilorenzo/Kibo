@@ -5,7 +5,10 @@ import com.iannox.kibo.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
 
 /** Which keys the page on show has, for the user's layout and the field written in, and what holding them offers. */
 internal class KeyPages(private val context: Context, private val engine: PageEngine) {
-    /** Addresses get their own keys: "/" or "@" by the space bar, domains on the period. */
+    /**
+     * Addresses get their own keys: "/" or "@" by the space bar, domains on the period. Phone numbers
+     * get their signs on the numpad.
+     */
     var fieldKind = FieldKind.TEXT
 
     /** The numpad a long press opened, over the page the engine is on. */
@@ -43,7 +46,8 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
                     !numpadHeld -> null
                     engine.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
                     else -> KEY_EXIT_NUMPAD_OVERRIDE
-                }
+                },
+                phone = fieldKind == FieldKind.PHONE
             )
             else -> {
                 val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
@@ -65,6 +69,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
         val upper = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS && isShifted()
         KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
+        if (fieldKind == FieldKind.PHONE) KeyboardLayouts.phoneAlternates(code)?.let { return it }
         val symbols = engine.getAlternates(code).map(Char::toString)
         val opensEmoji = code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA
         return if (opensEmoji) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols

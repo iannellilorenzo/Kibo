@@ -98,6 +98,9 @@ internal class KeyTouches(
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
     private var glideEnabled = true
+
+    /** False in a password, where a swipe would write a word and a space nobody sees. */
+    var glideAllowed = true
     private var longPressMs = 0L
     private var numpadHoldMs = 0L
     private var charDeleteMs = 0L
@@ -193,7 +196,7 @@ internal class KeyTouches(
             swipeUp.previewShown = false
         }
 
-        if (glideEnabled && onLetter && alone && !keyboard.searchingEmoji && keyboard.width > 0 && keyboard.height > 0) {
+        if (glideEnabled && glideAllowed && onLetter && alone && !keyboard.searchingEmoji && keyboard.width > 0 && keyboard.height > 0) {
             val typed = actionOf(command) == KrustBridge.ACTION_COMMIT_CHAR || flushesChar(command)
             glide.arm(pointerId, x, y, typed, shiftBefore)
         } else if (fingersDown > 1) {

@@ -104,6 +104,10 @@ class KeyRowsTest {
         val held = listOf("7 8 9 -", "4 5 6 ,", "1 2 3 ⌫", "ABC 0 . enter")
         assertEquals(held, show(whole.numpad(KrustBridge.KEY_TO_LETTERS)))
         assertEquals(held.dropLast(1) + "_ 0 . enter", show(whole.numpad(null)))
+        assertEquals(
+            listOf("7 8 9 +", "4 5 6 *", held[2], "_ 0 # enter"),
+            show(whole.numpad(null, phone = true))
+        )
         // It is never split: its keys are already few and wide.
         assertEquals(held, show(split.numpad(KrustBridge.KEY_TO_LETTERS)))
     }

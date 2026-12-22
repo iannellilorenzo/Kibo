@@ -56,7 +56,7 @@ internal class WordSuggestions(
     }
 
     fun sync() {
-        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+        if (field.literal || !KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
             bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }

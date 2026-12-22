@@ -72,6 +72,16 @@ class KeyPagesTest {
     }
 
     @Test
+    fun aPhoneFieldHasTheSignsOfPhoneNumbers() {
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertFalse('+'.code in codes())
+        pages.fieldKind = FieldKind.PHONE
+        assertTrue(codes().containsAll("+*#".map { it.code }))
+        assertTrue("(" in pages.alternatesOf('+'.code))
+        assertTrue("," in pages.alternatesOf('*'.code))
+    }
+
+    @Test
     fun numberRowsFollowTheirOwnSettings() {
         assertFalse('1'.code in codes())
         KiboPrefs.NUMBER_ROW.set(context, true)

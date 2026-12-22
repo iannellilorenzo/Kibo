@@ -8,32 +8,26 @@ internal class WritingField(
     val kind: FieldKind = FieldKind.TEXT,
     /** False in password fields and when the app requests incognito typing. */
     val learningAllowed: Boolean = true,
-    /** Addresses and passwords are typed as they are, never corrected. */
+    /** False for addresses and passwords, and where the app asks for no suggestions, as for user names. */
     val autoCorrectAllowed: Boolean = true,
     /** Caps modes to ask the editor for, from the field's input type; 0 for addresses and passwords. */
     val capsRequest: Int = 0
 ) {
+    /**
+     * Only what the keys say is written: a password's dots hide any help given, and the bar would
+     * show its letters.
+     */
+    val literal: Boolean get() = kind == FieldKind.PASSWORD || kind == FieldKind.PHONE
+
     companion object {
         fun of(inputType: Int, imeOptions: Int): WritingField {
             val kind = FieldKind.of(inputType)
-            val isPassword = isPassword(inputType)
             return WritingField(
                 kind = kind,
-                learningAllowed = !isPassword && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
-                autoCorrectAllowed = !isPassword && kind == FieldKind.TEXT,
-                capsRequest = if (isPassword || kind != FieldKind.TEXT) 0 else capsRequest(inputType)
+                learningAllowed = kind != FieldKind.PASSWORD && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
+                autoCorrectAllowed = kind == FieldKind.TEXT && (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0,
+                capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0
             )
-        }
-
-        private fun isPassword(inputType: Int): Boolean {
-            val variation = inputType and InputType.TYPE_MASK_VARIATION
-            return when (inputType and InputType.TYPE_MASK_CLASS) {
-                InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                    variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-                InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                else -> false
-            }
         }
 
         private fun capsRequest(inputType: Int): Int {

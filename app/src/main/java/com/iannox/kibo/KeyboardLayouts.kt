@@ -5,15 +5,24 @@ import java.util.Locale
 
 /** What a field holds, for the keys and corrections that suit it. */
 enum class FieldKind {
-    TEXT, URL, EMAIL;
+    TEXT, URL, EMAIL, PASSWORD, PHONE;
 
     companion object {
         fun of(inputType: Int): FieldKind {
-            if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return TEXT
-            return when (inputType and InputType.TYPE_MASK_VARIATION) {
-                InputType.TYPE_TEXT_VARIATION_URI -> URL
-                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> EMAIL
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            return when (inputType and InputType.TYPE_MASK_CLASS) {
+                InputType.TYPE_CLASS_TEXT -> when (variation) {
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                    InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> PASSWORD
+                    InputType.TYPE_TEXT_VARIATION_URI -> URL
+                    InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                    InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> EMAIL
+                    else -> TEXT
+                }
+                InputType.TYPE_CLASS_NUMBER ->
+                    if (variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) PASSWORD else TEXT
+                InputType.TYPE_CLASS_PHONE -> PHONE
                 else -> TEXT
             }
         }
@@ -137,7 +146,7 @@ object KeyboardLayouts {
         return when (kind) {
             FieldKind.URL -> domains + listOf("/", ":", "-", "_", "?")
             FieldKind.EMAIL -> domains + listOf("-", "_", "+")
-            FieldKind.TEXT -> null
+            FieldKind.TEXT, FieldKind.PASSWORD, FieldKind.PHONE -> null
         }
     }
 
@@ -145,7 +154,14 @@ object KeyboardLayouts {
     fun commaKey(kind: FieldKind): Char = when (kind) {
         FieldKind.URL -> '/'
         FieldKind.EMAIL -> '@'
-        FieldKind.TEXT -> ','
+        FieldKind.TEXT, FieldKind.PASSWORD, FieldKind.PHONE -> ','
+    }
+
+    /** What the signs of a phone number's keypad hold; "," waits and ";" asks before dialing on. */
+    fun phoneAlternates(code: Int): List<String>? = when (code) {
+        '+'.code -> listOf("-", "(", ")", "/")
+        '*'.code -> listOf(",", ";", ".")
+        else -> null
     }
 
     /** The language's own name for the space bar, e.g. "Italiano". */

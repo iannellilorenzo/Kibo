@@ -37,7 +37,23 @@ class WritingFieldTest {
             assertFalse(field.autoCorrectAllowed)
             assertFalse(field.learningAllowed)
             assertEquals(0, field.capsRequest)
+            assertTrue(field.literal)
         }
+    }
+
+    @Test
+    fun phoneNumbersAreWrittenAsTheKeysSay() {
+        assertTrue(WritingField.of(InputType.TYPE_CLASS_PHONE, 0).literal)
+        assertFalse(WritingField.of(InputType.TYPE_CLASS_NUMBER, 0).literal)
+        assertFalse(text().literal)
+    }
+
+    @Test
+    fun aFieldThatWantsNoSuggestionsIsNotCorrected() {
+        val field = text(options = 0, variation = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        assertFalse(field.autoCorrectAllowed)
+        assertTrue(field.learningAllowed)
+        assertFalse(field.literal)
     }
 
     @Test

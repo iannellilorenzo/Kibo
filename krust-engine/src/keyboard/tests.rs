@@ -177,7 +177,9 @@ fn a_touch_just_outside_every_key_hits_the_nearest_one_within_reach() {
     kb.shift_state = SHIFT_OFF;
     kb.pointer_down(0, key_x('b' as i32), 50.0, 0);
     assert_eq!(payload(kb.pointer_up(0)), 'b' as u32);
-    assert_eq!(kb.pointer_down(0, key_x('b' as i32), 60.0, 0) as u64 >> 48 & 0xFF, 0xFF);
+    kb.pointer_down(0, key_x('b' as i32), 63.0, 0);
+    assert_eq!(payload(kb.pointer_up(0)), 'b' as u32);
+    assert_eq!(kb.pointer_down(0, key_x('b' as i32), 65.0, 0) as u64 >> 48 & 0xFF, 0xFF);
 }
 
 #[test]
@@ -189,16 +191,20 @@ fn numeric_fields_open_the_numpad() {
 }
 
 #[test]
-fn enter_takes_the_field_action_only_in_known_apps_and_single_line_fields() {
+fn enter_takes_the_field_action_unless_the_field_has_lines_or_keeps_enter() {
     let mut kb = keyboard();
-    kb.start_editing("com.whatsapp", 1, 4);
-    assert_eq!(kb.ime_action, 4);
-    kb.start_editing("com.example.unknown", 1, 4);
-    assert_eq!(kb.ime_action, 0);
-    kb.start_editing("com.whatsapp", 1 | 0x00020000, 4);
-    assert_eq!(kb.ime_action, 0);
-    kb.start_editing("com.android.chrome", 1 | 0x10, 0);
-    assert_eq!(kb.ime_action, 2);
+    let mut action = |pkg, input_type, ime_options| {
+        kb.start_editing(pkg, input_type, ime_options);
+        kb.ime_action
+    };
+    assert_eq!(action("com.example", 1, 4), 4);
+    assert_eq!(action("com.example", 1, 0x0200_0006), 6);
+    assert_eq!(action("com.example", 1 | 0x00020000, 4), 0);
+    assert_eq!(action("com.example", 1, 0x4000_0004), 0);
+    // Asking for none, or for nothing in particular, is no action; browsers mean "go" in their address bar.
+    assert_eq!(action("com.example", 1, 1), 0);
+    assert_eq!(action("com.example", 1 | 0x10, 0), 0);
+    assert_eq!(action("com.android.chrome", 1 | 0x10, 0), 2);
 }
 
 #[test]

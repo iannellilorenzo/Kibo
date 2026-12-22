@@ -196,28 +196,6 @@ fn is_browser_package(pkg: &str) -> bool {
     )
 }
 
-fn is_recognized_action_app(pkg: &str) -> bool {
-    is_browser_package(pkg)
-        || matches!(
-            pkg,
-            "com.google.android.googlequicksearchbox"
-                | "com.google.android.apps.nexuslauncher"
-                | "com.android.vending"
-                | "com.google.android.youtube"
-                | "com.whatsapp"
-                | "com.whatsapp.w4b"
-                | "org.telegram.messenger"
-                | "org.telegram.messenger.web"
-                | "org.thoughtcrime.securesms"
-                | "com.discord"
-                | "com.google.android.apps.messaging"
-                | "com.instagram.android"
-                | "com.google.android.gm"
-                | "com.android.settings"
-                | "com.iannox.kibo"
-        )
-}
-
 fn hit_test_internal(keys: &[KeyHitbox], density: f32, x: f32, y: f32) -> i32 {
     for k in keys {
         if x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1 {
@@ -225,7 +203,8 @@ fn hit_test_internal(keys: &[KeyHitbox], density: f32, x: f32, y: f32) -> i32 {
         }
     }
 
-    let max_slop = dp_to_px(density, 14.0);
+    // As far as KeyGrid.keyAt looks: a key it lights up nearer than that must type too.
+    let max_slop = dp_to_px(density, 24.0);
     let mut best_id = -1;
     let mut best_dist_sq = max_slop * max_slop;
     for k in keys {
@@ -315,9 +294,10 @@ impl KeyboardState {
         let class_mask = input_type & 0x0000000f;
         let variation_mask = input_type & 0x00000ff0;
         let is_multiline = (input_type & 0x00020000) != 0;
+        let keeps_enter = (ime_options & 0x40000000) != 0; // IME_FLAG_NO_ENTER_ACTION
         let raw_action = ime_options & 0x000000ff;
 
-        self.ime_action = if !is_recognized_action_app(pkg) || is_multiline {
+        self.ime_action = if keeps_enter || is_multiline {
             0
         } else if raw_action > 1 {
             raw_action

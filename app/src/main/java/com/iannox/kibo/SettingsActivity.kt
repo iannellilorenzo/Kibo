@@ -273,6 +273,9 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             isFocusable = true
             isFocusableInTouchMode = true
+            // It only holds the focus so no field opens the keyboard: with a hardware keyboard the
+            // highlight would grey out the whole screen.
+            defaultFocusHighlightEnabled = false
             setBackgroundColor(uiColor(R.color.kb_background))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

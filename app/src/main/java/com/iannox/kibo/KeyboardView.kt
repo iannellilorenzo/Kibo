@@ -2,7 +2,6 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -10,22 +9,15 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.iannox.kibo.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
-import kotlin.math.ceil
-import kotlin.math.hypot
-import kotlin.math.min
 
 class KeyboardView(
     context: Context,
@@ -45,22 +37,16 @@ class KeyboardView(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
 
     private val baseBottomPad = dp(6)
-    private val keyViews = ArrayList<View>(50)
-    private val keySpecs = ArrayList<KeySpec>(50)
-    private val tempRect = Rect()
+    private val grid = KeyGrid(this)
+    private val pages = KeyPages(context, KrustBridge)
 
     private var themeMode = KiboPrefs.THEME_DYNAMIC
     private var palette = KeyboardPalette.resolve(context, themeMode)
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
-    private var numberRowEnabled = false
-    private var symbolsNumberRowEnabled = true
-    private var keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
+    private var wantedKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var splitLandscapeEnabled = true
-
-    private var customSym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
-    private var customSym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
 
     private var extraBottomPadPx = 0
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
@@ -69,21 +55,14 @@ class KeyboardView(
     private val letterTypeface = Typeface.create(keyFont, 500, false)
     private val altKeys = AltKeysPopup(this, letterTypeface) { palette }
     private val labelTypeface = Typeface.create(keyFont, 600, false)
-    private val keys = KeyViews(context, letterTypeface, labelTypeface, { palette }, ::cornerChar)
+    private val keys = KeyViews(context, letterTypeface, labelTypeface, { palette }, pages::cornerChar)
     private val keyPreview = KeyPreviewPopup(this, letterTypeface)
     private val feedback = KeyFeedback(this)
-    private var swipeUpChoices: Map<Char, Char> = emptyMap()
     private var animationsEnabled = true
     private var toolbarInSuggestionRow = false
-    // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
-    private var letterTopRow = ""
-    private var oneHandedEnabled = false
-    private var oneHandedRight = true
-    private var oneHandedWidthPct = 82
-    private var oneHandedControls: View? = null
     private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
 
-    private var lastAppliedEffectiveHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
+    private var shownKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private val tooltip = KeyboardTooltip(this) { palette }
     private var panel = Panel.NONE
     private val panelHost = object : PanelHost {
@@ -111,10 +90,9 @@ class KeyboardView(
     private val sharedRow = SharedRow(
         panelHost, toolbar, refresh = ::refreshSuggestionRow, openSettings = { openSettings(R.string.page_toolbar) }
     )
+    // Posted: rebuilding inside a child's click would remove that child mid-dispatch.
+    private val oneHanded = OneHandedFrame(panelHost) { mainHandler.post { renderLayout() } }
 
-    private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
-    private var fieldKind = FieldKind.TEXT
-    private var numpadOverrideActive = false
     private var pendingHitboxSyncAfterRelease = false
 
     private var toolbarContainer: View? = null
@@ -134,7 +112,6 @@ class KeyboardView(
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
         onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
     }
-    private var keyGeometry: Triple<String, FloatArray, FloatArray>? = null
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
     override var lastGlideTrace: GlideSampleRecorder.Trace? = null
         private set
@@ -158,38 +135,34 @@ class KeyboardView(
     private val touchedKeyboard = object : TouchedKeyboard {
         override val width: Int get() = this@KeyboardView.width
         override val height: Int get() = this@KeyboardView.height
-        override var numpadOpen: Boolean by this@KeyboardView::numpadOverrideActive
+        override var numpadOpen: Boolean by pages::numpadHeld
         override val searchingEmoji: Boolean get() = panel == Panel.EMOJI_SEARCH
         override val previewShowing: Boolean get() = keyPreview.isShowing
         override fun px(dp: Int) = dp(dp).toFloat()
-        override fun keyAt(x: Float, y: Float) = findKeyIndexAt(x, y)
-        override fun codeOf(key: Int) = keySpecs.getOrNull(key)?.code ?: 0
-        override fun keyWidth(key: Int) = keyViews[key].width
-        override fun keyHeight(key: Int) = keyViews[key].height
-        override fun keyCenterX(key: Int) = boundsOf(keyViews[key]).exactCenterX()
-        override fun keyCenterY(key: Int) = boundsOf(keyViews[key]).exactCenterY()
-        override fun alternatesOf(code: Int) = altKeysFor(code)
-        override fun cornerCharOf(key: Int): Char? {
-            val upper = KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-            return cornerChar(keySpecs[key].code, KiboPrefs.getActiveLanguage(context), upper)
-        }
+        override fun keyAt(x: Float, y: Float) = grid.keyAt(x, y)
+        override fun codeOf(key: Int) = grid.spec(key)?.code ?: 0
+        override fun keyWidth(key: Int) = grid.boundsOf(key).width()
+        override fun keyHeight(key: Int) = grid.boundsOf(key).height()
+        override fun keyCenterX(key: Int) = grid.boundsOf(key).exactCenterX()
+        override fun keyCenterY(key: Int) = grid.boundsOf(key).exactCenterY()
+        override fun alternatesOf(code: Int) = pages.alternatesOf(code)
+        override fun cornerCharOf(key: Int): Char? = pages.cornerChar(codeOf(key))
         override fun showPressed(key: Int, x: Float, y: Float) {
-            val view = keyViews[key]
-            val bounds = boundsOf(view)
+            val view = grid.view(key) ?: return
+            val bounds = grid.boundsOf(view)
             view.drawableHotspotChanged(x - bounds.left, y - bounds.top)
             view.isPressed = true
         }
-        override fun showReleased(key: Int) { keyViews.getOrNull(key)?.isPressed = false }
+        override fun showReleased(key: Int) { grid.view(key)?.isPressed = false }
         override fun showPreview(key: Int, text: String?) {
             if (!isAttachedToWindow) return
-            val spec = keySpecs.getOrNull(key) ?: return
+            val spec = grid.spec(key) ?: return
             if (spec.code <= 0 || spec.code == ' '.code || spec.label.isEmpty()) return
-            val view = keyViews[key]
-            keyPreview.show(text ?: (view as? TextView)?.text ?: spec.label, boundsOf(view))
+            keyPreview.show(text ?: (grid.view(key) as? TextView)?.text ?: spec.label, grid.boundsOf(key))
         }
         override fun hidePreview() = keyPreview.dismiss()
         override fun showAlternates(pointerId: Int, texts: List<String>, key: Int) =
-            altKeys.show(pointerId, texts, boundsOf(keyViews[key]), lastAppliedEffectiveHeightDp)
+            altKeys.show(pointerId, texts, grid.boundsOf(key), shownKeyHeightDp)
         override fun haptic(constant: Int) = triggerHaptic(constant)
         override fun click(code: Int) = feedback.click(code)
         override fun perform(action: Int, payload: Int) = onCommand(action, payload)
@@ -207,7 +180,7 @@ class KeyboardView(
         override fun allLifted() {
             if (!pendingHitboxSyncAfterRelease) return
             pendingHitboxSyncAfterRelease = false
-            syncHitboxesToRust()
+            grid.syncToEngine()
         }
     }
     private val touches = KeyTouches(touchedKeyboard, altKeys, glide, HandlerTimer(mainHandler))
@@ -226,7 +199,7 @@ class KeyboardView(
     }
 
     private fun openNumpad() {
-        numpadOverrideActive = true
+        pages.numpadHeld = true
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)
         renderLayout()
     }
@@ -243,11 +216,11 @@ class KeyboardView(
     fun refreshClipboardPanel() = clipboardPanel.refresh()
 
     fun resetTransientModes() {
-        val hadOverride = numpadOverrideActive
-        numpadOverrideActive = false
+        val hadNumpad = pages.numpadHeld
+        pages.numpadHeld = false
         val panelClosed = setPanel(Panel.NONE)
         touches.cancelNumpadHold()
-        if (hadOverride || panelClosed) {
+        if (hadNumpad || panelClosed) {
             renderLayout()
         }
     }
@@ -272,32 +245,24 @@ class KeyboardView(
         switchPanel(if (panel == target) Panel.NONE else target)
     }
 
-    /** Addresses get their own keys: "/" or "@" by the space bar, domains on the period. */
     fun setFieldKind(kind: FieldKind) {
-        fieldKind = kind
+        pages.fieldKind = kind
     }
 
     fun reloadPreferences() {
         themeMode = KiboPrefs.THEME_MODE.get(context)
         palette = KeyboardPalette.resolve(context, themeMode)
-        swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
-        oneHandedEnabled = KiboPrefs.ONE_HANDED.get(context)
-        oneHandedRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
-        oneHandedWidthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
+        oneHanded.reloadPreferences()
 
         toolbarEnabled = KiboPrefs.TOOLBAR_ENABLED.get(context)
         toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
         toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
-        emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
 
-        numberRowEnabled = KiboPrefs.NUMBER_ROW.get(context)
-        symbolsNumberRowEnabled = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
-        keyHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
+        wantedKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         splitLandscapeEnabled = KiboPrefs.SPLIT_LANDSCAPE.get(context)
 
-        customSym1Chars = CustomLayouts.sym1Chars(context)
-        customSym2Chars = CustomLayouts.sym2Chars(context)
+        pages.reloadPreferences()
 
         touches.reloadPreferences(context)
         keys.reloadPreferences()
@@ -410,7 +375,7 @@ class KeyboardView(
     private fun accessibilityOf(key: View, code: Int) = KeyAccessibility(
         press = { tapKey(key) },
         choices = {
-            altKeysFor(code).map { text ->
+            pages.alternatesOf(code).map { text ->
                 KeyAccessibility.Choice(if (text == KeyTouches.EMOJI_OPENER) context.getString(R.string.emoji) else text) { touches.writeAlternate(text) }
             }
         },
@@ -430,7 +395,7 @@ class KeyboardView(
 
     /** Presses a key as a finger would, so it goes through everything a touch does. */
     private fun tapKey(key: View) {
-        val bounds = boundsOf(key)
+        val bounds = grid.boundsOf(key)
         val x = bounds.exactCenterX()
         val y = bounds.exactCenterY()
         val now = SystemClock.uptimeMillis()
@@ -444,59 +409,36 @@ class KeyboardView(
     fun renderLayout() {
         cancelActiveTouches()
         clipboardPanel.detach()
-        keyViews.clear()
-        keySpecs.clear()
+        grid.clear()
         toolbarContainer = null
         toolbar.detach()
         sharedRow.detach()
-        oneHandedControls = null
+        oneHanded.detach()
         removeAllViews()
+
+        val layoutMode = pages.layoutMode
+        accessibilityPaneTitle = context.getString(nameOfLayout(layoutMode))
+        val shiftState = KrustBridge.getShiftState()
 
         val bounds = currentWindowBoundsPx()
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val windowWidthDp = bounds.width() / density
-        val windowHeightDp = bounds.height() / density
-        val effectiveContentWidthDp = windowWidthDp
-
-        val rustLayoutMode = KrustBridge.getLayoutMode()
-        val effectiveLayoutMode = if (numpadOverrideActive) KrustBridge.LAYOUT_NUMPAD else rustLayoutMode
-        accessibilityPaneTitle = context.getString(nameOfLayout(effectiveLayoutMode))
-        val shiftState = KrustBridge.getShiftState()
-        val isLandscape = windowWidthDp > windowHeightDp
-        val isSplit = splitLandscapeEnabled && isLandscape && windowWidthDp >= 560f
-
-        val splitGapWeight = if (isSplit) {
-            ((windowWidthDp - 480f) / 140f).coerceIn(1.3f, 3.2f)
-        } else {
-            0f
-        }
-
-        val rows = buildRows(effectiveLayoutMode, shiftState, splitGapWeight)
-        val rowCount = rows.size.coerceAtLeast(1)
+        val sizes = KeyboardSizes(windowWidthDp, bounds.height() / density, splitLandscapeEnabled)
+        val rows = pages.rows(sizes.splitGap)
 
         val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
-        val singleToolbarRowDp = if (isLandscape) 30 else 34
-        val minToolSlotDp = if (effectiveContentWidthDp < 360f) 40f else 44f
-        val maxColsPerRow = ((effectiveContentWidthDp - 8f) / minToolSlotDp).toInt().coerceAtLeast(4)
         // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
         val shareRow = showToolbar && toolbarInSuggestionRow && KiboPrefs.SUGGESTIONS_ENABLED.get(context)
-        val toolbarRowCount = if (!showToolbar || shareRow) {
-            0
-        } else if (toolbarMultiRowEnabled) {
-            ceil(toolbar.tools.size.toDouble() / maxColsPerRow).toInt().coerceAtLeast(1)
-        } else {
-            1
+        val toolbarRowCount = when {
+            !showToolbar || shareRow -> 0
+            toolbarMultiRowEnabled -> sizes.toolbarRows(toolbar.tools.size)
+            else -> 1
         }
-        val totalToolbarHeightDp = toolbarRowCount * singleToolbarRowDp
 
-        val maxKeyboardRatio = if (isLandscape) 0.58f else 0.52f
-        val availableKeysHeightDp = (windowHeightDp * maxKeyboardRatio - totalToolbarHeightDp).coerceAtLeast(124f)
         // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
         val rowScales = FloatArray(rows.size) { i -> rowHeightScales.getOrElse(rows.size - 1 - i) { 1f } }
-        val maxSafeRowHeightDp = (availableKeysHeightDp / rowScales.sum().coerceAtLeast(1f)).toInt().coerceAtLeast(31)
-        val desiredHeightDp = if (isLandscape) (keyHeightDp * 0.85f).toInt().coerceAtLeast(34) else keyHeightDp
-        val effectiveHeightDp = min(desiredHeightDp, maxSafeRowHeightDp)
-        lastAppliedEffectiveHeightDp = effectiveHeightDp
+        val keyHeightDp = sizes.keyHeightDp(wantedKeyHeightDp, rowScales, toolbarRowCount)
+        shownKeyHeightDp = keyHeightDp
 
         if (panel == Panel.EMOJI_SEARCH) {
             val strip = emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
@@ -504,7 +446,7 @@ class KeyboardView(
             toolbarContainer = strip
             addView(strip)
         } else if (shareRow) {
-            val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), effectiveContentWidthDp)
+            val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), windowWidthDp)
             val row = sharedRow.build(buildSuggestionStrip(), tools)
             toolbarContainer = row
             addView(row)
@@ -516,15 +458,15 @@ class KeyboardView(
 
         if (showToolbar && !shareRow) {
             val tbView = if (toolbarMultiRowEnabled) {
-                toolbar.buildRows(dp(singleToolbarRowDp), toolbarRowCount)
+                toolbar.buildRows(dp(sizes.toolbarRowDp), toolbarRowCount)
             } else {
-                toolbar.buildStrip(dp(singleToolbarRowDp), effectiveContentWidthDp)
+                toolbar.buildStrip(dp(sizes.toolbarRowDp), windowWidthDp)
             }
             toolbarContainer = tbView
             addView(tbView)
         }
 
-        val rowHeights = IntArray(rows.size) { dp(Math.round(effectiveHeightDp * rowScales[it])) }
+        val rowHeights = IntArray(rows.size) { dp(Math.round(keyHeightDp * rowScales[it])) }
 
         if (panel == Panel.CLIPBOARD) {
             addView(clipboardPanel.build(rowHeights.sum()))
@@ -538,7 +480,7 @@ class KeyboardView(
         }
 
         // A split keyboard already puts the keys under both thumbs, so it takes precedence.
-        val keysParent = if (oneHandedEnabled && !isSplit) buildOneHandedFrame() else this
+        val keysParent = if (oneHanded.enabled && !sizes.isSplit) oneHanded.addTo(this) else this
         val lang = KiboPrefs.getActiveLanguage(context)
         for ((rowIdx, row) in rows.withIndex()) {
             val rowLayout = LinearLayout(context).apply {
@@ -555,10 +497,9 @@ class KeyboardView(
                     continue
                 }
 
-                val key = keys.build(spec, effectiveHeightDp, effectiveLayoutMode, shiftState, lang)
+                val key = keys.build(spec, keyHeightDp, layoutMode, shiftState, lang)
                 key.accessibilityDelegate = accessibilityOf(key, spec.code)
-                keyViews.add(key)
-                keySpecs.add(spec)
+                grid.add(key, spec)
                 rowLayout.addView(key)
             }
             keysParent.addView(rowLayout)
@@ -568,7 +509,7 @@ class KeyboardView(
     private fun isToolActive(action: ToolAction): Boolean = when (action) {
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
-        KeyboardTool.ONE_HANDED -> oneHandedEnabled
+        KeyboardTool.ONE_HANDED -> oneHanded.enabled
         else -> false
     }
 
@@ -578,7 +519,7 @@ class KeyboardView(
             KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD)
             KeyboardTool.ONE_HANDED -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                setOneHanded(!oneHandedEnabled)
+                oneHanded.toggle()
             }
             KeyboardTool.SETTINGS -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -600,7 +541,7 @@ class KeyboardView(
     override fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val lang = KiboPrefs.getActiveLanguage(context)
-        for (i in keySpecs.indices) keys.updateShift(keyViews[i], keySpecs[i], shiftState, lang)
+        grid.forEach { view, spec -> keys.updateShift(view, spec, shiftState, lang) }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -608,7 +549,7 @@ class KeyboardView(
         if (touches.anyFingerDown) {
             pendingHitboxSyncAfterRelease = true
         } else {
-            syncHitboxesToRust()
+            grid.syncToEngine()
         }
     }
 
@@ -622,44 +563,8 @@ class KeyboardView(
         if (tb != null && ev.y <= tb.bottom) {
             return false
         }
-        val controls = oneHandedControls
-        return controls == null || !boundsOf(controls).contains(ev.x.toInt(), ev.y.toInt())
-    }
-
-    /** Where [view], anywhere below this one, sits in its coordinates. Good until the next call. */
-    private fun boundsOf(view: View): Rect {
-        tempRect.set(0, 0, view.width, view.height)
-        offsetDescendantRectToMyCoords(view, tempRect)
-        return tempRect
-    }
-
-    private fun findKeyIndexAt(x: Float, y: Float): Int {
-        val ix = x.toInt()
-        val iy = y.toInt()
-        for (i in keyViews.indices) {
-            if (boundsOf(keyViews[i]).contains(ix, iy)) return i
-        }
-        var bestIdx = -1
-        var bestDist = dp(24).toFloat()
-        for (i in keyViews.indices) {
-            val key = boundsOf(keyViews[i])
-            val dx = when {
-                x < key.left -> key.left - x
-                x > key.right -> x - key.right
-                else -> 0f
-            }
-            val dy = when {
-                y < key.top -> key.top - y
-                y > key.bottom -> y - key.bottom
-                else -> 0f
-            }
-            val dist = hypot(dx, dy)
-            if (dist < bestDist) {
-                bestDist = dist
-                bestIdx = i
-            }
-        }
-        return bestIdx
+        val controls = oneHanded.controls
+        return controls == null || !grid.boundsOf(controls).contains(ev.x.toInt(), ev.y.toInt())
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -686,164 +591,18 @@ class KeyboardView(
 
     private fun onGlided(stroke: GlideTracker.Stroke) {
         val candidates = GlideTracker.decode(stroke.xs, stroke.ys, stroke.prevWord)
-        lastGlideTrace = keyGeometry?.let { (chars, kxs, kys) ->
-            GlideSampleRecorder.Trace(stroke.xs, stroke.ys, chars, kxs, kys, height / width.toFloat())
+        lastGlideTrace = grid.letters?.let {
+            GlideSampleRecorder.Trace(stroke.xs, stroke.ys, it.chars, it.xs, it.ys, height / width.toFloat())
         }
         onGlideCandidates?.invoke(candidates, stroke.initialCharCommitted, stroke.startShift, true)
     }
-
-    /** What a long press on [code] offers: accents, domain endings in addresses, or symbols. */
-    private fun altKeysFor(code: Int): List<String> {
-        val lang = KiboPrefs.getActiveLanguage(context)
-        val upper = KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
-            KrustBridge.getShiftState() > KrustBridge.SHIFT_OFF
-        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
-        if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
-        val symbols = KrustBridge.getAlternates(code).map(Char::toString)
-        return if (code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols
-    }
-
-    private fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
-        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])
 
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
     private fun onCommand(action: Int, payload: Int): Boolean =
         if (panel == Panel.EMOJI_SEARCH) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
 
-    private fun syncHitboxesToRust() {
-        val count = keyViews.size
-        if (count == 0) return
-        val ids = IntArray(count)
-        val codes = IntArray(count)
-        val bounds = FloatArray(count * 4)
-
-        for (i in 0 until count) {
-            val key = boundsOf(keyViews[i])
-            ids[i] = i
-            codes[i] = keySpecs[i].code
-            val b = i * 4
-            bounds[b] = key.left.toFloat()
-            bounds[b + 1] = key.top.toFloat()
-            bounds[b + 2] = key.right.toFloat()
-            bounds[b + 3] = key.bottom.toFloat()
-        }
-
-        KrustBridge.updateKeyMap(ids, codes, bounds)
-
-        if (width > 0 && height > 0) {
-            val chars = StringBuilder()
-            val xs = ArrayList<Float>(26)
-            val ys = ArrayList<Float>(26)
-            val wF = width.toFloat()
-            val hF = height.toFloat()
-            for (i in 0 until count) {
-                val c = keySpecs[i].code
-                if (c > 0 && c.toChar().isLetter()) {
-                    val b = i * 4
-                    val cx = (bounds[b] + bounds[b + 2]) * 0.5f
-                    val cy = (bounds[b + 1] + bounds[b + 3]) * 0.5f
-                    chars.append(c.toChar().lowercaseChar())
-                    xs.add((cx / wF).coerceIn(0f, 1f))
-                    ys.add((cy / hF).coerceIn(0f, 1f))
-                }
-            }
-            if (chars.isNotEmpty()) {
-                val geometry = Triple(chars.toString(), xs.toFloatArray(), ys.toFloatArray())
-                keyGeometry = geometry
-                KrustBridge.safeUpdateKeyGeometry(geometry.first, geometry.second, geometry.third)
-            }
-        }
-    }
-
-    private fun setOneHanded(enabled: Boolean) {
-        oneHandedEnabled = enabled
-        KiboPrefs.ONE_HANDED.set(context, enabled)
-        // Rebuilding inside a child's click would remove that child mid-dispatch.
-        mainHandler.post { renderLayout() }
-    }
-
-    /** Adds the one-handed row (keys plus a side column of controls) and returns the keys column. */
-    private fun buildOneHandedFrame(): LinearLayout {
-        val keysColumn = LinearLayout(context).apply {
-            orientation = VERTICAL
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, oneHandedWidthPct.toFloat())
-        }
-        val controls = LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, (100 - oneHandedWidthPct).toFloat())
-            addView(oneHandedButton(
-                if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right,
-                context.getString(R.string.one_handed_switch_side)
-            ) {
-                oneHandedRight = !oneHandedRight
-                KiboPrefs.ONE_HANDED_RIGHT.set(context, oneHandedRight)
-                mainHandler.post { renderLayout() }
-            })
-            addView(oneHandedButton(R.drawable.ic_one_handed_exit, context.getString(R.string.full_width_keyboard)) { setOneHanded(false) })
-        }
-        oneHandedControls = controls
-        addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            if (oneHandedRight) {
-                addView(controls)
-                addView(keysColumn)
-            } else {
-                addView(keysColumn)
-                addView(controls)
-            }
-        })
-        return keysColumn
-    }
-
-    private fun oneHandedButton(iconRes: Int, description: String, onClick: () -> Unit) =
-        ImageButton(context).apply {
-            setImageResource(iconRes)
-            imageTintList = ColorStateList.valueOf(palette.keyText)
-            scaleType = ImageView.ScaleType.CENTER
-            contentDescription = description
-            background = keys.background(KeySpec.STYLE_ACTION)
-            layoutParams = LayoutParams(dp(40), dp(40)).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) }
-            setOnClickListener {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                onClick()
-            }
-        }
-
-    private fun buildRows(layoutMode: Int, shiftState: Int, splitGap: Float): List<List<KeySpec>> {
-        val rows = KeyRows(KrustBridge.getImeAction(), splitGap)
-        return when (layoutMode) {
-            KrustBridge.LAYOUT_SYMBOLS -> rows.symbols(customSym1Chars, symbolsNumberRowEnabled)
-            KrustBridge.LAYOUT_SYMBOLS_ALT -> rows.moreSymbols(customSym2Chars, symbolsNumberRowEnabled)
-            KrustBridge.LAYOUT_NUMPAD -> rows.numpad(
-                when {
-                    !numpadOverrideActive -> null
-                    KrustBridge.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
-                    else -> KEY_EXIT_NUMPAD_OVERRIDE
-                }
-            )
-            else -> {
-                val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
-                letterTopRow = letters[0]
-                rows.letters(
-                    letters,
-                    shiftState,
-                    numberRowEnabled,
-                    KeyboardLayouts.commaKey(fieldKind),
-                    emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
-                )
-            }
-        }
-    }
-
-    private fun resolveSuggestionAccentColor(): Int {
-        return if (themeMode == KiboPrefs.THEME_DYNAMIC) {
-            palette.keyEnterBg
-        } else {
-            KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
-        }
-    }
+    private fun resolveSuggestionAccentColor(): Int =
+        if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {

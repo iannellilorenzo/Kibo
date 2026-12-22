@@ -46,7 +46,15 @@ interface WritingEngine : LearningEngine {
     fun getImeAction(): Int
 }
 
-object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine {
+/** What the keys of a page depend on in the engine, which host tests replace too. */
+interface PageEngine {
+    fun getLayoutMode(): Int
+    fun getShiftState(): Int
+    fun getImeAction(): Int
+    fun getAlternates(code: Int): String
+}
+
+object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -93,7 +101,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine {
     external override fun onPointerUp(pointerId: Int): Long
     external override fun onPointerCancel()
     external override fun onDirectChar(codepoint: Int): Long
-    external fun getAlternates(code: Int): String
+    external override fun getAlternates(code: Int): String
     external override fun getLayoutMode(): Int
     external override fun getShiftState(): Int
     external override fun setAutoShift(capitalize: Boolean): Boolean

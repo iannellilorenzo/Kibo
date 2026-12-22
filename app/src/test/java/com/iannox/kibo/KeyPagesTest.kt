@@ -1,0 +1,133 @@
+package com.iannox.kibo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class KeyPagesTest {
+
+    @get:Rule
+    val files = TemporaryFolder()
+
+    private object Engine : PageEngine {
+        var layout = KrustBridge.LAYOUT_LETTERS
+        var shift = KrustBridge.SHIFT_OFF
+        override fun getLayoutMode() = layout
+        override fun getShiftState() = shift
+        override fun getImeAction() = 0
+        override fun getAlternates(code: Int) = ";:"
+    }
+
+    private lateinit var context: FakeContext
+    private lateinit var pages: KeyPages
+
+    @Before
+    fun setUp() {
+        context = FakeContext(files.root)
+        Engine.layout = KrustBridge.LAYOUT_LETTERS
+        Engine.shift = KrustBridge.SHIFT_OFF
+        pages = KeyPages(context, Engine)
+        pages.reloadPreferences()
+    }
+
+    private fun write(lang: String) {
+        KiboPrefs.prefs(context).edit().putString("active_language_code", lang).apply()
+        pages.rows(0f)
+    }
+
+    private fun codes() = pages.rows(0f).flatten().map { it.code }
+
+    @Test
+    fun eachPageHasItsOwnKeys() {
+        assertTrue('q'.code in codes())
+        Engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertEquals('1'.code, codes().first())
+        assertTrue(KrustBridge.KEY_TO_LETTERS in codes())
+        Engine.layout = KrustBridge.LAYOUT_SYMBOLS_ALT
+        assertTrue(CustomLayouts.DEFAULT_SYM2_CHARS[0].code in codes())
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertEquals('7'.code, codes().first())
+    }
+
+    @Test
+    fun aHeldNumpadCoversThePageItWasOpenedFromAndGoesBackToTheLetters() {
+        pages.numpadHeld = true
+        assertEquals(KrustBridge.LAYOUT_NUMPAD, pages.layoutMode)
+        assertTrue(KeySpec.KEY_EXIT_NUMPAD_OVERRIDE in codes())
+        Engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertTrue(KrustBridge.KEY_TO_LETTERS in codes())
+        pages.numpadHeld = false
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, pages.layoutMode)
+    }
+
+    @Test
+    fun theNumpadOfANumberFieldHasNoWayOut() {
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertFalse(KrustBridge.KEY_TO_LETTERS in codes())
+        assertFalse(KeySpec.KEY_EXIT_NUMPAD_OVERRIDE in codes())
+    }
+
+    @Test
+    fun numberRowsFollowTheirOwnSettings() {
+        assertFalse('1'.code in codes())
+        KiboPrefs.NUMBER_ROW.set(context, true)
+        KiboPrefs.SYMBOLS_NUMBER_ROW.set(context, false)
+        pages.reloadPreferences()
+        assertEquals('1'.code, codes().first())
+        Engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertFalse('1'.code in codes())
+    }
+
+    @Test
+    fun aHeldLetterOffersItsAccentsAndTheDigitOfItsPlace() {
+        write("IT")
+        assertTrue(pages.alternatesOf('e'.code).containsAll(listOf("è", "3")))
+        assertFalse(pages.alternatesOf('a'.code).any { it[0].isDigit() })
+        write("FR")
+        assertTrue("1" in pages.alternatesOf('a'.code))
+        assertFalse(pages.alternatesOf('q'.code).any { it[0].isDigit() })
+    }
+
+    @Test
+    fun accentsAreCapitalOnlyWhereTheLettersAre() {
+        write("IT")
+        Engine.shift = KrustBridge.SHIFT_ONCE
+        assertTrue("È" in pages.alternatesOf('e'.code))
+        Engine.layout = KrustBridge.LAYOUT_SYMBOLS
+        assertTrue("è" in pages.alternatesOf('e'.code))
+    }
+
+    @Test
+    fun aHeldPeriodOffersDomainsInAnAddress() {
+        write("IT")
+        assertEquals(listOf(";", ":"), pages.alternatesOf('.'.code))
+        pages.fieldKind = FieldKind.EMAIL
+        assertEquals(".com", pages.alternatesOf('.'.code).first())
+        assertTrue('@'.code in codes())
+    }
+
+    @Test
+    fun emojiOpenFromTheCommaOnlyWithoutAKeyOfTheirOwn() {
+        assertEquals(listOf(KeyTouches.EMOJI_OPENER, ";", ":"), pages.alternatesOf(','.code))
+        assertFalse(KeySpec.KEY_EMOJI in codes())
+        KiboPrefs.EMOJI_KEY_PLACEMENT.set(context, KiboPrefs.EMOJI_KEY_OWN)
+        pages.reloadPreferences()
+        assertEquals(listOf(";", ":"), pages.alternatesOf(','.code))
+        assertTrue(KeySpec.KEY_EMOJI in codes())
+    }
+
+    @Test
+    fun aSwipeUpTypesTheUsersChoiceInTheCaseOfTheLetters() {
+        write("IT")
+        assertEquals('3', pages.cornerChar('e'.code))
+        KiboPrefs.setSwipeUpChoice(context, 'e', 'è')
+        pages.reloadPreferences()
+        assertEquals('è', pages.cornerChar('e'.code))
+        Engine.shift = KrustBridge.SHIFT_CAPS
+        assertEquals('È', pages.cornerChar('e'.code))
+    }
+}

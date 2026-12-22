@@ -1,0 +1,80 @@
+package com.iannox.kibo
+
+import android.content.Context
+import com.iannox.kibo.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
+
+/** Which keys the page on show has, for the user's layout and the field written in, and what holding them offers. */
+internal class KeyPages(private val context: Context, private val engine: PageEngine) {
+    /** Addresses get their own keys: "/" or "@" by the space bar, domains on the period. */
+    var fieldKind = FieldKind.TEXT
+
+    /** The numpad a long press opened, over the page the engine is on. */
+    var numpadHeld = false
+
+    val layoutMode: Int get() = if (numpadHeld) KrustBridge.LAYOUT_NUMPAD else engine.getLayoutMode()
+
+    private var numberRow = false
+    private var symbolsNumberRow = true
+    private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
+    private var sym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
+    private var sym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
+    private var swipeUpChoices: Map<Char, Char> = emptyMap()
+
+    // The letter layout's top row: a key's digit alternate follows its place there (AZERTY's a gets 1).
+    private var letterTopRow = ""
+
+    fun reloadPreferences() {
+        numberRow = KiboPrefs.NUMBER_ROW.get(context)
+        symbolsNumberRow = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
+        emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
+        sym1Chars = CustomLayouts.sym1Chars(context)
+        sym2Chars = CustomLayouts.sym2Chars(context)
+        swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
+    }
+
+    /** [splitGap] is the weight of the space between the halves of a split keyboard, 0 for a whole one. */
+    fun rows(splitGap: Float): List<List<KeySpec>> {
+        val rows = KeyRows(engine.getImeAction(), splitGap)
+        return when (layoutMode) {
+            KrustBridge.LAYOUT_SYMBOLS -> rows.symbols(sym1Chars, symbolsNumberRow)
+            KrustBridge.LAYOUT_SYMBOLS_ALT -> rows.moreSymbols(sym2Chars, symbolsNumberRow)
+            KrustBridge.LAYOUT_NUMPAD -> rows.numpad(
+                when {
+                    !numpadHeld -> null
+                    engine.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
+                    else -> KEY_EXIT_NUMPAD_OVERRIDE
+                }
+            )
+            else -> {
+                val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
+                letterTopRow = letters[0]
+                rows.letters(
+                    letters,
+                    engine.getShiftState(),
+                    numberRow,
+                    KeyboardLayouts.commaKey(fieldKind),
+                    emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
+                )
+            }
+        }
+    }
+
+    /** What a long press on [code] offers: accents, domain endings in addresses, or symbols. */
+    fun alternatesOf(code: Int): List<String> {
+        val lang = KiboPrefs.getActiveLanguage(context)
+        val upper = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS && isShifted()
+        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
+        if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
+        val symbols = engine.getAlternates(code).map(Char::toString)
+        val opensEmoji = code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA
+        return if (opensEmoji) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols
+    }
+
+    /** What a swipe up on [code] types now. */
+    fun cornerChar(code: Int): Char? = cornerChar(code, KiboPrefs.getActiveLanguage(context), isShifted())
+
+    fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
+        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])
+
+    private fun isShifted() = engine.getShiftState() > KrustBridge.SHIFT_OFF
+}

@@ -361,6 +361,10 @@ Kibo/
 │   ├── KeyboardView.kt           # Puts the keyboard together
 │   ├── KeyTouches.kt             # What the fingers on the keys mean: taps, holds, glides, swipes up
 │   ├── KeyRows.kt / KeyViews.kt  # Which keys each page has, and how they look
+│   ├── KeyPages.kt               # The page on show, and what holding its keys offers
+│   ├── KeyGrid.kt                # Where each key is, for fingers and for the engine
+│   ├── KeyboardSizes.kt          # How high the keys are, and when the keyboard splits
+│   ├── OneHandedFrame.kt         # One-handed mode's side column
 │   ├── KeyPreviewPopup.kt        # Enlarged character above a pressed key
 │   ├── KeyFeedback.kt            # Vibration and key sounds
 │   ├── KeyboardToolbar.kt        # Toolbar buttons, scrolling or in rows

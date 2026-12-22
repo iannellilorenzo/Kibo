@@ -326,7 +326,7 @@ class Walk:
                 time.sleep(step)
 
     def glide(self, word):
-        """[word] has to be in the few that come with Kibo: another writes nothing."""
+        """[word] has to be one that comes with Kibo: another writes nothing."""
         points = [self._at(letter) for letter in word]
         path = [
             (0, (x + (to_x - x) * i // 6, y + (to_y - y) * i // 6))
@@ -591,6 +591,23 @@ def clipboard(walk):
     walk.look("pasted")
 
 
+def incognito(walk):
+    walk.open(toolbar_multi_row=True, incognito=True)
+    walk.open_empty_clipboard()
+    walk.tap("Clipboard history")
+    walk.find()
+    walk.tap(*"hi", "Select all", "Copy")
+    walk.shot("on")
+    walk.tap("Clipboard history")
+    walk.look("copied")
+    walk.shot("copied")
+    walk.tap("Clipboard history")
+    walk.find()
+    # Not kept, and still there to paste.
+    walk.tap("o", "Paste")
+    walk.look("pasted")
+
+
 def autofill(walk):
     """What a password manager offers, in the suggestion bar."""
     kept = walk.sh("settings get secure autofill_service").strip()
@@ -672,7 +689,8 @@ def settings(walk):
 SCENES = {
     scene.__name__.replace("_", "-"): scene
     for scene in (
-        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, autofill, settings
+        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, incognito, autofill,
+        settings
     )
 }
 

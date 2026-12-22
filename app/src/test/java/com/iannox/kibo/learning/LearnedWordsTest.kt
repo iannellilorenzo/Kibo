@@ -2,6 +2,7 @@ package com.iannox.kibo.learning
 
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
+import com.iannox.kibo.Languages
 import com.iannox.kibo.LearningEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -125,6 +126,13 @@ class LearnedWordsTest {
         record("zurbolo")
         assertEquals(setOf("IT"), stored()["zurbolo"]?.languages)
         language("EN")
+        record("zurbolo")
+        assertEquals(setOf("IT", "EN"), stored()["zurbolo"]?.languages)
+    }
+
+    @Test
+    fun aWordBelongsToAllTheLanguagesWrittenTogether() {
+        FakePreferences.edit().putInt("languages_together", Languages.mask(setOf("IT", "EN"))).apply()
         record("zurbolo")
         assertEquals(setOf("IT", "EN"), stored()["zurbolo"]?.languages)
     }

@@ -66,12 +66,11 @@ object PersonalWords {
         }
     }
 
-    fun matchShortcut(context: Context, typedToken: String, activeLang: String): PersonalWord? {
+    fun matchShortcut(context: Context, typedToken: String, languages: List<String>): PersonalWord? {
         val clean = typedToken.trim()
         if (clean.isEmpty()) return null
-        val language = Languages.normalize(activeLang)
         return list(context).firstOrNull {
-            it.shortcut.isNotEmpty() && language in it.languages && it.shortcut.equals(clean, ignoreCase = true)
+            it.shortcut.isNotEmpty() && languages.any(it.languages::contains) && it.shortcut.equals(clean, ignoreCase = true)
         }
     }
 

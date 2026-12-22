@@ -64,6 +64,9 @@ with another the swipe also fits, and that one comes first.
 - **One-handed mode**, an automatic split layout in landscape, and keys that follow the field:
   `/` and `.com` in address bars, `@` in email fields.
 
+- **Passwords and codes in the bar:** what your password manager offers for a login shows above
+  the keys, one tap away. Kibo gives it the space and cannot read it.
+
 ### 😀 Emoji, clipboard and a toolbar that work for you
 - **Emoji:** every Unicode 15.1 emoji, searchable by name in your language, with a skin tone
   remembered per emoji. Typing `pizza` offers 🍕.
@@ -76,7 +79,8 @@ with another the swipe also fits, and that one comes first.
 
 ### 🌍 Five languages, real dictionaries
 Italian, English, Spanish, German and French, switched from the space bar, each with its own
-layout and accent order. Import AOSP `.dict` files (e.g. HeliBoard's) or plain frequency lists:
+layout and accent order. Pick the ones you mix and Kibo suggests and corrects in all of them at
+once, with no switching. Import AOSP `.dict` files (e.g. HeliBoard's) or plain frequency lists:
 word pairs give sentence context from day one. A personal dictionary holds your exact spellings
 and text shortcuts, and imports and exports Gboard's TSV. Kibo's own screens and buttons
 speak English or Italian, picked in **Preferences** or following the phone.
@@ -114,7 +118,9 @@ to one JSON file and restore it on any phone.
   * a double Space ends the sentence;
   * English `i` becomes `I`;
   * capitalization follows the editor's caps mode and stays off in email, URL and password fields;
-  * password and phone fields get exactly what the keys say, with nothing in the bar.
+  * password and phone fields get exactly what the keys say, with no words in the bar.
+* **Autofill in the suggestion bar:** logins and codes from the system's autofill service scroll in
+  place of the words, until you type some. Turned off, Android shows its own menu below the field.
 * **Paired brackets and quotes:** pairing is switchable per pair. It wraps a selection and steps
   over the closing character.
 * **Removing a suggestion:** drag it up (with Undo), or long-press it and confirm. Removed words
@@ -174,6 +180,8 @@ to one JSON file and restore it on any phone.
 
   Imports are validated, with the word count shown, and each dictionary is tagged with its
   languages so words never leak between them. German and French need an imported dictionary.
+* **Languages written together:** off by default. While the keyboard is on one of those you pick,
+  taps, swipes, next words, shortcuts and emoji draw on all of them; the space bar shows which.
 * **Accents and elisions:**
   * elided forms (`l'ho`, `c'era`, `don't`) come from AOSP dictionaries;
   * an unknown elision (`dell'acqua`) is learned as its word;
@@ -358,6 +366,7 @@ Kibo/
 │   ├── KiboImeService.kt         # InputMethodService lifecycle, toolbar edits, image paste
 │   ├── WordWriter.kt             # What keys, swipes and picks write: spaces, corrections, undo
 │   ├── WordSuggestions.kt        # What the suggestion bar shows for the text at the cursor
+│   ├── InlineAutofill.kt         # Logins and codes other apps draw in the suggestion bar
 │   ├── WordLearning.kt           # What written words teach, and what undoing them unteaches
 │   ├── WritingField.kt           # What a field allows: correction, learning, capitals
 │   ├── KeyboardView.kt           # Puts the keyboard together

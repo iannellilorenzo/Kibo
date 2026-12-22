@@ -20,6 +20,14 @@ class LanguagesTest {
     }
 
     @Test
+    fun aLanguageTakesAlongOnlyThoseItIsWrittenTogetherWith() {
+        val together = Languages.mask(setOf("IT", "EN", "FR"))
+        assertEquals(listOf("EN", "IT", "FR"), Languages.writtenWith("EN", together))
+        assertEquals(listOf("DE"), Languages.writtenWith("DE", together))
+        assertEquals(listOf("IT"), Languages.writtenWith("IT", 0))
+    }
+
+    @Test
     fun localesNameTheSupportedLanguages() {
         assertEquals("IT", Languages.supported("it"))
         assertEquals("EN", Languages.supported("en_US"))

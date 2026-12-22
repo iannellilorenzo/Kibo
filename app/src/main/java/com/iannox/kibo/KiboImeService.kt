@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.ClipDescription
 import android.content.Context
 import android.inputmethodservice.InputMethodService
+import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
@@ -13,6 +14,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
@@ -25,6 +28,7 @@ class KiboImeService : InputMethodService() {
     private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) { keyboardView?.refreshClipboardPanel() }
+    private val inlineAutofill = InlineAutofill(this) { keyboardView?.showInlineOffers(it) }
 
     private var fieldKind = FieldKind.TEXT
     private var lastField: Pair<String?, Int?>? = null
@@ -169,6 +173,18 @@ class KiboImeService : InputMethodService() {
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         writer.showField()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        inlineAutofill.clear()
+    }
+
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? = inlineAutofill.request()
+
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        inlineAutofill.onAnswer(response.inlineSuggestions)
+        return true
     }
 
     override fun onWindowHidden() {

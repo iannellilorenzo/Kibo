@@ -83,6 +83,12 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     correctionBody.addView(autoCorrectRow)
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
+        title = getString(R.string.inline_autofill),
+        subtitle = getString(R.string.inline_autofill_desc),
+        setting = KiboPrefs.INLINE_AUTOFILL
+    ))
+    correctionBody.addView(divider())
+    correctionBody.addView(createBoolSettingSwitch(
         title = getString(R.string.undo_autocorrect),
         subtitle = getString(R.string.undo_autocorrect_desc),
         setting = KiboPrefs.UNDO_AUTOCORRECT
@@ -99,6 +105,8 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         subtitle = getString(R.string.split_words_desc),
         setting = KiboPrefs.SPLIT_WORDS
     ))
+    correctionBody.addView(divider())
+    correctionBody.addView(createLanguagesTogetherSection())
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
         title = getString(R.string.emoji_suggestions),
@@ -145,6 +153,31 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     )
 }
 
+/** One chip per language; the keyboard on any of those picked writes in all of them. */
+private fun SettingsActivity.createLanguagesTogetherSection(): View {
+    val setting = KiboPrefs.LANGUAGES_TOGETHER
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(8))
+        addView(subsectionTitle(getString(R.string.languages_together)))
+        addView(subsectionSubtitle(getString(R.string.languages_together_desc)))
+        addView(LinearLayout(context).apply {
+            setPadding(0, dp(6), 0, 0)
+            for (lang in Languages.SUPPORTED) {
+                val bit = Languages.mask(lang)
+                addView(toggleChip(
+                    label = lang,
+                    description = KeyboardLayouts.spaceLabel(lang),
+                    isOn = { setting.get(context) and bit != 0 },
+                    toggle = { setting.set(context, setting.get(context) xor bit) }
+                ).apply {
+                    if (lang == Languages.SUPPORTED.last()) (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+                })
+            }
+        })
+    }
+}
+
 /** One chip per pair, each turned on or off by itself. */
 private fun SettingsActivity.createAutoPairSection(): View {
     val section = LinearLayout(this).apply {
@@ -165,7 +198,12 @@ private fun SettingsActivity.createAutoPairSection(): View {
             ).apply { topMargin = dp(6) }
         }
         for ((i, pair) in rowPairs.withIndex()) {
-            row.addView(autoPairChip(pair).apply {
+            row.addView(toggleChip(
+                label = "${pair[0]} ${pair[1]}",
+                description = getString(R.string.close_pair, pair),
+                isOn = { pair in KiboPrefs.getAutoPairs(this) },
+                toggle = { KiboPrefs.setAutoPairEnabled(this, pair, pair !in KiboPrefs.getAutoPairs(this)) }
+            ).apply {
                 if (i == perRow - 1) (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
             })
         }
@@ -174,25 +212,30 @@ private fun SettingsActivity.createAutoPairSection(): View {
     return section
 }
 
-private fun SettingsActivity.autoPairChip(pair: String) = TextView(this).apply {
-    text = "${pair[0]} ${pair[1]}"
+private fun SettingsActivity.toggleChip(
+    label: String,
+    description: String,
+    isOn: () -> Boolean,
+    toggle: () -> Unit
+) = TextView(this).apply {
+    text = label
     gravity = Gravity.CENTER
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
     typeface = mediumFont
-    contentDescription = getString(R.string.close_pair, pair)
+    contentDescription = description
     setPadding(0, dp(10), 0, dp(10))
     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
         marginEnd = dp(6)
     }
     fun render() {
-        val on = pair in KiboPrefs.getAutoPairs(this@autoPairChip)
+        val on = isOn()
         isSelected = on
         setTextColor(uiColor(if (on) R.color.key_enter_text else R.color.key_text))
         background = rippleBackground(16, uiColor(if (on) R.color.key_enter_bg else R.color.kb_background))
     }
     render()
     setOnClickListener {
-        KiboPrefs.setAutoPairEnabled(this@autoPairChip, pair, !isSelected)
+        toggle()
         render()
     }
 }

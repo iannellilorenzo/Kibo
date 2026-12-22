@@ -396,6 +396,10 @@
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
+    <string name="inline_autofill">Passwords and codes in the bar</string>
+    <string name="inline_autofill_desc">Shows what your password manager offers for a field; Kibo places it without being able to read it</string>
+    <string name="languages_together">Languages written together</string>
+    <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others. Each needs its own dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
     <string name="auto_capitalization">Auto-capitalization</string>

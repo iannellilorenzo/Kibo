@@ -169,4 +169,7 @@ object KeyboardLayouts {
         val locale = Locale.forLanguageTag(lang.lowercase())
         return locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
     }
+
+    /** What the space bar shows for the languages being written: a name, or the codes of several. */
+    fun spaceLabel(languages: List<String>): String = languages.singleOrNull()?.let(::spaceLabel) ?: languages.joinToString(" · ")
 }

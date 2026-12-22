@@ -3,6 +3,7 @@
 //! `KIBO_DICT_IT` / `KIBO_DICT_EN` point at the dictionaries imported on device, `KIBO_TEXT_IT` /
 //! `KIBO_TEXT_EN` at text with one sentence per line (Tatoeba exports work well). Run with:
 //! `cargo test --release --lib typing_eval -- --ignored --nocapture`
+//! `KIBO_EVAL_TOGETHER=1` types each text with both languages in use, as when they are written together.
 //!
 //! Each tap lands around its key with Gaussian noise, now and then a letter is left out, doubled
 //! or swapped, and accents are never typed. A word then ends with Space, which writes the first
@@ -171,23 +172,31 @@ fn typing_eval() {
     // Tune on the first half of the text, confirm on the other.
     let skip: usize = std::env::var("KIBO_EVAL_SKIP").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     let examples: usize = std::env::var("KIBO_EVAL_EXAMPLES").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
-    for (lang, mask) in [("IT", LANG_IT), ("EN", LANG_EN)] {
-        let (Some(dict), Ok(path)) = (read_dict(&format!("KIBO_DICT_{lang}")), std::env::var(format!("KIBO_TEXT_{lang}"))) else {
-            println!("KIBO_DICT_{lang} or KIBO_TEXT_{lang} not set, skipping");
+    let together = std::env::var("KIBO_EVAL_TOGETHER").is_ok();
+    let languages = [("IT", LANG_IT), ("EN", LANG_EN)];
+    for (lang, mask) in languages {
+        let Ok(path) = std::env::var(format!("KIBO_TEXT_{lang}")) else {
+            println!("KIBO_TEXT_{lang} not set, skipping");
             continue;
         };
         let text = std::fs::read_to_string(path).expect("readable sentences");
         let sentences: Vec<&str> = text.lines().skip(skip).take(per_run).collect();
         let mut engine = PredictorEngine::new();
-        match &dict.aosp {
-            Some(bytes) => {
-                engine.merge_aosp_dictionary(bytes, mask).expect("readable AOSP dictionary");
+        let in_use = languages.into_iter().filter(|&(_, m)| together || m == mask);
+        let mut active = 0;
+        for (lang, mask) in in_use {
+            let dict = read_dict(&format!("KIBO_DICT_{lang}")).expect("KIBO_DICT_IT and KIBO_DICT_EN");
+            match &dict.aosp {
+                Some(bytes) => {
+                    engine.merge_aosp_dictionary(bytes, mask).expect("readable AOSP dictionary");
+                }
+                None => engine.merge_dictionary(&dict.text, mask),
             }
-            None => engine.merge_dictionary(&dict.text, mask),
+            let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());
+            engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), mask);
+            active |= mask;
         }
-        let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());
-        engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), mask);
-        engine.set_active_language_mask(mask);
+        engine.set_active_language_mask(active);
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         for typist in TYPISTS {
             let mut t = Tally::default();

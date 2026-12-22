@@ -130,7 +130,7 @@ object KiboDictionaryLoader {
 
     /** What the engine in use follows at once, dictionaries loaded or not. */
     private fun applySettings(context: Context) = synchronized(KiboPrefs) {
-        KrustBridge.safeSetActiveLanguageMask(Languages.mask(KiboPrefs.getActiveLanguage(context)))
+        KiboPrefs.syncLanguages(context)
         KrustBridge.safeSetBlockedWords(LearnedWords.blocked(context))
         KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(context))
         KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(context))

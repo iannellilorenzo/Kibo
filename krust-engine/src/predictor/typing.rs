@@ -7,6 +7,11 @@ use super::*;
 /// Typed-word beam width and how many letters a completion may add.
 const PREDICT_BEAM_WIDTH: usize = 56;
 const PREDICT_COMPLETION_CHARS: usize = 3;
+/// What French shortens before a vowel ("j'aime", "qu'il").
+const FRENCH_ELIDED: [&str; 15] =
+    ["c", "d", "j", "l", "m", "n", "s", "t", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu", "quelqu"];
+/// What follows the apostrophe of an English contraction, and never one that shortens a word.
+const ENGLISH_ENDINGS: [&str; 7] = ["t", "s", "d", "m", "ll", "re", "ve"];
 /// `PredictScratch::paths` index of the empty prefix.
 const ROOT_PATH: u32 = u32::MAX;
 
@@ -632,7 +637,8 @@ impl PredictorEngine {
 
     /// An Italian or French apostrophe that spells no word is an elision ("dell'acqua", "j'aime"):
     /// the word after it is predicted on its own, so the article in front is never corrected away.
-    /// In other languages it is a letter like any other ("didn'r" is "didn't").
+    /// In other languages it is a letter like any other ("didn'r" is "didn't"), so beside English
+    /// only the words that do get shortened count: "Ken's" is no "ken'" before a "si".
     fn predict_after_elision(
         &self,
         typed_word: &str,
@@ -647,15 +653,20 @@ impl PredictorEngine {
             .char_indices()
             .rfind(|&(_, c)| normalize_apostrophe(c) == '\'')?;
         let (head, tail) = typed_word.split_at(at + apostrophe.len_utf8());
-        if tail.is_empty() {
+        let beside_english = self.inner.active_lang_mask & LANG_EN != 0;
+        if tail.is_empty() || (beside_english && ENGLISH_ENDINGS.iter().any(|end| end.eq_ignore_ascii_case(tail))) {
             return None;
         }
+        let (article, mark) = head.split_at(at);
+        let article = match self.elided_meant(article, tap_xs, tap_ys) {
+            Some(meant) => meant,
+            None if beside_english && !self.elides(article) => return None,
+            None => article,
+        };
         let head_taps = head.chars().count();
         let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
         let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
         let words = self.predict(tail, tail_xs, tail_ys, "", max_results);
-        let (article, mark) = head.split_at(at);
-        let article = self.elided_meant(article, tap_xs, tap_ys).unwrap_or(article);
         Some(words.into_iter().map(|w| format!("{article}{mark}{w}")).collect())
     }
 
@@ -675,6 +686,13 @@ impl PredictorEngine {
         let ending = &typed_word[owner.len()..];
         let owners = self.predict(owner, tap_xs, tap_ys, prev_word, max_results);
         (!owners.is_empty()).then(|| owners.into_iter().map(|w| format!("{w}{ending}")).collect())
+    }
+
+    /// Whether `head` is a word one of the active languages writes shortened before an apostrophe.
+    fn elides(&self, head: &str) -> bool {
+        let mask = self.inner.active_lang_mask;
+        let is_head = |word: &&str| word.eq_ignore_ascii_case(head);
+        (mask & LANG_IT != 0 && ELIDED.iter().any(is_head)) || (mask & LANG_FR != 0 && FRENCH_ELIDED.iter().any(is_head))
     }
 
     /// The shortened word (lowercase) a slip turned into `head` ("dwll'" for "dell'"), if it is one.

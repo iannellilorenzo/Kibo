@@ -181,6 +181,17 @@ class WordWriterTest {
     }
 
     @Test
+    fun languagesWrittenTogetherShareShortcutsAndLeaveTheItalianArticle() {
+        PersonalWords.merge(context, listOf(PersonalWord("", "per favore", setOf("IT"), "pf")))
+        type("pf ")
+        shows("pf |")
+        FakePreferences.edit().putInt("languages_together", Languages.mask(setOf("IT", "EN"))).apply()
+        openField()
+        type("pf i ")
+        shows("per favore i |")
+    }
+
+    @Test
     fun backspaceRightAfterACorrectionBringsBackTheTypedWordForGood() {
         type("teh ")
         backspace()

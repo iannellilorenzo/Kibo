@@ -33,13 +33,13 @@ internal class WordSuggestions(
 
     private var syncedWord = ""
     private var syncedToken = ""
-    private var syncedLang = ""
+    private var syncedLangs = emptyList<String>()
 
     /** Makes the next [sync] recompute the bar. */
     fun forget() {
         syncedWord = ""
         syncedToken = ""
-        syncedLang = ""
+        syncedLangs = emptyList()
     }
 
     /** The word is done, or gone: nothing to suggest until the next key. */
@@ -61,7 +61,7 @@ internal class WordSuggestions(
             return
         }
 
-        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val languages = KiboPrefs.getWritingLanguages(context)
         val before = textBefore()
         val token = before.takeLastWhile { !it.isWhitespace() }
         val word = TextScan.wordAtEnd(before)
@@ -69,13 +69,13 @@ internal class WordSuggestions(
         if (glidedWord.ends(before)) return
 
         // Next words depend on the shift state too, and cost little: only typed words are cached.
-        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && activeLang == syncedLang) return
+        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && languages == syncedLangs) return
         syncedWord = word
         syncedToken = token
-        syncedLang = activeLang
+        syncedLangs = languages
 
         glidedWord.clear()
-        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         if (shortcutMatch != null) {
             bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
             return
@@ -105,7 +105,7 @@ internal class WordSuggestions(
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
         val emoji = if (field.kind == FieldKind.TEXT && KiboPrefs.EMOJI_SUGGESTIONS.get(context)) {
-            EmojiData.emojiFor(context, activeLang, word)?.let { EmojiData.toned(context, it) }
+            languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) }?.let { EmojiData.toned(context, it) }
         } else {
             null
         }

@@ -792,6 +792,24 @@ fn slips_before_an_italian_apostrophe_are_put_right() {
 }
 
 #[test]
+fn languages_written_together_keep_their_own_words_and_apostrophes() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("casa\t9000\nsono\t90000\nacqua\t9000\nsi\t90000\n", LANG_IT);
+    engine.merge_dictionary("house\t9000\nmeeting\t9000\ncouldn't\t9000\ndon't\t90000\nsome\t90000\n", LANG_EN);
+    engine.set_active_language_mask(LANG_IT | LANG_EN);
+    for word in ["casa", "sono", "house", "meeting"] {
+        assert_eq!(written(&engine, word, ""), word);
+    }
+    assert_eq!(written(&engine, "Ken's", ""), "", "no \"ken'si\"");
+    assert_eq!(written(&engine, "meetimg", ""), "meeting");
+    assert_eq!(written(&engine, "coyldn't", ""), "couldn't");
+    assert_eq!(written(&engine, "dob't", ""), "don't", "no \"dov'\" before a \"t\"");
+    assert_eq!(written(&engine, "dom't", ""), "don't");
+    assert_eq!(written(&engine, "dwll'acqus", ""), "dell'acqua");
+    assert_eq!(written(&engine, "L'acqus", ""), "L'acqua");
+}
+
+#[test]
 fn english_apostrophes_are_letters_or_possessives() {
     let engine = engine_with("didn't\t90000\nrun\t900\nit's\t90000\nthe\t9000000\n", LANG_EN);
     assert_eq!(written(&engine, "didn'r", ""), "didn't");

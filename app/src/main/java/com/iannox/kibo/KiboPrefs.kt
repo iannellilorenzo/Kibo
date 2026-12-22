@@ -215,8 +215,24 @@ object KiboPrefs {
     fun setActiveLanguage(context: Context, langCode: String) {
         val language = Languages.normalize(langCode)
         prefs(context).edit().putString(KEY_ACTIVE_LANGUAGE, language).apply()
-        KrustBridge.safeSetActiveLanguageMask(Languages.mask(language))
+        syncLanguages(context)
     }
+
+    /** Mask of the languages suggested and corrected together while the keyboard is on one of them. */
+    val LANGUAGES_TOGETHER = int(
+        "languages_together",
+        0,
+        0..KrustBridge.LANG_MASK_ALL,
+        SettingsGroup.TYPING,
+        onChange = { context, _ -> syncLanguages(context) }
+    )
+
+    /** The language of the keyboard, then those written together with it. */
+    fun getWritingLanguages(context: Context): List<String> =
+        Languages.writtenWith(getActiveLanguage(context), LANGUAGES_TOGETHER.get(context))
+
+    internal fun syncLanguages(context: Context) =
+        KrustBridge.safeSetActiveLanguageMask(Languages.mask(getWritingLanguages(context).toSet()))
 
     // No group: a reset would reload every dictionary.
     val BASE_DICT_ENABLED = bool("base_dict_enabled", true, group = null)
@@ -224,6 +240,9 @@ object KiboPrefs {
     val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
 
     val AUTO_CORRECT_ENABLED = bool("auto_correct_enabled", true, SettingsGroup.TYPING)
+
+    /** Whether logins and codes from the password manager show in the suggestion bar. */
+    val INLINE_AUTOFILL = bool("inline_autofill", true, SettingsGroup.TYPING)
 
     /** Whether a word that names an emoji offers it in the suggestion bar. */
     val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
@@ -516,6 +535,7 @@ object KiboPrefs {
             backspaceByWord = BACKSPACE_BY_WORD.get(context),
             density = context.resources.displayMetrics.density
         )
+        syncLanguages(context)
     }
 
     val GLIDE_TYPING_ENABLED = bool("glide_typing_enabled", true, SettingsGroup.GLIDE)

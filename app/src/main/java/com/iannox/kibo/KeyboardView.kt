@@ -599,8 +599,17 @@ class KeyboardView(
     }
 
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
-    private fun onCommand(action: Int, payload: Int): Boolean =
-        if (panel == Panel.EMOJI_SEARCH) emojiPanel.editQuery(action, payload) else sendCommand(action, payload)
+    private fun onCommand(action: Int, payload: Int): Boolean {
+        if (panel == Panel.EMOJI_SEARCH) return emojiPanel.editQuery(action, payload)
+        suggestionBar.preferWords()
+        return sendCommand(action, payload)
+    }
+
+    /** Puts what other apps offer for the field in the suggestion bar; none gives it back to the words. */
+    fun showInlineOffers(offers: List<View>) {
+        suggestionBar.setOffers(offers)
+        refreshSuggestionRow()
+    }
 
     private fun resolveSuggestionAccentColor(): Int =
         if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)

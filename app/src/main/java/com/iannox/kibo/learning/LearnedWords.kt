@@ -69,7 +69,7 @@ object LearnedWords {
     private fun saveWords(context: Context, words: Map<String, LearnedWord>) =
         KiboPrefs.prefs(context).edit().putString(KEY_WORDS, serializeWords(words)).apply()
 
-    /** Learns [rawWord] in the active language, where it alone will be suggested and glided. */
+    /** Learns [rawWord] in the languages being written, where alone it will be suggested and glided. */
     fun record(context: Context, rawWord: String, boost: Int, engine: LearningEngine = KrustBridge) {
         synchronized(KiboPrefs) {
             val clean = engine.safeLearnableWord(rawWord.trim().lowercase())
@@ -79,7 +79,7 @@ object LearnedWords {
             val previous = current.remove(clean)
             val learned = LearnedWord(
                 freq = ((previous?.freq ?: LearnedWord.NEW_FREQ) + boost).coerceAtMost(LearnedWord.MAX_FREQ),
-                languages = previous?.languages.orEmpty() + KiboPrefs.getActiveLanguage(context)
+                languages = previous?.languages.orEmpty() + KiboPrefs.getWritingLanguages(context)
             )
             current[clean] = learned
 

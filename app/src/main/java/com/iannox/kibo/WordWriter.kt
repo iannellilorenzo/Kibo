@@ -227,9 +227,9 @@ internal class WordWriter(
      */
     private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
         val ic = connection() ?: return false
-        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val languages = KiboPrefs.getWritingLanguages(context)
         val (typed, token) = wordAndTokenBeforeCursor()
-        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         val prevWord = if (field.learningAllowed) previousWord(token.length) else ""
         val blockedWord = learning.insistedWord
         if (shortcutMatch != null) {
@@ -250,7 +250,8 @@ internal class WordWriter(
         val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
-        val englishI = typed == "i" && activeLang == "EN"
+        // Beside Italian it may as well be the article.
+        val englishI = typed == "i" && languages.first() == "EN" && "IT" !in languages
         if (correct &&
             (typed.length >= 2 || englishI) &&
             !insideToken &&
@@ -372,9 +373,9 @@ internal class WordWriter(
             glidedWord.swap(ic, chosenWord)?.let { learning.onGlideSwapped(it, chosenWord) }
             return
         }
-        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val languages = KiboPrefs.getWritingLanguages(context)
         val (typed, token) = wordAndTokenBeforeCursor()
-        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
         val replaced = if (usesShortcut) token.length else typed.length
         val prevWord = previousWord(replaced)

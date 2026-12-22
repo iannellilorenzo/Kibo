@@ -30,6 +30,7 @@ internal class SharedRow(
     private val context = host.view.context
     private var animationsEnabled = true
 
+    private var words: View? = null
     private var tools: View? = null
     private var toggle: ImageButton? = null
     val isBuilt get() = tools != null
@@ -50,6 +51,7 @@ internal class SharedRow(
 
     /** The row on show is about to go. */
     fun detach() {
+        words = null
         tools = null
         toggle = null
         showsWords = null
@@ -70,6 +72,7 @@ internal class SharedRow(
             }
         }
         this.toggle = toggle
+        this.words = words
         this.tools = tools
         return SwipeRow(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -165,13 +168,14 @@ internal class SharedRow(
     }
 
     /**
-     * A sideways swipe flips words and tools, while the toggle offers both. From the tools it waits
-     * for their strip to reach its end, so scrolling them still works.
+     * A sideways swipe flips words and tools, while the toggle offers both. It waits for a strip that
+     * scrolls to reach its end, so scrolling it still works.
      */
     private fun startsSwipe(dx: Float, dy: Float): Boolean {
         if (abs(dx) <= ViewConfiguration.get(context).scaledTouchSlop || abs(dx) < abs(dy) * 1.5f) return false
         if (toggle?.visibility != VISIBLE) return false
-        return showsWords == true || tools?.canScrollHorizontally(if (dx > 0) -1 else 1) == false
+        val shown = if (showsWords == true) words else tools
+        return shown?.canScrollHorizontally(if (dx > 0) -1 else 1) == false
     }
 
     private inner class SwipeRow(context: Context) : LinearLayout(context) {

@@ -100,5 +100,7 @@ class KeyboardLayoutsTest {
         assertEquals("English", KeyboardLayouts.spaceLabel("EN"))
         assertEquals("Deutsch", KeyboardLayouts.spaceLabel("DE"))
         assertEquals("Français", KeyboardLayouts.spaceLabel("FR"))
+        assertEquals("English", KeyboardLayouts.spaceLabel(listOf("EN")))
+        assertEquals("EN · IT", KeyboardLayouts.spaceLabel(listOf("EN", "IT")))
     }
 }

@@ -42,7 +42,7 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle. In their place it shows the pill that
- * undoes an autocorrection, or a [Notice].
+ * undoes an autocorrection, a [Notice], or what other apps offer for the field.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val palette get() = host.palette
@@ -56,6 +56,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         private set
     var willAutoReplace = false
         private set
+
+    private var offers: List<View> = emptyList()
+    private lateinit var offerStrip: InlineSuggestionStrip
+    // The user typed on past the offers: words, once there are any, matter more.
+    private var wordsFirst = false
 
     private var revertWord: String? = null
     private var revertAlternatives: List<String> = emptyList()
@@ -86,9 +91,27 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private lateinit var noticeClose: TextView
     private val closeNotice = Runnable { show(null) }
 
-    /** Whether there is anything to show: words, the undo pill or a notice. */
+    /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || candidates.any { it.isNotBlank() }
+        get() = notice != null || !revertWord.isNullOrEmpty() || offers.isNotEmpty() || hasWords
+
+    private val hasWords: Boolean
+        get() = candidates.any { it.isNotBlank() }
+
+    private val showsOffers: Boolean
+        get() = notice == null && revertWord.isNullOrEmpty() && offers.isNotEmpty() && !(wordsFirst && hasWords)
+
+    /** Views other apps draw for the field, each a tap away from filling it. */
+    fun setOffers(views: List<View>) {
+        offers = views
+        wordsFirst = false
+        if (view != null) offerStrip.setOffers(views)
+    }
+
+    /** A key was typed. */
+    fun preferWords() {
+        wordsFirst = true
+    }
 
     fun setCandidates(words: List<String>, autoReplace: Boolean) {
         // New suggestions mean the user moved on, unless they come with the notice itself.
@@ -177,7 +200,17 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     fun build(visible: Boolean): LinearLayout {
         slots.clear()
         dividers.clear()
-        val bar = LinearLayout(context).apply {
+        val strip = InlineSuggestionStrip(context).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(0, dp(InlineAutofill.CHIP_HEIGHT_DP), 1f)
+            setOffers(offers)
+        }
+        offerStrip = strip
+        val bar = object : LinearLayout(context) {
+            // Lets the row it shares with the toolbar tell a scroll of the offers from its own swipe.
+            override fun canScrollHorizontally(direction: Int) =
+                strip.visibility == VISIBLE && strip.canScrollHorizontally(direction)
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.background)
@@ -189,6 +222,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         buildRevertPill(bar)
         buildNoticePill(bar)
+        bar.addView(strip)
         for (slotIdx in 0 until 3) {
             if (slotIdx > 0) {
                 bar.addView(View(context).apply {
@@ -424,6 +458,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val bar = view ?: return
         val accentColor = host.accentColor
         val notice = notice
+        offerStrip.visibility = if (showsOffers) View.VISIBLE else View.GONE
         if (notice != null) {
             renderNotice(bar, notice, accentColor)
             return
@@ -437,6 +472,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
         bar.gravity = Gravity.CENTER_VERTICAL
         revertPill.visibility = View.GONE
+        if (showsOffers) {
+            for (slot in slots) slot.visibility = View.GONE
+            for (divider in dividers) divider.visibility = View.GONE
+            return
+        }
         for (divider in dividers) divider.visibility = View.VISIBLE
         val accentHighlight = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(context) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
         // Top match in the middle, the second on the left and the third on the right.

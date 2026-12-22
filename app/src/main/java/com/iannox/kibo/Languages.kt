@@ -18,6 +18,15 @@ object Languages {
         return if (mask == 0) KrustBridge.LANG_MASK_ALL else mask
     }
 
+    /**
+     * The languages written in while the keyboard is on [active], which comes first: it takes along
+     * the others in the [together] mask only if it is one of them.
+     */
+    fun writtenWith(active: String, together: Int): List<String> {
+        fun isTogether(lang: String) = mask(lang) and together != 0
+        return if (isTogether(active)) listOf(active) + SUPPORTED.filter { it != active && isTogether(it) } else listOf(active)
+    }
+
     /** Reads a stored list of codes; one that names no supported language stands for all of them. */
     internal fun parseSet(raw: String?): Set<String> =
         raw.orEmpty().split(',', '-').mapNotNullTo(LinkedHashSet(), ::supported).ifEmpty { ALL }

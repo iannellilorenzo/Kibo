@@ -78,7 +78,7 @@ internal class KeyViews(
                 hintPaint.textSize =
                     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
                 hintInset = dp(5).toFloat()
-                text = if (namesLanguage) KeyboardLayouts.spaceLabel(lang) else spec.label
+                text = if (namesLanguage) KeyboardLayouts.spaceLabel(KiboPrefs.getWritingLanguages(context)) else spec.label
                 gravity = Gravity.CENTER
                 isAllCaps = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)

@@ -165,7 +165,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                 Key("?123", 1.5f, STYLE_ACTION),
                 if (emojiKey) Key("☺", 1f, STYLE_ACTION) else null,
                 Key(",", 1f, STYLE_NORMAL),
-                Key(KeyboardLayouts.spaceLabel(lang), if (emojiKey) 4f else 5f, STYLE_NORMAL),
+                Key(KeyboardLayouts.spaceLabel(KiboPrefs.getWritingLanguages(context)), if (emojiKey) 4f else 5f, STYLE_NORMAL),
                 Key(".", 1f, STYLE_NORMAL),
                 Key("⏎", 1.5f, STYLE_ENTER)
             ))

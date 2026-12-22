@@ -171,11 +171,12 @@ class Walk:
         self.known_keys = {}
         self.field = {}
         self.landscape = False
+        self.last_screen = None
 
     # What a scene is made of.
 
-    def open(self, **prefs):
-        """Shows the keyboard with these preferences, under a text field, and finds its keys."""
+    def launch(self, **prefs):
+        """Opens Kibo's settings with these preferences."""
         lines = []
         for key, value in {**BASE_PREFS, **prefs}.items():
             if isinstance(value, bool):
@@ -187,13 +188,23 @@ class Walk:
         xml = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n" + "\n".join(lines) + "\n</map>\n"
         self.sh(f"am force-stop {PACKAGE}")
         self.sh(f"run-as {PACKAGE} sh -c 'mkdir -p {PREFS_DIR}; cat > {PREFS}'", xml.encode())
-        self.sh(f"ime enable {IME}; ime set {IME}; am start -W -n {PACKAGE}/com.iannox.kibo.SettingsActivity")
+        self.sh(f"ime enable {IME}; ime set {IME}")
+        self.start_settings()
+
+    def start_settings(self):
+        # After keys from a keyboard Android highlights what has the focus; a touch, here on the status bar, ends that.
+        self.sh(f"input tap {self.emulator.width // 2} 5; am start -W -n {PACKAGE}/com.iannox.kibo.SettingsActivity")
+
+    def open(self, **prefs):
+        """Shows the keyboard with these preferences, under a text field, and finds its keys."""
+        self.launch(**prefs)
         if self.landscape not in self.field:
-            self.field[self.landscape] = self._center(self._text_field(self._nodes(keyboard=False)[0]))
+            self.field[self.landscape] = self._center(self._text_field(self._nodes(keyboard=False)[0])["bounds"])
         for _ in range(3):
             self._wait("dumpsys window | grep mCurrentFocus", f"{PACKAGE}/")
             self.tap(self.field[self.landscape])
-            if self._wait("dumpsys window InputMethod | grep mViewVisibility", "mViewVisibility=0x0"):
+            # Not the window's own visibility: for a moment that still is the one of the build just closed.
+            if self._wait("dumpsys window | grep 'type=ime frame'", "visible=true"):
                 break
         else:
             raise Failure(f"{self.scene}: the keyboard did not show")
@@ -215,7 +226,7 @@ class Walk:
         for node in keyboard:
             label = node["content-desc"] or node["text"]
             if label:
-                self.keys.setdefault(label, self._center(node))
+                self.keys.setdefault(label, self._center(node["bounds"]))
                 names.append(" | ".join((label, node["text"], node["bounds"], node["selected"], node["long-clickable"])))
         self.texts[self.scene, f"{name}: keys"] = "\n".join(names)
         field = self._text_field(app)
@@ -229,6 +240,31 @@ class Walk:
             if picture == before:
                 break
         self.shots[self.scene, name] = picture[0], picture[1], zlib.compress(picture[2], 1)
+
+    def screen(self, name, hide=None):
+        """Keeps the picture of the screen below the status bar, and says whether it is a new one.
+
+        [hide] is the bounds of something to leave out.
+        """
+        picture = self._grab_page(hide)
+        for _ in range(15 if self.patient else 0):
+            before, picture = picture, self._grab_page(hide)
+            if picture == before:
+                break
+        last, self.last_screen = self.last_screen, picture
+        if picture == last:
+            return False
+        self.shots[self.scene, name] = picture[0], picture[1], zlib.compress(picture[2], 1)
+        return True
+
+    def scroll(self):
+        """Half a screen down, with a mouse's wheel: a finger does not always leave the page at the same spot."""
+        x, y = self._mouse()
+        self.sh(f"input mouse scroll {x} {y} --axis VSCROLL,-6; sleep 0.2")
+
+    def _mouse(self):
+        # In the empty margin, where nothing lights up under the pointer.
+        return 2, self.emulator.height // 2
 
     def tap(self, *spots):
         self.sh("; ".join("input tap {} {}".format(*self._at(spot)) for spot in spots))
@@ -255,6 +291,7 @@ class Walk:
                 time.sleep(step)
 
     def glide(self, word):
+        """[word] has to be in the few that come with Kibo: another writes nothing."""
         points = [self._at(letter) for letter in word]
         path = [
             (0, (x + (to_x - x) * i // 6, y + (to_y - y) * i // 6))
@@ -297,9 +334,18 @@ class Walk:
         # Under the search field, at the bottom of the screen.
         return fields[-1]
 
+    def labels(self):
+        """What Kibo's settings show, by what a screen reader calls it: where each is."""
+        nodes = self._nodes(keyboard=False)[0]
+        return {node["content-desc"] or node["text"]: node["bounds"] for node in nodes if node["content-desc"] or node["text"]}
+
     @staticmethod
-    def _center(node):
-        left, top, right, bottom = map(int, re.findall(r"-?\d+", node["bounds"]))
+    def _corners(bounds):
+        return tuple(map(int, re.findall(r"-?\d+", bounds)))
+
+    @staticmethod
+    def _center(bounds):
+        left, top, right, bottom = Walk._corners(bounds)
         return (left + right) // 2, (top + bottom) // 2
 
     def _nodes(self, keyboard=True):
@@ -319,10 +365,26 @@ class Walk:
                 return app, keys
         raise Failure(f"{self.scene}: the screen could not be read")
 
-    def _grab(self):
+    def _grab_page(self, hide):
+        width, height, pixels = self._grab(whole=True)
+        pixels = bytearray(pixels)
+        above = self.emulator.height - height
+        x, y = self._mouse()
+        # The scroll bar at the edge and the mouse's pointer come and go in their own time.
+        blanks = [(width - 16, 0, width, height), (0, y - above - 48, x + 46, y - above + 96)]
+        if hide:
+            left, top, right, bottom = self._corners(hide)
+            blanks.append((left, top - above, right, bottom - above))
+        for left, top, right, bottom in blanks:
+            for y in range(top, bottom):
+                pixels[(y * width + left) * 4:(y * width + right) * 4] = bytes((right - left) * 4)
+        return width, height, bytes(pixels)
+
+    def _grab(self, whole=False):
         """(width, height, RGBA rows) of the keyboard's window, or (0, 0, b"") while it is hidden."""
+        window = "StatusBar" if whole else "InputMethod"
         raw = self.emulator.run(
-            "exec-out", "dumpsys window InputMethod | grep -E 'mViewVisibility|Frames:' | tr '\\n' ' '; echo; screencap"
+            "exec-out", f"dumpsys window {window} | grep -E 'mViewVisibility|Frames:' | tr '\\n' ' '; echo; screencap"
         ).stdout
         state, _, image = raw.partition(b"\n")
         frame = re.search(rb" frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", state)
@@ -330,7 +392,8 @@ class Walk:
             return 0, 0, b""
         width, height = struct.unpack("<II", image[:8])
         rows = image[len(image) - width * height * 4:]
-        top = int(frame[2])
+        # The status bar tells the time: what is below it is the same at every run.
+        top = int(frame[4] if whole else frame[2])
         return width, height - top, rows[top * width * 4:]
 
 
@@ -378,7 +441,7 @@ def gestures(walk):
     walk.fingers((0, "e"), 0.7, (1, "Space"), (0, None), (1, None))
     walk.swipe("q", walk.above("q", 170), 120)
     walk.tap("Space")
-    walk.glide("hello")
+    walk.glide("people")
     walk.shot("glided")
     walk.look("typed")
     walk.sh("input swipe {0} {1} {0} {1} 2500; sleep 0.2".format(*walk._at("Delete")))
@@ -432,9 +495,113 @@ def landscape(walk):
         walk.rotate(False)
 
 
+def writing(walk):
+    """What Kibo writes by itself, and how it is taken back."""
+    walk.open()
+    middle_word = walk.above("t", 247)
+    walk.tap(*"teh", "Space")
+    walk.look("corrected")
+    walk.tap("Delete")
+    walk.shot("undone")
+    walk.look("undone")
+    walk.tap("Space", *"wrld")
+    walk.shot("suggested")
+    walk.tap(middle_word)
+    walk.shot("next-words")
+    # The space after a picked word gives way to punctuation, and two spaces make a period.
+    walk.tap(".", *"ok", "Space", "Space")
+    walk.look("punctuated")
+    walk.glide("the")
+    walk.glide("people")
+    walk.look("glided")
+    walk.tap(middle_word)
+    walk.look("other-reading")
+    walk.tap("Delete")
+    walk.look("glide-deleted")
+    walk.shot("end")
+
+
+def emoji(walk):
+    walk.open()
+    walk.tap("Emoji")
+    walk.look("panel")
+    walk.shot("panel")
+    walk.tap("Food & drink")
+    walk.shot("food")
+    walk.look("food")
+    walk.tap("Search emoji")
+    walk.look("search")
+    walk.tap(*"cat")
+    walk.shot("results")
+    walk.look("results")
+
+
+def clipboard(walk):
+    walk.open(toolbar_multi_row=True)
+    walk.tap("Clipboard history")
+    walk.look("before")
+    # What the emulator's clipboard held is no part of this.
+    walk.tap("Clear")
+    walk.shot("empty")
+    walk.tap("Clipboard history")
+    walk.look("back")
+    walk.tap("h", "i", "Select all", "Copy", "Clipboard history")
+    walk.look("copied")
+    walk.shot("copied")
+    walk.hold("hi", "held")
+    walk.look("held")
+    walk.tap("Pin")
+    walk.shot("pinned")
+    walk.tap("hi")
+    walk.look("pasted")
+
+
+def settings(walk):
+    """Every page from top to bottom, a page's menu, the search, and what a first run shows."""
+    walk.launch(theme_mode=LIGHT)
+    done = set()
+    badge = None
+    for part in ("top", "bottom"):
+        labels = walk.labels()
+        # The two builds need not be of the same version.
+        version = next((bounds for label, bounds in labels.items() if re.match(r"v\d", label)), None)
+        badge = badge or version
+        walk.screen(f"home-{part}", hide=version)
+        for label, bounds in labels.items():
+            page, summary, _ = label.partition(": ")
+            if not summary or page in done:
+                continue
+            done.add(page)
+            walk.tap(walk._center(bounds))
+            for screen in range(1, 10):
+                if not walk.screen(f"{page}-{screen}"):
+                    break
+                walk.scroll()
+            walk.sh("input keyevent BACK; sleep 0.2")
+        walk.scroll()
+    walk.texts[walk.scene, "pages"] = "\n".join(sorted(done))
+
+    walk.launch(theme_mode=LIGHT)
+    labels = walk.labels()
+    walk.tap(walk._center(next(bounds for label, bounds in labels.items() if label.startswith("Appearance"))))
+    walk.tap(walk._center(walk.labels()["Appearance & Theme options"]))
+    walk.screen("menu")
+    walk.sh("input keyevent BACK; sleep 0.2; input keyevent BACK; sleep 0.2")
+    walk.tap(walk._center(labels["Search settings"]))
+    walk.sh("input text undo; sleep 0.3")
+    walk.texts[walk.scene, "found"] = "\n".join(walk.labels())
+
+    walk.sh(f"am force-stop {PACKAGE}; ime disable {IME}")
+    walk.start_settings()
+    walk.sh("sleep 0.5")
+    walk.screen("first-run", hide=badge)
+
+
 SCENES = {
     scene.__name__.replace("_", "-"): scene
-    for scene in (letters, pages, gestures, amoled, shared_row, one_handed, landscape)
+    for scene in (
+        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, settings
+    )
 }
 
 
@@ -561,7 +728,9 @@ def walk_through_once(emulator, apk, scenes):
 
 def differing(old, new):
     """The scene and name of each picture and text that is not the same in both."""
-    return [key for before, after in zip(old, new) for key in before if before[key] != after[key]]
+    return [
+        key for before, after in zip(old, new) for key in {**before, **after} if before.get(key) != after.get(key)
+    ]
 
 
 def compare(emulator, old_apk, new_apk, scenes):
@@ -577,10 +746,14 @@ def compare(emulator, old_apk, new_apk, scenes):
         found = differing(old, new)
     for scene, name in found:
         key = scene, name
-        if key in old[0]:
-            print(f"  {scene}, {name}: {picture_difference(f'{scene}-{name}', old[0][key], new[0][key])}")
+        before, after = ({**pictures, **texts}.get(key) for pictures, texts in (old, new))
+        if before is None or after is None:
+            what = f"only in the {'newer' if before is None else 'older'} build"
+        elif isinstance(before, str):
+            what = text_difference(before, after)
         else:
-            print(f"  {scene}, {name}: {text_difference(old[1][key], new[1][key])}")
+            what = picture_difference(f"{scene}-{name}", before, after)
+        print(f"  {scene}, {name}: {what}")
     print(f"{count - len(found)} the same, {len(found)} different")
     return 1 if found else 0
 

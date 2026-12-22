@@ -343,8 +343,9 @@ python tools/compare_screens.py                 # working tree against the last 
 python tools/compare_screens.py --only letters  # one scene; --help lists them
 ```
 
-It walks both builds through the same pages, themes and gestures, and compares the pictures, the
-text written and the names a screen reader gets. What differs is left in `build/screens`.
+It walks both builds through the same keyboard pages, themes, gestures, emoji and clipboard panels, and
+every settings page, and compares the pictures, the text written and the names a screen reader gets.
+What differs is left in `build/screens`.
 
 <details>
 <summary><b>Repository layout</b></summary>

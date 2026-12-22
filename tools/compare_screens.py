@@ -556,6 +556,9 @@ def clipboard(walk):
     walk.look("pasted")
 
 
+VERSION = re.compile(r"v\d")
+
+
 def settings(walk):
     """Every page from top to bottom, a page's menu, the search, and what a first run shows."""
     walk.launch(theme_mode=LIGHT)
@@ -564,7 +567,7 @@ def settings(walk):
     for part in ("top", "bottom"):
         labels = walk.labels()
         # The two builds need not be of the same version.
-        version = next((bounds for label, bounds in labels.items() if re.match(r"v\d", label)), None)
+        version = next((bounds for label, bounds in labels.items() if VERSION.match(label)), None)
         badge = badge or version
         walk.screen(f"home-{part}", hide=version)
         for label, bounds in labels.items():
@@ -589,7 +592,7 @@ def settings(walk):
     walk.sh("input keyevent BACK; sleep 0.2; input keyevent BACK; sleep 0.2")
     walk.tap(walk._center(labels["Search settings"]))
     walk.sh("input text undo; sleep 0.3")
-    walk.texts[walk.scene, "found"] = "\n".join(walk.labels())
+    walk.texts[walk.scene, "found"] = "\n".join(label for label in walk.labels() if not VERSION.match(label))
 
     walk.sh(f"am force-stop {PACKAGE}; ime disable {IME}")
     walk.start_settings()

@@ -250,7 +250,7 @@
     <string name="pinned_items_auto_delete">Pinned items auto-delete</string>
     <string name="pinned_items_auto_delete_desc">Pinned items are also permanently destroyed after this duration</string>
     <string name="built_in_dictionary">Built-in IT + EN dictionary</string>
-    <string name="built_in_dictionary_desc">Use Kibo\'s bundled core vocabulary alongside imported dictionaries</string>
+    <string name="built_in_dictionary_desc">Kibo\'s 40,000 most common words per language, until you import a full dictionary, plus everyday ones those lack</string>
     <string name="import_dictionary">+ Import dictionary (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Personal dictionary (highest priority)</string>
     <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages</string>
@@ -399,7 +399,7 @@
     <string name="inline_autofill">Passwords and codes in the bar</string>
     <string name="inline_autofill_desc">Shows what your password manager offers for a field; Kibo places it without being able to read it</string>
     <string name="languages_together">Languages written together</string>
-    <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others. Each needs its own dictionary</string>
+    <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
     <string name="auto_capitalization">Auto-capitalization</string>

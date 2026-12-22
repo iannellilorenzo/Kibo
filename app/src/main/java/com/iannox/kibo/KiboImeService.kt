@@ -97,6 +97,7 @@ class KiboImeService : InputMethodService() {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         syncLanguageFromSystemSubtype(newSubtype)
         keyboardView?.renderLayout()
+        if (keyboardView != null) writer.onLanguageChanged()
     }
 
     override fun onCreateInputView(): View {

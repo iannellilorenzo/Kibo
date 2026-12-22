@@ -79,8 +79,10 @@ with another the swipe also fits, and that one comes first.
 
 ### 🌍 Five languages, real dictionaries
 Italian, English, Spanish, German and French, switched from the space bar, each with its own
-layout and accent order. Pick the ones you mix and Kibo suggests and corrects in all of them at
-once, with no switching. Import AOSP `.dict` files (e.g. HeliBoard's) or plain frequency lists:
+layout and accent order. The 40,000 most common Italian and English words come with Kibo, so it
+corrects well before you import anything. Pick the languages you mix and Kibo suggests and corrects
+in all of them at once, with no switching, following the one each sentence is in. Import AOSP
+`.dict` files (e.g. HeliBoard's) or plain frequency lists:
 word pairs give sentence context from day one. A personal dictionary holds your exact spellings
 and text shortcuts, and imports and exports Gboard's TSV. Kibo's own screens and buttons
 speak English or Italian, picked in **Preferences** or following the phone.
@@ -179,9 +181,13 @@ to one JSON file and restore it on any phone.
   * `.txt` and `.tsv` frequency lists.
 
   Imports are validated, with the word count shown, and each dictionary is tagged with its
-  languages so words never leak between them. German and French need an imported dictionary.
+  languages so words never leak between them. All but Italian and English need an imported one.
+* **Built-in words:** the 40,000 most common Italian and English ones of the AOSP dictionaries stand in
+  until a language has an imported dictionary of its own.
 * **Languages written together:** off by default. While the keyboard is on one of those you pick,
   taps, swipes, next words, shortcuts and emoji draw on all of them; the space bar shows which.
+  The last words written tell which one the sentence is in: its words come first, and a word of
+  another still passes.
 * **Accents and elisions:**
   * elided forms (`l'ho`, `c'era`, `don't`) come from AOSP dictionaries;
   * an unknown elision (`dell'acqua`) is learned as its word;
@@ -353,8 +359,9 @@ python tools/compare_screens.py                 # working tree against the last 
 python tools/compare_screens.py --only letters  # one scene; --help lists them
 ```
 
-It walks both builds through the same keyboard pages, themes, gestures, emoji and clipboard panels, and
-every settings page, and compares the pictures, the text written and the names a screen reader gets.
+It walks both builds through the same keyboard pages, themes, gestures, emoji and clipboard panels, a
+login filled by a made-up password manager, and every settings page. It compares the pictures, the text
+written and the names a screen reader gets.
 What differs is left in `build/screens`.
 
 <details>
@@ -415,13 +422,16 @@ Kibo/
 │       ├── SwipeDialog.kt           # Review, refile or delete recorded swipes
 │       └── SwipeTraceView.kt        # Draws a recorded swipe over the keys
 ├── tools/compare_screens.py         # Compares two builds of the keyboard on an emulator
+├── tools/form_app/                  # The login and password manager it does that with
+├── tools/build_vocabulary.py        # Makes the built-in words from the AOSP word lists
 └── krust-engine/src/
     ├── lib.rs                       # JNI entry points, input state machine, key alternates
     ├── predictor.rs                 # Trie, spatial beam search, glide decoder, user history
     └── predictor/
+        ├── sentence.rs              # Which of the languages in use the sentence is in
         ├── aosp_dict.rs             # AOSP LatinIME binary dictionary reader
         ├── glide_calibration.rs     # Per-user decoder fit
-        └── glide_eval.rs            # Offline accuracy benchmarks (ignored tests)
+        └── glide_eval.rs, typing_eval.rs  # Offline accuracy benchmarks (ignored tests)
 ```
 
 </details>
@@ -442,4 +452,6 @@ Kibo is released under the [MIT License](LICENSE).
 It includes work by others, under their own terms:
 - emoji order, names and keywords come from Unicode and its CLDR project, under the
   [Unicode License](LICENSES/Unicode-3.0.txt);
+- the built-in words come from the word lists of the Android Open Source Project, under the
+  [Apache License 2.0](LICENSES/Apache-2.0.txt);
 - most icons come from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).

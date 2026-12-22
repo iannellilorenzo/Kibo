@@ -4,6 +4,9 @@
 //! `KIBO_TEXT_EN` at text with one sentence per line (Tatoeba exports work well). Run with:
 //! `cargo test --release --lib typing_eval -- --ignored --nocapture`
 //! `KIBO_EVAL_TOGETHER=1` types each text with both languages in use, as when they are written together.
+//! `KIBO_EVAL_INACTIVE=1` loads both but types in one, as with languages that are not in use.
+//! `KIBO_EVAL_MIX=1` also drops a few words of the other language into every third sentence or so
+//! ("ho un meeting domani") and counts them apart.
 //!
 //! Each tap lands around its key with Gaussian noise, now and then a letter is left out, doubled
 //! or swapped, and accents are never typed. A word then ends with Space, which writes the first
@@ -111,12 +114,36 @@ fn type_word(s: &PredictorState, word: &str, typist: Typist, rng: &mut Rng) -> T
     out
 }
 
-fn run(engine: &PredictorEngine, sentences: &[&str], typist: Typist, seed: u64) -> Tally {
+/// The words of `sentence`, now and then with one or two of `other` put in, marked as guests.
+fn with_guests<'a>(sentence: &'a str, other: Option<&'a str>, rng: &mut Rng) -> Vec<(&'a str, bool)> {
+    let mut words: Vec<_> = sentence.split_whitespace().map(|w| (w, false)).collect();
+    if let Some(other) = other.filter(|_| words.len() >= 4 && rng.uniform() < 0.35) {
+        let plain: Vec<&str> = other.split_whitespace().skip(1).filter(|w| w.chars().all(char::is_lowercase)).collect();
+        let first = (rng.uniform() * plain.len() as f32) as usize;
+        let count = 1 + (rng.uniform() < 0.4) as usize;
+        let at = 1 + (rng.uniform() * (words.len() - 2) as f32) as usize;
+        let guests = plain.into_iter().skip(first).take(count).map(|w| (w, true));
+        words.splice(at..at, guests);
+    }
+    words
+}
+
+/// What was typed as it was meant to be, and as a guest of the other language.
+fn run(engine: &PredictorEngine, sentences: &[&str], others: &[&str], typist: Typist, seed: u64) -> [Tally; 2] {
     let mut rng = Rng(seed);
-    let mut t = Tally::default();
-    for sentence in sentences {
+    let mut guest_rng = Rng(seed ^ 0xD1CE);
+    let mut tallies = [Tally::default(), Tally::default()];
+    let mut engine = engine.clone();
+    let mut text = String::new();
+    for (i, sentence) in sentences.iter().enumerate() {
         let mut prev = String::new();
-        for token in sentence.split_whitespace() {
+        for (token, guest) in with_guests(sentence, others.get(i).copied(), &mut guest_rng) {
+            let t = &mut tallies[guest as usize];
+            // The app reads the 64 characters before the cursor.
+            let recent = text.char_indices().rev().nth(63).map_or(0, |(i, _)| i);
+            engine.follow_sentence(&text[recent..]);
+            text.push_str(token);
+            text.push(' ');
             let token: String = token.chars().map(normalize_apostrophe).collect();
             let word = token.trim_matches(|c: char| !c.is_alphabetic() && c != '\'').trim_start_matches('\'');
             let ends_sentence = token.ends_with(['.', '!', '?']);
@@ -162,7 +189,7 @@ fn run(engine: &PredictorEngine, sentences: &[&str], typist: Typist, seed: u64) 
             prev = if ends_sentence { String::new() } else { meant };
         }
     }
-    t
+    tallies
 }
 
 #[test]
@@ -173,6 +200,7 @@ fn typing_eval() {
     let skip: usize = std::env::var("KIBO_EVAL_SKIP").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     let examples: usize = std::env::var("KIBO_EVAL_EXAMPLES").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     let together = std::env::var("KIBO_EVAL_TOGETHER").is_ok();
+    let inactive = std::env::var("KIBO_EVAL_INACTIVE").is_ok();
     let languages = [("IT", LANG_IT), ("EN", LANG_EN)];
     for (lang, mask) in languages {
         let Ok(path) = std::env::var(format!("KIBO_TEXT_{lang}")) else {
@@ -181,59 +209,75 @@ fn typing_eval() {
         };
         let text = std::fs::read_to_string(path).expect("readable sentences");
         let sentences: Vec<&str> = text.lines().skip(skip).take(per_run).collect();
+        let other_lang = if lang == "IT" { "EN" } else { "IT" };
+        let other_text = std::env::var("KIBO_EVAL_MIX")
+            .map(|_| {
+                let path = std::env::var(format!("KIBO_TEXT_{other_lang}")).expect("both texts");
+                std::fs::read_to_string(path).expect("readable sentences")
+            })
+            .unwrap_or_default();
+        let others: Vec<&str> = other_text.lines().skip(skip + per_run).take(per_run).collect();
         let mut engine = PredictorEngine::new();
-        let in_use = languages.into_iter().filter(|&(_, m)| together || m == mask);
+        let in_use = languages.into_iter().filter(|&(_, m)| together || inactive || m == mask);
         let mut active = 0;
-        for (lang, mask) in in_use {
+        for (lang, bit) in in_use {
             let dict = read_dict(&format!("KIBO_DICT_{lang}")).expect("KIBO_DICT_IT and KIBO_DICT_EN");
             match &dict.aosp {
                 Some(bytes) => {
-                    engine.merge_aosp_dictionary(bytes, mask).expect("readable AOSP dictionary");
+                    engine.merge_aosp_dictionary(bytes, bit).expect("readable AOSP dictionary");
                 }
-                None => engine.merge_dictionary(&dict.text, mask),
+                None => engine.merge_dictionary(&dict.text, bit),
             }
             let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());
-            engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), mask);
-            active |= mask;
+            engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), bit);
+            active |= if together { bit } else { mask };
         }
         engine.set_active_language_mask(active);
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         for typist in TYPISTS {
-            let mut t = Tally::default();
+            let mut tallies = [Tally::default(), Tally::default()];
             std::thread::scope(|scope| {
                 let engine = &engine;
+                let size = sentences.len().div_ceil(threads).max(1);
                 let workers: Vec<_> = sentences
-                    .chunks(sentences.len().div_ceil(threads).max(1))
+                    .chunks(size)
                     .enumerate()
-                    .map(|(i, chunk)| scope.spawn(move || run(engine, chunk, typist, 0x5EED + i as u64)))
+                    .map(|(i, chunk)| {
+                        let others = others.get(i * size..).unwrap_or_default();
+                        scope.spawn(move || run(engine, chunk, others, typist, 0x5EED + i as u64))
+                    })
                     .collect();
                 for worker in workers {
-                    t.add(worker.join().expect("eval thread"));
+                    for (sum, part) in tallies.iter_mut().zip(worker.join().expect("eval thread")) {
+                        sum.add(part);
+                    }
                 }
             });
-            let pct = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
-            println!(
-                "{lang} {:<8} words {:>6}  typed wrong {:>5.2}%  fixed {:>5.1}%  in bar {:>5.1}%  kept {:>5.1}%  | broken {:>5.2}% (unlisted {:>4.1}% of {})  | completed {:>4.1}%  | wrong after {:>5.2}%",
-                typist.name,
-                t.words,
-                pct(t.wrong, t.words),
-                pct(t.fixed, t.wrong),
-                pct(t.in_bar, t.wrong),
-                pct(t.kept, t.wrong),
-                pct(t.broken, t.right),
-                pct(t.unlisted_broken, t.unlisted),
-                t.unlisted,
-                pct(t.completed, t.prefixes),
-                pct(t.wrong - t.fixed + t.broken, t.words),
-            );
-            let show = |name: &str, list: &[String]| {
-                if examples > 0 {
-                    let step = (list.len() / examples).max(1);
-                    println!("  {name}: {}", list.iter().step_by(step).take(examples).cloned().collect::<Vec<_>>().join(" | "));
-                }
-            };
-            show("broken", &t.broken_examples);
-            show("missed", &t.missed_examples);
+            for (t, whose) in tallies.iter().zip(["", "+"]).filter(|(t, _)| t.words > 0) {
+                let pct = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
+                println!(
+                    "{lang}{whose:<1} {:<8} words {:>6}  typed wrong {:>5.2}%  fixed {:>5.1}%  in bar {:>5.1}%  kept {:>5.1}%  | broken {:>5.2}% (unlisted {:>4.1}% of {})  | completed {:>4.1}%  | wrong after {:>5.2}%",
+                    typist.name,
+                    t.words,
+                    pct(t.wrong, t.words),
+                    pct(t.fixed, t.wrong),
+                    pct(t.in_bar, t.wrong),
+                    pct(t.kept, t.wrong),
+                    pct(t.broken, t.right),
+                    pct(t.unlisted_broken, t.unlisted),
+                    t.unlisted,
+                    pct(t.completed, t.prefixes),
+                    pct(t.wrong - t.fixed + t.broken, t.words),
+                );
+                let show = |name: &str, list: &[String]| {
+                    if examples > 0 {
+                        let step = (list.len() / examples).max(1);
+                        println!("  {name}: {}", list.iter().step_by(step).take(examples).cloned().collect::<Vec<_>>().join(" | "));
+                    }
+                };
+                show("broken", &t.broken_examples);
+                show("missed", &t.missed_examples);
+            }
         }
     }
 }

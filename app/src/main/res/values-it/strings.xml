@@ -249,7 +249,7 @@
     <string name="pinned_items_auto_delete">Eliminazione degli elementi fissati</string>
     <string name="pinned_items_auto_delete_desc">Anche gli elementi fissati vengono eliminati per sempre dopo questo tempo</string>
     <string name="built_in_dictionary">Dizionario integrato IT + EN</string>
-    <string name="built_in_dictionary_desc">Usa il vocabolario di base di Kibo insieme ai dizionari importati</string>
+    <string name="built_in_dictionary_desc">Le 40.000 parole più comuni di ogni lingua, finché non importi un dizionario completo, più quelle di tutti i giorni che di solito mancano</string>
     <string name="import_dictionary">+ Importa dizionario (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Dizionario personale (priorità massima)</string>
     <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte</string>
@@ -398,7 +398,7 @@
     <string name="inline_autofill">Password e codici nella barra</string>
     <string name="inline_autofill_desc">Mostra ciò che il gestore di password propone per il campo; Kibo lo posiziona senza poterlo leggere</string>
     <string name="languages_together">Lingue scritte insieme</string>
-    <string name="languages_together_desc">Scegline almeno due: con una qualsiasi di queste, Kibo suggerisce e corregge anche nelle altre. A ognuna serve il suo dizionario</string>
+    <string name="languages_together_desc">Scegline almeno due: con una qualsiasi di queste, Kibo suggerisce e corregge anche nelle altre, seguendo la frase. Tutte tranne italiano e inglese richiedono un dizionario importato</string>
     <string name="emoji_suggestions">Suggerimenti emoji</string>
     <string name="emoji_suggestions_desc">Una parola che indica un\'emoji la propone nella barra (pizza → 🍕); un tocco la scrive dopo la parola</string>
     <string name="auto_capitalization">Maiuscole automatiche</string>

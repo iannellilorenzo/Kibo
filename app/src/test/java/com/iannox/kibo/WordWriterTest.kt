@@ -29,6 +29,10 @@ class WordWriterTest {
             (readings[typedWord.lowercase()] ?: listOf(typedWord)).take(maxResults).toTypedArray()
         override fun safePredictNextWords(prevWord: String, maxResults: Int) =
             next[prevWord].orEmpty().take(maxResults).toTypedArray()
+        val followed = ArrayList<String>()
+        override fun safeFollowSentence(recent: String) {
+            followed += recent
+        }
         override fun getShiftState() = shift
         override fun setAutoShift(capitalize: Boolean) = false
         override fun getImeAction() = 0
@@ -178,6 +182,22 @@ class WordWriterTest {
         openField()
         type("i ")
         shows("i |")
+    }
+
+    @Test
+    fun theSentenceIsFollowedOnceAWordAndOnlyAmongSeveralLanguages() {
+        type("ho visto ")
+        assertEquals(emptyList<String>(), engine.followed)
+        FakePreferences.edit().putInt("languages_together", Languages.mask(setOf("IT", "EN"))).apply()
+        openField()
+        engine.followed.clear()
+        type("ho un ")
+        assertEquals(listOf("ho ", "ho un "), engine.followed)
+
+        engine.followed.clear()
+        set("suggestions_enabled", false)
+        type("bel ")
+        assertEquals("swipes need it too", listOf("ho un bel "), engine.followed)
     }
 
     @Test

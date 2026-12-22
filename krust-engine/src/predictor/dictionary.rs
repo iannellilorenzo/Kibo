@@ -93,6 +93,13 @@ impl PredictorEngine {
         self.merge_words(raw_text, lang_mask, Source::WORD_LIST);
     }
 
+    /// Merges words from an AOSP dictionary cut down to a word list, in `merge_dictionary`'s format:
+    /// spellings as curated, and names capitalized, as in the whole one.
+    pub fn merge_vocabulary(&mut self, raw_text: &str, lang_mask: u8) {
+        self.merge_words(raw_text, lang_mask, Source::AOSP);
+        self.shrink();
+    }
+
     /// Merges words the user wrote, in `merge_dictionary`'s format: their spellings are vouched for.
     pub fn merge_learned_words(&mut self, raw_text: &str, lang_mask: u8) {
         self.merge_words(raw_text, lang_mask, Source::USER);

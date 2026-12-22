@@ -34,6 +34,7 @@ internal class WordSuggestions(
     private var syncedWord = ""
     private var syncedToken = ""
     private var syncedLangs = emptyList<String>()
+    private var followed: Pair<List<String>, String>? = null
 
     /** Makes the next [sync] recompute the bar. */
     fun forget() {
@@ -56,7 +57,7 @@ internal class WordSuggestions(
     }
 
     fun sync() {
-        if (field.literal || !KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+        if (field.literal) {
             bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
@@ -66,7 +67,14 @@ internal class WordSuggestions(
         val token = before.takeLastWhile { !it.isWhitespace() }
         val word = TextScan.wordAtEnd(before)
         // The bar keeps a glide's alternatives until its word gets its space.
-        if (glidedWord.ends(before)) return
+        val glided = glidedWord.ends(before)
+        followSentence(languages, if (glided) before else before.dropLast(word.length))
+        // Swipes follow the sentence even with no suggestions to show.
+        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+            bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
+            return
+        }
+        if (glided) return
 
         // Next words depend on the shift state too, and cost little: only typed words are cached.
         if (word.isNotEmpty() && word == syncedWord && token == syncedToken && languages == syncedLangs) return
@@ -111,6 +119,15 @@ internal class WordSuggestions(
         }
         val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
         bar()?.updateSuggestions(slots, willAutoReplace = willReplace)
+    }
+
+    /** Once a word: what the sentence is in only matters with several languages, and changes with its words. */
+    private fun followSentence(languages: List<String>, recent: String) {
+        // The engine forgets the sentence when the languages change, so going back to them starts over.
+        val next = if (languages.size < 2) null else languages to recent
+        if (next == followed) return
+        followed = next
+        if (next != null) engine.safeFollowSentence(recent)
     }
 
     /** The word [typed] most likely stands for. The bar has it, while it still belongs to this word. */

@@ -810,6 +810,46 @@ fn languages_written_together_keep_their_own_words_and_apostrophes() {
 }
 
 #[test]
+fn the_sentence_tells_which_language_a_slip_is_in() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("ho\t9000\nvisto\t9000\nche\t9000\ntanto\t9000\nsale\t800\n", LANG_IT);
+    engine.merge_dictionary("i\t9000\nhave\t9000\nseen\t9000\nthat\t9000\nsame\t2000\n", LANG_EN);
+    engine.set_active_language_mask(LANG_IT | LANG_EN);
+    let (xs, ys) = synth_swipe(&engine, "sale", STYLES[0]);
+    let glided = |engine: &PredictorEngine| engine.decode_glide(&xs, &ys, "", 3).first().cloned();
+
+    assert_eq!(written(&engine, "sake", ""), "same");
+    engine.follow_sentence("Ho visto che ");
+    assert_eq!(written(&engine, "sake", ""), "sale");
+    assert_eq!(glided(&engine).as_deref(), Some("sale"));
+    assert_eq!(written(&engine, "same", ""), "same", "a guest typed right stays");
+    engine.follow_sentence("Ho visto che. I have seen that ");
+    assert_eq!(written(&engine, "sake", ""), "same", "the last words count most");
+
+    engine.set_active_language_mask(LANG_IT);
+    assert_eq!(engine.lang_weights, [1.0; LANG_COUNT]);
+}
+
+#[test]
+fn a_language_with_hardly_any_words_says_nothing_of_the_sentence() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("ho\t9000\nvisto\t9000\nche\t9000\nsale\t800\n", LANG_IT);
+    engine.merge_dictionary("have\t9000\nseen\t9000\nthat\t9000\nsame\t2000\n", LANG_EN);
+    engine.merge_learned_words("servus\t300\n", LANG_FR);
+    engine.set_active_language_mask(LANG_IT | LANG_EN | LANG_DE | LANG_FR);
+    engine.follow_sentence("Ho visto che ");
+    assert_eq!(written(&engine, "sake", ""), "sale");
+}
+
+#[test]
+fn a_vocabulary_is_trusted_as_the_dictionary_it_comes_from() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("# comment\nqui\t9000\nquindi\t9500\nXiao\t9000\nciao\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "qui", ""), "qui");
+    assert!(engine.lexicon_freqs("xiao").is_some_and(|f| f.is_name_in(LANG_IT) && f.vouched & LANG_IT != 0));
+}
+
+#[test]
 fn english_apostrophes_are_letters_or_possessives() {
     let engine = engine_with("didn't\t90000\nrun\t900\nit's\t90000\nthe\t9000000\n", LANG_EN);
     assert_eq!(written(&engine, "didn'r", ""), "didn't");

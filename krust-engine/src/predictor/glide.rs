@@ -437,7 +437,12 @@ impl PredictorEngine {
                         continue;
                     }
                     let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
-                    let mut prior = p.lm_w * active_freq.ln()
+                    let likely_freq = if entry.is_personal {
+                        active_freq
+                    } else {
+                        entry.freqs.likeliest_in(s.active_lang_mask, &self.lang_weights).max(1.0)
+                    };
+                    let mut prior = p.lm_w * likely_freq.ln()
                         + Self::language_score_offset(s.active_lang_mask, entry.freqs.mask)
                         + if entry.is_personal { GLIDE_PERSONAL_BONUS } else { 0.0 };
                     if prior + context_cap - anchor_cost <= worst {

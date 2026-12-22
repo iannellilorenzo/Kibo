@@ -28,6 +28,7 @@ class DictionaryLoadTest {
         }
 
         override fun safeMergeDictionary(dictText: String, langMask: Int) = merge(dictText.trim(), langMask)
+        override fun safeMergeVocabulary(wordsText: String, langMask: Int) = merge(wordsText, langMask)
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) =
             merge("binary " + String(dictBytes), langMask)
         override fun safeCountBinaryDictionary(dictBytes: ByteArray) = answers["binary " + String(dictBytes)] ?: 1
@@ -61,13 +62,14 @@ class DictionaryLoadTest {
         ImportedDictionaries.list(context).single { it.id == dict.id }.wordCount
 
     private val bundled = listOf("kibo_it.tsv" to 1, "kibo_en.tsv" to 2)
+    private val common = listOf("common_it.tsv" to 1, "common_en.tsv" to 2)
 
     @Test
     fun everyDictionaryIsMergedForItsLanguages() {
         import("ciao", setOf("IT", "ES"))
         import("hello", setOf("EN"))
         assertEquals(emptySet<String>(), load())
-        assertEquals(bundled + listOf("ciao" to 5, "hello" to 2), engine.merged)
+        assertEquals(bundled + listOf("ciao" to 5, "hello" to 2) + common, engine.merged)
         assertEquals(1, engine.loads)
     }
 
@@ -87,7 +89,7 @@ class DictionaryLoadTest {
         // A folder exists but cannot be read as a file.
         File(ImportedDictionaries.dir(context), broken.fileName).run { delete(); mkdir() }
         assertEquals(setOf(broken.fileName), load())
-        assertEquals(bundled + ("hello" to 1), engine.merged)
+        assertEquals(bundled + ("hello" to 1) + common, engine.merged)
         assertEquals(1, engine.loads)
     }
 
@@ -97,7 +99,7 @@ class DictionaryLoadTest {
         import("hello")
         engine.answers["ciao"] = -1
         assertEquals(setOf(broken.fileName), load())
-        assertEquals(bundled + ("hello" to 1), engine.merged)
+        assertEquals(bundled + ("hello" to 1) + common, engine.merged)
         assertEquals(1, engine.loads)
     }
 
@@ -110,7 +112,7 @@ class DictionaryLoadTest {
         engine.answers["hello"] = KrustBridge.LOAD_LOST
         engine.answers["hallo"] = KrustBridge.LOAD_LOST
         assertEquals(setOf(first.fileName, second.fileName), load())
-        assertEquals(bundled + listOf("ciao" to 1, "hola" to 1), engine.merged)
+        assertEquals(bundled + listOf("ciao" to 1, "hola" to 1) + common, engine.merged)
         assertEquals(3, engine.loads)
     }
 
@@ -119,7 +121,7 @@ class DictionaryLoadTest {
         import("ciao")
         engine.answers["kibo_it.tsv"] = KrustBridge.LOAD_LOST
         assertEquals(setOf("kibo_it.tsv"), load())
-        assertEquals(listOf("kibo_en.tsv" to 2, "ciao" to 1), engine.merged)
+        assertEquals(listOf("kibo_en.tsv" to 2, "ciao" to 1) + common, engine.merged)
     }
 
     @Test
@@ -129,7 +131,7 @@ class DictionaryLoadTest {
         engine.answers["binary good"] = 1200
         engine.answers["binary bad"] = -1
         assertEquals(setOf(bad.fileName), load())
-        assertEquals(bundled + ("binary good" to 1), engine.merged)
+        assertEquals(bundled + ("binary good" to 1) + common, engine.merged)
         assertEquals(1200, wordCount(good))
         assertEquals(0, wordCount(bad))
     }
@@ -141,7 +143,27 @@ class DictionaryLoadTest {
         assertEquals(setOf(dict.fileName), load())
         engine.answers.clear()
         assertEquals(emptySet<String>(), load())
-        assertEquals(bundled + ("ciao" to 1), engine.merged)
+        assertEquals(bundled + ("ciao" to 1) + common, engine.merged)
+    }
+
+    @Test
+    fun aFullDictionaryStandsInForTheCommonWordsOfItsLanguage() {
+        val full = importBinary("full")
+        engine.answers["binary full"] = 170_000
+        assertEquals(emptySet<String>(), load())
+        assertEquals(bundled + ("binary full" to 1) + ("common_en.tsv" to 2), engine.merged)
+
+        ImportedDictionaries.toggle(context, full.id)
+        load()
+        assertEquals("off, it lists nothing", bundled + common, engine.merged)
+    }
+
+    @Test
+    fun aFullDictionaryThatBrokeLeavesTheCommonWords() {
+        importBinary("full")
+        engine.answers["binary full"] = KrustBridge.LOAD_LOST
+        load()
+        assertEquals(bundled + common, engine.merged)
     }
 
     @Test

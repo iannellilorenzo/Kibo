@@ -6,6 +6,7 @@ import android.util.Log
 interface DictionaryEngine {
     fun safeBeginLoad()
     fun safeMergeDictionary(dictText: String, langMask: Int): Int
+    fun safeMergeVocabulary(wordsText: String, langMask: Int): Int
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int
 }
@@ -41,6 +42,7 @@ interface WritingEngine : LearningEngine {
         maxResults: Int = 3
     ): Array<String>
     fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String>
+    fun safeFollowSentence(recent: String)
     fun getShiftState(): Int
     fun setAutoShift(capitalize: Boolean): Boolean
     fun getImeAction(): Int
@@ -114,6 +116,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
         prevWord: String,
         maxResults: Int = 3
     ): Array<String>?
+    external fun nativeFollowSentence(recent: String)
     external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeUnlearnWord(word: String, boost: Int)
@@ -121,6 +124,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeCommitLoad()
     external fun nativeEndLoad()
     external fun nativeMergeDictionary(dictText: String, langMask: Int): Int
+    external fun nativeMergeVocabulary(wordsText: String, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
@@ -168,6 +172,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** Merges a word list; negative if it failed, as for [safeMergeBinaryDictionary]. */
     override fun safeMergeDictionary(dictText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeDictionary(dictText, langMask) }
+
+    /** The common words that come with Kibo, trusted like those of the AOSP dictionary they are from. */
+    override fun safeMergeVocabulary(wordsText: String, langMask: Int): Int =
+        guarded(-1) { nativeMergeVocabulary(wordsText, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =
@@ -270,6 +278,9 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
         prevWord: String,
         maxResults: Int
     ): Array<String> = guarded(null) { nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults) } ?: emptyArray()
+
+    /** Tells the languages written together apart by [recent], the text before the word at the cursor. */
+    override fun safeFollowSentence(recent: String) = guarded(Unit) { nativeFollowSentence(recent) }
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
     override fun safePredictNextWords(prevWord: String, maxResults: Int): Array<String> =

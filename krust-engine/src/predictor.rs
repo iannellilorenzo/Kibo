@@ -23,6 +23,7 @@ mod glide_calibration;
 mod glide_eval;
 mod history;
 mod italian;
+mod sentence;
 pub mod shared;
 #[cfg(test)]
 mod tests;
@@ -270,6 +271,14 @@ impl LangFreqs {
             .unwrap_or(0)
     }
 
+    /// [`Self::max_in`] with each language's frequencies scaled by its weight, 1 at most.
+    fn likeliest_in(&self, mask: u8, weights: &[f32; LANG_COUNT]) -> f32 {
+        (0..LANG_COUNT)
+            .filter(|&bit| mask & (1 << bit) != 0)
+            .map(|bit| self.by_lang[bit] as f32 * weights[bit])
+            .fold(0.0, f32::max)
+    }
+
     /// Only ever written capitalized in the languages of `mask`. German capitalizes every
     /// noun, so a capital there tells nothing.
     fn is_name_in(&self, mask: u8) -> bool {
@@ -471,6 +480,8 @@ impl PredictorState {
 pub struct PredictorEngine {
     inner: Arc<PredictorState>,
     history: UserHistory,
+    /// How far the last words written speak for each language: 1 for the likeliest, less for others.
+    lang_weights: [f32; LANG_COUNT],
 }
 
 impl PredictorEngine {
@@ -499,6 +510,7 @@ impl PredictorEngine {
         Self {
             inner: Arc::new(state),
             history: UserHistory::default(),
+            lang_weights: [1.0; LANG_COUNT],
         }
     }
 
@@ -538,6 +550,7 @@ impl PredictorEngine {
         let effective = if mask == 0 { LANG_IT } else { mask };
         if self.inner.active_lang_mask != effective {
             Arc::make_mut(&mut self.inner).active_lang_mask = effective;
+            self.lang_weights = [1.0; LANG_COUNT];
         }
     }
 
@@ -566,6 +579,7 @@ impl PredictorEngine {
     /// Takes from `current` what is set on an engine rather than loaded into it.
     fn adopt_settings(&mut self, current: &Self) {
         self.set_key_coords(current.inner.key_coords);
+        self.lang_weights = current.lang_weights;
         let from = &current.inner;
         let s = Arc::make_mut(&mut self.inner);
         s.active_lang_mask = from.active_lang_mask;

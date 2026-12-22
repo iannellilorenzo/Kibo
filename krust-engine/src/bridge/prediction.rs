@@ -42,6 +42,19 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
     })
 }
 
+/// Weighs the languages written together by the text before the word at the cursor.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeFollowSentence<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    recent: JString<'local>,
+) {
+    guarded((), || {
+        let recent = from_java(&mut env, &recent).unwrap_or_default();
+        shared::write().follow_sentence(&recent);
+    });
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictNextWords<'local>(
     mut env: JNIEnv<'local>,

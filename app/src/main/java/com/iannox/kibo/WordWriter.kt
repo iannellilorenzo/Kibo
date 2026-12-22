@@ -51,6 +51,8 @@ internal class WordWriter(
         updateAutoShift()
     }
 
+    fun onLanguageChanged() = suggestions.refresh()
+
     /** A tool or a paste is about to act: what the last key left pending no longer applies. */
     fun interrupt() {
         softSpaces.clear()

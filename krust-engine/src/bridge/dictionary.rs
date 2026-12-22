@@ -51,6 +51,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
     })
 }
 
+/// The common words that come with the app. Returns what nativeMergeDictionary does.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeVocabulary<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    words_text: JString<'local>,
+    lang_mask: jint,
+) -> jint {
+    guarded(UNREADABLE, || {
+        let Some(text) = from_java(&mut env, &words_text) else { return UNREADABLE };
+        shared::merge(|engine| engine.merge_vocabulary(&text, lang_mask.max(0) as u8)).map_or(LOAD_LOST, |()| 0)
+    })
+}
+
 /// Returns the number of words read, `UNREADABLE` if the file is not an AOSP dictionary, or
 /// `LOAD_LOST` if it made the engine fail: the load then has to begin again without it.
 #[no_mangle]

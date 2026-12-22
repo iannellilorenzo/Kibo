@@ -16,6 +16,15 @@ object KiboDictionaryLoader {
         "kibo_en.tsv" to KrustBridge.LANG_MASK_EN
     )
 
+    /** Only for a language with no full dictionary imported: such a dictionary lists these too. */
+    private val COMMON_WORDS = mapOf(
+        "common_it.tsv" to KrustBridge.LANG_MASK_IT,
+        "common_en.tsv" to KrustBridge.LANG_MASK_EN
+    )
+
+    /** Words one imported dictionary must hold for its languages to do without [COMMON_WORDS]: a short list only adds to them. */
+    private const val FULL_DICTIONARY_WORDS = 10_000
+
     private val initialLoaded = AtomicBoolean(false)
     private val loaderExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "kibo-dict-loader").apply { isDaemon = true }
@@ -90,17 +99,23 @@ object KiboDictionaryLoader {
         engine: DictionaryEngine,
         openAsset: (String) -> InputStream
     ): Boolean {
-        if (KiboPrefs.BASE_DICT_ENABLED.get(context)) {
-            for ((asset, langMask) in BUNDLED_WORDS) {
+        /** False if one of [assets] made the engine drop the load. */
+        fun mergeAssets(assets: Map<String, Int>, merge: (String, Int) -> Int): Boolean {
+            for ((asset, langMask) in assets) {
                 if (asset in broken) continue
                 val words = openAsset(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                if (engine.safeMergeDictionary(words, langMask) == KrustBridge.LOAD_LOST) {
+                if (merge(words, langMask) == KrustBridge.LOAD_LOST) {
                     Log.w(TAG, "$asset made the engine fail")
                     broken += asset
                     return false
                 }
             }
+            return true
         }
+
+        val builtIn = KiboPrefs.BASE_DICT_ENABLED.get(context)
+        if (builtIn && !mergeAssets(BUNDLED_WORDS, engine::safeMergeDictionary)) return false
+        var covered = 0
         val dir = ImportedDictionaries.dir(context)
         for (dict in ImportedDictionaries.list(context)) {
             if (!dict.enabled || dict.fileName in broken) continue
@@ -124,8 +139,9 @@ object KiboDictionaryLoader {
                 broken += dict.fileName
             }
             if (words == KrustBridge.LOAD_LOST) return false
+            if (words >= 0 && maxOf(words, dict.wordCount) >= FULL_DICTIONARY_WORDS) covered = covered or langMask
         }
-        return true
+        return !builtIn || mergeAssets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary)
     }
 
     /** What the engine in use follows at once, dictionaries loaded or not. */

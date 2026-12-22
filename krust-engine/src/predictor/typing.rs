@@ -127,6 +127,7 @@ impl PredictorEngine {
             if langs & mask == 0 {
                 continue;
             }
+            let ln_p = ln_p + self.lang_weight(langs & mask).ln();
             let word = &*s.successor_words[id as usize];
             match ranked.iter_mut().find(|(w, _)| *w == word) {
                 Some(entry) => entry.1 = entry.1.max(ln_p) + AGREED_SUCCESSOR_BONUS,
@@ -162,14 +163,14 @@ impl PredictorEngine {
                 .and_then(|i| s.key_coords[i])
                 .is_some_and(|(x, y)| (y - space_row_y).abs() < 0.05 && (0.2..=0.8).contains(&x))
         };
-        let freq_of = |part: &[char]| -> Option<u32> {
+        let freq_of = |part: &[char]| -> Option<f32> {
             let mut node = 0usize;
             for &ch in part {
                 node = s.nodes[node].find_child(ch)?;
             }
             s.word_freqs_of(&s.nodes[node])
-                .map(|f| f.max_in(s.active_lang_mask))
-                .filter(|&f| f > 0)
+                .map(|f| f.likeliest_in(s.active_lang_mask, &self.lang_weights))
+                .filter(|&f| f > 0.0)
         };
         // A split removed from the bar is blocked as "left right"; the key is built on the stack
         // since this runs on every keystroke.
@@ -202,7 +203,7 @@ impl PredictorEngine {
                 if is_blocked(at, skip) {
                     continue;
                 }
-                let score = TYPING_FREQ_W * (left.min(right) as f32 + 1.0).ln()
+                let score = TYPING_FREQ_W * (left.min(right) + 1.0).ln()
                     + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
                     - SPLIT_COST
                     - SPLIT_PAST_COST * depth.saturating_sub(at) as f32
@@ -726,11 +727,12 @@ impl PredictorEngine {
         let node = &s.nodes[node_idx];
         if let Some(freqs) = s.word_freqs_of(node) {
             // A word of an inactive language still shows, with its own frequency and a penalty.
-            let freq = match freqs.max_in(s.active_lang_mask) {
-                0 => freqs.max_in(LANG_ALL),
-                f => f,
+            let freq = if freqs.max_in(s.active_lang_mask) == 0 {
+                freqs.max_in(LANG_ALL) as f32
+            } else {
+                freqs.likeliest_in(s.active_lang_mask, &self.lang_weights)
             };
-            let freq_bonus = (freq as f32 + 1.0).ln() * TYPING_FREQ_W;
+            let freq_bonus = (freq + 1.0).ln() * TYPING_FREQ_W;
             let lang_bonus = Self::language_score_offset(s.active_lang_mask, freqs.mask);
             let completion_penalty = depth as f32 * COMPLETED_LETTER_COST;
             let score = freq_bonus + lang_bonus - cost * SLIP_W - completion_penalty;

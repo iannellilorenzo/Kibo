@@ -308,7 +308,8 @@ class Walk:
             (0, (x + (to_x - x) * i // 6, y + (to_y - y) * i // 6))
             for (x, y), (to_x, to_y) in zip(points, points[1:]) for i in range(6)
         ]
-        self.fingers(*path, (0, points[-1]), (0, None), 0.2)
+        # Its trail takes a while to fade, and would show in the next picture.
+        self.fingers(*path, (0, points[-1]), (0, None), 0.7)
 
     def above(self, spot, dy):
         x, y = self._at(spot)

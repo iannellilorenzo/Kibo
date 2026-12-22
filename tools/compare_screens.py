@@ -754,7 +754,8 @@ def compare(emulator, old_apk, new_apk, scenes):
     found = differing(old, new)
     if found:
         again = [scene for scene in scenes if any(key[0] == scene for key in found)]
-        print(f"{len(found)} differ: a second look at {', '.join(again)}")
+        names = ", ".join(f"{scene} {name}" for scene, name in found)
+        print(f"{len(found)} differ, so a second look: {names}")
         old = walk_through(emulator, old_apk, again, patient=True)
         new = walk_through(emulator, new_apk, again, patient=True)
         found = differing(old, new)

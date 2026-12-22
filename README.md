@@ -387,6 +387,9 @@ Kibo/
 │   ├── SettingsHome.kt           # Settings home page: setup steps, list of pages, test field
 │   ├── SettingsCards.kt          # Frame of a settings page: title, menu, lock and reset
 │   ├── Settings...Page.kt        # Rows of each settings page
+│   ├── SettingsWidgets.kt        # Texts, buttons and switches the settings pages share
+│   ├── SettingsSliders.kt        # Sliders, with their steps and typed values
+│   ├── SettingsSelectors.kt      # Choices side by side, and colors
 │   ├── ColorPickerView.kt        # Full color picker: hue, saturation, hex, recent colors
 │   ├── KiboNotice.kt             # Themed in-app notices
 │   ├── KeyAccessibility.kt       # Keys for screen readers

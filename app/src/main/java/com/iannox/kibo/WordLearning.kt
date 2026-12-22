@@ -1,0 +1,151 @@
+package com.iannox.kibo
+
+import android.content.Context
+import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.learning.LearnedWords
+
+/**
+ * What the words written in a field teach Kibo, and what taking them back unteaches. [onHeld] hears
+ * of a word Kibo just stopped writing by itself.
+ */
+internal class WordLearning(
+    private val context: Context,
+    private val engine: LearningEngine,
+    private val onHeld: (LearnedVocabulary.Held) -> Unit
+) {
+    private var allowed = true
+
+    /** Deleted whole by the user; the word written in its place may tell what the swipe meant. */
+    private var deletedGlide: GlidedWord.Glide? = null
+
+    /** Undone by Backspace right after it was made, so the next Space keeps its original. */
+    private var undoneCorrection: AutoCorrections.Record? = null
+
+    /** The word a correction was just undone on, not to be corrected again. */
+    val insistedWord: String? get() = undoneCorrection?.original
+
+    fun startField(allowed: Boolean) {
+        this.allowed = allowed
+        undoneCorrection = null
+        deletedGlide = null
+        GlideSampleRecorder.flush(context)
+    }
+
+    fun onWritten(prevWord: String, word: String, boost: Int) {
+        if (!allowed) return
+        LearnedWords.record(context, word, boost, engine)
+        LearnedWords.recordPair(context, prevWord, word, 1, engine)
+    }
+
+    /** A correction Kibo made, or a word picked from the bar, was written: trust in it grows. */
+    fun onChosenWritten(prevWord: String, word: String, boost: Int) {
+        onWritten(prevWord, word, boost)
+        if (allowed) TrustStore.corrections.onWritten(context, word)
+    }
+
+    fun onGlided(glide: GlidedWord.Glide, trace: GlideSampleRecorder.Trace?) {
+        onWritten(glide.prevWord, glide.word, GLIDED)
+        if (!allowed) return
+        SwipeTrust.onWritten(context, glide)
+        if (trace != null && KiboPrefs.GLIDE_RECORDING.get(context)) {
+            GlideSampleRecorder.begin(context, glide.prevWord, glide.word, trace)
+        }
+    }
+
+    /** The user deleted the word a glide wrote: what it taught and its sample go too. */
+    fun onGlideDeleted(glide: GlidedWord.Glide) {
+        unlearnGlide(glide)
+        deletedGlide = glide
+        GlideSampleRecorder.discard()
+    }
+
+    /** The user picked [word] from the bar in place of the one a glide wrote. */
+    fun onGlideSwapped(replaced: GlidedWord.Glide, word: String) {
+        unlearnGlide(replaced)
+        if (allowed) {
+            onSwipeReplaced(replaced, word)
+            GlideSampleRecorder.relabel(word)
+        }
+        restoreIfRemoved(word)
+        onWritten(replaced.prevWord, word, PICKED)
+    }
+
+    private fun unlearnGlide(glide: GlidedWord.Glide) {
+        if (!allowed) return
+        LearnedWords.recordPair(context, glide.prevWord, glide.word, -1, engine)
+        LearnedWords.unlearn(context, glide.word, GLIDED, engine)
+    }
+
+    /** [word] was written and kept after [prevWord], perhaps where a glided word was deleted. */
+    fun settleDeletedGlide(prevWord: String, word: String) {
+        val deleted = deletedGlide ?: return
+        deletedGlide = null
+        if (allowed && deleted.prevWord == prevWord) onSwipeReplaced(deleted, word)
+    }
+
+    private fun onSwipeReplaced(wrong: GlidedWord.Glide, meant: String) {
+        SwipeTrust.onReplaced(context, wrong, meant)?.let { onHeld(LearnedVocabulary.Held(it.word, it.meant)) }
+    }
+
+    /** Backspace right after [rec]: whether it was wrong shows once the word is written. */
+    fun onCorrectionUndone(rec: AutoCorrections.Record) {
+        unlearnCorrection(rec)
+        undoneCorrection = rec
+    }
+
+    /** The word a correction was undone on ended as [written], which tells whether it was wrong. */
+    fun settleUndoneCorrection(written: String) {
+        val undone = undoneCorrection ?: return
+        undoneCorrection = null
+        if (allowed && undone.wasWrong(written)) distrustCorrection(undone.replacement)
+    }
+
+    /** The word went into a shortcut or an address, which says nothing about the correction. */
+    fun dropUndoneCorrection() {
+        undoneCorrection = null
+    }
+
+    /** The user put [word] in place of [rec] later on: its original if [reverting], or another reading. */
+    fun onCorrectionReplaced(rec: AutoCorrections.Record, word: String, reverting: Boolean) {
+        unlearnCorrection(rec)
+        if (allowed) {
+            distrustCorrection(rec.replacement)
+            if (reverting) LearnedWords.record(context, word, INSISTED, engine) else onWritten(rec.prevWord, word, PICKED)
+        }
+        restoreIfRemoved(word)
+    }
+
+    /** What writing the correction taught goes with it, or each wrong one would make the next likelier. */
+    private fun unlearnCorrection(rec: AutoCorrections.Record) {
+        if (!allowed) return
+        LearnedWords.recordPair(context, rec.prevWord, rec.replacement, -1, engine)
+        LearnedWords.unlearn(context, rec.replacement, CORRECTED, engine)
+    }
+
+    private fun distrustCorrection(word: String) {
+        if (TrustStore.corrections.onUndone(context, word)) onHeld(LearnedVocabulary.Held(word))
+    }
+
+    /** A removed suggestion goes for good; the bar's Undo or Settings > Learned words bring it back. */
+    fun remove(word: String) {
+        // The engine knows "acqua", not the "dell'acqua" the bar showed.
+        LearnedVocabulary.removeFromSuggestions(context, engine.safeLearnableWord(word), engine)
+    }
+
+    fun restore(word: String) = LearnedVocabulary.restore(context, listOf(engine.safeLearnableWord(word)), engine)
+
+    /** Picking or reverting to a removed word is a clear sign the user wants it back. */
+    fun restoreIfRemoved(word: String) {
+        if (LearnedVocabulary.isRemoved(context, engine.safeLearnableWord(word))) restore(word)
+    }
+
+    /** What learning a word adds to its frequency, by how clearly the user meant it. */
+    companion object {
+        const val TYPED = 80
+        const val CORRECTED = 150
+        const val GLIDED = 200
+        const val PICKED = 250
+        const val INSISTED = 500
+    }
+}

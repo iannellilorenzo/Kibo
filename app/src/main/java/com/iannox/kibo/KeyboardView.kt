@@ -35,7 +35,7 @@ class KeyboardView(
     onPinClipboard: (Long) -> Unit,
     onDeleteClipboard: (Long) -> Unit,
     onClearClipboard: () -> Unit
-) : LinearLayout(context) {
+) : LinearLayout(context), WritingBar {
 
     companion object {
         const val SUGGESTION_STRIP_DP = 38
@@ -136,7 +136,7 @@ class KeyboardView(
     }
     private var keyGeometry: Triple<String, FloatArray, FloatArray>? = null
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
-    var lastGlideTrace: GlideSampleRecorder.Trace? = null
+    override var lastGlideTrace: GlideSampleRecorder.Trace? = null
         private set
 
     private val suggestionBar = SuggestionBar(context, object : SuggestionBarHost {
@@ -597,7 +597,7 @@ class KeyboardView(
         context.startActivity(intent)
     }
 
-    fun updateShiftVisuals() {
+    override fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
         val lang = KiboPrefs.getActiveLanguage(context)
         for (i in keySpecs.indices) keys.updateShift(keyViews[i], keySpecs[i], shiftState, lang)
@@ -846,7 +846,7 @@ class KeyboardView(
     }
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
-    fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
+    override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
         if (held.swipedAs == null) {
             suggestionBar.announce(R.string.held_notice, held.word, onUndo = onUndo)
         } else {
@@ -854,14 +854,14 @@ class KeyboardView(
         }
     }
 
-    fun removeSuggestion(word: String) =
+    override fun removeSuggestion(word: String) =
         updateSuggestions(suggestionBar.candidates.filterNot { it.equals(word, ignoreCase = true) })
 
-    fun getPrimarySuggestion(): String? = suggestionBar.candidates.firstOrNull()?.takeIf { it.isNotEmpty() }
+    override fun getPrimarySuggestion(): String? = suggestionBar.candidates.firstOrNull()?.takeIf { it.isNotEmpty() }
 
-    fun clearLetterTaps() = touches.letterTaps.clear()
+    override fun clearLetterTaps() = touches.letterTaps.clear()
 
-    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> = touches.letterTaps.ofWord(wordLen)
+    override fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> = touches.letterTaps.ofWord(wordLen)
 
     var onRevertAutoCorrect: ((String) -> Unit)? = null
     var onDismissAutoCorrectRevert: (() -> Unit)? = null
@@ -870,12 +870,12 @@ class KeyboardView(
         suggestionBar.build(visible = KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys)
 
     /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
-    fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList()) {
+    override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
         suggestionBar.setRevert(originalWord, alternatives)
         refreshSuggestionRow()
     }
 
-    fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false) {
+    override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
         suggestionBar.setCandidates(candidates, willAutoReplace)
         refreshSuggestionRow()
     }

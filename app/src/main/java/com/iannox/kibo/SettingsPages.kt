@@ -65,7 +65,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     }
 
     /** Shows [section] alone, or the home page with every category for null. */
-    fun show(section: SettingsSection?, animate: Boolean = true) {
+    private fun show(section: SettingsSection?, animate: Boolean = true) {
         if (openSection == null && section != null) homeScrollY = scroll.scrollY
         if (animate && section !== openSection) {
             // A page comes in from the right; home comes back from the left.

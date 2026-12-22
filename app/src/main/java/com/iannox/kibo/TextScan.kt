@@ -17,6 +17,13 @@ internal object TextScan {
     fun wordAtEnd(text: String): String =
         text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.trimStart { it in APOSTROPHES }
 
+    /** The word [before] the cursor once its last [skip] chars are ignored; "" at a sentence start. */
+    fun previousWord(before: String, skip: Int): String {
+        val text = before.dropLast(skip).trimEnd(' ')
+        if (text.isEmpty() || text.last() in ".!?\n") return ""
+        return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
+    }
+
     fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
 
     /**
@@ -53,6 +60,14 @@ internal object TextScan {
     /** Chars in the first character of [after] as the user sees it: an emoji takes several. */
     fun characterForward(after: String): Int =
         if (after.isEmpty()) 0 else BreakIterator.getCharacterInstance().apply { setText(after) }.next()
+
+    /** Chars in the last character of [before] as the user sees it. */
+    fun characterBack(before: String): Int =
+        if (before.isEmpty()) 0
+        else BreakIterator.getCharacterInstance().run {
+            setText(before)
+            before.length - preceding(before.length)
+        }
 
     /** Chars from the end of [before] back to the start of its line. */
     fun lineBack(before: CharSequence): Int {

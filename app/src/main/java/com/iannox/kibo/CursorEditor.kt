@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.icu.text.BreakIterator
 import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -115,9 +114,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         // Long enough for the longest emoji sequences (a family with skin tones).
         val before = ic.getTextBeforeCursor(32, 0)?.toString()
         if (before.isNullOrEmpty()) return false
-        val graphemes = BreakIterator.getCharacterInstance().apply { setText(before) }
-        val start = graphemes.preceding(before.length).takeIf { it != BreakIterator.DONE } ?: 0
-        ic.deleteSurroundingText((before.length - start).coerceAtLeast(1), 0)
+        ic.deleteSurroundingText(TextScan.characterBack(before), 0)
         return true
     }
 

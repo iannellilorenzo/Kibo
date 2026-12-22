@@ -1,0 +1,437 @@
+package com.iannox.kibo
+
+import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.learning.LearnedWords
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Types, swipes and picks words in a text field as the keyboard would, one key at a time. */
+class WordWriterTest {
+    private lateinit var context: FakeContext
+    private lateinit var text: FakeTextField
+    private lateinit var writer: WordWriter
+    private val engine = FakeEngine()
+    private val bar = FakeBar()
+
+    private class FakeEngine : WritingEngine {
+        /** What the engine reads in a typed word, best first. */
+        val readings = HashMap<String, List<String>>()
+        val next = HashMap<String, List<String>>()
+        var shift = KrustBridge.SHIFT_OFF
+
+        override fun safePredictWord(typedWord: String, tapXs: FloatArray, tapYs: FloatArray, prevWord: String, maxResults: Int) =
+            (readings[typedWord.lowercase()] ?: listOf(typedWord)).take(maxResults).toTypedArray()
+        override fun safePredictNextWords(prevWord: String, maxResults: Int) =
+            next[prevWord].orEmpty().take(maxResults).toTypedArray()
+        override fun getShiftState() = shift
+        override fun setAutoShift(capitalize: Boolean) = false
+        override fun getImeAction() = 0
+        override fun safeLearnableWord(word: String) = word.substringAfterLast('\'')
+        override fun safeLearnWord(word: String, boost: Int) = Unit
+        override fun safeUnlearnWord(word: String, boost: Int) = Unit
+        override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = Unit
+        override fun safeSetBlockedWords(words: Collection<String>) = Unit
+    }
+
+    private class FakeBar : WritingBar {
+        var shown = emptyList<String>()
+        var replaces = false
+        var original: String? = null
+        var others = emptyList<String>()
+        var held: LearnedVocabulary.Held? = null
+        lateinit var undoHeld: () -> Unit
+
+        override val lastGlideTrace: GlideSampleRecorder.Trace? = null
+        override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
+            shown = candidates
+            replaces = willAutoReplace
+        }
+        override fun getPrimarySuggestion() = shown.firstOrNull()?.takeIf { it.isNotEmpty() }
+        override fun removeSuggestion(word: String) {
+            shown = shown - word
+        }
+        override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
+            original = originalWord
+            others = alternatives
+        }
+        override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
+            this.held = held
+            undoHeld = onUndo
+        }
+        override fun getTapCoordsForWordLength(wordLen: Int) = FloatArray(wordLen) to FloatArray(wordLen)
+        override fun clearLetterTaps() = Unit
+        override fun updateShiftVisuals() = Unit
+    }
+
+    @Before
+    fun setUp() {
+        context = FakeContext(File("unused"))
+        // Kept in memory for the whole process: without this they would outlive the test that filled them.
+        LearnedWords.clear(context)
+        TrustStore.corrections.clear(context)
+        SwipeTrust.clear(context)
+        FakePreferences.edit().putString("active_language_code", "EN").apply()
+        set("emoji_suggestions", false)
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
+        engine.readings["teh"] = listOf("the", "tea", "ten")
+        openField()
+    }
+
+    private fun set(key: String, on: Boolean) = FakePreferences.edit().putBoolean(key, on).apply()
+
+    private fun openField(initial: String = "|", field: WritingField = WritingField()) {
+        text = FakeTextField(initial).apply { extracts = true }
+        writer.startField(field)
+        writer.showField()
+    }
+
+    /** The editor reports where the cursor went after every edit, as Android does. */
+    private fun edit(action: () -> Unit) {
+        val before = cursor()
+        action()
+        if (cursor() != before) writer.onSelectionChanged(before, before, cursor(), cursor())
+    }
+
+    private fun cursor() = text.toString().indexOf('|')
+    private fun type(keys: String) = keys.forEach { edit { writer.onKey(KrustBridge.ACTION_COMMIT_CHAR, it.code) } }
+    private fun backspace() = edit { writer.onKey(KrustBridge.ACTION_BACKSPACE, 0) }
+    private fun pick(word: String) = edit { writer.onSuggestionPicked(word) }
+    private fun glide(vararg words: String, shift: Int = KrustBridge.SHIFT_OFF) =
+        edit { writer.onGlide(words.toList(), initialCharCommitted = false, shiftState = shift, isFinal = true) }
+    private fun tapAt(position: Int) = edit { text.setSelection(position, position) }
+
+    private fun shows(expected: String) = assertEquals(expected, text.toString())
+    private fun learned() = LearnedWords.words(context).keys
+    private fun uses(word: String) = LearnedWords.uses(context)[word] ?: 0
+
+    @Test
+    fun spaceWritesTheCorrectionTheBarAnnounced() {
+        type("teh")
+        assertEquals(listOf("the", "teh", "tea"), bar.shown)
+        assertTrue(bar.replaces)
+        type(" ")
+        shows("the |")
+        assertEquals(setOf("the"), learned())
+        assertEquals(1, uses("the"))
+    }
+
+    @Test
+    fun punctuationEndsAndCorrectsAWordToo() {
+        type("teh,")
+        shows("the,|")
+    }
+
+    @Test
+    fun withCorrectionOffTheWordStaysButIsStillOffered() {
+        set("auto_correct_enabled", false)
+        type("teh")
+        assertEquals("the", bar.shown.first())
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("teh |")
+    }
+
+    @Test
+    fun withSuggestionsOffNothingIsShownOrCorrected() {
+        set("suggestions_enabled", false)
+        type("teh ")
+        shows("teh |")
+        assertEquals(emptyList<String>(), bar.shown)
+    }
+
+    @Test
+    fun aPasswordIsWrittenAsTypedAndNotLearned() {
+        openField(field = WritingField(learningAllowed = false, autoCorrectAllowed = false))
+        type("teh ")
+        shows("teh |")
+        assertEquals(emptySet<String>(), learned())
+    }
+
+    @Test
+    fun anIncognitoFieldIsCorrectedButNotLearnedFrom() {
+        openField(field = WritingField(learningAllowed = false))
+        type("teh ")
+        shows("the |")
+        assertEquals(emptySet<String>(), learned())
+    }
+
+    @Test
+    fun aWordInsideAnAddressIsLeftAlone() {
+        type("www.teh ")
+        shows("www.teh |")
+        type("mario@teh ")
+        shows("www.teh mario@teh |")
+        assertFalse("teh" in learned())
+    }
+
+    @Test
+    fun theEnglishPronounIsCapitalizedInEnglishOnly() {
+        type("i ")
+        shows("I |")
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        openField()
+        type("i ")
+        shows("i |")
+    }
+
+    @Test
+    fun backspaceRightAfterACorrectionBringsBackTheTypedWordForGood() {
+        type("teh ")
+        backspace()
+        shows("teh|")
+        assertFalse(bar.replaces)
+        assertEquals("what it taught goes too", 0, uses("the"))
+        type(" ")
+        shows("teh |")
+        assertTrue("teh" in learned())
+    }
+
+    @Test
+    fun aLaterBackspaceOnlyDeletes() {
+        type("teh a")
+        backspace()
+        backspace()
+        shows("the|")
+    }
+
+    @Test
+    fun backspaceOnlyDeletesWhenUndoingIsTurnedOff() {
+        set("undo_autocorrect_backspace", false)
+        type("teh ")
+        backspace()
+        shows("the|")
+    }
+
+    @Test
+    fun aNewFieldForgetsTheLastCorrection() {
+        type("teh ")
+        openField("the |")
+        backspace()
+        shows("the|")
+    }
+
+    @Test
+    fun textGluedToThePunctuationTakesTheCorrectionBack() {
+        type("teh.r")
+        shows("teh.r|")
+    }
+
+    @Test
+    fun aCorrectionUndoneTwiceIsNoLongerMade() {
+        repeat(2) {
+            type("teh ")
+            backspace()
+            type(" ")
+        }
+        assertEquals(LearnedVocabulary.Held("the"), bar.held)
+        type("teh ")
+        shows("teh teh teh |")
+        bar.undoHeld()
+        type("teh ")
+        shows("teh teh teh the |")
+    }
+
+    @Test
+    fun theCursorBackOnACorrectionOffersTheOriginal() {
+        type("teh cat ")
+        tapAt(2)
+        assertEquals("teh", bar.original)
+        assertEquals(listOf("tea", "ten"), bar.others)
+        edit { writer.revertCorrection() }
+        shows("teh |cat ")
+        assertNull(bar.original)
+    }
+
+    @Test
+    fun anotherReadingCanTakeTheCorrectionsPlace() {
+        type("teh cat ")
+        tapAt(2)
+        pick("ten")
+        shows("ten |cat ")
+        assertTrue("ten" in learned())
+        assertFalse("the" in learned())
+    }
+
+    @Test
+    fun aPickedWordReplacesTheTypedOneAndItsSpaceIsSoft() {
+        type("te")
+        pick("tea")
+        shows("tea |")
+        type(",")
+        shows("tea, |")
+        type(" ")
+        shows("tea, |")
+    }
+
+    @Test
+    fun aPickAfterASpaceAddsAWord() {
+        engine.next["good"] = listOf("morning")
+        type("good ")
+        assertEquals(listOf("morning"), bar.shown)
+        assertFalse(bar.replaces)
+        pick("morning")
+        shows("good morning |")
+    }
+
+    @Test
+    fun nextWordsFollowShiftAndStayOutOfAddressesAndIncognito() {
+        engine.next[""] = listOf("hello")
+        engine.shift = KrustBridge.SHIFT_OFF + 1
+        openField()
+        assertEquals(listOf("Hello"), bar.shown)
+        openField(field = WritingField(kind = FieldKind.URL))
+        assertEquals(emptyList<String>(), bar.shown)
+        openField(field = WritingField(learningAllowed = false))
+        assertEquals(emptyList<String>(), bar.shown)
+    }
+
+    @Test
+    fun aQuickSecondSpaceEndsTheSentence() {
+        type("cat  ")
+        shows("cat. |")
+    }
+
+    @Test
+    fun aShortcutIsWrittenOutBySpaceAndByItsSuggestion() {
+        PersonalWords.addOrUpdate(context, "on my way", rawShortcut = "omw")
+        type("omw")
+        assertEquals(listOf("on my way", "omw"), bar.shown)
+        type(" ")
+        shows("on my way |")
+        type("omw")
+        pick("on my way")
+        shows("on my way on my way |")
+    }
+
+    @Test
+    fun aSwipedWordGetsItsSpaceFromWhatFollows() {
+        glide("hello", "hells")
+        shows("hello|")
+        assertEquals(listOf("hello", "hells"), bar.shown)
+        glide("world")
+        shows("hello world|")
+        type("a")
+        shows("hello world a|")
+        glide("cat")
+        type(".")
+        shows("hello world a cat.|")
+    }
+
+    @Test
+    fun aSwipeFollowsShift() {
+        glide("hello", shift = KrustBridge.SHIFT_CAPS)
+        shows("HELLO|")
+        openField()
+        glide("hello", shift = KrustBridge.SHIFT_OFF + 1)
+        shows("Hello|")
+    }
+
+    @Test
+    fun backspaceTakesASwipedWordWholeAndWhatItTaught() {
+        type("good ")
+        glide("hello")
+        assertEquals(1, uses("hello"))
+        backspace()
+        shows("good |")
+        assertEquals(0, uses("hello"))
+        assertFalse("hello" in learned())
+    }
+
+    @Test
+    fun aPickSwapsTheSwipedWord() {
+        glide("hello", "hells")
+        pick("hells")
+        shows("hells|")
+        assertEquals(setOf("hells"), learned())
+    }
+
+    @Test
+    fun aSwipeTheUserKeepsReplacingWritesTheOtherWord() {
+        repeat(2) {
+            glide("hello", "hells")
+            pick("hells")
+            type(" ")
+        }
+        assertEquals(LearnedVocabulary.Held("hello", "hells"), bar.held)
+        glide("hello", "hells")
+        shows("hells hells hells|")
+    }
+
+    @Test
+    fun aSwipeCorrectsTheWordTypedBeforeItUnlessTurnedOff() {
+        type("teh")
+        glide("cat")
+        shows("the cat|")
+        set("correct_before_glide", false)
+        openField()
+        type("teh")
+        glide("cat")
+        shows("teh cat|")
+    }
+
+    @Test
+    fun wordsShownDuringASwipeNeverCorrectTheOneTypedBefore() {
+        type("cat")
+        writer.onGlide(listOf("world"), initialCharCommitted = false, shiftState = 0, isFinal = false)
+        assertEquals(listOf("world"), bar.shown)
+        glide("world")
+        shows("cat world|")
+    }
+
+    @Test
+    fun theLetterASwipeStartedOnLeavesWithIt() {
+        type("good h")
+        edit { writer.onGlide(listOf("hello"), initialCharCommitted = true, shiftState = 0, isFinal = true) }
+        shows("good hello|")
+    }
+
+    @Test
+    fun aToolEndsTheSwipedWord() {
+        glide("hello")
+        writer.interrupt()
+        backspace()
+        shows("hell|")
+    }
+
+    @Test
+    fun aRemovedSuggestionStaysOutUntilUndoneOrPicked() {
+        type("te")
+        writer.onSuggestionRemoved("tea")
+        assertTrue(LearnedVocabulary.isRemoved(context, "tea"))
+        writer.onRemovalUndone("tea")
+        assertFalse(LearnedVocabulary.isRemoved(context, "tea"))
+        writer.onSuggestionRemoved("tea")
+        pick("tea")
+        assertFalse(LearnedVocabulary.isRemoved(context, "tea"))
+    }
+
+    @Test
+    fun anEmojiFollowsTheWordItWasOfferedFor() {
+        type("pizza")
+        pick("🍕")
+        shows("pizza 🍕 |")
+        assertTrue("pizza" in learned())
+    }
+
+    @Test
+    fun deletingAWordKeepsTheOnesBefore() {
+        type("good cat")
+        edit { writer.onKey(KrustBridge.ACTION_DELETE_WORD, 0) }
+        shows("good |")
+    }
+
+    @Test
+    fun undoneTextIsNoLongerACorrection() {
+        type("teh ")
+        writer.onHistoryEdit()
+        assertEquals(emptyList<String>(), bar.shown)
+        tapAt(2)
+        assertNull(bar.original)
+    }
+}

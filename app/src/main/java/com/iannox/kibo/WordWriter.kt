@@ -1,0 +1,450 @@
+package com.iannox.kibo
+
+import android.content.Context
+import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
+import com.iannox.kibo.learning.LearnedVocabulary
+
+/**
+ * Writes what the keys, the swipes and the suggestion bar ask for: it ends words, corrects them,
+ * puts the spaces around them and takes back what the user undoes. [styleCorrection] marks a
+ * corrected word (first) with what was typed (second).
+ */
+internal class WordWriter(
+    private val context: Context,
+    private val engine: WritingEngine,
+    private val cursorEditor: CursorEditor,
+    private val bar: () -> WritingBar?,
+    private val connection: () -> InputConnection?,
+    private val styleCorrection: (String, String) -> CharSequence
+) {
+    private val corrections = AutoCorrections { rec ->
+        if (rec != null) showRevertOptions(rec) else bar()?.setAutoCorrectRevertCandidate(null)
+    }
+    private val glidedWord = GlidedWord()
+    private val softSpaces = SoftSpaces()
+    private val autoPairs = AutoPairs()
+    private val learning = WordLearning(context, engine, ::announce)
+    private val suggestions = WordSuggestions(
+        context, engine, bar, glidedWord, insistedWord = learning::insistedWord, textBefore = { textBefore(64) }
+    )
+    private var field = WritingField()
+
+    // Set by a correction and cleared by the next key, so only an immediate Backspace undoes it.
+    private var undoArmed = false
+
+    fun startField(field: WritingField) {
+        this.field = field
+        suggestions.field = field
+        glidedWord.clear()
+        softSpaces.clear()
+        autoPairs.clear()
+        undoArmed = false
+        learning.startField(field.learningAllowed)
+    }
+
+    /** Once the keyboard is laid out for the field: what the bar and Shift show at its cursor. */
+    fun showField() {
+        suggestions.sync()
+        corrections.clear()
+        updateAutoShift()
+    }
+
+    /** A tool or a paste is about to act: what the last key left pending no longer applies. */
+    fun interrupt() {
+        softSpaces.clear()
+        undoArmed = false
+        glidedWord.clear()
+    }
+
+    /** Text the keys did not write is at the cursor now. */
+    fun onPasted() = suggestions.reset()
+
+    /** Corrections and glides undone or redone are no longer what the bar and pill track. */
+    fun onHistoryEdit() {
+        corrections.clear()
+        autoPairs.clear()
+        suggestions.reset()
+    }
+
+    fun onSelectionChanged(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int) {
+        if (newStart == newEnd) updateAutoShift()
+        autoPairs.onSelectionChanged(connection())
+        if (corrections.onSelectionChanged(connection(), oldStart, oldEnd, newStart, newEnd)) suggestions.sync()
+    }
+
+    /**
+     * Mirrors the editor's caps mode into the one-shot shift wherever the cursor lands: after a
+     * tap into the text, a deletion back to a sentence start, or text the keyboard committed.
+     */
+    private fun updateAutoShift() {
+        if (!KiboPrefs.AUTO_CAPS.get(context)) return
+        val capitalize = field.capsRequest != 0 &&
+            (connection()?.getCursorCapsMode(field.capsRequest) ?: 0) != 0
+        if (engine.setAutoShift(capitalize)) bar()?.updateShiftVisuals()
+    }
+
+    private fun textBefore(length: Int): String = connection()?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
+
+    /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
+    fun previousWord(skip: Int): String = TextScan.previousWord(textBefore(64), skip)
+
+    private fun wordAndTokenBeforeCursor(): Pair<String, String> {
+        val before = textBefore(48)
+        return TextScan.wordAtEnd(before) to before.takeLastWhile { !it.isWhitespace() }
+    }
+
+    /** Kibo just stopped writing a word by itself: the bar says so, in case that was not meant. */
+    private fun announce(held: LearnedVocabulary.Held) {
+        bar()?.announceHeld(held) {
+            LearnedVocabulary.release(context, held)
+            suggestions.refresh()
+        }
+    }
+
+    /** Carries out what the engine made of a key; false when nothing changed. */
+    fun onKey(action: Int, payload: Int): Boolean {
+        val ic = connection() ?: return false
+        softSpaces.keyPressed()
+        val armed = undoArmed
+        undoArmed = false
+        val glided = glidedWord.take(ic)
+        if (glided != null && (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER)) {
+            learning.settleDeletedGlide(glided.prevWord, glided.word)
+        }
+        return when (action) {
+            KrustBridge.ACTION_COMMIT_CHAR -> {
+                cursorEditor.stopSelecting()
+                val text = String(Character.toChars(payload))
+                val closedPair = autoPairs.stepOver(ic, text)
+                if (glided != null) {
+                    commitAfterGlidedWord(ic, glided, text)
+                    return true
+                }
+                val ch = text.firstOrNull()
+                if (text == " ") {
+                    commitSpace(ic)
+                } else if (ch != null && softSpaces.punctuate(ic, ch)) {
+                    suggestions.reset()
+                } else if (ch == null || ch !in TextScan.WORD_END_PUNCTUATION || !handleWordEndWithAutoCorrect(text)) {
+                    if (armed && Character.isLetterOrDigit(payload) &&
+                        corrections.lastSeparator != " "
+                    ) {
+                        revertLastAutoCorrection(ic, keepSeparator = true)
+                    }
+                    if (closedPair || !autoPairs.open(ic, text, KiboPrefs.getAutoPairs(context))) ic.commitText(text, 1)
+                    // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
+                    if (Character.isLetter(payload) || (ch != null && ch in TextScan.APOSTROPHES)) {
+                        suggestions.sync()
+                    } else {
+                        suggestions.reset()
+                    }
+                }
+                true
+            }
+            KrustBridge.ACTION_BACKSPACE -> {
+                cursorEditor.stopSelecting()
+                if (armed && KiboPrefs.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
+                    suggestions.sync()
+                    return true
+                }
+                // Backspace right after a glide takes its whole word. The space in front stays, so the
+                // next swipe or word lands where this one was.
+                if (glided != null) {
+                    ic.deleteSurroundingText(glided.word.length, 0)
+                    learning.onGlideDeleted(glided)
+                    suggestions.reset()
+                    return true
+                }
+                val deleted = autoPairs.deletePair(ic) || cursorEditor.deleteCharBefore(ic)
+                suggestions.sync()
+                deleted
+            }
+            KrustBridge.ACTION_DELETE_WORD -> {
+                cursorEditor.stopSelecting()
+                val deleted = cursorEditor.deleteWordBefore(ic)
+                if (glided != null) learning.onGlideDeleted(glided)
+                suggestions.sync()
+                deleted
+            }
+            KrustBridge.ACTION_MOVE_CURSOR -> {
+                val moved = cursorEditor.moveBy(ic, payload)
+                suggestions.sync()
+                moved
+            }
+            KrustBridge.ACTION_ENTER -> {
+                cursorEditor.stopSelecting()
+                suggestions.reset()
+                val resolvedAction = engine.getImeAction()
+                if (resolvedAction != 0) {
+                    ic.performEditorAction(resolvedAction)
+                } else {
+                    ic.pressKey(KeyEvent.KEYCODE_ENTER)
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * What follows a glided word, Gboard's way: a letter or digit starts the next word after a
+     * space, Space writes just the space (the glide already picked the word: nothing to correct),
+     * and punctuation sticks to the word.
+     */
+    private fun commitAfterGlidedWord(ic: InputConnection, glided: GlidedWord.Glide, text: String) {
+        val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0))
+        ic.commitText(if (startsNextWord) " $text" else text, 1)
+        if (startsNextWord) {
+            suggestions.refresh()
+        } else {
+            suggestions.reset()
+            if (text == " ") softSpaces.typed(glided.word)
+        }
+    }
+
+    private fun commitSpace(ic: InputConnection) {
+        if (softSpaces.confirm(ic)) return
+        if (softSpaces.period(ic, KiboPrefs.DOUBLE_SPACE_PERIOD.get(context))) {
+            suggestions.reset()
+            return
+        }
+        if (!handleWordEndWithAutoCorrect(" ")) {
+            ic.commitText(" ", 1)
+        }
+        softSpaces.typed(ic)
+    }
+
+    /**
+     * Ends the word before the cursor with [separator] (a space or punctuation), replacing it with
+     * a shortcut or, if [correct], a clear correction first. False when nothing was committed: the
+     * caller then types the separator itself.
+     */
+    private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
+        val ic = connection() ?: return false
+        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val (typed, token) = wordAndTokenBeforeCursor()
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        val prevWord = if (field.learningAllowed) previousWord(token.length) else ""
+        val blockedWord = learning.insistedWord
+        if (shortcutMatch != null) {
+            learning.dropUndoneCorrection()
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(token.length, 0)
+                ic.commitText(shortcutMatch.word + separator, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            learning.onWritten(prevWord, shortcutMatch.word, WordLearning.PICKED)
+            suggestions.reset()
+            return true
+        }
+
+        // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
+        val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
+        if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
+        // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
+        val englishI = typed == "i" && activeLang == "EN"
+        if (correct &&
+            (typed.length >= 2 || englishI) &&
+            !insideToken &&
+            typed != blockedWord &&
+            field.autoCorrectAllowed &&
+            KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
+            KiboPrefs.AUTO_CORRECT_ENABLED.get(context)
+        ) {
+            val top = if (englishI) "I" else suggestions.bestFor(typed) { previousWord(typed.length) }
+            if (top != null &&
+                (englishI || AutoCorrections.changes(typed, top)) &&
+                TrustStore.corrections.mayWrite(context, top)
+            ) {
+                val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+                val cursorBefore = extracted?.selectionEnd ?: -1
+                val styledTop = styleCorrection(top, typed)
+
+                ic.beginBatchEdit()
+                try {
+                    ic.deleteSurroundingText(typed.length, 0)
+                    ic.commitText(styledTop, 1)
+                    ic.commitText(separator, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
+
+                if (cursorBefore >= typed.length) {
+                    corrections.add(typed, top, prevWord, separator, start = cursorBefore - typed.length)
+                    undoArmed = true
+                }
+
+                learning.settleDeletedGlide(prevWord, top)
+                learning.onChosenWritten(prevWord, top, WordLearning.CORRECTED)
+                suggestions.reset()
+                return true
+            }
+        }
+
+        if (typed.length >= 2 && !insideToken) {
+            learning.settleDeletedGlide(prevWord, typed)
+            // Kept after undoing its correction: no slip, so one use is enough to know it by.
+            learning.onWritten(prevWord, typed, if (typed == blockedWord) WordLearning.INSISTED else WordLearning.TYPED)
+        }
+        suggestions.reset()
+        return false
+    }
+
+    /**
+     * Puts back what was typed before the autocorrection that just ended a word. Backspace drops
+     * the separator with it; text typed straight after punctuation ([keepSeparator]) means the
+     * word was part of a token such as "kibo.rs", which is not corrected.
+     */
+    private fun revertLastAutoCorrection(ic: InputConnection, keepSeparator: Boolean): Boolean {
+        val rec = corrections.revertLast(ic, keepSeparator) ?: return false
+        if (corrections.active === rec) dismissCorrection()
+        learning.onCorrectionUndone(rec)
+        return true
+    }
+
+    /** The words a swipe reads as, best first: shown while the finger moves, the first written once it lifts. */
+    fun onGlide(
+        decoded: List<String>,
+        initialCharCommitted: Boolean,
+        shiftState: Int,
+        isFinal: Boolean
+    ) {
+        val candidates = SwipeTrust.bestFirst(context, decoded)
+        val shiftedWords = candidates.map { applyShiftToWord(it, shiftState) }
+        if (!isFinal) {
+            // The bar now shows the swipe's words: a word typed before it must not be corrected
+            // from them (it would become the glided word, written twice).
+            suggestions.forget()
+            bar()?.updateSuggestions(shiftedWords.take(3), willAutoReplace = shiftedWords.isNotEmpty())
+            return
+        }
+
+        val ic = connection() ?: return
+        // Outside the glide's batch, so undo sees the letter the swipe started on leave with it.
+        if (initialCharCommitted) ic.deleteSurroundingText(1, 0)
+        val top = shiftedWords.firstOrNull()
+        if (top == null) {
+            suggestions.reset()
+            return
+        }
+
+        softSpaces.clear()
+        // A word typed right before the swipe ends here, corrected as Space would (as on Gboard)
+        // unless the user turned that off.
+        val kept = glidedWord.take(ic)
+        if (kept != null) {
+            learning.settleDeletedGlide(kept.prevWord, kept.word)
+        } else if (ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
+            handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(context))
+        }
+        undoArmed = false
+        val glide = glidedWord.write(ic, top, previousWord(0), candidates)
+        learning.onGlided(glide, bar()?.lastGlideTrace)
+        bar()?.clearLetterTaps()
+        bar()?.updateSuggestions(shiftedWords, willAutoReplace = false)
+    }
+
+    private fun applyShiftToWord(word: String, shiftState: Int): String = when {
+        shiftState == KrustBridge.SHIFT_CAPS -> word.uppercase()
+        shiftState > KrustBridge.SHIFT_OFF -> word.replaceFirstChar { it.uppercaseChar() }
+        else -> word
+    }
+
+    fun onSuggestionPicked(chosenWord: String) {
+        if (corrections.active != null) {
+            replaceActiveCorrection(chosenWord, reverting = false)
+            return
+        }
+        if (chosenWord.none(Char::isLetter)) {
+            commitEmojiAfterWord(chosenWord)
+            return
+        }
+        val ic = connection() ?: return
+        if (glidedWord.isAtCursor(ic)) {
+            glidedWord.swap(ic, chosenWord)?.let { learning.onGlideSwapped(it, chosenWord) }
+            return
+        }
+        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val (typed, token) = wordAndTokenBeforeCursor()
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
+        val replaced = if (usesShortcut) token.length else typed.length
+        val prevWord = previousWord(replaced)
+
+        ic.beginBatchEdit()
+        try {
+            if (replaced > 0) ic.deleteSurroundingText(replaced, 0)
+            ic.commitText("$chosenWord ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        learning.settleUndoneCorrection(chosenWord)
+        learning.settleDeletedGlide(prevWord, chosenWord)
+        learning.restoreIfRemoved(chosenWord)
+        learning.onChosenWritten(prevWord, chosenWord, WordLearning.PICKED)
+        suggestions.reset()
+        softSpaces.inserted(chosenWord)
+    }
+
+    /** An emoji picked from the bar follows the word, which stays as typed. */
+    private fun commitEmojiAfterWord(emoji: String) {
+        val ic = connection() ?: return
+        val typed = wordAndTokenBeforeCursor().first
+        if (typed.length >= 2) learning.onWritten(previousWord(typed.length), typed, WordLearning.TYPED)
+        ic.commitText(" $emoji ", 1)
+        KiboPrefs.recordRecentEmoji(context, emoji)
+        suggestions.reset()
+        softSpaces.inserted(emoji)
+    }
+
+    fun onSuggestionRemoved(word: String) {
+        learning.remove(word)
+        bar()?.removeSuggestion(word)
+        suggestions.refresh()
+    }
+
+    fun onRemovalUndone(word: String) {
+        learning.restore(word)
+        suggestions.refresh()
+    }
+
+    /** The pill to restore the original, beside the other readings of what was typed. */
+    private fun showRevertOptions(rec: AutoCorrections.Record) {
+        suggestions.forget()
+        bar()?.setAutoCorrectRevertCandidate(rec.original, suggestions.alternativesTo(rec))
+    }
+
+    fun revertCorrection() {
+        replaceActiveCorrection(corrections.active?.original ?: return, reverting = true)
+    }
+
+    fun dismissCorrection() {
+        corrections.dismissActive()
+        suggestions.refresh()
+    }
+
+    /**
+     * Puts [word] where the active correction is: its original ([reverting]) or another reading
+     * picked from the bar. The space after it is soft, so the next Space or punctuation does not
+     * double it.
+     */
+    private fun replaceActiveCorrection(word: String, reverting: Boolean) {
+        val rec = corrections.active ?: return
+        val ic = connection() ?: return
+        val cursor = ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart
+        val endsWithSpace = corrections.replaceActive(ic, word, cursor) ?: return dismissCorrection()
+        undoArmed = false
+        learning.onCorrectionReplaced(rec, word, reverting)
+        suggestions.reset()
+        if (endsWithSpace) softSpaces.inserted(word) else softSpaces.clear()
+    }
+
+    private companion object {
+        // Characters that join words into one token (URLs, emails, file names, paths).
+        const val TOKEN_JOINERS = "./@:_#\\"
+    }
+}

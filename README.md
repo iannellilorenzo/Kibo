@@ -353,7 +353,11 @@ What differs is left in `build/screens`.
 ```text
 Kibo/
 ├── app/src/main/java/com/iannox/kibo/
-│   ├── KiboImeService.kt         # InputMethodService lifecycle, text commits, autocorrect tracking
+│   ├── KiboImeService.kt         # InputMethodService lifecycle, toolbar edits, image paste
+│   ├── WordWriter.kt             # What keys, swipes and picks write: spaces, corrections, undo
+│   ├── WordSuggestions.kt        # What the suggestion bar shows for the text at the cursor
+│   ├── WordLearning.kt           # What written words teach, and what undoing them unteaches
+│   ├── WritingField.kt           # What a field allows: correction, learning, capitals
 │   ├── KeyboardView.kt           # Puts the keyboard together
 │   ├── KeyTouches.kt             # What the fingers on the keys mean: taps, holds, glides, swipes up
 │   ├── KeyRows.kt / KeyViews.kt  # Which keys each page has, and how they look

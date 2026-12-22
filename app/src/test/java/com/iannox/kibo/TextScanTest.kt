@@ -61,6 +61,21 @@ class TextScanTest {
     }
 
     @Test
+    fun thePreviousWordEndsWithItsSentence() {
+        assertEquals("dell'acqua", TextScan.previousWord("Bevo Dell'Acqua fre", skip = 3))
+        assertEquals("", TextScan.previousWord("Fatto. Or", skip = 2))
+        assertEquals("", TextScan.previousWord("Fatto\nOr", skip = 2))
+        assertEquals("", TextScan.previousWord("Or", skip = 2))
+    }
+
+    @Test
+    fun aCharacterBackTakesAWholeEmoji() {
+        assertEquals(1, TextScan.characterBack("abc"))
+        assertEquals(2, TextScan.characterBack("a\uD83D\uDE42"))
+        assertEquals(0, TextScan.characterBack(""))
+    }
+
+    @Test
     fun theWordAtTheEndHoldsItsApostrophesButNoOpeningQuote() {
         assertEquals("l'ho", TextScan.wordAtEnd("io l'ho"))
         assertEquals("perche'", TextScan.wordAtEnd("perche'"))

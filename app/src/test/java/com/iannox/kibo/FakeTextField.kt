@@ -67,7 +67,15 @@ class FakeTextField(initial: String = "|") : InputConnection {
     override fun beginBatchEdit() = true
     override fun endBatchEdit() = true
     override fun getCursorCapsMode(reqModes: Int) = 0
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+    /** Some editors give none: only the tests that need it ask for it. */
+    var extracts = false
+
+    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? =
+        if (!extracts) null else ExtractedText().also {
+            it.text = text.toString()
+            it.selectionStart = selStart
+            it.selectionEnd = selEnd
+        }
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = false
     override fun setComposingText(text: CharSequence?, newCursorPosition: Int) = false
     override fun setComposingRegion(start: Int, end: Int) = false

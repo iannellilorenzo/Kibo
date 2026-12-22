@@ -1,0 +1,145 @@
+package com.iannox.kibo
+
+import android.content.Context
+import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
+
+/** What writing shows above the keys, and asks of them. Host tests, with no views, replace it. */
+interface WritingBar {
+    val lastGlideTrace: GlideSampleRecorder.Trace?
+    fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
+    fun getPrimarySuggestion(): String?
+    fun removeSuggestion(word: String)
+    fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
+    fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
+    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray>
+    fun clearLetterTaps()
+    fun updateShiftVisuals()
+}
+
+/**
+ * Keeps the suggestion bar in step with the text before the cursor: corrections and completions of
+ * the word there, a shortcut's text, or the words likely to come next.
+ */
+internal class WordSuggestions(
+    private val context: Context,
+    private val engine: WritingEngine,
+    private val bar: () -> WritingBar?,
+    private val glidedWord: GlidedWord,
+    private val insistedWord: () -> String?,
+    private val textBefore: () -> String
+) {
+    var field = WritingField()
+
+    private var syncedWord = ""
+    private var syncedToken = ""
+    private var syncedLang = ""
+
+    /** Makes the next [sync] recompute the bar. */
+    fun forget() {
+        syncedWord = ""
+        syncedToken = ""
+        syncedLang = ""
+    }
+
+    /** The word is done, or gone: nothing to suggest until the next key. */
+    fun reset() {
+        forget()
+        glidedWord.clear()
+        bar()?.clearLetterTaps()
+        bar()?.updateSuggestions(emptyList())
+    }
+
+    fun refresh() {
+        forget()
+        sync()
+    }
+
+    fun sync() {
+        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+            bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
+            return
+        }
+
+        val activeLang = KiboPrefs.getActiveLanguage(context)
+        val before = textBefore()
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        val word = TextScan.wordAtEnd(before)
+        // The bar keeps a glide's alternatives until its word gets its space.
+        if (glidedWord.ends(before)) return
+
+        // Next words depend on the shift state too, and cost little: only typed words are cached.
+        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && activeLang == syncedLang) return
+        syncedWord = word
+        syncedToken = token
+        syncedLang = activeLang
+
+        glidedWord.clear()
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, activeLang)
+        if (shortcutMatch != null) {
+            bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
+            return
+        }
+
+        val prevWord = TextScan.previousWord(before, word.length)
+        if (word.isEmpty()) {
+            bar()?.clearLetterTaps()
+            bar()?.updateSuggestions(nextWords(before, prevWord), willAutoReplace = false)
+            return
+        }
+
+        val predictions = predict(word, prevWord)
+        val top = predictions.firstOrNull()
+        val willReplace = field.autoCorrectAllowed &&
+            KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
+            word.length >= 2 &&
+            word != insistedWord() &&
+            AutoCorrections.changes(word, top) &&
+            TrustStore.corrections.mayWrite(context, top.orEmpty())
+
+        // As on Gboard: the typed word on the left, the word Space will write in the middle.
+        val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
+            (listOf(top, word) + predictions.drop(1)).distinctBy { it.lowercase() }.take(3)
+        } else {
+            predictions
+        }
+        // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
+        val emoji = if (field.kind == FieldKind.TEXT && KiboPrefs.EMOJI_SUGGESTIONS.get(context)) {
+            EmojiData.emojiFor(context, activeLang, word)?.let { EmojiData.toned(context, it) }
+        } else {
+            null
+        }
+        val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
+        bar()?.updateSuggestions(slots, willAutoReplace = willReplace)
+    }
+
+    /** The word [typed] most likely stands for. The bar has it, while it still belongs to this word. */
+    fun bestFor(typed: String, prevWord: () -> String): String? =
+        bar()?.getPrimarySuggestion()?.takeIf { syncedWord == typed } ?: predict(typed, prevWord()).firstOrNull()
+
+    /** The other readings of what was typed where [rec] now stands. */
+    fun alternativesTo(rec: AutoCorrections.Record): List<String> =
+        engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, 4).filter {
+            it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) && !it.equals(rec.original, ignoreCase = true)
+        }.take(2)
+
+    private fun predict(word: String, prevWord: String): List<String> {
+        val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
+        return engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
+    }
+
+    private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }
+
+    /**
+     * Gboard-style next words once a word is done: after a space, or at the start of the text.
+     * Not in addresses, and not where the app asks for no personal learning.
+     */
+    private fun nextWords(before: String, prevWord: String): List<String> {
+        if (!field.learningAllowed || field.kind != FieldKind.TEXT) return emptyList()
+        if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
+        val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
+        return engine.safePredictNextWords(prevWord, 3).map {
+            if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
+        }
+    }
+}

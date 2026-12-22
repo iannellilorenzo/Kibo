@@ -31,7 +31,22 @@ interface TouchEngine {
     fun getShiftState(): Int
 }
 
-object KrustBridge : DictionaryEngine, LearningEngine, TouchEngine {
+/** What writing words asks of the engine, which host tests replace too. */
+interface WritingEngine : LearningEngine {
+    fun safePredictWord(
+        typedWord: String,
+        tapXs: FloatArray,
+        tapYs: FloatArray,
+        prevWord: String,
+        maxResults: Int = 3
+    ): Array<String>
+    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String>
+    fun getShiftState(): Int
+    fun setAutoShift(capitalize: Boolean): Boolean
+    fun getImeAction(): Int
+}
+
+object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -81,8 +96,8 @@ object KrustBridge : DictionaryEngine, LearningEngine, TouchEngine {
     external fun getAlternates(code: Int): String
     external override fun getLayoutMode(): Int
     external override fun getShiftState(): Int
-    external fun setAutoShift(capitalize: Boolean): Boolean
-    external fun getImeAction(): Int
+    external override fun setAutoShift(capitalize: Boolean): Boolean
+    external override fun getImeAction(): Int
     external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)
     external fun nativePredictWord(
         typedWord: String,
@@ -240,16 +255,16 @@ object KrustBridge : DictionaryEngine, LearningEngine, TouchEngine {
     fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) =
         guarded(Unit) { nativeUpdateKeyGeometry(chars, xs, ys) }
 
-    fun safePredictWord(
+    override fun safePredictWord(
         typedWord: String,
         tapXs: FloatArray,
         tapYs: FloatArray,
         prevWord: String,
-        maxResults: Int = 3
+        maxResults: Int
     ): Array<String> = guarded(null) { nativePredictWord(typedWord, tapXs, tapYs, prevWord, maxResults) } ?: emptyArray()
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
-    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String> =
+    override fun safePredictNextWords(prevWord: String, maxResults: Int): Array<String> =
         guarded(null) { nativePredictNextWords(prevWord, maxResults) } ?: emptyArray()
 
     /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */

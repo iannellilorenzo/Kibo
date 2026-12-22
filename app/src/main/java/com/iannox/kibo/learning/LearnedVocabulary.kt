@@ -45,15 +45,15 @@ object LearnedVocabulary {
      * Stops suggesting [word] anywhere. Forgetting alone is not enough: a dictionary word would
      * keep coming back, so the engine also skips it until [restore].
      */
-    fun removeFromSuggestions(context: Context, word: String) {
+    fun removeFromSuggestions(context: Context, word: String, engine: LearningEngine = KrustBridge) {
         val key = word.trim().lowercase()
         forget(context, listOf(key))
-        LearnedWords.setBlocked(context, LearnedWords.blocked(context) + key)
+        LearnedWords.setBlocked(context, LearnedWords.blocked(context) + key, engine)
     }
 
-    fun restore(context: Context, words: Collection<String>) {
+    fun restore(context: Context, words: Collection<String>, engine: LearningEngine = KrustBridge) {
         val keys = words.mapTo(HashSet()) { it.trim().lowercase() }
-        LearnedWords.setBlocked(context, LearnedWords.blocked(context) - keys)
+        LearnedWords.setBlocked(context, LearnedWords.blocked(context) - keys, engine)
     }
 
     /** Words the user kept as written: never flagged as likely typos again. */

@@ -53,8 +53,8 @@ internal fun SettingsActivity.createAppearanceCard(): View {
         val used = KiboPrefs.KEY_HINTS.get(this) || KiboPrefs.SWIPE_UP_ALTERNATE.get(this)
         val visibility = if (used) View.VISIBLE else View.GONE
         // A search hiding the row restores its old visibility when cleared, so update that instead.
-        if (cornerCharsGroup in hiddenBySearch) {
-            hiddenBySearch[cornerCharsGroup] = visibility
+        if (cornerCharsGroup in pages.hiddenBySearch) {
+            pages.hiddenBySearch[cornerCharsGroup] = visibility
         } else {
             cornerCharsGroup.visibility = visibility
         }

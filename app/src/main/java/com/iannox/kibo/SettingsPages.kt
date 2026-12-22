@@ -1,0 +1,196 @@
+package com.iannox.kibo
+
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.PathInterpolator
+import android.widget.EditText
+import android.widget.ScrollView
+import android.widget.TextView
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import com.iannox.kibo.SettingsActivity.Companion.DIVIDER_TAG
+import com.iannox.kibo.learning.FuzzyMatcher
+
+/**
+ * A settings page: listed on the home page with [icon] and [summary], opened alone, and
+ * filtered row by row through the children of [body] by the search.
+ */
+internal class SettingsSection(val title: Int, val icon: Int, val summary: Int, val card: View, val body: ViewGroup)
+
+/** Which settings page is on screen, the way back to the home page, and the search across all of them. */
+internal class SettingsPages(private val activity: SettingsActivity, val scroll: ScrollView) {
+
+    companion object {
+        const val BACK_TAG = "back"
+        // Material 3's "emphasized decelerate": quick to start, long to settle.
+        private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+    }
+
+    private val sections = ArrayList<SettingsSection>()
+    // Visibility each view had before the search hid it, restored when the query changes.
+    val hiddenBySearch = HashMap<View, Int>()
+    // The header, setup card, search bar and category list: the home page around the pages.
+    private var homeViews: List<View> = emptyList()
+    private var openSection: SettingsSection? = null
+    private var homeScrollY = 0
+    // Registered only while a page or search is open, so Back leaves the app from the home page.
+    private var backToHome: OnBackInvokedCallback? = null
+
+    private val searchBar = activity.createSettingsSearchBar(::search)
+    private lateinit var categoryList: View
+
+    /** The title resource of the page on screen, 0 on the home page. */
+    val openTitle get() = openSection?.title ?: 0
+
+    fun add(section: SettingsSection) {
+        sections.add(section)
+    }
+
+    /** Puts the search and the list of the pages added so far in [container], at [index], below the home page's header. */
+    fun addHomeTo(container: ViewGroup, index: Int) {
+        container.addView(searchBar, index)
+        categoryList = activity.createCategoryList(sections) { show(it) }
+        container.addView(categoryList, index + 1)
+        homeViews = (0..index + 1).map(container::getChildAt)
+        show(null, animate = false)
+    }
+
+    // A search keeps rows hidden on every card, the page opened included.
+    fun open(title: Int, animate: Boolean = true) {
+        if (isSearching()) searchBar.setText("")
+        sections.find { it.title == title }?.let { show(it, animate) }
+    }
+
+    /** Shows [section] alone, or the home page with every category for null. */
+    fun show(section: SettingsSection?, animate: Boolean = true) {
+        if (openSection == null && section != null) homeScrollY = scroll.scrollY
+        if (animate && section !== openSection) {
+            // A page comes in from the right; home comes back from the left.
+            scroll.getChildAt(0)?.let { content ->
+                content.animate().cancel()
+                content.alpha = 0f
+                content.translationX = activity.dp(if (section != null) 32 else -32).toFloat()
+                content.animate().alpha(1f).translationX(0f)
+                    .setDuration(260)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .start()
+            }
+        }
+        openSection = section
+        val home = section == null
+        for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
+        for (s in sections) {
+            s.card.visibility = if (s === section) View.VISIBLE else View.GONE
+            s.card.findViewWithTag<View>(BACK_TAG)?.visibility = if (home) View.GONE else View.VISIBLE
+        }
+        setBackToHome(!home)
+        scroll.post { scroll.scrollTo(0, if (home) homeScrollY else 0) }
+    }
+
+    private fun isSearching() = !searchBar.text.isNullOrBlank()
+
+    fun goHome() {
+        if (isSearching()) searchBar.setText("") else show(null)
+    }
+
+    /** Whether Back had a page or a search to close. */
+    fun handleBack(): Boolean {
+        if (openSection == null && !isSearching()) return false
+        goHome()
+        return true
+    }
+
+    private fun setBackToHome(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val registered = backToHome
+        if (enabled && registered == null) {
+            backToHome = createBackCallback().also {
+                activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+            }
+        } else if (!enabled && registered != null) {
+            activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
+            backToHome = null
+        }
+    }
+
+    /** On Android 14+ the page follows the back gesture before it lets go, as system pages do. */
+    private fun createBackCallback(): OnBackInvokedCallback {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return OnBackInvokedCallback { goHome() }
+        return object : OnBackAnimationCallback {
+            private fun content() = scroll.getChildAt(0)
+
+            override fun onBackProgressed(backEvent: BackEvent) {
+                val direction = if (backEvent.swipeEdge == BackEvent.EDGE_RIGHT) -1 else 1
+                content()?.apply {
+                    translationX = direction * backEvent.progress * activity.dp(48)
+                    alpha = 1f - 0.4f * backEvent.progress
+                }
+            }
+
+            override fun onBackCancelled() {
+                content()?.animate()?.translationX(0f)?.alpha(1f)?.setDuration(150)?.start()
+            }
+
+            // Leaving a search changes no page, so nothing else would put the content back in place.
+            override fun onBackInvoked() {
+                onBackCancelled()
+                goHome()
+            }
+        }
+    }
+
+    /** Hides every row whose text does not contain all query words; a matching card title keeps its card. */
+    private fun search(query: String) {
+        for ((view, visibility) in hiddenBySearch) view.visibility = visibility
+        hiddenBySearch.clear()
+        if (query.isBlank()) {
+            show(null)
+            return
+        }
+        categoryList.visibility = View.GONE
+        for (section in sections) section.card.visibility = View.VISIBLE
+        setBackToHome(true)
+
+        fun hide(view: View) {
+            hiddenBySearch[view] = view.visibility
+            view.visibility = View.GONE
+        }
+        val wanted = SettingsQuery(query)
+        for (section in sections) {
+            if (wanted.matches(activity.getString(section.title))) continue
+            var anyVisible = false
+            for (i in 0 until section.body.childCount) {
+                val row = section.body.getChildAt(i)
+                if (row.visibility == View.GONE) continue
+                if (row.tag == DIVIDER_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
+            }
+            if (!anyVisible) hide(section.card)
+        }
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun collectText(view: View): String = when (view) {
+        is EditText -> view.hint?.toString().orEmpty()
+        is TextView -> view.text?.toString().orEmpty()
+        is ViewGroup -> (0 until view.childCount).joinToString(" ") { collectText(view.getChildAt(it)) }
+        else -> ""
+    }
+}
+
+/** What was typed in the search: a text matches when it has every word, or one close to it. */
+internal class SettingsQuery(query: String) {
+    private val wanted = query.split(' ').filter { it.isNotBlank() }.map(FuzzyMatcher::Key)
+
+    fun matches(text: String): Boolean {
+        val words = text.split(NON_WORD).filter { it.isNotEmpty() }.map(FuzzyMatcher::Key)
+        // Below 400 FuzzyMatcher only finds scattered letters, too loose for labels.
+        return wanted.all { t -> words.any { (FuzzyMatcher.score(t, it) ?: 0) >= 400 } }
+    }
+
+    private companion object {
+        val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    }
+}

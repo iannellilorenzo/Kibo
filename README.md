@@ -374,7 +374,11 @@ Kibo/
 │   ├── KiboDictionaryLoader.kt   # Async dictionary parser (.dict / .txt / .tsv)
 │   ├── KiboClipboardProvider.kt  # ContentProvider for pasting clipboard images
 │   ├── KeyboardTheme.kt          # Material You, Dark, AMOLED and Light palettes
-│   ├── SettingsActivity.kt       # Searchable settings pages
+│   ├── SettingsActivity.kt       # Settings screen: puts the pages together, files and permissions
+│   ├── SettingsPages.kt          # Moving between settings pages, and the search over them
+│   ├── SettingsHome.kt           # Settings home page: setup steps, list of pages, test field
+│   ├── SettingsCards.kt          # Frame of a settings page: title, menu, lock and reset
+│   ├── Settings...Page.kt        # Rows of each settings page
 │   ├── ColorPickerView.kt        # Full color picker: hue, saturation, hex, recent colors
 │   ├── KiboNotice.kt             # Themed in-app notices
 │   ├── KeyAccessibility.kt       # Keys for screen readers

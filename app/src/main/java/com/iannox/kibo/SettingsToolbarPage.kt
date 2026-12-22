@@ -72,7 +72,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
 
     val reorder = DragReorder(
         list = listContainer,
-        page = ::scrollRoot,
+        page = pages::scroll,
         onLifted = { row, lifted ->
             row.background = toolbarRowBackground(lifted)
             row.elevation = if (lifted) dp(4).toFloat() else 0f

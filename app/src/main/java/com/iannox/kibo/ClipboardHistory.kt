@@ -25,6 +25,9 @@ object ClipboardHistory {
     private const val KEY_DELETED_KEYS = "clipboard_deleted_keys_v1"
     private const val KEY_LAST_DELETED_AT_MS = "clipboard_last_deleted_at_ms"
     private const val KEY_LAST_SEEN_MEDIA_ID = "clipboard_last_seen_media_id"
+    private const val INCOMING_IMAGE = "clipboard_incoming.png"
+    private const val MAX_IMAGE_PIXELS = 8_000_000L
+    private const val FINGERPRINT_SIDE = 1080
 
     private const val MAX_TEXT_CHARS = 20_000
 
@@ -248,9 +251,14 @@ object ClipboardHistory {
         sourceUri: Uri,
         sourceTimestampMs: Long = System.currentTimeMillis()
     ): Boolean {
-        val bitmap = decodeBoundedBitmapWithRetry(context, sourceUri, 1080) ?: return false
+        val bytes = readImageWithRetry(context, sourceUri) ?: return false
+        // Compressing a whole screen takes a while, so it is done before taking the lock, which the
+        // panel waits for to open, and outside the images' folder, where files with no entry go.
+        val imagesDir = KiboClipboardProvider.getImagesDir(context)
+        val incoming = File(imagesDir.parentFile, INCOMING_IMAGE)
         try {
-            val fingerprint = computeBitmapFingerprint(bitmap)
+            val fingerprint = fingerprintOf(bytes) ?: return false
+            if (!savePng(bytes, incoming)) return false
             val dedupeKey = "IMG:$fingerprint"
             val copiedAt = copiedAt(sourceTimestampMs)
 
@@ -267,13 +275,7 @@ object ClipboardHistory {
 
                 val newId = KiboPrefs.nextId()
                 val fileName = "clip_$newId.png"
-                val outFile = File(KiboClipboardProvider.getImagesDir(context), fileName)
-                FileOutputStream(outFile).use { out ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)) {
-                        outFile.delete()
-                        return false
-                    }
-                }
+                if (!incoming.renameTo(File(imagesDir, fileName))) return false
 
                 val wasPinned = if (existingIdx != -1) {
                     current.removeAt(existingIdx).pinned
@@ -300,7 +302,7 @@ object ClipboardHistory {
         } catch (_: Throwable) {
             return false
         } finally {
-            bitmap.recycle()
+            incoming.delete()
         }
     }
 
@@ -392,10 +394,11 @@ object ClipboardHistory {
         }
     }
 
-    private fun decodeBoundedBitmapWithRetry(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
+    /** The bytes of an image that can be read: a new screenshot may still be on its way to the disk. */
+    private fun readImageWithRetry(context: Context, uri: Uri): ByteArray? {
         for (attempt in 0..2) {
-            val bmp = decodeBoundedBitmapOnce(context, uri, maxDimPx)
-            if (bmp != null) return bmp
+            val bytes = openImageBytes(context, uri)
+            if (bytes != null && boundsOf(bytes).outWidth > 0) return bytes
             if (attempt < 2) {
                 try {
                     Thread.sleep(220L)
@@ -427,27 +430,49 @@ object ClipboardHistory {
         return null
     }
 
-    private fun decodeBoundedBitmapOnce(context: Context, uri: Uri, maxDimPx: Int): Bitmap? {
-        val rawBytes = openImageBytes(context, uri) ?: return null
+    private fun boundsOf(bytes: ByteArray) = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, this)
+    }
+
+    private fun decode(bytes: ByteArray, sampleSize: Int): Bitmap? = BitmapFactory.decodeByteArray(
+        bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    )
+
+    /** How many times smaller to read a picture for it to fit, by powers of two as the decoder does. */
+    internal inline fun sampleSize(width: Int, height: Int, fits: (Int, Int) -> Boolean): Int {
+        var sample = 1
+        while (!fits(width / sample, height / sample)) sample *= 2
+        return sample
+    }
+
+    /** Sizes a picture is kept at: any phone's screen whole, a camera's photo smaller. */
+    internal fun isKeptWhole(width: Int, height: Int): Boolean = width.toLong() * height <= MAX_IMAGE_PIXELS
+
+    private fun savePng(bytes: ByteArray, file: File): Boolean {
+        val bounds = boundsOf(bytes)
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight, ::isKeptWhole)
+        if (sample == 1 && bounds.outMimeType == "image/png") {
+            file.writeBytes(bytes)
+            return true
+        }
+        val bitmap = decode(bytes, sample) ?: return false
         return try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
-            val w = boundsOpts.outWidth
-            val h = boundsOpts.outHeight
-            if (w <= 0 || h <= 0) return null
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
-            var sampleSize = 1
-            while (w / sampleSize > maxDimPx || h / sampleSize > maxDimPx) {
-                sampleSize *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
-        } catch (_: Throwable) {
-            null
+    /** Taken from a small copy, the size pictures were once kept at: those saved then still match. */
+    private fun fingerprintOf(bytes: ByteArray): String? {
+        val bounds = boundsOf(bytes)
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight) { w, h -> maxOf(w, h) <= FINGERPRINT_SIDE }
+        val bitmap = decode(bytes, sample) ?: return null
+        return try {
+            computeBitmapFingerprint(bitmap)
+        } finally {
+            bitmap.recycle()
         }
     }
 

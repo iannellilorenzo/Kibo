@@ -7,6 +7,15 @@ import org.junit.Test
 
 class ClipboardHistoryTest {
 
+    @Test
+    fun screensAreKeptWholeAndPhotosHalved() {
+        fun sample(width: Int, height: Int) = ClipboardHistory.sampleSize(width, height, ClipboardHistory::isKeptWhole)
+        assertEquals(1, sample(1080, 2340))
+        assertEquals(1, sample(1644, 3840))
+        assertEquals(2, sample(4000, 3000))
+        assertEquals(4, sample(8000, 6000))
+    }
+
     private val minute = 60_000L
     private val now = 1_000L * minute
 

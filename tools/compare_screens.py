@@ -13,6 +13,7 @@ It only ever talks to an emulator: Kibo's settings there are replaced, then put 
 """
 
 import argparse
+import functools
 import hashlib
 import html
 import os
@@ -36,6 +37,10 @@ PACKAGE = "com.iannox.kibo.debug"
 IME = f"{PACKAGE}/com.iannox.kibo.KiboImeService"
 PREFS_DIR = f"/data/user_de/0/{PACKAGE}/shared_prefs"
 PREFS = f"{PREFS_DIR}/kibo_prefs.xml"
+
+# A login and the password manager that fills it: see tools/form_app.
+FORM = "com.iannox.kibo.form"
+FORM_APP = ROOT / "tools" / "form_app"
 
 # Every scene starts from these, so nothing depends on a first run. The emulator types in English.
 BASE_PREFS = {"app_language": 1, "active_language_code": "EN", "shared_row_tip_shown": True}
@@ -218,6 +223,25 @@ class Walk:
             self.look("start")
             self.known_keys[layout] = self.keys
 
+    def open_form(self, **prefs):
+        """Shows the keyboard with these preferences under the login of tools/form_app."""
+        self.launch(**prefs)
+        self.sh(f"am force-stop {FORM}; am start -W -n {FORM}/.FormActivity")
+        self.tap(self._center(self.form()["username"]["bounds"]))
+        if not self._wait("dumpsys window | grep 'type=ime frame'", "visible=true"):
+            raise Failure(f"{self.scene}: the keyboard did not show")
+        # The offers go through three other processes before the keyboard has them.
+        time.sleep(1.5)
+
+    def form(self):
+        """The fields of the login, by name."""
+        app, _ = self._nodes(keyboard=False)
+        return {
+            node["content-desc"]: node
+            for node in app
+            if node["class"].endswith("EditText") and node["package"] == FORM
+        }
+
     def find(self):
         """Finds the keys, and keeps nothing for the comparison: (the app's nodes, a line for each key)."""
         app, keyboard = self._nodes()
@@ -361,7 +385,7 @@ class Walk:
         return (left + right) // 2, (top + bottom) // 2
 
     def _nodes(self, keyboard=True):
-        """What is on screen: the nodes of Kibo's settings, then those of the keyboard."""
+        """What is on screen: the nodes of Kibo's settings or of the login, then those of the keyboard."""
         for _ in range(4):
             dump = self.sh("rm -f /sdcard/kibo.xml; uiautomator dump --windows /sdcard/kibo.xml >/dev/null; cat /sdcard/kibo.xml")
             app, keys = [], []
@@ -370,7 +394,7 @@ class Walk:
                 # A key's own ">" is not escaped, so the attributes tell where a node ends.
                 for node in re.findall(r'<node ((?:[\w-]+="[^"]*"\s*)+)', window):
                     attributes = {key: html.unescape(value) for key, value in re.findall(r'([\w-]+)="([^"]*)"', node)}
-                    if attributes.get("package") == PACKAGE:
+                    if attributes.get("package") in (PACKAGE, FORM):
                         into.append(attributes)
             # Now and then a dump comes without one of the windows.
             if app and (keys or not keyboard):
@@ -567,6 +591,40 @@ def clipboard(walk):
     walk.look("pasted")
 
 
+def autofill(walk):
+    """What a password manager offers, in the suggestion bar."""
+    kept = walk.sh("settings get secure autofill_service").strip()
+    walk.emulator.install(form_apk())
+    try:
+        walk.sh(f"settings put secure autofill_service {FORM}/.FormFiller")
+        walk.open_form(theme_mode=LIGHT)
+        walk.find()
+        # Another app draws the offers, so no screen reader dump tells where they are.
+        in_bar = walk.above("Emoji", 107)
+        walk.shot("offers")
+        walk.swipe((walk.emulator.width - 200, in_bar[1]), (100, in_bar[1]), 300)
+        walk.shot("scrolled")
+        walk.tap("h", "e")
+        walk.shot("typed on")
+        walk.tap("Delete", "Delete")
+        time.sleep(1)
+        walk.shot("erased")
+        walk.tap(in_bar)
+        time.sleep(0.5)
+        walk.texts[walk.scene, "form"] = "\n".join(f"{name}: {node['text']}" for name, node in walk.form().items())
+        walk.shot("filled")
+        for name, prefs in (
+            ("amoled", {"theme_mode": AMOLED}),
+            ("dark in one row", {"theme_mode": DARK, "toolbar_shared_row": True}),
+            ("switched off", {"theme_mode": LIGHT, "inline_autofill": False}),
+        ):
+            walk.open_form(**prefs)
+            walk.shot(name)
+    finally:
+        walk.sh("settings delete secure autofill_service" if kept in ("null", "") else f"settings put secure autofill_service {kept}")
+        walk.emulator.run("uninstall", FORM)
+
+
 VERSION = re.compile(r"v\d")
 
 
@@ -614,7 +672,7 @@ def settings(walk):
 SCENES = {
     scene.__name__.replace("_", "-"): scene
     for scene in (
-        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, settings
+        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, autofill, settings
     )
 }
 
@@ -649,13 +707,28 @@ def write_whole(path, content):
     unfinished.replace(path)
 
 
-def build():
-    print("building the working tree")
+def gradle(*args):
     gradlew = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    done = subprocess.run([str(gradlew), "assembleDebug", "-q", "--console=plain"], cwd=ROOT)
+    # The project of tools/form_app has no local.properties to find the SDK with.
+    sdk = Path(sdk_tool("platform-tools", "adb")).parent.parent
+    done = subprocess.run(
+        [str(gradlew), *args, "assembleDebug", "-q", "--console=plain"], cwd=ROOT, env={**os.environ, "ANDROID_HOME": str(sdk)}
+    )
     if done.returncode:
         raise Failure("the build failed")
+
+
+def build():
+    print("building the working tree")
+    gradle()
     return BUILT_APK
+
+
+@functools.cache
+def form_apk():
+    print("building tools/form_app")
+    gradle("-p", str(FORM_APP))
+    return ROOT / "build" / "form_app" / "outputs" / "apk" / "debug" / "form_app-debug.apk"
 
 
 def png(path, width, rows):

@@ -634,6 +634,7 @@ def autofill(walk):
             ("amoled", {"theme_mode": AMOLED}),
             ("dark in one row", {"theme_mode": DARK, "toolbar_shared_row": True}),
             ("switched off", {"theme_mode": LIGHT, "inline_autofill": False}),
+            ("incognito there", {"theme_mode": LIGHT, "inline_autofill": False, "incognito_apps": FORM}),
         ):
             walk.open_form(**prefs)
             walk.shot(name)

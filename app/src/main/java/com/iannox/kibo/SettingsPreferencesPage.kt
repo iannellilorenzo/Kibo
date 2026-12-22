@@ -24,6 +24,8 @@ internal fun SettingsActivity.createPreferencesCard(): View {
         setting = KiboPrefs.INCOGNITO
     ))
     body.addView(divider())
+    body.addView(createIncognitoAppsRow())
+    body.addView(divider())
     body.addView(createBackupSection())
     return createPlainCard(R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary, body)
 }

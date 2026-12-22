@@ -6,10 +6,15 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- Android hides other keyboards from an app that does not say it looks for them: voice typing does. -->
+    <!-- Android hides other apps from one that does not say it looks for them: voice typing looks for
+         keyboards, and the settings list the apps to be incognito in. -->
     <queries>
         <intent>
             <action android:name="android.view.InputMethod" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
     <application

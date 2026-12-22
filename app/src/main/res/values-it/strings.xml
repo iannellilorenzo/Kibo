@@ -137,6 +137,8 @@
     <string name="one_handed_mode">Modalità a una mano</string>
     <string name="clear">Svuota</string>
     <string name="allow_photo_access">Tocca per consentire l\'accesso alle foto e salvare gli screenshot in automatico</string>
+    <string name="incognito_apps">App sempre in incognito</string>
+    <string name="incognito_apps_desc">Scegli le app in cui l\'incognito si attiva da solo, come la banca o le chat private</string>
     <string name="clipboard_incognito">Incognito attivo: ciò che copi si può incollare, ma non viene salvato qui</string>
     <string name="clipboard_empty">Appunti vuoti: copia del testo o fai uno screenshot per vederli qui</string>
     <string name="pinned">📌 Fissato</string>
@@ -184,7 +186,7 @@
     <string name="not_a_backup">Questo file non è un backup delle impostazioni di Kibo, quindi non è cambiato nulla.</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti e impostazioni di scrittura, o caricali su un altro telefono. Scegli tu se includere i dizionari e le parole che Kibo ha imparato; appunti e swipe registrati restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari e le parole che Kibo ha imparato; appunti e swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
     <string name="personal_dictionary_and_shortcuts">Dizionario personale e scorciatoie</string>
@@ -402,6 +404,11 @@
     <string name="split_words_desc">Propone “ciao come” per “ciaocome” e corregge da solo quando è evidente</string>
     <string name="inline_autofill">Password e codici nella barra</string>
     <string name="inline_autofill_desc">Mostra ciò che il gestore di password propone per il campo; Kibo lo posiziona senza poterlo leggere</string>
+    <string name="language_per_app">Una lingua per ogni app</string>
+    <string name="language_per_app_desc">Cambia lingua mentre scrivi in un\'app e Kibo la mantiene per quell\'app. Per cambiarla in tutte le altre, cambiala nel campo di prova di Kibo. Funziona tra le lingue attivate per Kibo nelle impostazioni di Android</string>
+    <string name="remembered_languages">Lingue ricordate</string>
+    <string name="remembered_languages_none">Ancora nessuna</string>
+    <string name="forget_language_title">Tocca un\'app per dimenticarne la lingua</string>
     <string name="languages_together">Lingue scritte insieme</string>
     <string name="languages_together_desc">Scegline almeno due: con una qualsiasi di queste, Kibo suggerisce e corregge anche nelle altre, seguendo la frase. Tutte tranne italiano e inglese richiedono un dizionario importato</string>
     <string name="emoji_suggestions">Suggerimenti emoji</string>

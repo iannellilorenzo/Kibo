@@ -515,7 +515,7 @@ class KeyboardView(
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
-        KeyboardTool.INCOGNITO -> KiboPrefs.INCOGNITO.get(context)
+        KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
         else -> false
     }
 
@@ -534,7 +534,7 @@ class KeyboardView(
             // The service hears of the change, wherever it is made, and shows it.
             KeyboardTool.INCOGNITO -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                KiboPrefs.INCOGNITO.set(context, !KiboPrefs.INCOGNITO.get(context))
+                KiboPrefs.toggleIncognito(context)
             }
             KeyboardTool.SETTINGS -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)

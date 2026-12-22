@@ -138,6 +138,8 @@
     <string name="one_handed_mode">One-handed mode</string>
     <string name="clear">Clear</string>
     <string name="allow_photo_access">Tap to allow photo access for automatic screenshots</string>
+    <string name="incognito_apps">Apps always in incognito</string>
+    <string name="incognito_apps_desc">Pick apps where incognito comes on by itself, such as your bank or private chats</string>
     <string name="clipboard_incognito">Incognito is on: what you copy can be pasted but is not kept here</string>
     <string name="clipboard_empty">Clipboard is empty — copy text or screenshots to see them here</string>
     <string name="pinned">📌 Pinned</string>
@@ -185,7 +187,7 @@
     <string name="not_a_backup">This file is not a Kibo settings backup, so nothing was changed.</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
-    <string name="backup_desc">Save theme, key style, layouts, toolbar and typing settings to a file, or load them on another phone. You choose whether your dictionaries and the words Kibo learned come along; the clipboard and recorded swipes always stay out.</string>
+    <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries and the words Kibo learned come along; the clipboard and recorded swipes always stay out.</string>
     <string name="export_settings">Export settings</string>
     <string name="also_include">Also include</string>
     <string name="personal_dictionary_and_shortcuts">Personal dictionary and shortcuts</string>
@@ -403,6 +405,11 @@
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
     <string name="inline_autofill">Passwords and codes in the bar</string>
     <string name="inline_autofill_desc">Shows what your password manager offers for a field; Kibo places it without being able to read it</string>
+    <string name="language_per_app">A language for each app</string>
+    <string name="language_per_app_desc">Switch language while writing in an app and Kibo keeps it for that app. To change it for all the others, switch it in the field to test Kibo. It works among the languages turned on for Kibo in Android\'s settings</string>
+    <string name="remembered_languages">Remembered languages</string>
+    <string name="remembered_languages_none">None yet</string>
+    <string name="forget_language_title">Tap an app to forget its language</string>
     <string name="languages_together">Languages written together</string>
     <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>

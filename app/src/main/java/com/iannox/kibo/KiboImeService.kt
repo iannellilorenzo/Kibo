@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.content.ClipDescription
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -26,6 +27,8 @@ import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import com.iannox.kibo.learning.GlideTuner
 
+private const val SYSTEM_UI = "com.android.systemui"
+
 class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
@@ -36,8 +39,11 @@ class KiboImeService : InputMethodService() {
 
     // Held in a field: SharedPreferences keeps its listeners only weakly.
     private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == KiboPrefs.INCOGNITO.key) onIncognitoChanged()
+        if (key == KiboPrefs.INCOGNITO.key || key == KiboPrefs.INCOGNITO_IN_APP.key) onIncognitoChanged()
     }
+
+    /** The app in front, even with nothing to write in. */
+    private var app: String? = null
 
     /** Whether the field may hold words written in incognito. */
     private var fieldIsIncognito = false
@@ -99,17 +105,43 @@ class KiboImeService : InputMethodService() {
         super.onDestroy()
     }
 
-    private fun syncLanguageFromSystemSubtype(subtype: InputMethodSubtype?) {
-        val tag = subtype?.languageTag?.takeIf { it.isNotBlank() }
-            ?: @Suppress("DEPRECATION") subtype?.locale
-            ?: return
-        val resolved = Languages.normalize(tag)
-        if (KiboPrefs.getActiveLanguage(this) != resolved) KiboPrefs.setActiveLanguage(this, resolved)
+    private fun languageOf(subtype: InputMethodSubtype?): String? =
+        (subtype?.languageTag?.takeIf { it.isNotBlank() } ?: @Suppress("DEPRECATION") subtype?.locale)?.let(Languages::normalize)
+
+    /** Kibo's languages turned on in Android's settings. */
+    private fun enabledLanguages(imm: InputMethodManager): Map<String, InputMethodSubtype> {
+        val kibo = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName } ?: return emptyMap()
+        return imm.getEnabledInputMethodSubtypeList(kibo, true).mapNotNull { s -> languageOf(s)?.let { it to s } }.toMap()
+    }
+
+    /** Takes over Android's language, switched to while writing in [writtenIn], or in no app. */
+    private fun syncLanguage(imm: InputMethodManager, writtenIn: String?) {
+        val language = languageOf(imm.currentInputMethodSubtype) ?: return
+        // Kibo's own switches are in the settings before Android tells of them.
+        val previous = KiboPrefs.getActiveLanguage(this)
+        if (previous == language) return
+        // From a language just turned off it was Android that switched, not the user.
+        if (KiboPrefs.LANGUAGE_PER_APP.get(this) && previous in enabledLanguages(imm)) {
+            PerApp.onLanguageSwitched(this, writtenIn, language)
+        }
+        KiboPrefs.setActiveLanguage(this, language)
+    }
+
+    private fun followAppLanguage(imm: InputMethodManager, app: String) {
+        if (!KiboPrefs.LANGUAGE_PER_APP.get(this)) return
+        val enabled = enabledLanguages(imm)
+        val language = PerApp.languageFor(this, app, enabled.keys)
+        if (language == KiboPrefs.getActiveLanguage(this)) return
+        val subtype = enabled[language] ?: return
+        KiboPrefs.setActiveLanguage(this, language)
+        switchInputMethod(ComponentName(this, javaClass).flattenToShortString(), subtype)
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
-        syncLanguageFromSystemSubtype(newSubtype)
+        // Not [newSubtype]: told late, it may be a switch another app has already followed.
+        getSystemService(InputMethodManager::class.java)
+            ?.let { syncLanguage(it, currentInputEditorInfo?.packageName.takeIf { isInputViewShown }) }
         keyboardView?.renderLayout()
         if (keyboardView != null) writer.onLanguageChanged()
     }
@@ -156,7 +188,7 @@ class KiboImeService : InputMethodService() {
         if (!isInputViewShown) return
         keyboardView?.renderSoon()
         // Switched off, the field still holds what was written meanwhile: learning waits for the next one.
-        if (!KiboPrefs.INCOGNITO.get(this)) return
+        if (!KiboPrefs.isIncognito(this)) return
         val info = currentInputEditorInfo ?: return
         fieldIsIncognito = true
         writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true))
@@ -182,6 +214,15 @@ class KiboImeService : InputMethodService() {
         keyboardView?.refreshInsets()
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        val entered = attribute?.packageName ?: return
+        // The notification shade and a screenshot's thumbnail take the focus over an app that is still there.
+        if (entered == app || entered == SYSTEM_UI) return
+        app = entered
+        PerApp.onEntered(this, entered)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // The keyboard's texts are looked up as its views are built.
@@ -193,14 +234,17 @@ class KiboImeService : InputMethodService() {
         lastField = fieldId
         editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        syncLanguageFromSystemSubtype(imm?.currentInputMethodSubtype)
+        if (imm != null) {
+            syncLanguage(imm, info?.packageName)
+            info?.packageName?.let { followAppLanguage(imm, it) }
+        }
         cursorEditor.reset()
         KiboPrefs.syncToRust(this)
         val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
-        fieldIsIncognito = KiboPrefs.INCOGNITO.get(this) || restarting && fieldIsIncognito
+        fieldIsIncognito = KiboPrefs.isIncognito(this) || restarting && fieldIsIncognito
         val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
         fieldKind = field.kind
         keyboardView?.setFieldKind(fieldKind)

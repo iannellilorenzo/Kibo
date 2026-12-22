@@ -109,6 +109,13 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     correctionBody.addView(createLanguagesTogetherSection())
     correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
+        title = getString(R.string.language_per_app),
+        subtitle = getString(R.string.language_per_app_desc),
+        setting = KiboPrefs.LANGUAGE_PER_APP
+    ))
+    correctionBody.addView(createRememberedLanguagesRow())
+    correctionBody.addView(divider())
+    correctionBody.addView(createBoolSettingSwitch(
         title = getString(R.string.emoji_suggestions),
         subtitle = getString(R.string.emoji_suggestions_desc),
         setting = KiboPrefs.EMOJI_SUGGESTIONS

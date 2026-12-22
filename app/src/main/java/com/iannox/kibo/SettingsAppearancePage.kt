@@ -196,7 +196,7 @@ private fun SettingsActivity.createThemeSelectorRow(
 }
 
 /** A row that opens a dialog; [subtitle] is read again whenever a setting changes. */
-private fun SettingsActivity.createTapRow(title: String, subtitle: () -> String, onClick: () -> Unit): LinearLayout {
+internal fun SettingsActivity.createTapRow(title: String, subtitle: () -> String, onClick: () -> Unit): LinearLayout {
     val summary = TextView(this).apply {
         text = subtitle()
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)

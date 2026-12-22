@@ -150,13 +150,29 @@ object KiboPrefs {
     private const val KEY_INCOGNITO_UNTIL_MS = "incognito_until_ms"
 
     /** While on, Kibo learns no words and keeps no copies or picked emoji. A state, so no backup turns it on. */
-    val INCOGNITO = bool("incognito", false, group = null, portable = false) { context, on ->
+    val INCOGNITO = bool("incognito", false, group = null, portable = false, onChange = ::markIncognito)
+
+    /** The same, while in one of [PerApp.incognitoApps]. Stored: Kibo may be restarted before another app is entered. */
+    val INCOGNITO_IN_APP = bool("incognito_in_app", false, group = null, portable = false, onChange = ::markIncognito)
+
+    private fun markIncognito(context: Context, on: Boolean) =
         prefs(context).edit().putLong(KEY_INCOGNITO_UNTIL_MS, if (on) Long.MAX_VALUE else System.currentTimeMillis()).apply()
+
+    fun isIncognito(context: Context): Boolean = INCOGNITO.get(context) || INCOGNITO_IN_APP.get(context)
+
+    /** Off means off, even where it came on by itself: until that app is entered again. */
+    fun toggleIncognito(context: Context) {
+        if (isIncognito(context)) {
+            INCOGNITO.set(context, false)
+            INCOGNITO_IN_APP.set(context, false)
+        } else {
+            INCOGNITO.set(context, true)
+        }
     }
 
     /** What was copied up to then stays out of the clipboard history, even if first seen later. */
     fun incognitoUntilMs(context: Context): Long =
-        if (INCOGNITO.get(context)) Long.MAX_VALUE else prefs(context).getLong(KEY_INCOGNITO_UNTIL_MS, 0L)
+        if (isIncognito(context)) Long.MAX_VALUE else prefs(context).getLong(KEY_INCOGNITO_UNTIL_MS, 0L)
 
     val ONE_HANDED = bool("one_handed", false, SettingsGroup.LAYOUT)
 
@@ -187,7 +203,7 @@ object KiboPrefs {
 
     @Synchronized
     fun recordRecentEmoji(context: Context, emoji: String) {
-        if (INCOGNITO.get(context)) return
+        if (isIncognito(context)) return
         val recent = (listOf(emoji) + getRecentEmoji(context).filter { it != emoji }).take(MAX_RECENT_EMOJI)
         prefs(context).edit().putString(KEY_RECENT_EMOJI, recent.joinToString(" ")).apply()
     }
@@ -201,7 +217,7 @@ object KiboPrefs {
 
     @Synchronized
     fun setEmojiTone(context: Context, base: String, variant: String) {
-        if (INCOGNITO.get(context)) return
+        if (isIncognito(context)) return
         // The default form is kept too: picked by hand, it wins over the default skin tone.
         val tones = getEmojiTones(context) + (base to variant)
         prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
@@ -239,6 +255,11 @@ object KiboPrefs {
         SettingsGroup.TYPING,
         onChange = { context, _ -> syncLanguages(context) }
     )
+
+    /** Whether switching language in an app keeps it for that app alone. */
+    val LANGUAGE_PER_APP = bool("language_per_app", false, SettingsGroup.TYPING) { context, on ->
+        if (on) PerApp.setLanguageElsewhere(context, getActiveLanguage(context))
+    }
 
     /** The language of the keyboard, then those written together with it. */
     fun getWritingLanguages(context: Context): List<String> =
@@ -435,7 +456,8 @@ object KiboPrefs {
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
                 ToolbarConfig.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
-                KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT
+                KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
+                PerApp.KEY_INCOGNITO_APPS
             )).associateWith { 's' }
 
     fun isGroupLocked(context: Context, group: SettingsGroup): Boolean =

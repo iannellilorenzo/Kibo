@@ -1,6 +1,6 @@
 [package]
 name = "krust-engine"
-version = "0.39.7"
+version = "0.39.8"
 edition = "2021"
 
 [lib]

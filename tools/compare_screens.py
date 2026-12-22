@@ -218,8 +218,8 @@ class Walk:
             self.look("start")
             self.known_keys[layout] = self.keys
 
-    def look(self, name):
-        """Finds the keys by what a screen reader calls them. Keeps those names, and what was written."""
+    def find(self):
+        """Finds the keys, and keeps nothing for the comparison: (the app's nodes, a line for each key)."""
         app, keyboard = self._nodes()
         self.keys = {}
         names = []
@@ -228,6 +228,17 @@ class Walk:
             if label:
                 self.keys.setdefault(label, self._center(node["bounds"]))
                 names.append(" | ".join((label, node["text"], node["bounds"], node["selected"], node["long-clickable"])))
+        return app, names
+
+    def open_empty_clipboard(self):
+        """What the emulator's clipboard held, and how long ago it was copied, is no part of a comparison."""
+        self.tap("Clipboard history")
+        self.find()
+        self.tap("Clear")
+
+    def look(self, name):
+        """Finds the keys by what a screen reader calls them. Keeps those names, and what was written."""
+        app, names = self.find()
         self.texts[self.scene, f"{name}: keys"] = "\n".join(names)
         field = self._text_field(app)
         self.texts[self.scene, f"{name}: written"] = "" if field["text"] == field["hint"] else field["text"]
@@ -467,9 +478,10 @@ def amoled(walk):
 def shared_row(walk):
     walk.open(theme_mode=LIGHT, toolbar_shared_row=True)
     walk.shot("tools")
-    walk.tap("Clipboard history")
+    walk.open_empty_clipboard()
     walk.shot("clipboard")
     walk.tap("Clipboard history")
+    walk.find()
     walk.tap(*"helo")
     walk.shot("words")
     walk.look("words")
@@ -538,10 +550,8 @@ def emoji(walk):
 
 def clipboard(walk):
     walk.open(toolbar_multi_row=True)
-    walk.tap("Clipboard history")
-    walk.look("before")
-    # What the emulator's clipboard held is no part of this.
-    walk.tap("Clear")
+    walk.open_empty_clipboard()
+    walk.look("empty")
     walk.shot("empty")
     walk.tap("Clipboard history")
     walk.look("back")

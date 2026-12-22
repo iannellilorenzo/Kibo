@@ -16,6 +16,9 @@ internal class WordLearning(
 ) {
     private var allowed = true
 
+    /** The words written since the field was entered. */
+    private val written = HashSet<String>()
+
     /** Deleted whole by the user; the word written in its place may tell what the swipe meant. */
     private var deletedGlide: GlidedWord.Glide? = null
 
@@ -27,6 +30,7 @@ internal class WordLearning(
 
     fun startField(allowed: Boolean) {
         this.allowed = allowed
+        written.clear()
         undoneCorrection = null
         deletedGlide = null
         GlideSampleRecorder.flush(context)
@@ -35,7 +39,23 @@ internal class WordLearning(
     fun onWritten(prevWord: String, word: String, boost: Int) {
         if (!allowed) return
         LearnedWords.record(context, word, boost, engine)
-        LearnedWords.recordPair(context, prevWord, word, 1, engine)
+        recordPair(prevWord, word, 1)
+        noteWritten(word)
+    }
+
+    // A shortcut may write several words, and only the last comes before the next one.
+    private fun noteWritten(word: String) {
+        written += word.substringAfterLast(' ').lowercase()
+    }
+
+    /**
+     * What the field already held says nothing of how the user writes: it may be someone else's, or
+     * have been written in incognito. Single letters are never noted, and give nothing away.
+     */
+    private fun knows(prevWord: String) = prevWord.length < 2 || prevWord.lowercase() in written
+
+    private fun recordPair(prevWord: String, word: String, delta: Int) {
+        if (knows(prevWord)) LearnedWords.recordPair(context, prevWord, word, delta, engine)
     }
 
     /** A correction Kibo made, or a word picked from the bar, was written: trust in it grows. */
@@ -49,7 +69,7 @@ internal class WordLearning(
         if (!allowed) return
         SwipeTrust.onWritten(context, glide)
         if (trace != null && KiboPrefs.GLIDE_RECORDING.get(context)) {
-            GlideSampleRecorder.begin(context, glide.prevWord, glide.word, trace)
+            GlideSampleRecorder.begin(context, if (knows(glide.prevWord)) glide.prevWord else "", glide.word, trace)
         }
     }
 
@@ -73,7 +93,7 @@ internal class WordLearning(
 
     private fun unlearnGlide(glide: GlidedWord.Glide) {
         if (!allowed) return
-        LearnedWords.recordPair(context, glide.prevWord, glide.word, -1, engine)
+        recordPair(glide.prevWord, glide.word, -1)
         LearnedWords.unlearn(context, glide.word, GLIDED, engine)
     }
 
@@ -111,7 +131,12 @@ internal class WordLearning(
         unlearnCorrection(rec)
         if (allowed) {
             distrustCorrection(rec.replacement)
-            if (reverting) LearnedWords.record(context, word, INSISTED, engine) else onWritten(rec.prevWord, word, PICKED)
+            if (reverting) {
+                LearnedWords.record(context, word, INSISTED, engine)
+                noteWritten(word)
+            } else {
+                onWritten(rec.prevWord, word, PICKED)
+            }
         }
         restoreIfRemoved(word)
     }
@@ -119,7 +144,7 @@ internal class WordLearning(
     /** What writing the correction taught goes with it, or each wrong one would make the next likelier. */
     private fun unlearnCorrection(rec: AutoCorrections.Record) {
         if (!allowed) return
-        LearnedWords.recordPair(context, rec.prevWord, rec.replacement, -1, engine)
+        recordPair(rec.prevWord, rec.replacement, -1)
         LearnedWords.unlearn(context, rec.replacement, CORRECTED, engine)
     }
 

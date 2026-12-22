@@ -6,7 +6,7 @@ import android.view.inputmethod.EditorInfo
 /** What a text field asks of the keyboard while it is written in. */
 internal class WritingField(
     val kind: FieldKind = FieldKind.TEXT,
-    /** False in password fields and when the app requests incognito typing. */
+    /** False in password fields and when the user or the app wants incognito typing. */
     val learningAllowed: Boolean = true,
     /** False for addresses and passwords, and where the app asks for no suggestions, as for user names. */
     val autoCorrectAllowed: Boolean = true,
@@ -20,11 +20,12 @@ internal class WritingField(
     val literal: Boolean get() = kind == FieldKind.PASSWORD || kind == FieldKind.PHONE
 
     companion object {
-        fun of(inputType: Int, imeOptions: Int): WritingField {
+        fun of(inputType: Int, imeOptions: Int, incognito: Boolean = false): WritingField {
             val kind = FieldKind.of(inputType)
             return WritingField(
                 kind = kind,
-                learningAllowed = kind != FieldKind.PASSWORD && (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
+                learningAllowed = !incognito && kind != FieldKind.PASSWORD &&
+                    (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
                 autoCorrectAllowed = kind == FieldKind.TEXT && (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0,
                 capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0
             )

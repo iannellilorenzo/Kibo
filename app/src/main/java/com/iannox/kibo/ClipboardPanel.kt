@@ -214,7 +214,9 @@ internal class ClipboardPanel(
 
         if (entries.isEmpty()) {
             listBox.addView(TextView(context).apply {
-                text = context.getString(R.string.clipboard_empty)
+                text = context.getString(
+                    if (KiboPrefs.INCOGNITO.get(context)) R.string.clipboard_incognito else R.string.clipboard_empty
+                )
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(palette.keyText)

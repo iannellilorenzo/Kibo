@@ -74,8 +74,8 @@ class SettingsActivity : Activity() {
     private lateinit var setupCard: LinearLayout
 
     internal val keyboardPreviews = ArrayList<KeyboardPreviewView>()
-    // Tap rows restate a saved pick, which a dialog or the preview may change.
-    internal val tapRowRefreshers = ArrayList<() -> Unit>()
+    // Rows that restate a saved setting, which a dialog, the preview or the keyboard may change.
+    internal val settingRowRefreshers = ArrayList<() -> Unit>()
     // What to export, kept while the system file picker is open: the screen may be rebuilt behind it.
     internal var backupChoices = DEFAULT_BACKUP_CHOICES
     internal var openCardMenu: PopupWindow? = null
@@ -87,7 +87,7 @@ class SettingsActivity : Activity() {
     // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         for (preview in keyboardPreviews) preview.refresh()
-        for (refresh in tapRowRefreshers) refresh()
+        for (refresh in settingRowRefreshers) refresh()
     }
 
     internal var importedDictsListContainer: LinearLayout? = null

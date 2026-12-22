@@ -311,7 +311,7 @@ object ClipboardHistory {
      * without requiring the user to tap any system "Copy" button.
      */
     fun syncRecentScreenshots(context: Context): Boolean {
-        if (!hasScreenshotReadPermission(context)) return false
+        if (!hasScreenshotReadPermission(context) || KiboPrefs.incognitoUntilMs(context) == Long.MAX_VALUE) return false
         return try {
             val sp = KiboPrefs.prefs(context)
             var lastSeenId = sp.getLong(KEY_LAST_SEEN_MEDIA_ID, -1L)
@@ -331,7 +331,11 @@ object ClipboardHistory {
                 sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, lastSeenId).apply()
             }
 
-            val recentCutoffSec = (System.currentTimeMillis() - 120_000L) / 1000L
+            // MediaStore counts in whole seconds: the one incognito ended in is left out with it.
+            val recentCutoffSec = maxOf(
+                (System.currentTimeMillis() - 120_000L) / 1000L,
+                KiboPrefs.incognitoUntilMs(context) / 1000L + 1
+            )
             val projection = arrayOf(
                 MediaStore.Images.Media._ID,
                 MediaStore.Images.Media.RELATIVE_PATH,

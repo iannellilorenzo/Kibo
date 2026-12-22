@@ -216,7 +216,7 @@ private fun SettingsActivity.createTapRow(title: String, subtitle: () -> String,
         background = rippleBackground(14)
         setPadding(0, dp(6), 0, dp(6))
         setOnClickListener { onClick() }
-    }.also { tapRowRefreshers.add { summary.text = subtitle() } }
+    }.also { settingRowRefreshers.add { summary.text = subtitle() } }
 }
 
 private fun SettingsActivity.swipeUpCharsSummary(): String = when (val picked = KiboPrefs.getSwipeUpChoices(this).size) {

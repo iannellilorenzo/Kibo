@@ -18,7 +18,7 @@
     <string name="page_feedback">Keys &amp; feedback</string>
     <string name="page_feedback_summary">Vibration, sound, long-press and backspace</string>
     <string name="page_preferences">Preferences</string>
-    <string name="page_preferences_summary">App language, backup and restore</string>
+    <string name="page_preferences_summary">App language, incognito, backup</string>
     <string name="learned_words_screen">Your words</string>
     <string name="app_language">App language</string>
     <string name="app_language_desc">For these screens and the keyboard\'s own buttons and messages. System follows the phone. The languages you type in are not affected</string>
@@ -35,6 +35,10 @@
     <string name="emoji_objects">Objects</string>
     <string name="emoji_symbols">Symbols</string>
     <string name="emoji_flags">Flags</string>
+    <string name="tool_voice">Voice typing</string>
+    <string name="voice_none">Turn on a voice keyboard here, such as Google\'s, then tap the microphone again</string>
+    <string name="incognito">Incognito</string>
+    <string name="incognito_desc">While it is on, Kibo learns no words and keeps no copies or recent emoji. What is already saved stays. It is also in the toolbar, and the space bar says so. Once it is off, Kibo learns again from the next field</string>
     <string name="tool_clipboard">Clipboard history</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
@@ -134,6 +138,7 @@
     <string name="one_handed_mode">One-handed mode</string>
     <string name="clear">Clear</string>
     <string name="allow_photo_access">Tap to allow photo access for automatic screenshots</string>
+    <string name="clipboard_incognito">Incognito is on: what you copy can be pasted but is not kept here</string>
     <string name="clipboard_empty">Clipboard is empty — copy text or screenshots to see them here</string>
     <string name="pinned">📌 Pinned</string>
     <string name="unpin">Unpin</string>

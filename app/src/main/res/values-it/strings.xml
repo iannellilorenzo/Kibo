@@ -17,7 +17,7 @@
     <string name="page_feedback">Tasti e feedback</string>
     <string name="page_feedback_summary">Vibrazione, suono, pressioni</string>
     <string name="page_preferences">Preferenze</string>
-    <string name="page_preferences_summary">Lingua dell\'app, backup e ripristino</string>
+    <string name="page_preferences_summary">Lingua dell\'app, incognito, backup</string>
     <string name="learned_words_screen">Le tue parole</string>
     <string name="app_language">Lingua dell\'app</string>
     <string name="app_language_desc">Per queste schermate e per i pulsanti e i messaggi della tastiera. Sistema segue il telefono. Le lingue in cui scrivi non cambiano</string>
@@ -34,6 +34,10 @@
     <string name="emoji_objects">Oggetti</string>
     <string name="emoji_symbols">Simboli</string>
     <string name="emoji_flags">Bandiere</string>
+    <string name="tool_voice">Dettatura vocale</string>
+    <string name="voice_none">Attiva qui una tastiera vocale, come quella di Google, poi tocca di nuovo il microfono</string>
+    <string name="incognito">Incognito</string>
+    <string name="incognito_desc">Finché è attivo, Kibo non impara parole e non salva copie né emoji recenti. Ciò che è già salvato resta. È anche nella barra degli strumenti, e la barra spaziatrice lo segnala. Dopo averlo spento, Kibo ricomincia a imparare dal campo successivo</string>
     <string name="tool_clipboard">Cronologia appunti</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
@@ -133,6 +137,7 @@
     <string name="one_handed_mode">Modalità a una mano</string>
     <string name="clear">Svuota</string>
     <string name="allow_photo_access">Tocca per consentire l\'accesso alle foto e salvare gli screenshot in automatico</string>
+    <string name="clipboard_incognito">Incognito attivo: ciò che copi si può incollare, ma non viene salvato qui</string>
     <string name="clipboard_empty">Appunti vuoti: copia del testo o fai uno screenshot per vederli qui</string>
     <string name="pinned">📌 Fissato</string>
     <string name="unpin">Sblocca</string>

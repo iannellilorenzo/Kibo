@@ -90,8 +90,7 @@ class KeyboardView(
     private val sharedRow = SharedRow(
         panelHost, toolbar, refresh = ::refreshSuggestionRow, openSettings = { openSettings(R.string.page_toolbar) }
     )
-    // Posted: rebuilding inside a child's click would remove that child mid-dispatch.
-    private val oneHanded = OneHandedFrame(panelHost) { mainHandler.post { renderLayout() } }
+    private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)
 
     private var pendingHitboxSyncAfterRelease = false
 
@@ -108,6 +107,7 @@ class KeyboardView(
     var glideContextProvider: ((initialCharCommitted: Boolean) -> String)? = null
 
     var onSpaceLongPress: (() -> Unit)? = null
+    var onVoiceTyping: (() -> Unit)? = null
 
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
         onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
@@ -168,8 +168,7 @@ class KeyboardView(
         override fun perform(action: Int, payload: Int) = onCommand(action, payload)
         override fun commitText(text: String) { onEditorCommand(CommitText(text)) }
         override fun render() = renderLayout()
-        // Posted: rebuilding inside a touch would remove the key it is on.
-        override fun renderSoon() { mainHandler.post { renderLayout() } }
+        override fun renderSoon() = this@KeyboardView.renderSoon()
         override fun updateShift() = updateShiftVisuals()
         override fun openNumpad() = this@KeyboardView.openNumpad()
         override fun toggleEmoji() = togglePanel(Panel.EMOJI)
@@ -220,6 +219,7 @@ class KeyboardView(
         pages.numpadHeld = false
         val panelClosed = setPanel(Panel.NONE)
         touches.cancelNumpadHold()
+        toolbar.scrollToStart()
         if (hadNumpad || panelClosed) {
             renderLayout()
         }
@@ -235,8 +235,7 @@ class KeyboardView(
     }
 
     private fun switchPanel(target: Panel) {
-        // Posted: rebuilding inside a child's click would remove that child mid-dispatch.
-        if (setPanel(target)) mainHandler.post { renderLayout() }
+        if (setPanel(target)) renderSoon()
     }
 
     /** A tap on a panel's key or toolbar button opens it, or closes it when it is already open. */
@@ -284,6 +283,11 @@ class KeyboardView(
         } else {
             KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
         }
+    }
+
+    /** Posted: rebuilding inside a touch or a click would remove the view it is on mid-dispatch. */
+    fun renderSoon() {
+        mainHandler.post { renderLayout() }
     }
 
     fun setSelectionModeVisual(active: Boolean) {
@@ -511,6 +515,7 @@ class KeyboardView(
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
+        KeyboardTool.INCOGNITO -> KiboPrefs.INCOGNITO.get(context)
         else -> false
     }
 
@@ -521,6 +526,15 @@ class KeyboardView(
             KeyboardTool.ONE_HANDED -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 oneHanded.toggle()
+            }
+            KeyboardTool.VOICE -> {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                onVoiceTyping?.invoke()
+            }
+            // The service hears of the change, wherever it is made, and shows it.
+            KeyboardTool.INCOGNITO -> {
+                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                KiboPrefs.INCOGNITO.set(context, !KiboPrefs.INCOGNITO.get(context))
             }
             KeyboardTool.SETTINGS -> {
                 triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)

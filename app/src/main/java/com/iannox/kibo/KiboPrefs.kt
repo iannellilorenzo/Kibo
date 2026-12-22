@@ -147,6 +147,17 @@ object KiboPrefs {
     // Device state, not a setting: kept out of backups and group resets.
     val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
 
+    private const val KEY_INCOGNITO_UNTIL_MS = "incognito_until_ms"
+
+    /** While on, Kibo learns no words and keeps no copies or picked emoji. A state, so no backup turns it on. */
+    val INCOGNITO = bool("incognito", false, group = null, portable = false) { context, on ->
+        prefs(context).edit().putLong(KEY_INCOGNITO_UNTIL_MS, if (on) Long.MAX_VALUE else System.currentTimeMillis()).apply()
+    }
+
+    /** What was copied up to then stays out of the clipboard history, even if first seen later. */
+    fun incognitoUntilMs(context: Context): Long =
+        if (INCOGNITO.get(context)) Long.MAX_VALUE else prefs(context).getLong(KEY_INCOGNITO_UNTIL_MS, 0L)
+
     val ONE_HANDED = bool("one_handed", false, SettingsGroup.LAYOUT)
 
     val ONE_HANDED_RIGHT = bool("one_handed_right", true, SettingsGroup.LAYOUT)
@@ -176,6 +187,7 @@ object KiboPrefs {
 
     @Synchronized
     fun recordRecentEmoji(context: Context, emoji: String) {
+        if (INCOGNITO.get(context)) return
         val recent = (listOf(emoji) + getRecentEmoji(context).filter { it != emoji }).take(MAX_RECENT_EMOJI)
         prefs(context).edit().putString(KEY_RECENT_EMOJI, recent.joinToString(" ")).apply()
     }
@@ -189,6 +201,7 @@ object KiboPrefs {
 
     @Synchronized
     fun setEmojiTone(context: Context, base: String, variant: String) {
+        if (INCOGNITO.get(context)) return
         // The default form is kept too: picked by hand, it wins over the default skin tone.
         val tones = getEmojiTones(context) + (base to variant)
         prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()

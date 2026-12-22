@@ -78,7 +78,7 @@ internal class KeyViews(
                 hintPaint.textSize =
                     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
                 hintInset = dp(5).toFloat()
-                text = if (namesLanguage) KeyboardLayouts.spaceLabel(KiboPrefs.getWritingLanguages(context)) else spec.label
+                text = if (namesLanguage) spaceLabel() else spec.label
                 gravity = Gravity.CENTER
                 isAllCaps = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
@@ -93,9 +93,16 @@ internal class KeyViews(
         }
         view.contentDescription = nameOf(spec.code)?.let(context::getString)
         if (spec.code == KrustBridge.KEY_SHIFT) view.stateDescription = shiftName(shiftState)
+        if (spec.code == ' '.code && KiboPrefs.INCOGNITO.get(context)) view.stateDescription = context.getString(R.string.incognito)
         view.stateListAnimator = if (animationsEnabled) pressAnimator() else null
         return view
     }
+
+    // The toolbar may be hidden or scrolled away: the space bar tells that incognito is still on.
+    private fun spaceLabel() = KeyboardLayouts.spaceLabel(
+        KiboPrefs.getWritingLanguages(context),
+        incognito = if (KiboPrefs.INCOGNITO.get(context)) context.getString(R.string.incognito) else null
+    )
 
     /** Redraws what Shift changes on a key: the case of a letter, or the look of Shift itself. */
     fun updateShift(view: View, spec: KeySpec, shiftState: Int, lang: String) {

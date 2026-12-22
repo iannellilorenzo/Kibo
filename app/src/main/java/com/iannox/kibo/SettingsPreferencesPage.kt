@@ -18,6 +18,12 @@ internal fun SettingsActivity.createPreferencesCard(): View {
     val body = verticalBody()
     body.addView(createAppLanguageSection())
     body.addView(divider())
+    body.addView(createBoolSettingSwitch(
+        title = getString(R.string.incognito),
+        subtitle = getString(R.string.incognito_desc),
+        setting = KiboPrefs.INCOGNITO
+    ))
+    body.addView(divider())
     body.addView(createBackupSection())
     return createPlainCard(R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary, body)
 }

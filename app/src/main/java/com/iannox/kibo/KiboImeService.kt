@@ -2,8 +2,11 @@ package com.iannox.kibo
 
 import android.content.ClipDescription
 import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
@@ -20,6 +23,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.Toast
 import com.iannox.kibo.learning.GlideTuner
 
 class KiboImeService : InputMethodService() {
@@ -29,6 +33,14 @@ class KiboImeService : InputMethodService() {
     private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) { keyboardView?.refreshClipboardPanel() }
     private val inlineAutofill = InlineAutofill(this) { keyboardView?.showInlineOffers(it) }
+
+    // Held in a field: SharedPreferences keeps its listeners only weakly.
+    private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == KiboPrefs.INCOGNITO.key) onIncognitoChanged()
+    }
+
+    /** Whether the field may hold words written in incognito. */
+    private var fieldIsIncognito = false
 
     private var fieldKind = FieldKind.TEXT
     private var lastField: Pair<String?, Int?>? = null
@@ -78,9 +90,11 @@ class KiboImeService : InputMethodService() {
         Thread { EmojiData.categories(appCtx) }.start()
         EmojiData.preload(appCtx, KiboPrefs.getActiveLanguage(appCtx))
         clipboardSync.start()
+        KiboPrefs.registerChangeListener(this, incognitoListener)
     }
 
     override fun onDestroy() {
+        KiboPrefs.unregisterChangeListener(this, incognitoListener)
         clipboardSync.stop()
         super.onDestroy()
     }
@@ -129,12 +143,34 @@ class KiboImeService : InputMethodService() {
             imm?.showInputMethodPicker()
         }
 
+        view.onVoiceTyping = ::startVoiceTyping
         view.setFieldKind(fieldKind)
         view.onRevertAutoCorrect = { writer.revertCorrection() }
         view.onDismissAutoCorrectRevert = writer::dismissCorrection
 
         keyboardView = view
         return view
+    }
+
+    private fun onIncognitoChanged() {
+        if (!isInputViewShown) return
+        keyboardView?.renderSoon()
+        // Switched off, the field still holds what was written meanwhile: learning waits for the next one.
+        if (!KiboPrefs.INCOGNITO.get(this)) return
+        val info = currentInputEditorInfo ?: return
+        fieldIsIncognito = true
+        writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true))
+        writer.showField()
+    }
+
+    private fun startVoiceTyping() {
+        val voice = VoiceTyping.find(this, KiboPrefs.getActiveLanguage(this))
+        if (voice != null) {
+            switchInputMethod(voice.imeId, voice.subtype)
+            return
+        }
+        Toast.makeText(this, AppLanguage.localize(this).getString(R.string.voice_none), Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -164,7 +200,8 @@ class KiboImeService : InputMethodService() {
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
-        val field = WritingField.of(inputType, imeOptions)
+        fieldIsIncognito = KiboPrefs.INCOGNITO.get(this) || restarting && fieldIsIncognito
+        val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
         fieldKind = field.kind
         keyboardView?.setFieldKind(fieldKind)
         writer.startField(field)

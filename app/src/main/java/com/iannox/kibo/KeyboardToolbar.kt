@@ -54,24 +54,43 @@ internal class KeyboardToolbar(
         repeatMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.get(context).toLong().coerceAtLeast(35L)
     }
 
+    private var strip: HorizontalScrollView? = null
+
+    /** Kept over a rebuild, or the button just tapped could jump out of view. */
+    private var scrolledTo = 0
+
     /** The buttons on show are about to go. */
     fun detach() {
         selectButton = null
+        strip?.let { if (it.isLaidOut) scrolledTo = it.scrollX }
+        strip = null
+    }
+
+    fun scrollToStart() {
+        scrolledTo = 0
+        strip?.scrollX = 0
     }
 
     fun buildStrip(heightPx: Int, contentWidthDp: Float): View {
-        val strip = LinearLayout(context).apply {
+        val buttons = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
         }
         val width = context.dp(if (contentWidthDp < 360f) 38 else 42)
-        for (tool in tools) strip.addView(button(tool, LayoutParams(width, buttonHeight(heightPx))))
+        for (tool in tools) buttons.addView(button(tool, LayoutParams(width, buttonHeight(heightPx))))
 
         return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, heightPx).apply { bottomMargin = dp(2) }
-            addView(strip)
+            addView(buttons)
+            addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    v.removeOnLayoutChangeListener(this)
+                    v.scrollX = scrolledTo
+                }
+            })
+            strip = this
         }
     }
 

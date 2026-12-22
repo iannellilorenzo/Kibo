@@ -66,6 +66,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             val desc = clip?.description
             // Each keyboard opening syncs again: a clip already seen is not decoded twice.
             if (clip != null && desc != null && clip.itemCount > 0 && desc.timestamp != lastSyncedClipAt &&
+                desc.timestamp > KiboPrefs.incognitoUntilMs(context) &&
                 desc.extras?.getBoolean(EXTRA_CLIP_IS_SENSITIVE) != true
             ) {
                 lastSyncedClipAt = desc.timestamp

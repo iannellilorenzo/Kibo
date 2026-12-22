@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.text.InputType
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
@@ -163,6 +164,45 @@ class WordWriterTest {
         type("teh ")
         shows("the |")
         assertEquals(emptySet<String>(), learned())
+    }
+
+    @Test
+    fun incognitoLearnsNothingUntilItIsSwitchedOff() {
+        KiboPrefs.INCOGNITO.set(context, true)
+        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, KiboPrefs.INCOGNITO.get(context)))
+        type("teh ")
+        shows("the |")
+        KiboPrefs.recordRecentEmoji(context, "\uD83C\uDF55")
+        assertEquals(emptySet<String>(), learned())
+        assertEquals(emptyList<String>(), KiboPrefs.getRecentEmoji(context))
+
+        KiboPrefs.INCOGNITO.set(context, false)
+        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, KiboPrefs.INCOGNITO.get(context)))
+        type("teh ")
+        assertEquals(setOf("the"), learned())
+    }
+
+    @Test
+    fun wordsAlreadyInTheFieldMakeNoPairs() {
+        openField("purple |")
+        type("zebra runs e poi ")
+        assertEquals(setOf("zebra", "runs", "poi"), learned())
+        assertFalse(FakePreferences.all.values.any { "purple" in it.toString() })
+        val pairs = FakePreferences.all.values.filterIsInstance<String>().joinToString()
+        assertTrue(pairs, "zebra${KiboPrefs.SEP}runs" in pairs)
+        assertTrue(pairs, "e${KiboPrefs.SEP}poi" in pairs)
+    }
+
+    @Test
+    fun whatWasCopiedInIncognitoStaysOutAfterIt() {
+        assertEquals(0L, KiboPrefs.incognitoUntilMs(context))
+        set("incognito", true)
+        assertEquals("the setting alone is enough", Long.MAX_VALUE, KiboPrefs.incognitoUntilMs(context))
+        KiboPrefs.INCOGNITO.set(context, true)
+        assertEquals(Long.MAX_VALUE, KiboPrefs.incognitoUntilMs(context))
+        val copiedAt = System.currentTimeMillis()
+        KiboPrefs.INCOGNITO.set(context, false)
+        assertTrue(KiboPrefs.incognitoUntilMs(context) in copiedAt..System.currentTimeMillis())
     }
 
     @Test

@@ -160,7 +160,7 @@ internal fun SettingsActivity.createActionButton(label: String, onClick: () -> U
 private fun SettingsActivity.createSwitchRow(
     title: String,
     subtitle: String,
-    initialValue: Boolean,
+    current: () -> Boolean,
     onToggle: (Boolean) -> Unit
 ): LinearLayout {
     val row = LinearLayout(this).apply {
@@ -189,7 +189,8 @@ private fun SettingsActivity.createSwitchRow(
         setPadding(0, dp(2), 0, 0)
     })
 
-    val toggle = materialSwitch(initialValue, onToggle)
+    val toggle = materialSwitch(current(), onToggle)
+    settingRowRefreshers.add { toggle.isChecked = current() }
 
     row.addView(labels)
     row.addView(toggle)
@@ -219,8 +220,8 @@ internal fun SettingsActivity.createBoolSettingSwitch(
     subtitle: String,
     setting: KiboPrefs.BoolSetting,
     onToggle: (Boolean) -> Unit = {}
-) = createSwitchRow(title, subtitle, setting.get(this)) { checked ->
-    setting.set(this, checked)
+) = createSwitchRow(title, subtitle, { setting.get(this) }) { checked ->
+    if (checked != setting.get(this)) setting.set(this, checked)
     onToggle(checked)
 }
 

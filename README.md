@@ -72,6 +72,10 @@ with another the swipe also fits, and that one comes first.
   remembered per emoji. Typing `pizza` offers 🍕.
 - **Clipboard:** a history that also picks up new screenshots and pastes images straight into
   apps. Items expire on your timer, and clips password managers mark sensitive are never saved.
+- **Voice typing:** a microphone in the toolbar hands over to the voice keyboard you already have,
+  Google's or an open-source one, and Kibo comes back when it is done.
+- **Incognito:** one tap and Kibo learns no words and keeps no copies until you switch it off. The
+  space bar says so all the while.
 - **Toolbar:** reorder the tools by dragging. Undo and Redo work in every app, Chrome and
   WhatsApp included.
 - **TalkBack:** keys, suggestions, emoji, clipboard and toolbar all work with a screen reader;
@@ -157,6 +161,8 @@ to one JSON file and restore it on any phone.
   * it opens from the toolbar, a long press on the comma, or a key of its own.
 * **Toolbar tools:**
   * clipboard;
+  * voice typing, in your language where the voice keyboard lets Kibo pick it;
+  * incognito;
   * Undo and Redo;
   * cursor arrows;
   * a selection anchor;
@@ -319,6 +325,11 @@ cargo test --release --lib glide_eval_recorded_swipes -- --ignored --nocapture
   tuning stay in `DeviceProtectedStorage`.
 * **Nothing learned in sensitive fields:** nothing is learned or recorded in password fields or
   when an app asks for incognito typing (`IME_FLAG_NO_PERSONALIZED_LEARNING`).
+* **Incognito when you want it:** the toolbar's tool does the same in any app, and keeps copies,
+  screenshots and recent emoji out too. What you copied meanwhile stays out after it, and
+  learning starts again from the next field.
+* **No microphone:** another app does the listening for voice typing, under its own permissions and
+  privacy policy. Kibo only switches to it.
 * **Opt-in recording:** swipe recording is off by default, and recordings stay on the device
   until you export or delete them.
 * **Clipboard expiry:** clipboard items expire on your timer, pinned ones included.
@@ -394,6 +405,7 @@ Kibo/
 │   ├── SettingsBackup.kt         # Settings export and import
 │   ├── CustomLayouts.kt          # Symbols and letters moved to other keys
 │   ├── ToolbarConfig.kt          # Toolbar tools and their order
+│   ├── VoiceTyping.kt            # Which voice keyboard dictation goes to
 │   ├── Languages.kt              # Supported languages and their engine masks
 │   ├── ImportedDictionaries.kt   # Dictionary files added by the user
 │   ├── PersonalWords.kt          # Personal words and their shortcuts

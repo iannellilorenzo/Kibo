@@ -11,6 +11,7 @@ keyboard you can shape to the last pixel, with no internet permission at all.
 ![Kotlin](https://img.shields.io/badge/UI-Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Rust](https://img.shields.io/badge/engine-Rust-DEA584?logo=rust&logoColor=black)
 ![Offline](https://img.shields.io/badge/network-none-222222)
+![MIT](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
 
@@ -112,7 +113,8 @@ to one JSON file and restore it on any phone.
   * punctuation typed after a space moves in front of it;
   * a double Space ends the sentence;
   * English `i` becomes `I`;
-  * capitalization follows the editor's caps mode and stays off in email, URL and password fields.
+  * capitalization follows the editor's caps mode and stays off in email, URL and password fields;
+  * password and phone fields get exactly what the keys say, with nothing in the bar.
 * **Paired brackets and quotes:** pairing is switchable per pair. It wraps a selection and steps
   over the closing character.
 * **Removing a suggestion:** drag it up (with Undo), or long-press it and confirm. Removed words
@@ -421,3 +423,14 @@ Releases follow SemVer and keep three places in sync:
 - `versionCode` and `versionName` in `app/build.gradle.kts`;
 - `version` in `krust-engine/Cargo.toml` (and `Cargo.lock`);
 - an annotated `vX.Y.Z` tag on the release commit.
+
+---
+
+## License
+
+Kibo is released under the [MIT License](LICENSE).
+
+It includes work by others, under their own terms:
+- emoji order, names and keywords come from Unicode and its CLDR project, under the
+  [Unicode License](LICENSES/Unicode-3.0.txt);
+- most icons come from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).

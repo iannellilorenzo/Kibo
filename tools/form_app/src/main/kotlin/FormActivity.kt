@@ -2,12 +2,15 @@ package com.iannox.kibo.form
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 
-/** A login, which [FormFiller] fills. */
+/** A login, which [FormFiller] fills, and a field that starts over at every letter, as some web pages' do. */
 class FormActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +27,18 @@ class FormActivity : Activity() {
         })
         field("username", InputType.TYPE_TEXT_VARIATION_NORMAL, View.AUTOFILL_HINT_USERNAME)
         field("password", InputType.TYPE_TEXT_VARIATION_PASSWORD, View.AUTOFILL_HINT_PASSWORD)
+        form.addView(EditText(this).apply {
+            contentDescription = "restarting"
+            hint = "restarting"
+            inputType = InputType.TYPE_CLASS_TEXT
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) =
+                    getSystemService(InputMethodManager::class.java).restartInput(this@apply)
+            })
+        })
         setContentView(form)
     }
 }

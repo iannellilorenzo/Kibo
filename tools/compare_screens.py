@@ -147,19 +147,25 @@ class Emulator:
         version = re.search(r"versionName=(\S+)", self.sh(f"dumpsys package {PACKAGE}"))
         return version[1] if version else "?"
 
-    def touch(self, finger, spot):
-        """Puts [finger] on [spot], moves it there, or lifts it (None). `input` only has one finger."""
-        events = [(47, finger)]
-        if spot is None:
-            self.touching.discard(finger)
-            events.append((57, -1))
-        else:
-            if finger not in self.touching:
-                self.touching.add(finger)
-                events += [(57, finger + 1), (58, 1024)]
-            events += [(53, spot[0] * 32767 // self.width), (54, spot[1] * 32767 // self.height)]
+    def touch(self, *steps):
+        """Puts a finger on a spot, moves it there, or lifts it (None), for each (finger, spot).
+
+        All at once: `input` only has one finger, and is slower than a hurried hand.
+        """
         # The numbers of the kernel's multi-touch events: slot, tracking id, pressure, x and y.
-        self.run("emu", "event", "send", *(f"3:{code}:{value}" for code, value in events), "0:0:0")
+        events = []
+        for finger, spot in steps:
+            events.append((47, finger))
+            if spot is None:
+                self.touching.discard(finger)
+                events.append((57, -1))
+            else:
+                if finger not in self.touching:
+                    self.touching.add(finger)
+                    events += [(57, finger + 1), (58, 1024)]
+                events += [(53, spot[0] * 32767 // self.width), (54, spot[1] * 32767 // self.height)]
+            events.append(None)
+        self.run("emu", "event", "send", *(f"3:{event[0]}:{event[1]}" if event else "0:0:0" for event in events))
 
 
 class Walk:
@@ -223,18 +229,18 @@ class Walk:
             self.look("start")
             self.known_keys[layout] = self.keys
 
-    def open_form(self, **prefs):
-        """Shows the keyboard with these preferences under the login of tools/form_app."""
+    def open_form(self, field="username", **prefs):
+        """Shows the keyboard with these preferences under a field of tools/form_app."""
         self.launch(**prefs)
         self.sh(f"am force-stop {FORM}; am start -W -n {FORM}/.FormActivity")
-        self.tap(self._center(self.form()["username"]["bounds"]))
+        self.tap(self._center(self.form()[field]["bounds"]))
         if not self._wait("dumpsys window | grep 'type=ime frame'", "visible=true"):
             raise Failure(f"{self.scene}: the keyboard did not show")
         # The offers go through three other processes before the keyboard has them.
         time.sleep(1.5)
 
     def form(self):
-        """The fields of the login, by name."""
+        """The fields of tools/form_app, by name."""
         app, _ = self._nodes(keyboard=False)
         return {
             node["content-desc"]: node
@@ -321,9 +327,14 @@ class Walk:
         """Several fingers at once: (finger, spot), (finger, None) to lift it, or seconds to wait."""
         for step in steps:
             if isinstance(step, tuple):
-                self.emulator.touch(step[0], step[1] and self._at(step[1]))
+                self.emulator.touch((step[0], step[1] and self._at(step[1])))
             else:
                 time.sleep(step)
+
+    def burst(self, *spots):
+        """Taps that all reach the keyboard before it has dealt with the first."""
+        self.emulator.touch(*(step for spot in spots for step in ((0, self._at(spot)), (0, None))))
+        time.sleep(0.4)
 
     def glide(self, word):
         """[word] has to be one that comes with Kibo: another writes nothing."""
@@ -673,6 +684,51 @@ def autofill(walk):
         walk.emulator.run("uninstall", FORM)
 
 
+def quick(walk):
+    """Taps that overlap, or come before what the last one did is on screen."""
+    walk.open(toolbar_multi_row=True)
+    letters = walk.keys
+    walk.tap("Symbols")
+    walk.find()
+    five, back = walk.keys["5"], walk.keys["Letters"]
+    walk.tap("Letters")
+    walk.keys = letters
+    walk.burst("Symbols", five)
+    walk.burst(back, "x")
+    walk.fingers((0, "Symbols"), (1, five), (0, None), (1, None), 0.4)
+    walk.burst(back, "y")
+    walk.look("pages")
+    walk.keys = letters
+    walk.burst("Select all", "Delete", "z")
+    walk.look("tool-then-keys")
+    walk.keys = letters
+    walk.burst("Select all", "Delete")
+    walk.tap(*"hel")
+    walk.find()
+    word = next((key for key in ("help", "hello", "held", "hell") if key in walk.keys), None)
+    if word:
+        walk.fingers((0, "Space"), (1, word), (0, None), (1, None), 0.4)
+    walk.look("word-over-a-held-space")
+
+
+def restarting(walk):
+    """Typing in a field that its app starts over at every letter."""
+    walk.emulator.install(form_apk())
+    try:
+        walk.open_form("restarting", toolbar_multi_row=True)
+        walk.find()
+        for finger, letter in enumerate("domani"):
+            walk.emulator.touch((finger % 2, walk.keys[letter]), *([((finger + 1) % 2, None)] if finger else []))
+        walk.fingers((1, None), 0.4)
+        walk.tap("Space", "Symbols")
+        walk.find()
+        walk.tap("5", "5")
+        walk.look("symbols")
+        walk.texts[walk.scene, "field"] = walk.form()["restarting"]["text"]
+    finally:
+        walk.emulator.run("uninstall", FORM)
+
+
 VERSION = re.compile(r"v\d")
 
 
@@ -721,7 +777,7 @@ SCENES = {
     scene.__name__.replace("_", "-"): scene
     for scene in (
         letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, copied, incognito, autofill,
-        settings
+        quick, restarting, settings
     )
 }
 

@@ -75,7 +75,10 @@ class KeyboardView(
         override fun keyBackground(style: Int) = keys.background(style)
         override fun haptic(constant: Int) = triggerHaptic(constant)
         override fun switchTo(panel: Panel) = switchPanel(panel)
-        override fun perform(command: EditorCommand) = onEditorCommand(command)
+        override fun perform(command: EditorCommand): Boolean {
+            touches.finishKeys()
+            return onEditorCommand(command)
+        }
         override fun pressBackspace() {
             if (onCommand(KrustBridge.ACTION_BACKSPACE, 0)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
             touches.startBackspaceRepeat()
@@ -125,8 +128,14 @@ class KeyboardView(
         override val animationsEnabled: Boolean get() = this@KeyboardView.animationsEnabled
         override val canRemoveWords: Boolean get() = onRemoveSuggestion != null
         override fun haptic(constant: Int) = triggerHaptic(constant)
-        override fun pick(word: String) { onSuggestionPicked?.invoke(word) }
-        override fun paste(text: String) { onEditorCommand(CommitText(text)) }
+        override fun pick(word: String) {
+            touches.finishKeys()
+            onSuggestionPicked?.invoke(word)
+        }
+        override fun paste(text: String) {
+            touches.finishKeys()
+            onEditorCommand(CommitText(text))
+        }
         override fun remove(word: String) { onRemoveSuggestion?.invoke(word) }
         override fun undoRemove(word: String) { onUndoRemoveSuggestion?.invoke(word) }
         override fun revertAutoCorrect(word: String) { onRevertAutoCorrect?.invoke(word) }
@@ -187,7 +196,7 @@ class KeyboardView(
             grid.syncToEngine()
         }
     }
-    private val touches = KeyTouches(touchedKeyboard, altKeys, glide, HandlerTimer(mainHandler))
+    private val touches: KeyTouches = KeyTouches(touchedKeyboard, altKeys, glide, HandlerTimer(mainHandler))
 
     /** The finger [onTouchEvent] is on, kept so that following it allocates nothing. */
     private val movedFinger = object : FingerMove {
@@ -525,6 +534,7 @@ class KeyboardView(
     }
 
     private fun runTool(action: ToolAction) {
+        touches.finishKeys()
         when (action) {
             KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI)
             KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD)
@@ -573,18 +583,56 @@ class KeyboardView(
         }
     }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (panel.coversKeys) return false
-        val sb = suggestionBar.view
-        if (sb != null && sb.visibility == VISIBLE && ev.y <= sb.bottom) {
-            return false
+    /** The finger on the bar or beside the keys, -1 with none there. */
+    private var barFinger = -1
+    private val barFingerProperties = arrayOf(MotionEvent.PointerProperties())
+    private val barFingerCoords = arrayOf(MotionEvent.PointerCoords())
+
+    /**
+     * Android gives a whole gesture to whoever took its first finger, so a tool touched before the
+     * last letter's finger lifted was lost, and a letter over a held tool too. Here each finger
+     * goes where it landed.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (panel.coversKeys) return super.dispatchTouchEvent(ev)
+        val action = ev.actionMasked
+        val i = ev.actionIndex
+        val landed = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
+        if (action == MotionEvent.ACTION_DOWN) barFinger = -1
+        if (landed && !isOnKeys(ev.getX(i), ev.getY(i))) {
+            if (barFinger != -1) sendToBar(ev, MotionEvent.ACTION_UP)
+            touches.barTouched()
+            barFinger = ev.getPointerId(i)
+            return sendToBar(ev, MotionEvent.ACTION_DOWN)
         }
-        val tb = toolbarContainer
-        if (tb != null && ev.y <= tb.bottom) {
-            return false
+        if (ev.findPointerIndex(barFinger) == -1) return onTouchEvent(ev)
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_CANCEL) {
+            if (ev.pointerCount > 1) onTouchEvent(ev)
+            return sendToBar(ev, action)
         }
+        if (ev.getPointerId(i) != barFinger) return onTouchEvent(ev)
+        return sendToBar(ev, MotionEvent.ACTION_UP).also { barFinger = -1 }
+    }
+
+    /** Passes [barFinger] on as if it were the only one down. */
+    private fun sendToBar(ev: MotionEvent, action: Int): Boolean {
+        if (ev.pointerCount == 1) return super.dispatchTouchEvent(ev)
+        val index = ev.findPointerIndex(barFinger)
+        ev.getPointerProperties(index, barFingerProperties[0])
+        ev.getPointerCoords(index, barFingerCoords[0])
+        val alone = MotionEvent.obtain(
+            ev.downTime, ev.eventTime, action, 1, barFingerProperties, barFingerCoords, ev.metaState,
+            ev.buttonState, ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags, ev.source, ev.flags
+        )
+        return super.dispatchTouchEvent(alone).also { alone.recycle() }
+    }
+
+    private fun isOnKeys(x: Float, y: Float): Boolean {
+        val words = suggestionBar.view
+        if (words != null && words.visibility == VISIBLE && y <= words.bottom) return false
+        if (toolbarContainer?.let { y <= it.bottom } == true) return false
         val controls = oneHanded.controls
-        return controls == null || !grid.boundsOf(controls).contains(ev.x.toInt(), ev.y.toInt())
+        return controls == null || !grid.boundsOf(controls).contains(x.toInt(), y.toInt())
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

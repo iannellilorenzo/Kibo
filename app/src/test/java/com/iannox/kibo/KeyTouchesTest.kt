@@ -384,6 +384,45 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aToolTouchedOverAHeldLetterFindsItWritten() {
+        val corner = at('c') by (0f to 70f)
+        down(corner)
+        touches.barTouched()
+        touches.finishKeys()
+        assertEquals("the key's own letter, not the one a swipe up gives", "c", typed())
+        assertNothingHeld()
+        move(at('p'))
+        up(at('p'))
+        assertEquals("the finger has nothing left to write", "c", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aLetterPressedAfterTheToolComesAfterIt() {
+        down(at('c'), 0)
+        touches.barTouched()
+        up(at('c'), 0)
+        down(at('a'), 0)
+        touches.finishKeys()
+        assertEquals("c", typed())
+        up(at('a'), 0)
+        assertEquals("ca", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aToolTouchedDuringAGlideLeavesItGoing() {
+        down(at('c'))
+        move(at('i'))
+        touches.barTouched()
+        touches.finishKeys()
+        assertEquals(null, keyboard.stroke)
+        up(at('i'))
+        assertTrue(keyboard.stroke != null)
+        assertNothingHeld()
+    }
+
+    @Test
     fun shiftIsRedrawnOnceUsed() {
         tap(at(KrustBridge.KEY_SHIFT))
         type("ab")

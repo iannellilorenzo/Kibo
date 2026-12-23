@@ -97,6 +97,9 @@ internal class KeyTouches(
     private var fingersDown = 0
     val anyFingerDown get() = fingersDown > 0
 
+    /** The fingers, a bit each, that were on the keys when one landed on the bar. */
+    private var heldBeforeBar = 0
+
     private var previewEnabled = true
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
@@ -340,6 +343,28 @@ internal class KeyTouches(
         dispatch(engine.onDirectChar(char.code))
     }
 
+    /** A finger landed on a tool or a suggestion. */
+    fun barTouched() {
+        heldBeforeBar = 0
+        for (pointerId in heldKeys.indices) {
+            if (heldKeys[pointerId] != -1) heldBeforeBar = heldBeforeBar or (1 shl pointerId)
+        }
+    }
+
+    /**
+     * Writes the letters still held since before [barTouched], which the tool or the suggestion
+     * is about to act on. Those pressed after it come after what it does.
+     */
+    fun finishKeys() {
+        if (glide.isActive || heldBeforeBar == 0) return
+        swipeUp.disarm()
+        for (pointerId in heldKeys.indices) {
+            val key = heldKeys[pointerId]
+            val before = (heldBeforeBar ushr pointerId) and 1 == 1
+            if (before && keyboard.codeOf(key) > 0) up(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time = 0L)
+        }
+    }
+
     fun cancelNumpadHold() = symbolsHold.cancel()
 
     /** Lets go of every finger, writing nothing more. */
@@ -358,6 +383,7 @@ internal class KeyTouches(
             heldKeys[pointerId] = -1
         }
         fingersDown = 0
+        heldBeforeBar = 0
         keyboard.allLifted()
     }
 
@@ -448,6 +474,7 @@ internal class KeyTouches(
         val key = heldKeys[pointerId]
         if (key != -1) {
             heldKeys[pointerId] = -1
+            heldBeforeBar = heldBeforeBar and (1 shl pointerId).inv()
             fingersDown--
             keyboard.showReleased(key)
             if (keyboard.codeOf(key) == KrustBridge.KEY_BACKSPACE) stopBackspaceRepeat()

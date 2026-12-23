@@ -486,6 +486,10 @@ def gestures(walk):
     walk.swipe("Space", "Symbols", 300)
     walk.tap("z")
     walk.look("cursor-moved")
+    # A tool touched over a held letter acts after it: the y goes before the x.
+    walk.fingers((0, "x"), (1, "Move cursor left"), (0, None), (1, None))
+    walk.tap("y")
+    walk.look("tool-over-a-letter")
 
 
 def amoled(walk):

@@ -406,6 +406,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         noticeClose = close
     }
 
+    /**
+     * The word under the finger as it landed: the letter another finger still held may be written,
+     * and change the slot, before this one lifts.
+     */
+    private var touchedWord: String? = null
+
     private fun buildSlot(isPrimary: Boolean, first: Boolean) = TextView(context).apply {
         gravity = Gravity.CENTER
         maxLines = 1
@@ -418,7 +424,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             if (!first) marginStart = dp(4)
         }
         setOnClickListener {
-            val chosen = text?.toString()?.trim().orEmpty()
+            val chosen = touchedWord ?: text?.toString()?.trim().orEmpty()
+            touchedWord = null
             if (chosen.isNotEmpty()) {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 host.pick(chosen)
@@ -460,6 +467,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             }
             dragging = false
             armed = false
+            touchedWord = null
             slot.translationY = 0f
         }
         slot.setOnTouchListener { _, event ->
@@ -467,6 +475,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 MotionEvent.ACTION_DOWN -> {
                     downY = event.rawY
                     reset()
+                    touchedWord = slot.text.toString().trim()
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {

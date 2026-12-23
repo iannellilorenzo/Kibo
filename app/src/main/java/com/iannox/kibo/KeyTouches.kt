@@ -100,6 +100,15 @@ internal class KeyTouches(
     /** The fingers, a bit each, that were on the keys when one landed on the bar. */
     private var heldBeforeBar = 0
 
+    /**
+     * The finger on the bar is on a suggestion. A space or a period held since before belongs after
+     * the word picked, not between it and the letters it replaces.
+     */
+    var wordTouched = false
+
+    /** The finger that lifted off such a key meanwhile, -1 for none. */
+    private var waitingFinger = -1
+
     private var previewEnabled = true
     private var swipeUpEnabled = true
     private var swipeUpPreviewEnabled = true
@@ -180,6 +189,8 @@ internal class KeyTouches(
             return
         }
 
+        // The engine writes what waited ahead of this key, whose finger may have the same number.
+        waitingFinger = -1
         val shiftBefore = engine.getShiftState()
         val command = engine.onPointerDown(pointerId, x, y, time)
         val hit = ((command ushr 48) and 0xFFL).toInt()
@@ -286,6 +297,7 @@ internal class KeyTouches(
         // Read first: writing an alternate may put another page, and another key, in this one's place.
         val key = heldKeys[pointerId]
         val code = keyboard.codeOf(key)
+        val waits = waitsForWord(pointerId, code)
         if (pointerId == longPressPointer) cancelLongPress()
         keyboard.hidePreview()
         if (altKeys.isShowing && pointerId == altKeys.pointerId) writePickedAlternate()
@@ -317,6 +329,11 @@ internal class KeyTouches(
             return
         }
 
+        if (waits) {
+            waitingFinger = pointerId
+            return
+        }
+
         val command = engine.onPointerUp(pointerId)
         when (code) {
             KEY_EXIT_NUMPAD_OVERRIDE -> {
@@ -345,11 +362,28 @@ internal class KeyTouches(
 
     /** A finger landed on a tool or a suggestion. */
     fun barTouched() {
+        wordTouched = false
         heldBeforeBar = 0
         for (pointerId in heldKeys.indices) {
             if (heldKeys[pointerId] != -1) heldBeforeBar = heldBeforeBar or (1 shl pointerId)
         }
     }
+
+    /** That finger lifted, and what it touched has acted. */
+    fun barReleased() {
+        wordTouched = false
+        heldBeforeBar = 0
+        val finger = waitingFinger
+        if (finger == -1) return
+        waitingFinger = -1
+        dispatch(engine.onPointerUp(finger))
+    }
+
+    private fun waitsForWord(pointerId: Int, code: Int) =
+        wordTouched && heldBeforeBar(pointerId) && code > 0 &&
+            !code.toChar().isDigit() && !KeyboardLayouts.isLetterKey(code.toChar())
+
+    private fun heldBeforeBar(pointerId: Int) = (heldBeforeBar ushr pointerId) and 1 == 1
 
     /**
      * Writes the letters still held since before [barTouched], which the tool or the suggestion
@@ -360,8 +394,10 @@ internal class KeyTouches(
         swipeUp.disarm()
         for (pointerId in heldKeys.indices) {
             val key = heldKeys[pointerId]
-            val before = (heldBeforeBar ushr pointerId) and 1 == 1
-            if (before && keyboard.codeOf(key) > 0) up(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time = 0L)
+            val code = keyboard.codeOf(key)
+            if (heldBeforeBar(pointerId) && code > 0 && !waitsForWord(pointerId, code)) {
+                up(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time = 0L)
+            }
         }
     }
 
@@ -384,6 +420,7 @@ internal class KeyTouches(
         }
         fingersDown = 0
         heldBeforeBar = 0
+        waitingFinger = -1
         keyboard.allLifted()
     }
 

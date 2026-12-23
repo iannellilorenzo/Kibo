@@ -589,21 +589,53 @@ class KeyboardView(
     private val barFingerCoords = arrayOf(MotionEvent.PointerCoords())
 
     /**
+     * Android posts the click of a view, so a key touched right after a tool could act before it.
+     * What arrives until the click has run waits here for its turn.
+     */
+    private val waitingTouches = ArrayDeque<MotionEvent>()
+    private var barTapEnding = false
+    private val afterBarTap = Runnable {
+        barTapEnding = false
+        suggestionBar.touchedWord = null
+        touches.barReleased()
+        while (!barTapEnding) {
+            val next = waitingTouches.removeFirstOrNull() ?: break
+            route(next)
+            next.recycle()
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!barTapEnding) return route(ev)
+        waitingTouches.addLast(MotionEvent.obtain(ev))
+        return true
+    }
+
+    /**
      * Android gives a whole gesture to whoever took its first finger, so a tool touched before the
      * last letter's finger lifted was lost, and a letter over a held tool too. Here each finger
      * goes where it landed.
      */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    private fun route(ev: MotionEvent): Boolean {
         if (panel.coversKeys) return super.dispatchTouchEvent(ev)
         val action = ev.actionMasked
         val i = ev.actionIndex
         val landed = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
         if (action == MotionEvent.ACTION_DOWN) barFinger = -1
         if (landed && !isOnKeys(ev.getX(i), ev.getY(i))) {
-            if (barFinger != -1) sendToBar(ev, MotionEvent.ACTION_UP)
+            if (barFinger != -1) {
+                // One tap at a time there: the first ends, and this one comes after its click.
+                sendToBar(ev, MotionEvent.ACTION_UP)
+                barFinger = -1
+                waitingTouches.addFirst(MotionEvent.obtain(ev))
+                return true
+            }
+            suggestionBar.touchedWord = null
             touches.barTouched()
             barFinger = ev.getPointerId(i)
-            return sendToBar(ev, MotionEvent.ACTION_DOWN)
+            return sendToBar(ev, MotionEvent.ACTION_DOWN).also {
+                touches.wordTouched = !suggestionBar.touchedWord.isNullOrEmpty()
+            }
         }
         if (ev.findPointerIndex(barFinger) == -1) return onTouchEvent(ev)
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_CANCEL) {
@@ -616,7 +648,15 @@ class KeyboardView(
 
     /** Passes [barFinger] on as if it were the only one down. */
     private fun sendToBar(ev: MotionEvent, action: Int): Boolean {
-        if (ev.pointerCount == 1) return super.dispatchTouchEvent(ev)
+        val handled = if (ev.pointerCount == 1) super.dispatchTouchEvent(ev) else sendAlone(ev, action)
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            barTapEnding = true
+            mainHandler.post(afterBarTap)
+        }
+        return handled
+    }
+
+    private fun sendAlone(ev: MotionEvent, action: Int): Boolean {
         val index = ev.findPointerIndex(barFinger)
         ev.getPointerProperties(index, barFingerProperties[0])
         ev.getPointerCoords(index, barFingerCoords[0])

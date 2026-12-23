@@ -411,6 +411,34 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aSpaceHeldAsAWordIsPickedComesAfterTheWord() {
+        for (liftsFirst in listOf(true, false)) {
+            keyboard.text.clear()
+            down(at(' '), 0)
+            touches.barTouched()
+            touches.wordTouched = true
+            if (liftsFirst) up(at(' '), 0)
+            touches.finishKeys()
+            keyboard.text.append("word")
+            touches.barReleased()
+            if (!liftsFirst) up(at(' '), 0)
+            assertEquals("word ", typed())
+            assertNothingHeld()
+        }
+    }
+
+    @Test
+    fun aSpaceHeldAsAToolIsTouchedComesBeforeIt() {
+        down(at(' '))
+        touches.barTouched()
+        touches.finishKeys()
+        assertEquals(" ", typed())
+        touches.barReleased()
+        assertEquals(" ", typed())
+        assertNothingHeld()
+    }
+
+    @Test
     fun aToolTouchedDuringAGlideLeavesItGoing() {
         down(at('c'))
         move(at('i'))

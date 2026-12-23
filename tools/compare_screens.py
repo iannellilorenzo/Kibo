@@ -601,10 +601,7 @@ def copied(walk):
     walk.open_empty_clipboard()
     walk.tap("Clipboard history")
     walk.find()
-    # A tool touched within milliseconds of a letter is now and then missed.
-    walk.tap(*"hi")
-    walk.tap("Select all")
-    walk.tap("Shift")
+    walk.tap(*"hi", "Select all", "Shift")
     walk.look("title case")
     walk.tap("Shift", "Copy")
     walk.look("offered")

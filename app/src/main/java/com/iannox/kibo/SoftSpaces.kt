@@ -10,7 +10,8 @@ import android.view.inputmethod.InputConnection
  * a cursor jump voids it: the text before the cursor no longer reads as its word and space.
  */
 internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMillis) {
-    private class Soft(val tail: String, val inserted: Boolean, val atMs: Long)
+    /** [tail] is the word and its space, null while the field had no text to tell. */
+    private class Soft(val tail: String?, val inserted: Boolean, val atMs: Long)
 
     private var pending: Soft? = null
     // The soft space the key being handled may still rework.
@@ -28,9 +29,21 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
 
     /** The user typed a space: the token before it is the word it follows, if there is one. */
     fun typed(ic: InputConnection) {
-        val before = ic.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val before = ic.getTextBeforeCursor(TOKEN_WINDOW, 0)?.toString()
+        val tail = before?.let(::tailOf)
+        pending = if (before != null && tail == null) null else Soft(tail, inserted = false, atMs = now())
+    }
+
+    private fun tailOf(before: String): String? {
         val token = before.removeSuffix(" ").takeLastWhile { !it.isWhitespace() }
-        if (before.endsWith(' ') && token.isNotEmpty()) typed(token) else clear()
+        return if (before.endsWith(' ') && token.isNotEmpty()) "$token " else null
+    }
+
+    /** The soft space the key being handled may still rework, with its tail if it is right before the cursor. */
+    private fun softBeforeCursor(ic: InputConnection): Pair<Soft, String>? {
+        val soft = reworkable ?: return null
+        val tail = soft.tail ?: tailOf(ic.getTextBeforeCursor(TOKEN_WINDOW, 0)?.toString().orEmpty()) ?: return null
+        return (soft to tail).takeIf { ic.getTextBeforeCursor(tail.length, 0)?.toString() == tail }
     }
 
     fun clear() {
@@ -45,21 +58,16 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
 
     /** Space after an inserted space keeps it, now as if typed, rather than adding another. */
     fun confirm(ic: InputConnection): Boolean {
-        val soft = reworkable?.takeIf { it.inserted && it.isBeforeCursor(ic) } ?: return false
-        typed(soft.tail.dropLast(1))
+        val (_, tail) = softBeforeCursor(ic)?.takeIf { (soft) -> soft.inserted } ?: return false
+        typed(tail.dropLast(1))
         return true
     }
 
     /** A quick second Space right after a word ends the sentence, if [enabled]. */
     fun period(ic: InputConnection, enabled: Boolean): Boolean {
-        val soft = reworkable ?: return false
-        if (!enabled ||
-            now() - soft.atMs > DOUBLE_SPACE_WINDOW_MS ||
-            soft.tail.length < 2 || !soft.tail[soft.tail.length - 2].isLetterOrDigit() ||
-            !soft.isBeforeCursor(ic)
-        ) {
-            return false
-        }
+        if (!enabled) return false
+        val (soft, tail) = softBeforeCursor(ic) ?: return false
+        if (now() - soft.atMs > DOUBLE_SPACE_WINDOW_MS || tail.dropLast(1).lastOrNull()?.isLetterOrDigit() != true) return false
         replaceSpaceWith(ic, ". ")
         return true
     }
@@ -67,16 +75,13 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
     /** Punctuation typed after the soft space takes its place: "ciao ," becomes "ciao, ". */
     fun punctuate(ic: InputConnection, ch: Char): Boolean {
         // After a space the user typed, ";" and ":" stay: " :)" is a smiley, not punctuation.
-        val soft = reworkable
-            ?.takeIf { ch in (if (it.inserted) INSERTED_SWAPS else TYPED_SWAPS) && it.isBeforeCursor(ic) }
-            ?: return false
+        if (ch !in INSERTED_SWAPS) return false
+        val (soft, tail) = softBeforeCursor(ic) ?: return false
+        if (!soft.inserted && ch !in TYPED_SWAPS) return false
         replaceSpaceWith(ic, "$ch ")
-        inserted(soft.tail.dropLast(1) + ch)
+        inserted(tail.dropLast(1) + ch)
         return true
     }
-
-    private fun Soft.isBeforeCursor(ic: InputConnection): Boolean =
-        ic.getTextBeforeCursor(tail.length, 0)?.toString() == tail
 
     private fun replaceSpaceWith(ic: InputConnection, text: String) {
         ic.beginBatchEdit()
@@ -89,6 +94,8 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
     }
 
     private companion object {
+        const val TOKEN_WINDOW = 48
+
         // LatinIME uses 1100 ms; a little tighter keeps a slow "word, Space, Space" from ending sentences.
         const val DOUBLE_SPACE_WINDOW_MS = 900L
         // A straight quote may open the next word, so it stays after the space.

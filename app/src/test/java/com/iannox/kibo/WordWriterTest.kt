@@ -516,4 +516,18 @@ class WordWriterTest {
         tapAt(2)
         assertNull(bar.original)
     }
+
+    @Test
+    fun aFieldStartedOverGoesOnWhereItWas() {
+        glide("hello")
+        writer.resumeField()
+        type("teh")
+        shows("hello teh|")
+        writer.resumeField()
+        type(" ")
+        shows("hello the |")
+        writer.resumeField()
+        type(",")
+        shows("hello the, |")
+    }
 }

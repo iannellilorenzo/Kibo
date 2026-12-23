@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
@@ -53,6 +55,7 @@ class KiboImeService : InputMethodService() {
 
     private var fieldKind = FieldKind.TEXT
     private var lastField: Pair<String?, Int?>? = null
+    private var lastFieldType: Pair<Int?, Int?>? = null
 
     private val editHistory = EditHistory()
     private var recordingConnection: RecordingInputConnection? = null
@@ -66,8 +69,10 @@ class KiboImeService : InputMethodService() {
         get() {
             val target = currentInputConnection ?: return null
             recordingConnection?.takeIf { it.wraps(target) }?.let { return it }
-            return RecordingInputConnection(target, editHistory).also { recordingConnection = it }
+            return RecordingInputConnection(target, editHistory) { fieldRestart.expected }.also { recordingConnection = it }
         }
+
+    private val fieldRestart: FieldRestart = FieldRestart(HandlerTimer(Handler(Looper.getMainLooper()))) { currentInputConnection }
 
     private val writer = WordWriter(this, KrustBridge, cursorEditor, { keyboardView }, { connection }, ::buildAutoCorrectedText)
 
@@ -81,7 +86,8 @@ class KiboImeService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         editHistory.onSelectionUpdate(newSelStart, newSelEnd)
-        writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        // A silent field reads as an empty one, and the word being written would be forgotten.
+        if (!fieldRestart.isUnderWay()) writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
     }
 
     override fun onCreate() {
@@ -154,8 +160,9 @@ class KiboImeService : InputMethodService() {
         viewLanguage = KiboPrefs.APP_LANGUAGE.get(this)
         val view = KeyboardView(
             context = AppLanguage.localize(this),
-            sendCommand = writer::onKey,
-            onEditorCommand = { perform(it) },
+            sendCommand = { action, payload -> write { writer.onKey(action, payload) } },
+            // Whether there is a selection to change is asked by every press of Shift, and can not wait.
+            onEditorCommand = { if (it is ChangeCase) perform(it) else write { perform(it) } },
             clipboardProvider = {
                 ClipboardHistory.entries(this)
             },
@@ -166,11 +173,14 @@ class KiboImeService : InputMethodService() {
             onClearClipboard = clipboardSync::clearUnpinned
         )
 
-        view.onSuggestionPicked = writer::onSuggestionPicked
+        view.onSuggestionPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
         view.onRemoveSuggestion = writer::onSuggestionRemoved
         view.onUndoRemoveSuggestion = writer::onRemovalUndone
 
-        view.onGlideCandidates = writer::onGlide
+        view.onGlideCandidates = { words, initialCharCommitted, shiftState, isFinal ->
+            val show = { writer.onGlide(words, initialCharCommitted, shiftState, isFinal) }
+            if (isFinal) fieldRestart.write(show) else show()
+        }
         view.glideContextProvider = { initialCharCommitted -> writer.previousWord(if (initialCharCommitted) 1 else 0) }
 
         view.onSpaceLongPress = {
@@ -185,6 +195,13 @@ class KiboImeService : InputMethodService() {
 
         keyboardView = view
         return view
+    }
+
+    /** What [edit] tells, or true if it has to wait. */
+    private fun write(edit: () -> Boolean): Boolean {
+        var changed = true
+        fieldRestart.write { changed = edit() }
+        return changed
     }
 
     private fun onIncognitoChanged() {
@@ -242,13 +259,30 @@ class KiboImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // The keyboard's texts are looked up as its views are built.
-        if (KiboPrefs.APP_LANGUAGE.get(this) != viewLanguage) setInputView(onCreateInputView())
+        if (KiboPrefs.APP_LANGUAGE.get(this) != viewLanguage) {
+            setInputView(onCreateInputView())
+            lastFieldType = null
+        }
         // The same field starts over when it gets the focus back, as once a screenshot's thumbnail
         // goes: an open panel stays, or it would close just as the picture is about to be pasted.
         val fieldId = info?.packageName to info?.fieldId
-        if (fieldId != lastField) keyboardView?.resetTransientModes()
+        val fieldType = info?.inputType to info?.imeOptions
+        // Some web pages and apps start their field over at every letter: beginning anew each time
+        // would let go of the keys held, the page and caps lock. An emptied field is a new text.
+        val goesOn = restarting && fieldId == lastField && fieldType == lastFieldType &&
+            !currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
+        if (fieldId != lastField) {
+            keyboardView?.resetTransientModes()
+            fieldRestart.drop()
+        }
         lastField = fieldId
+        lastFieldType = fieldType
         editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
+        if (goesOn) {
+            writer.resumeField()
+            fieldRestart.finished()
+            return
+        }
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         if (imm != null) {
             syncLanguage(imm, info?.packageName)
@@ -272,6 +306,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         writer.showField()
+        if (restarting) fieldRestart.finished()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

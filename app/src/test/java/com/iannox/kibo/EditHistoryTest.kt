@@ -158,4 +158,24 @@ class EditHistoryTest {
         assertFalse(ed.history.undo(ed))
         assertEquals("Re: ciao", ed.text.toString())
     }
+
+    /** Takes one change of its text, then is gone, as the connection of a field that starts over. */
+    private class OneChange(private val field: FakeTextField) : InputConnection by field {
+        private var gone = false
+        private fun change(edit: () -> Boolean) = !gone && edit().also { gone = true }
+        override fun commitText(text: CharSequence, newCursorPosition: Int) = change { field.commitText(text, newCursorPosition) }
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
+            change { field.deleteSurroundingText(beforeLength, afterLength) }
+    }
+
+    @Test
+    fun aFieldThatStartsOverGetsAReplacementAsOneChange() {
+        val field = FakeTextField("say teh|").apply { extracts = true }
+        val connection = RecordingInputConnection(OneChange(field), EditHistory()) { true }
+        connection.beginBatchEdit()
+        connection.deleteSurroundingText(3, 0)
+        connection.commitText("the ", 1)
+        connection.endBatchEdit()
+        assertEquals("say the |", field.toString())
+    }
 }

@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.view.inputmethod.InputConnection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -115,5 +116,17 @@ class SoftSpacesTest {
         spaces.typed(doubled)
         nextKey()
         assertFalse(spaces.period(doubled, enabled = true))
+    }
+
+    @Test
+    fun aSpaceTypedAsTheFieldStartsOverIsLookedUpLater() {
+        val silent = object : InputConnection by FakeTextField("|") {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = null
+        }
+        spaces.typed(silent)
+        nextKey()
+        val field = FakeTextField("ciao |")
+        assertTrue(spaces.punctuate(field, ','))
+        assertEquals("ciao, |", field.toString())
     }
 }

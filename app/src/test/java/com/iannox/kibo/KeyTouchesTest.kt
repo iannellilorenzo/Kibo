@@ -439,6 +439,32 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aHeldKeyThatBringsAnotherPageDoesSoBeforeTheNextFinger() {
+        down(at(KrustBridge.KEY_TO_SYMBOLS))
+        touches.finishPage()
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aHeldLetterThatKeepsThePageWaitsForItsFinger() {
+        down(at('c'))
+        touches.finishPage()
+        assertEquals("", typed())
+        up(at('c'))
+        assertEquals("c", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun keysAboutToGoWriteWhatIsHeld() {
+        down(at('c'))
+        touches.finishLetters()
+        assertEquals("c", typed())
+        assertNothingHeld()
+    }
+
+    @Test
     fun aToolTouchedDuringAGlideLeavesItGoing() {
         down(at('c'))
         move(at('i'))

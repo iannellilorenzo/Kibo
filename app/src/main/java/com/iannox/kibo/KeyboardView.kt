@@ -232,6 +232,8 @@ class KeyboardView(
         val hadNumpad = pages.numpadHeld
         pages.numpadHeld = false
         val panelClosed = setPanel(Panel.NONE)
+        // Meant for the field before.
+        waitingTouches.clear()
         touches.cancelNumpadHold()
         toolbar.scrollToStart()
         if (hadNumpad || panelClosed) {
@@ -301,8 +303,20 @@ class KeyboardView(
 
     /** Posted: rebuilding inside a touch or a click would remove the view it is on mid-dispatch. */
     fun renderSoon() {
-        mainHandler.post { renderLayout() }
+        rebuildPosted = true
+        mainHandler.removeCallbacks(rebuild)
+        mainHandler.post(rebuild)
     }
+
+    private var rebuildPosted = false
+    private val rebuild = Runnable {
+        rebuildPosted = false
+        touches.finishLetters()
+        renderLayout()
+    }
+
+    /** The keys were rebuilt and have no place on screen yet. */
+    private var unplaced = false
 
     fun setSelectionModeVisual(active: Boolean) {
         toolbar.selecting = active
@@ -426,6 +440,7 @@ class KeyboardView(
     }
 
     fun renderLayout() {
+        unplaced = true
         cancelActiveTouches()
         clipboardPanel.detach()
         grid.clear()
@@ -581,6 +596,8 @@ class KeyboardView(
         } else {
             grid.syncToEngine()
         }
+        unplaced = false
+        if (waitingTouches.isNotEmpty()) mainHandler.post(::routeWaiting)
     }
 
     /** The finger on the bar or beside the keys, -1 with none there. */
@@ -589,25 +606,39 @@ class KeyboardView(
     private val barFingerCoords = arrayOf(MotionEvent.PointerCoords())
 
     /**
-     * Android posts the click of a view, so a key touched right after a tool could act before it.
-     * What arrives until the click has run waits here for its turn.
+     * What is touched too early to be told apart waits here. Android posts the click of a view, so
+     * a key touched right after a tool could act before it; and until rebuilt keys are laid out, a
+     * touch would find those of the page before.
      */
     private val waitingTouches = ArrayDeque<MotionEvent>()
-    private var barTapEnding = false
-    private val afterBarTap = Runnable {
-        barTapEnding = false
+    private var tapEnding = false
+    private val afterTap = Runnable {
+        tapEnding = false
         suggestionBar.touchedWord = null
         touches.barReleased()
-        while (!barTapEnding) {
+        routeWaiting()
+    }
+
+    // With no layout on its way there is nothing to wait for, whatever became of it.
+    private fun mustWait() = tapEnding || rebuildPosted || unplaced && isLayoutRequested
+
+    private fun routeWaiting() {
+        while (!mustWait()) {
             val next = waitingTouches.removeFirstOrNull() ?: break
             route(next)
             next.recycle()
         }
     }
 
+    private fun waitForClick() {
+        tapEnding = true
+        mainHandler.post(afterTap)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!barTapEnding) return route(ev)
+        if (waitingTouches.isEmpty() && !mustWait()) return route(ev)
         waitingTouches.addLast(MotionEvent.obtain(ev))
+        routeWaiting()
         return true
     }
 
@@ -617,8 +648,12 @@ class KeyboardView(
      * goes where it landed.
      */
     private fun route(ev: MotionEvent): Boolean {
-        if (panel.coversKeys) return super.dispatchTouchEvent(ev)
         val action = ev.actionMasked
+        if (panel.coversKeys) {
+            val handled = super.dispatchTouchEvent(ev)
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) waitForClick()
+            return handled
+        }
         val i = ev.actionIndex
         val landed = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
         if (action == MotionEvent.ACTION_DOWN) barFinger = -1
@@ -637,6 +672,13 @@ class KeyboardView(
                 touches.wordTouched = !suggestionBar.touchedWord.isNullOrEmpty()
             }
         }
+        if (landed && touches.anyFingerDown) {
+            touches.finishPage()
+            if (mustWait()) {
+                waitingTouches.addFirst(MotionEvent.obtain(ev))
+                return true
+            }
+        }
         if (ev.findPointerIndex(barFinger) == -1) return onTouchEvent(ev)
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_CANCEL) {
             if (ev.pointerCount > 1) onTouchEvent(ev)
@@ -649,10 +691,7 @@ class KeyboardView(
     /** Passes [barFinger] on as if it were the only one down. */
     private fun sendToBar(ev: MotionEvent, action: Int): Boolean {
         val handled = if (ev.pointerCount == 1) super.dispatchTouchEvent(ev) else sendAlone(ev, action)
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            barTapEnding = true
-            mainHandler.post(afterBarTap)
-        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) waitForClick()
         return handled
     }
 

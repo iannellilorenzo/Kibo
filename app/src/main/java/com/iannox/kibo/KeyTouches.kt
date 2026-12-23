@@ -390,12 +390,27 @@ internal class KeyTouches(
      * is about to act on. Those pressed after it come after what it does.
      */
     fun finishKeys() {
-        if (glide.isActive || heldBeforeBar == 0) return
+        if (heldBeforeBar != 0) finish { pointerId, code -> heldBeforeBar(pointerId) && code > 0 && !waitsForWord(pointerId, code) }
+    }
+
+    /** Writes every letter still held: its key is about to go. */
+    fun finishLetters() = finish { _, code -> code > 0 }
+
+    /**
+     * Another finger is about to land. A key still held that brings another page (?123, or a space
+     * among the symbols) does so first: the new finger was aimed at that page.
+     */
+    fun finishPage() {
+        val onLetters = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
+        finish { _, code -> opensSymbols(code) || !onLetters && code > 0 }
+    }
+
+    private inline fun finish(which: (pointerId: Int, code: Int) -> Boolean) {
+        if (!anyFingerDown || glide.isActive) return
         swipeUp.disarm()
         for (pointerId in heldKeys.indices) {
             val key = heldKeys[pointerId]
-            val code = keyboard.codeOf(key)
-            if (heldBeforeBar(pointerId) && code > 0 && !waitsForWord(pointerId, code)) {
+            if (key != -1 && which(pointerId, keyboard.codeOf(key))) {
                 up(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time = 0L)
             }
         }

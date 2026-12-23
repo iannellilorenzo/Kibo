@@ -10,6 +10,9 @@ internal object TextScan {
     /** Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one. */
     const val APOSTROPHES = "'\u2019"
 
+    /** Characters that join words into one token (URLs, emails, file names, paths). */
+    const val TOKEN_JOINERS = "./@:_#\\"
+
     /**
      * The word [text] ends with: letters and the apostrophes in them ("l'ho", or "l'" while the
      * next letters are still to come). A leading apostrophe is a quote, not part of the word.

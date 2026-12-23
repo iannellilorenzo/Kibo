@@ -50,7 +50,8 @@ away is not. It writes the accents and apostrophes your taps leave out (`perche`
 slang alone unless it is confident. Every correction is underlined and a tap reverts it. Backspace
 right after it does the same. A word you keep undoing is only suggested from then on, until you
 pick it yourself or restore it in **Learned words**. Swipes learn the same way: keep replacing a word
-with another the swipe also fits, and that one comes first.
+with another the swipe also fits, and that one comes first. Pick Kibo as Android's spell checker
+and the same corrections underline typos in every app, also in text you did not type with it.
 
 ### 🪶 A keyboard that stays out of the way
 - **Slim by default:** a 38dp suggestion strip, a 34dp toolbar, and compact Gboard-style popups.
@@ -72,6 +73,7 @@ with another the swipe also fits, and that one comes first.
   remembered per emoji. Typing `pizza` offers 🍕.
 - **Clipboard:** a history that also picks up new screenshots and pastes images straight into
   apps. Items expire on your timer, and clips password managers mark sensitive are never saved.
+  What you just copied waits in the suggestion bar, one tap from being pasted.
 - **Voice typing:** a microphone in the toolbar hands over to the voice keyboard you already have,
   Google's or an open-source one, and Kibo comes back when it is done.
 - **Incognito:** one tap and Kibo learns no words and keeps no copies until you switch it off. The
@@ -83,7 +85,7 @@ with another the swipe also fits, and that one comes first.
 
 ### 🌍 Five languages, real dictionaries
 Italian, English, Spanish, German and French, switched from the space bar, each with its own
-layout and accent order. The 40,000 most common Italian and English words come with Kibo, so it
+layout and accent order. More than 160,000 Italian and as many English words come with Kibo, so it
 corrects well before you import anything. Pick the languages you mix and Kibo suggests and corrects
 in all of them at once, with no switching, following the one each sentence is in. Import AOSP
 `.dict` files (e.g. HeliBoard's) or plain frequency lists:
@@ -115,6 +117,10 @@ to one JSON file and restore it on any phone.
   letters (`qundo` → `quando`). The previous word ranks the corrections but never overrides a
   correctly typed word. A diagnostics page in Settings shows every candidate weighed, with its
   score.
+* **System spell checker:** picked in Android's settings, which Kibo's own open for you. It marks
+  what autocorrect would have replaced, in the languages the keyboard is writing in, and leaves
+  alone names with odd capitals, addresses, codes, words of your other dictionaries and those you add
+  to Android's own.
 * **Next-word suggestions** come from your own word pairs first, then from those of the AOSP
   dictionaries. They are off in address fields and wherever learning is disallowed.
 * **Revert pill:** tapping a corrected word offers `↩ "original" | ✕` beside other readings of
@@ -127,6 +133,8 @@ to one JSON file and restore it on any phone.
   * password and phone fields get exactly what the keys say, with no words in the bar.
 * **Autofill in the suggestion bar:** logins and codes from the system's autofill service scroll in
   place of the words, until you type some. Turned off, Android shows its own menu below the field.
+* **Shift on a selection** changes its case: `ciao` → `Ciao` → `CIAO` and around again. The text
+  stays selected, and Undo takes it back.
 * **Paired brackets and quotes:** pairing is switchable per pair. It wraps a selection and steps
   over the closing character.
 * **Removing a suggestion:** drag it up (with Undo), or long-press it and confirm. Removed words
@@ -179,7 +187,9 @@ to one JSON file and restore it on any phone.
 * **Clipboard:**
   * pinning and swipe-to-delete;
   * a timer that runs from the copy itself, so reopening the keyboard never restarts it;
-  * at expiry an item is erased from storage and from the system clipboard.
+  * at expiry an item is erased from storage and from the system clipboard;
+  * a text just copied is offered in the suggestion bar for two minutes, until you paste it or write
+    on. Never in password fields, and it can be turned off.
 
 ### Dictionaries & languages
 * **Dictionary import:**
@@ -188,8 +198,9 @@ to one JSON file and restore it on any phone.
 
   Imports are validated, with the word count shown, and each dictionary is tagged with its
   languages so words never leak between them. All but Italian and English need an imported one.
-* **Built-in words:** the 40,000 most common Italian and English ones of the AOSP dictionaries stand in
-  until a language has an imported dictionary of its own.
+* **Built-in words:** those of the AOSP dictionaries for Italian and English, American and British,
+  stand in until a language has an imported dictionary of its own. The 60,000 most common of each are
+  suggested and can be swiped; the rarer ones are only recognized, so they are never corrected away.
 * **Languages written together:** off by default. While the keyboard is on one of those you pick,
   taps, swipes, next words, shortcuts and emoji draw on all of them; the space bar shows which.
   The last words written tell which one the sentence is in: its words come first, and a word of
@@ -332,6 +343,8 @@ cargo test --release --lib glide_eval_recorded_swipes -- --ignored --nocapture
   learning starts again from the next field. In apps you pick, such as your bank, it comes on as
   you open them, before the keyboard shows. The list of apps never leaves the phone, except in a
   backup you make.
+* **A spell checker that forgets:** if you pick Kibo as Android's, apps hand it the text to check.
+  It answers on the phone, and neither keeps nor learns any of it.
 * **No microphone:** another app does the listening for voice typing, under its own permissions and
   privacy policy. Kibo only switches to it.
 * **Opt-in recording:** swipe recording is off by default, and recordings stay on the device

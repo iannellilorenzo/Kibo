@@ -249,7 +249,7 @@ internal class WordWriter(
         }
 
         // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
-        val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TOKEN_JOINERS }
+        val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TextScan.TOKEN_JOINERS }
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
         // Beside Italian it may as well be the article.
@@ -448,10 +448,5 @@ internal class WordWriter(
         learning.onCorrectionReplaced(rec, word, reverting)
         suggestions.reset()
         if (endsWithSpace) softSpaces.inserted(word) else softSpaces.clear()
-    }
-
-    private companion object {
-        // Characters that join words into one token (URLs, emails, file names, paths).
-        const val TOKEN_JOINERS = "./@:_#\\"
     }
 }

@@ -1,13 +1,16 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.textservice.TextServicesManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -108,6 +111,8 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     correctionBody.addView(divider())
     correctionBody.addView(createLanguagesTogetherSection())
     correctionBody.addView(divider())
+    correctionBody.addView(createSpellCheckerSection())
+    correctionBody.addView(divider())
     correctionBody.addView(createBoolSettingSwitch(
         title = getString(R.string.language_per_app),
         subtitle = getString(R.string.language_per_app_desc),
@@ -158,6 +163,31 @@ internal fun SettingsActivity.createCorrectionCard(): View {
             }
         }
     )
+}
+
+/** Android has one spell checker, picked on a page of its settings: here is whether it is Kibo's. */
+private fun SettingsActivity.createSpellCheckerSection(): View = verticalBody().apply {
+    setPadding(0, dp(8), 0, 0)
+    addView(subsectionTitle(getString(R.string.spell_checker)))
+    addView(subsectionSubtitle(getString(R.string.spell_checker_desc)))
+    val state = subsectionSubtitle("").apply { typeface = mediumFont }
+    addView(state)
+    refreshSpellCheckerState = {
+        val services = getSystemService(TextServicesManager::class.java)
+        val inUse = services.isSpellCheckerEnabled && services.currentSpellCheckerInfo?.packageName == packageName
+        state.text = getString(if (inUse) R.string.spell_checker_on else R.string.spell_checker_off)
+    }
+    refreshSpellCheckerState?.invoke()
+    addView(createActionButton(getString(R.string.spell_checker_choose)) {
+        // Android has no public way to this page; the page of the keyboards is the closest that has one.
+        val page = Intent().setClassName("com.android.settings", "com.android.settings.Settings\$SpellCheckersSettingsActivity")
+        try {
+            startActivity(page)
+        } catch (e: RuntimeException) {
+            // Missing on this phone, or closed to other apps.
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+    })
 }
 
 /** One chip per language; the keyboard on any of those picked writes in all of them. */

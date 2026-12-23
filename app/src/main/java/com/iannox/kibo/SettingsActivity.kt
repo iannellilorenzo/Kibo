@@ -83,6 +83,7 @@ class SettingsActivity : Activity() {
     internal var noticeAfterRecreate: String? = null
     // Pickers whose colors follow the theme, filled in as their cards are built.
     internal val themeDependentRefreshers = ArrayList<() -> Unit>()
+    internal var refreshSpellCheckerState: (() -> Unit)? = null
 
     // Any saved change may restyle the keyboard; redrawing the sketches is cheap.
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -261,7 +262,10 @@ class SettingsActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // The input method picker is a dialog: closing it refocuses this window without onResume.
-        if (hasFocus) refreshSetupCard()
+        if (hasFocus) {
+            refreshSetupCard()
+            refreshSpellCheckerState?.invoke()
+        }
     }
 
     private fun refreshSetupCard() = refreshSetupCard(setupCard)

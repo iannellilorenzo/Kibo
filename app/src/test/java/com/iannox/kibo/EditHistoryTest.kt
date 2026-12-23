@@ -169,17 +169,17 @@ class EditHistoryTest {
     }
 
     @Test
-    fun theCursorIsFollowedThroughEditsAndReports() {
+    fun theSelectionIsFollowedThroughEditsAndReports() {
         val history = EditHistory()
         val editor = FakeEditor(history)
         editor.type("hello")
-        assertEquals(5, history.cursor)
+        assertEquals(TextSelection(5, 5), history.selection)
         history.onSelectionUpdate(2, 2)
-        assertEquals(2, history.cursor)
+        assertEquals(TextSelection(2, 2), history.selection)
         history.onSelectionUpdate(0, 5)
-        assertEquals("a selection is no cursor", null, history.cursor)
+        assertEquals(TextSelection(0, 5), history.selection)
         history.reset(-1, -1)
-        assertEquals(null, history.cursor)
+        assertEquals(null, history.selection)
     }
 
     @Test
@@ -195,7 +195,7 @@ class EditHistoryTest {
 
     @Test
     fun aFieldThatStartsOverGetsAReplacementAsOneChange() {
-        val field = FakeTextField("say teh|").apply { extracts = true }
+        val field = FakeTextField("say teh|")
         val connection = RecordingInputConnection(OneChange(field), EditHistory()) { true }
         connection.beginBatchEdit()
         connection.deleteSurroundingText(3, 0)

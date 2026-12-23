@@ -2,7 +2,6 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.view.KeyEvent
-import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.iannox.kibo.learning.LearnedVocabulary
 import kotlin.math.abs
@@ -18,8 +17,8 @@ internal class WordWriter(
     private val cursorEditor: CursorEditor,
     private val bar: () -> WritingBar?,
     private val connection: () -> InputConnection?,
-    /** The cursor as last followed, for fields that do not tell theirs. */
-    private val followedCursor: () -> Int? = { null },
+    /** The selection as last followed, for fields that do not tell theirs. */
+    private val followed: () -> TextSelection? = { null },
     /** Runs an edit once the field can take it: one before may have made the app start it over. */
     private val inTurn: (() -> Unit) -> Unit = { it() },
     private val styleCorrection: (String, String) -> CharSequence
@@ -59,13 +58,12 @@ internal class WordWriter(
     fun showField(sameField: Boolean = false) {
         suggestions.sync()
         if (sameField) corrections.leave() else corrections.clear()
-        if (!field.literal) connection()?.let { corrections.reopen(it, cursorIn(it)) }
+        if (!field.literal) connection()?.let { ic -> cursorIn(ic)?.let { corrections.reopen(ic, at = it) } }
         updateAutoShift()
     }
 
     /** Asked of the field: as a tap opens the keyboard, EditorInfo still has the cursor from before it. */
-    private fun cursorIn(ic: InputConnection): Int? =
-        ic.getExtractedText(ExtractedTextRequest(), 0)?.let { it.startOffset + it.selectionEnd }
+    private fun cursorIn(ic: InputConnection): Int? = TextSelection.of(ic, followed())?.end
 
     /** The app started the same field over: all that is kept is checked against the text when used. */
     fun resumeField() {
@@ -292,7 +290,7 @@ internal class WordWriter(
                 (englishI || AutoCorrections.changes(typed, top)) &&
                 TrustStore.corrections.mayWrite(context, top)
             ) {
-                val cursorBefore = cursorIn(ic) ?: followedCursor() ?: -1
+                val cursorBefore = cursorIn(ic) ?: -1
                 val styledTop = styleCorrection(top, typed)
 
                 ic.beginBatchEdit()

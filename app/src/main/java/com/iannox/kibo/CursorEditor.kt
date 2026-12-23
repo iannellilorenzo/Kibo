@@ -10,9 +10,13 @@ import kotlin.math.abs
 /**
  * Moves the cursor and deletes around it, for the toolbar, the space-bar trackpad and backspace.
  * While selecting, moves drag the selection's free end and its anchor stays put.
+ * [followed] is the selection as last followed, for fields that do not tell theirs, and
  * [onSelectingChanged] tells the keyboard when to redraw the selection toggle.
  */
-internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
+internal class CursorEditor(
+    private val followed: () -> TextSelection? = { null },
+    private val onSelectingChanged: (Boolean) -> Unit
+) {
     var selecting = false
         private set
     private var anchor = -1
@@ -30,15 +34,14 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
     }
 
     fun toggleSelecting(ic: InputConnection): Boolean {
-        val (start, end) = selection(ic)
+        val selection = selection(ic)
         if (!selecting) {
             selecting = true
-            anchor = if (start >= 0) start else 0
+            anchor = selection?.start ?: -1
             onSelectingChanged(true)
         } else {
             reset()
-            val collapseTo = if (end >= 0) end else start
-            if (collapseTo >= 0) ic.setSelection(collapseTo, collapseTo)
+            selection?.let { ic.setSelection(it.end, it.end) }
             onSelectingChanged(false)
         }
         return true
@@ -49,10 +52,9 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         val after = ic.getTextAfterCursor(WORD_WINDOW, 0)?.toString().orEmpty()
         val (left, right) = TextScan.wordAround(before, after)
         if (left == 0 && right == 0) return false
-        val (start, _) = selection(ic)
-        val cursor = if (start >= 0) start else before.length
-        val wordStart = (cursor - left).coerceAtLeast(0)
-        ic.setSelection(wordStart, cursor + right)
+        val (start, end) = selection(ic) ?: return false
+        val wordStart = (start - left).coerceAtLeast(0)
+        ic.setSelection(wordStart, end + right)
         selecting = true
         anchor = wordStart
         onSelectingChanged(true)
@@ -71,19 +73,13 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
     fun moveBy(ic: InputConnection, steps: Int): Boolean {
         if (steps == 0) return false
         val forward = steps > 0
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null }
-        val (start, end) = if (extracted != null) {
-            val len = extracted.text.length
-            val a = extracted.selectionStart.coerceIn(0, len)
-            val b = extracted.selectionEnd.coerceIn(0, len)
-            minOf(a, b) to maxOf(a, b)
-        } else {
-            selectionAroundCursor(ic)
-        }
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        val (start, end) = TextSelection.of(ic, followed(), extracted) ?: return false
         val focus = focus(start, end, forward)
         // How far the cursor can go: to the end of the whole text, or of what the editor shows of it.
+        val length = extracted?.takeIf { it.startOffset == 0 }?.text?.length ?: -1
         val room = when {
-            extracted != null -> if (forward) extracted.text.length - focus else focus
+            length >= end -> if (forward) length - focus else focus
             else -> textBesideFocus(ic, start, end, forward, abs(steps))?.length ?: return false
         }
         val target = focus + steps.coerceIn(-room, room)
@@ -92,7 +88,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
     }
 
     fun moveByWord(ic: InputConnection, forward: Boolean): Boolean {
-        val (start, end) = selection(ic)
+        val (start, end) = selection(ic) ?: return false
         val text = textBesideFocus(ic, start, end, forward, WORD_WINDOW) ?: return false
         val delta = if (forward) TextScan.wordForward(text) else TextScan.wordBack(text)
         if (delta <= 0) return false
@@ -101,7 +97,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
     }
 
     fun moveToLineEdge(ic: InputConnection, toEnd: Boolean): Boolean {
-        val (start, end) = selection(ic)
+        val (start, end) = selection(ic) ?: return false
         val text = textBesideFocus(ic, start, end, toEnd, LINE_WINDOW) ?: return false
         val delta = if (toEnd) TextScan.lineForward(text) else TextScan.lineBack(text)
         if (delta <= 0) return false
@@ -135,7 +131,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
     fun changeCase(ic: InputConnection): Boolean {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         val recased = TextCase.next(selected) ?: return false
-        val (start, end) = selection(ic)
+        val (start, end) = selection(ic) ?: return false
         // An editor that hands over only part of a long selection would lose the rest.
         if (end - start != selected.length) return false
         ic.beginBatchEdit()
@@ -179,7 +175,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
 
     private fun moveFocusTo(ic: InputConnection, target: Int): Boolean {
         if (selecting) {
-            if (anchor < 0) anchor = selection(ic).first
+            if (anchor < 0) anchor = selection(ic)?.start ?: return false
             ic.setSelection(minOf(anchor, target), maxOf(anchor, target))
         } else {
             ic.setSelection(target, target)
@@ -187,18 +183,7 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         return true
     }
 
-    private fun selection(ic: InputConnection): Pair<Int, Int> {
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-        if (extracted != null && extracted.selectionStart >= 0) return extracted.selectionStart to extracted.selectionEnd
-        return selectionAroundCursor(ic)
-    }
-
-    // Absolute only while the cursor is within that many chars of the start, as in short fields.
-    private fun selectionAroundCursor(ic: InputConnection): Pair<Int, Int> {
-        val beforeLen = ic.getTextBeforeCursor(2048, 0)?.length ?: 0
-        val selectedLen = ic.getSelectedText(0)?.length ?: 0
-        return beforeLen to beforeLen + selectedLen
-    }
+    private fun selection(ic: InputConnection): TextSelection? = TextSelection.of(ic, followed())
 
     private companion object {
         const val WORD_WINDOW = 64

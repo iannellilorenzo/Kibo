@@ -83,7 +83,7 @@ class WordWriterTest {
         SwipeTrust.clear(context)
         FakePreferences.edit().putString("active_language_code", "EN").apply()
         set("emoji_suggestions", false)
-        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }, { cursor() }) { word, _ -> word }
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
         engine.readings["teh"] = listOf("the", "tea", "ten")
         openField()
     }

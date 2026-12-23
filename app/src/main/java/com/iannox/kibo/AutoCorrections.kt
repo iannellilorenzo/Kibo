@@ -104,17 +104,10 @@ internal class AutoCorrections(
         return true
     }
 
-    /**
-     * The field is back with the cursor [at], null if it does not tell, and perhaps with another
-     * text, as once a message is sent.
-     */
-    fun reopen(ic: InputConnection, at: Int?) {
+    /** The field is back with the cursor [at], perhaps with another text, as once a message is sent. */
+    fun reopen(ic: InputConnection, at: Int) {
         val before = ic.getTextBeforeCursor(READ_WINDOW, 0)?.toString() ?: return
         val after = ic.getTextAfterCursor(READ_WINDOW, 0)?.toString() ?: return
-        if (at == null) {
-            if (before.isEmpty() && after.isEmpty()) records.clear()
-            return
-        }
         val from = at - before.length
         records.removeAll {
             // Past the window only the text's end tells.

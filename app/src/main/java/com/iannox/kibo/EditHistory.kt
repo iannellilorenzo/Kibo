@@ -3,7 +3,6 @@ package com.iannox.kibo
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.KeyEvent
-import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputContentInfo
@@ -53,8 +52,8 @@ class EditHistory {
         selEnd = end
     }
 
-    /** Where Kibo's own edits and the app's reports leave the cursor, for apps that do not tell when asked. */
-    val cursor: Int? get() = selEnd.takeIf { it >= 0 && it == selStart }
+    /** Where Kibo's own edits and the app's reports leave the selection, for apps that do not tell when asked. */
+    internal val selection: TextSelection? get() = if (selStart < 0) null else TextSelection(selStart, selEnd)
 
     /** The app started the field over with its text, so what was done to it can still be undone. */
     fun resume(start: Int, end: Int) = if (start < 0) reset(start, end) else onSelectionUpdate(start, end)
@@ -307,9 +306,6 @@ class RecordingInputConnection(
     private var held: Held? = null
     private var batchDepth = 0
 
-    private fun cursor(): Int? = target.getExtractedText(ExtractedTextRequest(), 0)
-        ?.takeIf { it.selectionStart == it.selectionEnd }?.let { it.startOffset + it.selectionEnd }
-
     private fun release() {
         val edit = held ?: return
         held = null
@@ -326,7 +322,7 @@ class RecordingInputConnection(
 
     override fun beginBatchEdit(): Boolean {
         history.beginBatch(target)
-        if (batchDepth++ == 0 && startsOver()) held = cursor()?.let(::Held)
+        if (batchDepth++ == 0 && startsOver()) held = TextSelection.of(target, history.selection)?.cursor?.let(::Held)
         return super.beginBatchEdit()
     }
 

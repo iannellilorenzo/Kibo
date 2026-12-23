@@ -35,7 +35,7 @@ class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
     private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
-    private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
+    private val cursorEditor = CursorEditor({ editHistory.selection }) { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) {
         keyboardView?.refreshClipboardPanel()
         offerCopiedText()
@@ -75,7 +75,7 @@ class KiboImeService : InputMethodService() {
     private val fieldRestart: FieldRestart = FieldRestart(HandlerTimer(Handler(Looper.getMainLooper()))) { currentInputConnection }
 
     private val writer = WordWriter(
-        this, KrustBridge, cursorEditor, { keyboardView }, { connection }, { editHistory.cursor }, fieldRestart::write,
+        this, KrustBridge, cursorEditor, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write,
         ::buildAutoCorrectedText
     )
 

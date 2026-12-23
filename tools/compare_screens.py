@@ -757,6 +757,13 @@ def originals(walk):
         if "Restore teh" in walk.keys:
             walk.tap("Restore teh")
         walk.texts[walk.scene, "field"] = walk.form()["username"]["text"]
+        walk.open_form("untold", toolbar_multi_row=True)
+        walk.find()
+        walk.tap(*"teh", "Space", *"cat", "Space")
+        time.sleep(0.4)
+        walk.sh("input keyevent MOVE_HOME DPAD_RIGHT")
+        time.sleep(0.6)
+        walk.look("offered-with-the-cursor-untold")
     finally:
         walk.emulator.run("uninstall", FORM)
 

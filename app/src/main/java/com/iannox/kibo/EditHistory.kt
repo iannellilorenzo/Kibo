@@ -157,19 +157,20 @@ class EditHistory {
         return true
     }
 
-    /** Swaps [current], which must end at the cursor at [end], for [replacement]. */
+    /** Swaps [current], which must end at the cursor at [end] or be what is selected, for [replacement]. */
     private fun replaceBeforeCursor(ic: InputConnection, end: Int, current: String, replacement: String): Boolean {
-        if (selStart != selEnd || selStart != end ||
-            (current.isNotEmpty() && ic.getTextBeforeCursor(current.length, 0)?.toString() != current)
-        ) {
+        // Text Shift put in another case is still selected.
+        val selected = selStart < selEnd && selStart == end - current.length && selEnd == end
+        val found = if (selected) ic.getSelectedText(0) else ic.getTextBeforeCursor(current.length, 0)
+        if ((!selected && (selStart != selEnd || selStart != end)) || (current.isNotEmpty() && found?.toString() != current)) {
             clearSteps()
             return false
         }
         applying = true
         try {
             ic.beginBatchEdit()
-            if (current.isNotEmpty()) ic.deleteSurroundingText(current.length, 0)
-            if (replacement.isNotEmpty()) ic.commitText(replacement, 1)
+            if (!selected && current.isNotEmpty()) ic.deleteSurroundingText(current.length, 0)
+            if (selected || replacement.isNotEmpty()) ic.commitText(replacement, 1)
             ic.endBatchEdit()
         } finally {
             applying = false

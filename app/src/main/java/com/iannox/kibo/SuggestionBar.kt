@@ -32,6 +32,7 @@ internal interface SuggestionBarHost {
     val canRemoveWords: Boolean
     fun haptic(constant: Int)
     fun pick(word: String)
+    fun paste(text: String)
     fun remove(word: String)
     fun undoRemove(word: String)
     fun revertAutoCorrect(word: String)
@@ -42,7 +43,8 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle. In their place it shows the pill that
- * undoes an autocorrection, a [Notice], or what other apps offer for the field.
+ * undoes an autocorrection, a [Notice], or the offers: what other apps have for the field, and a
+ * text just copied.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val palette get() = host.palette
@@ -61,6 +63,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private lateinit var offerStrip: InlineSuggestionStrip
     // The user typed on past the offers: words, once there are any, matter more.
     private var wordsFirst = false
+
+    private var copied: ClipOffer.Copied? = null
+    // Written on without pasting it: not what this field was waiting for.
+    private var copiedPassed = false
 
     private var revertWord: String? = null
     private var revertAlternatives: List<String> = emptyList()
@@ -93,24 +99,81 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || offers.isNotEmpty() || hasWords
+        get() = notice != null || !revertWord.isNullOrEmpty() || offers.isNotEmpty() || showsCopied || hasWords
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
 
     private val showsOffers: Boolean
-        get() = notice == null && revertWord.isNullOrEmpty() && offers.isNotEmpty() && !(wordsFirst && hasWords)
+        get() = notice == null && revertWord.isNullOrEmpty() &&
+            (showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
+
+    private val showsCopied: Boolean
+        get() = copied != null && !copiedPassed
 
     /** Views other apps draw for the field, each a tap away from filling it. */
     fun setOffers(views: List<View>) {
         offers = views
         wordsFirst = false
-        if (view != null) offerStrip.setOffers(views)
+        fillOffers()
     }
 
-    /** A key was typed. */
+    /** A text just copied, a tap away from being pasted; null takes it away. */
+    fun offerCopied(next: ClipOffer.Copied?) {
+        if (next === copied) return
+        copied = next
+        copiedPassed = false
+        fillOffers()
+    }
+
+    /** Another field may be the one the copied text is for. */
+    fun startField() {
+        if (!copiedPassed) return
+        copiedPassed = false
+        fillOffers()
+    }
+
+    /** Something was written. */
     fun preferWords() {
         wordsFirst = true
+        if (!showsCopied) return
+        copiedPassed = true
+        fillOffers()
+        host.refresh()
+    }
+
+    private fun fillOffers() {
+        if (view != null) offerStrip.setOffers(offers + listOfNotNull(copied?.takeIf { showsCopied }?.let(::buildCopiedChip)))
+    }
+
+    private fun buildCopiedChip(copied: ClipOffer.Copied) = TextView(context).apply {
+        // Only its start fits, and a copied book must not be laid out to show it.
+        val shown = copied.text.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
+        text = shown
+        contentDescription = context.getString(R.string.paste_copied, shown)
+        textSize = 14f
+        typeface = host.keyFont
+        setTextColor(palette.keyText)
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        maxWidth = dp(260)
+        setPadding(dp(12), 0, dp(12), 0)
+        compoundDrawablePadding = dp(8)
+        val icon = context.getDrawable(R.drawable.ic_tb_clipboard)?.mutate()?.apply {
+            setTint(host.accentColor)
+            setBounds(0, 0, dp(16), dp(16))
+        }
+        setCompoundDrawablesRelative(icon, null, null, null)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(palette.keyBg)
+        }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(InlineAutofill.CHIP_HEIGHT_DP))
+        setOnClickListener {
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            host.paste(copied.text)
+        }
     }
 
     fun setCandidates(words: List<String>, autoReplace: Boolean) {
@@ -203,7 +266,6 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val strip = InlineSuggestionStrip(context).apply {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(0, dp(InlineAutofill.CHIP_HEIGHT_DP), 1f)
-            setOffers(offers)
         }
         offerStrip = strip
         val bar = object : LinearLayout(context) {
@@ -236,6 +298,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             bar.addView(slot)
         }
         view = bar
+        fillOffers()
         return bar
     }
 
@@ -590,5 +653,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private companion object {
         /** Time to notice an announcement while typing on. */
         const val READ_MS = 2_000L
+        const val CHIP_CHARS = 80
+        val LINE_BREAKS = Regex("\\s+")
     }
 }

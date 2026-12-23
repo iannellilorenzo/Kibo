@@ -221,6 +221,7 @@ class KeyTouchesTest {
         var stroke: GlideTracker.Stroke? = null
         var timesAllLifted = 0
         var onDelete = {}
+        var textSelected = false
 
         private val letters = listOf("qwertyuiop", "asdfghjkl;").flatMap { row -> row.map { it.code } } +
             KrustBridge.KEY_SHIFT + "zxcvbnm'".map { it.code } + KrustBridge.KEY_BACKSPACE
@@ -277,6 +278,10 @@ class KeyTouchesTest {
             return true
         }
         override fun commitText(text: String) { this.text.append(text) }
+        override fun changeSelectionCase(): Boolean {
+            if (textSelected) events += "case"
+            return textSelected
+        }
 
         // As the view does: whatever was held belongs to keys that are gone.
         override fun render() {
@@ -384,6 +389,30 @@ class KeyTouchesTest {
         type("ab")
         assertEquals("Ab", typed())
         assertEquals(listOf("shift", "shift"), keyboard.events)
+    }
+
+    @Test
+    fun withTextSelectedShiftChangesItsCaseInstead() {
+        keyboard.textSelected = true
+        tap(at(KrustBridge.KEY_SHIFT))
+        assertEquals(listOf("case"), keyboard.events)
+        assertEquals(KrustBridge.SHIFT_OFF, engine.shift)
+        assertEquals(listOf(KrustBridge.KEY_SHIFT), keyboard.clicks)
+        type("a")
+        assertEquals("a", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun shiftPressedOverALetterIsForTheNextOne() {
+        keyboard.textSelected = true
+        down(at('a'), 0)
+        down(at(KrustBridge.KEY_SHIFT), 1)
+        up(at('a'), 0)
+        up(at(KrustBridge.KEY_SHIFT), 1)
+        assertEquals(KrustBridge.SHIFT_ONCE, engine.shift)
+        assertFalse("case" in keyboard.events)
+        assertNothingHeld()
     }
 
     @Test

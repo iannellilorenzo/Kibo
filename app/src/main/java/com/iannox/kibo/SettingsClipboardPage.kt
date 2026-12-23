@@ -4,6 +4,12 @@ import android.view.View
 
 internal fun SettingsActivity.createClipboardCard(): View {
     val clipboardBody = verticalBody()
+    clipboardBody.addView(createBoolSettingSwitch(
+        title = getString(R.string.clipboard_suggestion),
+        subtitle = getString(R.string.clipboard_suggestion_desc),
+        setting = KiboPrefs.CLIPBOARD_SUGGESTION
+    ))
+    clipboardBody.addView(divider())
     clipboardBody.addView(createIntSettingSlider(
         title = getString(R.string.clipboard_history_limit),
         subtitle = getString(R.string.clipboard_history_limit_desc),

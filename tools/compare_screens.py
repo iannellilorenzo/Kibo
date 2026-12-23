@@ -591,6 +591,28 @@ def clipboard(walk):
     walk.look("pasted")
 
 
+def copied(walk):
+    """A text just copied, in the suggestion bar, and Shift on selected text."""
+    walk.open(toolbar_multi_row=True)
+    walk.open_empty_clipboard()
+    walk.tap("Clipboard history")
+    walk.find()
+    walk.tap(*"hi", "Select all", "Shift")
+    walk.look("title case")
+    walk.tap("Shift", "Copy")
+    walk.look("offered")
+    walk.shot("offered")
+    walk.tap("Delete", "o")
+    walk.shot("typed on")
+    walk.tap("Select all", "Shift", "Copy")
+    walk.find()
+    walk.tap("Delete", *([key] if (key := "Paste O") in walk.keys else []))
+    walk.look("pasted")
+    for name, theme in (("amoled", AMOLED), ("dark in one row", DARK)):
+        walk.open(theme_mode=theme, toolbar_shared_row=theme == DARK)
+        walk.shot(name)
+
+
 def incognito(walk):
     walk.open(toolbar_multi_row=True, incognito=True)
     walk.open_empty_clipboard()
@@ -690,7 +712,7 @@ def settings(walk):
 SCENES = {
     scene.__name__.replace("_", "-"): scene
     for scene in (
-        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, incognito, autofill,
+        letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, copied, incognito, autofill,
         settings
     )
 }

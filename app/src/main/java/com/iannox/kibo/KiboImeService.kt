@@ -34,7 +34,10 @@ class KiboImeService : InputMethodService() {
     private var keyboardView: KeyboardView? = null
     private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor { keyboardView?.setSelectionModeVisual(it) }
-    private val clipboardSync = ClipboardSync(this) { keyboardView?.refreshClipboardPanel() }
+    private val clipboardSync = ClipboardSync(this) {
+        keyboardView?.refreshClipboardPanel()
+        offerCopiedText()
+    }
     private val inlineAutofill = InlineAutofill(this) { keyboardView?.showInlineOffers(it) }
 
     // Held in a field: SharedPreferences keeps its listeners only weakly.
@@ -205,6 +208,19 @@ class KiboImeService : InputMethodService() {
         startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Not in a password, whose letters the bar would show. */
+    private fun offerCopiedText() {
+        val offered = clipboardSync.offered.takeIf {
+            fieldKind != FieldKind.PASSWORD && KiboPrefs.CLIPBOARD_SUGGESTION.get(this)
+        }
+        keyboardView?.offerCopiedText(offered)
+    }
+
+    private fun onPasted(text: String) {
+        clipboardSync.onPasted(text)
+        offerCopiedText()
+    }
+
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onWindowShown() {
@@ -248,6 +264,7 @@ class KiboImeService : InputMethodService() {
         val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
         fieldKind = field.kind
         keyboardView?.setFieldKind(fieldKind)
+        if (!restarting) keyboardView?.startField()
         writer.startField(field)
         clipboardSync.sync()
         keyboardView?.reloadPreferences()
@@ -292,14 +309,18 @@ class KiboImeService : InputMethodService() {
 
     private fun perform(command: EditorCommand): Boolean {
         val ic = connection ?: return false
+        // Every press of Shift asks for it: with nothing selected the last word must not notice.
+        if (command is ChangeCase) return cursorEditor.changeCase(ic).also { if (it) writer.interrupt() }
         writer.interrupt()
         return when (command) {
+            ChangeCase -> false
             is EditorTool -> perform(ic, command)
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> {
                 cursorEditor.stopSelecting()
                 ic.commitText(command.text, 1)
                 writer.onPasted()
+                onPasted(command.text)
                 true
             }
             is PasteImage -> pasteImage(ic, command.fileName)
@@ -323,6 +344,7 @@ class KiboImeService : InputMethodService() {
         EditorTool.COPY -> ic.performContextMenuAction(android.R.id.copy)
         EditorTool.PASTE -> {
             cursorEditor.stopSelecting()
+            clipboardSync.offered?.let { onPasted(it.text) }
             ic.performContextMenuAction(android.R.id.paste)
         }
         EditorTool.FORWARD_DELETE -> {

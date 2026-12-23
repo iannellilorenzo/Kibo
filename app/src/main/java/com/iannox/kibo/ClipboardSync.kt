@@ -19,6 +19,12 @@ internal class ClipboardSync(private val context: Context, private val onChanged
     private val handler = Handler(Looper.getMainLooper())
     private var manager: ClipboardManager? = null
     private var lastSyncedClipAt = 0L
+    private val offer = ClipOffer()
+
+    /** The text to offer in the suggestion bar, up to date whenever [onChanged] runs. */
+    var offered: ClipOffer.Copied? = null
+        private set
+
     private val expiry = Runnable { expire() }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { sync() }
 
@@ -77,13 +83,21 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                     imageAt = desc.timestamp
                 } else {
                     val text = item.coerceToText(context)?.toString()
-                    if (!text.isNullOrBlank()) ClipboardHistory.recordText(context, text, desc.timestamp)
+                    if (!text.isNullOrBlank()) {
+                        ClipboardHistory.recordText(context, text, desc.timestamp)
+                        offer.onCopied(text.trim('\u0000'), desc.timestamp)
+                    }
                 }
             }
         } catch (_: Throwable) {
         }
         expire()
         importImages(imageUri, imageAt)
+    }
+
+    fun onPasted(text: String) {
+        offer.onPasted(text)
+        if (offered?.text == text) offered = null
     }
 
     fun delete(id: Long) {
@@ -139,6 +153,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             }
         } catch (_: Throwable) {
         }
+        offered = offer.current(entries, now)?.also { next = minOf(next ?: Long.MAX_VALUE, offer.endsAt(it)) }
         onChanged()
         if (next != null) handler.postDelayed(expiry, (next - now).coerceAtLeast(1_000L))
     }

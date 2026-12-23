@@ -543,6 +543,9 @@ object KiboPrefs {
     // Reading the history drops what the new limits no longer allow.
     private val trimClipboard: (Context, Int) -> Unit = { context, _ -> ClipboardHistory.entries(context) }
 
+    /** Whether the suggestion bar offers a text just copied. */
+    val CLIPBOARD_SUGGESTION = bool("clipboard_suggestion", true, SettingsGroup.CLIPBOARD)
+
     val CLIPBOARD_MAX_ITEMS = int("clipboard_max_items", 20, 1..50, SettingsGroup.CLIPBOARD, onChange = trimClipboard)
 
     val CLIPBOARD_TTL_MINUTES = int(

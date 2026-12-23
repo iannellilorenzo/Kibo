@@ -46,6 +46,9 @@ internal interface TouchedKeyboard {
     fun perform(action: Int, payload: Int): Boolean
     fun commitText(text: String)
 
+    /** False when no text is selected. */
+    fun changeSelectionCase(): Boolean
+
     /** Rebuilds the page, which ends every touch with [KeyTouches.cancel]. */
     fun render()
 
@@ -164,6 +167,13 @@ internal class KeyTouches(
             keyboard.click(KrustBridge.KEY_TO_SYMBOLS)
             keyboard.hidePreview()
             symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(48))
+            return
+        }
+
+        // Shift then stays as it is: it was pressed for the text, not for the next letter.
+        if (!anyFingerDown && keyboard.codeOf(touched) == KrustBridge.KEY_SHIFT && keyboard.changeSelectionCase()) {
+            hold(pointerId, touched)
+            press(pointerId, touched, x, y, deletes = false)
             return
         }
 

@@ -5,7 +5,7 @@
     <string name="page_toolbar">Barra degli strumenti</string>
     <string name="page_toolbar_summary">Quali strumenti e in che ordine</string>
     <string name="page_clipboard">Appunti</string>
-    <string name="page_clipboard_summary">Cronologia e scadenza</string>
+    <string name="page_clipboard_summary">Incolla dalla barra, cronologia, scadenza</string>
     <string name="page_layout">Layout e dimensioni</string>
     <string name="page_layout_summary">Numeri, una mano, disposizione</string>
     <string name="page_typing">Correzione del testo</string>
@@ -46,6 +46,7 @@
     <string name="tool_select_word">Seleziona parola</string>
     <string name="tool_select_all">Seleziona tutto</string>
     <string name="tool_cut">Taglia</string>
+    <string name="paste_copied">Incolla %1$s</string>
     <string name="tool_paste">Incolla</string>
     <string name="tool_forward_delete">Cancella in avanti</string>
     <string name="tool_word_left">Parola precedente</string>
@@ -248,6 +249,8 @@
     <string name="reset_all">Ripristina tutti</string>
     <string name="corner_char_turn_on_hints">Attiva i caratteri secondari sui tasti o lo swipe verso l\'alto per sceglierne uno.</string>
     <string name="corner_char_locked">Sblocca Aspetto e tema per cambiare i caratteri nell\'angolo.</string>
+    <string name="clipboard_suggestion">Proponi ciò che hai appena copiato</string>
+    <string name="clipboard_suggestion_desc">Per due minuti la barra dei suggerimenti mostra l\'ultimo testo copiato: un tocco e lo incolli. Mai nei campi password, né per i testi che un\'app segna come sensibili</string>
     <string name="clipboard_history_limit">Limite della cronologia</string>
     <string name="clipboard_history_limit_desc">Numero massimo di elementi salvati (i più vecchi non fissati vengono tolti per primi)</string>
     <string name="items">elementi</string>
@@ -256,7 +259,7 @@
     <string name="pinned_items_auto_delete">Eliminazione degli elementi fissati</string>
     <string name="pinned_items_auto_delete_desc">Anche gli elementi fissati vengono eliminati per sempre dopo questo tempo</string>
     <string name="built_in_dictionary">Dizionario integrato IT + EN</string>
-    <string name="built_in_dictionary_desc">Le 40.000 parole più comuni di ogni lingua, finché non importi un dizionario completo, più quelle di tutti i giorni che di solito mancano</string>
+    <string name="built_in_dictionary_desc">Più di 160.000 parole per lingua, italiano e inglese, finché non importi un dizionario completo, più quelle di tutti i giorni che di solito mancano</string>
     <string name="import_dictionary">+ Importa dizionario (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Dizionario personale (priorità massima)</string>
     <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte</string>
@@ -404,6 +407,11 @@
     <string name="split_words_desc">Propone “ciao come” per “ciaocome” e corregge da solo quando è evidente</string>
     <string name="inline_autofill">Password e codici nella barra</string>
     <string name="inline_autofill_desc">Mostra ciò che il gestore di password propone per il campo; Kibo lo posiziona senza poterlo leggere</string>
+    <string name="spell_checker">Correttore ortografico di sistema</string>
+    <string name="spell_checker_desc">Sottolinea le parole sbagliate nei campi di testo di qualsiasi app, comunque siano state scritte, e propone quelle giuste. Usa i dizionari di Kibo e le tue parole, sul telefono, nelle lingue in cui scrive la tastiera</string>
+    <string name="spell_checker_on">Kibo è il correttore ortografico di Android</string>
+    <string name="spell_checker_off">Non in uso: scegli Kibo nelle impostazioni di Android</string>
+    <string name="spell_checker_choose">Apri le impostazioni del correttore di Android</string>
     <string name="language_per_app">Una lingua per ogni app</string>
     <string name="language_per_app_desc">Cambia lingua mentre scrivi in un\'app e Kibo la mantiene per quell\'app. Per cambiarla in tutte le altre, cambiala nel campo di prova di Kibo. Funziona tra le lingue attivate per Kibo nelle impostazioni di Android</string>
     <string name="remembered_languages">Lingue ricordate</string>

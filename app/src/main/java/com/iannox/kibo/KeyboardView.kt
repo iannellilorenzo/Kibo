@@ -110,6 +110,7 @@ class KeyboardView(
     var onVoiceTyping: (() -> Unit)? = null
 
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
+        suggestionBar.preferWords()
         onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
     }
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
@@ -125,6 +126,7 @@ class KeyboardView(
         override val canRemoveWords: Boolean get() = onRemoveSuggestion != null
         override fun haptic(constant: Int) = triggerHaptic(constant)
         override fun pick(word: String) { onSuggestionPicked?.invoke(word) }
+        override fun paste(text: String) { onEditorCommand(CommitText(text)) }
         override fun remove(word: String) { onRemoveSuggestion?.invoke(word) }
         override fun undoRemove(word: String) { onUndoRemoveSuggestion?.invoke(word) }
         override fun revertAutoCorrect(word: String) { onRevertAutoCorrect?.invoke(word) }
@@ -167,6 +169,9 @@ class KeyboardView(
         override fun click(code: Int) = feedback.click(code)
         override fun perform(action: Int, payload: Int) = onCommand(action, payload)
         override fun commitText(text: String) { onEditorCommand(CommitText(text)) }
+        // Not in a password, whose dots would not show the change.
+        override fun changeSelectionCase() =
+            panel != Panel.EMOJI_SEARCH && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
         override fun render() = renderLayout()
         override fun renderSoon() = this@KeyboardView.renderSoon()
         override fun updateShift() = updateShiftVisuals()
@@ -615,13 +620,25 @@ class KeyboardView(
     /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
     private fun onCommand(action: Int, payload: Int): Boolean {
         if (panel == Panel.EMOJI_SEARCH) return emojiPanel.editQuery(action, payload)
-        suggestionBar.preferWords()
+        // Moving about or deleting may well be to make room for what the bar offers.
+        if (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER) suggestionBar.preferWords()
         return sendCommand(action, payload)
     }
 
     /** Puts what other apps offer for the field in the suggestion bar; none gives it back to the words. */
     fun showInlineOffers(offers: List<View>) {
         suggestionBar.setOffers(offers)
+        refreshSuggestionRow()
+    }
+
+    internal fun offerCopiedText(copied: ClipOffer.Copied?) {
+        suggestionBar.offerCopied(copied)
+        refreshSuggestionRow()
+    }
+
+    /** Another field than the last is being written in. */
+    fun startField() {
+        suggestionBar.startField()
         refreshSuggestionRow()
     }
 

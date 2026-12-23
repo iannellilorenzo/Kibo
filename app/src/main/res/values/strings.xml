@@ -6,7 +6,7 @@
     <string name="page_toolbar">Command toolbar</string>
     <string name="page_toolbar_summary">Which tools show, in what order</string>
     <string name="page_clipboard">Clipboard</string>
-    <string name="page_clipboard_summary">History size and auto-delete</string>
+    <string name="page_clipboard_summary">Paste from the bar, history size, auto-delete</string>
     <string name="page_layout">Layout &amp; Geometry</string>
     <string name="page_layout_summary">Number rows, one-handed, layouts</string>
     <string name="page_typing">Text correction</string>
@@ -47,6 +47,7 @@
     <string name="tool_select_word">Select current word</string>
     <string name="tool_select_all">Select all</string>
     <string name="tool_cut">Cut</string>
+    <string name="paste_copied">Paste %1$s</string>
     <string name="tool_paste">Paste</string>
     <string name="tool_forward_delete">Forward delete</string>
     <string name="tool_word_left">Previous word</string>
@@ -249,6 +250,8 @@
     <string name="reset_all">Reset all</string>
     <string name="corner_char_turn_on_hints">Turn on key hints or swipe up for the corner character to pick one.</string>
     <string name="corner_char_locked">Unlock Appearance &amp; Theme to change corner characters.</string>
+    <string name="clipboard_suggestion">Offer what you just copied</string>
+    <string name="clipboard_suggestion_desc">For two minutes the suggestion bar has the text you copied last, a tap away from being pasted. Never in password fields, nor text an app marks as sensitive</string>
     <string name="clipboard_history_limit">Clipboard history limit</string>
     <string name="clipboard_history_limit_desc">Maximum number of saved items (oldest unpinned are removed first)</string>
     <string name="items">items</string>
@@ -257,7 +260,7 @@
     <string name="pinned_items_auto_delete">Pinned items auto-delete</string>
     <string name="pinned_items_auto_delete_desc">Pinned items are also permanently destroyed after this duration</string>
     <string name="built_in_dictionary">Built-in IT + EN dictionary</string>
-    <string name="built_in_dictionary_desc">Kibo\'s 40,000 most common words per language, until you import a full dictionary, plus everyday ones those lack</string>
+    <string name="built_in_dictionary_desc">More than 160,000 words per language, Italian and English, until you import a full dictionary, plus everyday ones those lack</string>
     <string name="import_dictionary">+ Import dictionary (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Personal dictionary (highest priority)</string>
     <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages</string>
@@ -405,6 +408,11 @@
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
     <string name="inline_autofill">Passwords and codes in the bar</string>
     <string name="inline_autofill_desc">Shows what your password manager offers for a field; Kibo places it without being able to read it</string>
+    <string name="spell_checker">System spell checker</string>
+    <string name="spell_checker_desc">Underlines misspelled words in the text fields of any app, however they were written, and offers the right ones. It uses Kibo\'s dictionaries and your words, on the phone, in the languages the keyboard is writing in</string>
+    <string name="spell_checker_on">Kibo is Android\'s spell checker</string>
+    <string name="spell_checker_off">Not in use: pick Kibo in Android\'s settings</string>
+    <string name="spell_checker_choose">Open Android\'s spell checker settings</string>
     <string name="language_per_app">A language for each app</string>
     <string name="language_per_app_desc">Switch language while writing in an app and Kibo keeps it for that app. To change it for all the others, switch it in the field to test Kibo. It works among the languages turned on for Kibo in Android\'s settings</string>
     <string name="remembered_languages">Remembered languages</string>

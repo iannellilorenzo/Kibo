@@ -131,6 +131,23 @@ internal class CursorEditor(private val onSelectingChanged: (Boolean) -> Unit) {
         return !atEnd
     }
 
+    /** Puts the selection in its next case and leaves it selected. False with no letters selected. */
+    fun changeCase(ic: InputConnection): Boolean {
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val recased = TextCase.next(selected) ?: return false
+        val (start, end) = selection(ic)
+        // An editor that hands over only part of a long selection would lose the rest.
+        if (end - start != selected.length) return false
+        ic.beginBatchEdit()
+        try {
+            ic.commitText(recased, 1)
+            ic.setSelection(start, end)
+        } finally {
+            ic.endBatchEdit()
+        }
+        return true
+    }
+
     fun deleteWordBefore(ic: InputConnection): Boolean {
         if (deleteSelection(ic)) return true
         val before = ic.getTextBeforeCursor(48, 0) ?: return false

@@ -31,5 +31,8 @@ enum class EditorTool(val repeats: Boolean = false) : EditorCommand, ToolAction 
 /** Text that replaces the selection: an emoji, a long-press alternative, a clip. */
 data class CommitText(val text: String) : EditorCommand
 
+/** Puts the selected text in its next case; nothing happens, and it answers false, with none selected. */
+data object ChangeCase : EditorCommand
+
 /** A clipboard image, by its file name in [KiboClipboardProvider.getImagesDir]. */
 data class PasteImage(val fileName: String) : EditorCommand

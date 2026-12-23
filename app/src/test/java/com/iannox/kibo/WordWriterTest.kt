@@ -511,10 +511,37 @@ class WordWriterTest {
     @Test
     fun undoneTextIsNoLongerACorrection() {
         type("teh ")
+        edit {
+            text.deleteSurroundingText(4, 0)
+            text.commitText("teh", 1)
+        }
         writer.onHistoryEdit()
         assertEquals(emptyList<String>(), bar.shown)
         tapAt(2)
         assertNull(bar.original)
+    }
+
+    @Test
+    fun undoingLaterTextKeepsTheCorrectionBeforeIt() {
+        type("teh cat")
+        edit {
+            text.deleteSurroundingText(3, 0)
+            writer.onHistoryEdit()
+        }
+        tapAt(2)
+        assertEquals("teh", bar.original)
+    }
+
+    @Test
+    fun theSameFieldOpenedAgainStillOffersTheOriginal() {
+        type("teh cat ")
+        text.setSelection(2, 2)
+        writer.startField(WritingField())
+        writer.showField(sameField = true)
+        assertEquals("teh", bar.original)
+        writer.startField(WritingField())
+        writer.showField()
+        assertNull("another field", bar.original)
     }
 
     @Test

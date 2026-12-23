@@ -74,7 +74,7 @@ class KiboImeService : InputMethodService() {
 
     private val fieldRestart: FieldRestart = FieldRestart(HandlerTimer(Handler(Looper.getMainLooper()))) { currentInputConnection }
 
-    private val writer = WordWriter(this, KrustBridge, cursorEditor, { keyboardView }, { connection }, ::buildAutoCorrectedText)
+    private val writer = WordWriter(this, KrustBridge, cursorEditor, { keyboardView }, { connection }, fieldRestart::write, ::buildAutoCorrectedText)
 
     override fun onUpdateSelection(
         oldSelStart: Int,
@@ -177,10 +177,7 @@ class KiboImeService : InputMethodService() {
         view.onRemoveSuggestion = writer::onSuggestionRemoved
         view.onUndoRemoveSuggestion = writer::onRemovalUndone
 
-        view.onGlideCandidates = { words, initialCharCommitted, shiftState, isFinal ->
-            val show = { writer.onGlide(words, initialCharCommitted, shiftState, isFinal) }
-            if (isFinal) fieldRestart.write(show) else show()
-        }
+        view.onGlideCandidates = writer::onGlide
         view.glideContextProvider = { initialCharCommitted -> writer.previousWord(if (initialCharCommitted) 1 else 0) }
 
         view.onSpaceLongPress = {
@@ -212,7 +209,7 @@ class KiboImeService : InputMethodService() {
         val info = currentInputEditorInfo ?: return
         fieldIsIncognito = true
         writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true))
-        writer.showField()
+        writer.showField(sameField = true)
     }
 
     private fun startVoiceTyping() {
@@ -275,14 +272,18 @@ class KiboImeService : InputMethodService() {
             keyboardView?.resetTransientModes()
             fieldRestart.drop()
         }
+        val sameField = fieldId == lastField
         lastField = fieldId
         lastFieldType = fieldType
-        editHistory.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
+        val selStart = info?.initialSelStart ?: -1
+        val selEnd = info?.initialSelEnd ?: -1
         if (goesOn) {
+            editHistory.resume(selStart, selEnd)
             writer.resumeField()
             fieldRestart.finished()
             return
         }
+        editHistory.reset(selStart, selEnd)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         if (imm != null) {
             syncLanguage(imm, info?.packageName)
@@ -305,7 +306,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
-        writer.showField()
+        writer.showField(sameField)
         if (restarting) fieldRestart.finished()
     }
 

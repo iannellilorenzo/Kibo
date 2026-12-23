@@ -4,10 +4,14 @@ import android.view.inputmethod.InputConnection
 
 /**
  * The words autocorrect replaced lately, followed through later edits so the cursor landing on
- * one can offer the original back. [onActiveChanged] gets the correction the cursor is on, or
- * null when it leaves it.
+ * one can offer the original back. [inText] finds one the text itself still marks where the cursor
+ * is, for those no longer followed. [onActiveChanged] gets the correction the cursor is on, or null
+ * when it leaves it.
  */
-internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
+internal class AutoCorrections(
+    private val inText: (InputConnection, Int) -> Record? = { _, _ -> null },
+    private val onActiveChanged: (Record?) -> Unit
+) {
     class Record(
         val original: String,
         val replacement: String,
@@ -16,6 +20,9 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
         var start: Int,
         var end: Int,
     ) {
+        /** The user does not want the original: kept, or it would be found in the text again. */
+        var turnedDown = false
+
         /**
          * Whether [written], which the user left where this correction was undone, shows it was
          * wrong. Writing the correction after all says the undo was the slip, and another first
@@ -30,8 +37,8 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
     var active: Record? = null
         private set
     private var cursor = -1
-    // Our own edit moved the cursor: that update is no landing on a correction.
-    private var ignoreNextSelection = false
+    // Where our own edit left the cursor: getting there is no landing on a correction.
+    private var ownCursor = -1
 
     val lastSeparator: String? get() = records.lastOrNull()?.separator
 
@@ -39,46 +46,82 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
     fun add(original: String, replacement: String, prevWord: String, separator: String, start: Int) {
         if (records.size >= MAX_TRACKED) records.removeFirst()
         val end = start + replacement.length
+        shiftFrom(start + original.length, by = replacement.length + separator.length - original.length)
         records.addLast(Record(original, replacement, prevWord, separator, start, end))
         cursor = end + separator.length
-        ignoreNextSelection = true
+        ownCursor = cursor
+    }
+
+    private fun shiftFrom(position: Int, by: Int) {
+        for (rec in records) {
+            if (rec.start < position) continue
+            rec.start += by
+            rec.end += by
+        }
     }
 
     /**
      * Follows the text through a selection change: corrections after the cursor shift with what
      * was typed or deleted before them, and a word edited since stops counting as a correction
      * once the cursor reaches it. True when the suggestion bar should follow the cursor, false
-     * while it offers the original of the correction the cursor landed on.
+     * while it offers the original of the correction the cursor landed on. [typed] when a key
+     * moved it: the word there is one being written.
      */
-    fun onSelectionChanged(ic: InputConnection?, oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int): Boolean {
-        if (ignoreNextSelection) {
-            ignoreNextSelection = false
+    fun onSelectionChanged(
+        ic: InputConnection?, oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, typed: Boolean = false
+    ): Boolean {
+        val collapsed = newStart == newEnd
+        val ours = collapsed && newStart == ownCursor
+        ownCursor = -1
+        if (ours) {
             cursor = newEnd
             return true
         }
-        if (records.isNotEmpty()) {
-            if (oldStart >= 0 && oldStart == oldEnd && newStart == newEnd) followEdit(ic, oldStart, newStart - oldStart)
+        if (oldStart >= 0 && oldStart == oldEnd && collapsed) followEdit(ic, oldStart, newStart - oldStart)
+        if (collapsed && (newStart != oldStart || newEnd != oldEnd) && land(ic, newStart, searchText = !typed)) return false
 
-            if (newStart == newEnd && newStart != oldStart) {
-                val hit = records.lastOrNull { newStart in it.start..it.end }
-                if (hit != null && ic != null && isIntact(ic, hit, newStart)) {
-                    active = hit
-                    cursor = newStart
-                    onActiveChanged(hit)
-                    return false
-                }
-                // Edited since it was corrected: the word is the user's now, not a correction.
-                if (hit != null) records.remove(hit)
-            }
-
-            val current = active
-            if (current != null && (newStart != newEnd || newStart !in current.start..current.end || current !in records)) {
-                active = null
-                onActiveChanged(null)
-            }
-        }
+        val current = active
+        if (current != null && (!collapsed || newStart !in current.start..current.end || current !in records)) leave()
         cursor = newStart
         return active == null
+    }
+
+    /** Offers the original of the correction the cursor, now [at], is on. False with none there. */
+    fun land(ic: InputConnection?, at: Int, searchText: Boolean = true): Boolean {
+        if (ic == null || at < 0) return false
+        val hit = records.lastOrNull { at in it.start..it.end }
+        val found = when (hit?.let { isIntact(ic, it, at) ?: return false }) {
+            true -> hit.takeIf { !it.turnedDown } ?: return false
+            else -> {
+                // Edited since it was corrected: the word is the user's now, not a correction.
+                if (hit != null) records.remove(hit)
+                (if (searchText) inText(ic, at) else null)?.also(records::addFirst) ?: return false
+            }
+        }
+        active = found
+        cursor = at
+        onActiveChanged(found)
+        return true
+    }
+
+    /** The field is back with the cursor [at], perhaps with another text, as once a message is sent. */
+    fun reopen(ic: InputConnection, at: Int) {
+        val before = ic.getTextBeforeCursor(READ_WINDOW, 0)?.toString() ?: return
+        val after = ic.getTextAfterCursor(READ_WINDOW, 0)?.toString() ?: return
+        val from = at - before.length
+        records.removeAll {
+            // Past the window only the text's end tells.
+            val beyond = it.start < from || it.end > at + after.length && after.length == READ_WINDOW
+            !beyond && !(before + after).regionMatches(it.start - from, it.replacement, 0, it.replacement.length)
+        }
+        land(ic, at)
+    }
+
+    /** The cursor is on no correction any more; they are all still followed. */
+    fun leave() {
+        if (active == null) return
+        active = null
+        onActiveChanged(null)
     }
 
     /**
@@ -141,28 +184,24 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
             ic.endBatchEdit()
         }
 
-        for (other in records) {
-            if (other !== rec && other.start >= rec.end) {
-                other.start += shift
-                other.end += shift
-            }
-        }
-        ignoreNextSelection = true
-        dismissActive()
+        records.remove(rec)
+        shiftFrom(rec.end, by = shift)
+        ownCursor = rec.start + word.length + if (endsWithSpace) 1 else 0
+        leave()
         return endsWithSpace
     }
 
-    /** The active correction is settled, replaced or turned down: it is no longer offered. */
-    fun dismissActive() {
-        active?.let { records.remove(it) }
-        active = null
-        onActiveChanged(null)
+    /** The original of the active correction is not wanted: it is no longer offered. */
+    fun turnDown() {
+        active?.turnedDown = true
+        leave()
     }
 
     fun clear() {
         records.clear()
         active = null
         cursor = -1
+        ownCursor = -1
         onActiveChanged(null)
     }
 
@@ -172,6 +211,8 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
      * still reads at the same distance past the cursor; after a jump it rarely does.
      */
     private fun followEdit(ic: InputConnection?, from: Int, delta: Int) {
+        if (delta < 0) dropDeleted(ic, from + delta, from)
+        if (records.isEmpty()) return
         val reach = records.maxOf { if (it.start > from) it.end - from else 0 }
         if (reach == 0) return
         val after = ic?.getTextAfterCursor(minOf(reach, READ_WINDOW), 0)?.toString()
@@ -189,15 +230,26 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
         }
     }
 
+    /** Forgets the corrections the cursor went back over from [until] to [at], unless it only jumped. */
+    private fun dropDeleted(ic: InputConnection?, at: Int, until: Int) {
+        if (records.none { it.start in at until until }) return
+        val after = ic?.getTextAfterCursor(READ_WINDOW, 0)?.toString() ?: return
+        records.removeAll {
+            it.start in at until until && it.end - at <= READ_WINDOW &&
+                !after.regionMatches(it.start - at, it.replacement, 0, it.replacement.length)
+        }
+    }
+
     /**
      * Whether the corrected word still reads as written, with no letter glued to either side:
-     * the cursor reaching it may offer the original back, an edited word no longer may.
+     * the cursor reaching it may offer the original back, an edited word no longer may. Null when
+     * the text can not be read.
      */
-    private fun isIntact(ic: InputConnection, rec: Record, at: Int): Boolean {
+    private fun isIntact(ic: InputConnection, rec: Record, at: Int): Boolean? {
         val beforeLen = at - rec.start
         val afterLen = rec.end - at
-        val before = ic.getTextBeforeCursor(beforeLen + 1, 0)?.toString() ?: return false
-        val after = ic.getTextAfterCursor(afterLen + 1, 0)?.toString() ?: return false
+        val before = ic.getTextBeforeCursor(beforeLen + 1, 0)?.toString() ?: return null
+        val after = ic.getTextAfterCursor(afterLen + 1, 0)?.toString() ?: return null
         if (before.takeLast(beforeLen) + after.take(afterLen) != rec.replacement) return false
         val outsideBefore = before.dropLast(beforeLen).lastOrNull()
         val outsideAfter = after.drop(afterLen).firstOrNull()
@@ -205,7 +257,7 @@ internal class AutoCorrections(private val onActiveChanged: (Record?) -> Unit) {
     }
 
     companion object {
-        private const val MAX_TRACKED = 5
+        private const val MAX_TRACKED = 50
         private const val READ_WINDOW = 256
         private const val ACCENTED_VOWELS = "àèéìòù"
 

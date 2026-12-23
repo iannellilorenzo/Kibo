@@ -53,6 +53,9 @@ class EditHistory {
         selEnd = end
     }
 
+    /** The app started the field over with its text, so what was done to it can still be undone. */
+    fun resume(start: Int, end: Int) = if (start < 0) reset(start, end) else onSelectionUpdate(start, end)
+
     fun onSelectionUpdate(start: Int, end: Int) {
         val packed = pack(start, end)
         val at = expected.indexOf(packed)

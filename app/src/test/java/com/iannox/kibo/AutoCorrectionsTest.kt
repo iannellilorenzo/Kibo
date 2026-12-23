@@ -136,10 +136,78 @@ class AutoCorrectionsTest {
         val field = FakeTextField("the cat|")
         corrected(field, 0)
         moveCursor(field, 7, 2)
-        corrections.dismissActive()
+        corrections.turnDown()
         assertNull(shown.last())
         moveCursor(field, 2, 6)
         assertTrue(moveCursor(field, 6, 2))
+    }
+
+    @Test
+    fun correctionsAfterANewOneMoveWithIt() {
+        val field = FakeTextField("ok the |")
+        corrected(field, 3)
+        moveCursor(field, 7, 0)
+        // "teh" typed at the start, then corrected.
+        for (i in 0..2) {
+            field.commitText("teh"[i].toString(), 1)
+            corrections.onSelectionChanged(field, i, i, i + 1, i + 1)
+        }
+        field.deleteSurroundingText(3, 0)
+        field.commitText("the ", 1)
+        corrected(field, 0)
+        assertFalse(moveCursor(field, 4, 9))
+        assertEquals(7, corrections.active?.start)
+    }
+
+    @Test
+    fun aTapRightAfterACorrectionIsNotTakenForItsEcho() {
+        val field = FakeTextField("the |")
+        corrections.add("teh", "the", "", " ", 0)
+        assertFalse(moveCursor(field, 3, 1))
+        assertEquals("teh", corrections.active?.original)
+    }
+
+    @Test
+    fun aCorrectionDeletedWithItsTextIsForgotten() {
+        val field = FakeTextField("ok the |")
+        corrected(field, 3)
+        field.deleteSurroundingText(7, 0)
+        corrections.onSelectionChanged(field, 7, 7, 0, 0)
+        "ok the".forEachIndexed { i, c ->
+            field.commitText(c.toString(), 1)
+            corrections.onSelectionChanged(field, i, i, i + 1, i + 1, typed = true)
+        }
+        assertNull(corrections.active)
+    }
+
+    @Test
+    fun aFieldOpenedAgainOffersWhatIsStillThere() {
+        val field = FakeTextField("the cat|")
+        corrected(field, 0)
+        field.setSelection(1, 1)
+        corrections.reopen(field, 1)
+        assertEquals("teh", corrections.active?.original)
+
+        corrections.leave()
+        corrections.reopen(FakeTextField("|"), 0)
+        corrections.reopen(FakeTextField("t|he"), 1)
+        assertNull("another text by now", corrections.active)
+    }
+
+    @Test
+    fun aCorrectionNoLongerFollowedIsFoundInTheText() {
+        val marked = AutoCorrections.Record("teh", "the", "", "", 0, 3)
+        val found = AutoCorrections({ _, at -> marked.takeIf { at in 0..3 } }) { shown += it }
+        val field = FakeTextField("the cat|")
+        assertTrue("a key took the cursor there", found.onSelectionChanged(field, 4, 4, 3, 3, typed = true))
+        field.setSelection(1, 1)
+        assertFalse(found.onSelectionChanged(field, 7, 7, 1, 1))
+        assertSame(marked, shown.last())
+        found.turnDown()
+        field.setSelection(6, 6)
+        found.onSelectionChanged(field, 1, 1, 6, 6)
+        field.setSelection(2, 2)
+        assertTrue("turned down, though still marked", found.onSelectionChanged(field, 6, 6, 2, 2))
     }
 
     @Test

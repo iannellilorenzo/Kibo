@@ -169,6 +169,17 @@ class EditHistoryTest {
     }
 
     @Test
+    fun aFieldStartedOverWithItsTextCanStillBeUndone() {
+        val history = EditHistory()
+        val editor = FakeEditor(history)
+        editor.type("hello ")
+        history.resume(6, 6)
+        assertTrue(history.undo(editor))
+        history.resume(2, 2)
+        assertFalse("the cursor is elsewhere", history.undo(editor))
+    }
+
+    @Test
     fun aFieldThatStartsOverGetsAReplacementAsOneChange() {
         val field = FakeTextField("say teh|").apply { extracts = true }
         val connection = RecordingInputConnection(OneChange(field), EditHistory()) { true }

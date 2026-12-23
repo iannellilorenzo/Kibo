@@ -53,6 +53,9 @@ class EditHistory {
         selEnd = end
     }
 
+    /** Where Kibo's own edits and the app's reports leave the cursor, for apps that do not tell when asked. */
+    val cursor: Int? get() = selEnd.takeIf { it >= 0 && it == selStart }
+
     /** The app started the field over with its text, so what was done to it can still be undone. */
     fun resume(start: Int, end: Int) = if (start < 0) reset(start, end) else onSelectionUpdate(start, end)
 

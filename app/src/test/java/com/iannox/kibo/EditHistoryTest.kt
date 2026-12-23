@@ -169,6 +169,20 @@ class EditHistoryTest {
     }
 
     @Test
+    fun theCursorIsFollowedThroughEditsAndReports() {
+        val history = EditHistory()
+        val editor = FakeEditor(history)
+        editor.type("hello")
+        assertEquals(5, history.cursor)
+        history.onSelectionUpdate(2, 2)
+        assertEquals(2, history.cursor)
+        history.onSelectionUpdate(0, 5)
+        assertEquals("a selection is no cursor", null, history.cursor)
+        history.reset(-1, -1)
+        assertEquals(null, history.cursor)
+    }
+
+    @Test
     fun aFieldStartedOverWithItsTextCanStillBeUndone() {
         val history = EditHistory()
         val editor = FakeEditor(history)

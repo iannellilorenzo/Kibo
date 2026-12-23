@@ -132,6 +132,17 @@ class AutoCorrectionsTest {
     }
 
     @Test
+    fun aFieldThatDoesNotTellItsCursorForgetsOnlyWhatWasSent() {
+        val field = FakeTextField("the cat|")
+        corrected(field, 0)
+        corrections.reopen(field, null)
+        assertFalse(moveCursor(field, 7, 2))
+        assertTrue(moveCursor(field, 2, 6))
+        corrections.reopen(FakeTextField("|"), null)
+        assertTrue(moveCursor(field, 6, 2))
+    }
+
+    @Test
     fun aDismissedCorrectionIsNotOfferedAgain() {
         val field = FakeTextField("the cat|")
         corrected(field, 0)

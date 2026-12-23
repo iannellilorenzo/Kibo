@@ -74,7 +74,10 @@ class KiboImeService : InputMethodService() {
 
     private val fieldRestart: FieldRestart = FieldRestart(HandlerTimer(Handler(Looper.getMainLooper()))) { currentInputConnection }
 
-    private val writer = WordWriter(this, KrustBridge, cursorEditor, { keyboardView }, { connection }, fieldRestart::write, ::buildAutoCorrectedText)
+    private val writer = WordWriter(
+        this, KrustBridge, cursorEditor, { keyboardView }, { connection }, { editHistory.cursor }, fieldRestart::write,
+        ::buildAutoCorrectedText
+    )
 
     override fun onUpdateSelection(
         oldSelStart: Int,

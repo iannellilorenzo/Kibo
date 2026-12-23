@@ -18,6 +18,8 @@ internal class WordWriter(
     private val cursorEditor: CursorEditor,
     private val bar: () -> WritingBar?,
     private val connection: () -> InputConnection?,
+    /** The cursor as last followed, for fields that do not tell theirs. */
+    private val followedCursor: () -> Int? = { null },
     /** Runs an edit once the field can take it: one before may have made the app start it over. */
     private val inTurn: (() -> Unit) -> Unit = { it() },
     private val styleCorrection: (String, String) -> CharSequence
@@ -57,7 +59,7 @@ internal class WordWriter(
     fun showField(sameField: Boolean = false) {
         suggestions.sync()
         if (sameField) corrections.leave() else corrections.clear()
-        if (!field.literal) connection()?.let { ic -> cursorIn(ic)?.let { corrections.reopen(ic, at = it) } }
+        if (!field.literal) connection()?.let { corrections.reopen(it, cursorIn(it)) }
         updateAutoShift()
     }
 
@@ -290,7 +292,7 @@ internal class WordWriter(
                 (englishI || AutoCorrections.changes(typed, top)) &&
                 TrustStore.corrections.mayWrite(context, top)
             ) {
-                val cursorBefore = cursorIn(ic) ?: -1
+                val cursorBefore = cursorIn(ic) ?: followedCursor() ?: -1
                 val styledTop = styleCorrection(top, typed)
 
                 ic.beginBatchEdit()

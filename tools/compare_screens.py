@@ -402,9 +402,12 @@ class Walk:
             app, keys = [], []
             for window in dump.split("<window ")[1:]:
                 into = keys if 'type="TYPE_INPUT_METHOD"' in window.split(">")[0] else app
-                # A key's own ">" is not escaped, so the attributes tell where a node ends.
-                for node in re.findall(r'<node ((?:[\w-]+="[^"]*"\s*)+)', window):
-                    attributes = {key: html.unescape(value) for key, value in re.findall(r'([\w-]+)="([^"]*)"', node)}
+                # A key's own ">" is not escaped, so the attributes tell where a node ends. A value with
+                # quotes in it comes between apostrophes.
+                for node in re.findall(r"""<node ((?:[\w-]+=(?:"[^"]*"|'[^']*')\s*)+)""", window):
+                    attributes = {
+                        key: html.unescape(value[1:-1]) for key, value in re.findall(r"""([\w-]+)=("[^"]*"|'[^']*')""", node)
+                    }
                     if attributes.get("package") in (PACKAGE, FORM):
                         into.append(attributes)
             # Now and then a dump comes without one of the windows.
@@ -725,6 +728,35 @@ def restarting(walk):
         walk.tap("5", "5")
         walk.look("symbols")
         walk.texts[walk.scene, "field"] = walk.form()["restarting"]["text"]
+        walk.find()
+        walk.tap("Undo")
+        walk.texts[walk.scene, "undone"] = walk.form()["restarting"]["text"]
+    finally:
+        walk.emulator.run("uninstall", FORM)
+
+
+def originals(walk):
+    """The word typed before a correction, offered back where a tap opens the keyboard again."""
+    walk.emulator.install(form_apk())
+    try:
+        walk.open_form(toolbar_multi_row=True)
+        walk.find()
+        walk.tap(*"teh", "Space", *"cat", "Space")
+        time.sleep(0.4)
+        walk.sh("input keyevent BACK")
+        walk._wait("dumpsys window | grep 'type=ime frame'", "visible=false")
+        # Gone for the window manager, it still slides away: a tap in that time may not bring it back.
+        time.sleep(0.6)
+        left, top, _, bottom = map(int, re.findall(r"\d+", walk.form()["username"]["bounds"]))
+        # Beside the first letter, where the field's padding ends.
+        walk.tap((left + 45, (top + bottom) // 2))
+        walk._wait("dumpsys window | grep 'type=ime frame'", "visible=true")
+        time.sleep(0.6)
+        walk.look("offered")
+        walk.find()
+        if "Restore teh" in walk.keys:
+            walk.tap("Restore teh")
+        walk.texts[walk.scene, "field"] = walk.form()["username"]["text"]
     finally:
         walk.emulator.run("uninstall", FORM)
 
@@ -777,7 +809,7 @@ SCENES = {
     scene.__name__.replace("_", "-"): scene
     for scene in (
         letters, pages, gestures, writing, amoled, shared_row, one_handed, landscape, emoji, clipboard, copied, incognito, autofill,
-        quick, restarting, settings
+        quick, restarting, originals, settings
     )
 }
 

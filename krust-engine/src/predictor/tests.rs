@@ -904,3 +904,106 @@ fn unlearning_a_word_takes_back_its_boost_everywhere() {
     engine.unlearn_word("xyzzy", 10);
     assert_eq!(engine.lexicon_freqs("cosa").map(|f| f.max_in(LANG_IT)), Some(0));
 }
+
+#[test]
+fn only_words_autocorrect_would_replace_are_misspelled() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_en.tsv"), LANG_EN);
+    engine.set_active_language_mask(LANG_IT);
+    let best = |word: &str| engine.misspelled(word, "", 5).into_iter().next();
+
+    assert_eq!(best("qundo").as_deref(), Some("quando"));
+    assert_eq!(best("Qundo").as_deref(), Some("Quando"));
+    assert_eq!(best("perche").as_deref(), Some("perché"));
+    for right in ["quando", "Perché", "dell'acqua", "l’ho", "zxqwk", "ciaooooo", "people", "onesta", "vengo", "stasera"] {
+        assert_eq!(best(right), None, "{right}");
+    }
+    assert!(!engine.misspelled("qundo", "", 5).iter().any(|w| w == "qundo"), "the word itself is no correction");
+    engine.set_active_language_mask(LANG_EN);
+    assert_eq!(engine.misspelled("tomorow", "", 5), ["tomorrow", "tomorrow's"], "only English corrections");
+}
+
+#[test]
+fn a_language_without_a_dictionary_is_not_checked() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("cane\t900000\nhaus\t800000\n", LANG_IT);
+    engine.insert_word_with_lang("haus", 250, LANG_DE);
+    engine.set_active_language_mask(LANG_DE);
+    assert!(engine.misspelled("maus", "", 5).is_empty());
+    engine.set_active_language_mask(LANG_IT);
+    assert_eq!(engine.misspelled("caje", "", 5), ["cane"]);
+}
+
+#[test]
+fn a_word_the_user_writes_is_right_until_removed() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("quando\t900000\n", LANG_IT);
+    assert_eq!(engine.misspelled("quanfo", "", 5), ["quando"]);
+    engine.insert_word("quanfo", 250);
+    assert!(engine.misspelled("quanfo", "", 5).is_empty());
+    engine.set_blocked_words(["quanfo"].into_iter());
+    assert_eq!(engine.misspelled("quanfo", "", 5), ["quando"]);
+}
+
+#[test]
+fn rare_words_are_left_alone_and_never_suggested() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    let best = |word: &str| engine.predict(word, &[], &[], "", 3).into_iter().next();
+    for rare in ["abbaiavano", "Abbaiavano", "mah"] {
+        assert!(engine.lexicon_freqs(&rare.to_lowercase()).is_none(), "{rare} is in the trie");
+        assert_eq!(best(rare).as_deref(), Some(rare));
+        assert!(engine.misspelled(rare, "", 3).is_empty(), "{rare}");
+    }
+    assert_eq!(best("perche").as_deref(), Some("perché"), "written without its accent, not a rare word");
+    // "Ozia" is only a name there.
+    assert!(engine.is_rare_word("Ozia", LANG_IT) && !engine.is_rare_word("ozia", LANG_IT));
+    assert!(!engine.is_rare_word("mah", LANG_EN));
+}
+
+#[test]
+fn letters_in_each_others_place_are_put_right() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    for (typed, meant) in [("qunado", "quando"), ("setimana", "settimana"), ("biblitoeca", "biblioteca"), ("perhcé", "perché"), ("grazei", "grazie")] {
+        assert_eq!(engine.predict(typed, &[], &[], "", 3).first().map(String::as_str), Some(meant), "{typed}");
+    }
+    // The letters after "ciao" lead to no word, but they were typed.
+    assert_eq!(engine.predict("ciaooooo", &[], &[], "", 3).first().map(String::as_str), Some("ciaooooo"));
+}
+
+/// Prints what would be underlined in real texts: `KIBO_SPELL_IT` and `KIBO_SPELL_EN` name them.
+#[test]
+#[ignore]
+fn spelling_of_texts() {
+    let mut engine = PredictorEngine::new();
+    for (asset, bit) in [("common_it.tsv", LANG_IT), ("common_en.tsv", LANG_EN)] {
+        let dir = std::env::var("KIBO_ASSETS").unwrap_or_else(|_| "../app/src/main/assets".into());
+        let started = Instant::now();
+        engine.merge_vocabulary(&std::fs::read_to_string(format!("{dir}/{asset}")).unwrap(), bit);
+        engine.merge_dictionary(&std::fs::read_to_string(format!("../app/src/main/assets/{}", asset.replace("common", "kibo"))).unwrap(), bit);
+        println!("{asset}: {:?}, {} nodes", started.elapsed(), engine.inner.nodes.len());
+    }
+    for (name, mask) in [("KIBO_SPELL_IT", LANG_IT), ("KIBO_SPELL_EN", LANG_EN)] {
+        let Ok(path) = std::env::var(name) else { continue };
+        engine.set_active_language_mask(mask);
+        let text = std::fs::read_to_string(path).unwrap();
+        let started = Instant::now();
+        let (mut checked, mut flagged, mut prev) = (0, Vec::new(), String::new());
+        for word in text.split(|c: char| !c.is_alphabetic() && normalize_apostrophe(c) != '\'') {
+            let word = word.trim_matches(|c| normalize_apostrophe(c) == '\'');
+            if word.chars().count() >= 3 && !word.chars().skip(1).any(char::is_uppercase) {
+                checked += 1;
+                if let Some(better) = engine.misspelled(word, &prev, 5).first() {
+                    flagged.push(format!("{word}>{better}"));
+                }
+            }
+            prev = word.to_lowercase();
+        }
+        println!("{name}: {} of {checked} words, {:?}", flagged.len(), started.elapsed());
+        flagged.sort();
+        flagged.dedup();
+        println!("{}", flagged.join("  "));
+    }
+}

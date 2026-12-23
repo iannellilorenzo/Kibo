@@ -55,6 +55,8 @@ struct PredictScratch {
     paths: Vec<(u32, char)>,
     beam: Vec<BeamState>,
     next: Vec<BeamState>,
+    /// Prefixes that also take the next typed letter, swapped with this one: they join `next` with it.
+    swapped: Vec<BeamState>,
     candidates: Vec<Candidate>,
     chars: Vec<char>,
     word: String,
@@ -67,6 +69,7 @@ impl PredictScratch {
         self.paths.clear();
         self.beam.clear();
         self.next.clear();
+        self.swapped.clear();
         self.candidates.clear();
     }
 
@@ -240,7 +243,7 @@ impl PredictorEngine {
         let mut found = Vec::new();
         for word in words.lines().map(str::trim).filter(|w| w.chars().count() >= 2) {
             let word = word.to_lowercase();
-            if self.lexicon_freqs(&word).is_some_and(|f| f.listed) {
+            if self.lexicon_freqs(&word).is_some_and(|f| f.listed) || self.is_rare_word(&word, LANG_ALL) {
                 continue;
             }
             self.predict_with(&mut sc, &word, &[], &[], "", 3);
@@ -319,7 +322,9 @@ impl PredictorEngine {
                 max_results,
             ),
         });
-        if let Some(written) = self.unlisted_italian(typed_word) {
+        let rare = typed_word.chars().count() >= RARE_WORD_MIN_LETTERS
+            && self.is_rare_word(typed_word, self.inner.active_lang_mask);
+        if let Some(written) = rare.then(|| typed_word.to_string()).or_else(|| self.unlisted_italian(typed_word)) {
             prediction.words.retain(|w| *w != written);
             prediction.words.insert(0, written);
             prediction.words.truncate(max_results.max(1));
@@ -456,6 +461,8 @@ impl PredictorEngine {
                 .max(EXTRA_LETTER_COST);
 
             let typed_base = Self::base_char(typed_ch);
+            let swapped_with = sc.input.get(step + 1).map(|&after| Self::base_char(after));
+            let swaps_due = sc.swapped.len();
             sc.next.clear();
             for i in 0..sc.beam.len() {
                 let state = sc.beam[i];
@@ -497,20 +504,21 @@ impl PredictorEngine {
                     }
                 }
 
-                if state.edits < max_edits && step > 0 {
-                    if may_drop_letters {
-                        // The typed character is extra: stay on this node.
-                        sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
-                    }
-                    // Two characters typed in swapped order.
-                    for (edge_ch, child_idx) in node.children() {
-                        if let Some(grandchild_idx) = s.nodes[child_idx].find_child(typed_ch) {
+                if state.edits < max_edits && step > 0 && may_drop_letters {
+                    // The typed character is extra: stay on this node.
+                    sc.next.push(BeamState { cost: state.cost + extra_cost, edits: state.edits + 1, ..state });
+                }
+
+                if state.edits < max_edits && swapped_with.is_some_and(|after| after != typed_base) {
+                    let swap_cost = if step == 0 { SWAPPED_LETTERS_COST * 1.35 } else { SWAPPED_LETTERS_COST };
+                    for (edge_ch, child_idx) in node.children().filter(|&(ch, _)| Some(Self::base_char(ch)) == swapped_with) {
+                        for (next_ch, node_idx) in s.nodes[child_idx].children().filter(|&(ch, _)| Self::base_char(ch) == typed_base) {
                             let via = sc.extend_path(state.path, edge_ch);
-                            let path = sc.extend_path(via, typed_ch);
-                            sc.next.push(BeamState {
-                                node_idx: grandchild_idx,
+                            let path = sc.extend_path(via, next_ch);
+                            sc.swapped.push(BeamState {
+                                node_idx,
                                 path,
-                                cost: state.cost + 1.30,
+                                cost: state.cost + swap_cost,
                                 rank: 0.0,
                                 edits: state.edits + 1,
                             });
@@ -518,8 +526,13 @@ impl PredictorEngine {
                     }
                 }
             }
+            // Those that read this letter together with the one before, in the other order.
+            sc.next.extend(sc.swapped.drain(..swaps_due));
 
-            if sc.next.is_empty() {
+            if sc.next.is_empty() && sc.swapped.is_empty() {
+                // No word goes on with these letters. Left unpaid, "ciaooooo" would be a cheap "ciao".
+                let unread = (sc.input.len() - step) as f32 * EXTRA_LETTER_COST;
+                sc.beam.iter_mut().for_each(|state| state.cost += unread);
                 break;
             }
 

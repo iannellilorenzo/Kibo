@@ -42,6 +42,23 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictWord<'local
     })
 }
 
+/// Better spellings of a word already written, or an empty array when it may well be right.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMisspelled<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+    prev_word: JString<'local>,
+    max_results: jint,
+) -> jobjectArray {
+    guarded(std::ptr::null_mut(), || {
+        let word = from_java(&mut env, &word).unwrap_or_default();
+        let prev = from_java(&mut env, &prev_word).unwrap_or_default();
+        let better = shared::read().misspelled(&word, &prev, max_results.max(0) as usize);
+        to_java_strings(&mut env, &better)
+    })
+}
+
 /// Weighs the languages written together by the text before the word at the cursor.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeFollowSentence<'local>(

@@ -24,6 +24,7 @@ mod glide_eval;
 mod history;
 mod italian;
 mod sentence;
+mod spelling;
 pub mod shared;
 #[cfg(test)]
 mod tests;
@@ -83,6 +84,15 @@ const APOSTROPHE_SKIP_COST: f32 = 0.15;
 const EXTRA_LETTER_COST: f32 = 1.25;
 /// A letter left out of the word costs about what one typed too many does.
 const MISSING_LETTER_COST: f32 = 1.3;
+/// Times more frequent an accented word may be than its unaccented twin for that to be a word as well,
+/// rather than the same one written carelessly ("perche").
+const FOLDED_WORD_RATIO: u32 = 8;
+/// Words of the vocabulary Kibo comes with that are suggested, per language; the rest are `rare_words`.
+const SUGGESTED_WORDS: usize = 60_000;
+/// Shorter letters are more often a slip than a rare word.
+const RARE_WORD_MIN_LETTERS: usize = 3;
+/// Two letters typed in each other's place ("qunado").
+const SWAPPED_LETTERS_COST: f32 = 1.3;
 /// A letter completing a word costs this much; `WHOLE_WORD_COST` more where Space would write it,
 /// since who ends a word has typed all of it ("ul" is "il", not "ulivi").
 const COMPLETED_LETTER_COST: f32 = 0.38;
@@ -389,6 +399,11 @@ struct PredictorState {
     successor_words: Vec<Box<str>>,
     /// Lowercase words the user removed from suggestions; they survive dictionary reloads.
     blocked_words: HashSet<String>,
+    /// Lowercase words that only the prediction folds into their accented twin: not misspelled.
+    folded_but_right: HashSet<String>,
+    /// `word_hash` of the words too rare to suggest, sorted, by language bit: enough to leave them as
+    /// written, at a small part of the memory of a word that can be suggested and swiped.
+    rare_words: [Vec<u64>; LANG_COUNT],
     /// Whether letters typed without a space may be read as two words ("ciaocome").
     split_words: bool,
     glide_params: GlideParams,
@@ -441,6 +456,12 @@ fn is_lexicon_word(word: &str) -> bool {
 fn word_hash(word: &str) -> u64 {
     word.bytes()
         .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// `word` in lowercase but for its first letter.
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars.flat_map(char::to_lowercase)).collect())
 }
 
 /// The frequency-list count equivalent to an AOSP probability class.
@@ -500,6 +521,8 @@ impl PredictorEngine {
             corpus_successors: HashMap::new(),
             successor_words: Vec::new(),
             blocked_words: HashSet::new(),
+            folded_but_right: HashSet::new(),
+            rare_words: Default::default(),
             split_words: true,
             glide_params: GlideParams::default(),
             glide_offset: (0.0, 0.0),

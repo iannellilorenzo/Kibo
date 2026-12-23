@@ -116,6 +116,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
         prevWord: String,
         maxResults: Int = 3
     ): Array<String>?
+    external fun nativeMisspelled(word: String, prevWord: String, maxResults: Int): Array<String>?
     external fun nativeFollowSentence(recent: String)
     external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
@@ -285,6 +286,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
     override fun safePredictNextWords(prevWord: String, maxResults: Int): Array<String> =
         guarded(null) { nativePredictNextWords(prevWord, maxResults) } ?: emptyArray()
+
+    /** Better spellings of a word already written, best first; none when it may well be right. */
+    fun safeMisspelled(word: String, prevWord: String, maxResults: Int): Array<String> =
+        guarded(null) { nativeMisspelled(word, prevWord, maxResults) } ?: emptyArray()
 
     /** The engine's reading of [typedWord] after [prevWord], for the diagnostics in Settings. */
     fun safeExplainPrediction(typedWord: String, prevWord: String): String =

@@ -226,6 +226,8 @@ fn typing_eval() {
                 Some(bytes) => {
                     engine.merge_aosp_dictionary(bytes, bit).expect("readable AOSP dictionary");
                 }
+                // As the app does with the words it comes with.
+                None if dict.text.starts_with("# Words of the AOSP dictionary") => engine.merge_vocabulary(&dict.text, bit),
                 None => engine.merge_dictionary(&dict.text, bit),
             }
             let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());

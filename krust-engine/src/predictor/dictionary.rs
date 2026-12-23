@@ -96,7 +96,7 @@ impl PredictorEngine {
     /// Merges words from an AOSP dictionary cut down to a word list, in `merge_dictionary`'s format:
     /// spellings as curated, and names capitalized, as in the whole one.
     pub fn merge_vocabulary(&mut self, raw_text: &str, lang_mask: u8) {
-        self.merge_words(raw_text, lang_mask, Source::AOSP);
+        self.merge_most_frequent(raw_text, lang_mask, Source::AOSP, SUGGESTED_WORDS);
         self.shrink();
     }
 
@@ -106,6 +106,11 @@ impl PredictorEngine {
     }
 
     fn merge_words(&mut self, raw_text: &str, lang_mask: u8, source: Source) {
+        self.merge_most_frequent(raw_text, lang_mask, source, usize::MAX);
+    }
+
+    /// Merges the `suggested` most frequent words of a list, and those after them as `rare_words`.
+    fn merge_most_frequent(&mut self, raw_text: &str, lang_mask: u8, source: Source, suggested: usize) {
         let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
         let mut rank_fallback: u32 = 60_000;
         let mut parsed_entries: Vec<(String, u32, bool)> = Vec::with_capacity(raw_text.len() / 12 + 16);
@@ -183,19 +188,36 @@ impl PredictorEngine {
             written_lowercase.push(lowercase);
         }
 
+        let least_suggested = if deduped.len() > suggested {
+            let mut freqs: Vec<u32> = deduped.iter().map(|w| w.1).collect();
+            *freqs.select_nth_unstable_by_key(suggested, |&f| Reverse(f)).1
+        } else {
+            0
+        };
+        let mut rare: Vec<u64> = Vec::new();
+
         let s = Arc::make_mut(&mut self.inner);
         let inv_sx = 1.0 / s.scale_x;
         let inv_sy = 1.0 / s.scale_y;
         let mut staged_buckets: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
         // French "ou"/"où" and "a"/"à" are distinct words that a fold would merge.
         let indexed_freqs = if effective_mask & LANG_IT != 0 {
-            Self::fold_italian_accent_variants(&deduped)
+            let (freqs, right) = Self::fold_italian_accent_variants(&deduped);
+            if source.vouched {
+                s.folded_but_right.extend(right.into_iter().map(|i| deduped[i].0.clone()));
+            }
+            freqs
         } else {
             deduped.iter().map(|w| w.1).collect()
         };
 
         for (((word, _), freq), lowercase) in deduped.into_iter().zip(indexed_freqs).zip(written_lowercase) {
             if freq == 0 {
+                continue;
+            }
+            if freq < least_suggested {
+                // A name is one only with its capital.
+                rare.push(if lowercase { word_hash(&word) } else { word_hash(&capitalized(&word)) });
                 continue;
             }
             Self::insert_trie_only(s, &word, freq, effective_mask, source, lowercase);
@@ -210,6 +232,13 @@ impl PredictorEngine {
                 s.add_lang_total(freq, effective_mask);
                 staged_buckets.entry(bucket_key).or_default().push(entry);
             }
+        }
+
+        for (_, words) in s.rare_words.iter_mut().enumerate().filter(|(bit, _)| effective_mask & (1 << bit) != 0) {
+            words.extend_from_slice(&rare);
+            words.sort_unstable();
+            words.dedup();
+            words.shrink_to_fit();
         }
 
         for (bucket_key, mut incoming) in staged_buckets {
@@ -234,14 +263,16 @@ impl PredictorEngine {
     }
 
     /// Frequency each word is indexed with, 0 when it is folded into another spelling: the folded
-    /// spelling then is no word for typing either, so autocorrect writes the dominant one.
+    /// spelling then is no word for typing either, so autocorrect writes the dominant one. With them
+    /// the folded words about as frequent as that one, which may be words too ("onesta"/"onestà").
     ///
     /// Subtitle-derived Italian lists spell many words both with and without the accent
     /// ("perche"/"perché", "piu'"/"più"). A gesture cannot tell them apart, so the less frequent
     /// spellings are folded into the dominant accented one, unless the plain word is clearly a
     /// different, more common word ("la"/"là", "si"/"sì"). Only Italian orthography (grave
     /// accents, "-ché") qualifies: Spanish acute pairs like "esta"/"está" are distinct words.
-    fn fold_italian_accent_variants(words: &[(String, u32)]) -> Vec<u32> {
+    fn fold_italian_accent_variants(words: &[(String, u32)]) -> (Vec<u32>, Vec<usize>) {
+        let mut maybe_words = Vec::new();
         let mut glide_freqs: Vec<u32> = words.iter().map(|w| w.1).collect();
         let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, (w, _)) in words.iter().enumerate() {
@@ -281,10 +312,13 @@ impl PredictorEngine {
                 if i != acc && words[i].1 <= limit {
                     glide_freqs[acc] = glide_freqs[acc].saturating_add(glide_freqs[i]);
                     glide_freqs[i] = 0;
+                    if words[i].1.saturating_mul(FOLDED_WORD_RATIO) >= words[acc].1 {
+                        maybe_words.push(i);
+                    }
                 }
             }
         }
-        glide_freqs
+        (glide_freqs, maybe_words)
     }
 
     pub fn insert_word(&mut self, raw_word: &str, freq: u32) {
@@ -372,6 +406,17 @@ impl PredictorEngine {
     pub(super) fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
         let s = &self.inner;
         s.word_freqs_of(&s.nodes[Self::find_node(s, word)?])
+    }
+
+    /// Whether `word` is one of the `rare_words` of the languages in `mask`, in lowercase or as written.
+    pub(super) fn is_rare_word(&self, word: &str, mask: u8) -> bool {
+        let word: String = word.chars().map(normalize_apostrophe).collect();
+        let lower = word_hash(&word.to_lowercase());
+        let name = if word.starts_with(char::is_uppercase) { word_hash(&capitalized(&word)) } else { lower };
+        (0..LANG_COUNT)
+            .filter(|bit| mask & (1 << bit) != 0)
+            .map(|bit| &self.inner.rare_words[bit])
+            .any(|words| words.binary_search(&lower).is_ok() || words.binary_search(&name).is_ok())
     }
 
     /// What learning a written word records. An elision no dictionary holds ("dell'acqua") is an

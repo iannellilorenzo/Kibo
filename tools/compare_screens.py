@@ -6,8 +6,9 @@ compares the working tree with the last release: it builds the first and downloa
 Only the keyboard's own window counts, so the app above it, its cursor and its version do not.
 What the keys wrote and what a screen reader gets are compared too. Exit code: 0 when all is the
 same, 1 when something differs (pictures in build/screens), 2 when the comparison could not run.
-What differs is looked at a second time, more slowly, before it counts. What the older build showed
-is kept in build/screens, so from the second run on only the newer one is walked through.
+What differs is looked at again, up to twice and more slowly: it only counts if the two builds never
+showed the same, as some things, like the third word a swipe offers, vary from one run to the next.
+What the older build showed is kept in build/screens, so from the second run on only the newer one is walked through.
 
 It only ever talks to an emulator: Kibo's settings there are replaced, then put back.
 """
@@ -397,8 +398,9 @@ class Walk:
 
     def _nodes(self, keyboard=True):
         """What is on screen: the nodes of Kibo's settings or of the login, then those of the keyboard."""
-        for _ in range(4):
-            dump = self.sh("rm -f /sdcard/kibo.xml; uiautomator dump --windows /sdcard/kibo.xml >/dev/null; cat /sdcard/kibo.xml")
+        for tried in range(8):
+            time.sleep(0.5 if tried else 0)
+            dump = self.sh("rm -f /sdcard/kibo.xml; uiautomator dump --windows /sdcard/kibo.xml 2>&1; cat /sdcard/kibo.xml 2>&1")
             app, keys = [], []
             for window in dump.split("<window ")[1:]:
                 into = keys if 'type="TYPE_INPUT_METHOD"' in window.split(">")[0] else app
@@ -413,7 +415,7 @@ class Walk:
             # Now and then a dump comes without one of the windows.
             if app and (keys or not keyboard):
                 return app, keys
-        raise Failure(f"{self.scene}: the screen could not be read")
+        raise Failure(f"{self.scene}: the screen could not be read: {dump[:300]!r}")
 
     def _grab_page(self, hide):
         width, height, pixels = self._grab(whole=True)
@@ -633,6 +635,9 @@ def copied(walk):
     for name, theme in (("amoled", AMOLED), ("dark in one row", DARK)):
         walk.open(theme_mode=theme, toolbar_shared_row=theme == DARK)
         walk.shot(name)
+    # Or the scene that comes next would be offered it too.
+    walk.open(toolbar_multi_row=True)
+    walk.open_empty_clipboard()
 
 
 def incognito(walk):
@@ -957,25 +962,32 @@ def walk_through_once(emulator, apk, scenes):
     return tuple({key: value for key, value in part.items() if key[0] in scenes} for part in seen)
 
 
-def differing(old, new):
-    """The scene and name of each picture and text that is not the same in both."""
-    return [
-        key for before, after in zip(old, new) for key in {**before, **after} if before.get(key) != after.get(key)
-    ]
+def differing(looks):
+    """The scene and name of each picture and text that was not the same in both builds at any look."""
+    def seen(key, builds):
+        return [part[key] for build in builds for part in build if key in part]
+
+    olds, news = zip(*looks)
+    keys = dict.fromkeys(key for build in olds + news for part in build for key in part)
+    return [key for key in keys if not any(before in seen(key, news) for before in seen(key, olds))]
 
 
 def compare(emulator, old_apk, new_apk, scenes):
     old = walk_through_once(emulator, old_apk, scenes)
     new = walk_through(emulator, new_apk, scenes)
     count = len(old[0]) + len(old[1])
-    found = differing(old, new)
-    if found:
+    looks = [(old, new)]
+    found = differing(looks)
+    for look in ("second", "third"):
+        if not found:
+            break
         again = [scene for scene in scenes if any(key[0] == scene for key in found)]
         names = ", ".join(f"{scene} {name}" for scene, name in found)
-        print(f"{len(found)} differ, so a second look: {names}")
+        print(f"{len(found)} differ, so a {look} look: {names}")
         old = walk_through(emulator, old_apk, again, patient=True)
         new = walk_through(emulator, new_apk, again, patient=True)
-        found = differing(old, new)
+        looks.append((old, new))
+        found = differing(looks)
     for scene, name in found:
         key = scene, name
         before, after = ({**pictures, **texts}.get(key) for pictures, texts in (old, new))

@@ -224,6 +224,8 @@ class AutoCorrectionsTest {
     fun onlyASpellingChangeIsACorrection() {
         assertTrue(AutoCorrections.changes("cjao", "ciao"))
         assertFalse(AutoCorrections.changes("Ciao", "ciao"))
+        assertTrue(AutoCorrections.changes("i'm", "I'm"))
+        assertFalse(AutoCorrections.changes("I'm", "I'm"))
         assertFalse(AutoCorrections.changes("l\u2019ho", "l'ho"))
         assertFalse(AutoCorrections.changes("cjao", null))
     }

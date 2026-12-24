@@ -89,14 +89,13 @@ internal class WordSuggestions(
             return
         }
 
-        val prevWord = TextScan.previousWord(before, word.length)
         if (word.isEmpty()) {
             bar()?.clearLetterTaps()
-            bar()?.updateSuggestions(nextWords(before, prevWord), willAutoReplace = false)
+            bar()?.updateSuggestions(nextWords(before), willAutoReplace = false)
             return
         }
 
-        val predictions = predict(word, prevWord)
+        val predictions = predict(word, TextScan.wordContext(before, word.length))
         val top = predictions.firstOrNull()
         val willReplace = field.autoCorrectAllowed &&
             KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
@@ -131,8 +130,9 @@ internal class WordSuggestions(
     }
 
     /** The word [typed] most likely stands for. The bar has it, while it still belongs to this word. */
-    fun bestFor(typed: String, prevWord: () -> String): String? =
-        bar()?.getPrimarySuggestion()?.takeIf { syncedWord == typed } ?: predict(typed, prevWord()).firstOrNull()
+    fun bestFor(typed: String): String? =
+        bar()?.getPrimarySuggestion()?.takeIf { syncedWord == typed }
+            ?: predict(typed, TextScan.wordContext(textBefore(), typed.length)).firstOrNull()
 
     /** The other readings of what was typed where [rec] now stands. */
     fun alternativesTo(rec: AutoCorrections.Record): List<String> =
@@ -151,11 +151,11 @@ internal class WordSuggestions(
      * Gboard-style next words once a word is done: after a space, or at the start of the text.
      * Not in addresses, and not where the app asks for no personal learning.
      */
-    private fun nextWords(before: String, prevWord: String): List<String> {
+    private fun nextWords(before: String): List<String> {
         if (!field.learningAllowed || field.kind != FieldKind.TEXT) return emptyList()
         if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
         val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
-        return engine.safePredictNextWords(prevWord, 3).map {
+        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), 3).map {
             if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
         }
     }

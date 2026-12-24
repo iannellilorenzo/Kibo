@@ -10,6 +10,9 @@ internal object TextScan {
     /** Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one. */
     const val APOSTROPHES = "'\u2019"
 
+    /** Beside a word or the end of a sentence, they are part of neither. */
+    private const val QUOTES_AND_BRACKETS = "\"'\u201C\u201D\u2018\u2019«»()[]{}"
+
     /** Characters that join words into one token (URLs, emails, file names, paths). */
     const val TOKEN_JOINERS = "./@:_#\\"
 
@@ -24,7 +27,16 @@ internal object TextScan {
     fun previousWord(before: String, skip: Int): String {
         val text = before.dropLast(skip).trimEnd(' ')
         if (text.isEmpty() || text.last() in ".!?\n") return ""
-        return text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.replace('\u2019', '\'').lowercase()
+        return wordAtEnd(text).replace('\u2019', '\'').lowercase()
+    }
+
+    /**
+     * The [previousWord], or "," where only a mark or a number is in between: there too a capital
+     * is the user's ("Ciao, Marco"), while at a sentence start, "", it is the keyboard's.
+     */
+    fun wordContext(before: String, skip: Int): String = previousWord(before, skip).ifEmpty {
+        val text = before.dropLast(skip).trimEnd { it == ' ' || it in QUOTES_AND_BRACKETS }
+        if (text.isEmpty() || text.last() in ".!?…\n") "" else ","
     }
 
     /**

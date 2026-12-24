@@ -210,8 +210,9 @@ internal class WordWriter(
             }
             KrustBridge.ACTION_ENTER -> {
                 cursorEditor.stopSelecting()
-                suggestions.reset()
                 val resolvedAction = engine.getImeAction()
+                if (glided == null && !field.literal) endWordAtEnter(newLine = resolvedAction == 0)
+                suggestions.reset()
                 if (resolvedAction != 0) {
                     ic.performEditorAction(resolvedAction)
                 } else {
@@ -252,9 +253,9 @@ internal class WordWriter(
     }
 
     /**
-     * Ends the word before the cursor with [separator] (a space or punctuation), replacing it with
-     * a shortcut or, if [correct], a clear correction first. False when nothing was committed: the
-     * caller then types the separator itself.
+     * Ends the word before the cursor with [separator] (a space, punctuation, or "" where Enter
+     * follows), replacing it with a shortcut or, if [correct], a clear correction first. False when
+     * nothing was committed: the caller then types the separator itself.
      */
     private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
         val ic = connection() ?: return false
@@ -277,8 +278,7 @@ internal class WordWriter(
             return true
         }
 
-        // "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone.
-        val insideToken = token.dropLast(typed.length).any { it.isDigit() || it in TextScan.TOKEN_JOINERS }
+        val insideToken = isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
         // Beside Italian it may as well be the article.
@@ -291,7 +291,7 @@ internal class WordWriter(
             KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
             KiboPrefs.AUTO_CORRECT_ENABLED.get(context)
         ) {
-            val top = if (englishI) "I" else suggestions.bestFor(typed) { previousWord(typed.length) }
+            val top = if (englishI) "I" else suggestions.bestFor(typed)
             if (top != null &&
                 (englishI || AutoCorrections.changes(typed, top)) &&
                 TrustStore.corrections.mayWrite(context, top)
@@ -320,13 +320,45 @@ internal class WordWriter(
             }
         }
 
-        if (typed.length >= 2 && !insideToken) {
-            learning.settleDeletedGlide(prevWord, typed)
-            // Kept after undoing its correction: no slip, so one use is enough to know it by.
-            learning.onWritten(prevWord, typed, if (typed == blockedWord) WordLearning.INSISTED else WordLearning.TYPED)
-        }
+        if (!insideToken) learnTyped(typed, prevWord, insisted = typed == blockedWord)
         suggestions.reset()
         return false
+    }
+
+    /** "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone. */
+    private fun isInsideToken(typed: String, token: String): Boolean =
+        token.dropLast(typed.length).any { it.isDigit() || it in TextScan.TOKEN_JOINERS }
+
+    /** [insisted]: kept after undoing its correction. It is no slip, so one use is enough to know it by. */
+    private fun learnTyped(typed: String, prevWord: String, insisted: Boolean) {
+        if (typed.length < 2) return
+        learning.settleDeletedGlide(prevWord, typed)
+        learning.onWritten(prevWord, typed, if (insisted) WordLearning.INSISTED else WordLearning.TYPED)
+    }
+
+    /**
+     * Enter ends a word as Space does where it starts a [newLine]. Where it sends, the text goes as
+     * the user sees it: the word is only learned, unless it may be a user name or an address, or
+     * Space would have written another.
+     */
+    private fun endWordAtEnter(newLine: Boolean) {
+        if (newLine) {
+            handleWordEndWithAutoCorrect("")
+            // Backspace takes the new line back, not the correction before it.
+            undoArmed = false
+            return
+        }
+        val (typed, token) = wordAndTokenBeforeCursor()
+        if (!field.autoCorrectAllowed || isInsideToken(typed, token)) {
+            learning.dropUndoneCorrection()
+            return
+        }
+        val insisted = typed == learning.insistedWord
+        learning.settleUndoneCorrection(typed)
+        val isShortcut = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context)) != null
+        if (insisted || !isShortcut && !AutoCorrections.changes(typed, suggestions.bestFor(typed))) {
+            learnTyped(typed, previousWord(token.length), insisted)
+        }
     }
 
     /**

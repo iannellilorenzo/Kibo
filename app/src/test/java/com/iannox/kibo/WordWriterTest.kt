@@ -36,7 +36,8 @@ class WordWriterTest {
         }
         override fun getShiftState() = shift
         override fun setAutoShift(capitalize: Boolean) = false
-        override fun getImeAction() = 0
+        var action = 0
+        override fun getImeAction() = action
         override fun safeLearnableWord(word: String) = word.substringAfterLast('\'')
         override fun safeLearnWord(word: String, boost: Int) = Unit
         override fun safeUnlearnWord(word: String, boost: Int) = Unit
@@ -106,6 +107,7 @@ class WordWriterTest {
     private fun cursor() = text.toString().indexOf('|')
     private fun type(keys: String) = keys.forEach { edit { writer.onKey(KrustBridge.ACTION_COMMIT_CHAR, it.code) } }
     private fun backspace() = edit { writer.onKey(KrustBridge.ACTION_BACKSPACE, 0) }
+    private fun enter() = edit { writer.onKey(KrustBridge.ACTION_ENTER, 0) }
     private fun pick(word: String) = edit { writer.onSuggestionPicked(word) }
     private fun glide(vararg words: String, shift: Int = KrustBridge.SHIFT_OFF) =
         edit { writer.onGlide(words.toList(), initialCharCommitted = false, shiftState = shift, isFinal = true) }
@@ -130,6 +132,65 @@ class WordWriterTest {
     fun punctuationEndsAndCorrectsAWordToo() {
         type("teh,")
         shows("the,|")
+    }
+
+    @Test
+    fun enterCorrectsTheWordBeforeANewLine() {
+        type("teh")
+        enter()
+        assertEquals("the", text.toString().filter(Char::isLetter))
+        assertEquals(setOf("the"), learned())
+    }
+
+    @Test
+    fun enterSendsTheWordAsWrittenAndLearnsItIfItIsNoSlip() {
+        engine.action = 4
+        type("teh")
+        enter()
+        shows("teh|")
+        assertEquals(emptySet<String>(), learned())
+        openField()
+        type("hello")
+        enter()
+        assertEquals(setOf("hello"), learned())
+        PersonalWords.addOrUpdate(context, "on my way", rawShortcut = "omw")
+        openField()
+        type("omw")
+        enter()
+        shows("omw|")
+        assertFalse("omw" in learned())
+    }
+
+    @Test
+    fun enterLearnsNothingFromAUserNameOrInIncognito() {
+        engine.action = 4
+        for (field in listOf(WritingField(autoCorrectAllowed = false), WritingField(learningAllowed = false))) {
+            openField(field = field)
+            type("teh")
+            enter()
+            shows("teh|")
+        }
+        assertEquals(emptySet<String>(), learned())
+    }
+
+    @Test
+    fun aCorrectionUndoneBeforeEnterIsHeldAgainstItOnce() {
+        engine.action = 4
+        type("teh ")
+        backspace()
+        enter()
+        assertTrue("teh" in learned())
+        // A chat empties its field once a message is sent, without starting it over.
+        text = FakeTextField().apply { extracts = true }
+        type("teh ")
+        shows("the |")
+    }
+
+    @Test
+    fun enterLeavesASwipedWordAlone() {
+        glide("teh")
+        enter()
+        assertEquals("teh", text.toString().filter(Char::isLetter))
     }
 
     @Test

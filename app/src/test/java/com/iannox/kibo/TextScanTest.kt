@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class TextScanTest {
@@ -67,6 +68,21 @@ class TextScanTest {
         assertEquals("", TextScan.previousWord("Fatto. Or", skip = 2))
         assertEquals("", TextScan.previousWord("Fatto\nOr", skip = 2))
         assertEquals("", TextScan.previousWord("Or", skip = 2))
+        assertEquals("a quote is no part of the word", "ciao", TextScan.previousWord("'ciao a", skip = 1))
+    }
+
+    @Test
+    fun aCapitalIsTheKeyboardsOnlyAtASentenceStart() {
+        val starts = listOf(
+            "Ma", "Fatto. Ma", "Fatto\nMa", "Fatto! \"Ma", "(Ma", "'Ma", "(Fatto.) Ma", "\u201CFatto.\u201D Ma"
+        )
+        for (start in starts) {
+            assertEquals(start, "", TextScan.wordContext(start, skip = 2))
+        }
+        for (within in listOf("Ciao, Ma", "Nota: Ma", "3 Ma", "Ciao (Ma", "Ciao (bello) Ma", "Lui e lei \u2014 Ma")) {
+            assertNotEquals(within, "", TextScan.wordContext(within, skip = 2))
+        }
+        assertEquals("con", TextScan.wordContext("Vado con Ma", skip = 2))
     }
 
     @Test

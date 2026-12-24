@@ -91,21 +91,28 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
     }
 
     /**
-     * A computer keyboard's numeric pad: 7-8-9 on top, 1-2-3 just above the 0. [exitCode] is the key
-     * back to the letters, null where the field takes only numbers and a space stands in its place.
-     * [phone] puts a phone number's signs where the arithmetic ones are.
+     * [layout] is one of [KiboPrefs.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
+     * where the field takes only numbers and a space stands in its place. [phoneSigns] puts a phone
+     * number's signs where the arithmetic ones are.
      */
-    fun numpad(exitCode: Int?, phone: Boolean = false): List<List<KeySpec>> = listOf(
-        charKeys("789") + sign(if (phone) '+' else '-'),
-        charKeys("456") + sign(if (phone) '*' else ','),
-        charKeys("123") + backspace(1f),
-        listOf(
-            if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else sign(' '),
-            KeySpec("0", '0'.code),
-            sign(if (phone) '#' else '.'),
-            enter(1f)
+    fun numpad(
+        exitCode: Int?,
+        phoneSigns: Boolean = false,
+        layout: Int = KiboPrefs.NUMPAD_COMPUTER
+    ): List<List<KeySpec>> {
+        val phoneOrder = layout == KiboPrefs.NUMPAD_PHONE
+        return listOf(
+            charKeys(if (phoneOrder) "123" else "789") + sign(if (phoneSigns) '+' else '-'),
+            charKeys("456") + sign(if (phoneSigns) '*' else ','),
+            charKeys(if (phoneOrder) "789" else "123") + backspace(1f),
+            listOf(
+                if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else sign(' '),
+                KeySpec("0", '0'.code),
+                sign(if (phoneSigns) '#' else '.'),
+                enter(1f)
+            )
         )
-    )
+    }
 
     private fun sign(char: Char) = KeySpec(char.toString(), char.code, 1f, STYLE_ACTION)
 

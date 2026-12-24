@@ -18,6 +18,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
 
     private var numberRow = false
     private var symbolsNumberRow = true
+    private var numpadLayout = KiboPrefs.NUMPAD_COMPUTER
     private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
     private var sym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var sym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
@@ -29,6 +30,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     fun reloadPreferences() {
         numberRow = KiboPrefs.NUMBER_ROW.get(context)
         symbolsNumberRow = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
+        numpadLayout = KiboPrefs.NUMPAD_LAYOUT.get(context)
         emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
         sym1Chars = CustomLayouts.sym1Chars(context)
         sym2Chars = CustomLayouts.sym2Chars(context)
@@ -47,7 +49,8 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
                     engine.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
                     else -> KEY_EXIT_NUMPAD_OVERRIDE
                 },
-                phone = fieldKind == FieldKind.PHONE
+                phoneSigns = fieldKind == FieldKind.PHONE,
+                layout = numpadLayout
             )
             else -> {
                 val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))

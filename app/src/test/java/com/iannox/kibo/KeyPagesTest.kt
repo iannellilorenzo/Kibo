@@ -72,6 +72,14 @@ class KeyPagesTest {
     }
 
     @Test
+    fun theNumpadCountsTheWayItIsSet() {
+        KiboPrefs.NUMPAD_LAYOUT.set(context, KiboPrefs.NUMPAD_PHONE)
+        pages.reloadPreferences()
+        pages.numpadHeld = true
+        assertEquals('1'.code, codes().first())
+    }
+
+    @Test
     fun aPhoneFieldHasTheSignsOfPhoneNumbers() {
         Engine.layout = KrustBridge.LAYOUT_NUMPAD
         assertFalse('+'.code in codes())

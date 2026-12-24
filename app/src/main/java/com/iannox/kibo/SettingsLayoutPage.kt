@@ -63,6 +63,14 @@ internal fun SettingsActivity.createLayoutCard(): View {
         })
     })
     layoutBody.addView(divider())
+    layoutBody.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(6))
+        addView(subsectionTitle(getString(R.string.numpad_layout)))
+        addView(subsectionSubtitle(getString(R.string.numpad_layout_desc)))
+        addView(createNumpadLayoutSelector())
+    })
+    layoutBody.addView(divider())
     val emojiTabSwatches = createColorSwatchRow(
         dialogTitle = getString(R.string.emoji_tab_color),
         current = { KiboPrefs.EMOJI_TAB_COLOR.get(this) },
@@ -150,6 +158,57 @@ internal fun SettingsActivity.createLayoutCard(): View {
         group = KiboPrefs.SettingsGroup.LAYOUT,
         withPreview = true
     )
+}
+
+/** The two numeric pads drawn side by side; a tap on one picks it. */
+private fun SettingsActivity.createNumpadLayoutSelector(): LinearLayout {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val options = listOf(
+        KiboPrefs.NUMPAD_COMPUTER to getString(R.string.numpad_layout_computer),
+        KiboPrefs.NUMPAD_PHONE to getString(R.string.numpad_layout_phone)
+    )
+
+    val cards = ArrayList<View>(options.size)
+    val names = ArrayList<TextView>(options.size)
+
+    fun refresh() {
+        val selected = KiboPrefs.NUMPAD_LAYOUT.get(this)
+        for (i in options.indices) {
+            val active = options[i].first == selected
+            cards[i].isSelected = active
+            cards[i].background = roundedBox(uiColor(if (active) R.color.key_enter_bg else R.color.key_action_bg), 18)
+            names[i].setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
+        }
+    }
+
+    for ((layout, label) in options) {
+        val name = TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (cards.isNotEmpty()) marginStart = dp(10)
+            }
+            contentDescription = label
+            addView(NumpadSketchView(this@createNumpadLayoutSelector, layout))
+            addView(name)
+            setOnClickListener {
+                KiboPrefs.NUMPAD_LAYOUT.set(this@createNumpadLayoutSelector, layout)
+                refresh()
+            }
+        }
+        names.add(name)
+        cards.add(card)
+        row.addView(card)
+    }
+    refresh()
+    return row
 }
 
 private fun SettingsActivity.createKeyLayoutEditorSection(): LinearLayout {

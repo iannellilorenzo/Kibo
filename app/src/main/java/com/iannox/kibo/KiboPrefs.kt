@@ -197,6 +197,12 @@ object KiboPrefs {
         SettingsGroup.LAYOUT
     )
 
+    const val NUMPAD_COMPUTER = 0
+    const val NUMPAD_PHONE = 1
+
+    /** Which way the numeric pad counts: 7-8-9 on top as on a computer, or 1-2-3 as on a phone. */
+    val NUMPAD_LAYOUT = int("numpad_layout", NUMPAD_COMPUTER, NUMPAD_COMPUTER..NUMPAD_PHONE, SettingsGroup.LAYOUT)
+
     /** Emoji picked lately, most recent first. */
     fun getRecentEmoji(context: Context): List<String> =
         prefs(context).getString(KEY_RECENT_EMOJI, null).orEmpty().split(' ').filter { it.isNotEmpty() }

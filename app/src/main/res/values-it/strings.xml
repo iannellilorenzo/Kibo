@@ -348,6 +348,10 @@
     <string name="emoji_key_comma">Tieni virgola</string>
     <string name="emoji_key_own">Dedicato</string>
     <string name="emoji_key_none">Nessuno</string>
+    <string name="numpad_layout">Disposizione del tastierino numerico</string>
+    <string name="numpad_layout_desc">In che ordine stanno le cifre sul tastierino, che si apre tenendo premuto ?123 e nei campi che accettano solo numeri</string>
+    <string name="numpad_layout_computer">Computer</string>
+    <string name="numpad_layout_phone">Telefono</string>
     <string name="emoji_tab_color">Colore della categoria emoji</string>
     <string name="emoji_category_color">Colore della categoria emoji</string>
     <string name="emoji_tab_color_desc">Dietro la categoria di emoji che stai guardando</string>

@@ -349,6 +349,10 @@
     <string name="emoji_key_comma">Hold comma</string>
     <string name="emoji_key_own">Own key</string>
     <string name="emoji_key_none">None</string>
+    <string name="numpad_layout">Number pad layout</string>
+    <string name="numpad_layout_desc">Which way the digits run on the number pad, opened by holding ?123 and in fields that take only numbers</string>
+    <string name="numpad_layout_computer">Computer</string>
+    <string name="numpad_layout_phone">Phone</string>
     <string name="emoji_tab_color">Emoji tab color</string>
     <string name="emoji_category_color">Emoji category color</string>
     <string name="emoji_tab_color_desc">Behind the emoji category you are looking at</string>

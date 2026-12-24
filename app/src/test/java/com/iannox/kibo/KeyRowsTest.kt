@@ -106,7 +106,11 @@ class KeyRowsTest {
         assertEquals(held.dropLast(1) + "_ 0 . enter", show(whole.numpad(null)))
         assertEquals(
             listOf("7 8 9 +", "4 5 6 *", held[2], "_ 0 # enter"),
-            show(whole.numpad(null, phone = true))
+            show(whole.numpad(null, phoneSigns = true))
+        )
+        assertEquals(
+            listOf("1 2 3 -", "4 5 6 ,", "7 8 9 ⌫", "ABC 0 . enter"),
+            show(whole.numpad(KrustBridge.KEY_TO_LETTERS, layout = KiboPrefs.NUMPAD_PHONE))
         )
         // It is never split: its keys are already few and wide.
         assertEquals(held, show(split.numpad(KrustBridge.KEY_TO_LETTERS)))

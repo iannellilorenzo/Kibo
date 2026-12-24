@@ -10,6 +10,9 @@ internal object TextScan {
     /** Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one. */
     const val APOSTROPHES = "'\u2019"
 
+    /** What follows the apostrophe of an English contraction. */
+    private val ENGLISH_ENDINGS = setOf("t", "s", "d", "m", "ll", "re", "ve")
+
     /** Beside a word or the end of a sentence, they are part of neither. */
     private const val QUOTES_AND_BRACKETS = "\"'\u201C\u201D\u2018\u2019«»()[]{}"
 
@@ -22,6 +25,21 @@ internal object TextScan {
      */
     fun wordAtEnd(text: String): String =
         text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.trimStart { it in APOSTROPHES }
+
+    /**
+     * Chars at the start of [after] that go on with the word the cursor is inside of: up to the end
+     * of "don't", but only to the apostrophe of "dell'amico".
+     */
+    fun restOfWord(after: String): Int {
+        val letters = after.takeWhile(Char::isLetter).length
+        if (after.getOrNull(letters)?.let { it in APOSTROPHES } != true) return letters
+        val ending = after.drop(letters + 1).takeWhile(Char::isLetter)
+        return when {
+            ending.isEmpty() -> letters
+            ending.lowercase() in ENGLISH_ENDINGS -> letters + 1 + ending.length
+            else -> letters + 1
+        }
+    }
 
     /** "www.kibo" or "mario@mail": the [word] ending [token] belongs to something longer and is left alone. */
     fun isInsideToken(word: String, token: String): Boolean =

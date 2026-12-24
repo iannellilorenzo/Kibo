@@ -28,7 +28,7 @@ class WordWriterTest {
         var shift = KrustBridge.SHIFT_OFF
 
         override fun safePredictWord(typedWord: String, tapXs: FloatArray, tapYs: FloatArray, prevWord: String, maxResults: Int) =
-            (readings[typedWord.lowercase()] ?: listOf(typedWord)).take(maxResults).toTypedArray()
+            (readings["$prevWord ${typedWord.lowercase()}"] ?: readings[typedWord.lowercase()] ?: listOf(typedWord)).take(maxResults).toTypedArray()
         override fun safePredictNextWords(prevWord: String, maxResults: Int) =
             next[prevWord].orEmpty().take(maxResults).toTypedArray()
         val followed = ArrayList<String>()
@@ -383,6 +383,90 @@ class WordWriterTest {
         assertFalse(bar.replaces)
         type(" ")
         shows("teh |, ")
+    }
+
+    @Test
+    fun aWordPickedWithTheCursorInsideOneReplacesAllOfIt() {
+        openField("my ho|use")
+        pick("home")
+        shows("my home |")
+        openField("my ho|use, here")
+        pick("home")
+        shows("my home|, here")
+        openField("I do|n't know")
+        pick("did")
+        shows("I did |know")
+        openField("del|l'amico")
+        pick("della")
+        shows("della |amico")
+    }
+
+    @Test
+    fun aWordPickedAsItIsBeforeTheCursorPartsFromTheRest() {
+        openField("the|house")
+        pick("the")
+        shows("the |house")
+    }
+
+    @Test
+    fun aWordPickedBeforeASpaceTakesItForItsOwn() {
+        openField("teh| house")
+        pick("the")
+        shows("the |house")
+        type("big ")
+        shows("the big |house")
+        openField("my | house")
+        pick("old")
+        shows("my old |house")
+        openField("teh|\nnext")
+        pick("the")
+        shows("the |\nnext")
+    }
+
+    @Test
+    fun aWordPickedAsTypedIsNotCorrectedByTheNextSpace() {
+        openField("teh| house")
+        pick("teh")
+        type(" ")
+        shows("teh |house")
+    }
+
+    @Test
+    fun anEmojiPickedInsideAWordFollowsAllOfIt() {
+        openField("cat|s here")
+        pick("\uD83D\uDC31")
+        shows("cats \uD83D\uDC31 |here")
+    }
+
+    @Test
+    fun theSameLettersAfterAnotherWordAreReadAnew() {
+        engine.readings["non e"] = listOf("è", "e")
+        openField("pane e non e|")
+        assertTrue(bar.replaces)
+        tapAt(6)
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("pane e | non e")
+    }
+
+    @Test
+    fun aLetterThatLacksItsAccentGetsIt() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        engine.readings["e"] = listOf("è", "e")
+        openField("non |")
+        type("e")
+        assertTrue(bar.replaces)
+        type(" ")
+        shows("non è |")
+    }
+
+    @Test
+    fun noOtherLetterOnItsOwnIsCorrected() {
+        engine.readings["s"] = listOf("a", "s")
+        type("s")
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("s |")
     }
 
     @Test

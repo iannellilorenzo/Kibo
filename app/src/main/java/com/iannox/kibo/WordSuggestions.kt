@@ -34,6 +34,7 @@ internal class WordSuggestions(
 
     private var syncedWord = ""
     private var syncedToken = ""
+    private var syncedContext = ""
     private var syncedLangs = emptyList<String>()
     private var syncedCorrection: String? = null
     private var followed: Pair<List<String>, String>? = null
@@ -42,6 +43,7 @@ internal class WordSuggestions(
     fun forget() {
         syncedWord = ""
         syncedToken = ""
+        syncedContext = ""
         syncedLangs = emptyList()
         syncedCorrection = null
     }
@@ -80,9 +82,13 @@ internal class WordSuggestions(
         if (glided) return
 
         // Next words depend on the shift state too, and cost little: only typed words are cached.
-        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && languages == syncedLangs) return
+        val wordBefore = TextScan.wordContext(before, word.length)
+        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && wordBefore == syncedContext &&
+            languages == syncedLangs
+        ) return
         syncedWord = word
         syncedToken = token
+        syncedContext = wordBefore
         syncedLangs = languages
         syncedCorrection = null
 
@@ -99,7 +105,7 @@ internal class WordSuggestions(
             return
         }
 
-        val predictions = predict(word, TextScan.wordContext(before, word.length))
+        val predictions = predict(word, wordBefore)
         val top = predictions.firstOrNull()
         syncedCorrection = correction(word, token) { top }
 
@@ -142,9 +148,12 @@ internal class WordSuggestions(
             TextScan.isInsideToken(word, token)
         ) return null
         val isPronoun = isEnglishPronoun(word)
-        if (word.length < 2 && !isPronoun) return null
+        // A letter on its own is too little to correct, but for the accent it lacks ("non e").
+        val isBareE = word.equals("e", ignoreCase = true)
+        if (word.length < 2 && !isPronoun && !isBareE) return null
         return best()?.takeIf {
-            (isPronoun || AutoCorrections.changes(word, it)) &&
+            (!isBareE || it.equals("è", ignoreCase = true)) &&
+                (isPronoun || AutoCorrections.changes(word, it)) &&
                 !isDeclined(word, it) &&
                 TrustStore.corrections.mayWrite(context, it)
         }

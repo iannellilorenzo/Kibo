@@ -119,6 +119,8 @@ internal class WordWriter(
     /** By default as far back as both the bar and Space read, so that they see the same token. */
     private fun textBefore(length: Int = 64): String = connection()?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
 
+    private fun textAfter(ic: InputConnection): String = ic.getTextAfterCursor(64, 0)?.toString().orEmpty()
+
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
     fun previousWord(skip: Int): String = TextScan.previousWord(textBefore(), skip)
 
@@ -442,11 +444,18 @@ internal class WordWriter(
         val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
         val replaced = if (usesShortcut) token.length else typed.length
         val prevWord = previousWord(replaced)
+        val after = textAfter(ic)
+        // Inside a word it stands for all of it, unless picked to part what is before the cursor from the rest.
+        val rest = if (typed.isEmpty() || chosenWord.equals(typed, ignoreCase = true)) 0 else TextScan.restOfWord(after)
+        val next = after.getOrNull(rest)
+        val takesSpace = next == null || next !in TextScan.WORD_END_PUNCTUATION
+        // The space already there becomes the word's own, so the next key finds the text as after any pick.
+        val removed = if (next == ' ') rest + 1 else rest
 
         ic.beginBatchEdit()
         try {
-            if (replaced > 0) ic.deleteSurroundingText(replaced, 0)
-            ic.commitText("$chosenWord ", 1)
+            if (replaced + removed > 0) ic.deleteSurroundingText(replaced, removed)
+            ic.commitText(if (takesSpace) "$chosenWord " else chosenWord, 1)
         } finally {
             ic.endBatchEdit()
         }
@@ -454,16 +463,31 @@ internal class WordWriter(
         learning.settleDeletedGlide(prevWord, chosenWord)
         learning.restoreIfRemoved(chosenWord)
         learning.onChosenWritten(prevWord, chosenWord, WordLearning.PICKED)
-        suggestions.reset()
-        softSpaces.inserted(chosenWord)
+        if (takesSpace) {
+            suggestions.reset()
+            softSpaces.inserted(chosenWord)
+        } else {
+            suggestions.refresh()
+            softSpaces.clear()
+        }
     }
 
     /** An emoji picked from the bar follows the word, which stays as typed. */
     private fun commitEmojiAfterWord(emoji: String) {
         val ic = connection() ?: return
         val typed = wordAndTokenBeforeCursor().first
-        if (typed.length >= 2) learning.onWritten(previousWord(typed.length), typed, WordLearning.TYPED)
-        ic.commitText(" $emoji ", 1)
+        val after = textAfter(ic)
+        val rest = after.take(TextScan.restOfWord(after))
+        val word = typed + rest
+        if (word.length >= 2) learning.onWritten(previousWord(typed.length), word, WordLearning.TYPED)
+        val removed = if (after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
+        ic.beginBatchEdit()
+        try {
+            if (removed > 0) ic.deleteSurroundingText(0, removed)
+            ic.commitText("$rest $emoji ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
         KiboPrefs.recordRecentEmoji(context, emoji)
         suggestions.reset()
         softSpaces.inserted(emoji)

@@ -16,7 +16,11 @@ import android.view.inputmethod.InputContentInfo
  */
 class EditHistory {
 
-    private class Edit(val start: Int, val removed: String, val inserted: String) {
+    /**
+     * [context] is the end of the text before it, null while not known. An app may show another text
+     * in the same field with the cursor at the same place: a deletion has nothing else to tell by.
+     */
+    private class Edit(val start: Int, val removed: String, val inserted: String, var context: String? = null) {
         // A step of its own (a correction, a pick): typing after it starts a new step.
         var sealed = false
         val end: Int get() = start + inserted.length
@@ -100,7 +104,8 @@ class EditHistory {
         if (selStart < 0) return unknownEdit()
         val removed = if (selEnd > selStart) read(target, selStart, selEnd) ?: return unknownEdit() else ""
         val start = selStart
-        record(Edit(start, removed, text.toString()))
+        val context = if (text.isEmpty() && removed.isNotEmpty()) read(target, contextStart(start), start) else null
+        record(Edit(start, removed, text.toString(), context))
         val cursor = if (newCursorPosition > 0) start + text.length + newCursorPosition - 1 else start + newCursorPosition
         selStart = cursor
         selEnd = cursor
@@ -111,9 +116,11 @@ class EditHistory {
         if (selStart < 0) return unknownEdit()
         val after = if (afterLength > 0) read(target, selEnd, selEnd + afterLength) ?: return unknownEdit() else ""
         val from = (selStart - beforeLength).coerceAtLeast(0)
-        val before = if (from < selStart) read(target, from, selStart) ?: return unknownEdit() else ""
-        if (after.isNotEmpty()) record(Edit(selEnd, after, ""))
-        if (before.isNotEmpty()) record(Edit(selStart - before.length, before, ""))
+        val contextFrom = contextStart(from)
+        val textBefore = if (contextFrom < selStart) read(target, contextFrom, selStart) ?: return unknownEdit() else ""
+        val before = textBefore.takeLast(selStart - from)
+        if (after.isNotEmpty()) record(Edit(selEnd, after, "", textBefore.takeLast(CONTEXT).takeIf { selStart == selEnd }))
+        if (before.isNotEmpty()) record(Edit(selStart - before.length, before, "", textBefore.dropLast(before.length)))
         selStart -= before.length
         selEnd -= before.length
         if (batchDepth == 0) expectSelection()
@@ -150,7 +157,7 @@ class EditHistory {
     /** Takes back the last step; false when there is none or the text no longer matches it. */
     fun undo(ic: InputConnection): Boolean {
         val edit = undoSteps.lastOrNull() ?: return false
-        if (!replaceBeforeCursor(ic, edit.end, edit.inserted, edit.removed)) return false
+        if (!replaceBeforeCursor(ic, edit, edit.inserted, edit.removed)) return false
         undoSteps.removeLast()
         redoSteps.addLast(edit)
         return true
@@ -158,18 +165,23 @@ class EditHistory {
 
     fun redo(ic: InputConnection): Boolean {
         val edit = redoSteps.lastOrNull() ?: return false
-        if (!replaceBeforeCursor(ic, edit.start + edit.removed.length, edit.removed, edit.inserted)) return false
+        if (!replaceBeforeCursor(ic, edit, edit.removed, edit.inserted)) return false
         redoSteps.removeLast()
         undoSteps.addLast(edit.also { it.sealed = true })
         return true
     }
 
-    /** Swaps [current], which must end at the cursor at [end] or be what is selected, for [replacement]. */
-    private fun replaceBeforeCursor(ic: InputConnection, end: Int, current: String, replacement: String): Boolean {
+    /** Swaps [current], what [edit] has there now, for [replacement]. It must end at the cursor or be what is selected. */
+    private fun replaceBeforeCursor(ic: InputConnection, edit: Edit, current: String, replacement: String): Boolean {
+        val end = edit.start + current.length
         // Text Shift put in another case is still selected.
-        val selected = selStart < selEnd && selStart == end - current.length && selEnd == end
-        val found = if (selected) ic.getSelectedText(0) else ic.getTextBeforeCursor(current.length, 0)
-        if ((!selected && (selStart != selEnd || selStart != end)) || (current.isNotEmpty() && found?.toString() != current)) {
+        val selected = selStart < selEnd && selStart == edit.start && selEnd == end
+        val inPlace = if (selected) {
+            ic.getSelectedText(0)?.toString() == current
+        } else {
+            selStart == selEnd && selStart == end && isBeforeCursor(ic, edit, current)
+        }
+        if (!inPlace) {
             clearSteps()
             return false
         }
@@ -183,6 +195,22 @@ class EditHistory {
             applying = false
         }
         return true
+    }
+
+    /** Whether [current] is before the cursor, after [edit]'s context. The context is kept if it was not known. */
+    private fun isBeforeCursor(ic: InputConnection, edit: Edit, current: String): Boolean {
+        val found = ic.getTextBeforeCursor(current.length + CONTEXT, 0)?.toString() ?: return false
+        if (!found.endsWith(current)) return false
+        val context = found.dropLast(current.length)
+        val known = edit.context ?: context.also { edit.context = it }
+        return context.endsWith(known)
+    }
+
+    /** Where the context of an edit at [at] begins. */
+    private fun contextStart(at: Int): Int {
+        // A batch has only so much of the text.
+        val readable = if (batchText == null) 0 else batchTextStart
+        return (at - CONTEXT).coerceAtLeast(readable).coerceIn(0, at)
     }
 
     private fun read(target: InputConnection, start: Int, end: Int): String? {
@@ -263,7 +291,7 @@ class EditHistory {
         }
         val before = current.substring(0, a.start - from) + a.removed + current.substring(a.end - from)
         val after = current.substring(0, b.start - from) + b.inserted + current.substring(bEnd - from)
-        return Edit(from, before, after)
+        return Edit(from, before, after, if (b.start < a.start) b.context else a.context)
     }
 
     private fun clearSteps() {
@@ -281,6 +309,7 @@ class EditHistory {
 
     private companion object {
         const val WINDOW = 96
+        const val CONTEXT = 16
         const val MAX_STEPS = 100
         const val MAX_EXPECTED = 32
     }

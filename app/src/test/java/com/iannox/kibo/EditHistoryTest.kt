@@ -194,6 +194,36 @@ class EditHistoryTest {
     }
 
     @Test
+    fun whatWasDoneToATextNeverGoesIntoAnotherOneInTheSameField() {
+        fun afterDeleting(shown: String): FakeEditor {
+            val editor = editor()
+            editor.text.append("hello you")
+            editor.cursor = 9
+            editor.history.reset(9, 9)
+            repeat(3) { editor.deleteSurroundingText(1, 0) }
+            editor.text.clear().append(shown)
+            editor.history.resume(6, 6)
+            return editor
+        }
+        val same = afterDeleting("hello ")
+        assertTrue(same.history.undo(same))
+        val other = afterDeleting("thanks")
+        assertFalse(other.history.undo(other))
+        assertEquals("thanks", other.text.toString())
+    }
+
+    @Test
+    fun whatWasTakenBackNeverComesBackInAnotherText() {
+        val editor = editor()
+        editor.type("hello you")
+        assertTrue(editor.history.undo(editor))
+        editor.text.clear().append("thanks")
+        editor.history.resume(6, 6)
+        assertFalse(editor.history.redo(editor))
+        assertEquals("thanks", editor.text.toString())
+    }
+
+    @Test
     fun aFieldThatStartsOverGetsAReplacementAsOneChange() {
         val field = FakeTextField("say teh|")
         val connection = RecordingInputConnection(OneChange(field), EditHistory()) { true }

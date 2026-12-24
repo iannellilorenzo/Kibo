@@ -76,6 +76,7 @@ internal interface FingerMove {
     val historySize: Int
     fun historicalX(index: Int): Float
     fun historicalY(index: Int): Float
+    fun historicalTime(index: Int): Long
 }
 
 /**
@@ -222,7 +223,7 @@ internal class KeyTouches(
 
         if (glideEnabled && glideAllowed && onLetter && alone && !keyboard.searchingEmoji && keyboard.width > 0 && keyboard.height > 0) {
             val typed = actionOf(command) == KrustBridge.ACTION_COMMIT_CHAR || flushesChar(command)
-            glide.arm(pointerId, x, y, typed, shiftBefore)
+            glide.arm(pointerId, x, y, time, typed, shiftBefore)
         } else if (fingersDown > 1) {
             // Multi-touch fast chord typing cancels single-finger glide
             glide.cancel()

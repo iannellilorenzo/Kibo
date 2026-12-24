@@ -252,6 +252,7 @@ fn param_sets() -> Vec<(String, GlideParams)> {
                     "start" => p.start_w = v,
                     "end" => p.end_w = v,
                     "pause" => p.pause_w = v,
+                    "stop" => p.stop_w = v,
                     "lm" => p.lm_w = v,
                     "bigram" => p.bigram_w = v,
                     "near" => p.near_radius = v,

@@ -294,6 +294,31 @@ fn glide_english_confusable_words() {
 }
 
 #[test]
+fn glide_takes_the_letter_the_finger_stops_on() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("top\t2000\ntip\t700\ntrip\t700\n", LANG_EN);
+    engine.set_active_language_mask(LANG_EN);
+    let key = |c: char| engine.inner.key_coords[PredictorEngine::letter_index(&engine.inner.key_coords, c).unwrap()].unwrap();
+    // From t straight to p, along a row where both words are; `stop` holds the finger on its way.
+    let swipe = |stop: Option<char>| {
+        let (from, to) = (key('t'), key('p'));
+        let (mut xs, mut ys) = (Vec::new(), Vec::new());
+        for i in 0..=30 {
+            let x = from.0 + (to.0 - from.0) * i as f32 / 30.0;
+            let rests = stop.is_some_and(|c| (x - key(c).0).abs() <= (to.0 - from.0) / 60.0);
+            for _ in 0..if rests { 30 } else { 1 } {
+                xs.push(x);
+                ys.push(from.1);
+            }
+        }
+        engine.decode_glide(&xs, &ys, "", 1).remove(0)
+    };
+    assert_eq!(swipe(None), "top");
+    assert_eq!(swipe(Some('i')), "tip");
+    assert_eq!(swipe(Some('o')), "top");
+}
+
+#[test]
 fn glide_frequent_short_words_still_win_on_their_own_paths() {
     assert_glide_top1(&["che", "come", "per", "the"]);
 }

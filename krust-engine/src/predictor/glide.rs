@@ -22,7 +22,7 @@ struct GlideTrace {
     steps: Vec<f32>,
     /// Unit direction of the step ending at sample t.
     dirs: Vec<(f32, f32)>,
-    /// 0..1, how much the finger slowed down around sample t.
+    /// How much the finger slowed down around sample t: 1 is a full pause, more a stop.
     pause: Vec<f32>,
     len: f32,
     /// Bit t set when sample t lies within `near_radius` of the key.
@@ -121,7 +121,8 @@ fn seg_dist_sq(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 
 impl PredictorEngine {
     /// Cleans the raw normalized trace and resamples it at equal arc-length steps, in key units.
-    /// Also returns, per resampled point, how much the finger slowed down there (0..1).
+    /// Also returns, per resampled point, how much the finger slowed down there: 1 is a
+    /// full pause, up to `GLIDE_STOP_MAX` a stop.
     fn preprocess_glide_path(
         raw_xs: &[f32],
         raw_ys: &[f32],
@@ -207,8 +208,8 @@ impl PredictorEngine {
         (resampled, pause)
     }
 
-    /// Raw samples per key of arc length around each resampled point, mapped to 0..1 relative
-    /// to the gesture's median speed (so it does not depend on the touch sampling rate).
+    /// Raw samples per key of arc length around each resampled point, mapped to 0..`GLIDE_STOP_MAX`
+    /// relative to the gesture's median speed (so it does not depend on the touch sampling rate).
     fn pause_profile(cum_len: &[f32], absorbed: &[f32], total_len: f32, n: usize) -> Vec<f32> {
         let mut density = vec![0.0f32; n];
         let (mut lo, mut hi, mut sum) = (0usize, 0usize, 0.0f32);
@@ -230,7 +231,7 @@ impl PredictorEngine {
         let inv_full = 1.0 / GLIDE_PAUSE_FULL_RATIO.ln();
         density
             .iter()
-            .map(|&d| ((d / median).ln() * inv_full).clamp(0.0, 1.0))
+            .map(|&d| ((d / median).ln() * inv_full).clamp(0.0, GLIDE_STOP_MAX))
             .collect()
     }
 
@@ -290,7 +291,9 @@ impl PredictorEngine {
             let b = pts[t];
             let path_w = p.path_w * trace.steps[t];
             let dir_w = p.dir_w * trace.steps[t];
-            let pause_w = p.pause_w * trace.pause[t];
+            let pause = trace.pause[t];
+            let pause_w = p.pause_w * pause.min(1.0);
+            let stop_w = p.stop_w * (pause - 1.0).max(0.0);
             let (ux, uy) = trace.dirs[t];
             let mut row_min = f32::INFINITY;
             let row = t * KEY_SLOTS;
@@ -318,7 +321,8 @@ impl PredictorEngine {
                 };
                 // A pause is expected on a letter (the one just passed or the next one), not
                 // midway along a stroke: this separates "asd" from "ad" when the finger stops on s.
-                let pause_cost = pause_w * d_letter.min(GLIDE_PAUSE_MAX_DIST_SQ);
+                let pause_cost = pause_w * d_letter.min(GLIDE_PAUSE_MAX_DIST_SQ)
+                    + stop_w * (d_letter - GLIDE_STOP_AIM_SQ).clamp(0.0, 1.0);
                 cur[j] = best + path_w * dev + dir_w * misalign + pause_cost;
                 row_min = row_min.min(cur[j] + to_go[j]);
             }

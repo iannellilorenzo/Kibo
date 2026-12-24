@@ -22,7 +22,7 @@ internal interface GlideGesture {
     /** Whether the first key's letter was already typed when the finger went down. */
     val initialCharCommitted: Boolean
 
-    fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int)
+    fun arm(pointerId: Int, x: Float, y: Float, time: Long, initialCharCommitted: Boolean, startShift: Int)
     fun passedSlop(x: Float, y: Float, slopPx: Float): Boolean
     fun start(prevWord: String)
     fun addSamples(finger: FingerMove)
@@ -72,8 +72,7 @@ internal class GlideTracker(
 
     private val rawXs = SampleBuffer(128)
     private val rawYs = SampleBuffer(128)
-    private val normXs = SampleBuffer(128)
-    private val normYs = SampleBuffer(128)
+    private val samples = StrokeSamples()
 
     private val handler = Handler(Looper.getMainLooper())
     private var trailAlpha = 0f
@@ -96,7 +95,7 @@ internal class GlideTracker(
         }
     }
 
-    override fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int) {
+    override fun arm(pointerId: Int, x: Float, y: Float, time: Long, initialCharCommitted: Boolean, startShift: Int) {
         handler.removeCallbacks(fadeStep)
         this.pointerId = pointerId
         this.initialCharCommitted = initialCharCommitted
@@ -106,9 +105,8 @@ internal class GlideTracker(
         isActive = false
         rawXs.clear()
         rawYs.clear()
-        normXs.clear()
-        normYs.clear()
-        addPoint(x, y)
+        samples.clear()
+        addPoint(x, y, time)
     }
 
     override fun passedSlop(x: Float, y: Float, slopPx: Float): Boolean = !isActive && hypot(x - downX, y - downY) > slopPx
@@ -124,16 +122,16 @@ internal class GlideTracker(
         // Android batches touch samples per frame; on fast swipes the in-between ones carry the
         // corners the decoder needs.
         for (h in 0 until finger.historySize) {
-            addPoint(finger.historicalX(h), finger.historicalY(h))
+            addPoint(finger.historicalX(h), finger.historicalY(h), finger.historicalTime(h))
         }
-        addPoint(finger.x, finger.y)
+        addPoint(finger.x, finger.y, finger.time)
         if (trailEnabled) view.invalidate()
 
         val now = SystemClock.uptimeMillis()
-        if (now - lastLiveDecodeMs < 45L || normXs.size < 4) return
+        if (now - lastLiveDecodeMs < 45L || samples.size < 4) return
         lastLiveDecodeMs = now
-        val xs = normXs.toFloatArray()
-        val ys = normYs.toFloatArray()
+        val xs = samples.xs
+        val ys = samples.ys
         val word = prevWord
         val hadInitial = initialCharCommitted
         val shift = startShift
@@ -150,7 +148,7 @@ internal class GlideTracker(
 
     override fun finish(): Stroke? {
         val stroke = if (isActive) {
-            Stroke(normXs.toFloatArray(), normYs.toFloatArray(), prevWord, initialCharCommitted, startShift)
+            Stroke(samples.xs, samples.ys, prevWord, initialCharCommitted, startShift)
         } else {
             null
         }
@@ -165,8 +163,7 @@ internal class GlideTracker(
         pointerId = -1
         isActive = false
         initialCharCommitted = false
-        normXs.clear()
-        normYs.clear()
+        samples.clear()
         handler.removeCallbacks(fadeStep)
         if (fadeOut && trailEnabled && rawXs.size >= 2) {
             trailAlpha = 1f
@@ -183,11 +180,10 @@ internal class GlideTracker(
         view.invalidate()
     }
 
-    private fun addPoint(x: Float, y: Float) {
+    private fun addPoint(x: Float, y: Float, time: Long) {
         rawXs.add(x)
         rawYs.add(y)
-        normXs.add((x / view.width.toFloat()).coerceIn(0f, 1f))
-        normYs.add((y / view.height.toFloat()).coerceIn(0f, 1f))
+        samples.add((x / view.width).coerceIn(0f, 1f), (y / view.height).coerceIn(0f, 1f), time)
     }
 
     /** The last points of the trail, fading as the gesture ends. */

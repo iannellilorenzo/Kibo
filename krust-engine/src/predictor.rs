@@ -53,6 +53,10 @@ const GLIDE_PAUSE_WINDOW: f32 = 0.3;
 const GLIDE_PAUSE_FULL_RATIO: f32 = 4.0;
 /// Caps the pause penalty: past ~1 key the pause clearly belongs to another letter.
 const GLIDE_PAUSE_MAX_DIST_SQ: f32 = 1.5 * 1.5;
+/// How far a pause goes on counting, in full ones on a log scale: past it no longer stop is told apart.
+const GLIDE_STOP_MAX: f32 = 3.0;
+/// A finger that stopped this near a letter's center (squared, in keys) meant that letter.
+const GLIDE_STOP_AIM_SQ: f32 = 0.5 * 0.5;
 
 /// Weight of ln(1 + times the user committed the word).
 const HISTORY_UNIGRAM_W: f32 = 0.7;
@@ -157,6 +161,9 @@ struct GlideParams {
     end_w: f32,
     /// Finger slowing down away from the letters of the stroke it is aligned to.
     pause_w: f32,
+    /// Finger stopped, far longer than a slow corner takes, away from those letters: it was put
+    /// there on purpose, to say which of the letters along a stroke is in the word.
+    stop_w: f32,
     /// Weight of ln(frequency), the unigram language model.
     lm_w: f32,
     /// Share of a dictionary word pair's log-lift, ln P(word | prev) - ln P(word), added to the
@@ -176,6 +183,7 @@ impl Default for GlideParams {
             start_w: 2.5,
             end_w: 2.5,
             pause_w: 0.75,
+            stop_w: 2.0,
             lm_w: 0.85,
             bigram_w: 0.85,
             near_radius: 1.5,

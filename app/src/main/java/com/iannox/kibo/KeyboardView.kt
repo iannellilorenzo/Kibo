@@ -210,6 +210,7 @@ class KeyboardView(
         override val historySize get() = event.historySize
         override fun historicalX(index: Int) = event.getHistoricalX(this.index, index)
         override fun historicalY(index: Int) = event.getHistoricalY(this.index, index)
+        override fun historicalTime(index: Int) = event.getHistoricalEventTime(index)
     }
 
     private fun openNumpad() {

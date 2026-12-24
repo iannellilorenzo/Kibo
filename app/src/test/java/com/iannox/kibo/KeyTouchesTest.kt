@@ -170,7 +170,7 @@ class KeyTouchesTest {
         private var word = ""
         private var shift = 0
 
-        override fun arm(pointerId: Int, x: Float, y: Float, initialCharCommitted: Boolean, startShift: Int) {
+        override fun arm(pointerId: Int, x: Float, y: Float, time: Long, initialCharCommitted: Boolean, startShift: Int) {
             cancel()
             this.pointerId = pointerId
             this.initialCharCommitted = initialCharCommitted
@@ -311,6 +311,7 @@ class KeyTouchesTest {
         override val historySize get() = samples.size - 1
         override fun historicalX(index: Int) = samples[index].first
         override fun historicalY(index: Int) = samples[index].second
+        override fun historicalTime(index: Int) = time
     }
 
     @Before

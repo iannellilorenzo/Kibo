@@ -5,10 +5,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
@@ -30,6 +32,9 @@ import android.widget.Toast
 import com.iannox.kibo.learning.GlideTuner
 
 private const val SYSTEM_UI = "com.android.systemui"
+
+/** How long after the screen turned a field may start again: time to tap it, where the app closed the keyboard. */
+private const val TURN_SETTLES_MS = 10_000L
 
 class KiboImeService : InputMethodService() {
 
@@ -56,6 +61,13 @@ class KiboImeService : InputMethodService() {
     private var fieldKind = FieldKind.TEXT
     private var lastField: Pair<String?, Int?>? = null
     private var lastFieldType: Pair<Int?, Int?>? = null
+
+    /** The screen turned at [atMs], with [page] on the keyboard. It is put back once, or again if the window closes. */
+    private class Turn(var page: KeyboardView.OpenPage?, val atMs: Long) {
+        var settled = false
+    }
+
+    private var turn: Turn? = null
 
     private val editHistory = EditHistory()
     private var recordingConnection: RecordingInputConnection? = null
@@ -247,6 +259,11 @@ class KiboImeService : InputMethodService() {
         keyboardView?.refreshInsets()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        if (isInputViewShown) turn = Turn(keyboardView?.openPage, SystemClock.uptimeMillis())
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         val entered = attribute?.packageName ?: return
@@ -268,9 +285,10 @@ class KiboImeService : InputMethodService() {
         val fieldId = info?.packageName to info?.fieldId
         val fieldType = info?.inputType to info?.imeOptions
         val sameField = fieldId == lastField
+        val unchanged = sameField && fieldType == lastFieldType
         val before = currentInputConnection?.getTextBeforeCursor(1, 0)
         // An emptied field is a new text.
-        val sameText = sameField && fieldType == lastFieldType && before?.isEmpty() != true
+        val sameText = unchanged && before?.isEmpty() != true
         // While the screen turns the field starts once more with nobody there: it is followed again once it answers.
         val silent = sameText && before == null
         if (!sameField) {
@@ -297,7 +315,9 @@ class KiboImeService : InputMethodService() {
         val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
-        KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
+        // The screen turned: the page and caps lock stay.
+        val turned = turn?.takeIf { unchanged && !it.settled && SystemClock.uptimeMillis() - it.atMs < TURN_SETTLES_MS }
+        if (turned == null) KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
         fieldIsIncognito = KiboPrefs.isIncognito(this) || restarting && fieldIsIncognito
         val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
         fieldKind = field.kind
@@ -307,6 +327,8 @@ class KiboImeService : InputMethodService() {
         clipboardSync.sync()
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
+        turned?.page?.let { keyboardView?.reopen(it) }
+        if (!silent) turned?.settled = true
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         if (!silent) writer.showField(sameField)
@@ -337,6 +359,11 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        // Many apps close the keyboard as they turn: what it showed is for when it opens again.
+        turn?.run {
+            page = keyboardView?.openPage
+            settled = false
+        }
         keyboardView?.resetTransientModes()
         GlideTuner.retuneIfDue(this)
     }

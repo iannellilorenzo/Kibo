@@ -244,6 +244,17 @@ class KeyboardView(
         }
     }
 
+    /** The panel or numpad open over the engine's page, for the view that takes this one's place to [reopen]. */
+    class OpenPage internal constructor(internal val panel: Panel, internal val numpadHeld: Boolean)
+
+    // What was searched for goes with the view.
+    val openPage get() = OpenPage(if (panel == Panel.EMOJI_SEARCH) Panel.EMOJI else panel, pages.numpadHeld)
+
+    fun reopen(page: OpenPage) {
+        pages.numpadHeld = page.numpadHeld
+        setPanel(page.panel)
+    }
+
     /** Every panel change goes through here, so leaving a panel always cleans up after it. */
     private fun setPanel(target: Panel): Boolean {
         if (target == panel) return false

@@ -573,7 +573,7 @@ fn unlisted_words_running_along_known_ones_are_not_split() {
 #[test]
 fn removed_splits_are_not_offered_again() {
     let mut engine = PredictorEngine::new();
-    engine.merge_dictionary("lombard\t300\nia\t300\nlombardo\t2000\n", LANG_IT);
+    engine.merge_dictionary("lombard\t300\nia\t1000\nlombardo\t2000\n", LANG_IT);
     engine.set_active_language_mask(LANG_IT);
     assert_eq!(typed_top(&engine, "Lombardia").as_deref(), Some("Lombard ia"));
     engine.set_blocked_words(["lombard ia"].into_iter());
@@ -1034,6 +1034,7 @@ fn letters_of(mut n: usize) -> String {
 fn short_words_in_capitals_are_acronyms() {
     let engine = engine_with("no\t900000\nnon\t9000000\nho\t900000\n", LANG_IT);
     assert_eq!(written(&engine, "HP", ""), "HP");
+    assert_eq!(written(&engine, "NONN", ""), "NONN");
     assert_eq!(written(&engine, "nin", ""), "non");
 }
 
@@ -1080,6 +1081,24 @@ fn many_taps_just_past_a_border_still_spell_the_word() {
     // The app never writes over a single letter, but the bar offers the one meant.
     let engine = engine_with("e\t580000\nera\t60000\nre\t500\n", LANG_IT);
     assert_eq!(typed_past_borders(&engine, "e", &[(0, 'r')]), "e");
+}
+
+#[test]
+fn a_word_typed_on_a_border_is_as_likely_the_one_across_it() {
+    let engine = engine_with("in\t3000000\non\t1500\n", LANG_IT);
+    assert_eq!(typed_past_borders(&engine, "in", &[(0, 'o')]), "in");
+    assert_eq!(written(&engine, "on", ""), "on");
+    assert_eq!(typed_past_borders(&engine, "on", &[]), "on", "a tap in the middle of its key is meant");
+}
+
+#[test]
+fn a_typo_is_one_word_rather_than_two_that_hardly_exist() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    for (typed, meant) in [("altenative", "alternative"), ("bennvenuto", "benvenuto"), ("bisxotto", "biscotto"), ("nonci", "non ci"), ("cicredo", "ci credo"), ("vabene", "va bene")] {
+        assert_eq!(written(&engine, typed, ""), meant);
+    }
 }
 
 #[test]

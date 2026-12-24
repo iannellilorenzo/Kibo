@@ -189,9 +189,10 @@ impl PredictorEngine {
             for &ch in part {
                 node = s.nodes[node].find_child(ch)?;
             }
+            let min_freq = if part.len() <= SPLIT_SCRAP_MAX_LETTERS { SPLIT_SCRAP_FREQ } else { 1.0 };
             s.word_freqs_of(&s.nodes[node])
                 .map(|f| f.likeliest_in(s.active_lang_mask, &self.lang_weights))
-                .filter(|&f| f > 0.0)
+                .filter(|&f| f >= min_freq)
         };
         // "left right", on the stack since this runs on every keystroke.
         let mut bytes = [0u8; 48 * 4 + 1];
@@ -318,6 +319,23 @@ impl PredictorEngine {
         1.85
     }
 
+    /// How little the taps tell which keys were meant: 0 when each is clearly on its own, 1 when one is on
+    /// the border with another.
+    fn tap_doubt(&self, letters: &[char], tap_xs: &[f32], tap_ys: &[f32]) -> f32 {
+        let s = &self.inner;
+        let mut smallest_gap = CLEAR_TAP_GAP;
+        for ((&letter, &x), &y) in letters.iter().zip(tap_xs).zip(tap_ys) {
+            let Some(hit) = Self::letter_index(&s.key_coords, letter).filter(|_| x >= 0.0) else { continue };
+            let dist_sq = |key: usize| {
+                s.key_coords[key].map(|(kx, ky)| ((kx - x) / s.scale_x).powi(2) + ((ky - y) / s.scale_y).powi(2))
+            };
+            let Some(own) = dist_sq(hit) else { continue };
+            let nearest_other = (0..s.key_coords.len()).filter(|&key| key != hit).filter_map(dist_sq).fold(f32::INFINITY, f32::min);
+            smallest_gap = smallest_gap.min(nearest_other - own);
+        }
+        1.0 - smallest_gap.max(0.0) / CLEAR_TAP_GAP
+    }
+
     /// Suggestions for the typed letters; `prev_word` (lowercase, "" for none) is the word before
     /// them, whose usual successors win close calls.
     pub fn predict(
@@ -389,7 +407,8 @@ impl PredictorEngine {
             }
             if let Some((split, score)) = self.split_run_together(typed_word) {
                 let confident = score >= unknown + SPLIT_AUTOCORRECT_MARGIN;
-                let at = if score > best && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
+                let beats_word = score > best + SPLIT_OVER_WORD_MARGIN;
+                let at = if beats_word && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
                 prediction.words.insert(at, split);
                 if confident {
                     best = best.max(score);
@@ -639,6 +658,7 @@ impl PredictorEngine {
             .rsplit_once(|c| normalize_apostrophe(c) == '\'')
             .is_some_and(|(head, tail)| !tail.is_empty() && self.elides(head));
         let means_a_name = Self::starts_a_name(typed_word, prev_word);
+        let typed_margin = TYPED_WORD_MARGIN * (1.0 - self.tap_doubt(&sc.input, tap_xs, tap_ys));
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
             sc.spell(candidate.path);
@@ -685,7 +705,7 @@ impl PredictorEngine {
                 (true, true) if title_case => CAPITAL_NAME_MARGIN,
                 (true, true) => NAME_MARGIN,
                 (true, false) => 0.0,
-                (false, true) => SPELLED_WORD_MARGIN + TYPED_WORD_MARGIN,
+                (false, true) => SPELLED_WORD_MARGIN + typed_margin,
                 (false, false) => SPELLED_WORD_MARGIN,
             };
             if is_name && typed {

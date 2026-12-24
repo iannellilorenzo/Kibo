@@ -108,7 +108,7 @@ const RARE_WORD_MARGIN: f32 = 4.0;
 /// The same for a regular form of an Italian verb: "domai" is one of "domare", and still "domani".
 const VERB_FORM_MARGIN: f32 = 5.0;
 /// Capitals throughout, in words this short, are an acronym: never corrected.
-const ACRONYM_MAX_LETTERS: usize = 3;
+const ACRONYM_MAX_LETTERS: usize = 4;
 /// Two letters typed in each other's place ("qunado").
 const SWAPPED_LETTERS_COST: f32 = 1.3;
 /// A letter completing a word costs this much; `WHOLE_WORD_COST` more where Space would write it,
@@ -126,6 +126,9 @@ const NEIGHBOUR_TAP_W: f32 = 1.0;
 /// Up to this cost a tap is imprecise rather than wrong, and does not count among the edits a word
 /// may need: it landed a fifth of a key or more off the middle of the key hit, towards the one meant.
 const NEAR_TAP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 0.6 * NEIGHBOUR_TAP_W;
+/// How much nearer (squared, in key units) a tap must be to the key it hit than to any other to leave
+/// no doubt about it. With less, a word typed exactly loses up to all of `TYPED_WORD_MARGIN`.
+const CLEAR_TAP_GAP: f32 = 0.4;
 /// Farthest a slip may be, as a cost, to turn the start of an elision into a known one: a tap in the
 /// middle of the next key, or a little past it.
 const ELISION_SLIP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 1.125 * NEIGHBOUR_TAP_W;
@@ -149,6 +152,12 @@ const SPLIT_NEAR_WORD_COST: f32 = 1.0;
 /// the bar, so a wrong split costs a glance rather than an autocorrection. With the costs above it
 /// brings autocorrections of unlisted words into two from 42% to 10%.
 const SPLIT_AUTOCORRECT_MARGIN: f32 = 1.5;
+/// How far above the best single word a split must score to come before it: a typo is far more common
+/// than a forgotten space.
+const SPLIT_OVER_WORD_MARGIN: f32 = 1.0;
+/// Letters this few and a word rarer than this are an abbreviation or a scrap ("gg", "rs"), no half of a split.
+const SPLIT_SCRAP_MAX_LETTERS: usize = 3;
+const SPLIT_SCRAP_FREQ: f32 = 800.0;
 /// Likeliest next words kept per previous word of a binary dictionary.
 const CORPUS_SUCCESSORS_KEPT: usize = 4;
 /// A word the user wrote after the previous word before outranks the dictionary's guesses.

@@ -745,23 +745,20 @@ impl PredictorEngine {
         if self.inner.active_lang_mask & (LANG_IT | LANG_FR) == 0 {
             return None;
         }
-        let (at, apostrophe) = typed_word
-            .char_indices()
-            .rfind(|&(_, c)| normalize_apostrophe(c) == '\'')?;
-        let (head, tail) = typed_word.split_at(at + apostrophe.len_utf8());
+        let (head, tail) = typed_word.rsplit_once(|c| normalize_apostrophe(c) == '\'')?;
+        let mark = &typed_word[head.len()..typed_word.len() - tail.len()];
         let beside_english = self.inner.active_lang_mask & LANG_EN != 0;
         if tail.is_empty() || (beside_english && ENGLISH_ENDINGS.iter().any(|end| end.eq_ignore_ascii_case(tail))) {
             return None;
         }
-        let (article, mark) = head.split_at(at);
-        let article = match self.elided_meant(article, tap_xs, tap_ys) {
+        let article = match self.elided_meant(head, tap_xs, tap_ys) {
             Some(meant) => meant,
-            None if beside_english && !self.elides(article) => return None,
-            None => article,
+            None if beside_english && !self.elides(head) => return None,
+            None => head,
         };
-        let head_taps = head.chars().count();
-        let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
-        let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
+        let tail_start = head.chars().count() + 1;
+        let tail_xs = tap_xs.get(tail_start..).unwrap_or(&[]);
+        let tail_ys = tap_ys.get(tail_start..).unwrap_or(&[]);
         let words = self.predict(tail, tail_xs, tail_ys, &format!("{}'", article.to_lowercase()), max_results);
         Some(words.into_iter().map(|w| format!("{article}{mark}{w}")).collect())
     }

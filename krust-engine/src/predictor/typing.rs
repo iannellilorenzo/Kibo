@@ -12,6 +12,19 @@ const FRENCH_ELIDED: [&str; 15] =
     ["c", "d", "j", "l", "m", "n", "s", "t", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu", "quelqu"];
 /// What follows the apostrophe of an English contraction, and never one that shortens a word.
 const ENGLISH_ENDINGS: [&str; 7] = ["t", "s", "d", "m", "ll", "re", "ve"];
+/// Misspellings so common that they are known by heart, where another word is nearer to the letters.
+const EVERYDAY_SLIPS: [(u8, &str, &str); 10] = [
+    (LANG_IT, "pò", "po'"),
+    (LANG_IT, "qual'è", "qual è"),
+    (LANG_IT, "qual'e", "qual è"),
+    (LANG_IT, "qual'era", "qual era"),
+    (LANG_IT, "nonè", "non è"),
+    (LANG_IT, "aereoporto", "aeroporto"),
+    (LANG_IT, "sopratutto", "soprattutto"),
+    (LANG_EN, "alot", "a lot"),
+    (LANG_EN, "infact", "in fact"),
+    (LANG_EN, "definately", "definitely"),
+];
 /// `PredictScratch::paths` index of the empty prefix.
 const ROOT_PATH: u32 = u32::MAX;
 
@@ -110,6 +123,11 @@ pub(super) fn one_slip_apart(a: &str, b: &str) -> bool {
     }
 }
 
+/// The English pronoun with what is shortened after it ("i'm"), which takes a capital wherever it is.
+fn is_english_i(word: &str) -> bool {
+    word.strip_prefix("i'").is_some_and(|end| ENGLISH_ENDINGS.contains(&end))
+}
+
 impl PredictorEngine {
     /// Words likely to follow `prev_word` (lowercase; "" at the start of a sentence): the ones
     /// the user wrote after it, then the dictionaries' pairs.
@@ -175,19 +193,8 @@ impl PredictorEngine {
                 .map(|f| f.likeliest_in(s.active_lang_mask, &self.lang_weights))
                 .filter(|&f| f > 0.0)
         };
-        // A split removed from the bar is blocked as "left right"; the key is built on the stack
-        // since this runs on every keystroke.
-        let is_blocked = |at: usize, skip: usize| -> bool {
-            if s.blocked_words.is_empty() {
-                return false;
-            }
-            let mut bytes = [0u8; 48 * 4 + 1];
-            let mut n = 0;
-            for &c in lower[..at].iter().chain(&[' ']).chain(&lower[at + skip..]) {
-                n += c.encode_utf8(&mut bytes[n..]).len();
-            }
-            std::str::from_utf8(&bytes[..n]).is_ok_and(|w| s.blocked_words.contains(w))
-        };
+        // "left right", on the stack since this runs on every keystroke.
+        let mut bytes = [0u8; 48 * 4 + 1];
         // How far the typed letters run along known words, wherever they split.
         let mut depth = 0usize;
         let mut node = 0usize;
@@ -203,10 +210,21 @@ impl PredictorEngine {
                 let (Some(left), Some(right)) = (freq_of(&lower[..at]), freq_of(&lower[at + skip..])) else {
                     continue;
                 };
-                if is_blocked(at, skip) {
+                let mut n = 0;
+                for &c in lower[..at].iter().chain(&[' ']).chain(&lower[at + skip..]) {
+                    n += c.encode_utf8(&mut bytes[n..]).len();
+                }
+                let pair = std::str::from_utf8(&bytes[..n]).unwrap_or_default();
+                // A split removed from the bar is blocked as a whole.
+                if s.blocked_words.contains(pair) {
                     continue;
                 }
+                let lift = pair
+                    .split_once(' ')
+                    .and_then(|(prev, next)| self.lift_of(next, s.corpus_bigrams.get(prev)?))
+                    .unwrap_or(0.0);
                 let score = TYPING_FREQ_W * (left.min(right) + 1.0).ln()
+                    + SPLIT_PAIR_W * lift
                     + Self::language_score_offset(s.active_lang_mask, s.active_lang_mask)
                     - SPLIT_COST
                     - SPLIT_PAST_COST * depth.saturating_sub(at) as f32
@@ -322,14 +340,45 @@ impl PredictorEngine {
                 max_results,
             ),
         });
-        let rare = typed_word.chars().count() >= RARE_WORD_MIN_LETTERS
+        let letters = typed_word.chars().count();
+        // What a correction must score to be written over letters no dictionary knows.
+        let unknown = if letters <= ACRONYM_MAX_LETTERS && Self::is_all_caps(typed_word) {
+            f32::INFINITY
+        } else if Self::starts_a_name(typed_word, prev_word) && self.inner.active_lang_mask & LANG_DE == 0 {
+            self.unknown_word_score() + CAPITAL_MARGIN
+        } else {
+            self.unknown_word_score()
+        };
+        let rare = prediction.top_score < unknown + RARE_WORD_MARGIN
+            && letters >= RARE_WORD_MIN_LETTERS
             && self.is_rare_word(typed_word, self.inner.active_lang_mask);
-        if let Some(written) = rare.then(|| typed_word.to_string()).or_else(|| self.unlisted_italian(typed_word)) {
+        let written = self
+            .everyday_slip(typed_word)
+            .or_else(|| rare.then(|| typed_word.to_string()))
+            .or_else(|| {
+                let form = self.unlisted_italian(typed_word)?;
+                (form != typed_word || prediction.top_score < unknown + VERB_FORM_MARGIN).then_some(form)
+            });
+        if let Some(written) = written {
             prediction.words.retain(|w| *w != written);
             prediction.words.insert(0, written);
             prediction.words.truncate(max_results.max(1));
         } else if !prediction.spells_a_word {
-            if let Some(elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
+            if let Some(mut elided) = self.predict_after_elision(typed_word, tap_xs, tap_ys, max_results) {
+                if elided.first().is_some_and(|w| w != typed_word) {
+                    // The rest alone does not know what the article goes with: "un'altr" begins
+                    // "un'altra", which is listed whole, and not the commoner "altri". More letters
+                    // away, a slip is likelier ("dell'aqua" is no "dell'aquario").
+                    let begun = typed_word.to_lowercase().replace('\u{2019}', "'");
+                    let lacks_a_letter = |w: &String| {
+                        w.to_lowercase().strip_prefix(&begun).is_some_and(|left| left.chars().count() == 1)
+                    };
+                    if let Some(listed) = prediction.words.into_iter().find(lacks_a_letter) {
+                        elided.retain(|w| w.replace('\u{2019}', "'") != listed);
+                        elided.insert(0, listed);
+                        elided.truncate(max_results.max(1));
+                    }
+                }
                 return elided;
             }
             let mut best = prediction.top_score;
@@ -338,8 +387,6 @@ impl PredictorEngine {
                     return owned;
                 }
             }
-            let means_a_name = Self::starts_a_name(typed_word, prev_word) && self.inner.active_lang_mask & LANG_DE == 0;
-            let unknown = self.unknown_word_score() + if means_a_name { CAPITAL_MARGIN } else { 0.0 };
             if let Some((split, score)) = self.split_run_together(typed_word) {
                 let confident = score >= unknown + SPLIT_AUTOCORRECT_MARGIN;
                 let at = if score > best && (confident || best < unknown) { 0 } else { 1.min(prediction.words.len()) };
@@ -383,10 +430,25 @@ impl PredictorEngine {
         out
     }
 
-    /// A capital mid-sentence says the user means a name; one at a sentence start is the
-    /// keyboard's, and lowercase letters spell a name only by chance.
+    /// A capital mid-sentence says the user means a name, as capitals throughout do; one at a
+    /// sentence start is the keyboard's, and lowercase letters spell a name only by chance.
     fn starts_a_name(typed_word: &str, prev_word: &str) -> bool {
-        !prev_word.is_empty() && typed_word.starts_with(char::is_uppercase)
+        typed_word.starts_with(char::is_uppercase) && (!prev_word.is_empty() || Self::is_all_caps(typed_word))
+    }
+
+    fn is_all_caps(word: &str) -> bool {
+        word.chars().nth(1).is_some() && word.chars().all(|c| !c.is_alphabetic() || c.is_uppercase())
+    }
+
+    /// What a slip of `EVERYDAY_SLIPS` stands for, with the case it was typed in. One the user made
+    /// a word of their own stays.
+    fn everyday_slip(&self, typed: &str) -> Option<String> {
+        let letters = || typed.chars().map(normalize_apostrophe).flat_map(char::to_lowercase);
+        let &(_, _, meant) = EVERYDAY_SLIPS
+            .iter()
+            .find(|(lang, slip, _)| self.inner.active_lang_mask & lang != 0 && slip.chars().eq(letters()))
+            .filter(|(_, slip, _)| self.lexicon_freqs(slip).is_none_or(|freqs| freqs.listed))?;
+        Some(Self::with_case_of(typed, meant.to_string()))
     }
 
     /// The score typed letters spelling no word would have as a word of `UNKNOWN_WORD_P`.
@@ -561,11 +623,15 @@ impl PredictorEngine {
 
         sc.typed_lower.extend(sc.input.iter().flat_map(|c| c.to_lowercase()));
         let after_prev = self.history.after(prev_word, s.active_lang_mask).filter(|after| after.total > 0);
-        let corpus_next = s.corpus_bigrams.get(prev_word);
+        let corpus_next = self.pairs_after(prev_word);
         let inv_corpus_total = 1.0 / s.active_total();
         let mut spells_a_word = false;
         let mut spells_a_vouched_word = false;
+        // The name these letters spell as they are, by index, and its score.
+        let mut name: Option<(usize, f32)> = None;
         let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
+        // Nobody types one by accident: "dov'e" is "dov'è", never "dove".
+        let has_apostrophe = sc.input[..sc.input.len() - 1].contains(&'\'');
         let means_a_name = Self::starts_a_name(typed_word, prev_word);
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
@@ -589,13 +655,8 @@ impl PredictorEngine {
                 let p_corpus = freqs.max_in(s.active_lang_mask) as f32 * inv_corpus_total;
                 context += UserHistory::excess(HISTORY_BIGRAM_W, count, after.total, p_corpus);
             }
-            if let Some(next) = corpus_next {
-                let hash = word_hash(&sc.word);
-                if let Ok(at) = next.binary_search_by(|b| b.next_hash.cmp(&hash)) {
-                    if next[at].lang_mask & s.active_lang_mask != 0 {
-                        context += (s.glide_params.bigram_w * next[at].lift).min(CORPUS_BIGRAM_MAX_BONUS);
-                    }
-                }
+            if let Some(lift) = corpus_next.and_then(|pairs| self.lift_of(&sc.word, pairs)) {
+                context += (s.glide_params.bigram_w * lift).min(CORPUS_BIGRAM_MAX_BONUS);
             }
             sc.candidates[i].score += (context * TYPING_CONTEXT_W).clamp(0.0, TYPING_CONTEXT_MAX);
             if !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
@@ -605,23 +666,33 @@ impl PredictorEngine {
             let vouched = freqs.vouched & s.active_lang_mask != 0;
             spells_a_vouched_word |= vouched;
             let typed = sc.word == sc.typed_lower;
-            sc.candidates[i].margin = match (freqs.is_name_in(s.active_lang_mask) && !means_a_name, typed) {
+            if has_apostrophe && !sc.word.contains('\'') {
+                continue;
+            }
+            let is_name = freqs.is_name_in(s.active_lang_mask) && !is_english_i(&sc.word);
+            sc.candidates[i].margin = match (is_name && !means_a_name, typed) {
+                (true, true) if title_case => CAPITAL_NAME_MARGIN,
                 (true, true) => NAME_MARGIN,
                 (true, false) => 0.0,
                 (false, true) => SPELLED_WORD_MARGIN + TYPED_WORD_MARGIN,
                 (false, false) => SPELLED_WORD_MARGIN,
             };
+            if is_name && typed {
+                name = Some((i, sc.candidates[i].score));
+            }
             sc.candidates[i].vouched = vouched;
         }
-        // Once a vouched word spells the letters, only vouched words count as spelling them.
-        for candidate in sc.candidates.iter_mut() {
-            if candidate.vouched || !spells_a_vouched_word {
+        // Once a vouched word spells the letters, only vouched words count as spelling them, and
+        // beside a name only the more frequent ones ("Marco" is no "marcò"), or none if it is meant.
+        for (i, candidate) in sc.candidates.iter_mut().enumerate() {
+            let gives_way = name.is_some_and(|(at, score)| i != at && (means_a_name || candidate.score < score));
+            if (candidate.vouched || !spells_a_vouched_word) && !gives_way {
                 candidate.score += candidate.margin;
             }
         }
 
         sc.candidates.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.node_idx.cmp(&b.node_idx)));
-        let all_caps = sc.input.len() > 1 && sc.input.iter().all(|c| !c.is_alphabetic() || c.is_uppercase());
+        let all_caps = Self::is_all_caps(typed_word);
         // Space writes the first word: a correction goes there before a completion.
         let as_whole_word = |c: &Candidate| c.score - WHOLE_WORD_COST * c.added as f32;
         let first = (0..sc.candidates.len())
@@ -639,7 +710,7 @@ impl PredictorEngine {
             sc.spell(candidate.path);
             words.push(if all_caps {
                 sc.word.to_uppercase()
-            } else if title_case {
+            } else if title_case || is_english_i(&sc.word) {
                 let mut chars = sc.word.chars();
                 chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
             } else {
@@ -680,7 +751,7 @@ impl PredictorEngine {
         let head_taps = head.chars().count();
         let tail_xs = tap_xs.get(head_taps..).unwrap_or(&[]);
         let tail_ys = tap_ys.get(head_taps..).unwrap_or(&[]);
-        let words = self.predict(tail, tail_xs, tail_ys, "", max_results);
+        let words = self.predict(tail, tail_xs, tail_ys, &format!("{}'", article.to_lowercase()), max_results);
         Some(words.into_iter().map(|w| format!("{article}{mark}{w}")).collect())
     }
 

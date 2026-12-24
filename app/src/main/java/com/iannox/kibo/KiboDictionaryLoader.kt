@@ -126,7 +126,7 @@ object KiboDictionaryLoader {
         }
 
         val builtIn = KiboPrefs.BASE_DICT_ENABLED.get(context)
-        if (builtIn && !mergeAssets(BUNDLED_WORDS, engine::safeMergeDictionary)) return false
+        if (builtIn && !mergeAssets(BUNDLED_WORDS, engine::safeMergeVocabulary)) return false
         var covered = 0
         val dir = ImportedDictionaries.dir(context)
         for (dict in ImportedDictionaries.list(context)) {

@@ -151,7 +151,7 @@ impl PredictorEngine {
             .or_else(|| self.future_without_accent(bare))
     }
 
-    fn with_case_of(typed: &str, word: String) -> String {
+    pub(super) fn with_case_of(typed: &str, word: String) -> String {
         let mut letters = typed.chars().filter(|c| c.is_alphabetic());
         match (letters.next().is_some_and(char::is_uppercase), letters.next().is_some_and(char::is_uppercase)) {
             (true, true) => word.to_uppercase(),

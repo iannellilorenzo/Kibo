@@ -176,7 +176,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     override fun safeMergeDictionary(dictText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeDictionary(dictText, langMask) }
 
-    /** The common words that come with Kibo, trusted like those of the AOSP dictionary they are from. */
+    /** The words that come with Kibo, trusted like those of an AOSP dictionary. */
     override fun safeMergeVocabulary(wordsText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeVocabulary(wordsText, langMask) }
 

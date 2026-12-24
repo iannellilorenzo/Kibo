@@ -396,7 +396,7 @@ fn blocked_words_are_never_suggested() {
 #[test]
 fn names_give_way_to_far_more_common_words_a_slip_away() {
     let mut engine = PredictorEngine::new();
-    engine.merge_dictionary("di\t9000000\nciao\t237000\nXiao\t5000\nsono\t237000\nsino\t5000\nfino\t200000\nGino\t20000\n", LANG_IT);
+    engine.merge_dictionary("di\t9000000\nciao\t237000\nXiao\t500\nsono\t237000\nsino\t5000\nfino\t200000\nGino\t20000\n", LANG_IT);
     engine.set_active_language_mask(LANG_IT);
     let top = |typed: &str, prev: &str| engine.predict(typed, &[], &[], prev, 3).into_iter().next();
     assert_eq!(top("xiao", "di").as_deref(), Some("ciao"));
@@ -1010,6 +1010,108 @@ fn rare_words_are_left_alone_and_never_suggested() {
 }
 
 #[test]
+fn a_rare_word_gives_way_to_a_far_likelier_one() {
+    let mut engine = PredictorEngine::new();
+    let common: String = (0..60_000).map(|i| format!("{}\t1000\n", letters_of(i))).collect();
+    engine.merge_vocabulary(&format!("con\t9000000\n{common}cpn\t3\nabbaiavano\t3\n"), LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    assert!(engine.is_rare_word("cpn", LANG_IT));
+    assert_eq!(written(&engine, "cpn", ""), "con");
+    assert_eq!(written(&engine, "abbaiavano", ""), "abbaiavano");
+}
+
+/// A word of its own for each number, far from the ones the tests type.
+fn letters_of(mut n: usize) -> String {
+    let mut word = String::from("zzzz");
+    for _ in 0..4 {
+        word.push((b'a' + (n % 26) as u8) as char);
+        n /= 26;
+    }
+    word
+}
+
+#[test]
+fn short_words_in_capitals_are_acronyms() {
+    let engine = engine_with("no\t900000\nnon\t9000000\nho\t900000\n", LANG_IT);
+    assert_eq!(written(&engine, "HP", ""), "HP");
+    assert_eq!(written(&engine, "nin", ""), "non");
+}
+
+#[test]
+fn an_apostrophe_typed_inside_a_word_is_meant() {
+    let engine = engine_with("dove\t900000\ndov'è\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "dov'e", ""), "dov'è");
+    assert_eq!(written(&engine, "dove", ""), "dove");
+}
+
+#[test]
+fn an_elision_begun_goes_on_with_the_listed_one() {
+    let engine = engine_with("altri\t43000\naltra\t3000\nun'altra\t8000\n", LANG_IT);
+    assert_eq!(written(&engine, "un'altr", ""), "un'altra");
+}
+
+#[test]
+fn everyday_slips_are_known_by_heart_until_the_user_writes_them() {
+    let mut engine = engine_with("pro\t9000\nquale\t90000\nalto\t9000\n", LANG_IT);
+    assert_eq!(written(&engine, "pò", ""), "po'");
+    assert_eq!(written(&engine, "Qual\u{2019}è", ""), "Qual è");
+    assert_eq!(written(&engine, "alot", ""), "alto", "an English slip");
+    engine.insert_word("qual'è", 250);
+    assert_eq!(written(&engine, "qual'è", ""), "qual'è");
+    // Large dictionaries list some of them.
+    let listed = engine_with("quale\t90000\nqual'è\t20\n", LANG_IT);
+    assert_eq!(written(&listed, "qual'è", ""), "qual è");
+}
+
+#[test]
+fn the_english_pronoun_takes_its_capital() {
+    let engine = engine_with("I'm\t60000\nin\t900000\n", LANG_EN);
+    assert_eq!(written(&engine, "i'm", "and"), "I'm");
+}
+
+#[test]
+fn a_name_typed_with_its_capital_is_no_accented_verb() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("Sara\t900\nMarco\t900\n", LANG_IT);
+    engine.merge_vocabulary("sarà\t12000\nmarcò\t20\n", LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    assert_eq!(written(&engine, "Sara", "con"), "Sara");
+    assert_eq!(written(&engine, "sara", "non"), "sarà");
+    assert_eq!(written(&engine, "Marco", ""), "Marco");
+}
+
+#[test]
+fn words_that_go_together_are_split_apart() {
+    let mut engine = engine_with("non\t900000\nho\t200000\nnonno\t150000\n", LANG_IT);
+    assert_eq!(written(&engine, "nonho", ""), "nonno");
+    engine.merge_pairs("non\tho 60\n", LANG_EN);
+    assert_eq!(written(&engine, "nonho", ""), "nonno", "a pair of a language not in use");
+    engine.merge_pairs("non\tho 60\n", LANG_IT);
+    assert_eq!(written(&engine, "nonho", ""), "non ho");
+}
+
+#[test]
+fn pairs_reach_past_an_apostrophe() {
+    let (mut engine, xs, ys) = ambiguous_tutto_tutti();
+    let runner_up = engine.decode_glide(&xs, &ys, "", 3)[1].clone();
+    engine.merge_pairs(&format!("acqua\t{runner_up} 60\nl'\t{runner_up} 60\n"), LANG_IT);
+    for prev in ["acqua", "dell'acqua", "l'"] {
+        assert_eq!(engine.decode_glide(&xs, &ys, prev, 3).first(), Some(&runner_up), "{prev}");
+    }
+}
+
+#[test]
+fn the_word_on_the_same_keys_is_always_in_the_bar() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_dictionary("sette\t9000000\nsete\t400\nserre\t900000\nsere\t900000\nstette\t900000\n", LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    let (xs, ys) = synth_swipe(&engine, "sette", STYLES[0]);
+    let read = engine.decode_glide(&xs, &ys, "", 3);
+    assert_eq!(read[0], "sette");
+    assert!(read.contains(&"sete".to_string()), "{read:?}");
+}
+
+#[test]
 fn letters_in_each_others_place_are_put_right() {
     let mut engine = PredictorEngine::new();
     engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
@@ -1029,7 +1131,7 @@ fn spelling_of_texts() {
         let dir = std::env::var("KIBO_ASSETS").unwrap_or_else(|_| "../app/src/main/assets".into());
         let started = Instant::now();
         engine.merge_vocabulary(&std::fs::read_to_string(format!("{dir}/{asset}")).unwrap(), bit);
-        engine.merge_dictionary(&std::fs::read_to_string(format!("../app/src/main/assets/{}", asset.replace("common", "kibo"))).unwrap(), bit);
+        engine.merge_vocabulary(&std::fs::read_to_string(format!("../app/src/main/assets/{}", asset.replace("common", "kibo"))).unwrap(), bit);
         println!("{asset}: {:?}, {} nodes", started.elapsed(), engine.inner.nodes.len());
     }
     for (name, mask) in [("KIBO_SPELL_IT", LANG_IT), ("KIBO_SPELL_EN", LANG_EN)] {

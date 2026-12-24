@@ -17,6 +17,22 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets"
 # As the engine turns a binary dictionary's classes into counts: AOSP_NATS_PER_CLASS in predictor.rs.
 NATS_PER_CLASS = 16.118 / 255
+# Foreign words, symbols and pieces of names, frequent in the encyclopedia the lists come from: in a text
+# they are slips of short words people write all the time. Counted as rare, they are kept only when no
+# such word is near.
+FRAGMENTS = {
+    "it": """
+        ab air aka an ar ars at au aut ba bad bay bey bi big bob bon bow bye cap cat cha cin cit co com cos
+        cu cut dan day dee dl dot dry ei el end es eta evo exe fig fil fr ft ga gen go hi hip hit hp ibn ice
+        ife ing int ip job jr jus key lat les lit log los las lu lux may men mir mo mol mr new op or par pi
+        pin por pot pt ra rad ras ray rei rem rex ro rue sen sex sh sir spp st sum tam tap tau ted tel ten
+        tip ton une vis vol von vu
+    """.split(),
+    "en": """
+        ala bel che cit dal dei dit ene esp eta hui id ius las lat leu ma mai mal mar mia mir moi ng pa pia
+        qui rei ta tam tet una uno yom
+    """.split(),
+}
 ENTRY = re.compile(r"^ word=([^,]+),f=(\d+),flags=([^,]*)")
 
 
@@ -44,6 +60,9 @@ def main():
         for word, cls in words.items():
             joined[word] = max(cls, joined.get(word, 0))
     for language, words in languages.items():
+        for word in FRAGMENTS.get(language, ()):
+            if word in words:
+                words[word] = 0
         best_first = sorted(words.items(), key=lambda entry: -entry[1])
         lines = [f"{word}\t{max(1, round(math.exp(cls * NATS_PER_CLASS)))}" for word, cls in best_first]
         header = "# Words of the AOSP dictionary, Apache License 2.0. Made by tools/build_vocabulary.py"

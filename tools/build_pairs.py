@@ -18,7 +18,7 @@ from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets"
 WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*'?")
-PAIRS_KEPT = 40_000
+PAIRS_KEPT = 50_000
 # Many sentences there are one with a word changed: a pair counts once for every different two words around it.
 MIN_CONTEXTS = 4
 MIN_LIFT = 0.7
@@ -44,12 +44,23 @@ def runs_of_words(sentence):
     yield run
 
 
+def elisions_apart(run):
+    """The same words with what Italian shortens before a vowel on its own: "dell'acqua" is "dell'" and "acqua"."""
+    apart = []
+    for word in run:
+        apart += re.findall(r"[^']+'?", word) if word else [word]
+    return apart
+
+
 def main():
     language, path = sys.argv[1:3]
     target = Path(sys.argv[3]) if len(sys.argv) > 3 else ASSETS / f"pairs_{language}.tsv"
     contexts = defaultdict(set)
     for sentence in set(sentences(path)):
-        for run in runs_of_words(sentence):
+        runs = list(runs_of_words(sentence))
+        if language == "it":
+            runs += [elisions_apart(run) for run in runs]
+        for run in runs:
             for before, prev, word, after in zip([""] + run, run, run[1:], run[2:] + [""]):
                 if prev and word:
                     contexts[prev, word].add((before, after))

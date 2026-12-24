@@ -346,6 +346,18 @@ impl PredictorEngine {
         self.decode_glide_with(raw_xs, raw_ys, prev_word, max_results, &s.glide_params, s.glide_offset)
     }
 
+    /// The commonest other word on the same keys ("sete" for "sette"): no swipe can tell the two
+    /// apart, so the bar must always offer it.
+    fn twin_of(&self, word: &DictEntry) -> Option<&DictEntry> {
+        let s = &self.inner;
+        s.glide_buckets.get(&Self::glide_bucket_key(&word.word)?)?.iter().find(|e| {
+            *e.keys == *word.keys
+                && e.word != word.word
+                && e.active_freq(s.active_lang_mask) >= TWIN_MIN_FREQ
+                && !s.blocked_words.contains(e.word.as_str())
+        })
+    }
+
     /// [`Self::decode_glide`] with other weights and aim offset, as calibration tries them.
     pub(super) fn decode_glide_with(
         &self,
@@ -390,7 +402,7 @@ impl PredictorEngine {
 
         let prev_word = prev_word.trim().to_lowercase();
         let history = self.history.context(&prev_word, s.active_lang_mask);
-        let corpus_next = s.corpus_bigrams.get(&prev_word);
+        let corpus_next = self.pairs_after(&prev_word);
         // Upper bound of everything the sentence context can add, used by the pruning below.
         let context_cap = history.max_bonus + corpus_next.map_or(0.0, |_| CORPUS_BIGRAM_MAX_BONUS);
         let inv_corpus_total = 1.0 / s.active_total();
@@ -455,13 +467,8 @@ impl PredictorEngine {
                     if history.max_bonus > 0.0 {
                         prior += self.history.bonus(&history, &entry.word, active_freq * inv_corpus_total);
                     }
-                    if let Some(next) = corpus_next {
-                        let hash = word_hash(&entry.word);
-                        if let Ok(i) = next.binary_search_by(|b| b.next_hash.cmp(&hash)) {
-                            if next[i].lang_mask & s.active_lang_mask != 0 {
-                                prior += (p.bigram_w * next[i].lift).min(CORPUS_BIGRAM_MAX_BONUS);
-                            }
-                        }
+                    if let Some(lift) = corpus_next.and_then(|pairs| self.lift_of(&entry.word, pairs)) {
+                        prior += (p.bigram_w * lift).min(CORPUS_BIGRAM_MAX_BONUS);
                     }
                     let lower_bound = anchor_cost
                         + p.hit_w
@@ -484,7 +491,14 @@ impl PredictorEngine {
             }
         }
 
-        let ranked: Vec<String> = top.into_iter().map(|(_, e)| e.word.clone()).collect();
+        let mut ranked: Vec<String> = top.iter().map(|(_, e)| e.word.clone()).collect();
+        if let Some(twin) = top.first().and_then(|&(_, best)| self.twin_of(best)) {
+            if ranked.len() >= BAR_SLOTS && !ranked[..BAR_SLOTS].contains(&twin.word) {
+                ranked.retain(|w| *w != twin.word);
+                ranked.insert(BAR_SLOTS - 1, twin.word.clone());
+                ranked.truncate(max_results);
+            }
+        }
         self.apply_personal_override(ranked, max_results)
     }
 

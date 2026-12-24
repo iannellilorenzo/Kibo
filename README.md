@@ -190,6 +190,6 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
   [Unicode License](LICENSES/Unicode-3.0.txt);
 - built-in words from the word lists of the Android Open Source Project, under the
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
-- the weight of everyday words and which ones go together, estimated from the sentences of
+- everyday words those lists lack, their weight and which words go together, estimated from the sentences of
   [Tatoeba](https://tatoeba.org), under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
 - most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).

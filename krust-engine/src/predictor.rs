@@ -57,6 +57,10 @@ const GLIDE_PAUSE_MAX_DIST_SQ: f32 = 1.5 * 1.5;
 const GLIDE_STOP_MAX: f32 = 3.0;
 /// A finger that stopped this near a letter's center (squared, in keys) meant that letter.
 const GLIDE_STOP_AIM_SQ: f32 = 0.5 * 0.5;
+/// Suggestions the bar has room for.
+const BAR_SLOTS: usize = 3;
+/// A rarer word on the keys of the one swiped does not deserve one of the `BAR_SLOTS`.
+const TWIN_MIN_FREQ: u32 = 300;
 
 /// Weight of ln(1 + times the user committed the word).
 const HISTORY_UNIGRAM_W: f32 = 0.7;
@@ -81,6 +85,9 @@ const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
 /// What a name typed where a capital proves nothing keeps: a word a neighbouring key away must
 /// be some fifteen times as common to win ("xiao" -> "ciao", while "Gino" stays beside "fino").
 const NAME_MARGIN: f32 = TYPED_WORD_MARGIN * 0.5;
+/// The same for a name typed with its capital at the start of a sentence, where it may still be
+/// the keyboard's.
+const CAPITAL_NAME_MARGIN: f32 = 2.5;
 /// An apostrophe the user did not type ("lho" for "l'ho") costs a little, so a word without it
 /// still wins a tie.
 const APOSTROPHE_SKIP_COST: f32 = 0.15;
@@ -95,6 +102,13 @@ const FOLDED_WORD_RATIO: u32 = 8;
 const SUGGESTED_WORDS: usize = 60_000;
 /// Shorter letters are more often a slip than a rare word.
 const RARE_WORD_MIN_LETTERS: usize = 3;
+/// How far a correction must score above one of an unknown word to replace a rare word:
+/// "cpn" is listed too, and still "con".
+const RARE_WORD_MARGIN: f32 = 4.0;
+/// The same for a regular form of an Italian verb: "domai" is one of "domare", and still "domani".
+const VERB_FORM_MARGIN: f32 = 5.0;
+/// Capitals throughout, in words this short, are an acronym: never corrected.
+const ACRONYM_MAX_LETTERS: usize = 3;
 /// Two letters typed in each other's place ("qunado").
 const SWAPPED_LETTERS_COST: f32 = 1.3;
 /// A letter completing a word costs this much; `WHOLE_WORD_COST` more where Space would write it,
@@ -119,6 +133,8 @@ const TYPING_CONTEXT_MAX: f32 = TYPED_WORD_MARGIN;
 /// `SPLIT_SLIP_COST` when a key above the space bar stood in for it ("ciaobcome").
 const SPLIT_COST: f32 = 0.8;
 const SPLIT_SLIP_COST: f32 = 0.6;
+/// Weight of the lift of two words that go together ("nonho" is "non ho", not "nonno").
+const SPLIT_PAIR_W: f32 = 0.5;
 /// A real word missing from the dictionaries ("accendeva", "lombardia") still runs along known
 /// words past the split ("accendevano", "lombardi") and ends a letter or two short of one; two
 /// words typed together rarely do. Charged per such letter, these cut splits of unlisted Italian

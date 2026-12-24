@@ -4,6 +4,7 @@
 //! `KIBO_TEXT_EN` at text with one sentence per line (Tatoeba exports work well). Run with:
 //! `cargo test --release --lib typing_eval -- --ignored --nocapture`
 //! `KIBO_PAIRS_IT` / `KIBO_PAIRS_EN` add word pairs, as made by `tools/build_pairs.py` from other sentences.
+//! `KIBO_ASSETS` is the folder to read `kibo_*.tsv` from, instead of the app's assets.
 //! `KIBO_EVAL_TOGETHER=1` types each text with both languages in use, as when they are written together.
 //! `KIBO_EVAL_INACTIVE=1` loads both but types in one, as with languages that are not in use.
 //! `KIBO_EVAL_MIX=1` also drops a few words of the other language into every third sentence or so
@@ -231,8 +232,10 @@ fn typing_eval() {
                 None if dict.text.starts_with("# Words of the AOSP dictionary") => engine.merge_vocabulary(&dict.text, bit),
                 None => engine.merge_dictionary(&dict.text, bit),
             }
-            let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());
-            engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), bit);
+            let assets = std::env::var("KIBO_ASSETS")
+                .unwrap_or_else(|_| format!("{}/../app/src/main/assets", env!("CARGO_MANIFEST_DIR")));
+            let bundled = format!("{assets}/kibo_{}.tsv", lang.to_lowercase());
+            engine.merge_vocabulary(&std::fs::read_to_string(bundled).expect("bundled words"), bit);
             if let Ok(path) = std::env::var(format!("KIBO_PAIRS_{lang}")) {
                 engine.merge_pairs(&std::fs::read_to_string(path).expect("readable word pairs"), bit);
             }

@@ -47,6 +47,18 @@ impl PredictorEngine {
         }
     }
 
+    /// The pairs of the word before. After "dell'acqua" those of "acqua" do, if it has none itself.
+    pub(super) fn pairs_after(&self, prev: &str) -> Option<&Vec<CorpusBigram>> {
+        let pairs = &self.inner.corpus_bigrams;
+        pairs.get(prev).or_else(|| pairs.get(prev.split_once('\'')?.1))
+    }
+
+    /// How much likelier `next` is after the word `pairs` are of, in nats; None if no language in use pairs them.
+    pub(super) fn lift_of(&self, next: &str, pairs: &[CorpusBigram]) -> Option<f32> {
+        let at = pairs.binary_search_by_key(&word_hash(next), |b| b.next_hash).ok()?;
+        (pairs[at].lang_mask & self.inner.active_lang_mask != 0).then_some(pairs[at].lift)
+    }
+
     /// Adds the words that follow `prev`, with their lifts in nats; a pair known already keeps the higher.
     fn add_pairs<'a>(s: &mut PredictorState, prev: &str, nexts: impl Iterator<Item = (&'a str, f32)>, lang_mask: u8) {
         let list = s.corpus_bigrams.entry(prev.to_string()).or_default();
@@ -375,7 +387,7 @@ impl PredictorEngine {
     }
 
     /// The first and last letters of `word`, or None with fewer than two to draw a line between.
-    fn glide_bucket_key(word: &str) -> Option<(char, char)> {
+    pub(super) fn glide_bucket_key(word: &str) -> Option<(char, char)> {
         let mut letters = word.chars().map(Self::base_char).filter(char::is_ascii_lowercase);
         let first = letters.next()?;
         Some((first, letters.next_back()?))

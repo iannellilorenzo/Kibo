@@ -36,7 +36,7 @@ row heights, letters, symbols and toolbar are all yours to change, with a live p
 
 Slide from letter to letter and the word takes shape in the suggestion bar as you go. The decoder
 weighs the path of your finger, how common each word is, what you usually write and the word that
-came before.
+came before. Rest for a moment on a letter and Kibo knows you want that one.
 
 Turn on swipe recording and Kibo can also tune itself to you: it measures where your finger really
 lands and adjusts the decoder. A new tuning is kept only if it reads your swipes better than the one
@@ -75,7 +75,8 @@ one each sentence is in. It can also remember a language for each app.
 
 Four themes: Material You, Dark, Light and a true black AMOLED. Adjust key radius, spacing, label
 size, row heights, accent color and glide trail, or move letters and symbols to other keys. There is
-a one-handed mode, a split layout for landscape, an optional number row and a numeric pad.
+a one-handed mode, a split layout for landscape, an optional number row and a numeric
+pad laid out like a computer's or a phone's.
 
 Settings are searchable and can be backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
@@ -189,4 +190,6 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
   [Unicode License](LICENSES/Unicode-3.0.txt);
 - built-in words from the word lists of the Android Open Source Project, under the
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
+- the weight of everyday words, estimated from the sentences of [Tatoeba](https://tatoeba.org), under
+  [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
 - most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).

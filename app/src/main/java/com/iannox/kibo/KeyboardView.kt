@@ -31,6 +31,7 @@ class KeyboardView(
 
     companion object {
         const val SUGGESTION_STRIP_DP = 38
+        private const val EARLY_GLIDE_MAX_WAIT_MS = 2_000L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -234,6 +235,7 @@ class KeyboardView(
         val panelClosed = setPanel(Panel.NONE)
         // Meant for the field before.
         waitingTouches.clear()
+        earlyGlide = null
         touches.cancelNumpadHold()
         toolbar.scrollToStart()
         if (hadNumpad || panelClosed) {
@@ -607,8 +609,8 @@ class KeyboardView(
 
     /**
      * What is touched too early to be told apart waits here. Android posts the click of a view, so
-     * a key touched right after a tool could act before it; and until rebuilt keys are laid out, a
-     * touch would find those of the page before.
+     * a key touched right after a tool could act before it; until rebuilt keys are laid out, a
+     * touch would find those of the page before; and a swipe still to be read is written first.
      */
     private val waitingTouches = ArrayDeque<MotionEvent>()
     private var tapEnding = false
@@ -620,7 +622,7 @@ class KeyboardView(
     }
 
     // With no layout on its way there is nothing to wait for, whatever became of it.
-    private fun mustWait() = tapEnding || rebuildPosted || unplaced && isLayoutRequested
+    private fun mustWait() = tapEnding || rebuildPosted || earlyGlide != null || unplaced && isLayoutRequested
 
     private fun routeWaiting() {
         while (!mustWait()) {
@@ -736,7 +738,24 @@ class KeyboardView(
         return true
     }
 
+    /** A swipe made as Kibo starts, before the words it could be are loaded: it would write nothing. */
+    private var earlyGlide: GlideTracker.Stroke? = null
+    private val readEarlyGlide = Runnable {
+        val stroke = earlyGlide ?: return@Runnable
+        earlyGlide = null
+        writeGlide(stroke)
+        routeWaiting()
+    }
+
     private fun onGlided(stroke: GlideTracker.Stroke) {
+        if (KiboDictionaryLoader.firstLoadOver) return writeGlide(stroke)
+        earlyGlide = stroke
+        // The keys wait behind it, so not for ever: a large imported dictionary may take longer.
+        mainHandler.postDelayed(readEarlyGlide, EARLY_GLIDE_MAX_WAIT_MS)
+        KiboDictionaryLoader.runAfterLoad { mainHandler.post(readEarlyGlide) }
+    }
+
+    private fun writeGlide(stroke: GlideTracker.Stroke) {
         val candidates = GlideTracker.decode(stroke.xs, stroke.ys, stroke.prevWord)
         lastGlideTrace = grid.letters?.let {
             GlideSampleRecorder.Trace(stroke.xs, stroke.ys, it.chars, it.xs, it.ys, height / width.toFloat())

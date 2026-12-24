@@ -35,6 +35,11 @@ object KiboDictionaryLoader {
     var leftOut: Set<String> = emptySet()
         private set
 
+    /** False until the first load is over, well or badly: the engine knows no word before. */
+    @Volatile
+    var firstLoadOver = false
+        private set
+
     fun ensureLoadedAsync(context: Context) {
         if (!initialLoaded.compareAndSet(false, true)) return
         reloadAllAsync(context)
@@ -75,6 +80,7 @@ object KiboDictionaryLoader {
                 initialLoaded.set(false)
             } finally {
                 KrustBridge.safeEndLoad()
+                firstLoadOver = true
                 onComplete?.invoke()
             }
         }

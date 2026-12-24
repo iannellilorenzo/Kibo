@@ -132,6 +132,16 @@ class AutoCorrectionsTest {
     }
 
     @Test
+    fun nothingIsReplacedInAWordJustTypedInto() {
+        val field = FakeTextField("the cat|")
+        corrected(field, 0)
+        moveCursor(field, 7, 1)
+        field.commitText("x", 1)
+        assertNull(corrections.replaceActive(field, "teh", editorCursor = 2))
+        assertEquals("tx|he cat", field.toString())
+    }
+
+    @Test
     fun aDismissedCorrectionIsNotOfferedAgain() {
         val field = FakeTextField("the cat|")
         corrected(field, 0)

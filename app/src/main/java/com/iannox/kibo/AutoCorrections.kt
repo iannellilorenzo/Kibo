@@ -148,12 +148,15 @@ internal class AutoCorrections(
     /**
      * Puts [word] where the active correction is. The cursor ends after the word and one space,
      * unless punctuation follows. Null, with nothing changed, when the cursor ([editorCursor], or
-     * where it was last seen) is no longer on the correction; else whether a space ends the word.
+     * where it was last seen) is no longer on the correction or it was edited; else whether a
+     * space ends the word.
      */
     fun replaceActive(ic: InputConnection, word: String, editorCursor: Int?): Boolean? {
         val rec = active ?: return null
         val at = editorCursor ?: cursor
         if (at < rec.start || at > rec.end) return null
+        // A letter typed into it just before may not have been reported yet.
+        if (isIntact(ic, rec, at) == false) return null
 
         val beforeLen = at - rec.start
         val afterLen = rec.end - at

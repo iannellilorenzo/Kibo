@@ -34,6 +34,10 @@ internal class EmojiPanel(private val host: PanelHost) {
     private var variantPopup: PopupWindow? = null
 
     private val query = StringBuilder()
+
+    /** The query, for the panel that takes this one's place to [searchFor]. */
+    val searched: String get() = query.toString()
+
     private var searchLabel: TextView? = null
     private var searchResults: LinearLayout? = null
 
@@ -285,11 +289,17 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun openSearch() {
         dismissVariants()
+        searchFor("")
+        switchTo(Panel.EMOJI_SEARCH)
+    }
+
+    /** Starts the query over with [text]. */
+    fun searchFor(text: String) {
         query.setLength(0)
+        query.append(text)
         // Parsed while the first letters are typed, not on the first keystroke.
         EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
         EmojiData.preload(context, "EN")
-        switchTo(Panel.EMOJI_SEARCH)
     }
 
     /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */

@@ -63,22 +63,34 @@ const MAX_AIM_OFFSET: f32 = 0.6;
 const RUNNER_UP_CREDIT: f32 = 0.3;
 
 type Knob = fn(&mut GlideParams) -> &mut f32;
-const KNOBS: [(&str, Knob); 9] = [
+const KNOBS: [(&str, Knob); 10] = [
     ("hit", |p| &mut p.hit_w),
     ("path", |p| &mut p.path_w),
     ("dir", |p| &mut p.dir_w),
     ("start", |p| &mut p.start_w),
     ("end", |p| &mut p.end_w),
     ("pause", |p| &mut p.pause_w),
+    ("stop", |p| &mut p.stop_w),
     ("lm", |p| &mut p.lm_w),
     ("bigram", |p| &mut p.bigram_w),
     ("near", |p| &mut p.near_radius),
 ];
 
-/// `hit=1.5,path=5,…,dx=0.1,dy=0.2`; keys left out keep their defaults.
+/// Until 0.45.0 tunings listed every weight, the ones they had not moved too: this was the default
+/// for word pairs, and is read as the one there is now.
+const OLD_BIGRAM_DEFAULT: &str = "0.850";
+
+/// `hit=1.5,path=5,…,dx=0.1,dy=0.2`, with only the weights that were moved: the others follow the
+/// defaults as these change.
 pub(super) fn format_spec(params: &GlideParams, offset: (f32, f32)) -> String {
-    let mut p = *params;
-    let mut parts: Vec<String> = KNOBS.iter().map(|(name, knob)| format!("{name}={:.3}", *knob(&mut p))).collect();
+    let (mut p, mut defaults) = (*params, GlideParams::default());
+    let mut parts: Vec<String> = KNOBS
+        .iter()
+        .filter_map(|(name, knob)| {
+            let weight = *knob(&mut p);
+            (weight != *knob(&mut defaults)).then(|| format!("{name}={weight:.3}"))
+        })
+        .collect();
     parts.push(format!("dx={:.3}", offset.0));
     parts.push(format!("dy={:.3}", offset.1));
     parts.join(",")
@@ -88,6 +100,9 @@ pub(super) fn parse_spec(spec: &str) -> (GlideParams, (f32, f32)) {
     let mut params = GlideParams::default();
     let mut offset = (0.0, 0.0);
     for (key, value) in spec.split(',').filter_map(|kv| kv.split_once('=')) {
+        if (key, value) == ("bigram", OLD_BIGRAM_DEFAULT) {
+            continue;
+        }
         let Ok(value) = value.trim().parse::<f32>() else { continue };
         if !value.is_finite() {
             continue;
@@ -280,9 +295,14 @@ mod tests {
     fn calibration_specs_round_trip_and_ignore_junk() {
         let mut params = GlideParams::default();
         params.hit_w = 2.4;
+        params.stop_w = 3.2;
         let (read, offset) = parse_spec(&format_spec(&params, (0.2, -0.1)));
-        assert!((read.hit_w - 2.4).abs() < 1e-3, "{read:?}");
+        assert!((read.hit_w - 2.4).abs() < 1e-3 && (read.stop_w - 3.2).abs() < 1e-3, "{read:?}");
         assert!((offset.0 - 0.2).abs() < 1e-3 && (offset.1 + 0.1).abs() < 1e-3, "{offset:?}");
+
+        assert_eq!(format_spec(&params, (0.2, -0.1)), "hit=2.400,stop=3.200,dx=0.200,dy=-0.100");
+        assert_eq!(parse_spec("bigram=0.850").0, GlideParams::default());
+        assert_eq!(parse_spec("bigram=0.680").0.bigram_w, 0.68);
 
         let (read, offset) = parse_spec("hit=NaN,dx=9,bogus=1,path=");
         assert_eq!(read.hit_w, GlideParams::default().hit_w);

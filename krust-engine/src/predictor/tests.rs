@@ -1109,11 +1109,11 @@ fn an_elision_begun_goes_on_with_the_listed_one() {
 
 #[test]
 fn the_word_before_tells_which_accent_is_missing() {
-    let engine = engine_with("e\t900000\nè\t400000\nda\t300000\ndà\t9000\nte\t90000\ntè\t900\narrivo\t9000\narrivò\t900\n", LANG_IT);
-    for (prev, typed, meant) in [("non", "e", "è"), ("mi", "da", "dà"), ("un", "te", "tè"), ("un", "Te", "Tè")] {
+    let engine = engine_with("e\t900000\nè\t400000\nda\t300000\ndà\t9000\npo\t5000\npo'\t60000\nte\t90000\ntè\t900\narrivo\t9000\narrivò\t900\n", LANG_IT);
+    for (prev, typed, meant) in [("non", "e", "è"), ("mi", "da", "dà"), ("un", "te", "tè"), ("un", "po", "po'"), ("un", "Te", "Tè")] {
         assert_eq!(written(&engine, typed, prev), meant);
     }
-    for (prev, typed) in [("", "e"), ("pane", "e"), ("lontano", "da"), ("per", "te"), ("marco", "arrivo")] {
+    for (prev, typed) in [("", "e"), ("pane", "e"), ("lontano", "da"), ("per", "te"), ("il", "po"), ("marco", "arrivo")] {
         assert_eq!(written(&engine, typed, prev), typed);
     }
     let english = engine_with("e\t900\nda\t900\n", LANG_EN);

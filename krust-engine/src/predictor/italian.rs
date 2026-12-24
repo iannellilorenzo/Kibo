@@ -45,7 +45,8 @@ pub(super) const ELIDED: &[&str] = &[
 /// Words an apostrophe cuts short, where it stands for no accent: "po'", "fa'".
 const CUT_SHORT: &[&str] = &["po", "di", "da", "fa", "va", "sta", "be", "to", "mo", "de", "ca"];
 
-/// Words that are others without their accent, and what they never come after unless they lack it.
+/// Words that are others without their accent, or the apostrophe of "po'", and what they never come
+/// after unless they lack it.
 /// Only where nobody who writes with accents would mean the bare word: "Marco arrivo" may well be
 /// a message to Marco, and "non da" goes on with "solo".
 const ACCENTED_AFTER: &[(&str, &str, &[&str])] = &[
@@ -57,6 +58,7 @@ const ACCENTED_AFTER: &[(&str, &str, &[&str])] = &[
     ]),
     ("te", "tè", &["il", "un", "del"]),
     ("si", "sì", &["di"]),
+    ("po", "po'", &["un", "altro", "bel"]),
     ("papa", "papà", &["mio", "tuo"]),
     ("meta", "metà", &["a"]),
     ("faro", "farò", &["io", "non", "lo", "la", "le", "mi", "ti", "ci", "vi", "gli"]),

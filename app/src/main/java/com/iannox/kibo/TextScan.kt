@@ -24,7 +24,17 @@ internal object TextScan {
     fun previousWord(before: String, skip: Int): String {
         val text = before.dropLast(skip).trimEnd(' ')
         if (text.isEmpty() || text.last() in ".!?\n") return ""
-        return text.takeLastWhile { it.isLetter() || it == '\'' }.lowercase()
+        return text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.replace('\u2019', '\'').lowercase()
+    }
+
+    /**
+     * Whether [text] ends in an apostrophe that closes an Italian word ("po'", "perche'") and not
+     * in one that joins it to the next ("l'", and "qu'" in French).
+     */
+    fun endsCutShort(text: String): Boolean {
+        if (text.length < 2 || text.last() !in APOSTROPHES) return false
+        val word = text.dropLast(1)
+        return word.last() in "aeiouAEIOU" && !word.endsWith("qu", ignoreCase = true)
     }
 
     fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'

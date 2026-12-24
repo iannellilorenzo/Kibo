@@ -371,11 +371,16 @@ internal class WordWriter(
         val ic = connection() ?: return
         softSpaces.clear()
         val kept = glidedWord.take(ic)
+        val before = textBefore(3)
+        val cutShort = TextScan.endsCutShort(before) && "IT" in KiboPrefs.getWritingLanguages(context)
+        var ended = false
         if (kept != null) {
             learning.settleDeletedGlide(kept.prevWord, kept.word)
-        } else if (ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetter() == true) {
-            handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(context))
+        } else if (cutShort || before.lastOrNull()?.isLetter() == true) {
+            ended = handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(context))
         }
+        // After a letter the swiped word brings its own space; after an apostrophe it would not.
+        if (cutShort && !ended) ic.commitText(" ", 1)
         undoArmed = false
     }
 

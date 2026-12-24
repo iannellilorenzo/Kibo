@@ -63,6 +63,7 @@ class TextScanTest {
     @Test
     fun thePreviousWordEndsWithItsSentence() {
         assertEquals("dell'acqua", TextScan.previousWord("Bevo Dell'Acqua fre", skip = 3))
+        assertEquals("dell'acqua", TextScan.previousWord("Bevo dell\u2019acqua fre", skip = 3))
         assertEquals("", TextScan.previousWord("Fatto. Or", skip = 2))
         assertEquals("", TextScan.previousWord("Fatto\nOr", skip = 2))
         assertEquals("", TextScan.previousWord("Or", skip = 2))

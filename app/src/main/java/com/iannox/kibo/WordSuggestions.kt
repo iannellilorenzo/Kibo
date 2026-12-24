@@ -101,6 +101,7 @@ internal class WordSuggestions(
             KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
             word.length >= 2 &&
             word != insistedWord() &&
+            !TextScan.isInsideToken(word, token) &&
             AutoCorrections.changes(word, top) &&
             TrustStore.corrections.mayWrite(context, top.orEmpty())
 

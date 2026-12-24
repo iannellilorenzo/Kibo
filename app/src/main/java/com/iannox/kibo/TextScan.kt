@@ -23,6 +23,10 @@ internal object TextScan {
     fun wordAtEnd(text: String): String =
         text.takeLastWhile { it.isLetter() || it in APOSTROPHES }.trimStart { it in APOSTROPHES }
 
+    /** "www.kibo" or "mario@mail": the [word] ending [token] belongs to something longer and is left alone. */
+    fun isInsideToken(word: String, token: String): Boolean =
+        token.dropLast(word.length).any { it.isDigit() || it in TOKEN_JOINERS }
+
     /** The word [before] the cursor once its last [skip] chars are ignored; "" at a sentence start. */
     fun previousWord(before: String, skip: Int): String {
         val text = before.dropLast(skip).trimEnd(' ')

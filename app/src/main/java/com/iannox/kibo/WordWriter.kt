@@ -278,7 +278,7 @@ internal class WordWriter(
             return true
         }
 
-        val insideToken = isInsideToken(typed, token)
+        val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
         // Beside Italian it may as well be the article.
@@ -325,10 +325,6 @@ internal class WordWriter(
         return false
     }
 
-    /** "www.kibo" or "mario@mail": the word belongs to a longer token and is left alone. */
-    private fun isInsideToken(typed: String, token: String): Boolean =
-        token.dropLast(typed.length).any { it.isDigit() || it in TextScan.TOKEN_JOINERS }
-
     /** [insisted]: kept after undoing its correction. It is no slip, so one use is enough to know it by. */
     private fun learnTyped(typed: String, prevWord: String, insisted: Boolean) {
         if (typed.length < 2) return
@@ -349,7 +345,7 @@ internal class WordWriter(
             return
         }
         val (typed, token) = wordAndTokenBeforeCursor()
-        if (!field.autoCorrectAllowed || isInsideToken(typed, token)) {
+        if (!field.autoCorrectAllowed || TextScan.isInsideToken(typed, token)) {
             learning.dropUndoneCorrection()
             return
         }

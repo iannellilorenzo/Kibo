@@ -268,7 +268,9 @@ class WordWriterTest {
 
     @Test
     fun aWordInsideAnAddressIsLeftAlone() {
-        type("www.teh ")
+        type("www.teh")
+        assertFalse(bar.replaces)
+        type(" ")
         shows("www.teh |")
         type("mario@teh ")
         shows("www.teh mario@teh |")

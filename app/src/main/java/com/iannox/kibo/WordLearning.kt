@@ -28,6 +28,19 @@ internal class WordLearning(
     /** Taken back by Backspace or from the bar: not to be made again on the word being written. */
     private var declined: AutoCorrections.Record? = null
 
+    /** The user kept an "e" as it is in this field: the word after one says nothing against them. */
+    var keepsBareE = false
+        private set
+
+    fun keepBareE() {
+        keepsBareE = true
+    }
+
+    private fun decline(rec: AutoCorrections.Record) {
+        declined = rec.ofLastWord()
+        if (LateAccent.isIn(rec)) keepBareE()
+    }
+
     /** The word a correction was just undone on, not to be corrected again. */
     val insistedWord: String? get() = undoneCorrection?.original
 
@@ -41,6 +54,7 @@ internal class WordLearning(
     fun startField(allowed: Boolean) {
         this.allowed = allowed
         written.clear()
+        keepsBareE = false
         undoneCorrection = null
         declined = null
         deletedGlide = null
@@ -122,8 +136,8 @@ internal class WordLearning(
     /** Backspace right after [rec]: whether it was wrong shows once the word is written. */
     fun onCorrectionUndone(rec: AutoCorrections.Record) {
         unlearnCorrection(rec)
-        undoneCorrection = rec
-        declined = rec
+        undoneCorrection = rec.ofLastWord()
+        decline(rec)
     }
 
     /** The word a correction was undone on ended as [written], which tells whether it was wrong. */
@@ -143,7 +157,7 @@ internal class WordLearning(
     /** The user put [word] in place of [rec] later on: its original if [reverting], or another reading. */
     fun onCorrectionReplaced(rec: AutoCorrections.Record, word: String, reverting: Boolean) {
         unlearnCorrection(rec)
-        if (reverting) declined = rec
+        if (reverting) decline(rec)
         if (allowed) {
             distrustCorrection(rec.replacement)
             if (reverting) {

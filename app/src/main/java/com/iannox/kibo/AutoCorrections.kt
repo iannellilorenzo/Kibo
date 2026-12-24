@@ -23,6 +23,13 @@ internal class AutoCorrections(
         /** The user does not want the original: kept, or it would be found in the text again. */
         var turnedDown = false
 
+        /** What it did to the word itself, where it corrected the one before too. */
+        fun ofLastWord(): Record =
+            if (' ' !in original) this
+            else Record(
+                original.substringAfterLast(' '), replacement.substringAfterLast(' '), prevWord, separator, start, end
+            )
+
         /**
          * Whether [written], which the user left where this correction was undone, shows it was
          * wrong. Writing the correction after all says the undo was the slip, and another first

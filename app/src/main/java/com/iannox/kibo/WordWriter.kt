@@ -31,7 +31,8 @@ internal class WordWriter(
     private val autoPairs = AutoPairs()
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
-        context, engine, bar, glidedWord, isDeclined = learning::isDeclined, textBefore = { textBefore() }
+        context, engine, bar, glidedWord,
+        isDeclined = learning::isDeclined, keepsBareE = learning::keepsBareE, textBefore = { textBefore() }
     )
     private var field = WritingField()
 
@@ -124,10 +125,9 @@ internal class WordWriter(
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
     fun previousWord(skip: Int): String = TextScan.previousWord(textBefore(), skip)
 
-    private fun wordAndTokenBeforeCursor(): Pair<String, String> {
-        val before = textBefore()
-        return TextScan.wordAtEnd(before) to before.takeLastWhile { !it.isWhitespace() }
-    }
+    /** The word and the token at the end of [before], what is before the cursor. */
+    private fun wordAndToken(before: String): Pair<String, String> =
+        TextScan.wordAtEnd(before) to before.takeLastWhile { !it.isWhitespace() }
 
     /** Kibo just stopped writing a word by itself: the bar says so, in case that was not meant. */
     private fun announce(held: LearnedVocabulary.Held) {
@@ -264,7 +264,8 @@ internal class WordWriter(
     private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
         val ic = connection() ?: return false
         val languages = KiboPrefs.getWritingLanguages(context)
-        val (typed, token) = wordAndTokenBeforeCursor()
+        val before = textBefore()
+        val (typed, token) = wordAndToken(before)
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         val prevWord = if (field.learningAllowed) previousWord(token.length) else ""
         val blockedWord = learning.insistedWord
@@ -284,29 +285,32 @@ internal class WordWriter(
 
         // Decided before an undone correction is settled, as the bar did. On a correction made already
         // the bar offers its original instead: the word stays.
-        val top = if (correct && corrections.active == null) suggestions.correctionOf(typed, token) else null
+        val correction = if (correct && corrections.active == null) suggestions.correctionOf(before) else null
         val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
-        if (top != null) {
+        if (correction != null) {
             val cursorBefore = cursorIn(ic) ?: -1
-            val styledTop = styleCorrection(top, typed)
+            val original = correction.original
+            val top = correction.text
+            val styledTop = styleCorrection(top, original)
+            val wordBefore = if (original == typed) prevWord else previousWord(original.length)
 
             ic.beginBatchEdit()
             try {
-                ic.deleteSurroundingText(typed.length, 0)
+                ic.deleteSurroundingText(original.length, 0)
                 ic.commitText(styledTop, 1)
                 ic.commitText(separator, 1)
             } finally {
                 ic.endBatchEdit()
             }
 
-            if (cursorBefore >= typed.length) {
-                corrections.add(typed, top, prevWord, separator, start = cursorBefore - typed.length)
+            if (cursorBefore >= original.length) {
+                corrections.add(original, top, wordBefore, separator, start = cursorBefore - original.length)
                 undoArmed = true
             }
 
-            learning.settleDeletedGlide(prevWord, top)
-            learning.onChosenWritten(prevWord, top, WordLearning.CORRECTED)
+            learning.settleDeletedGlide(wordBefore, top)
+            learning.onChosenWritten(wordBefore, top, WordLearning.CORRECTED)
             suggestions.reset()
             return true
         }
@@ -335,13 +339,14 @@ internal class WordWriter(
             undoArmed = false
             return
         }
-        val (typed, token) = wordAndTokenBeforeCursor()
+        val before = textBefore()
+        val (typed, token) = wordAndToken(before)
         if (!field.autoCorrectAllowed || TextScan.isInsideToken(typed, token)) {
             learning.dropUndoneCorrection()
             return
         }
         val insisted = typed == learning.insistedWord
-        val spaceKeepsIt = suggestions.correctionOf(typed, token) == null
+        val spaceKeepsIt = suggestions.correctionOf(before) == null
         learning.settleUndoneCorrection(typed)
         val isShortcut = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context)) != null
         if (insisted || !isShortcut && spaceKeepsIt) {
@@ -439,10 +444,17 @@ internal class WordWriter(
             return
         }
         val languages = KiboPrefs.getWritingLanguages(context)
-        val (typed, token) = wordAndTokenBeforeCursor()
+        val before = textBefore()
+        val (typed, token) = wordAndToken(before)
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
-        val usesShortcut = shortcutMatch != null && shortcutMatch.word == chosenWord
-        val replaced = if (usesShortcut) token.length else typed.length
+        // The bar may offer to correct the word before too.
+        val ofBoth = suggestions.correctionOf(before)?.takeIf { ' ' in it.original }
+        if (chosenWord == ofBoth?.text?.substringAfterLast(' ')) learning.keepBareE()
+        val replaced = when (chosenWord) {
+            shortcutMatch?.word -> token.length
+            ofBoth?.text -> ofBoth.original.length
+            else -> typed.length
+        }
         val prevWord = previousWord(replaced)
         val after = textAfter(ic)
         // Inside a word it stands for all of it, unless picked to part what is before the cursor from the rest.
@@ -475,7 +487,7 @@ internal class WordWriter(
     /** An emoji picked from the bar follows the word, which stays as typed. */
     private fun commitEmojiAfterWord(emoji: String) {
         val ic = connection() ?: return
-        val typed = wordAndTokenBeforeCursor().first
+        val typed = TextScan.wordAtEnd(textBefore())
         val after = textAfter(ic)
         val rest = after.take(TextScan.restOfWord(after))
         val word = typed + rest

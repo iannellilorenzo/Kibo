@@ -59,7 +59,6 @@ class WordWriterTest {
             shown = candidates
             replaces = willAutoReplace
         }
-        override fun getPrimarySuggestion() = shown.firstOrNull()?.takeIf { it.isNotEmpty() }
         override fun removeSuggestion(word: String) {
             shown = shown - word
         }
@@ -458,6 +457,111 @@ class WordWriterTest {
         assertTrue(bar.replaces)
         type(" ")
         shows("non è |")
+    }
+
+    @Test
+    fun theWordAfterItGivesAnEItsAccent() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        openField("lei e |")
+        type("stata")
+        assertEquals(listOf("è stata", "stata"), bar.shown)
+        assertTrue(bar.replaces)
+        type(" ")
+        shows("lei è stata |")
+        backspace()
+        shows("lei e stata|")
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("lei e stata |")
+
+        openField("lei e |")
+        type("stata")
+        pick("è stata")
+        shows("lei è stata |")
+        openField("lei e |")
+        type("stata")
+        pick("stata")
+        shows("lei e stata |")
+
+        engine.readings["statp"] = listOf("stato", "stati")
+        openField("|")
+        type("E statp,")
+        shows("È stato,|")
+        tapAt(4)
+        assertEquals("E statp", bar.original)
+        assertEquals(emptyList<String>(), bar.others)
+        edit { writer.revertCorrection() }
+        shows("E statp|,")
+    }
+
+    @Test
+    fun aTypoUndoneTogetherWithTheAccentStays() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        engine.readings["statp"] = listOf("stato", "stati")
+        openField("lei e |")
+        type("statp ")
+        shows("lei è stato |")
+        backspace()
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("lei e statp |")
+
+        openField("lei e |")
+        type("statp, ")
+        tapAt(9)
+        edit { writer.revertCorrection() }
+        shows("lei e statp|, ")
+        assertFalse(bar.replaces)
+    }
+
+    @Test
+    fun anEOnceKeptIsLeftAloneInTheField() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        engine.readings["non e"] = listOf("è", "e")
+        openField("non |")
+        type("e ")
+        shows("non è |")
+        backspace()
+        type(" stato ")
+        shows("non e stato |")
+
+        for (keep in listOf({ type(" "); backspace(); type(" ") }, { pick("stata") })) {
+            openField("lei e |")
+            type("stata")
+            keep()
+            shows("lei e stata |")
+            backspace()
+            type(",")
+            shows("lei e stata,|")
+        }
+        openField("lei e |")
+        type("stata ")
+        shows("lei è stata |")
+    }
+
+    @Test
+    fun anAccentRemovedFromTheBarIsNotOfferedAgain() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        openField("lei e |")
+        type("stata")
+        writer.onSuggestionRemoved("è stata")
+        assertFalse(bar.replaces)
+        writer.onRemovalUndone("è stata")
+        assertTrue(bar.replaces)
+    }
+
+    @Test
+    fun anEKeepsAsItIsWhereItMayJoinTwoWords() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        for (text in listOf("nata e morta", "lei e il", "pane e sempre", "questo e molto", "me stata")) {
+            openField()
+            type("$text ")
+            shows("$text |")
+        }
+        FakePreferences.edit().putString("active_language_code", "EN").apply()
+        openField()
+        type("e stata ")
+        shows("e stata |")
     }
 
     @Test

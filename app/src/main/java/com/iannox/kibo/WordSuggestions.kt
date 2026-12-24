@@ -8,7 +8,6 @@ import com.iannox.kibo.learning.LearnedVocabulary
 interface WritingBar {
     val lastGlideTrace: GlideSampleRecorder.Trace?
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
-    fun getPrimarySuggestion(): String?
     fun removeSuggestion(word: String)
     fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
@@ -28,22 +27,22 @@ internal class WordSuggestions(
     private val glidedWord: GlidedWord,
     /** Whether the user just took back this correction (second) of the word (first). */
     private val isDeclined: (String, String) -> Boolean,
+    private val keepsBareE: () -> Boolean,
     private val textBefore: () -> String
 ) {
     var field = WritingField()
 
-    private var syncedWord = ""
-    private var syncedToken = ""
-    private var syncedContext = ""
+    private var syncedBefore: String? = null
     private var syncedLangs = emptyList<String>()
-    private var syncedCorrection: String? = null
+    private var syncedCorrection: Correction? = null
     private var followed: Pair<List<String>, String>? = null
+
+    /** [text] takes the place of [original], the end of what is before the cursor. */
+    class Correction(val original: String, val text: String)
 
     /** Makes the next [sync] recompute the bar. */
     fun forget() {
-        syncedWord = ""
-        syncedToken = ""
-        syncedContext = ""
+        syncedBefore = null
         syncedLangs = emptyList()
         syncedCorrection = null
     }
@@ -82,13 +81,8 @@ internal class WordSuggestions(
         if (glided) return
 
         // Next words depend on the shift state too, and cost little: only typed words are cached.
-        val wordBefore = TextScan.wordContext(before, word.length)
-        if (word.isNotEmpty() && word == syncedWord && token == syncedToken && wordBefore == syncedContext &&
-            languages == syncedLangs
-        ) return
-        syncedWord = word
-        syncedToken = token
-        syncedContext = wordBefore
+        if (word.isNotEmpty() && before == syncedBefore && languages == syncedLangs) return
+        syncedBefore = before
         syncedLangs = languages
         syncedCorrection = null
 
@@ -105,13 +99,14 @@ internal class WordSuggestions(
             return
         }
 
-        val predictions = predict(word, wordBefore)
-        val top = predictions.firstOrNull()
-        syncedCorrection = correction(word, token) { top }
+        val predictions = predict(word, before)
+        val correction = correction(before) { predictions.firstOrNull() }
+        syncedCorrection = correction
+        val top = correction?.text ?: predictions.firstOrNull()
 
         // As on Gboard: the typed word on the left, the word Space will write in the middle.
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
-            (listOf(top, word) + predictions.drop(1)).distinctBy { it.lowercase() }.take(3)
+            (listOf(top, word) + predictions).distinctBy { it.lowercase() }.take(3)
         } else {
             predictions
         }
@@ -122,7 +117,7 @@ internal class WordSuggestions(
             null
         }
         val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
-        bar()?.updateSuggestions(slots, willAutoReplace = syncedCorrection != null)
+        bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
     }
 
     /** Once a word: what the sentence is in only matters with several languages, and changes with its words. */
@@ -135,14 +130,18 @@ internal class WordSuggestions(
     }
 
     /**
-     * What ending [word], the last of [token], writes in its place, if anything. The one place that
+     * What ending the word [before] the cursor writes in its place, if anything. The one place that
      * decides it: what the bar announced is what Space writes.
      */
-    fun correctionOf(word: String, token: String): String? =
-        if (word == syncedWord && token == syncedToken) syncedCorrection else correction(word, token) { bestFor(word) }
+    fun correctionOf(before: String): Correction? =
+        if (before == syncedBefore) syncedCorrection
+        else correction(before) { predict(TextScan.wordAtEnd(before), before).firstOrNull() }
 
-    private fun correction(word: String, token: String, best: () -> String?): String? {
-        if (!field.autoCorrectAllowed ||
+    private fun correction(before: String, best: () -> String?): Correction? {
+        val word = TextScan.wordAtEnd(before)
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        if (word.isEmpty() ||
+            !field.autoCorrectAllowed ||
             !KiboPrefs.SUGGESTIONS_ENABLED.get(context) ||
             !KiboPrefs.AUTO_CORRECT_ENABLED.get(context) ||
             TextScan.isInsideToken(word, token)
@@ -151,11 +150,21 @@ internal class WordSuggestions(
         // A letter on its own is too little to correct, but for the accent it lacks ("non e").
         val isBareE = word.equals("e", ignoreCase = true)
         if (word.length < 2 && !isPronoun && !isBareE) return null
-        return best()?.takeIf {
-            (!isBareE || it.equals("è", ignoreCase = true)) &&
-                (isPronoun || AutoCorrections.changes(word, it)) &&
-                !isDeclined(word, it) &&
-                TrustStore.corrections.mayWrite(context, it)
+        val better = best()?.takeIf {
+            (!isBareE || it.equals("è", ignoreCase = true)) && (isPronoun || AutoCorrections.changes(word, it))
+        }?.let { Correction(word, it) }?.takeIf(::mayMake)
+        return withLateAccent(before.dropLast(word.length), word, better?.text ?: word) ?: better
+    }
+
+    private fun mayMake(correction: Correction) =
+        !isDeclined(correction.original, correction.text) && TrustStore.corrections.mayWrite(context, correction.text)
+
+    /** [written], in place of [word], together with the "e" before it if it shows that "è" was meant. */
+    private fun withLateAccent(before: String, word: String, written: String): Correction? {
+        if (keepsBareE() || "IT" !in KiboPrefs.getWritingLanguages(context)) return null
+        val bare = LateAccent.lacking(before, written) ?: return null
+        return Correction(bare + word, LateAccent.accented(bare) + written).takeIf {
+            mayMake(it) && !LearnedVocabulary.isRemoved(context, it.text)
         }
     }
 
@@ -166,18 +175,17 @@ internal class WordSuggestions(
         return languages.first() == "EN" && "IT" !in languages
     }
 
-    /** The word [typed] most likely stands for. The bar has it, while it still belongs to this word. */
-    private fun bestFor(typed: String): String? =
-        bar()?.getPrimarySuggestion()?.takeIf { syncedWord == typed }
-            ?: predict(typed, TextScan.wordContext(textBefore(), typed.length)).firstOrNull()
-
-    /** The other readings of what was typed where [rec] now stands. */
-    fun alternativesTo(rec: AutoCorrections.Record): List<String> =
-        engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, 4).filter {
+    /** The other readings of what was typed where [rec] now stands. Two words have none. */
+    fun alternativesTo(rec: AutoCorrections.Record): List<String> {
+        if (' ' in rec.original) return emptyList()
+        return engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, 4).filter {
             it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) && !it.equals(rec.original, ignoreCase = true)
         }.take(2)
+    }
 
-    private fun predict(word: String, prevWord: String): List<String> {
+    /** The readings of [word], which ends [before]. */
+    private fun predict(word: String, before: String): List<String> {
+        val prevWord = TextScan.wordContext(before, word.length)
         val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
         val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words

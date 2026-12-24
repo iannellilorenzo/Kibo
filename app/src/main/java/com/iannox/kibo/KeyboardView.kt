@@ -819,8 +819,6 @@ class KeyboardView(
     override fun removeSuggestion(word: String) =
         updateSuggestions(suggestionBar.candidates.filterNot { it.equals(word, ignoreCase = true) })
 
-    override fun getPrimarySuggestion(): String? = suggestionBar.candidates.firstOrNull()?.takeIf { it.isNotEmpty() }
-
     override fun clearLetterTaps() = touches.letterTaps.clear()
 
     override fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> = touches.letterTaps.ofWord(wordLen)

@@ -180,7 +180,7 @@ cd krust-engine && cargo test --lib # Rust tests
 | `app/src/main/java/com/iannox/kibo/learning/` | Learned words, recorded swipes and tuning |
 | `krust-engine/src/` | Touch state machine, word engine and JNI entry points |
 | `app/src/main/assets/` | Built-in words and emoji data |
-| `tools/` | Vocabulary builder and visual comparison between builds |
+| `tools/` | Vocabulary and word pair builders, and visual comparison between builds |
 
 ## License
 
@@ -190,6 +190,6 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
   [Unicode License](LICENSES/Unicode-3.0.txt);
 - built-in words from the word lists of the Android Open Source Project, under the
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
-- the weight of everyday words, estimated from the sentences of [Tatoeba](https://tatoeba.org), under
-  [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
+- the weight of everyday words and which ones go together, estimated from the sentences of
+  [Tatoeba](https://tatoeba.org), under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
 - most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).

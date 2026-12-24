@@ -319,6 +319,28 @@ fn glide_takes_the_letter_the_finger_stops_on() {
 }
 
 #[test]
+fn the_word_before_tells_apart_words_swiped_alike() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    engine.merge_pairs(include_str!("../../../app/src/main/assets/pairs_it.tsv"), LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    for (prev, word) in [("ho", "preso"), ("ho", "sete"), ("alle", "sette"), ("un", "cappello"), ("i", "capelli")] {
+        let (xs, ys) = synth_swipe(&engine, word, STYLES[0]);
+        assert_eq!(engine.decode_glide(&xs, &ys, prev, 1), [word], "after {prev}");
+    }
+}
+
+#[test]
+fn word_pairs_that_make_no_sense_are_skipped() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_pairs("# note\nho\tpreso 40 visto x\nsolo\n\nho\tpreso 20 fatto 15\n", LANG_IT);
+    let lifts: Vec<f32> = engine.inner.corpus_bigrams["ho"].iter().map(|b| b.lift).collect();
+    assert_eq!(engine.inner.corpus_bigrams.len(), 1);
+    assert_eq!(lifts.len(), 2, "{lifts:?}");
+    assert!(lifts.contains(&4.0) && lifts.contains(&1.5), "{lifts:?}");
+}
+
+#[test]
 fn glide_frequent_short_words_still_win_on_their_own_paths() {
     assert_glide_top1(&["che", "come", "per", "the"]);
 }

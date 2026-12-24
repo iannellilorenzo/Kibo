@@ -3,6 +3,7 @@
 //! `KIBO_DICT_IT` / `KIBO_DICT_EN` point at the dictionaries imported on device, `KIBO_TEXT_IT` /
 //! `KIBO_TEXT_EN` at text with one sentence per line (Tatoeba exports work well). Run with:
 //! `cargo test --release --lib typing_eval -- --ignored --nocapture`
+//! `KIBO_PAIRS_IT` / `KIBO_PAIRS_EN` add word pairs, as made by `tools/build_pairs.py` from other sentences.
 //! `KIBO_EVAL_TOGETHER=1` types each text with both languages in use, as when they are written together.
 //! `KIBO_EVAL_INACTIVE=1` loads both but types in one, as with languages that are not in use.
 //! `KIBO_EVAL_MIX=1` also drops a few words of the other language into every third sentence or so
@@ -232,6 +233,9 @@ fn typing_eval() {
             }
             let bundled = format!("{}/../app/src/main/assets/kibo_{}.tsv", env!("CARGO_MANIFEST_DIR"), lang.to_lowercase());
             engine.merge_dictionary(&std::fs::read_to_string(bundled).expect("bundled words"), bit);
+            if let Ok(path) = std::env::var(format!("KIBO_PAIRS_{lang}")) {
+                engine.merge_pairs(&std::fs::read_to_string(path).expect("readable word pairs"), bit);
+            }
             active |= if together { bit } else { mask };
         }
         engine.set_active_language_mask(active);

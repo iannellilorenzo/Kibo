@@ -7,6 +7,7 @@ interface DictionaryEngine {
     fun safeBeginLoad()
     fun safeMergeDictionary(dictText: String, langMask: Int): Int
     fun safeMergeVocabulary(wordsText: String, langMask: Int): Int
+    fun safeMergePairs(pairsText: String, langMask: Int): Int
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int
 }
@@ -126,6 +127,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeEndLoad()
     external fun nativeMergeDictionary(dictText: String, langMask: Int): Int
     external fun nativeMergeVocabulary(wordsText: String, langMask: Int): Int
+    external fun nativeMergePairs(pairsText: String, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
@@ -177,6 +179,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** The common words that come with Kibo, trusted like those of the AOSP dictionary they are from. */
     override fun safeMergeVocabulary(wordsText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeVocabulary(wordsText, langMask) }
+
+    /** The words that often follow another, to tell apart those written alike. */
+    override fun safeMergePairs(pairsText: String, langMask: Int): Int =
+        guarded(-1) { nativeMergePairs(pairsText, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =

@@ -27,24 +27,38 @@ impl PredictorEngine {
         let s = Arc::make_mut(&mut self.inner);
         // The file lists a word's pairs together.
         for pairs in dict.bigrams.chunk_by(|a, b| a.0 == b.0) {
-            let list = s.corpus_bigrams.entry(lower[pairs[0].0 as usize].clone()).or_default();
-            list.extend(pairs.iter().map(|&(_, next, lift)| CorpusBigram {
-                next_hash: word_hash(&lower[next as usize]),
-                lift: lift * AOSP_NATS_PER_CLASS,
-                lang_mask: effective_mask,
-            }));
-            list.sort_unstable_by(|a, b| a.next_hash.cmp(&b.next_hash).then(b.lift.total_cmp(&a.lift)));
-            list.dedup_by(|dup, kept| {
-                let same = dup.next_hash == kept.next_hash;
-                if same {
-                    kept.lang_mask |= dup.lang_mask;
-                }
-                same
-            });
+            let nexts = pairs.iter().map(|&(_, next, lift)| (lower[next as usize].as_str(), lift * AOSP_NATS_PER_CLASS));
+            Self::add_pairs(s, &lower[pairs[0].0 as usize], nexts, effective_mask);
         }
         Self::merge_corpus_successors(s, &dict, &lower, effective_mask);
         self.shrink();
         Ok(dict.words.len())
+    }
+
+    /// Merges word pairs, as sentence context: lines of a word, a tab, and the words that follow it,
+    /// each with its lift in tenths of a nat. They list no word by themselves.
+    pub fn merge_pairs(&mut self, raw_text: &str, lang_mask: u8) {
+        let s = Arc::make_mut(&mut self.inner);
+        for line in raw_text.lines().filter(|line| !line.starts_with('#')) {
+            let Some((prev, nexts)) = line.split_once('\t') else { continue };
+            let mut cols = nexts.split_whitespace();
+            let pairs = std::iter::from_fn(|| Some((cols.next()?, cols.next()?.parse::<f32>().ok()? / 10.0)));
+            Self::add_pairs(s, prev, pairs, lang_mask);
+        }
+    }
+
+    /// Adds the words that follow `prev`, with their lifts in nats; a pair known already keeps the higher.
+    fn add_pairs<'a>(s: &mut PredictorState, prev: &str, nexts: impl Iterator<Item = (&'a str, f32)>, lang_mask: u8) {
+        let list = s.corpus_bigrams.entry(prev.to_string()).or_default();
+        list.extend(nexts.map(|(next, lift)| CorpusBigram { next_hash: word_hash(next), lift, lang_mask }));
+        list.sort_unstable_by(|a, b| a.next_hash.cmp(&b.next_hash).then(b.lift.total_cmp(&a.lift)));
+        list.dedup_by(|dup, kept| {
+            let same = dup.next_hash == kept.next_hash;
+            if same {
+                kept.lang_mask |= dup.lang_mask;
+            }
+            same
+        });
     }
 
     /// Keeps each previous word's `CORPUS_SUCCESSORS_KEPT` likeliest next words, by

@@ -68,7 +68,7 @@ const HISTORY_MAX_BONUS: f32 = 4.0;
 /// AOSP probability classes span 0..=255 on a log scale; mapping the full range onto 1..10^7
 /// lines them up with the counts of the text frequency lists.
 const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
-const CORPUS_BIGRAM_MAX_BONUS: f32 = 2.5;
+const CORPUS_BIGRAM_MAX_BONUS: f32 = 3.5;
 
 /// Weight of ln(frequency) in a typed word's score.
 const TYPING_FREQ_W: f32 = 0.65;
@@ -166,9 +166,9 @@ struct GlideParams {
     stop_w: f32,
     /// Weight of ln(frequency), the unigram language model.
     lm_w: f32,
-    /// Share of a dictionary word pair's log-lift, ln P(word | prev) - ln P(word), added to the
-    /// prior. A full bigram model would use `lm_w`; the pair lists only keep each word's top
-    /// successors, so the bonus is also capped.
+    /// Weight of a word pair's log-lift, ln P(word | prev) - ln P(word). The lists leave out the
+    /// pairs that say little, so one they hold counts for more than `lm_w`; the bonus is capped, as
+    /// rare words lift too much.
     bigram_w: f32,
     /// A word is decoded only if every letter is this close to the trace, in order.
     near_radius: f32,
@@ -185,7 +185,7 @@ impl Default for GlideParams {
             pause_w: 0.75,
             stop_w: 2.0,
             lm_w: 0.85,
-            bigram_w: 0.85,
+            bigram_w: 1.1,
             near_radius: 1.5,
         }
     }
@@ -399,7 +399,8 @@ struct PredictorState {
     active_lang_mask: u8,
     /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
     lang_totals: [u64; LANG_COUNT],
-    /// Likely next words from binary dictionaries, keyed by previous word and sorted by hash.
+    /// Likely next words from binary dictionaries and the built-in pairs, keyed by previous word and
+    /// sorted by hash.
     corpus_bigrams: HashMap<String, Vec<CorpusBigram>>,
     /// The likeliest words after a previous word, best first: (index in `successor_words`,
     /// ln P(next | prev), languages). Only these few are spelled out, for next-word suggestions.

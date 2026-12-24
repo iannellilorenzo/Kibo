@@ -22,6 +22,12 @@ object KiboDictionaryLoader {
         "common_en.tsv" to KrustBridge.LANG_MASK_EN
     )
 
+    /** Which words go together, which few imported dictionaries know. */
+    private val WORD_PAIRS = mapOf(
+        "pairs_it.tsv" to KrustBridge.LANG_MASK_IT,
+        "pairs_en.tsv" to KrustBridge.LANG_MASK_EN
+    )
+
     /** Words one imported dictionary must hold for its languages to do without [COMMON_WORDS]: a short list only adds to them. */
     private const val FULL_DICTIONARY_WORDS = 10_000
 
@@ -147,7 +153,9 @@ object KiboDictionaryLoader {
             if (words == KrustBridge.LOAD_LOST) return false
             if (words >= 0 && maxOf(words, dict.wordCount) >= FULL_DICTIONARY_WORDS) covered = covered or langMask
         }
-        return !builtIn || mergeAssets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary)
+        if (!builtIn) return true
+        return mergeAssets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary) &&
+            mergeAssets(WORD_PAIRS, engine::safeMergePairs)
     }
 
     /** What the engine in use follows at once, dictionaries loaded or not. */

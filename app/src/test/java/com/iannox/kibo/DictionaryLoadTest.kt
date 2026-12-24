@@ -19,23 +19,26 @@ class DictionaryLoadTest {
     /** Forgets what it merged when a load begins, as krust does, and gives [answers] by text. */
     private class FakeEngine : DictionaryEngine {
         val merged = ArrayList<Pair<String, Int>>()
+        val pairs = ArrayList<Pair<String, Int>>()
         val answers = HashMap<String, Int>()
         var loads = 0
 
         override fun safeBeginLoad() {
             loads++
             merged.clear()
+            pairs.clear()
         }
 
         override fun safeMergeDictionary(dictText: String, langMask: Int) = merge(dictText.trim(), langMask)
         override fun safeMergeVocabulary(wordsText: String, langMask: Int) = merge(wordsText, langMask)
+        override fun safeMergePairs(pairsText: String, langMask: Int) = merge(pairsText, langMask, pairs)
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) =
             merge("binary " + String(dictBytes), langMask)
         override fun safeCountBinaryDictionary(dictBytes: ByteArray) = answers["binary " + String(dictBytes)] ?: 1
 
-        private fun merge(text: String, langMask: Int): Int {
+        private fun merge(text: String, langMask: Int, into: MutableList<Pair<String, Int>> = merged): Int {
             val answer = answers[text] ?: 1
-            if (answer >= 0) merged += text to langMask
+            if (answer >= 0) into += text to langMask
             return answer
         }
     }
@@ -156,6 +159,23 @@ class DictionaryLoadTest {
         ImportedDictionaries.toggle(context, full.id)
         load()
         assertEquals("off, it lists nothing", bundled + common, engine.merged)
+    }
+
+    @Test
+    fun wordPairsComeWithTheBuiltInWordsWhateverIsImported() {
+        val wordPairs = listOf("pairs_it.tsv" to 1, "pairs_en.tsv" to 2)
+        importBinary("full")
+        engine.answers["binary full"] = 170_000
+        load()
+        assertEquals(wordPairs, engine.pairs)
+
+        engine.answers["pairs_it.tsv"] = KrustBridge.LOAD_LOST
+        assertEquals(setOf("pairs_it.tsv"), load())
+        assertEquals(wordPairs.drop(1), engine.pairs)
+
+        KiboPrefs.BASE_DICT_ENABLED.set(context, false)
+        load()
+        assertEquals(emptyList<Pair<String, Int>>(), engine.pairs)
     }
 
     @Test

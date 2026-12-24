@@ -41,11 +41,17 @@ internal class WordWriter(
     // The next move of the cursor is likely its doing.
     private var keyPressed = false
 
-    fun startField(field: WritingField) {
+    /**
+     * With the [sameText] as before, as when the keyboard was only closed or turned, a swiped or
+     * picked word still gets its space from what follows: both are checked against the text when used.
+     */
+    fun startField(field: WritingField, sameText: Boolean = false) {
         this.field = field
         suggestions.field = field
-        glidedWord.clear()
-        softSpaces.clear()
+        if (!sameText) {
+            glidedWord.clear()
+            softSpaces.clear()
+        }
         autoPairs.clear()
         undoArmed = false
         learning.startField(field.learningAllowed)

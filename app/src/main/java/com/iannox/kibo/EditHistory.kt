@@ -55,7 +55,7 @@ class EditHistory {
     /** Where Kibo's own edits and the app's reports leave the selection, for apps that do not tell when asked. */
     internal val selection: TextSelection? get() = if (selStart < 0) null else TextSelection(selStart, selEnd)
 
-    /** The app started the field over with its text, so what was done to it can still be undone. */
+    /** The field starts over, or the keyboard opens on it again, with its text: its edits can still be undone. */
     fun resume(start: Int, end: Int) = if (start < 0) reset(start, end) else onSelectionUpdate(start, end)
 
     fun onSelectionUpdate(start: Int, end: Int) {

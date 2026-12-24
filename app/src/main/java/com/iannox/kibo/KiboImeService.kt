@@ -211,7 +211,7 @@ class KiboImeService : InputMethodService() {
         if (!KiboPrefs.isIncognito(this)) return
         val info = currentInputEditorInfo ?: return
         fieldIsIncognito = true
-        writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true))
+        writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true), sameText = true)
         writer.showField(sameField = true)
     }
 
@@ -267,26 +267,26 @@ class KiboImeService : InputMethodService() {
         // goes: an open panel stays, or it would close just as the picture is about to be pasted.
         val fieldId = info?.packageName to info?.fieldId
         val fieldType = info?.inputType to info?.imeOptions
-        // Some web pages and apps start their field over at every letter: beginning anew each time
-        // would let go of the keys held, the page and caps lock. An emptied field is a new text.
-        val goesOn = restarting && fieldId == lastField && fieldType == lastFieldType &&
-            !currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
-        if (fieldId != lastField) {
+        val sameField = fieldId == lastField
+        val before = currentInputConnection?.getTextBeforeCursor(1, 0)
+        // An emptied field is a new text.
+        val sameText = sameField && fieldType == lastFieldType && before?.isEmpty() != true
+        // While the screen turns the field starts once more with nobody there: it is followed again once it answers.
+        val silent = sameText && before == null
+        if (!sameField) {
             keyboardView?.resetTransientModes()
             fieldRestart.drop()
         }
-        val sameField = fieldId == lastField
         lastField = fieldId
         lastFieldType = fieldType
-        val selStart = info?.initialSelStart ?: -1
-        val selEnd = info?.initialSelEnd ?: -1
-        if (goesOn) {
-            editHistory.resume(selStart, selEnd)
+        if (!silent) followText(info, sameText)
+        // Some web pages and apps start their field over at every letter: beginning anew each time
+        // would let go of the keys held, the page and caps lock.
+        if (restarting && sameText && !silent) {
             writer.resumeField()
             fieldRestart.finished()
             return
         }
-        editHistory.reset(selStart, selEnd)
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         if (imm != null) {
             syncLanguage(imm, info?.packageName)
@@ -303,14 +303,24 @@ class KiboImeService : InputMethodService() {
         fieldKind = field.kind
         keyboardView?.setFieldKind(fieldKind)
         if (!restarting) keyboardView?.startField()
-        writer.startField(field)
+        writer.startField(field, sameText)
         clipboardSync.sync()
         keyboardView?.reloadPreferences()
         keyboardView?.setSelectionModeVisual(false)
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
-        writer.showField(sameField)
+        if (!silent) writer.showField(sameField)
         if (restarting) fieldRestart.finished()
+    }
+
+    /** What was done to the [sameText] can still be undone, once the keyboard was closed or turned too. */
+    private fun followText(info: EditorInfo?, sameText: Boolean) {
+        val told = info?.takeIf { it.initialSelStart >= 0 }?.let { TextSelection(it.initialSelStart, it.initialSelEnd) }
+        // [info] is as old as the connection: the cursor has moved since if only the keyboard was closed.
+        val selection = currentInputConnection?.let { TextSelection.of(it, told) } ?: told
+        val start = selection?.start ?: -1
+        val end = selection?.end ?: -1
+        if (sameText) editHistory.resume(start, end) else editHistory.reset(start, end)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

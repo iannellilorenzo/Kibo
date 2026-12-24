@@ -555,6 +555,50 @@ class WordWriterTest {
     }
 
     @Test
+    fun theSameTextOpenedAgainStillKnowsTheSwipedWord() {
+        fun openAgain() {
+            writer.startField(WritingField(), sameText = true)
+            writer.showField(sameField = true)
+        }
+        glide("hello")
+        openAgain()
+        type("a")
+        shows("hello a|")
+        glide("people")
+        openAgain()
+        backspace()
+        shows("hello a |")
+        pick("hello")
+        openAgain()
+        type(",")
+        shows("hello a hello, |")
+    }
+
+    @Test
+    fun aSwipeAfterAnApostropheThatEndsTheWordStartsAnother() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        engine.readings["perche'"] = listOf("perché")
+        openField("un po'|")
+        glide("di")
+        shows("un po' di|")
+        openField("un|")
+        glide("po'")
+        glide("di")
+        shows("un po' di|")
+        openField()
+        type("perche'")
+        glide("non")
+        shows("perché non|")
+        openField("dell'|")
+        glide("acqua")
+        shows("dell'acqua|")
+        FakePreferences.edit().putString("active_language_code", "EN").apply()
+        openField("we'|")
+        glide("re")
+        shows("we're|")
+    }
+
+    @Test
     fun aFieldStartedOverGoesOnWhereItWas() {
         glide("hello")
         writer.resumeField()

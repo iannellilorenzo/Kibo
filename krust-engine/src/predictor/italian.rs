@@ -66,13 +66,8 @@ const ACCENTED_AFTER: &[(&str, &str, &[&str])] = &[
 
 impl PredictorEngine {
     fn lists_italian(&self, parts: &[&str]) -> bool {
-        let s = &self.inner;
-        let mut node = 0usize;
-        for ch in parts.iter().flat_map(|part| part.chars()) {
-            let Some(next) = s.nodes[node].find_child(ch) else { return false };
-            node = next;
-        }
-        s.word_freqs_of(&s.nodes[node]).is_some_and(|f| f.listed && f.mask & LANG_IT != 0)
+        let letters = parts.iter().flat_map(|part| part.chars());
+        self.inner.freqs_spelled(letters).is_some_and(|f| f.listed && f.mask & LANG_IT != 0)
     }
 
     /// A regular form of a listed infinitive.
@@ -125,7 +120,7 @@ impl PredictorEngine {
             if CUT_SHORT.contains(&bare) {
                 return Some(typed.to_string());
             }
-            return Some(Self::with_case_of(typed, self.accented(bare)?));
+            return Some(with_case_of(typed, self.accented(bare)?));
         }
         if lower.chars().count() < 5 || !lower.chars().all(char::is_alphabetic) || self.lexicon_freqs(&lower).is_some() {
             return None;
@@ -138,7 +133,7 @@ impl PredictorEngine {
         {
             return Some(typed.to_string());
         }
-        self.future_without_accent(&lower).map(|word| Self::with_case_of(typed, word))
+        self.future_without_accent(&lower).map(|word| with_case_of(typed, word))
     }
 
     /// What `typed` stands for where the word before leaves no doubt that it lacks an accent.
@@ -149,7 +144,7 @@ impl PredictorEngine {
         let &(_, accented, _) = ACCENTED_AFTER.iter().find(|(bare, _, before)| {
             bare.chars().eq(typed.chars().flat_map(char::to_lowercase)) && before.contains(&prev_word)
         })?;
-        (!self.inner.blocked_words.contains(accented)).then(|| Self::with_case_of(typed, accented.to_string()))
+        (!self.inner.blocked_words.contains(accented)).then(|| with_case_of(typed, accented.to_string()))
     }
 
     /// Only futures: a past such as "pensò" without its accent is the present "penso".
@@ -179,17 +174,5 @@ impl PredictorEngine {
             .max()
             .map(|(_, word)| word)
             .or_else(|| self.future_without_accent(bare))
-    }
-
-    pub(super) fn with_case_of(typed: &str, word: String) -> String {
-        let mut letters = typed.chars().filter(|c| c.is_alphabetic());
-        match (letters.next().is_some_and(char::is_uppercase), letters.next().is_some_and(char::is_uppercase)) {
-            (true, true) => word.to_uppercase(),
-            (true, false) => {
-                let mut chars = word.chars();
-                chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
-            }
-            _ => word,
-        }
     }
 }

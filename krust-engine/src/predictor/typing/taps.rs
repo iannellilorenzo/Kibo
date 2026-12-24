@@ -1,0 +1,78 @@
+//! What the taps say about the letters meant: how far each landed from the keys around it.
+
+use super::*;
+
+/// A tap read as a neighbouring key: a fixed price, plus how much farther (squared, in key units)
+/// the tap landed from that key than from the one it hit. A tap on the border between two keys
+/// is then almost free to read either way, one in the middle of a key is not. Measured with
+/// `typing_eval`, like the constants around it.
+pub(super) const NEIGHBOUR_TAP_COST: f32 = 0.1;
+pub(super) const NEIGHBOUR_TAP_W: f32 = 1.0;
+/// Farthest a key can be, in key units, from the tap and still read as the one meant: the ring
+/// of neighbours around a key, diagonals included.
+const NEIGHBOUR_KEY_DIST: f32 = 1.6;
+/// How much nearer (squared, in key units) a tap must be to the key it hit than to any other to leave
+/// no doubt about it. With less, a word typed exactly loses up to all of `TYPED_WORD_MARGIN`.
+const CLEAR_TAP_GAP: f32 = 0.4;
+
+/// Where each letter of a word was tapped, in 0..1 of the keyboard: negative for one that no tap on
+/// its key wrote, and empty when nothing is known.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Taps<'a> {
+    pub(super) xs: &'a [f32],
+    pub(super) ys: &'a [f32],
+}
+
+impl<'a> Taps<'a> {
+    pub(super) fn at(&self, letter: usize) -> Option<Point> {
+        let (&x, &y) = (self.xs.get(letter)?, self.ys.get(letter)?);
+        (x >= 0.0).then_some((x, y))
+    }
+
+    /// Those of the letters from `letter` on.
+    pub(super) fn from(&self, letter: usize) -> Taps<'a> {
+        Taps { xs: self.xs.get(letter..).unwrap_or(&[]), ys: self.ys.get(letter..).unwrap_or(&[]) }
+    }
+}
+
+impl PredictorEngine {
+    /// What it costs to take the letter typed, with its tap if known, for `target`.
+    pub(in crate::predictor) fn spatial_cost(&self, tap: Option<Point>, typed: char, target: char) -> f32 {
+        if base_char(typed) == base_char(target) {
+            return 0.0;
+        }
+        let s = &self.inner;
+        let Some(meant) = s.key_of(target).map(|key| s.in_keys(key)) else { return 1.85 };
+        let hit = s.key_of(typed).map(|key| s.in_keys(key));
+        if let Some(tap) = tap.map(|tap| s.in_keys(tap)) {
+            let dist = dist_sq(tap, meant).sqrt();
+            if dist > NEIGHBOUR_KEY_DIST {
+                return 1.35 + dist * 0.4;
+            }
+            let own = hit.map_or(0.0, |hit| dist_sq(tap, hit).sqrt());
+            return NEIGHBOUR_TAP_COST + NEIGHBOUR_TAP_W * (dist * dist - own * own).max(0.0);
+        }
+        let Some(hit) = hit else { return 1.85 };
+        let dist = dist_sq(hit, meant).sqrt();
+        if dist > NEIGHBOUR_KEY_DIST { 1.40 + dist * 0.4 } else { dist * 0.55 }
+    }
+
+    /// How little the taps tell which keys were meant: 0 when each is clearly on its own, 1 when one is on
+    /// the border with another.
+    pub(super) fn tap_doubt(&self, letters: &[char], taps: Taps) -> f32 {
+        let s = &self.inner;
+        let mut smallest_gap = CLEAR_TAP_GAP;
+        for (i, &letter) in letters.iter().enumerate() {
+            let Some((x, y)) = taps.at(i) else { continue };
+            let Some(hit) = Self::letter_index(&s.key_coords, letter) else { continue };
+            let dist_to = |key: usize| {
+                s.key_coords[key].map(|(kx, ky)| ((kx - x) / s.scale_x).powi(2) + ((ky - y) / s.scale_y).powi(2))
+            };
+            let Some(own) = dist_to(hit) else { continue };
+            let nearest_other =
+                (0..KEY_SLOTS).filter(|&key| key != hit).filter_map(dist_to).fold(f32::INFINITY, f32::min);
+            smallest_gap = smallest_gap.min(nearest_other - own);
+        }
+        1.0 - smallest_gap.max(0.0) / CLEAR_TAP_GAP
+    }
+}

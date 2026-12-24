@@ -507,7 +507,7 @@ fn glide_tells_an_enye_key_apart_from_n() {
 #[test]
 fn extra_keys_share_an_a_to_z_bucket() {
     for ch in EXTRA_KEYS {
-        assert!(PredictorEngine::base_char(ch).is_ascii_lowercase(), "{ch}");
+        assert!(base_char(ch).is_ascii_lowercase(), "{ch}");
     }
 }
 

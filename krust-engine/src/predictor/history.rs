@@ -2,14 +2,18 @@
 
 use super::*;
 
+/// Weight of ln(1 + times the user committed the word).
+const UNIGRAM_W: f32 = 0.7;
+/// Weight of ln(1 + times the user committed the word right after the current previous word).
+const BIGRAM_W: f32 = 1.1;
+/// Habit can tip close calls but never outweigh a clearly better-matching gesture.
+const MAX_BONUS: f32 = 4.0;
+
 /// Times a word was committed, per language it was written in.
 pub(super) type LangCounts = [u32; LANG_COUNT];
 
 pub(super) fn count_in(counts: &LangCounts, mask: u8) -> u32 {
-    (0..LANG_COUNT)
-        .filter(|&bit| mask & (1 << bit) != 0)
-        .map(|bit| counts[bit])
-        .sum()
+    langs_in(mask).map(|bit| counts[bit]).sum()
 }
 
 /// What this user actually writes: committed words and the word preceding each one, per
@@ -43,10 +47,8 @@ impl UserHistory {
             None if delta > 0 => map.entry(key.to_string()).or_default(),
             None => return,
         };
-        for (bit, count) in counts.iter_mut().enumerate() {
-            if lang_mask & (1 << bit) != 0 {
-                *count = (*count as i64 + delta as i64).clamp(0, u32::MAX as i64) as u32;
-            }
+        for bit in langs_in(lang_mask) {
+            counts[bit] = counts[bit].saturating_add_signed(delta);
         }
         if counts.iter().all(|&c| c == 0) {
             map.remove(key);
@@ -86,38 +88,36 @@ impl UserHistory {
             lang_mask,
             total,
             // Upper bound of `bonus`, since the expected count in `excess` is never negative.
-            max_bonus: (HISTORY_UNIGRAM_W * (max_uni as f32).ln_1p()
-                + HISTORY_BIGRAM_W * (max_bi as f32).ln_1p())
-            .min(HISTORY_MAX_BONUS),
+            max_bonus: (UNIGRAM_W * (max_uni as f32).ln_1p() + BIGRAM_W * (max_bi as f32).ln_1p()).min(MAX_BONUS),
         }
-    }
-
-    /// `weight * ln((1 + count) / (1 + expected))`, where `expected` is how often the corpus
-    /// predicts the word among `total` words. Common words used at their usual rate get
-    /// nothing: habit only lifts what the user writes more than people in general.
-    pub(super) fn excess(weight: f32, count: u32, total: u64, p_corpus: f32) -> f32 {
-        weight * ((1.0 + count as f32) / (1.0 + total as f32 * p_corpus)).ln().max(0.0)
     }
 
     pub(super) fn bonus(&self, ctx: &HistoryContext, word: &str, p_corpus: f32) -> f32 {
         let unigram = self.unigrams.get(word).map_or(0, |c| count_in(c, ctx.lang_mask));
-        let (bigram, prev_total) = ctx.after_prev.as_ref().map_or((0, 0), |after| (after.count(word), after.total));
-        (Self::excess(HISTORY_UNIGRAM_W, unigram, ctx.total, p_corpus)
-            + Self::excess(HISTORY_BIGRAM_W, bigram, prev_total, p_corpus))
-        .min(HISTORY_MAX_BONUS)
+        let after_prev = ctx.after_prev.as_ref().map_or(0.0, |after| after.bonus(word, p_corpus));
+        (excess(UNIGRAM_W, unigram, ctx.total, p_corpus) + after_prev).min(MAX_BONUS)
     }
+}
+
+/// `weight * ln((1 + count) / (1 + expected))`, where `expected` is how often the corpus
+/// predicts the word among `total` words. Common words used at their usual rate get
+/// nothing: habit only lifts what the user writes more than people in general.
+fn excess(weight: f32, count: u32, total: u64, p_corpus: f32) -> f32 {
+    weight * ((1.0 + count as f32) / (1.0 + total as f32 * p_corpus)).ln().max(0.0)
 }
 
 pub(super) struct AfterWord<'a> {
     counts: &'a HashMap<String, LangCounts>,
     lang_mask: u8,
-    pub(super) total: u64,
+    total: u64,
     max: u32,
 }
 
 impl AfterWord<'_> {
-    pub(super) fn count(&self, word: &str) -> u32 {
-        self.counts.get(word).map_or(0, |c| count_in(c, self.lang_mask))
+    /// What `word` gains by how often the user wrote it here, `p_corpus` being how often people do anywhere.
+    pub(super) fn bonus(&self, word: &str, p_corpus: f32) -> f32 {
+        let count = self.counts.get(word).map_or(0, |c| count_in(c, self.lang_mask));
+        excess(BIGRAM_W, count, self.total, p_corpus)
     }
 }
 

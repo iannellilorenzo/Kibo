@@ -2,14 +2,34 @@
 
 use std::cmp::Reverse;
 
+use super::word_list::{self, ListedWord};
 use super::*;
+
+/// AOSP probability classes span 0..=255 on a log scale; mapping the full range onto 1..10^7
+/// lines them up with the counts of the text frequency lists.
+const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
+/// Words of the vocabulary Kibo comes with that are suggested, per language; the rest are `rare_words`.
+const SUGGESTED_WORDS: usize = 60_000;
+/// Likeliest next words kept per previous word of a binary dictionary.
+const CORPUS_SUCCESSORS_KEPT: usize = 4;
+/// Times more frequent an accented word may be than its unaccented twin for that to be a word as well,
+/// rather than the same one written carelessly ("perche").
+const FOLDED_WORD_RATIO: u32 = 8;
+
+/// The most a word pair may add to a score: rare words lift too much.
+pub(super) const CORPUS_BIGRAM_MAX_BONUS: f32 = 3.5;
+
+/// The frequency-list count equivalent to an AOSP probability class.
+pub(super) fn aosp_class_count(class: u8) -> u32 {
+    (class as f32 * AOSP_NATS_PER_CLASS).exp().round().max(1.0) as u32
+}
 
 impl PredictorEngine {
     /// Merges an AOSP binary dictionary: its words like a frequency list, plus its word pairs as
     /// sentence context for glide. Returns the number of words read.
     pub fn merge_aosp_dictionary(&mut self, bytes: &[u8], lang_mask: u8) -> Result<usize, &'static str> {
         let dict = aosp_dict::parse(bytes)?;
-        let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
+        let mask = or_all(lang_mask);
         let mut tsv = String::with_capacity(dict.words.len() * 16);
         for (word, class) in &dict.words {
             // merge_dictionary splits columns on these characters.
@@ -21,16 +41,16 @@ impl PredictorEngine {
             tsv.push_str(&aosp_class_count(*class).to_string());
             tsv.push('\n');
         }
-        self.merge_words(&tsv, effective_mask, Source::AOSP);
+        self.merge_words(&tsv, mask, Source::AOSP);
 
         let lower: Vec<String> = dict.words.iter().map(|(w, _)| w.to_lowercase()).collect();
         let s = Arc::make_mut(&mut self.inner);
         // The file lists a word's pairs together.
         for pairs in dict.bigrams.chunk_by(|a, b| a.0 == b.0) {
             let nexts = pairs.iter().map(|&(_, next, lift)| (lower[next as usize].as_str(), lift * AOSP_NATS_PER_CLASS));
-            Self::add_pairs(s, &lower[pairs[0].0 as usize], nexts, effective_mask);
+            Self::add_pairs(s, &lower[pairs[0].0 as usize], nexts, mask);
         }
-        Self::merge_corpus_successors(s, &dict, &lower, effective_mask);
+        Self::merge_corpus_successors(s, &dict, &lower, mask);
         self.shrink();
         Ok(dict.words.len())
     }
@@ -48,9 +68,9 @@ impl PredictorEngine {
     }
 
     /// The pairs of the word before. After "dell'acqua" those of "acqua" do, if it has none itself.
-    pub(super) fn pairs_after(&self, prev: &str) -> Option<&Vec<CorpusBigram>> {
+    pub(super) fn pairs_after(&self, prev: &str) -> Option<&[CorpusBigram]> {
         let pairs = &self.inner.corpus_bigrams;
-        pairs.get(prev).or_else(|| pairs.get(prev.split_once('\'')?.1))
+        pairs.get(prev).or_else(|| pairs.get(prev.split_once('\'')?.1)).map(Vec::as_slice)
     }
 
     /// How much likelier `next` is after the word `pairs` are of, in nats; None if no language in use pairs them.
@@ -137,107 +157,27 @@ impl PredictorEngine {
 
     /// Merges the `suggested` most frequent words of a list, and those after them as `rare_words`.
     fn merge_most_frequent(&mut self, raw_text: &str, lang_mask: u8, source: Source, suggested: usize) {
-        let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
-        let mut rank_fallback: u32 = 60_000;
-        let mut parsed_entries: Vec<(String, u32, bool)> = Vec::with_capacity(raw_text.len() / 12 + 16);
-
-        for raw_line in raw_text.lines() {
-            let trimmed = raw_line.trim().trim_start_matches('\u{feff}');
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            let mut cols_iter = trimmed
-                .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-                .filter(|s| !s.is_empty());
-            let Some(c0) = cols_iter.next() else {
-                continue;
-            };
-            let c1 = cols_iter.next();
-            let c2 = cols_iter.next();
-
-            // Support both `word freq` and `rank word freq` formats
-            let (word_col, freq_col) = if let (Some(col1), Some(col2)) = (c1, c2) {
-                if c0.chars().all(|c| c.is_ascii_digit()) && col1.chars().any(|c| c.is_alphabetic()) {
-                    (col1, Some(col2))
-                } else {
-                    (c0, Some(col1))
-                }
-            } else {
-                (c0, c1)
-            };
-
-            let lower_word: String = word_col
-                .chars()
-                .map(normalize_apostrophe)
-                .flat_map(|c| c.to_lowercase())
-                .collect();
-            if !is_lexicon_word(&lower_word) {
-                continue;
-            }
-
-            let parsed_freq: u32 = match freq_col.and_then(|f| f.parse::<u64>().ok()) {
-                Some(raw_val) => {
-                    if raw_val > 10_000_000 {
-                        (10_000_000 + (raw_val / 1_000).min(u32::MAX as u64 - 10_000_000)) as u32
-                    } else {
-                        raw_val.max(1) as u32
-                    }
-                }
-                None => {
-                    let f = rank_fallback;
-                    rank_fallback = rank_fallback.saturating_sub(1).max(10);
-                    f
-                }
-            };
-
-            let lowercase = !word_col.starts_with(char::is_uppercase);
-            parsed_entries.push((lower_word, parsed_freq, lowercase));
-        }
-
-        if parsed_entries.is_empty() {
+        let words = word_list::parse(raw_text);
+        if words.is_empty() {
             return;
         }
-
-        // Bulk sort & deduplicate outside O(N^2) bucket scans
-        parsed_entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let mut deduped: Vec<(String, u32)> = Vec::with_capacity(parsed_entries.len());
-        let mut written_lowercase: Vec<bool> = Vec::with_capacity(parsed_entries.len());
-        for (w, f, lowercase) in parsed_entries {
-            if let (Some(last), Some(last_lowercase)) = (deduped.last_mut(), written_lowercase.last_mut()) {
-                if last.0 == w {
-                    last.1 = last.1.saturating_add(f);
-                    *last_lowercase |= lowercase;
-                    continue;
-                }
-            }
-            deduped.push((w, f));
-            written_lowercase.push(lowercase);
-        }
-
-        let least_suggested = if deduped.len() > suggested {
-            let mut freqs: Vec<u32> = deduped.iter().map(|w| w.1).collect();
-            *freqs.select_nth_unstable_by_key(suggested, |&f| Reverse(f)).1
-        } else {
-            0
-        };
-        let mut rare: Vec<u64> = Vec::new();
-
+        let mask = or_all(lang_mask);
+        let least_suggested = nth_highest_freq(&words, suggested);
         let s = Arc::make_mut(&mut self.inner);
-        let inv_sx = 1.0 / s.scale_x;
-        let inv_sy = 1.0 / s.scale_y;
-        let mut staged_buckets: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
         // French "ou"/"où" and "a"/"à" are distinct words that a fold would merge.
-        let indexed_freqs = if effective_mask & LANG_IT != 0 {
-            let (freqs, right) = Self::fold_italian_accent_variants(&deduped);
+        let freqs = if mask & LANG_IT != 0 {
+            let (freqs, right) = fold_italian_accent_variants(&words);
             if source.vouched {
-                s.folded_but_right.extend(right.into_iter().map(|i| deduped[i].0.clone()));
+                s.folded_but_right.extend(right.into_iter().map(|i| words[i].word.clone()));
             }
             freqs
         } else {
-            deduped.iter().map(|w| w.1).collect()
+            words.iter().map(|w| w.freq).collect()
         };
 
-        for (((word, _), freq), lowercase) in deduped.into_iter().zip(indexed_freqs).zip(written_lowercase) {
+        let mut rare: Vec<u64> = Vec::new();
+        let mut staged: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
+        for (ListedWord { word, lowercase, .. }, freq) in words.into_iter().zip(freqs) {
             if freq == 0 {
                 continue;
             }
@@ -246,105 +186,17 @@ impl PredictorEngine {
                 rare.push(if lowercase { word_hash(&word) } else { word_hash(&capitalized(&word)) });
                 continue;
             }
-            Self::insert_trie_only(s, &word, freq, effective_mask, source, lowercase);
-            if let Some(bucket_key) = Self::glide_bucket_key(&word) {
-                let is_personal = s
-                    .personal_words
-                    .iter()
-                    .any(|(pw, _)| pw.eq_ignore_ascii_case(&word));
-                let (keys, ideal_len) =
-                    Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
-                let entry = DictEntry::new(word, keys, ideal_len, is_personal, freq, effective_mask);
-                s.add_lang_total(freq, effective_mask);
-                staged_buckets.entry(bucket_key).or_default().push(entry);
+            s.insert_into_trie(&word, freq, mask, source, lowercase);
+            if let Some(ends) = glide_bucket_key(&word) {
+                s.add_lang_total(freq, mask);
+                staged.entry(ends).or_default().push(s.glide_entry(word, freq, mask));
             }
         }
-
-        for (_, words) in s.rare_words.iter_mut().enumerate().filter(|(bit, _)| effective_mask & (1 << bit) != 0) {
-            words.extend_from_slice(&rare);
-            words.sort_unstable();
-            words.dedup();
-            words.shrink_to_fit();
+        s.add_rare_words(&rare, mask);
+        // Whole buckets at a time: looking each word up in its bucket would take far longer.
+        for (ends, words) in staged {
+            s.merge_glide_bucket(ends, words);
         }
-
-        for (bucket_key, mut incoming) in staged_buckets {
-            let bucket = s.glide_buckets.entry(bucket_key).or_default();
-            if bucket.is_empty() {
-                *bucket = incoming;
-            } else {
-                bucket.append(&mut incoming);
-                bucket.sort_unstable_by(|a, b| a.word.cmp(&b.word));
-                bucket.dedup_by(|same, kept| {
-                    let is_same = same.word == kept.word;
-                    if is_same {
-                        kept.freq = kept.freq.saturating_add(same.freq);
-                        kept.freqs.merge(&same.freqs);
-                        kept.is_personal |= same.is_personal;
-                    }
-                    is_same
-                });
-            }
-            bucket.sort_unstable_by_key(|e| Reverse(e.freq));
-        }
-    }
-
-    /// Frequency each word is indexed with, 0 when it is folded into another spelling: the folded
-    /// spelling then is no word for typing either, so autocorrect writes the dominant one. With them
-    /// the folded words about as frequent as that one, which may be words too ("onesta"/"onestà").
-    ///
-    /// Subtitle-derived Italian lists spell many words both with and without the accent
-    /// ("perche"/"perché", "piu'"/"più"). A gesture cannot tell them apart, so the less frequent
-    /// spellings are folded into the dominant accented one, unless the plain word is clearly a
-    /// different, more common word ("la"/"là", "si"/"sì"). Only Italian orthography (grave
-    /// accents, "-ché") qualifies: Spanish acute pairs like "esta"/"está" are distinct words.
-    fn fold_italian_accent_variants(words: &[(String, u32)]) -> (Vec<u32>, Vec<usize>) {
-        let mut maybe_words = Vec::new();
-        let mut glide_freqs: Vec<u32> = words.iter().map(|w| w.1).collect();
-        let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
-        for (i, (w, _)) in words.iter().enumerate() {
-            // An inner apostrophe makes another word ("c'è" is not "ce"); only a trailing one
-            // stands for an accent.
-            if (w.is_ascii() && !w.ends_with('\'')) || w.trim_end_matches('\'').contains('\'') {
-                continue;
-            }
-            let base: String = w.chars().filter(|&c| c != '\'').map(Self::base_char).collect();
-            groups.entry(base).or_default().push(i);
-        }
-        let lists = |word: &str| words.binary_search_by(|(w, _)| w.as_str().cmp(word));
-        for (base, mut idxs) in groups {
-            if let Ok(plain) = lists(&base) {
-                // "penso" is no unaccented "pensò": encyclopedic lists favour the past, but people
-                // write the present far more often, so it takes the frequency of both.
-                let present = [("o", "are"), ("i", "ire")].iter().any(|(ending, infinitive)| {
-                    base.strip_suffix(ending).is_some_and(|stem| stem.len() >= 3 && lists(&format!("{stem}{infinitive}")).is_ok())
-                });
-                if present {
-                    for &i in &idxs {
-                        glide_freqs[plain] = glide_freqs[plain].saturating_add(words[i].1);
-                    }
-                    continue;
-                }
-                idxs.push(plain);
-            }
-            let Some(&acc) = idxs
-                .iter()
-                .filter(|&&i| words[i].0.chars().any(|c| "àèìòù".contains(c)) || words[i].0.ends_with("ché"))
-                .max_by_key(|&&i| words[i].1)
-            else {
-                continue;
-            };
-            let limit = words[acc].1.saturating_add(words[acc].1 / 2);
-            for i in idxs {
-                if i != acc && words[i].1 <= limit {
-                    glide_freqs[acc] = glide_freqs[acc].saturating_add(glide_freqs[i]);
-                    glide_freqs[i] = 0;
-                    if words[i].1.saturating_mul(FOLDED_WORD_RATIO) >= words[acc].1 {
-                        maybe_words.push(i);
-                    }
-                }
-            }
-        }
-        (glide_freqs, maybe_words)
     }
 
     pub fn insert_word(&mut self, raw_word: &str, freq: u32) {
@@ -353,8 +205,7 @@ impl PredictorEngine {
     }
 
     pub fn insert_word_with_lang(&mut self, raw_word: &str, freq: u32, lang_mask: u8) {
-        let s = Arc::make_mut(&mut self.inner);
-        Self::insert_word_internal(s, raw_word, freq, lang_mask, false);
+        Arc::make_mut(&mut self.inner).insert_word(raw_word, freq, lang_mask, false);
     }
 
     /// Takes back a boost `insert_word` gave in the active language, for a word the user undid.
@@ -363,17 +214,11 @@ impl PredictorEngine {
         let s = Arc::make_mut(&mut self.inner);
         let mask = s.active_lang_mask;
         let word = word.to_lowercase();
-        let Some(node) = Self::find_node(s, &word) else {
-            return;
-        };
-        let Some(freqs) = s.word_freqs.get_mut(s.nodes[node].word as usize) else {
-            return;
-        };
+        let Some(node) = s.find_node(word.chars()) else { return };
+        let Some(freqs) = s.word_freqs.get_mut(s.nodes[node].word as usize) else { return };
         freqs.take(boost, mask);
-        let Some(key) = Self::glide_bucket_key(&word) else {
-            return;
-        };
-        if let Some(bucket) = s.glide_buckets.get_mut(&key) {
+        let Some(ends) = glide_bucket_key(&word) else { return };
+        if let Some(bucket) = s.glide_buckets.get_mut(&ends) {
             if let Some(entry) = bucket.iter_mut().find(|e| e.word == word) {
                 entry.freq = entry.freq.saturating_sub(boost);
                 entry.freqs.take(boost, mask);
@@ -382,65 +227,17 @@ impl PredictorEngine {
         }
     }
 
-    fn find_node(s: &PredictorState, word: &str) -> Option<usize> {
-        word.chars().try_fold(0usize, |node, ch| s.nodes[node].find_child(ch))
-    }
-
-    /// The first and last letters of `word`, or None with fewer than two to draw a line between.
-    pub(super) fn glide_bucket_key(word: &str) -> Option<(char, char)> {
-        let mut letters = word.chars().map(Self::base_char).filter(char::is_ascii_lowercase);
-        let first = letters.next()?;
-        Some((first, letters.next_back()?))
-    }
-
-    fn insert_trie_only(s: &mut PredictorState, word: &str, freq: u32, effective_mask: u8, source: Source, lowercase: bool) {
-        let mut curr = 0usize;
-        if freq > s.nodes[curr].max_subtree_freq {
-            s.nodes[curr].max_subtree_freq = freq;
-        }
-        for ch in word.chars() {
-            let next_candidate = s.nodes.len();
-            let child_idx = s.nodes[curr].get_or_insert_child(ch, next_candidate);
-            if child_idx == next_candidate {
-                s.nodes.push(TrieNode::new());
-            }
-            curr = child_idx;
-            if freq > s.nodes[curr].max_subtree_freq {
-                s.nodes[curr].max_subtree_freq = freq;
-            }
-        }
-        if s.nodes[curr].word == NO_WORD {
-            s.nodes[curr].word = s.word_freqs.len() as u32;
-            s.word_freqs.push(LangFreqs::default());
-        }
-        let freqs = &mut s.word_freqs[s.nodes[curr].word as usize];
-        freqs.add(freq, effective_mask);
-        if source.vouched {
-            freqs.vouched |= effective_mask;
-        }
-        if lowercase {
-            freqs.lowercase |= effective_mask;
-        }
-        freqs.listed |= source.listed;
-        let best = freqs.max_in(LANG_ALL);
-        if best > s.nodes[curr].max_subtree_freq {
-            s.nodes[curr].max_subtree_freq = best;
-        }
-    }
-
     /// The frequencies of `word` (lowercase) if the trie holds it.
     pub(super) fn lexicon_freqs(&self, word: &str) -> Option<&LangFreqs> {
-        let s = &self.inner;
-        s.word_freqs_of(&s.nodes[Self::find_node(s, word)?])
+        self.inner.freqs_spelled(word.chars())
     }
 
     /// Whether `word` is one of the `rare_words` of the languages in `mask`, in lowercase or as written.
     pub(super) fn is_rare_word(&self, word: &str, mask: u8) -> bool {
         let word: String = word.chars().map(normalize_apostrophe).collect();
         let lower = word_hash(&word.to_lowercase());
-        let name = if word.starts_with(char::is_uppercase) { word_hash(&capitalized(&word)) } else { lower };
-        (0..LANG_COUNT)
-            .filter(|bit| mask & (1 << bit) != 0)
+        let name = if word.starts_with(char::is_uppercase) { word_hash(&capitalized(&word.to_lowercase())) } else { lower };
+        langs_in(mask)
             .map(|bit| &self.inner.rare_words[bit])
             .any(|words| words.binary_search(&lower).is_ok() || words.binary_search(&name).is_ok())
     }
@@ -457,46 +254,181 @@ impl PredictorEngine {
             _ => word,
         }
     }
+}
 
-    pub(super) fn insert_word_internal(
-        s: &mut PredictorState,
-        raw_word: &str,
-        freq: u32,
-        lang_mask: u8,
-        force_personal: bool,
-    ) {
-        let word: String = raw_word
-            .trim()
-            .trim_start_matches('\u{feff}')
-            .chars()
-            .flat_map(|c| c.to_lowercase())
-            .collect();
+impl PredictorState {
+    /// The node `letters` lead to.
+    fn find_node(&self, mut letters: impl Iterator<Item = char>) -> Option<usize> {
+        letters.try_fold(0, |node, ch| self.nodes[node].find_child(ch))
+    }
+
+    /// The frequencies of the word `letters` spell, if the trie holds it.
+    pub(super) fn freqs_spelled(&self, letters: impl Iterator<Item = char>) -> Option<&LangFreqs> {
+        self.word_freqs_of(&self.nodes[self.find_node(letters)?])
+    }
+
+    /// Adds a word the user wrote or, with `personal`, one of their dictionary.
+    pub(super) fn insert_word(&mut self, raw_word: &str, freq: u32, lang_mask: u8, personal: bool) {
+        let word: String = raw_word.trim().trim_start_matches('\u{feff}').chars().flat_map(char::to_lowercase).collect();
         if word.is_empty() {
             return;
         }
-        let effective_mask = if lang_mask == 0 { LANG_ALL } else { lang_mask };
-        Self::insert_trie_only(s, &word, freq, effective_mask, Source::USER, true);
+        let mask = or_all(lang_mask);
+        self.insert_into_trie(&word, freq, mask, Source::USER, true);
+        let Some(ends) = glide_bucket_key(&word) else { return };
+        if !personal {
+            self.add_lang_total(freq, mask);
+        }
+        let mut entry = self.glide_entry(word, freq, mask);
+        entry.is_personal |= personal;
+        let bucket = self.glide_buckets.entry(ends).or_default();
+        match bucket.iter_mut().find(|e| e.word == entry.word) {
+            Some(known) => {
+                known.add_freq(freq, mask);
+                known.is_personal |= entry.is_personal;
+            }
+            None => bucket.push(entry),
+        }
+        bucket.sort_unstable_by_key(|e| Reverse(e.freq));
+    }
 
-        if let Some(bucket_key) = Self::glide_bucket_key(&word) {
-            let is_personal = force_personal
-                || s.personal_words
-                    .iter()
-                    .any(|(pw, _)| pw.eq_ignore_ascii_case(&word));
-            let inv_sx = 1.0 / s.scale_x;
-            let inv_sy = 1.0 / s.scale_y;
-            let (keys, ideal_len) =
-                Self::build_key_seq_and_len(&s.key_coords, inv_sx, inv_sy, &word);
-            if !force_personal {
-                s.add_lang_total(freq, effective_mask);
+    fn insert_into_trie(&mut self, word: &str, freq: u32, mask: u8, source: Source, lowercase: bool) {
+        let mut at = 0;
+        self.nodes[at].max_subtree_freq = self.nodes[at].max_subtree_freq.max(freq);
+        for ch in word.chars() {
+            let new = self.nodes.len();
+            at = self.nodes[at].get_or_insert_child(ch, new);
+            if at == new {
+                self.nodes.push(TrieNode::new());
             }
-            let bucket = s.glide_buckets.entry(bucket_key).or_default();
-            if let Some(existing) = bucket.iter_mut().find(|e| e.word == word) {
-                existing.add_freq(freq, effective_mask);
-                existing.is_personal |= is_personal;
-            } else {
-                bucket.push(DictEntry::new(word, keys, ideal_len, is_personal, freq, effective_mask));
-            }
-            bucket.sort_unstable_by_key(|e| Reverse(e.freq));
+            self.nodes[at].max_subtree_freq = self.nodes[at].max_subtree_freq.max(freq);
+        }
+        let node = &mut self.nodes[at];
+        if node.word == NO_WORD {
+            node.word = self.word_freqs.len() as u32;
+            self.word_freqs.push(LangFreqs::default());
+        }
+        let freqs = &mut self.word_freqs[node.word as usize];
+        freqs.add(freq, mask);
+        freqs.listed |= source.listed;
+        if source.vouched {
+            freqs.vouched |= mask;
+        }
+        if lowercase {
+            freqs.lowercase |= mask;
+        }
+        node.max_subtree_freq = node.max_subtree_freq.max(freqs.max_in(LANG_ALL));
+    }
+
+    fn glide_entry(&self, word: String, freq: u32, mask: u8) -> DictEntry {
+        let is_personal = self.personal_words.iter().any(|(own, _)| own.eq_ignore_ascii_case(&word));
+        let swipe = swipe_of(&word, &self.key_coords, self.scale_x, self.scale_y);
+        DictEntry::new(word, swipe, is_personal, freq, mask)
+    }
+
+    /// Adds `words`, sorted and each there once, to those that begin and end on the same keys.
+    fn merge_glide_bucket(&mut self, ends: (char, char), mut words: Vec<DictEntry>) {
+        let bucket = self.glide_buckets.entry(ends).or_default();
+        if bucket.is_empty() {
+            *bucket = words;
+        } else {
+            bucket.append(&mut words);
+            bucket.sort_unstable_by(|a, b| a.word.cmp(&b.word));
+            bucket.dedup_by(|again, kept| {
+                let same = again.word == kept.word;
+                if same {
+                    kept.freq = kept.freq.saturating_add(again.freq);
+                    kept.freqs.merge(&again.freqs);
+                    kept.is_personal |= again.is_personal;
+                }
+                same
+            });
+        }
+        bucket.sort_unstable_by_key(|e| Reverse(e.freq));
+    }
+
+    fn add_rare_words(&mut self, hashes: &[u64], mask: u8) {
+        for bit in langs_in(mask) {
+            let words = &mut self.rare_words[bit];
+            words.extend_from_slice(hashes);
+            words.sort_unstable();
+            words.dedup();
+            words.shrink_to_fit();
         }
     }
+}
+
+/// The first and last letters of `word`, or None with fewer than two to draw a line between.
+pub(super) fn glide_bucket_key(word: &str) -> Option<(char, char)> {
+    let mut letters = word.chars().map(base_char).filter(char::is_ascii_lowercase);
+    let first = letters.next()?;
+    Some((first, letters.next_back()?))
+}
+
+/// The frequency only `n` of `words` are above, 0 when there are no more than that.
+fn nth_highest_freq(words: &[ListedWord], n: usize) -> u32 {
+    if words.len() <= n {
+        return 0;
+    }
+    let mut freqs: Vec<u32> = words.iter().map(|w| w.freq).collect();
+    *freqs.select_nth_unstable_by_key(n, |&freq| Reverse(freq)).1
+}
+
+/// Frequency each word is indexed with, 0 when it is folded into another spelling: the folded
+/// spelling then is no word for typing either, so autocorrect writes the dominant one. With them
+/// the folded words about as frequent as that one, which may be words too ("onesta"/"onestà").
+///
+/// Subtitle-derived Italian lists spell many words both with and without the accent
+/// ("perche"/"perché", "piu'"/"più"). A gesture cannot tell them apart, so the less frequent
+/// spellings are folded into the dominant accented one, unless the plain word is clearly a
+/// different, more common word ("la"/"là", "si"/"sì"). Only Italian orthography (grave
+/// accents, "-ché") qualifies: Spanish acute pairs like "esta"/"está" are distinct words.
+fn fold_italian_accent_variants(words: &[ListedWord]) -> (Vec<u32>, Vec<usize>) {
+    let mut maybe_words = Vec::new();
+    let mut freqs: Vec<u32> = words.iter().map(|w| w.freq).collect();
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, w) in words.iter().map(|w| &w.word).enumerate() {
+        // An inner apostrophe makes another word ("c'è" is not "ce"); only a trailing one
+        // stands for an accent.
+        if (w.is_ascii() && !w.ends_with('\'')) || w.trim_end_matches('\'').contains('\'') {
+            continue;
+        }
+        let base: String = w.chars().filter(|&c| c != '\'').map(base_char).collect();
+        groups.entry(base).or_default().push(i);
+    }
+    let lists = |word: &str| words.binary_search_by(|w| w.word.as_str().cmp(word));
+    for (base, mut idxs) in groups {
+        if let Ok(plain) = lists(&base) {
+            // "penso" is no unaccented "pensò": encyclopedic lists favour the past, but people
+            // write the present far more often, so it takes the frequency of both.
+            let present = [("o", "are"), ("i", "ire")].iter().any(|(ending, infinitive)| {
+                base.strip_suffix(ending).is_some_and(|stem| stem.len() >= 3 && lists(&format!("{stem}{infinitive}")).is_ok())
+            });
+            if present {
+                for &i in &idxs {
+                    freqs[plain] = freqs[plain].saturating_add(words[i].freq);
+                }
+                continue;
+            }
+            idxs.push(plain);
+        }
+        let Some(&acc) = idxs
+            .iter()
+            .filter(|&&i| words[i].word.chars().any(|c| "àèìòù".contains(c)) || words[i].word.ends_with("ché"))
+            .max_by_key(|&&i| words[i].freq)
+        else {
+            continue;
+        };
+        let limit = words[acc].freq.saturating_add(words[acc].freq / 2);
+        for i in idxs {
+            if i != acc && words[i].freq <= limit {
+                freqs[acc] = freqs[acc].saturating_add(freqs[i]);
+                freqs[i] = 0;
+                if words[i].freq.saturating_mul(FOLDED_WORD_RATIO) >= words[acc].freq {
+                    maybe_words.push(i);
+                }
+            }
+        }
+    }
+    (freqs, maybe_words)
 }

@@ -18,40 +18,36 @@ impl PredictorEngine {
     pub fn follow_sentence(&mut self, recent: &str) {
         let s = &self.inner;
         let least_known = KNOWN_LANGUAGE_SHARE * s.active_total();
-        let in_use = |bit: &usize| s.active_lang_mask & (1 << bit) != 0 && s.lang_totals[*bit] as f32 >= least_known;
+        let known = |bit: &usize| s.lang_totals[*bit] as f32 >= least_known;
+        let in_use = || langs_in(s.active_lang_mask).filter(known);
         let mut evidence = [0.0f32; LANG_COUNT];
         let mut worth = 1.0;
         let words = recent
             .rsplit(|c: char| !c.is_alphabetic() && normalize_apostrophe(c) != '\'')
             .filter(|w| !w.is_empty());
         for word in words {
-            let node = word
-                .chars()
-                .map(normalize_apostrophe)
-                .flat_map(char::to_lowercase)
-                .try_fold(0usize, |node, ch| s.nodes[node].find_child(ch));
-            let Some(freqs) = node.and_then(|node| s.word_freqs_of(&s.nodes[node])) else { continue };
+            let letters = word.chars().map(normalize_apostrophe).flat_map(char::to_lowercase);
+            let Some(freqs) = s.freqs_spelled(letters) else { continue };
             if freqs.mask & s.active_lang_mask == 0 {
                 continue;
             }
             let ln_p = |bit: usize| (freqs.by_lang[bit].max(1) as f32 / s.lang_totals[bit].max(1) as f32).ln();
-            let best = (0..LANG_COUNT).filter(in_use).map(ln_p).fold(f32::NEG_INFINITY, f32::max);
-            for bit in (0..LANG_COUNT).filter(in_use) {
+            let best = in_use().map(ln_p).fold(f32::NEG_INFINITY, f32::max);
+            for bit in in_use() {
                 evidence[bit] += worth * (ln_p(bit) - best).max(-WORD_EVIDENCE_MAX);
             }
             worth *= WORD_EVIDENCE_DECAY;
         }
-        let best = (0..LANG_COUNT).filter(in_use).map(|bit| evidence[bit]).fold(f32::NEG_INFINITY, f32::max);
-        self.lang_weights = std::array::from_fn(|bit| {
-            if in_use(&bit) { (evidence[bit] - best).max(UNLIKELY_LANGUAGE_MIN).exp() } else { 1.0 }
-        });
+        let best = in_use().map(|bit| evidence[bit]).fold(f32::NEG_INFINITY, f32::max);
+        let mut weights = [1.0; LANG_COUNT];
+        for bit in in_use() {
+            weights[bit] = (evidence[bit] - best).max(UNLIKELY_LANGUAGE_MIN).exp();
+        }
+        self.lang_weights = weights;
     }
 
     /// The weight of the likeliest of the languages in `mask`.
     pub(super) fn lang_weight(&self, mask: u8) -> f32 {
-        (0..LANG_COUNT)
-            .filter(|&bit| mask & (1 << bit) != 0)
-            .map(|bit| self.lang_weights[bit])
-            .fold(f32::MIN_POSITIVE, f32::max)
+        langs_in(mask).map(|bit| self.lang_weights[bit]).fold(f32::MIN_POSITIVE, f32::max)
     }
 }

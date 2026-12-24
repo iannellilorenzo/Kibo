@@ -146,7 +146,7 @@ pub(super) fn read_dict(var: &str) -> Option<EvalDict> {
     words.sort_by(|a, b| b.1.cmp(&a.1));
     let text = words
         .iter()
-        .map(|(w, class)| format!("{w} {}\n", aosp_class_count(*class)))
+        .map(|(w, class)| format!("{w} {}\n", dictionary::aosp_class_count(*class)))
         .collect();
     Some(EvalDict { text, aosp: Some(bytes), pairs })
 }

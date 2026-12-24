@@ -65,6 +65,16 @@ class CursorEditorTest {
     }
 
     @Test
+    fun aLongParagraphIsCrossedWhole() {
+        val field = FakeTextField("first\n$long|\nlast").apply { extracts = true }
+        assertTrue(editor.moveToLineEdge(field, toEnd = false))
+        assertEquals("first\n|$long\nlast", field.toString())
+        assertTrue(editor.moveToLineEdge(field, toEnd = true))
+        assertEquals("first\n$long|\nlast", field.toString())
+        assertFalse("already there", editor.moveToLineEdge(field, toEnd = true))
+    }
+
+    @Test
     fun aPartlySelectedWordIsSelectedWhole() {
         val field = FakeTextField("say he[ll]o now")
         assertTrue(editor.selectWord(field))

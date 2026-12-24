@@ -98,8 +98,15 @@ internal class CursorEditor(
 
     fun moveToLineEdge(ic: InputConnection, toEnd: Boolean): Boolean {
         val (start, end) = selection(ic) ?: return false
-        val text = textBesideFocus(ic, start, end, toEnd, LINE_WINDOW) ?: return false
-        val delta = if (toEnd) TextScan.lineForward(text) else TextScan.lineBack(text)
+        var window = LINE_WINDOW
+        var delta: Int
+        do {
+            val text = textBesideFocus(ic, start, end, toEnd, window) ?: return false
+            delta = if (toEnd) TextScan.lineForward(text) else TextScan.lineBack(text)
+            // No line break in all that was asked for: the paragraph goes on.
+            val cutShort = delta >= window && window < MAX_LINE_WINDOW
+            window *= 8
+        } while (cutShort)
         if (delta <= 0) return false
         val focus = focus(start, end, toEnd)
         return moveFocusTo(ic, if (toEnd) focus + delta else (focus - delta).coerceAtLeast(0))
@@ -188,6 +195,7 @@ internal class CursorEditor(
     private companion object {
         const val WORD_WINDOW = 64
         const val LINE_WINDOW = 512
+        const val MAX_LINE_WINDOW = 32_768
     }
 }
 

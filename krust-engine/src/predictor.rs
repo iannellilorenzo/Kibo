@@ -116,15 +116,19 @@ const SWAPPED_LETTERS_COST: f32 = 1.3;
 const COMPLETED_LETTER_COST: f32 = 0.38;
 const WHOLE_WORD_COST: f32 = 1.0;
 /// Converts the cost of slips into the scale of `TYPING_FREQ_W`.
-const SLIP_W: f32 = 1.45;
+const SLIP_W: f32 = 1.6;
 /// A tap read as a neighbouring key: a fixed price, plus how much farther (squared, in key units)
 /// the tap landed from that key than from the one it hit. A tap on the border between two keys
 /// is then almost free to read either way, one in the middle of a key is not. Measured with
 /// `typing_eval`, like the constants around it.
 const NEIGHBOUR_TAP_COST: f32 = 0.1;
-const NEIGHBOUR_TAP_W: f32 = 0.8;
-/// Farthest a slip may be, as a cost, to turn the start of an elision into a known one.
-const ELISION_SLIP_MAX_COST: f32 = 1.0;
+const NEIGHBOUR_TAP_W: f32 = 1.0;
+/// Up to this cost a tap is imprecise rather than wrong, and does not count among the edits a word
+/// may need: it landed a fifth of a key or more off the middle of the key hit, towards the one meant.
+const NEAR_TAP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 0.6 * NEIGHBOUR_TAP_W;
+/// Farthest a slip may be, as a cost, to turn the start of an elision into a known one: a tap in the
+/// middle of the next key, or a little past it.
+const ELISION_SLIP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 1.125 * NEIGHBOUR_TAP_W;
 /// Share of the glide's sentence context a typed word gets. Capped below `SPELLED_WORD_MARGIN`,
 /// so context ranks the corrections of a typo but never overrides a word typed correctly.
 const TYPING_CONTEXT_W: f32 = TYPING_FREQ_W / 0.85;

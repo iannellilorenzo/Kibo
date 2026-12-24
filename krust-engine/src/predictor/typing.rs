@@ -531,11 +531,14 @@ impl PredictorEngine {
                 let node = &s.nodes[state.node_idx];
                 for (edge_ch, child_idx) in node.children() {
                     let is_same = typed_base == Self::base_char(edge_ch);
-                    let edits = if is_same { state.edits } else { state.edits.saturating_add(1) };
+                    let sub_cost = self.spatial_cost(tap, typed_ch, edge_ch);
+                    // A tap that landed near the key meant is no edit: its cost says how unlikely it is,
+                    // and in a hurry most letters of a word may be such taps.
+                    let is_near = tap.is_some() && sub_cost <= NEAR_TAP_MAX_COST;
+                    let edits = if is_same || is_near { state.edits } else { state.edits + 1 };
                     if edits > max_edits {
                         continue;
                     }
-                    let sub_cost = self.spatial_cost(tap, typed_ch, edge_ch);
                     let pos_weight = if step == 0 && !is_same { 1.35 } else { 1.0 };
                     let path = sc.extend_path(state.path, edge_ch);
                     sc.next.push(BeamState {
@@ -632,6 +635,9 @@ impl PredictorEngine {
         let title_case = sc.input.first().is_some_and(|c| c.is_uppercase());
         // Nobody types one by accident: "dov'e" is "dov'è", never "dove".
         let has_apostrophe = sc.input[..sc.input.len() - 1].contains(&'\'');
+        let is_elision = typed_word
+            .rsplit_once(|c| normalize_apostrophe(c) == '\'')
+            .is_some_and(|(head, tail)| !tail.is_empty() && self.elides(head));
         let means_a_name = Self::starts_a_name(typed_word, prev_word);
         for i in 0..sc.candidates.len() {
             let candidate = sc.candidates[i];
@@ -662,13 +668,18 @@ impl PredictorEngine {
             if !skeleton(&sc.word).eq(skeleton(&sc.typed_lower)) {
                 continue;
             }
+            let drops_apostrophe = has_apostrophe && !sc.word.contains('\'');
+            // "l'etto" is an article and a word, whatever "letto" is.
+            if drops_apostrophe && is_elision {
+                continue;
+            }
             spells_a_word = true;
             let vouched = freqs.vouched & s.active_lang_mask != 0;
             spells_a_vouched_word |= vouched;
-            let typed = sc.word == sc.typed_lower;
-            if has_apostrophe && !sc.word.contains('\'') {
+            if drops_apostrophe {
                 continue;
             }
+            let typed = sc.word == sc.typed_lower;
             let is_name = freqs.is_name_in(s.active_lang_mask) && !is_english_i(&sc.word);
             sc.candidates[i].margin = match (is_name && !means_a_name, typed) {
                 (true, true) if title_case => CAPITAL_NAME_MARGIN,

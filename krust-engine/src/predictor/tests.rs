@@ -1045,6 +1045,44 @@ fn an_apostrophe_typed_inside_a_word_is_meant() {
 }
 
 #[test]
+fn the_word_after_an_elision_may_make_another_with_it() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary(include_str!("../../../app/src/main/assets/common_it.tsv"), LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    for typed in ["l'etto", "d'ante", "l'oro", "L'una", "l'ente"] {
+        assert_eq!(written(&engine, typed, ""), typed);
+    }
+    assert_eq!(written(&engine, "so'no", ""), "sono", "nothing is shortened to so'");
+}
+
+/// Types `meant` with every tap of `slips` just past the border of the key next to it.
+fn typed_past_borders(engine: &PredictorEngine, meant: &str, slips: &[(usize, char)]) -> String {
+    let key = |c| PredictorEngine::letter_index(&engine.inner.key_coords, c).and_then(|i| engine.inner.key_coords[i]).unwrap();
+    let mut typed: Vec<char> = meant.chars().collect();
+    let (mut xs, mut ys): (Vec<f32>, Vec<f32>) = typed.iter().map(|&c| key(c)).unzip();
+    for &(at, hit) in slips {
+        let ((mx, my), (hx, hy)) = (key(typed[at]), key(hit));
+        (xs[at], ys[at]) = (mx + (hx - mx) * 0.6, my + (hy - my) * 0.6);
+        typed[at] = hit;
+    }
+    engine.predict(&typed.iter().collect::<String>(), &xs, &ys, "", 3).first().cloned().unwrap_or_default()
+}
+
+#[test]
+fn many_taps_just_past_a_border_still_spell_the_word() {
+    let engine = engine_with("treno\t50000\ndomani\t90000\nsera\t60000\n", LANG_IT);
+    assert_eq!(typed_past_borders(&engine, "treno", &[(0, 'y'), (2, 'r'), (4, 'i')]), "treno");
+    assert_eq!(typed_past_borders(&engine, "sera", &[(0, 'd'), (1, 'w')]), "sera");
+    assert_eq!(typed_past_borders(&engine, "domani", &[(0, 's'), (1, 'i'), (3, 's'), (4, 'b')]), "domani");
+    // Without taps nothing tells how near they were.
+    assert_eq!(written(&engine, "yrrni", ""), "yrrni");
+
+    // The app never writes over a single letter, but the bar offers the one meant.
+    let engine = engine_with("e\t580000\nera\t60000\nre\t500\n", LANG_IT);
+    assert_eq!(typed_past_borders(&engine, "e", &[(0, 'r')]), "e");
+}
+
+#[test]
 fn an_elision_begun_goes_on_with_the_listed_one() {
     let engine = engine_with("altri\t43000\naltra\t3000\nun'altra\t8000\n", LANG_IT);
     assert_eq!(written(&engine, "un'altr", ""), "un'altra");

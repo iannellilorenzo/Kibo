@@ -372,6 +372,7 @@ impl PredictorEngine {
             && self.is_rare_word(typed_word, self.inner.active_lang_mask);
         let written = self
             .everyday_slip(typed_word)
+            .or_else(|| self.accented_after(typed_word, prev_word))
             .or_else(|| rare.then(|| typed_word.to_string()))
             .or_else(|| {
                 let form = self.unlisted_italian(typed_word)?;

@@ -45,6 +45,23 @@ pub(super) const ELIDED: &[&str] = &[
 /// Words an apostrophe cuts short, where it stands for no accent: "po'", "fa'".
 const CUT_SHORT: &[&str] = &["po", "di", "da", "fa", "va", "sta", "be", "to", "mo", "de", "ca"];
 
+/// Words that are others without their accent, and what they never come after unless they lack it.
+/// Only where nobody who writes with accents would mean the bare word: "Marco arrivo" may well be
+/// a message to Marco, and "non da" goes on with "solo".
+const ACCENTED_AFTER: &[(&str, &str, &[&str])] = &[
+    ("e", "è", &["non", "si", "mi", "ti", "ci", "vi", "gli", "che", "chi", "qual", "ma", "ed"]),
+    ("da", "dà", &["mi", "ti", "ci", "vi", "gli", "le", "lo"]),
+    ("li", "lì", &[
+        "da", "di", "fin", "è", "era", "sono", "sei", "siamo", "ero", "eri", "erano", "sta", "stai", "resta", "rimani",
+        "andare", "andato", "andata", "stare", "stato", "stata", "essere", "arrivare", "entrare",
+    ]),
+    ("te", "tè", &["il", "un", "del"]),
+    ("si", "sì", &["di"]),
+    ("papa", "papà", &["mio", "tuo"]),
+    ("meta", "metà", &["a"]),
+    ("faro", "farò", &["io", "non", "lo", "la", "le", "mi", "ti", "ci", "vi", "gli"]),
+];
+
 impl PredictorEngine {
     fn lists_italian(&self, parts: &[&str]) -> bool {
         let s = &self.inner;
@@ -120,6 +137,17 @@ impl PredictorEngine {
             return Some(typed.to_string());
         }
         self.future_without_accent(&lower).map(|word| Self::with_case_of(typed, word))
+    }
+
+    /// What `typed` stands for where the word before leaves no doubt that it lacks an accent.
+    pub(super) fn accented_after(&self, typed: &str, prev_word: &str) -> Option<String> {
+        if self.inner.active_lang_mask & LANG_IT == 0 {
+            return None;
+        }
+        let &(_, accented, _) = ACCENTED_AFTER.iter().find(|(bare, _, before)| {
+            bare.chars().eq(typed.chars().flat_map(char::to_lowercase)) && before.contains(&prev_word)
+        })?;
+        (!self.inner.blocked_words.contains(accented)).then(|| Self::with_case_of(typed, accented.to_string()))
     }
 
     /// Only futures: a past such as "pensò" without its accent is the present "penso".

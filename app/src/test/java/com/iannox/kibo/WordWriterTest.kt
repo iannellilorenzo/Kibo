@@ -5,6 +5,7 @@ import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
 import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,6 +108,7 @@ class WordWriterTest {
     private fun cursor() = text.toString().indexOf('|')
     private fun type(keys: String) = keys.forEach { edit { writer.onKey(KrustBridge.ACTION_COMMIT_CHAR, it.code) } }
     private fun backspace() = edit { writer.onKey(KrustBridge.ACTION_BACKSPACE, 0) }
+    private fun deleteWord() = edit { writer.onKey(KrustBridge.ACTION_DELETE_WORD, 0) }
     private fun enter() = edit { writer.onKey(KrustBridge.ACTION_ENTER, 0) }
     private fun pick(word: String) = edit { writer.onSuggestionPicked(word) }
     private fun glide(vararg words: String, shift: Int = KrustBridge.SHIFT_OFF) =
@@ -285,6 +287,142 @@ class WordWriterTest {
         openField()
         type("i ")
         shows("i |")
+    }
+
+    @Test
+    fun theBarAnnouncesThePronounToo() {
+        engine.readings["i"] = listOf("i", "in", "is")
+        type("i")
+        assertEquals(listOf("I", "in", "is"), bar.shown)
+        assertTrue(bar.replaces)
+    }
+
+    @Test
+    fun aWordInsideALongAddressIsLeftAloneAsTheBarSays() {
+        val address = "kibo.rs/" + "a-".repeat(24) + "teh"
+        openField("$address|")
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("$address |")
+    }
+
+    @Test
+    fun aBarBuiltAnewAnnouncesTheCorrectionAgain() {
+        type("teh")
+        for (startOver in listOf(writer::resumeField, { writer.showField(sameField = true) })) {
+            bar.updateSuggestions(emptyList())
+            startOver()
+            assertEquals("the", bar.shown.firstOrNull())
+            assertTrue(bar.replaces)
+        }
+    }
+
+    @Test
+    fun theSameWordInAnotherFieldIsReadAnew() {
+        type("teh")
+        openField("teh|", WritingField(autoCorrectAllowed = false))
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("teh |")
+    }
+
+    @Test
+    fun aCorrectionIsNotCorrectedAgainWhileItsOriginalIsOffered() {
+        engine.readings["the"] = listOf("they", "the")
+        type("teh cat ")
+        tapAt(3)
+        assertEquals("teh", bar.original)
+        type(" ")
+        shows("the | cat ")
+    }
+
+    @Test
+    fun aCorrectionUndoneIsNotMadeOnTheSameWordTypedOn() {
+        engine.readings["tehh"] = listOf("the", "teeth")
+        type("teh ")
+        backspace()
+        type("h")
+        assertEquals("the", bar.shown.first())
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("tehh |")
+    }
+
+    @Test
+    fun aWordDeletedIsNotWrittenBackCorrected() {
+        type("i")
+        backspace()
+        type(" ")
+        shows(" |")
+        openField()
+        type("teh")
+        deleteWord()
+        type(" ")
+        shows(" |")
+        openField()
+        type("teh")
+        tapAt(0)
+        type(",")
+        shows(",|teh")
+    }
+
+    @Test
+    fun aSwipeThatReadsNoWordLeavesTheOneBeforeInTheBar() {
+        type("teh")
+        glide()
+        assertEquals("the", bar.shown.firstOrNull())
+        assertTrue(bar.replaces)
+    }
+
+    @Test
+    fun theOriginalPutBackFromTheBarStays() {
+        type("teh, ")
+        tapAt(3)
+        edit { writer.revertCorrection() }
+        shows("teh|, ")
+        assertFalse(bar.replaces)
+        type(" ")
+        shows("teh |, ")
+    }
+
+    @Test
+    fun spaceAlwaysWritesWhatTheBarSays() {
+        engine.readings += mapOf(
+            "i" to listOf("i", "it"), "it" to listOf("it", "hit"), "hte" to listOf("the", "hate"),
+            "tehh" to listOf("the", "teeth"), "et" to listOf("at", "get"), "the" to listOf("the", "they"),
+            "eh" to listOf("he", "eh"), "tt" to emptyList(), "hi" to listOf("his", "hi"), "ti" to listOf("TI", "tip")
+        )
+        val random = Random(7)
+        repeat(400) { round ->
+            TrustStore.corrections.clear(context)
+            LearnedWords.clear(context)
+            openField()
+            // A second Space ends the sentence, which the bar has no part in.
+            set("double_space_period", false)
+            val keys = StringBuilder()
+            repeat(40) {
+                when (random.nextInt(16)) {
+                    in 0..6 -> "tehi"[random.nextInt(4)].let { keys.append(it); type(it.toString()) }
+                    7 -> { keys.append('<'); backspace() }
+                    8 -> { keys.append("<<"); deleteWord() }
+                    9 -> { keys.append("~"); glide() }
+                    10 -> { keys.append("^"); if (bar.original != null) edit { writer.revertCorrection() } }
+                    11, 12 -> random.nextInt(cursor() + 1).let { keys.append("[$it]"); tapAt(it) }
+                    else -> {
+                        val end = if (random.nextInt(3) == 0) "," else " "
+                        val before = text.toString().substringBefore('|')
+                        val typed = TextScan.wordAtEnd(before)
+                        val announced = bar.shown.firstOrNull().takeIf { bar.replaces && bar.original == null }
+                        type(end)
+                        keys.append(end)
+                        val now = text.toString().substringBefore('|')
+                        // A soft space may be confirmed, or give way to the comma: no word is touched then.
+                        val untouched = announced == null && now.filter(Char::isLetter) == before.filter(Char::isLetter)
+                        if (!untouched) assertEquals("round $round: $keys", before.removeSuffix(typed) + announced + end, now)
+                    }
+                }
+            }
+        }
     }
 
     @Test

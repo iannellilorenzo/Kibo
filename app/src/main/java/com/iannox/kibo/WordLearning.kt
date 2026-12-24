@@ -25,13 +25,24 @@ internal class WordLearning(
     /** Undone by Backspace right after it was made, so the next Space keeps its original. */
     private var undoneCorrection: AutoCorrections.Record? = null
 
+    /** Taken back by Backspace or from the bar: not to be made again on the word being written. */
+    private var declined: AutoCorrections.Record? = null
+
     /** The word a correction was just undone on, not to be corrected again. */
     val insistedWord: String? get() = undoneCorrection?.original
+
+    /** Whether [correction] of [typed] is the one just undone: on the same word, or on it typed further. */
+    fun isDeclined(typed: String, correction: String): Boolean {
+        val taken = declined ?: return false
+        return typed == taken.original ||
+            (correction.equals(taken.replacement, ignoreCase = true) && taken.wasWrong(typed))
+    }
 
     fun startField(allowed: Boolean) {
         this.allowed = allowed
         written.clear()
         undoneCorrection = null
+        declined = null
         deletedGlide = null
         GlideSampleRecorder.flush(context)
     }
@@ -112,10 +123,12 @@ internal class WordLearning(
     fun onCorrectionUndone(rec: AutoCorrections.Record) {
         unlearnCorrection(rec)
         undoneCorrection = rec
+        declined = rec
     }
 
     /** The word a correction was undone on ended as [written], which tells whether it was wrong. */
     fun settleUndoneCorrection(written: String) {
+        declined = null
         val undone = undoneCorrection ?: return
         undoneCorrection = null
         if (allowed && undone.wasWrong(written)) distrustCorrection(undone.replacement)
@@ -123,12 +136,14 @@ internal class WordLearning(
 
     /** The word went into a shortcut or an address, which says nothing about the correction. */
     fun dropUndoneCorrection() {
+        declined = null
         undoneCorrection = null
     }
 
     /** The user put [word] in place of [rec] later on: its original if [reverting], or another reading. */
     fun onCorrectionReplaced(rec: AutoCorrections.Record, word: String, reverting: Boolean) {
         unlearnCorrection(rec)
+        if (reverting) declined = rec
         if (allowed) {
             distrustCorrection(rec.replacement)
             if (reverting) {

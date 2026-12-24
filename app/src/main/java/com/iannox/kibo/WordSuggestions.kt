@@ -26,7 +26,8 @@ internal class WordSuggestions(
     private val engine: WritingEngine,
     private val bar: () -> WritingBar?,
     private val glidedWord: GlidedWord,
-    private val insistedWord: () -> String?,
+    /** Whether the user just took back this correction (second) of the word (first). */
+    private val isDeclined: (String, String) -> Boolean,
     private val textBefore: () -> String
 ) {
     var field = WritingField()
@@ -34,6 +35,7 @@ internal class WordSuggestions(
     private var syncedWord = ""
     private var syncedToken = ""
     private var syncedLangs = emptyList<String>()
+    private var syncedCorrection: String? = null
     private var followed: Pair<List<String>, String>? = null
 
     /** Makes the next [sync] recompute the bar. */
@@ -41,6 +43,7 @@ internal class WordSuggestions(
         syncedWord = ""
         syncedToken = ""
         syncedLangs = emptyList()
+        syncedCorrection = null
     }
 
     /** The word is done, or gone: nothing to suggest until the next key. */
@@ -81,6 +84,7 @@ internal class WordSuggestions(
         syncedWord = word
         syncedToken = token
         syncedLangs = languages
+        syncedCorrection = null
 
         glidedWord.clear()
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
@@ -97,13 +101,7 @@ internal class WordSuggestions(
 
         val predictions = predict(word, TextScan.wordContext(before, word.length))
         val top = predictions.firstOrNull()
-        val willReplace = field.autoCorrectAllowed &&
-            KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
-            word.length >= 2 &&
-            word != insistedWord() &&
-            !TextScan.isInsideToken(word, token) &&
-            AutoCorrections.changes(word, top) &&
-            TrustStore.corrections.mayWrite(context, top.orEmpty())
+        syncedCorrection = correction(word, token) { top }
 
         // As on Gboard: the typed word on the left, the word Space will write in the middle.
         val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
@@ -118,7 +116,7 @@ internal class WordSuggestions(
             null
         }
         val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
-        bar()?.updateSuggestions(slots, willAutoReplace = willReplace)
+        bar()?.updateSuggestions(slots, willAutoReplace = syncedCorrection != null)
     }
 
     /** Once a word: what the sentence is in only matters with several languages, and changes with its words. */
@@ -130,8 +128,37 @@ internal class WordSuggestions(
         if (next != null) engine.safeFollowSentence(recent)
     }
 
+    /**
+     * What ending [word], the last of [token], writes in its place, if anything. The one place that
+     * decides it: what the bar announced is what Space writes.
+     */
+    fun correctionOf(word: String, token: String): String? =
+        if (word == syncedWord && token == syncedToken) syncedCorrection else correction(word, token) { bestFor(word) }
+
+    private fun correction(word: String, token: String, best: () -> String?): String? {
+        if (!field.autoCorrectAllowed ||
+            !KiboPrefs.SUGGESTIONS_ENABLED.get(context) ||
+            !KiboPrefs.AUTO_CORRECT_ENABLED.get(context) ||
+            TextScan.isInsideToken(word, token)
+        ) return null
+        val isPronoun = isEnglishPronoun(word)
+        if (word.length < 2 && !isPronoun) return null
+        return best()?.takeIf {
+            (isPronoun || AutoCorrections.changes(word, it)) &&
+                !isDeclined(word, it) &&
+                TrustStore.corrections.mayWrite(context, it)
+        }
+    }
+
+    /** English "i" on its own is always "I", as on Gboard. Beside Italian it may as well be the article. */
+    private fun isEnglishPronoun(word: String): Boolean {
+        if (word != "i") return false
+        val languages = KiboPrefs.getWritingLanguages(context)
+        return languages.first() == "EN" && "IT" !in languages
+    }
+
     /** The word [typed] most likely stands for. The bar has it, while it still belongs to this word. */
-    fun bestFor(typed: String): String? =
+    private fun bestFor(typed: String): String? =
         bar()?.getPrimarySuggestion()?.takeIf { syncedWord == typed }
             ?: predict(typed, TextScan.wordContext(textBefore(), typed.length)).firstOrNull()
 
@@ -143,7 +170,8 @@ internal class WordSuggestions(
 
     private fun predict(word: String, prevWord: String): List<String> {
         val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
-        return engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
+        val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
+        return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
     }
 
     private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }

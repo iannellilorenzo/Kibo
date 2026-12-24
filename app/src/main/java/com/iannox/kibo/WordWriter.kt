@@ -31,7 +31,7 @@ internal class WordWriter(
     private val autoPairs = AutoPairs()
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
-        context, engine, bar, glidedWord, insistedWord = learning::insistedWord, textBefore = { textBefore(64) }
+        context, engine, bar, glidedWord, isDeclined = learning::isDeclined, textBefore = { textBefore() }
     )
     private var field = WritingField()
 
@@ -62,7 +62,8 @@ internal class WordWriter(
      * [sameField] when it was the last one written in too.
      */
     fun showField(sameField: Boolean = false) {
-        suggestions.sync()
+        // Read anew even if the word is the same: the field, the settings or the bar itself may not be.
+        suggestions.refresh()
         if (sameField) corrections.leave() else corrections.clear()
         if (!field.literal) connection()?.let { ic -> cursorIn(ic)?.let { corrections.reopen(ic, at = it) } }
         updateAutoShift()
@@ -73,7 +74,7 @@ internal class WordWriter(
 
     /** The app started the same field over: all that is kept is checked against the text when used. */
     fun resumeField() {
-        suggestions.sync()
+        suggestions.refresh()
         updateAutoShift()
     }
 
@@ -115,13 +116,14 @@ internal class WordWriter(
         if (engine.setAutoShift(capitalize)) bar()?.updateShiftVisuals()
     }
 
-    private fun textBefore(length: Int): String = connection()?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
+    /** By default as far back as both the bar and Space read, so that they see the same token. */
+    private fun textBefore(length: Int = 64): String = connection()?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
 
     /** The word before the cursor once the last [skip] chars are ignored; "" at a sentence start. */
-    fun previousWord(skip: Int): String = TextScan.previousWord(textBefore(64), skip)
+    fun previousWord(skip: Int): String = TextScan.previousWord(textBefore(), skip)
 
     private fun wordAndTokenBeforeCursor(): Pair<String, String> {
-        val before = textBefore(48)
+        val before = textBefore()
         return TextScan.wordAtEnd(before) to before.takeLastWhile { !it.isWhitespace() }
     }
 
@@ -278,46 +280,33 @@ internal class WordWriter(
             return true
         }
 
+        // Decided before an undone correction is settled, as the bar did. On a correction made already
+        // the bar offers its original instead: the word stays.
+        val top = if (correct && corrections.active == null) suggestions.correctionOf(typed, token) else null
         val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
-        // English "i" on its own is always the pronoun, as on Gboard; other case changes are the user's.
-        // Beside Italian it may as well be the article.
-        val englishI = typed == "i" && languages.first() == "EN" && "IT" !in languages
-        if (correct &&
-            (typed.length >= 2 || englishI) &&
-            !insideToken &&
-            typed != blockedWord &&
-            field.autoCorrectAllowed &&
-            KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
-            KiboPrefs.AUTO_CORRECT_ENABLED.get(context)
-        ) {
-            val top = if (englishI) "I" else suggestions.bestFor(typed)
-            if (top != null &&
-                (englishI || AutoCorrections.changes(typed, top)) &&
-                TrustStore.corrections.mayWrite(context, top)
-            ) {
-                val cursorBefore = cursorIn(ic) ?: -1
-                val styledTop = styleCorrection(top, typed)
+        if (top != null) {
+            val cursorBefore = cursorIn(ic) ?: -1
+            val styledTop = styleCorrection(top, typed)
 
-                ic.beginBatchEdit()
-                try {
-                    ic.deleteSurroundingText(typed.length, 0)
-                    ic.commitText(styledTop, 1)
-                    ic.commitText(separator, 1)
-                } finally {
-                    ic.endBatchEdit()
-                }
-
-                if (cursorBefore >= typed.length) {
-                    corrections.add(typed, top, prevWord, separator, start = cursorBefore - typed.length)
-                    undoArmed = true
-                }
-
-                learning.settleDeletedGlide(prevWord, top)
-                learning.onChosenWritten(prevWord, top, WordLearning.CORRECTED)
-                suggestions.reset()
-                return true
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText(styledTop, 1)
+                ic.commitText(separator, 1)
+            } finally {
+                ic.endBatchEdit()
             }
+
+            if (cursorBefore >= typed.length) {
+                corrections.add(typed, top, prevWord, separator, start = cursorBefore - typed.length)
+                undoArmed = true
+            }
+
+            learning.settleDeletedGlide(prevWord, top)
+            learning.onChosenWritten(prevWord, top, WordLearning.CORRECTED)
+            suggestions.reset()
+            return true
         }
 
         if (!insideToken) learnTyped(typed, prevWord, insisted = typed == blockedWord)
@@ -350,9 +339,10 @@ internal class WordWriter(
             return
         }
         val insisted = typed == learning.insistedWord
+        val spaceKeepsIt = suggestions.correctionOf(typed, token) == null
         learning.settleUndoneCorrection(typed)
         val isShortcut = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context)) != null
-        if (insisted || !isShortcut && !AutoCorrections.changes(typed, suggestions.bestFor(typed))) {
+        if (insisted || !isShortcut && spaceKeepsIt) {
             learnTyped(typed, previousWord(token.length), insisted)
         }
     }
@@ -390,7 +380,7 @@ internal class WordWriter(
         if (initialCharCommitted) inTurn { connection()?.deleteSurroundingText(1, 0) }
         val top = shiftedWords.firstOrNull()
         if (top == null) {
-            inTurn(suggestions::reset)
+            inTurn(suggestions::refresh)
             return
         }
         inTurn(::endWordBeforeGlide)
@@ -516,7 +506,7 @@ internal class WordWriter(
         val endsWithSpace = corrections.replaceActive(ic, word, cursorIn(ic)) ?: return dismissCorrection()
         undoArmed = false
         learning.onCorrectionReplaced(rec, word, reverting)
-        suggestions.reset()
+        suggestions.refresh()
         if (endsWithSpace) softSpaces.inserted(word) else softSpaces.clear()
     }
 }

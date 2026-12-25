@@ -137,7 +137,7 @@ internal class KeyboardToolbar(
                 text = tool.textLabel
                 gravity = Gravity.CENTER
                 isAllCaps = false
-                textSize = 13f
+                setFittingTextSize(13f)
                 typeface = Typeface.DEFAULT_BOLD
                 isClickable = true
                 isFocusable = true

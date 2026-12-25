@@ -13,7 +13,7 @@ internal class PersonalWordsSection(private val activity: SettingsActivity) {
     private val wordInput = createInput(R.string.word_exact_case).apply {
         layoutParams = fullWidth().apply { bottomMargin = dp(8) }
     }
-    private val shortcutInput = createInput(R.string.shortcut_optional).apply {
+    private val shortcutInput = createInput(R.string.shortcut).apply {
         layoutParams = stretched().apply { marginEnd = dp(8) }
     }
     private val languages = Languages.SUPPORTED.associateWith(::createLanguageBox)

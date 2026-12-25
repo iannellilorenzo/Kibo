@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -19,12 +18,6 @@ internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R
     val fill = if (picked) R.color.key_enter_bg else idle
     setTextColor(context.uiColor(if (picked) R.color.key_enter_text else R.color.key_text))
     background = fill?.let { context.roundedBox(context.uiColor(it), radiusDp) }
-}
-
-/** Shrinks a label too wide for its share of a row, in a longer language or a larger font. */
-internal fun TextView.shrinkToOneLine() {
-    maxLines = 1
-    setAutoSizeTextTypeUniformWithConfiguration(5, 13, 1, TypedValue.COMPLEX_UNIT_SP)
 }
 
 /** Separate buttons of equal width, one of them picked; [onPick] only hears of a change. */
@@ -51,7 +44,7 @@ internal fun <T> Context.choiceButtons(
                 onPick(value)
             }
         }.apply {
-            shrinkToOneLine()
+            shrinkToFit()
             setPadding(dp(4), 0, dp(4), 0)
             layoutParams = stretched(dp(heightDp)).apply { if (i > 0) marginStart = dp(gapDp) }
         })

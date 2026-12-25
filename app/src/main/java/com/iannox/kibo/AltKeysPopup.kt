@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -77,9 +76,7 @@ internal class AltKeysPopup(
         val fontSp = if (wide) 14f else 19f
         // Endings like ".info" get just their text's width, not a fixed wide box.
         val idealCellW = if (wide) {
-            val measure = Paint().apply {
-                textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp, context.resources.displayMetrics)
-            }
+            val measure = Paint().apply { textSize = context.fittingTextPx(fontSp) }
             alts.maxOf { measure.measureText(it) }.toInt() + context.dp(14)
         } else {
             context.dp(34)
@@ -127,7 +124,7 @@ internal class AltKeysPopup(
                     this.text = text
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    textSize = fontSp
+                    setFittingTextSize(fontSp)
                     typeface = this@AltKeysPopup.typeface
                     setTextColor(colors.keyText)
                     layoutParams = LinearLayout.LayoutParams(cellW, cellH).apply {

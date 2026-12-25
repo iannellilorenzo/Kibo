@@ -66,6 +66,7 @@ internal class ClipboardPanel(
     /** The panel's flat bold buttons; Enter-styled ones take the Enter key's text color. */
     private fun button(label: String, style: Int, textSp: Float, padDp: Int, onClick: () -> Unit) =
         context.textButton(label, textSp, onClick = onClick).apply {
+            setFittingTextSize(textSp)
             setTextColor(if (style == STYLE_ENTER) palette.keyEnterText else palette.keyText)
             background = host.keyBackground(style)
             setPadding(dp(padDp), 0, dp(padDp), 0)
@@ -89,11 +90,11 @@ internal class ClipboardPanel(
 
     private fun createTopBar() = context.row {
         addView(boldText(context.getString(R.string.clipboard_header), 11f).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            shrinkToFit(maxSp = 11, lines = 2)
             letterSpacing = 0.05f
             alpha = 0.7f
-        }, stretched().apply { marginEnd = dp(6) })
+        }, stretched(MATCH).apply { marginEnd = dp(6) })
         addView(button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10) {
             changeClips(onClear)
         }, wrapped(dp(32)).apply { marginEnd = dp(6) })
@@ -251,10 +252,10 @@ internal class ClipboardPanel(
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         addView(button(context.getString(if (entry.pinned) R.string.unpin else R.string.pin), STYLE_ENTER, 11.5f, 8) {
             changeClips { onPin(entry.id) }
-        }, stretched(dp(30)).apply { marginEnd = dp(4) })
+        }.apply { shrinkToFit(maxSp = 12) }, stretched(dp(30)).apply { marginEnd = dp(4) })
         addView(button(context.getString(R.string.del), STYLE_ACTION, 11.5f, 8) {
             changeClips { onDelete(entry.id) }
-        }, stretched(dp(30)).apply { marginEnd = dp(4) })
+        }.apply { shrinkToFit(maxSp = 12) }, stretched(dp(30)).apply { marginEnd = dp(4) })
         addView(button("✕", STYLE_ACTION, 11.5f, 8) { toggleActions(entry) }.apply {
             contentDescription = context.getString(R.string.dismiss)
         }, square(dp(30)))

@@ -262,9 +262,9 @@
     <string name="built_in_dictionary_desc">Più di 160.000 parole per lingua, italiano e inglese, finché non importi un dizionario completo, più quelle di tutti i giorni che di solito mancano</string>
     <string name="import_dictionary">+ Importa dizionario (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Dizionario personale (priorità massima)</string>
-    <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte</string>
+    <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte. La scorciatoia è facoltativa</string>
     <string name="word_exact_case">Parola, maiuscole esatte</string>
-    <string name="shortcut_optional">Scorciatoia (facoltativa)</string>
+    <string name="shortcut">Scorciatoia</string>
     <string name="add">Aggiungi</string>
     <string name="pick_a_language">Scegli almeno una lingua per la parola.</string>
     <string name="import_personal_words">+ Importa parole (.txt / .tsv)</string>

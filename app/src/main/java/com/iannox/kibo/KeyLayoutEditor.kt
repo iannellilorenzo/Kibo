@@ -110,7 +110,7 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
     }.apply {
         // The names of them all would push the copy button off the screen.
         contentDescription = KeyboardLayouts.spaceLabel(lang)
-        shrinkToOneLine()
+        shrinkToFit()
         setPadding(0, 0, 0, 0)
         layoutParams = stretched(dp(32)).apply { marginEnd = dp(6) }
     }

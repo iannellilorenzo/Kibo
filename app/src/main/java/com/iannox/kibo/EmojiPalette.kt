@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -241,7 +240,7 @@ class EmojiGridView(context: Context) : View(context) {
 
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sp(12f)
+        textSize = context.fittingTextPx(12f)
         isFakeBoldText = true
         letterSpacing = 0.05f
     }
@@ -411,7 +410,4 @@ class EmojiGridView(context: Context) : View(context) {
         val top = sections[s].top + headerPx + (i / cols) * cellPx
         return Rect(left, top, left + cellPx, top + cellPx)
     }
-
-    private fun sp(value: Float): Float =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 }

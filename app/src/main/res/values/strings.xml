@@ -263,9 +263,9 @@
     <string name="built_in_dictionary_desc">More than 160,000 words per language, Italian and English, until you import a full dictionary, plus everyday ones those lack</string>
     <string name="import_dictionary">+ Import dictionary (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Personal dictionary (highest priority)</string>
-    <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages</string>
+    <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages. The shortcut is optional</string>
     <string name="word_exact_case">Word, exact case</string>
-    <string name="shortcut_optional">Shortcut (optional)</string>
+    <string name="shortcut">Shortcut</string>
     <string name="add">Add</string>
     <string name="pick_a_language">Pick at least one language for the word.</string>
     <string name="import_personal_words">+ Import personal word list (.txt / .tsv)</string>

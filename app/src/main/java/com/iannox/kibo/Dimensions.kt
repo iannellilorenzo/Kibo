@@ -13,9 +13,18 @@ internal fun View.dp(value: Int): Int = context.dp(value)
 /** How far text follows the system's font size on the keyboard, whose rows and keys do not grow with it. */
 private const val MAX_FONT_SCALE = 1.3f
 
-/** Like textSize, up to what fits a bar or a key of a fixed size. */
-internal fun TextView.setFittingTextSize(sp: Float) {
+/** [sp] in pixels, up to what fits a bar or a key of a fixed size. */
+internal fun Context.fittingTextPx(sp: Float): Float {
     val metrics = resources.displayMetrics
     val wanted = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-    setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(wanted, sp * MAX_FONT_SCALE * metrics.density))
+    return minOf(wanted, sp * MAX_FONT_SCALE * metrics.density)
+}
+
+/** Like textSize, up to what [fittingTextPx] allows. */
+internal fun TextView.setFittingTextSize(sp: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, context.fittingTextPx(sp))
+
+/** Shrinks a label too long for its place, in a longer language or a larger font. */
+internal fun TextView.shrinkToFit(maxSp: Int = 13, lines: Int = 1) {
+    maxLines = lines
+    setAutoSizeTextTypeUniformWithConfiguration(5, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
 }

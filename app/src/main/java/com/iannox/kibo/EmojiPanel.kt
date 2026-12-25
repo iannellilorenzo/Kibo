@@ -96,8 +96,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         private val color =
             if (KiboPrefs.isDynamicTheme(context)) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
         private val tabs = sections.mapIndexed { i, section ->
-            emojiView(section.icon).apply {
-                textSize = 16f
+            emojiView(section.icon, dp(16)).apply {
                 contentDescription = context.getString(section.name)
                 setOnClickListener {
                     onPick(i)
@@ -124,6 +123,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
         val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
         addView(context.textView("ABC", 13f, host.labelFont, abcInk) {
+            setFittingTextSize(13f)
             contentDescription = context.getString(R.string.letters)
             gravity = Gravity.CENTER
             background = palette.buildKeyBackground(abcColor, lighten(abcColor), host.keyCornerRadiusPx, 0)
@@ -165,9 +165,10 @@ internal class EmojiPanel(private val host: PanelHost) {
         }
     }
 
-    /** Emoji bring their own colors. */
-    private fun emojiView(emoji: String) = TextView(context).apply {
+    /** Emoji bring their own colors, and fill a cell of a fixed size whatever the system's font size. */
+    private fun emojiView(emoji: String, sizePx: Int) = TextView(context).apply {
         text = emoji
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx.toFloat())
         gravity = Gravity.CENTER
     }
 
@@ -214,7 +215,7 @@ internal class EmojiPanel(private val host: PanelHost) {
                 setColor(palette.keyBg)
             })
         }
-        addView(emojiView(form).apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.55f) }, square(height))
+        addView(emojiView(form, (height * 0.55f).toInt()), square(height))
         val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), form).orEmpty()
         addView(context.textView(name, 13f, color = palette.keyText) {
             maxLines = 1
@@ -284,6 +285,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
     fun buildSearchStrip(heightDp: Int): View {
         val label = context.textView("", 15f, host.keyFont, palette.keyText) {
+            setFittingTextSize(15f)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.START
@@ -329,8 +331,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         (results.parent as? HorizontalScrollView)?.scrollTo(0, 0)
     }
 
-    private fun createResult(emoji: String) = emojiView(emoji).apply {
-        textSize = 22f
+    private fun createResult(emoji: String) = emojiView(emoji, dp(22)).apply {
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             commit(emoji)

@@ -12,7 +12,10 @@ import android.widget.PopupWindow
 internal fun SettingsActivity.plainCard(title: Int, icon: Int, summary: Int, body: LinearLayout): View =
     card(title, icon, summary, body, menu = null)
 
-/** [refreshRows] puts back what depends on other settings, once unlocking has enabled every row. */
+/**
+ * [refreshRows] sets what depends on other settings and on the theme. It runs whenever either may have
+ * changed, and may enable rows: a locked page is disabled again after it.
+ */
 internal fun SettingsActivity.lockableCard(
     title: Int,
     icon: Int,
@@ -24,11 +27,16 @@ internal fun SettingsActivity.lockableCard(
 ): View {
     var locked = KiboPrefs.isGroupLocked(this, group)
     lateinit var menu: CardMenu
+    fun refresh() {
+        refreshRows()
+        if (locked) body.setTreeEnabled(false)
+    }
     fun renderLockState() {
-        body.setTreeEnabled(!locked)
-        if (!locked) refreshRows()
+        if (!locked) body.setTreeEnabled(true)
+        refresh()
         menu.renderLock(locked)
     }
+    themeDependentRefreshers += ::refresh
     menu = CardMenu(
         activity = this,
         title = getString(title),

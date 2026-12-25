@@ -6,11 +6,17 @@ import android.view.View
 import android.widget.LinearLayout
 import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
 
-internal fun SettingsActivity.createLayoutCard(): View = lockableCard(
-    title = R.string.page_layout,
-    icon = R.drawable.ic_set_keyboard,
-    summary = R.string.page_layout_summary,
-    body = column {
+internal fun SettingsActivity.createLayoutCard(): View {
+    val categoryHint = subsectionSubtitle()
+    val categorySwatches = colorSwatches(R.string.emoji_tab_color, KiboPrefs.EMOJI_TAB_COLOR)
+
+    fun refreshCategoryColor() {
+        val dynamic = KiboPrefs.isDynamicTheme(this)
+        categoryHint.text = getString(if (dynamic) R.string.color_from_material_you else R.string.emoji_tab_color_desc)
+        categorySwatches.setTreeEnabled(!dynamic)
+    }
+
+    val body = column {
         addGroup(switchRow(R.string.number_row_letters, R.string.number_row_letters_desc, KiboPrefs.NUMBER_ROW))
         addGroup(switchRow(R.string.number_row_symbols, R.string.number_row_symbols_desc, KiboPrefs.SYMBOLS_NUMBER_ROW))
         addGroup(switchRow(R.string.split_landscape, R.string.split_landscape_desc, KiboPrefs.SPLIT_LANDSCAPE))
@@ -18,15 +24,28 @@ internal fun SettingsActivity.createLayoutCard(): View = lockableCard(
         addGroup(sliderRow(R.string.one_handed_width, R.string.one_handed_width_desc, KiboPrefs.ONE_HANDED_WIDTH_PCT, "%"))
         addGroup(createEmojiKeySection())
         addGroup(titledSection(R.string.numpad_layout, R.string.numpad_layout_desc, createNumpadSelector(), bottomDp = 6))
-        addEmojiPanelRows()
+        addGroup(titledSection(R.string.emoji_category_color, categoryHint, categorySwatches, bottomDp = 4))
+        addGroup(titledSection(
+            R.string.emoji_abc_key_color, R.string.emoji_abc_key_color_desc,
+            colorSwatches(R.string.abc_key_color, KiboPrefs.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
+            bottomDp = 4
+        ))
+        addGroup(createSkinToneSection())
         addGroup(sliderRow(R.string.key_row_height, R.string.key_row_height_desc, KiboPrefs.KEY_HEIGHT_DP, "dp"))
         addGroup(sliderRow(R.string.bottom_padding, R.string.bottom_padding_desc, KiboPrefs.KEYBOARD_BOTTOM_PAD_DP, "dp"))
         addGroup(subsectionSubtitle(getString(R.string.row_heights_desc)), *createRowHeightSliders())
         addGroup(KeyLayoutEditor(this@createLayoutCard).view)
-    },
-    group = KiboPrefs.SettingsGroup.LAYOUT,
-    withPreview = true
-)
+    }
+    return lockableCard(
+        title = R.string.page_layout,
+        icon = R.drawable.ic_set_keyboard,
+        summary = R.string.page_layout_summary,
+        body = body,
+        group = KiboPrefs.SettingsGroup.LAYOUT,
+        withPreview = true,
+        refreshRows = ::refreshCategoryColor
+    )
+}
 
 private fun SettingsActivity.createEmojiKeySection() = titledSection(
     R.string.emoji_key, R.string.emoji_key_desc,
@@ -41,28 +60,14 @@ private fun SettingsActivity.createEmojiKeySection() = titledSection(
     bottomDp = 6
 )
 
-/** The colors of the emoji panel's bar, and the skin tone its emoji start with. */
-private fun LinearLayout.addEmojiPanelRows() = with(context) {
-    addGroup(titledSection(
-        R.string.emoji_category_color,
-        if (KiboPrefs.isDynamicTheme(this)) R.string.color_from_material_you else R.string.emoji_tab_color_desc,
-        colorSwatches(R.string.emoji_tab_color, KiboPrefs.EMOJI_TAB_COLOR),
-        bottomDp = 4
-    ))
-    addGroup(titledSection(
-        R.string.emoji_abc_key_color, R.string.emoji_abc_key_color_desc,
-        colorSwatches(R.string.abc_key_color, KiboPrefs.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
-        bottomDp = 4
-    ))
-    addGroup(titledSection(
-        R.string.default_skin_tone, R.string.default_skin_tone_desc,
-        segmentedSelector(
-            KiboPrefs.EMOJI_DEFAULT_TONE,
-            listOf("", "🏻", "🏼", "🏽", "🏾", "🏿").mapIndexed { tone, modifier -> tone to "👋$modifier" }
-        ),
-        bottomDp = 6
-    ))
-}
+private fun SettingsActivity.createSkinToneSection() = titledSection(
+    R.string.default_skin_tone, R.string.default_skin_tone_desc,
+    segmentedSelector(
+        KiboPrefs.EMOJI_DEFAULT_TONE,
+        listOf("", "🏻", "🏼", "🏽", "🏾", "🏿").mapIndexed { tone, modifier -> tone to "👋$modifier" }
+    ),
+    bottomDp = 6
+)
 
 /** From the top row of the keyboard to the bottom one; [KiboPrefs.ROW_HEIGHT_PCT] counts the other way. */
 private fun SettingsActivity.createRowHeightSliders(): Array<View> = listOf(
@@ -72,7 +77,7 @@ private fun SettingsActivity.createRowHeightSliders(): Array<View> = listOf(
     R.string.bottom_letter_row to R.string.bottom_letter_row_desc,
     R.string.space_bar_row to R.string.space_bar_row_desc
 ).zip(KiboPrefs.ROW_HEIGHT_PCT.reversed()) { (title, subtitle), setting ->
-    sliderRow(title, subtitle, setting, "%")
+    sliderRow(title, subtitle, setting, "%").apply { layoutParams = fullWidth().apply { topMargin = dp(10) } }
 }.toTypedArray()
 
 /** The two numeric pads drawn side by side; a tap on one picks it. */

@@ -58,8 +58,6 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         addGroup(titledSection(R.string.replacement_accent_color, accentHint, accentSwatches, bottomDp = 4))
         addGroup(createAutocorrectDiagnostics())
     }
-    refreshAccent()
-    themeDependentRefreshers += ::refreshAccent
     return lockableCard(
         title = R.string.page_typing,
         icon = R.drawable.ic_set_typing,

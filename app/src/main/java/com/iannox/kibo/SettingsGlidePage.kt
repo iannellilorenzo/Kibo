@@ -35,8 +35,6 @@ internal fun SettingsActivity.createGlideCard(): View {
     showTrail = switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, KiboPrefs.GLIDE_TRAIL_ENABLED) {
         refreshTrailRows()
     }
-    refreshTrailRows()
-    themeDependentRefreshers += ::refreshTrailRows
 
     val swipesRecorded = subsectionSubtitle()
     val tuning = GlideTuningSection(this, swipesRecorded).also { glideTuning = it }

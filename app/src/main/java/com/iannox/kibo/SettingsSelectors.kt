@@ -24,7 +24,7 @@ internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R
 /** Shrinks a label too wide for its share of a row, in a longer language or a larger font. */
 internal fun TextView.shrinkToOneLine() {
     maxLines = 1
-    setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+    setAutoSizeTextTypeUniformWithConfiguration(5, 13, 1, TypedValue.COMPLEX_UNIT_SP)
 }
 
 /** Separate buttons of equal width, one of them picked; [onPick] only hears of a change. */

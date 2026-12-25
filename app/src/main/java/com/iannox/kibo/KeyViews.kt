@@ -81,7 +81,12 @@ internal class KeyViews(
                 text = if (namesLanguage) spaceLabel() else spec.label
                 gravity = Gravity.CENTER
                 isAllCaps = false
-                textSize = textSp
+                if (spec.label.length > 1 && !namesLanguage) {
+                    maxLines = 1
+                    setFittingTextSize(textSp)
+                } else {
+                    textSize = textSp
+                }
                 typeface = if (style != STYLE_NORMAL || namesLanguage) labelFont else letterFont
                 setTextColor(color)
                 alpha = if (namesLanguage) 0.65f else 1f

@@ -151,7 +151,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val shown = copied.text.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
         contentDescription = context.getString(R.string.paste_copied, shown)
-        textSize = PRIMARY_SP
+        setFittingTextSize(PRIMARY_SP)
         typeface = host.keyFont
         setTextColor(palette.keyText)
         gravity = Gravity.CENTER_VERTICAL
@@ -309,7 +309,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             layoutParams = wrapped(MATCH)
         }
         val label = TextView(context).apply {
-            textSize = PRIMARY_SP
+            setFittingTextSize(PRIMARY_SP)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -326,7 +326,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         val close = TextView(context).apply {
             text = "✕"
-            textSize = PRIMARY_SP
+            setFittingTextSize(PRIMARY_SP)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.dismiss)
@@ -364,7 +364,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             layoutParams = stretched(MATCH)
         }
         val button = TextView(context).apply {
-            textSize = 13f
+            setFittingTextSize(13f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(14), 0, dp(14), 0)
@@ -378,7 +378,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         val close = TextView(context).apply {
             text = "✕"
-            textSize = 13f
+            setFittingTextSize(13f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.dismiss)
@@ -409,7 +409,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        textSize = if (isPrimary) PRIMARY_SP else 15f
+        setFittingTextSize(if (isPrimary) PRIMARY_SP else 15f)
         typeface = host.keyFont
         setTextColor(palette.keyText)
         setPadding(dp(8), dp(4), dp(8), dp(4))

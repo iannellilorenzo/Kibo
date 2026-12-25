@@ -13,6 +13,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.SettingsActivity.Companion.DIVIDER_TAG
 import com.iannox.kibo.learning.FuzzyMatcher
+import java.util.Locale
 
 /**
  * A settings page: listed on the home page with [icon] and [summary], opened alone, and
@@ -174,10 +175,16 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
 
     private fun collectText(view: View): String = when (view) {
         is EditText -> view.hint?.toString().orEmpty()
-        is TextView -> view.text?.toString().orEmpty()
+        is TextView -> withLanguageNames(view.text?.toString().orEmpty(), activity.resources.configuration.locales[0])
         is ViewGroup -> (0 until view.childCount).joinToString(" ") { collectText(view.getChildAt(it)) }
         else -> ""
     }
+}
+
+/** A language's code with the names it is looked for by: its own, and the one in [locale]. Any other [text] as it is. */
+internal fun withLanguageNames(text: String, locale: Locale): String {
+    if (text !in Languages.ALL) return text
+    return "$text ${KeyboardLayouts.spaceLabel(text)} ${Locale.forLanguageTag(text).getDisplayLanguage(locale)}"
 }
 
 /** What was typed in the search: a text matches when it has every word, or one close to it. */

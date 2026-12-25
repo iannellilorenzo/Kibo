@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.util.Size
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.InlineSuggestion
@@ -83,9 +84,9 @@ internal class InlineAutofill(private val context: Context, private val show: (L
     }
 }
 
-/** Offers side by side, scrolling where they do not fit. */
+/** Offers side by side in the middle, scrolling where they do not fit. */
 internal class InlineSuggestionStrip(context: Context) : HorizontalScrollView(context) {
-    private val row = LinearLayout(context)
+    private val row = LinearLayout(context).apply { gravity = Gravity.CENTER }
     private val visible = Rect()
 
     init {
@@ -97,9 +98,9 @@ internal class InlineSuggestionStrip(context: Context) : HorizontalScrollView(co
     fun setOffers(views: List<View>) {
         for (view in views) (view.parent as? LinearLayout)?.removeView(view)
         row.removeAllViews()
-        for (view in views) {
+        for ((i, view) in views.withIndex()) {
             // Each comes with the size its app drew it at; a surface wraps nothing and would fill the row.
-            row.addView(view, LinearLayout.LayoutParams(view.layoutParams).apply { marginEnd = context.dp(6) })
+            row.addView(view, LinearLayout.LayoutParams(view.layoutParams).apply { marginStart = if (i > 0) context.dp(6) else 0 })
         }
         scrollTo(0, 0)
     }

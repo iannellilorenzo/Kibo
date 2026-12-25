@@ -151,7 +151,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val shown = copied.text.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
         contentDescription = context.getString(R.string.paste_copied, shown)
-        textSize = 14f
+        textSize = PRIMARY_SP
         typeface = host.keyFont
         setTextColor(palette.keyText)
         gravity = Gravity.CENTER_VERTICAL
@@ -160,17 +160,21 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         maxWidth = dp(260)
         setPadding(dp(12), 0, dp(12), 0)
         compoundDrawablePadding = dp(8)
-        val icon = context.getDrawable(R.drawable.ic_tb_clipboard)?.mutate()?.apply {
-            setTint(host.accentColor)
-            setBounds(0, 0, dp(16), dp(16))
-        }
-        setCompoundDrawablesRelative(icon, null, null, null)
+        setLeadingIcon(R.drawable.ic_tb_clipboard, host.accentColor)
         background = context.roundedBox(palette.keyBg, 16)
         layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             host.paste(copied.text)
         }
+    }
+
+    /** The [icon] of a pill, before its text; 0 for none. */
+    private fun TextView.setLeadingIcon(icon: Int, color: Int) {
+        val drawable = if (icon == 0) null else context.getDrawable(icon)?.mutate()
+        drawable?.setTint(color)
+        drawable?.setBounds(0, 0, dp(18), dp(18))
+        setCompoundDrawablesRelative(drawable, null, null, null)
     }
 
     fun setCandidates(words: List<String>, autoReplace: Boolean) {
@@ -300,15 +304,19 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private fun buildRevertPill(bar: LinearLayout) {
         val pill = context.row {
             isVisible = false
-            setPadding(dp(12), dp(2), dp(6), dp(2))
+            setPadding(dp(12), 0, dp(4), 0)
             layoutParams = wrapped(MATCH)
         }
         val label = TextView(context).apply {
-            textSize = 14f
+            textSize = PRIMARY_SP
             typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(2), dp(2), dp(8), dp(2))
+            compoundDrawablePadding = dp(6)
+            setPadding(0, 0, dp(8), 0)
+            // Its weight only takes width away, when a long word would push the ✕ out of the pill.
+            layoutParams = LinearLayout.LayoutParams(WRAP, MATCH, 1f)
             setOnClickListener {
                 val word = revertWord ?: return@setOnClickListener
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -317,11 +325,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
         val close = TextView(context).apply {
             text = "✕"
-            textSize = 13f
+            textSize = PRIMARY_SP
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.dismiss)
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setPadding(dp(10), 0, dp(10), 0)
+            layoutParams = wrapped(MATCH)
             setOnClickListener {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 host.dismissAutoCorrect()
@@ -343,7 +352,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             layoutParams = fullWidth(MATCH)
         }
         val label = TextView(context).apply {
-            setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+            setAutoSizeTextTypeUniformWithConfiguration(11, PRIMARY_SP.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
@@ -399,7 +408,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        textSize = if (isPrimary) 16f else 15f
+        textSize = if (isPrimary) PRIMARY_SP else 15f
         typeface = host.keyFont
         setTextColor(palette.keyText)
         setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -584,12 +593,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             // Set once: each time counts as news to a screen reader.
             if (text.toString() != notice.message.toString()) text = notice.message
             setTextColor(palette.keyText)
-            val icon = notice.icon.takeIf { it != 0 }?.let(context::getDrawable)?.mutate()?.apply {
-                setTint(if (notice.isQuestion) danger else palette.keyText)
-                alpha = if (notice.isQuestion) 255 else 150
-                setBounds(0, 0, dp(18), dp(18))
-            }
-            setCompoundDrawablesRelative(icon, null, null, null)
+            setLeadingIcon(notice.icon, if (notice.isQuestion) danger else withAlpha(palette.keyText, 0.59f))
         }
         noticeButton.apply {
             text = context.getString(notice.button)
@@ -609,7 +613,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         bar.gravity = if (alternatives.isEmpty()) Gravity.CENTER else Gravity.CENTER_VERTICAL
         for ((i, slot) in slots.withIndex()) {
             val alternative = if (i == 0) null else alternatives.getOrNull(i - 1)
-            slot.isVisible = alternatives.isNotEmpty() && i > 0
+            slot.isVisible = alternative != null
             fill(slot, alternative.orEmpty())
             slot.stateDescription = null
             slot.typeface = host.keyFont
@@ -617,14 +621,16 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             slot.background = null
         }
         for ((i, divider) in dividers.withIndex()) {
-            divider.isVisible = alternatives.isNotEmpty() && i == 1
+            divider.isVisible = alternatives.size > 1 && i == 1
         }
         revertPill.apply {
             isVisible = true
             background = context.roundedBox(withAlpha(accentColor, 0.15f), 16).apply { setStroke(dp(1), accentColor) }
         }
         revertLabel.apply {
-            text = "↩ \"$word\""
+            text = "\"$word\""
+            setLeadingIcon(R.drawable.ic_tb_undo, accentColor)
+            maxWidth = if (alternatives.isEmpty()) Int.MAX_VALUE else dp(REVERT_BESIDE_OTHERS_DP)
             contentDescription = context.getString(R.string.restore_word, word)
             setTextColor(accentColor)
         }
@@ -635,6 +641,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         /** Time to notice an announcement while typing on. */
         const val READ_MS = 2_000L
         const val CHIP_CHARS = 80
+        /** The size of the top suggestion, for whatever takes its place to be as easy to read. */
+        const val PRIMARY_SP = 16f
+        /** Leaves the alternatives beside the undo pill room to be read. */
+        const val REVERT_BESIDE_OTHERS_DP = 150
         val LINE_BREAKS = Regex("\\s+")
     }
 }

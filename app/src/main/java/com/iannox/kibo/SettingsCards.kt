@@ -3,40 +3,30 @@ package com.iannox.kibo
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import android.widget.TextView
 
-internal fun SettingsActivity.createPlainCard(title: Int, icon: Int, summary: Int, body: LinearLayout): View {
-    val card = createCardContainer()
-    card.addView(createCardHeader().apply { addView(cardTitle(getString(title))) })
-    card.addView(body)
-    addSection(title, icon, summary, card, body)
-    return card
-}
+internal fun SettingsActivity.plainCard(title: Int, icon: Int, summary: Int, body: LinearLayout): View =
+    card(title, icon, summary, body, menu = null)
 
-internal fun SettingsActivity.createLockableGroupCard(
+/** [refreshRows] puts back what depends on other settings, once unlocking has enabled every row. */
+internal fun SettingsActivity.lockableCard(
     title: Int,
     icon: Int,
     summary: Int,
     body: LinearLayout,
     group: KiboPrefs.SettingsGroup,
     withPreview: Boolean = false,
-    onApplyExtraState: (Boolean) -> Unit = {}
-): LinearLayout {
+    refreshRows: () -> Unit = {}
+): View {
     var locked = KiboPrefs.isGroupLocked(this, group)
-    val card = createCardContainer()
-    val header = createCardHeader()
-    header.addView(cardTitle(getString(title)))
-
     lateinit var menu: CardMenu
     fun renderLockState() {
-        setViewTreeEnabled(body, !locked)
-        onApplyExtraState(locked)
+        body.setTreeEnabled(!locked)
+        if (!locked) refreshRows()
         menu.renderLock(locked)
     }
     menu = CardMenu(
@@ -56,13 +46,31 @@ internal fun SettingsActivity.createLockableGroupCard(
             recreate()
         }
     )
-
     renderLockState()
-    header.addView(menu.view)
-    card.addView(header)
-    card.addView(body)
-    addSection(title, icon, summary, card, body)
-    return card
+    return card(title, icon, summary, body, menu.view)
+}
+
+private fun SettingsActivity.card(title: Int, icon: Int, summary: Int, body: LinearLayout, menu: View?): View {
+    body.background = roundedBox(uiColor(R.color.key_bg), 26)
+    body.setPadding(dp(18), dp(16), dp(18), dp(16))
+    return column {
+        layoutParams = fullWidth().apply { bottomMargin = dp(20) }
+        addView(cardHeader(title, menu))
+        addView(body)
+        pages.add(SettingsSection(title, icon, summary, this, body))
+    }
+}
+
+/** The page title row; its back arrow shows while the page is open on its own. */
+private fun SettingsActivity.cardHeader(title: Int, menu: View?) = row {
+    setPadding(dp(2), 0, 0, 0)
+    layoutParams = fullWidth().apply { bottomMargin = dp(12) }
+    addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { pages.goHome() }.margins { marginEnd = dp(6) }.apply {
+        tag = SettingsPages.BACK_TAG
+        isVisible = false
+    })
+    addView(cardTitle(getString(title)))
+    menu?.let(::addView)
 }
 
 /**
@@ -85,53 +93,36 @@ private class CardMenu(
         imageTintList = ColorStateList.valueOf(activity.uiColor(R.color.key_enter_text))
         background = activity.roundedBox(activity.uiColor(R.color.key_enter_bg), 16)
         contentDescription = activity.getString(R.string.unlock_page, title)
-        layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(4) }
+        layoutParams = square(dp(32)).apply { marginEnd = dp(4) }
         setOnClickListener { onToggleLock() }
     }
 
-    private val more = TextView(activity).apply {
-        text = "\u22EE"
+    private val more = activity.textView("\u22EE", 22f, Typeface.DEFAULT_BOLD) {
         gravity = Gravity.CENTER
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(activity.uiColor(R.color.key_text))
         background = activity.rippleBackground(18)
         contentDescription = activity.getString(R.string.page_options, title)
-        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        layoutParams = square(dp(36))
         setOnClickListener { showMenu(it) }
     }
 
-    val view: View = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+    val view: View = activity.row {
         addView(badge)
         addView(more)
     }
 
     fun renderLock(locked: Boolean) {
-        badge.visibility = if (locked) View.VISIBLE else View.GONE
+        badge.isVisible = locked
     }
 
     // A plain PopupWindow opens noticeably faster than PopupMenu, which inflates a themed list.
     private fun showMenu(anchor: View) {
-        val list = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        val popup = PopupWindow(
-            list,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            true
-        ).apply {
+        val list = activity.column { setPadding(0, dp(6), 0, dp(6)) }
+        val popup = PopupWindow(list, WRAP, WRAP, true).apply {
             setBackgroundDrawable(activity.roundedBox(activity.uiColor(R.color.key_action_bg), 16))
             elevation = activity.dp(8).toFloat()
         }
-        fun item(label: String, enabled: Boolean = true, action: () -> Unit) {
-            list.addView(TextView(activity).apply {
-                text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setTextColor(activity.uiColor(R.color.key_text))
+        fun item(label: Int, enabled: Boolean = true, action: () -> Unit) {
+            list.addView(activity.textView(activity.getString(label), 15f) {
                 minWidth = dp(200)
                 setPadding(dp(18), dp(12), dp(18), dp(12))
                 background = activity.rippleBackground(0)
@@ -144,23 +135,22 @@ private class CardMenu(
             })
         }
         if (previewHost != null) {
-            item(activity.getString(if (preview == null) R.string.show_preview else R.string.hide_preview), action = ::togglePreview)
+            item(if (preview == null) R.string.show_preview else R.string.hide_preview) { togglePreview(previewHost) }
         }
-        item(activity.getString(if (isLocked()) R.string.unlock_section else R.string.lock_section), action = onToggleLock)
-        item(activity.getString(R.string.reset_to_defaults), enabled = !isLocked(), action = ::confirmReset)
+        item(if (isLocked()) R.string.unlock_section else R.string.lock_section, action = onToggleLock)
+        item(R.string.reset_to_defaults, enabled = !isLocked(), action = ::confirmReset)
         activity.openCardMenu = popup
         popup.showAsDropDown(anchor, 0, 0, Gravity.END)
     }
 
-    private fun togglePreview() {
-        val host = previewHost ?: return
+    private fun togglePreview(host: LinearLayout) {
         val shown = preview
         if (shown != null) {
             host.removeView(shown)
             activity.keyboardPreviews.remove(shown)
             preview = null
         } else {
-            preview = activity.createKeyboardPreview().also { host.addView(it, 0) }
+            preview = activity.keyboardPreview().also { host.addView(it, 0) }
         }
     }
 
@@ -174,43 +164,10 @@ private class CardMenu(
     }
 }
 
-private fun SettingsActivity.createKeyboardPreview(): KeyboardPreviewView = KeyboardPreviewView(this).apply {
-    layoutParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = dp(14) }
+private fun SettingsActivity.keyboardPreview() = KeyboardPreviewView(this).apply {
+    layoutParams = fullWidth().apply { bottomMargin = dp(14) }
     contentDescription = getString(R.string.keyboard_preview)
     onLetterTap = ::pickCornerCharFromPreview
     onToolbarTap = { pages.open(R.string.page_toolbar) }
     keyboardPreviews.add(this)
-}
-
-private fun SettingsActivity.addSection(title: Int, icon: Int, summary: Int, card: View, body: LinearLayout) {
-    body.background = roundedBox(uiColor(R.color.key_bg), 26)
-    body.setPadding(dp(18), dp(16), dp(18), dp(16))
-    pages.add(SettingsSection(title, icon, summary, card, body))
-}
-
-private fun SettingsActivity.createCardContainer() = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL
-    layoutParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = dp(20) }
-}
-
-/** The page title row; its back arrow shows while the page is open on its own. */
-private fun SettingsActivity.createCardHeader() = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL
-    gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(2), 0, 0, 0)
-    layoutParams = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = dp(12) }
-    addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { pages.goHome() }.apply {
-        tag = SettingsPages.BACK_TAG
-        visibility = View.GONE
-        (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(6)
-    })
 }

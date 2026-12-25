@@ -1,143 +1,190 @@
 package com.iannox.kibo
 
 import android.app.AlertDialog
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.SettingsActivity.Companion.PRESET_SWATCH_COLORS
 
-internal fun SettingsActivity.createSegmentedSelector(
-    options: List<Pair<Int, String>>,
-    current: () -> Int,
-    onSelect: (Int) -> Unit
+/** Paints one choice among several: the accent on the picked one, [idle] or nothing on the others. */
+internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R.color.key_action_bg) {
+    val fill = if (picked) R.color.key_enter_bg else idle
+    setTextColor(context.uiColor(if (picked) R.color.key_enter_text else R.color.key_text))
+    background = fill?.let { context.roundedBox(context.uiColor(it), radiusDp) }
+}
+
+/**
+ * Separate buttons of equal width, one of them picked; [onPick] only hears of a change.
+ * [tight] trades the platform's padding for a few dp at the sides, for labels that need the room.
+ */
+internal fun <T> Context.choiceButtons(
+    options: List<Pair<T, String>>,
+    initial: T,
+    radiusDp: Int,
+    gapDp: Int = 6,
+    heightDp: Int = 38,
+    tight: Boolean = false,
+    onPick: (T) -> Unit
 ): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
+    var picked = initial
+    val bar = LinearLayout(this)
+    fun repaint() {
+        for ((i, option) in options.withIndex()) (bar.getChildAt(i) as TextView).paintChoice(option.first == picked, radiusDp)
+    }
+    for ((i, option) in options.withIndex()) {
+        val (value, label) = option
+        bar.addView(textButton(label, 13f) {
+            if (picked != value) {
+                picked = value
+                repaint()
+                onPick(value)
+            }
+        }.apply {
+            if (tight) setPadding(dp(4), 0, dp(4), 0)
+            layoutParams = stretched(dp(heightDp)).apply { if (i > 0) marginStart = dp(gapDp) }
+        })
+    }
+    repaint()
+    return bar
+}
+
+/** One pill split among the values of [setting]; [onPick] runs once another one is stored. */
+internal fun Context.segmentedSelector(
+    setting: KiboPrefs.IntSetting,
+    options: List<Pair<Int, String>>,
+    onPick: () -> Unit = {}
+): LinearLayout {
+    val bar = LinearLayout(this).apply {
         background = roundedBox(uiColor(R.color.key_action_bg), 22)
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
-    val buttons = ArrayList<TextView>(options.size)
-
-    fun refresh() {
-        val selected = current()
-        for (i in options.indices) {
-            val active = options[i].first == selected
-            buttons[i].setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
-            buttons[i].background = if (active) roundedBox(uiColor(R.color.key_enter_bg), 20) else null
+    fun repaint() {
+        val picked = setting.get(this)
+        for ((i, option) in options.withIndex()) {
+            (bar.getChildAt(i) as TextView).paintChoice(option.first == picked, radiusDp = 20, idle = null)
         }
     }
-
     for ((value, label) in options) {
-        val btn = TextView(this).apply {
-            text = label
+        bar.addView(textView(label, 13f, Typeface.DEFAULT_BOLD) {
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = stretched()
             setOnClickListener {
-                onSelect(value)
-                refresh()
+                if (value == setting.get(context)) return@setOnClickListener
+                setting.set(context, value)
+                repaint()
+                onPick()
             }
-        }
-        buttons.add(btn)
-        row.addView(btn)
+        })
     }
-    refresh()
-    return row
+    repaint()
+    return bar
 }
 
-internal fun SettingsActivity.createColorSwatchRow(
-    dialogTitle: String,
-    current: () -> Int,
-    presets: IntArray = PRESET_SWATCH_COLORS,
-    onPick: (Int) -> Unit
+/** The [presets] for a color [setting], and a button that opens the full picker. */
+internal fun Context.colorSwatches(
+    dialogTitle: Int,
+    setting: KiboPrefs.IntSetting,
+    presets: IntArray = PRESET_SWATCH_COLORS
 ): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    val swatchViews = ArrayList<View>(presets.size)
+    val swatches = presets.map { View(this) }
 
-    fun refresh() {
-        val selected = current()
-        for (i in presets.indices) {
-            val c = presets[i]
-            swatchViews[i].background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(c)
-                if (c == selected) {
-                    setStroke(dp(3), uiColor(R.color.key_text))
-                } else {
-                    setStroke(dp(1), uiColor(R.color.key_bg))
-                }
+    fun repaint() {
+        val picked = setting.get(this)
+        for ((swatch, color) in swatches.zip(presets.asIterable())) {
+            swatch.background = oval(color).apply {
+                if (color == picked) setStroke(dp(3), uiColor(R.color.key_text))
+                else setStroke(dp(1), uiColor(R.color.key_bg))
             }
         }
+    }
+
+    fun pick(color: Int) {
+        setting.set(this, color)
+        repaint()
     }
 
     fun pickCustomColor() {
-        val picker = ColorPickerView(this, current(), KiboPrefs.getRecentColors(this))
+        val picker = ColorPickerView(this, setting.get(this), KiboPrefs.getRecentColors(this))
         AlertDialog.Builder(this)
-            .setTitle(dialogTitle)
+            .setTitle(getString(dialogTitle))
             .setView(ScrollView(this).apply { addView(picker) })
             .setPositiveButton(getString(R.string.apply)) { _, _ ->
-                onPick(picker.color)
+                pick(picker.color)
                 KiboPrefs.addRecentColor(this, picker.color)
-                refresh()
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
-    // Swatches share what the Custom button leaves, so large fonts never squeeze the button.
-    for (colorVal in presets) {
-        val swatch = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
-            setOnClickListener {
-                onPick(colorVal)
-                refresh()
-            }
+    repaint()
+    return row {
+        // Swatches share what the Custom button leaves, so large fonts never squeeze the button.
+        for ((swatch, color) in swatches.zip(presets.asIterable())) {
+            swatch.setOnClickListener { pick(color) }
+            addView(FrameLayout(context).apply {
+                layoutParams = stretched()
+                addView(swatch, FrameLayout.LayoutParams(dp(30), dp(30)))
+            })
         }
-        swatchViews.add(swatch)
-        row.addView(FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            addView(swatch)
+        addView(smallButton(getString(R.string.custom), ::pickCustomColor).apply {
+            contentDescription = getString(R.string.pick_any_color, getString(dialogTitle))
+            setPadding(dp(12), dp(8), dp(14), dp(8))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(colorWheel(dp(16)), null, null, null)
+            compoundDrawablePadding = dp(6)
         })
     }
+}
 
-    row.addView(Button(this).apply {
-        text = getString(R.string.custom)
-        contentDescription = getString(R.string.pick_any_color, dialogTitle)
-        isAllCaps = false
-        isSingleLine = true
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        typeface = mediumFont
-        setTextColor(uiColor(R.color.key_text))
-        background = rippleBackground(16, uiColor(R.color.key_action_bg))
-        stateListAnimator = null
-        minWidth = 0
-        minHeight = 0
-        minimumWidth = 0
-        minimumHeight = 0
-        setPadding(dp(12), dp(8), dp(14), dp(8))
-        // A color wheel dot marks it as the way to any color, beyond the presets.
-        setCompoundDrawablesRelativeWithIntrinsicBounds(GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            gradientType = GradientDrawable.SWEEP_GRADIENT
-            colors = IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 0.85f, 1f)) }
-            setSize(dp(16), dp(16))
-        }, null, null, null)
-        compoundDrawablePadding = dp(6)
-        setOnClickListener { pickCustomColor() }
-    })
-    refresh()
-    return row
+/** Marks the button that leads to any color, beyond the presets. */
+private fun colorWheel(size: Int) = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    gradientType = GradientDrawable.SWEEP_GRADIENT
+    colors = IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 0.85f, 1f)) }
+    setSize(size, size)
+}
+
+/** A choice that is on or off by itself. */
+internal class ToggleChip(
+    context: Context,
+    label: String,
+    description: String,
+    private val isOn: () -> Boolean,
+    toggle: () -> Unit
+) : TextView(context) {
+    init {
+        text = label
+        gravity = Gravity.CENTER
+        textSize = 17f
+        typeface = MEDIUM_FONT
+        contentDescription = description
+        setPadding(0, dp(10), 0, dp(10))
+        render()
+        setOnClickListener {
+            toggle()
+            render()
+        }
+    }
+
+    private fun render() {
+        val on = isOn()
+        isSelected = on
+        setTextColor(context.uiColor(if (on) R.color.key_enter_text else R.color.key_text))
+        background = context.rippleBackground(16, context.uiColor(if (on) R.color.key_enter_bg else R.color.kb_background))
+    }
+}
+
+/** Up to [perRow] chips side by side; a shorter row shares its width among the ones it has. */
+internal fun Context.chipRow(chips: List<ToggleChip>, perRow: Int) = LinearLayout(this).apply {
+    layoutParams = fullWidth().apply { topMargin = dp(6) }
+    for ((i, chip) in chips.withIndex()) {
+        addView(chip, stretched().apply { if (i < perRow - 1) marginEnd = dp(6) })
+    }
 }

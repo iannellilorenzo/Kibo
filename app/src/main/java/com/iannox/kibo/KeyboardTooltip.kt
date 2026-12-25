@@ -1,10 +1,8 @@
 package com.iannox.kibo
 
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.PopupWindow
@@ -35,13 +33,9 @@ internal class KeyboardTooltip(
         val bubble = TextView(context).apply {
             text = label
             setTextColor(colors.keyText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            textSize = 13f
             setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = context.dp(8).toFloat()
-                setColor(colors.popupBg)
-                setStroke(context.dp(1), colors.borderColor)
-            }
+            background = context.roundedBox(colors.popupBg, 8).apply { setStroke(context.dp(1), colors.borderColor) }
         }
         bubble.measure(
             View.MeasureSpec.makeMeasureSpec(keyboard.width - context.dp(8), View.MeasureSpec.AT_MOST),

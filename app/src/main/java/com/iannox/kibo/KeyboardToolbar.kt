@@ -3,11 +3,9 @@ package com.iannox.kibo
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -74,7 +72,7 @@ internal class KeyboardToolbar(
     fun buildStrip(heightPx: Int, contentWidthDp: Float): View {
         val buttons = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            layoutParams = wrapped(MATCH)
         }
         val width = context.dp(if (contentWidthDp < 360f) 38 else 42)
         for (tool in tools) buttons.addView(button(tool, LayoutParams(width, buttonHeight(heightPx))))
@@ -82,7 +80,7 @@ internal class KeyboardToolbar(
         return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, heightPx).apply { bottomMargin = dp(2) }
+            layoutParams = fullWidth(heightPx).apply { bottomMargin = dp(2) }
             addView(buttons)
             addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -95,18 +93,17 @@ internal class KeyboardToolbar(
     }
 
     fun buildRows(rowHeightPx: Int, rowCount: Int): View {
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(2) }
+        val container = context.column {
+            layoutParams = fullWidth().apply { bottomMargin = dp(2) }
         }
         for (r in 0 until rowCount) {
             val rowTools = tools.subList(r * tools.size / rowCount, (r + 1) * tools.size / rowCount)
             if (rowTools.isEmpty()) continue
             val row = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeightPx)
+                layoutParams = fullWidth(rowHeightPx)
             }
-            for (tool in rowTools) row.addView(button(tool, LayoutParams(0, buttonHeight(rowHeightPx), 1f)))
+            for (tool in rowTools) row.addView(button(tool, stretched(buttonHeight(rowHeightPx))))
             container.addView(row)
         }
         return container
@@ -118,10 +115,7 @@ internal class KeyboardToolbar(
     // second row of keys.
     fun buttonBackground(active: Boolean): Drawable = StateListDrawable().apply {
         val palette = host.palette
-        fun pill(color: Int) = GradientDrawable().apply {
-            cornerRadius = context.dp(100).toFloat()
-            setColor(color)
-        }
+        fun pill(color: Int) = context.roundedBox(color, 100)
         addState(intArrayOf(android.R.attr.state_pressed), pill(if (active) palette.keyEnterPressed else palette.keyActionPressed))
         if (active) addState(intArrayOf(), pill(palette.keyEnterBg))
     }
@@ -143,7 +137,7 @@ internal class KeyboardToolbar(
                 text = tool.textLabel
                 gravity = Gravity.CENTER
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 isClickable = true
                 isFocusable = true

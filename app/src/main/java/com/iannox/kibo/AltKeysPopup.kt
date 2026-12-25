@@ -127,7 +127,7 @@ internal class AltKeysPopup(
                     this.text = text
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSp)
+                    textSize = fontSp
                     typeface = this@AltKeysPopup.typeface
                     setTextColor(colors.keyText)
                     layoutParams = LinearLayout.LayoutParams(cellW, cellH).apply {

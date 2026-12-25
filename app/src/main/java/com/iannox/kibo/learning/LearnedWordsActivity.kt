@@ -8,15 +8,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Process
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.inputmethod.EditorInfo
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -27,17 +21,30 @@ import android.widget.TextView
 import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.MATCH
+import com.iannox.kibo.MEDIUM_FONT
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsTheme
+import com.iannox.kibo.WRAP
+import com.iannox.kibo.accentPill
+import com.iannox.kibo.actionButton
+import com.iannox.kibo.column
 import com.iannox.kibo.dp
 import com.iannox.kibo.errorColor
+import com.iannox.kibo.fullWidth
 import com.iannox.kibo.iconButton
-import com.iannox.kibo.pillButton
-import com.iannox.kibo.rippleBackground
+import com.iannox.kibo.isVisible
+import com.iannox.kibo.margins
+import com.iannox.kibo.padForSystemBarsAndKeyboard
+import com.iannox.kibo.paintChoice
+import com.iannox.kibo.plainPill
 import com.iannox.kibo.roundedBox
+import com.iannox.kibo.row
+import com.iannox.kibo.searchField
 import com.iannox.kibo.showStyled
+import com.iannox.kibo.stretched
+import com.iannox.kibo.textView
 import com.iannox.kibo.uiColor
-import com.iannox.kibo.withAlpha
 
 /**
  * Lists learned words, words Kibo stopped writing by itself, and words removed from suggestions,
@@ -58,6 +65,7 @@ class LearnedWordsActivity : Activity() {
         val held: LearnedVocabulary.Held? = null
     ) {
         val key = FuzzyMatcher.Key(entry.word)
+        val isMisread get() = misread != null && misread.wrong > 0
     }
 
     companion object {
@@ -67,15 +75,16 @@ class LearnedWordsActivity : Activity() {
         const val EXTRA_MISREAD_ONLY = "misread_only"
         private const val STATE_TAB = "tab"
         private const val STATE_MISREAD_ONLY = "misread_only"
-        internal val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    private enum class Tab(val label: Int) {
-        LEARNED(R.string.tab_learned), HELD(R.string.tab_held), REMOVED(R.string.tab_removed), SWIPES(R.string.tab_swipes)
+    private enum class Tab(val label: Int, val description: Int, val actOnAll: Int) {
+        LEARNED(R.string.tab_learned, R.string.tab_learned_desc, R.string.forget_all_learned_words),
+        HELD(R.string.tab_held, R.string.tab_held_desc, R.string.restore_all_held),
+        REMOVED(R.string.tab_removed, R.string.tab_removed_desc, R.string.restore_all_words),
+        SWIPES(R.string.tab_swipes, R.string.tab_swipes_desc, R.string.delete_all_swipes)
     }
 
     private var tab = Tab.LEARNED
-    private val showRemoved get() = tab == Tab.REMOVED
     // Read off the main thread, since the recordings file runs to megabytes; null until then.
     private var swipeCounts: List<LearnedVocabulary.Entry>? = null
     private var loadingSwipes = false
@@ -99,195 +108,119 @@ class LearnedWordsActivity : Activity() {
 
     private lateinit var search: EditText
     private lateinit var description: TextView
-    private val tabs = ArrayList<TextView>(4)
+    private lateinit var tabs: List<TextView>
     private lateinit var summary: TextView
-    private lateinit var typoBar: LinearLayout
-    private lateinit var typoLabel: TextView
+    private lateinit var bar: LinearLayout
+    private lateinit var barLabel: TextView
     private lateinit var barAction: Button
     private lateinit var emptyState: TextView
-    private lateinit var forgetAll: Button
+    private lateinit var actOnAll: Button
     private val adapter = WordsAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        setContentView(column {
             setBackgroundColor(uiColor(R.color.kb_background))
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
-        header.addView(TextView(this).apply {
-            text = getString(R.string.learned_words_screen)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setTextColor(uiColor(R.color.key_text))
-            setPadding(dp(6), 0, 0, 0)
+            padForSystemBarsAndKeyboard()
+            addView(createContent(), LinearLayout.LayoutParams(MATCH, 0, 1f))
         })
-        content.addView(header)
-
-        val tabRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = roundedBox(uiColor(R.color.key_action_bg), 22)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(14) }
-        }
-        for (t in Tab.entries) {
-            val tabView = TextView(this).apply {
-                text = getString(t.label)
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = MEDIUM
-                setPadding(0, dp(10), 0, dp(10))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
-                    if (tab != t) {
-                        tab = t
-                        search.setText("")
-                        reload()
-                    }
-                }
-            }
-            tabs.add(tabView)
-            tabRow.addView(tabView)
-        }
-        content.addView(tabRow)
-
-        description = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(uiColor(R.color.key_text))
-            alpha = 0.7f
-            setPadding(0, dp(10), 0, dp(12))
-        }
-        content.addView(description)
-
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        search = EditText(this).apply {
-            hint = getString(R.string.search_words)
-            setTextColor(uiColor(R.color.key_text))
-            setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
-            setCompoundDrawablesRelativeWithIntrinsicBounds(
-                getDrawable(R.drawable.ic_set_search)?.mutate()?.apply { setTint(withAlpha(uiColor(R.color.key_text), 0xB3)) },
-                null, null, null
-            )
-            compoundDrawablePadding = dp(12)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = roundedBox(uiColor(R.color.key_bg), 28)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = applyFilter()
-            })
-        }
-        searchRow.addView(search)
-        searchRow.addView(iconButton(R.drawable.ic_set_close, getString(R.string.clear_search)) {
-            search.setText("")
-        }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4) })
-        content.addView(searchRow)
-
-        summary = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(uiColor(R.color.key_enter_bg))
-            setPadding(dp(2), dp(12), 0, dp(6))
-        }
-        content.addView(summary)
-
-        typoLabel = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(uiColor(R.color.key_text))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        typoBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(uiColor(R.color.key_action_bg), 18)
-            setPadding(dp(14), dp(6), dp(6), dp(6))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
-            addView(typoLabel)
-            barAction = pillButton("", uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {}
-            addView(barAction)
-        }
-        content.addView(typoBar)
-
-        emptyState = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTextColor(uiColor(R.color.key_text))
-            alpha = 0.6f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(32), 0, dp(32))
-        }
-        content.addView(emptyState)
-
-        content.addView(ListView(this).apply {
-            adapter = this@LearnedWordsActivity.adapter
-            divider = ColorDrawable(Color.TRANSPARENT)
-            dividerHeight = dp(2)
-            isVerticalScrollBarEnabled = true
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        })
-
-        forgetAll = Button(this).apply {
-            text = getString(R.string.forget_all_learned_words)
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(uiColor(R.color.key_enter_text))
-            background = rippleBackground(24, uiColor(R.color.key_enter_bg))
-            stateListAnimator = null
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
-                topMargin = dp(10)
-            }
-            setOnClickListener {
-                when (tab) {
-                    Tab.LEARNED -> confirmForgetAll()
-                    Tab.HELD, Tab.REMOVED -> restore(rows)
-                    Tab.SWIPES -> confirmDeleteSwipes()
-                }
-            }
-        }
-        content.addView(forgetAll)
-
-        root.addView(content)
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
-            insets
-        }
-        setContentView(root)
-        if (intent.getBooleanExtra(EXTRA_SHOW_SWIPES, false)) tab = Tab.SWIPES
-        misreadOnly = intent.getBooleanExtra(EXTRA_MISREAD_ONLY, false)
         if (savedInstanceState != null) {
             tab = Tab.entries[savedInstanceState.getInt(STATE_TAB)]
             misreadOnly = savedInstanceState.getBoolean(STATE_MISREAD_ONLY)
+        } else {
+            if (intent.getBooleanExtra(EXTRA_SHOW_SWIPES, false)) tab = Tab.SWIPES
+            misreadOnly = intent.getBooleanExtra(EXTRA_MISREAD_ONLY, false)
         }
         reload()
         findTypos()
     }
+
+    private fun createContent() = column {
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        addView(row {
+            addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
+            addView(textView(getString(R.string.learned_words_screen), 24f) { setPadding(dp(6), 0, 0, 0) })
+        })
+        addView(createTabRow())
+        description = textView("", 13f) {
+            alpha = 0.7f
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        addView(description)
+        addView(createSearchRow())
+        summary = textView("", 12.5f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
+            setPadding(dp(2), dp(12), 0, dp(6))
+        }
+        addView(summary)
+        addView(createBar())
+        emptyState = textView("", 13.5f) {
+            alpha = 0.6f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(32), 0, dp(32))
+        }
+        addView(emptyState)
+        addView(createList(), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        actOnAll = createActOnAllButton()
+        addView(actOnAll)
+    }
+
+    private fun createTabRow() = LinearLayout(this).apply {
+        background = roundedBox(uiColor(R.color.key_action_bg), 22)
+        setPadding(dp(3), dp(3), dp(3), dp(3))
+        layoutParams = fullWidth().apply { topMargin = dp(14) }
+        tabs = Tab.entries.map(::createTab)
+        tabs.forEach(::addView)
+    }
+
+    private fun createTab(shown: Tab) = textView(getString(shown.label), 14f, MEDIUM_FONT) {
+        gravity = Gravity.CENTER
+        setPadding(0, dp(10), 0, dp(10))
+        layoutParams = stretched()
+        setOnClickListener {
+            if (tab != shown) {
+                tab = shown
+                search.setText("")
+                reload()
+            }
+        }
+    }
+
+    private fun createSearchRow() = row {
+        search = searchField(R.string.search_words, hintAlpha = 0x99) { applyFilter() }.apply { layoutParams = stretched() }
+        addView(search)
+        addView(iconButton(R.drawable.ic_set_close, getString(R.string.clear_search)) { search.setText("") }
+            .margins { marginStart = dp(4) })
+    }
+
+    /** One line about the tab's words, with a button that acts on it. */
+    private fun createBar(): View {
+        barLabel = textView("", 13f) { layoutParams = stretched() }
+        barAction = accentPill("") {}
+        bar = row {
+            background = roundedBox(uiColor(R.color.key_action_bg), 18)
+            setPadding(dp(14), dp(6), dp(6), dp(6))
+            layoutParams = fullWidth().apply { bottomMargin = dp(8) }
+            addView(barLabel)
+            addView(barAction)
+        }
+        return bar
+    }
+
+    private fun createList() = ListView(this).apply {
+        adapter = this@LearnedWordsActivity.adapter
+        divider = ColorDrawable(Color.TRANSPARENT)
+        dividerHeight = dp(2)
+        isVerticalScrollBarEnabled = true
+    }
+
+    private fun createActOnAllButton() = actionButton("") {
+        when (tab) {
+            Tab.LEARNED -> confirmForgetAll()
+            Tab.HELD, Tab.REMOVED -> restore(rows)
+            Tab.SWIPES -> confirmDeleteSwipes()
+        }
+    }.apply { layoutParams = fullWidth(dp(48)).apply { topMargin = dp(10) } }
 
     /** Asks the engine, once it holds the dictionaries, which learned words look like slips. */
     private fun findTypos() {
@@ -344,43 +277,47 @@ class LearnedWordsActivity : Activity() {
     }
 
     private fun renderBar() {
-        fun show(label: String, action: String?, onClick: () -> Unit = {}) {
-            typoBar.visibility = View.VISIBLE
-            typoLabel.text = label
-            barAction.text = action.orEmpty()
-            barAction.visibility = if (action != null) View.VISIBLE else View.GONE
-            barAction.setOnClickListener { onClick() }
-        }
+        // Never hidden just to be shown again: a screen reader reading it would lose its place.
         when (tab) {
             Tab.LEARNED -> {
                 val typoCount = rows.count { it.typoOf != null }
-                if (typoCount == 0) typoBar.visibility = View.GONE
-                else show(
+                if (typoCount == 0) bar.isVisible = false
+                else showBar(
                     resources.getQuantityString(R.plurals.likely_typos, typoCount, typoCount),
                     getString(R.string.forget_them),
                     ::confirmForgetTypos
                 )
             }
-            Tab.HELD, Tab.REMOVED -> typoBar.visibility = View.GONE
-            Tab.SWIPES -> {
-                val found = misreads
-                val misreadWords = found?.count { it.value.wrong > 0 } ?: 0
-                when {
-                    swipeCounts.isNullOrEmpty() -> typoBar.visibility = View.GONE
-                    found == null -> show(getString(R.string.checking_swipes, checkProgress.coerceAtLeast(0)), null)
-                    found.isEmpty() -> show(getString(R.string.swipes_need_keyboard), null)
-                    misreadOnly -> show(
-                        getString(R.string.misread_words_header),
-                        getString(R.string.show_all)
-                    ) { misreadOnly = false; reload() }
-                    misreadWords == 0 -> show(getString(R.string.swipes_all_right), null)
-                    else -> show(
-                        resources.getQuantityString(R.plurals.words_misread, misreadWords, misreadWords),
-                        getString(R.string.show_them)
-                    ) { misreadOnly = true; reload() }
-                }
-            }
+            Tab.HELD, Tab.REMOVED -> bar.isVisible = false
+            Tab.SWIPES -> if (swipeCounts.isNullOrEmpty()) bar.isVisible = false else renderMisreadsBar(misreads)
         }
+    }
+
+    private fun showBar(label: String, action: String? = null, onClick: () -> Unit = {}) {
+        bar.isVisible = true
+        barLabel.text = label
+        barAction.text = action.orEmpty()
+        barAction.isVisible = action != null
+        barAction.setOnClickListener { onClick() }
+    }
+
+    private fun renderMisreadsBar(found: Map<String, GlideTuner.Misread>?) {
+        val misreadWords = found?.count { it.value.wrong > 0 } ?: 0
+        when {
+            found == null -> showBar(getString(R.string.checking_swipes, checkProgress.coerceAtLeast(0)))
+            found.isEmpty() -> showBar(getString(R.string.swipes_need_keyboard))
+            misreadOnly -> showBar(getString(R.string.misread_words_header), getString(R.string.show_all)) { showMisreads(only = false) }
+            misreadWords == 0 -> showBar(getString(R.string.swipes_all_right))
+            else -> showBar(
+                resources.getQuantityString(R.plurals.words_misread, misreadWords, misreadWords),
+                getString(R.string.show_them)
+            ) { showMisreads(only = true) }
+        }
+    }
+
+    private fun showMisreads(only: Boolean) {
+        misreadOnly = only
+        reload()
     }
 
     override fun onPause() {
@@ -393,37 +330,29 @@ class LearnedWordsActivity : Activity() {
 
     internal fun reload() {
         rows = when (tab) {
-            Tab.HELD -> LearnedVocabulary.heldWords(this).map { Row(LearnedVocabulary.Entry(it.word, 0), held = it) }
-            Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
-            Tab.SWIPES -> swipeCounts
-                ?.map { Row(it, misread = misreads?.get(it.word)) }
-                ?.let { all -> if (misreadOnly) all.filter { (it.misread?.wrong ?: 0) > 0 }.sortedByDescending { it.misread?.wrong } else all }
-                ?: emptyList<Row>().also { loadSwipes() }
             // Likely typos first: they are the ones worth a look.
             Tab.LEARNED -> LearnedVocabulary.entries(this)
                 .map { Row(it, typos[it.word]) }
                 .sortedByDescending { it.typoOf != null }
+            Tab.HELD -> LearnedVocabulary.heldWords(this).map { Row(LearnedVocabulary.Entry(it.word, 0), held = it) }
+            Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
+            Tab.SWIPES -> swipeRows()
         }
         renderBar()
-
-        for ((i, tabView) in tabs.withIndex()) {
-            val active = i == tab.ordinal
-            tabView.setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
-            tabView.background = if (active) roundedBox(uiColor(R.color.key_enter_bg), 20) else null
-        }
-        description.text = when (tab) {
-            Tab.LEARNED -> getString(R.string.tab_learned_desc)
-            Tab.HELD -> getString(R.string.tab_held_desc)
-            Tab.REMOVED -> getString(R.string.tab_removed_desc)
-            Tab.SWIPES -> getString(R.string.tab_swipes_desc)
-        }
-        forgetAll.text = when (tab) {
-            Tab.LEARNED -> getString(R.string.forget_all_learned_words)
-            Tab.HELD -> getString(R.string.restore_all_held)
-            Tab.REMOVED -> getString(R.string.restore_all_words)
-            Tab.SWIPES -> getString(R.string.delete_all_swipes)
-        }
+        for ((view, shown) in tabs.zip(Tab.entries)) view.paintChoice(shown == tab, radiusDp = 20, idle = null)
+        description.text = getString(tab.description)
+        actOnAll.text = getString(tab.actOnAll)
         applyFilter()
+    }
+
+    private fun swipeRows(): List<Row> {
+        val counts = swipeCounts
+        if (counts == null) {
+            loadSwipes()
+            return emptyList()
+        }
+        val all = counts.map { Row(it, misread = misreads?.get(it.word)) }
+        return if (misreadOnly) all.filter { it.isMisread }.sortedByDescending { it.misread?.wrong } else all
     }
 
     private fun wordCount(n: Int) = resources.getQuantityString(R.plurals.words_count, n, n)
@@ -437,20 +366,23 @@ class LearnedWordsActivity : Activity() {
             query.isBlank() -> wordCount(rows.size)
             else -> getString(R.string.shown_of_words, visible.size, wordCount(rows.size))
         }
-        emptyState.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
-        emptyState.text = when {
-            rows.isNotEmpty() -> getString(R.string.no_word_matches, query)
-            tab == Tab.SWIPES && swipeCounts == null -> getString(R.string.loading_swipes)
-            tab == Tab.SWIPES && misreadOnly && misreads == null && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.checking_swipes_empty)
-            tab == Tab.SWIPES && misreadOnly && swipeCounts.orEmpty().isNotEmpty() -> getString(R.string.swipes_all_right_empty)
-            tab == Tab.SWIPES -> getString(R.string.no_swipes)
-            tab == Tab.HELD -> getString(R.string.nothing_held)
-            showRemoved -> getString(R.string.nothing_removed)
-            else -> getString(R.string.nothing_learned)
-        }
-        forgetAll.isEnabled = rows.isNotEmpty()
-        forgetAll.alpha = if (rows.isEmpty()) 0.4f else 1f
+        emptyState.isVisible = visible.isEmpty()
+        emptyState.text = if (rows.isEmpty()) whyEmpty() else getString(R.string.no_word_matches, query)
+        actOnAll.isEnabled = rows.isNotEmpty()
+        actOnAll.alpha = if (rows.isEmpty()) 0.4f else 1f
     }
+
+    private fun whyEmpty(): String = getString(when (tab) {
+        Tab.LEARNED -> R.string.nothing_learned
+        Tab.HELD -> R.string.nothing_held
+        Tab.REMOVED -> R.string.nothing_removed
+        Tab.SWIPES -> when {
+            swipeCounts == null -> R.string.loading_swipes
+            !misreadOnly || swipeCounts.orEmpty().isEmpty() -> R.string.no_swipes
+            misreads == null -> R.string.checking_swipes_empty
+            else -> R.string.swipes_all_right_empty
+        }
+    })
 
     private fun forget(word: String) {
         if (tab == Tab.SWIPES) {
@@ -591,87 +523,59 @@ class LearnedWordsActivity : Activity() {
     }
 
     private inner class WordRowView : LinearLayout(this@LearnedWordsActivity) {
-        private val word = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = MEDIUM
-            setTextColor(uiColor(R.color.key_text))
-            isSingleLine = true
-        }
-        private val subtitle = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(uiColor(R.color.key_enter_bg))
-            isSingleLine = true
-        }
-        private val uses = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(uiColor(R.color.key_enter_bg))
+        private var bound: Row? = null
+        private val word = textView("", 16f, MEDIUM_FONT) { isSingleLine = true }
+        private val hint = textView("", 12.5f) { isSingleLine = true }
+        private val uses = textView("", 12f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
             setPadding(dp(8), 0, dp(8), 0)
         }
-        private var bound: Row? = null
-        private val forgetButton = iconButton(R.drawable.ic_set_close, getString(R.string.forget)) { bound?.entry?.word?.let(::forget) }
-        private val restoreButton = pillButton(getString(R.string.restore), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            restore(listOf(bound ?: return@pillButton))
+        private val showButton = accentPill(getString(R.string.show_swipes)) { bound?.let { showSwipes(it.entry.word) } }
+            .margins { marginEnd = dp(2) }
+        private val keepButton = plainPill(getString(R.string.keep)) { bound?.let { keepAsWritten(it.entry.word) } }
+            .margins { marginEnd = dp(6) }
+            .apply { contentDescription = getString(R.string.not_a_typo) }
+        private val forgetButton = iconButton(R.drawable.ic_set_close, getString(R.string.forget)) {
+            bound?.let { forget(it.entry.word) }
         }
-        private val preview = pillButton(getString(R.string.show_swipes), uiColor(R.color.key_enter_bg), uiColor(R.color.key_enter_text)) {
-            showSwipes(bound?.entry?.word ?: return@pillButton)
-        }.apply { (layoutParams as LayoutParams).marginEnd = dp(2) }
-        private val keep = pillButton(getString(R.string.keep), uiColor(R.color.key_action_bg), uiColor(R.color.key_text)) {
-            keepAsWritten(bound?.entry?.word ?: return@pillButton)
-        }.apply {
-            contentDescription = getString(R.string.not_a_typo)
-            (layoutParams as LayoutParams).marginEnd = dp(6)
-        }
+        private val restoreButton = plainPill(getString(R.string.restore)) { bound?.let { restore(listOf(it)) } }
 
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(6), dp(6), dp(6))
             minimumHeight = dp(60)
-            layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = AbsListView.LayoutParams(MATCH, WRAP)
+            addView(column {
+                layoutParams = stretched()
                 addView(word)
-                addView(subtitle)
+                addView(hint)
             })
             addView(uses)
-            addView(preview)
-            addView(keep)
+            addView(showButton)
+            addView(keepButton)
             addView(forgetButton)
             addView(restoreButton)
         }
 
         fun bind(row: Row) {
-            val entry = row.entry
             bound = row
-            word.text = entry.word
-            // A removed entry with a space is a split the engine offered for words typed together.
-            val split = showRemoved && ' ' in entry.word
-            val misread = row.misread?.takeIf { it.wrong > 0 }
-            val restorable = showRemoved || row.held != null
-            val hint = row.typoOf?.let { getString(R.string.typo_of, it) }
-                ?: row.held?.let { held ->
-                    held.swipedAs?.let { getString(R.string.held_swipe, it) } ?: getString(R.string.held_correction)
-                }
-                ?: getString(R.string.split_of_words).takeIf { split }
-                ?: misread?.let { m ->
-                    when {
-                        m.allAsOneWord -> getString(R.string.misread_all_as, m.wrong, m.checked, m.topAs)
-                        m.topAs.isNotEmpty() -> getString(R.string.misread_mostly_as, m.wrong, m.checked, m.topAs)
-                        else -> getString(R.string.misread, m.wrong, m.checked)
-                    }
-                }
-            subtitle.text = hint.orEmpty()
-            subtitle.visibility = if (hint != null) View.VISIBLE else View.GONE
-            subtitle.setTextColor(if (misread != null) errorColor() else uiColor(R.color.key_enter_bg))
-            keep.visibility = if (row.typoOf != null) View.VISIBLE else View.GONE
-            uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
+            val entry = row.entry
             val swipes = tab == Tab.SWIPES
             val expanded = swipes && entry.word == expandedSwipeWord
-            preview.visibility = if (expanded) View.VISIBLE else View.GONE
-            uses.visibility = if (expanded) View.GONE else View.VISIBLE
-            forgetButton.visibility = if (restorable || (swipes && !expanded)) View.GONE else View.VISIBLE
+            val restorable = tab == Tab.REMOVED || row.held != null
+            val rowHint = hintFor(row)
+
+            word.text = entry.word
+            hint.text = rowHint.orEmpty()
+            hint.isVisible = rowHint != null
+            hint.setTextColor(if (row.isMisread) errorColor() else uiColor(R.color.key_enter_bg))
+            uses.text = if (entry.uses > 0) "${entry.uses}×" else ""
+            uses.isVisible = !expanded
+            showButton.isVisible = expanded
+            keepButton.isVisible = row.typoOf != null
+            forgetButton.isVisible = !restorable && (!swipes || expanded)
+            restoreButton.isVisible = restorable
+
             if (swipes) {
                 setOnClickListener {
                     expandedSwipeWord = entry.word.takeIf { it != expandedSwipeWord }
@@ -681,20 +585,33 @@ class LearnedWordsActivity : Activity() {
                 setOnClickListener(null)
                 isClickable = false
             }
-            restoreButton.visibility = if (restorable) View.VISIBLE else View.GONE
+
             forgetButton.contentDescription = getString(if (swipes) R.string.delete_swipes_of else R.string.forget_word, entry.word)
             restoreButton.contentDescription = getString(R.string.restore_word, entry.word)
             contentDescription = when {
-                restorable && hint != null -> getString(R.string.word_with_details, entry.word, hint)
-                showRemoved -> entry.word
-                else -> getString(
-                    R.string.word_with_details,
-                    entry.word,
-                    resources.getQuantityString(
-                        if (swipes) R.plurals.swipes_recorded else R.plurals.used_times, entry.uses, entry.uses
-                    )
-                )
+                restorable && rowHint != null -> getString(R.string.word_with_details, entry.word, rowHint)
+                tab == Tab.REMOVED -> entry.word
+                else -> {
+                    val used = if (swipes) R.plurals.swipes_recorded else R.plurals.used_times
+                    getString(R.string.word_with_details, entry.word, resources.getQuantityString(used, entry.uses, entry.uses))
+                }
             }
+        }
+
+        /** Why the word is on its tab, or what stands out about it. */
+        private fun hintFor(row: Row): String? = when {
+            row.typoOf != null -> getString(R.string.typo_of, row.typoOf)
+            row.held != null -> row.held.swipedAs?.let { getString(R.string.held_swipe, it) } ?: getString(R.string.held_correction)
+            // A removed entry with a space is a split the engine offered for words typed together.
+            tab == Tab.REMOVED && ' ' in row.entry.word -> getString(R.string.split_of_words)
+            row.misread != null && row.isMisread -> hintFor(row.misread)
+            else -> null
+        }
+
+        private fun hintFor(misread: GlideTuner.Misread): String = when {
+            misread.allAsOneWord -> getString(R.string.misread_all_as, misread.wrong, misread.checked, misread.topAs)
+            misread.topAs.isNotEmpty() -> getString(R.string.misread_mostly_as, misread.wrong, misread.checked, misread.topAs)
+            else -> getString(R.string.misread, misread.wrong, misread.checked)
         }
     }
 }

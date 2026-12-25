@@ -475,6 +475,9 @@ object KiboPrefs {
 
     val THEME_MODE = int("theme_mode", THEME_DYNAMIC, THEME_DARK..THEME_DYNAMIC, SettingsGroup.APPEARANCE)
 
+    /** The colors then come from Material You, and the ones picked by hand rest. */
+    fun isDynamicTheme(context: Context): Boolean = THEME_MODE.get(context) == THEME_DYNAMIC
+
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 
     val KEY_PREVIEW = bool("key_preview", true, SettingsGroup.APPEARANCE)

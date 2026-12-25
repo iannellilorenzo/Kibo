@@ -2,8 +2,6 @@ package com.iannox.kibo
 
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.PopupWindow
@@ -14,7 +12,7 @@ internal class KeyPreviewPopup(private val keyboard: View, font: Typeface) {
     private val label = TextView(keyboard.context).apply {
         gravity = Gravity.CENTER
         typeface = font
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        textSize = 24f
         elevation = dp(4).toFloat()
     }
     private val popup = PopupWindow(label, keyboard.dp(48), keyboard.dp(54), false).apply {
@@ -27,10 +25,7 @@ internal class KeyPreviewPopup(private val keyboard: View, font: Typeface) {
 
     fun setPalette(palette: KeyboardPalette) {
         label.setTextColor(palette.keyText)
-        label.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = keyboard.dp(12).toFloat()
-            setColor(palette.popupBg)
+        label.background = keyboard.context.roundedBox(palette.popupBg, 12).apply {
             setStroke(keyboard.dp(1), palette.borderColor)
         }
     }

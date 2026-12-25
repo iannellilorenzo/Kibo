@@ -1,0 +1,127 @@
+package com.iannox.kibo
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import kotlin.math.abs
+
+/**
+ * A finger on a clip: a tap, a hold, a scroll of the list it is in, or a swipe sideways that
+ * throws the clip away. The view follows the swipe, and comes back if it is let go too early.
+ */
+internal class ClipGestures(private val view: View, private val listener: Listener) : View.OnTouchListener {
+
+    interface Listener {
+        fun onTouched()
+        /** The finger left without throwing the clip away. */
+        fun onReleased()
+        fun onTap()
+        fun onHold()
+        fun onThrown()
+        /** The thrown clip is out of sight. */
+        fun onGone()
+    }
+
+    private enum class Gesture { PRESS, HOLD, SCROLL, SWIPE }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var gesture = Gesture.PRESS
+
+    private val hold = Runnable {
+        gesture = Gesture.HOLD
+        listener.onHold()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouch(v: View, event: MotionEvent): Boolean {
+        val dx = event.rawX - downX
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                gesture = Gesture.PRESS
+                listener.onTouched()
+                view.isPressed = true
+                handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> follow(dx, event.rawY - downY)
+            MotionEvent.ACTION_UP -> {
+                endPress()
+                lift(dx)
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                endPress()
+                listener.onReleased()
+                if (gesture == Gesture.SWIPE) comeBack(CANCEL_MS)
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun follow(dx: Float, dy: Float) {
+        if (gesture != Gesture.SWIPE) {
+            if (abs(dx) > slop && abs(dx) > abs(dy) * 1.2f) {
+                gesture = Gesture.SWIPE
+                endPress()
+                view.parent?.requestDisallowInterceptTouchEvent(true)
+            } else if (abs(dy) > slop) {
+                // A list too short to scroll never takes the gesture over, and lifting would tap.
+                gesture = Gesture.SCROLL
+                endPress()
+            }
+        }
+        if (gesture == Gesture.SWIPE) {
+            view.translationX = dx
+            val progress = (abs(dx) / (view.width.coerceAtLeast(1) * 0.45f)).coerceIn(0f, 1f)
+            view.alpha = 1f - progress * 0.7f
+        }
+    }
+
+    private fun lift(dx: Float) {
+        if (gesture == Gesture.SWIPE && abs(dx) >= view.width.coerceAtLeast(1) * 0.35f) {
+            throwAway(toRight = dx > 0)
+            return
+        }
+        listener.onReleased()
+        when (gesture) {
+            Gesture.SWIPE -> comeBack(SWIPE_MS)
+            Gesture.PRESS -> listener.onTap()
+            Gesture.HOLD, Gesture.SCROLL -> {}
+        }
+    }
+
+    private fun endPress() {
+        handler.removeCallbacks(hold)
+        view.isPressed = false
+    }
+
+    private fun throwAway(toRight: Boolean) {
+        listener.onThrown()
+        view.animate()
+            .translationX(if (toRight) view.width.toFloat() else -view.width.toFloat())
+            .alpha(0f)
+            .setDuration(SWIPE_MS)
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) = listener.onGone()
+            })
+            .start()
+    }
+
+    private fun comeBack(durationMs: Long) {
+        view.animate().translationX(0f).alpha(1f).setDuration(durationMs).start()
+    }
+
+    private companion object {
+        const val SWIPE_MS = 140L
+        const val CANCEL_MS = 120L
+    }
+}

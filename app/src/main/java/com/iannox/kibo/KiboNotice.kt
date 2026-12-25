@@ -2,12 +2,8 @@ package com.iannox.kibo
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -17,9 +13,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import kotlin.math.abs
 
 enum class NoticeTone { INFO, SUCCESS, ERROR }
@@ -41,11 +35,7 @@ fun Activity.showNotice(
     val host = findViewById<FrameLayout>(android.R.id.content) ?: return
     host.findViewWithTag<NoticeView>(NoticeView.TAG)?.dismiss(animate = false)
     val notice = NoticeView(this, message, tone, title, actionLabel, action)
-    host.addView(notice, FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.MATCH_PARENT,
-        FrameLayout.LayoutParams.WRAP_CONTENT,
-        Gravity.BOTTOM
-    ))
+    host.addView(notice, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
     notice.enter()
 }
 
@@ -68,7 +58,7 @@ private class NoticeView(
     }
 
     private val card = Card()
-    private val timeoutMs: Long
+    private val timeoutMs = timeToRead(message.length + (title?.length ?: 0), tone, hasAction = action != null)
     private var leaving = false
     private val dismissLater = Runnable { dismiss(animate = true) }
 
@@ -79,111 +69,14 @@ private class NoticeView(
         val margin = dp(16)
         setPadding(margin, 0, margin, margin)
 
-        val text = context.uiColor(R.color.key_text)
-        val accent = context.uiColor(R.color.key_enter_bg)
-        val (badgeFill, badgeInk, glyph) = when (tone) {
-            NoticeTone.INFO -> Triple(accent, context.uiColor(R.color.key_enter_text), "i")
-            NoticeTone.SUCCESS -> Triple(accent, context.uiColor(R.color.key_enter_text), "✓")
-            NoticeTone.ERROR -> {
-                // Material 3 on-error for each of the two error reds.
-                val error = context.errorColor()
-                Triple(error, if (error == 0xFFF2B8B5.toInt()) 0xFF601410.toInt() else Color.WHITE, "!")
-            }
-        }
-
-        card.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(6), dp(12))
-            // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
-            // outline: the control grey other themes use would read as plain dark mode there.
-            val amoled = KiboPrefs.SETTINGS_AMOLED.get(context)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setColor(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg))
-                setStroke(
-                    dp(1),
-                    if (amoled) context.uiColor(R.color.key_action_bg) else (text and 0x00FFFFFF) or (0x1F shl 24)
-                )
-            }
-            elevation = dp(6).toFloat()
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        card.addView(TextView(context).apply {
-            this.text = glyph
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(badgeInk)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(badgeFill)
-            }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) })
-
-        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (title != null) {
-            texts.addView(TextView(context).apply {
-                this.text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(text)
-            })
-        }
-        texts.addView(TextView(context).apply {
-            this.text = message
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setLineSpacing(dp(2).toFloat(), 1f)
-            setTextColor(text)
-            if (title != null) {
-                alpha = 0.8f
-                setPadding(0, dp(2), 0, 0)
-            }
-        })
-        card.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
+        card.addView(createBadge(tone), square(dp(28)).apply { marginEnd = dp(12) })
+        card.addView(createTexts(title, message), stretched())
         if (actionLabel != null && action != null) {
-            card.addView(TextView(context).apply {
-                this.text = actionLabel
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(accent)
-                gravity = Gravity.CENTER
-                minHeight = dp(40)
-                setPadding(dp(12), 0, dp(12), 0)
-                background = ripple(text)
-                setOnClickListener {
-                    action()
-                    dismiss(animate = true)
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(4)
-            })
+            card.addView(createAction(actionLabel, action), wrapped().apply { marginStart = dp(4) })
         }
-        card.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_set_close)
-            imageTintList = ColorStateList.valueOf(text)
-            alpha = 0.7f
-            scaleType = ImageView.ScaleType.CENTER
-            background = ripple(text)
-            contentDescription = context.getString(R.string.dismiss)
-            setOnClickListener { dismiss(animate = true) }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)))
-
+        card.addView(createCloseButton(), square(dp(40)))
         val maxWidth = minOf(resources.displayMetrics.widthPixels - 2 * margin, dp(560))
-        addView(card, LayoutParams(maxWidth, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-
-        val chars = message.length + (title?.length ?: 0)
-        var ms = (MIN_MS + chars * MS_PER_CHAR).coerceAtMost(MAX_MS)
-        if (action != null) ms += 3_000L
-        if (tone == NoticeTone.ERROR) ms += 2_000L
-        val a11y = context.getSystemService(AccessibilityManager::class.java)
-        timeoutMs = a11y?.getRecommendedTimeoutMillis(
-            ms.toInt(),
-            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS or
-                if (action != null) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0
-        )?.toLong() ?: ms
+        addView(card, LayoutParams(maxWidth, WRAP, Gravity.CENTER_HORIZONTAL))
 
         // Above the navigation bar and the keyboard, which the screen behind may be drawn under.
         setOnApplyWindowInsetsListener { _, insets ->
@@ -195,6 +88,63 @@ private class NoticeView(
             insets
         }
     }
+
+    private fun timeToRead(chars: Int, tone: NoticeTone, hasAction: Boolean): Long {
+        var ms = (MIN_MS + chars * MS_PER_CHAR).coerceAtMost(MAX_MS)
+        if (hasAction) ms += 3_000L
+        if (tone == NoticeTone.ERROR) ms += 2_000L
+        val content = AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_ICONS or
+            if (hasAction) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0
+        return context.getSystemService(AccessibilityManager::class.java)
+            ?.getRecommendedTimeoutMillis(ms.toInt(), content)?.toLong() ?: ms
+    }
+
+    private fun createBadge(tone: NoticeTone): View {
+        val accent = context.uiColor(R.color.key_enter_bg)
+        val onAccent = context.uiColor(R.color.key_enter_text)
+        val error = context.errorColor()
+        // Material 3 on-error for each of the two error reds.
+        val onError = if (error == 0xFFF2B8B5.toInt()) 0xFF601410.toInt() else Color.WHITE
+        val (glyph, fill, ink) = when (tone) {
+            NoticeTone.INFO -> Triple("i", accent, onAccent)
+            NoticeTone.SUCCESS -> Triple("✓", accent, onAccent)
+            NoticeTone.ERROR -> Triple("!", error, onError)
+        }
+        return context.textView(glyph, 15f, Typeface.DEFAULT_BOLD, ink) {
+            gravity = Gravity.CENTER
+            background = oval(fill)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
+    private fun createTexts(title: String?, message: String) = context.column {
+        if (title != null) addView(context.textView(title, 15f, MEDIUM_FONT))
+        addView(context.textView(message, 14f) {
+            setLineSpacing(dp(2).toFloat(), 1f)
+            if (title != null) {
+                alpha = 0.8f
+                setPadding(0, dp(2), 0, 0)
+            }
+        })
+    }
+
+    private fun createAction(label: String, action: () -> Unit) =
+        context.textView(label, 14f, Typeface.DEFAULT_BOLD, context.uiColor(R.color.key_enter_bg)) {
+            gravity = Gravity.CENTER
+            minHeight = dp(40)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = context.rippleBackground(20)
+            setOnClickListener {
+                action()
+                dismiss(animate = true)
+            }
+        }
+
+    private fun createCloseButton() =
+        context.iconButton(R.drawable.ic_set_close, context.getString(R.string.dismiss)) { dismiss(animate = true) }.apply {
+            alpha = 0.7f
+            background = context.rippleBackground(20)
+        }
 
     fun enter() {
         requestApplyInsets()
@@ -218,22 +168,28 @@ private class NoticeView(
             .start()
     }
 
-    private fun ripple(ink: Int) = RippleDrawable(
-        ColorStateList.valueOf((ink and 0x00FFFFFF) or (0x1F shl 24)),
-        null,
-        GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(Color.WHITE)
-        }
-    )
-
-
     /** Swallows touches so nothing under it reacts, and follows a sideways swipe away. */
     private inner class Card : LinearLayout(context) {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
         private var dragging = false
+
+        init {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(6), dp(12))
+            // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
+            // outline: the control grey other themes use would read as plain dark mode there.
+            val amoled = KiboPrefs.SETTINGS_AMOLED.get(context)
+            background = context.roundedBox(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg), 20).apply {
+                setStroke(
+                    dp(1),
+                    if (amoled) context.uiColor(R.color.key_action_bg) else withAlpha(context.uiColor(R.color.key_text), 0x1F)
+                )
+            }
+            elevation = dp(6).toFloat()
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
 
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) this@NoticeView.removeCallbacks(dismissLater)

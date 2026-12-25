@@ -1,0 +1,128 @@
+package com.iannox.kibo
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+// The shorthands Kibo's screens and panels are written with, since every view is built in code.
+
+internal const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+internal const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+internal val MEDIUM_FONT: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+internal fun Context.column(init: LinearLayout.() -> Unit = {}) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    init()
+}
+
+/** Its children are centered on one another, whatever their heights. */
+internal fun Context.row(init: LinearLayout.() -> Unit = {}) = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    init()
+}
+
+/** The theme's own font for a null [font]. */
+internal fun Context.textView(
+    text: CharSequence,
+    sizeSp: Float,
+    font: Typeface? = null,
+    color: Int = uiColor(R.color.key_text),
+    init: TextView.() -> Unit = {}
+) = TextView(this).apply {
+    this.text = text
+    textSize = sizeSp
+    if (font != null) typeface = font
+    setTextColor(color)
+    init()
+}
+
+/** A button without the platform's capitals; its padding and smallest size stay the platform's until set. */
+internal fun Context.textButton(
+    label: String,
+    sizeSp: Float,
+    font: Typeface = Typeface.DEFAULT_BOLD,
+    onClick: () -> Unit
+) = Button(this).apply {
+    text = label
+    isAllCaps = false
+    textSize = sizeSp
+    typeface = font
+    minimumWidth = 0
+    minimumHeight = 0
+    setOnClickListener { onClick() }
+}
+
+internal fun fullWidth(height: Int = WRAP) = LinearLayout.LayoutParams(MATCH, height)
+
+internal fun wrapped(height: Int = WRAP) = LinearLayout.LayoutParams(WRAP, height)
+
+/** An equal share of the width its siblings leave. */
+internal fun stretched(height: Int = WRAP) = LinearLayout.LayoutParams(0, height, 1f)
+
+internal fun square(size: Int) = LinearLayout.LayoutParams(size, size)
+
+/** Changes the margins of the layout params a view already has. */
+internal fun <V : View> V.margins(change: ViewGroup.MarginLayoutParams.() -> Unit): V = apply {
+    (layoutParams as ViewGroup.MarginLayoutParams).change()
+}
+
+/** Shown, or gone from the layout too. */
+internal var View.isVisible: Boolean
+    get() = visibility == View.VISIBLE
+    set(value) {
+        visibility = if (value) View.VISIBLE else View.GONE
+    }
+
+internal fun TextView.onTextChanged(action: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+    override fun afterTextChanged(s: Editable?) = action(s?.toString().orEmpty())
+})
+
+/** Keeps what is inside clear of the system bars and of the keyboard. */
+internal fun View.padForSystemBarsAndKeyboard() = setOnApplyWindowInsetsListener { v, insets ->
+    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+    val ime = insets.getInsets(WindowInsets.Type.ime())
+    v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+    insets
+}
+
+internal fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
+internal fun oval(color: Int) = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    setColor(color)
+}
+
+internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp) = GradientDrawable().apply {
+    val top = dp(radiusDp).toFloat()
+    val bottom = dp(bottomRadiusDp).toFloat()
+    // Views clip to the outline of a single radius only, before Android 13.
+    if (top == bottom) cornerRadius = top
+    else cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+    setColor(color)
+}
+
+internal fun Context.rippleBackground(
+    radiusDp: Int,
+    fill: Int = Color.TRANSPARENT,
+    bottomRadiusDp: Int = radiusDp
+) = RippleDrawable(
+    ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)),
+    roundedBox(fill, radiusDp, bottomRadiusDp),
+    roundedBox(Color.WHITE, radiusDp, bottomRadiusDp)
+)

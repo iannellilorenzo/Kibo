@@ -81,14 +81,14 @@ internal class KeyViews(
                 text = if (namesLanguage) spaceLabel() else spec.label
                 gravity = Gravity.CENTER
                 isAllCaps = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+                textSize = textSp
                 typeface = if (style != STYLE_NORMAL || namesLanguage) labelFont else letterFont
                 setTextColor(color)
                 alpha = if (namesLanguage) 0.65f else 1f
             }
         }
         view.background = background(style)
-        view.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, spec.weight).apply {
+        view.layoutParams = LinearLayout.LayoutParams(0, MATCH, spec.weight).apply {
             setMargins(marginPx, marginPx, marginPx, marginPx)
         }
         view.contentDescription = nameOf(spec.code)?.let(context::getString)

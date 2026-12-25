@@ -2,79 +2,62 @@ package com.iannox.kibo
 
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 
-internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
-    val items = ToolbarConfig.items(this)
-    val body = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    val modeSelector = createTwoOptionSelectorRow(
-        title = getString(R.string.toolbar_overflow),
-        subtitle = getString(R.string.toolbar_overflow_desc),
-        leftLabel = getString(R.string.toolbar_scrollable),
-        rightLabel = getString(R.string.toolbar_multi_row),
-        initialRightSelected = KiboPrefs.TOOLBAR_MULTI_ROW.get(this)
-    ) { multiRow ->
-        KiboPrefs.TOOLBAR_MULTI_ROW.set(this, multiRow)
-    }
-
-    val listContainer = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    val subtitleHint = TextView(this).apply {
-        text = getString(R.string.toolbar_reorder_hint)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setTextColor(uiColor(R.color.key_text))
+internal fun SettingsActivity.createToolbarCustomizationCard(): View {
+    val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
+        listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
+        initial = KiboPrefs.TOOLBAR_MULTI_ROW.get(this),
+        radiusDp = 10,
+        gapDp = 8
+    ) { KiboPrefs.TOOLBAR_MULTI_ROW.set(this, it) })
+    val reorderHint = textView(getString(R.string.toolbar_reorder_hint), 13f) {
         alpha = 0.7f
         setPadding(0, 0, 0, dp(10))
     }
+    val tools = createToolList()
 
     lateinit var sharedRow: View
-    fun applySubControlsState(toolbarOn: Boolean) {
-        setViewTreeEnabled(sharedRow, toolbarOn)
+    fun refreshRows() {
+        val toolbarOn = KiboPrefs.TOOLBAR_ENABLED.get(this)
+        sharedRow.setTreeEnabled(toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
-        setViewTreeEnabled(modeSelector, toolbarOn && !KiboPrefs.TOOLBAR_SHARED_ROW.get(this))
-        setViewTreeEnabled(subtitleHint, toolbarOn)
-        setViewTreeEnabled(listContainer, toolbarOn)
+        overflow.setTreeEnabled(toolbarOn && !KiboPrefs.TOOLBAR_SHARED_ROW.get(this))
+        reorderHint.setTreeEnabled(toolbarOn)
+        tools.setTreeEnabled(toolbarOn)
     }
+    sharedRow = switchRow(R.string.shared_row, R.string.shared_row_desc, KiboPrefs.TOOLBAR_SHARED_ROW) { refreshRows() }
 
-    body.addView(createBoolSettingSwitch(
-        title = getString(R.string.show_toolbar),
-        subtitle = getString(R.string.show_toolbar_desc),
-        setting = KiboPrefs.TOOLBAR_ENABLED
-    ) { checked ->
-        applySubControlsState(checked)
-    })
-    sharedRow = createBoolSettingSwitch(
-        title = getString(R.string.shared_row),
-        subtitle = getString(R.string.shared_row_desc),
-        setting = KiboPrefs.TOOLBAR_SHARED_ROW
-    ) {
-        applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
+    val body = column {
+        addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KiboPrefs.TOOLBAR_ENABLED) { refreshRows() })
+        addGroup(sharedRow)
+        addGroup(overflow)
+        addGroup(reorderHint, tools)
     }
-    body.addView(divider())
-    body.addView(sharedRow)
-    body.addView(divider())
-    body.addView(modeSelector)
-    body.addView(divider())
-    body.addView(subtitleHint)
-    body.addView(listContainer)
+    return lockableCard(
+        title = R.string.page_toolbar,
+        icon = R.drawable.ic_set_toolbar,
+        summary = R.string.page_toolbar_summary,
+        body = body,
+        group = KiboPrefs.SettingsGroup.TOOLBAR,
+        withPreview = true,
+        refreshRows = ::refreshRows
+    )
+}
 
+/** Every tool, to turn on or off and to drag into place. */
+private fun SettingsActivity.createToolList(): LinearLayout {
+    val items = ToolbarConfig.items(this)
+    val list = column()
     val reorder = DragReorder(
-        list = listContainer,
+        list = list,
         page = pages::scroll,
         onLifted = { row, lifted ->
-            row.background = toolbarRowBackground(lifted)
+            row.background = toolRowBackground(lifted)
             row.elevation = if (lifted) dp(4).toFloat() else 0f
         },
         onMoved = { from, to ->
@@ -82,196 +65,62 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): LinearLayout {
             ToolbarConfig.save(this, items)
         }
     )
-    for (item in items) {
-        listContainer.addView(buildDraggableToolbarRow(item, items, reorder))
-    }
+    for (item in items) list.addView(createToolRow(item, items, reorder))
     reorder.describePlaces()
-    return createLockableGroupCard(
-        title = R.string.page_toolbar,
-        icon = R.drawable.ic_set_toolbar,
-        summary = R.string.page_toolbar_summary,
-        body = body,
-        group = KiboPrefs.SettingsGroup.TOOLBAR,
-        withPreview = true
-    ) { locked ->
-        if (!locked) applySubControlsState(KiboPrefs.TOOLBAR_ENABLED.get(this))
-    }
+    return list
 }
 
-private fun SettingsActivity.createTwoOptionSelectorRow(
-    title: String,
-    subtitle: String,
-    leftLabel: String,
-    rightLabel: String,
-    initialRightSelected: Boolean,
-    onSelectionChanged: (Boolean) -> Unit
-): LinearLayout {
-    var rightSelected = initialRightSelected
-
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-
-    wrapper.addView(TextView(this).apply {
-        text = title
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(uiColor(R.color.key_text))
-    })
-
-    wrapper.addView(TextView(this).apply {
-        text = subtitle
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        setTextColor(uiColor(R.color.key_text))
-        alpha = 0.7f
-        setPadding(0, dp(2), 0, dp(10))
-    })
-
-    val bar = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-    }
-
-    val leftBtn = Button(this).apply {
-        text = leftLabel
-        isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        typeface = Typeface.DEFAULT_BOLD
-        minimumWidth = 0
-        minimumHeight = 0
-        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
-    }
-
-    val rightBtn = Button(this).apply {
-        text = rightLabel
-        isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        typeface = Typeface.DEFAULT_BOLD
-        minimumWidth = 0
-        minimumHeight = 0
-        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-            marginStart = dp(8)
-        }
-    }
-
-    fun refresh() {
-        leftBtn.setTextColor(uiColor(if (!rightSelected) R.color.key_enter_text else R.color.key_text))
-        leftBtn.background = roundedBox(
-            uiColor(if (!rightSelected) R.color.key_enter_bg else R.color.key_action_bg),
-            10
-        )
-        rightBtn.setTextColor(uiColor(if (rightSelected) R.color.key_enter_text else R.color.key_text))
-        rightBtn.background = roundedBox(
-            uiColor(if (rightSelected) R.color.key_enter_bg else R.color.key_action_bg),
-            10
-        )
-    }
-
-    leftBtn.setOnClickListener {
-        if (rightSelected) {
-            rightSelected = false
-            refresh()
-            onSelectionChanged(false)
-        }
-    }
-
-    rightBtn.setOnClickListener {
-        if (!rightSelected) {
-            rightSelected = true
-            refresh()
-            onSelectionChanged(true)
-        }
-    }
-
-    refresh()
-    bar.addView(leftBtn)
-    bar.addView(rightBtn)
-    wrapper.addView(bar)
-    return wrapper
-}
-
-private fun SettingsActivity.toolbarRowBackground(lifted: Boolean) =
+private fun SettingsActivity.toolRowBackground(lifted: Boolean) =
     roundedBox(uiColor(R.color.key_action_bg), 10).apply {
         if (lifted) setStroke(dp(2), uiColor(R.color.key_enter_bg))
     }
 
-private fun SettingsActivity.buildDraggableToolbarRow(
-    item: ToolbarItem,
-    items: List<ToolbarItem>,
-    reorder: DragReorder
-): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = toolbarRowBackground(lifted = false)
-        setPadding(dp(6), dp(6), dp(10), dp(6))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            bottomMargin = dp(6)
-        }
-    }
+private fun SettingsActivity.createToolRow(item: ToolbarItem, items: List<ToolbarItem>, reorder: DragReorder) = row {
+    val name = getString(item.tool.title)
+    background = toolRowBackground(lifted = false)
+    setPadding(dp(6), dp(6), dp(10), dp(6))
+    layoutParams = fullWidth().apply { bottomMargin = dp(6) }
 
-    val dragHandle = ImageView(this).apply {
-        setImageResource(R.drawable.ic_drag_handle)
-        imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
+    val handle = tintedIcon(R.drawable.ic_drag_handle).apply {
         alpha = 0.65f
-        scaleType = ImageView.ScaleType.CENTER
-        contentDescription = getString(R.string.drag_to_reorder, getString(item.tool.title))
-        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        contentDescription = getString(R.string.drag_to_reorder, name)
+        layoutParams = square(dp(36))
     }
-
-    val badgeParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-        marginStart = dp(4)
-        marginEnd = dp(10)
-    }
-
-    val badgeView: View = if (item.tool.textLabel != null) {
-        TextView(this).apply {
-            text = item.tool.textLabel
-            gravity = Gravity.CENTER
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(uiColor(R.color.key_text))
-            layoutParams = badgeParams
-        }
-    } else {
-        ImageView(this).apply {
-            setImageResource(item.tool.iconRes)
-            imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = badgeParams
-        }
-    }
-
-    // The handle and the checkbox both say the tool's name already.
-    badgeView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-
-    val titleView = TextView(this).apply {
-        text = getString(item.tool.title)
+    reorder.attach(handle, this)
+    addView(handle)
+    addView(createToolBadge(item.tool))
+    addView(textView(name, 14f, Typeface.DEFAULT_BOLD) {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(uiColor(R.color.key_text))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-    }
-
-    val checkBox = CheckBox(this).apply {
+        layoutParams = stretched()
+    })
+    addView(CheckBox(context).apply {
         isChecked = item.enabled
-        contentDescription = getString(item.tool.title)
+        contentDescription = name
         buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
         setOnCheckedChangeListener { _, isChecked ->
             item.enabled = isChecked
-            ToolbarConfig.save(this@buildDraggableToolbarRow, items)
+            ToolbarConfig.save(context, items)
+        }
+    })
+}
+
+/** What the toolbar shows for [tool]: its short label, or its icon. */
+private fun SettingsActivity.createToolBadge(tool: ToolbarTool): View {
+    val label = tool.textLabel
+    val badge = if (label == null) tintedIcon(tool.iconRes)
+    else textView(label, 12f, Typeface.DEFAULT_BOLD) { gravity = Gravity.CENTER }
+    return badge.apply {
+        // The handle and the checkbox both say the tool's name already.
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = square(dp(28)).apply {
+            marginStart = dp(4)
+            marginEnd = dp(10)
         }
     }
+}
 
-    reorder.attach(dragHandle, row)
-
-    row.addView(dragHandle)
-    row.addView(badgeView)
-    row.addView(titleView)
-    row.addView(checkBox)
-    return row
+private fun SettingsActivity.tintedIcon(icon: Int) = ImageView(this).apply {
+    setImageResource(icon)
+    imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
+    scaleType = ImageView.ScaleType.CENTER
 }

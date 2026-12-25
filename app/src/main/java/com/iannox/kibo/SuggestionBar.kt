@@ -165,11 +165,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             setBounds(0, 0, dp(16), dp(16))
         }
         setCompoundDrawablesRelative(icon, null, null, null)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(palette.keyBg)
-        }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(InlineAutofill.CHIP_HEIGHT_DP))
+        background = context.roundedBox(palette.keyBg, 16)
+        layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             host.paste(copied.text)
@@ -264,23 +261,21 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         slots.clear()
         dividers.clear()
         val strip = InlineSuggestionStrip(context).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(0, dp(InlineAutofill.CHIP_HEIGHT_DP), 1f)
+            isVisible = false
+            layoutParams = stretched(dp(InlineAutofill.CHIP_HEIGHT_DP))
         }
         offerStrip = strip
         val bar = object : LinearLayout(context) {
             // Lets the row it shares with the toolbar tell a scroll of the offers from its own swipe.
             override fun canScrollHorizontally(direction: Int) =
-                strip.visibility == VISIBLE && strip.canScrollHorizontally(direction)
+                strip.isVisible && strip.canScrollHorizontally(direction)
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.background)
             setPadding(dp(6), dp(3), dp(6), dp(3))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(KeyboardView.SUGGESTION_STRIP_DP)
-            )
-            visibility = if (visible) View.VISIBLE else View.GONE
+            layoutParams = fullWidth(dp(KeyboardView.SUGGESTION_STRIP_DP))
+            isVisible = visible
         }
         buildRevertPill(bar)
         buildNoticePill(bar)
@@ -303,14 +298,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     private fun buildRevertPill(bar: LinearLayout) {
-        val pill = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+        val pill = context.row {
+            isVisible = false
             setPadding(dp(12), dp(2), dp(6), dp(2))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = wrapped(MATCH)
         }
         val label = TextView(context).apply {
             textSize = 14f
@@ -345,15 +336,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     private fun buildNoticePill(bar: LinearLayout) {
-        val pill = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+        val pill = context.row {
+            isVisible = false
             setPadding(dp(12), dp(3), dp(3), dp(3))
             // Full width, so a long word ellipsizes in the label instead of pushing the buttons out.
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = fullWidth(MATCH)
         }
         val label = TextView(context).apply {
             setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP)
@@ -364,16 +351,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             // Read out by a screen reader as it appears: it is gone again in a few seconds.
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(0, 0, dp(8), 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = stretched(MATCH)
         }
         val button = TextView(context).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(14), 0, dp(14), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = wrapped(MATCH)
             setOnClickListener {
                 val answered = notice ?: return@setOnClickListener
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -388,9 +373,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.dismiss)
             setPadding(dp(12), 0, dp(10), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = wrapped(MATCH)
             setOnClickListener {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 show(null)
@@ -416,11 +399,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isPrimary) 16f else 15f)
+        textSize = if (isPrimary) 16f else 15f
         typeface = host.keyFont
         setTextColor(palette.keyText)
         setPadding(dp(8), dp(4), dp(8), dp(4))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+        layoutParams = stretched(MATCH).apply {
             if (!first) marginStart = dp(4)
         }
         setOnClickListener {
@@ -528,12 +511,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val bar = view ?: return
         val accentColor = host.accentColor
         val notice = notice
-        offerStrip.visibility = if (showsOffers) View.VISIBLE else View.GONE
+        offerStrip.isVisible = showsOffers
         if (notice != null) {
             renderNotice(bar, notice, accentColor)
             return
         }
-        noticePill.visibility = View.GONE
+        noticePill.isVisible = false
         val revert = revertWord
         if (!revert.isNullOrEmpty()) {
             renderRevert(bar, revert, accentColor)
@@ -541,13 +524,13 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
 
         bar.gravity = Gravity.CENTER_VERTICAL
-        revertPill.visibility = View.GONE
+        revertPill.isVisible = false
         if (showsOffers) {
-            for (slot in slots) slot.visibility = View.GONE
-            for (divider in dividers) divider.visibility = View.GONE
+            for (slot in slots) slot.isVisible = false
+            for (divider in dividers) divider.isVisible = false
             return
         }
-        for (divider in dividers) divider.visibility = View.VISIBLE
+        for (divider in dividers) divider.isVisible = true
         val accentHighlight = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(context) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
         // Top match in the middle, the second on the left and the third on the right.
         val slotOrder = arrayOf(
@@ -557,17 +540,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         )
         for ((i, slot) in slots.withIndex()) {
             val word = slotOrder[i]
-            slot.visibility = View.VISIBLE
+            slot.isVisible = true
             fill(slot, word)
             val replaces = i == 1 && word.isNotEmpty() && willAutoReplace
             slot.stateDescription = if (replaces) context.getString(R.string.space_writes_it) else null
             if (replaces) {
                 slot.typeface = host.boldFont
                 slot.setTextColor(if (accentHighlight) accentColor else palette.keyText)
-                slot.background = GradientDrawable().apply {
-                    cornerRadius = dp(100).toFloat()
-                    setColor(palette.keyBg)
-                }
+                slot.background = context.roundedBox(palette.keyBg, 100)
             } else {
                 slot.typeface = host.keyFont
                 slot.setTextColor(palette.keyText)
@@ -586,20 +566,18 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private fun renderNotice(bar: LinearLayout, notice: Notice, accentColor: Int) {
         bar.gravity = Gravity.CENTER
-        for (slot in slots) slot.visibility = View.GONE
-        for (divider in dividers) divider.visibility = View.GONE
-        revertPill.visibility = View.GONE
-        if (noticePill.visibility != View.VISIBLE) {
-            noticePill.visibility = View.VISIBLE
+        for (slot in slots) slot.isVisible = false
+        for (divider in dividers) divider.isVisible = false
+        revertPill.isVisible = false
+        if (!noticePill.isVisible) {
+            noticePill.isVisible = true
             if (host.animationsEnabled) {
                 noticePill.alpha = 0f
                 noticePill.animate().alpha(1f).setDuration(140L).start()
             }
         }
         val danger = removalColor()
-        noticePill.background = GradientDrawable().apply {
-            cornerRadius = dp(17).toFloat()
-            setColor(palette.keyBg)
+        noticePill.background = context.roundedBox(palette.keyBg, 17).apply {
             if (notice.isQuestion) setStroke(dp(1), withAlpha(danger, 0.5f))
         }
         noticeLabel.apply {
@@ -631,7 +609,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         bar.gravity = if (alternatives.isEmpty()) Gravity.CENTER else Gravity.CENTER_VERTICAL
         for ((i, slot) in slots.withIndex()) {
             val alternative = if (i == 0) null else alternatives.getOrNull(i - 1)
-            slot.visibility = if (alternatives.isEmpty() || i == 0) View.GONE else View.VISIBLE
+            slot.isVisible = alternatives.isNotEmpty() && i > 0
             fill(slot, alternative.orEmpty())
             slot.stateDescription = null
             slot.typeface = host.keyFont
@@ -639,15 +617,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             slot.background = null
         }
         for ((i, divider) in dividers.withIndex()) {
-            divider.visibility = if (alternatives.isNotEmpty() && i == 1) View.VISIBLE else View.GONE
+            divider.isVisible = alternatives.isNotEmpty() && i == 1
         }
         revertPill.apply {
-            visibility = View.VISIBLE
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(withAlpha(accentColor, 0.15f))
-                setStroke(dp(1), accentColor)
-            }
+            isVisible = true
+            background = context.roundedBox(withAlpha(accentColor, 0.15f), 16).apply { setStroke(dp(1), accentColor) }
         }
         revertLabel.apply {
             text = "↩ \"$word\""

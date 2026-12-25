@@ -7,18 +7,15 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
-import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TextView
 
 /**
  * A full color picker: saturation and brightness on a square, hue on a bar under it, the color
@@ -45,8 +42,8 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
     init {
         orientation = VERTICAL
         setPadding(dp(20), dp(8), dp(20), 0)
-        addView(satVal, LayoutParams(LayoutParams.MATCH_PARENT, dp(190)))
-        addView(hueBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(12) })
+        addView(satVal, fullWidth(dp(190)))
+        addView(hueBar, fullWidth(dp(36)).apply { topMargin = dp(12) })
 
         val before = View(context).apply {
             background = swatch(initial or OPAQUE, left = true)
@@ -54,57 +51,48 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
             setOnClickListener { setColor(initial or OPAQUE) }
         }
         val compare = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            addView(before, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-            addView(after, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            addView(before, stretched(MATCH))
+            addView(after, stretched(MATCH))
         }
         hex.apply {
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             filters = arrayOf(InputFilter.LengthFilter(7))
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.MONOSPACE
+            textSize = 16f
             setTextColor(ink)
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(context.uiColor(R.color.key_action_bg))
-            }
+            background = context.roundedBox(context.uiColor(R.color.key_action_bg), 14)
             setPadding(dp(12), 0, dp(12), 0)
             contentDescription = context.getString(R.string.hex_color)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    if (typing) return
-                    val digits = s?.toString()?.trim()?.removePrefix("#").orEmpty()
-                    if (digits.length != 6) return
-                    val rgb = digits.toIntOrNull(16) ?: return
-                    typing = true
-                    setColor(rgb or OPAQUE)
-                    typing = false
-                }
-            })
+            onTextChanged(::readHex)
         }
         addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            addView(compare, LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(12) })
+            addView(compare, stretched(dp(44)).apply { marginEnd = dp(12) })
             addView(hex, LayoutParams(dp(112), dp(44)))
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+        }, fullWidth().apply { topMargin = dp(16) })
         if (recent.isNotEmpty()) addRecentRow(recent)
         render()
     }
 
+    private fun readHex(text: String) {
+        if (typing) return
+        val digits = text.trim().removePrefix("#")
+        if (digits.length != 6) return
+        val rgb = digits.toIntOrNull(16) ?: return
+        typing = true
+        setColor(rgb or OPAQUE)
+        typing = false
+    }
+
     /** Colors picked before, so one can be reused for another part of the keyboard in one tap. */
     private fun addRecentRow(recent: IntArray) {
-        addView(TextView(context).apply {
-            text = context.getString(R.string.recent)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(ink)
-            alpha = 0.7f
-        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        addView(
+            context.textView(context.getString(R.string.recent), 12.5f) { alpha = 0.7f },
+            wrapped().apply { topMargin = dp(16) }
+        )
+        val dots = LinearLayout(context)
         for (c in recent) {
             val opaque = c or OPAQUE
             val dot = View(context).apply {
@@ -112,9 +100,9 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
                 setOnClickListener { setColor(opaque) }
             }
             recentDots += dot to opaque
-            row.addView(dot, LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(10) })
+            dots.addView(dot, square(dp(30)).apply { marginEnd = dp(10) })
         }
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        addView(dots, fullWidth().apply { topMargin = dp(6) })
     }
 
     private fun setColor(value: Int) {
@@ -133,10 +121,9 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
             typing = false
         }
         for ((dot, c) in recentDots) {
-            dot.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(c)
-                if (c == this@ColorPickerView.color) setStroke(dp(3), ink) else setStroke(dp(1), (ink and 0x00FFFFFF) or (0x33 shl 24))
+            val picked = c == color
+            dot.background = oval(c).apply {
+                if (picked) setStroke(dp(3), ink) else setStroke(dp(1), withAlpha(ink, 0x33))
             }
         }
         satVal.invalidate()
@@ -149,9 +136,8 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         val r = dp(14).toFloat()
         cornerRadii = if (left) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
         setColor(fill)
-        setStroke(dp(1), (ink and 0x00FFFFFF) or (0x33 shl 24))
+        setStroke(dp(1), withAlpha(ink, 0x33))
     }
-
 
     private fun drawThumb(canvas: Canvas, x: Float, y: Float, fill: Int) {
         thumbPaint.style = Paint.Style.FILL

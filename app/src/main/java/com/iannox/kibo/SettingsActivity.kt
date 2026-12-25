@@ -2,24 +2,21 @@ package com.iannox.kibo
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
-import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.Button
-import android.widget.CompoundButton
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
-import android.widget.TextView
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 
@@ -91,12 +88,10 @@ class SettingsActivity : Activity() {
         for (refresh in settingRowRefreshers) refresh()
     }
 
-    internal var importedDictsListContainer: LinearLayout? = null
-    internal var personalWordsListContainer: LinearLayout? = null
+    internal var importedDictionaries: LinearLayout? = null
+    internal var personalWords: PersonalWordsSection? = null
     internal var learnedWordsButton: Button? = null
-    internal var glideSamplesSubtitle: TextView? = null
-    internal var glideRecordingSwitch: CompoundButton? = null
-    internal var refreshGlideTuning: (() -> Unit)? = null
+    internal var glideTuning: GlideTuningSection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,84 +106,28 @@ class SettingsActivity : Activity() {
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
         KiboDictionaryLoader.ensureLoadedAsync(this)
 
-        val root = ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(uiColor(R.color.kb_background))
             isFillViewport = true
             clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            layoutParams = LinearLayout.LayoutParams(MATCH, 0, 1f)
         }
-        pages = SettingsPages(this, root)
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val hPad = dp(16)
-            setPadding(hPad, dp(12), hPad, dp(16))
-        }
-
-        addTitle(container)
-
-        setupCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) }
-        }.also { container.addView(it) }
-        refreshSetupCard()
-
-        val categoriesIndex = container.childCount
-
-        container.addView(createAppearanceCard())
-        container.addView(createToolbarCustomizationCard())
-        container.addView(createClipboardCard())
-        container.addView(createLayoutCard())
-        container.addView(createCorrectionCard())
-        container.addView(createDictionariesCard())
-        container.addView(createGlideCard())
-        container.addView(createFeedbackCard())
-        container.addView(createPreferencesCard())
-        pages.addHomeTo(container, categoriesIndex)
-        root.addView(container)
-
-        val rootLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        pages = SettingsPages(this, scroll)
+        scroll.addView(createPages())
+        val root = column {
             isFocusable = true
             isFocusableInTouchMode = true
             // It only holds the focus so no field opens the keyboard: with a hardware keyboard the
             // highlight would grey out the whole screen.
             defaultFocusHighlightEnabled = false
             setBackgroundColor(uiColor(R.color.kb_background))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            addView(root)
+            padForSystemBarsAndKeyboard()
+            addView(scroll)
             addView(createTestFooter())
         }
-
-        // Keep sticky footer above navigation bar when closed and docked above Kibo when open
-        rootLayout.setOnApplyWindowInsetsListener { v, insets ->
-            val sysBars = insets.getInsets(
-                WindowInsets.Type.systemBars() or
-                        WindowInsets.Type.displayCutout()
-            )
-            val ime = insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(
-                sysBars.left,
-                sysBars.top,
-                sysBars.right,
-                maxOf(sysBars.bottom, ime.bottom)
-            )
-            insets
-        }
-
-        setContentView(rootLayout)
+        setContentView(root)
         KiboPrefs.registerChangeListener(this, previewRefresher)
-        rootLayout.requestApplyInsets()
+        root.requestApplyInsets()
         // A reset or an import recreates the activity: stay on the page it happened on, even home.
         val page = if (savedInstanceState == null) {
             intent?.getIntExtra(EXTRA_PAGE, 0)
@@ -197,6 +136,26 @@ class SettingsActivity : Activity() {
         }
         pages.open(page ?: 0, animate = false)
         savedInstanceState?.getString(STATE_NOTICE)?.let { showNotice(it, NoticeTone.SUCCESS) }
+    }
+
+    /** The home page's header, then every page; what lists them on the home page goes in between. */
+    private fun createPages() = column {
+        setPadding(dp(16), dp(12), dp(16), dp(16))
+        addTitle(this)
+        setupCard = column { layoutParams = fullWidth().apply { bottomMargin = dp(12) } }
+        addView(setupCard)
+        refreshSetupCard()
+        val listAt = childCount
+        addView(createAppearanceCard())
+        addView(createToolbarCustomizationCard())
+        addView(createClipboardCard())
+        addView(createLayoutCard())
+        addView(createCorrectionCard())
+        addView(createDictionariesCard())
+        addView(createGlideCard())
+        addView(createFeedbackCard())
+        addView(createPreferencesCard())
+        pages.addHomeTo(this, listAt)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -229,19 +188,19 @@ class SettingsActivity : Activity() {
         if (ok) showNotice(done, NoticeTone.SUCCESS)
         else showNotice(getString(R.string.file_not_written), NoticeTone.ERROR, title = getString(R.string.not_saved))
 
-    // Android 13 and later confirm every copy themselves; a second message would only repeat it.
-    internal fun noticeCopied(message: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showNotice(message, NoticeTone.SUCCESS)
+    internal fun copyText(label: String, text: String, done: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+        // Android 13 and later confirm every copy themselves; a second message would only repeat it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) showNotice(done, NoticeTone.SUCCESS)
     }
 
     override fun onResume() {
         super.onResume()
         learnedWordsButton?.text = getString(R.string.manage_words_count, LearnedVocabulary.entries(this).size)
         refreshSetupCard()
-        // The recordings file runs to megabytes: counting it here would stall the screen.
-        refreshGlideTuning?.invoke()
+        glideTuning?.refresh()
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
-        refreshImportedDictionariesList()
+        refreshImportedDictionaries()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -269,6 +228,16 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshSetupCard() = refreshSetupCard(setupCard)
+
+    /** Any file: managers give the types Kibo reads all sorts of names, and some of them none. */
+    internal fun openFile(request: Int) = pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), request)
+
+    internal fun createFile(name: String, type: String, request: Int) =
+        pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType(type).putExtra(Intent.EXTRA_TITLE, name), request)
+
+    @Suppress("DEPRECATION")
+    private fun pickFile(picker: Intent, request: Int) =
+        startActivityForResult(picker.addCategory(Intent.CATEGORY_OPENABLE), request)
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -310,6 +279,4 @@ class SettingsActivity : Activity() {
         }
         return uri.lastPathSegment?.substringAfterLast('/') ?: "dictionary.txt"
     }
-
-    internal val mediumFont: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 }

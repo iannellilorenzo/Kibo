@@ -22,8 +22,8 @@ private fun Context.appName(app: String): String = try {
     app
 }
 
-internal fun SettingsActivity.createIncognitoAppsRow(): View = createTapRow(
-    title = getString(R.string.incognito_apps),
+internal fun SettingsActivity.createIncognitoAppsRow(): View = tapRow(
+    title = R.string.incognito_apps,
     subtitle = {
         PerApp.incognitoApps(this).map(::appName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
             .ifEmpty { getString(R.string.incognito_apps_desc) }
@@ -70,8 +70,8 @@ private fun Context.launchedApps(first: Set<String>): List<LaunchedApp> =
         .map { LaunchedApp(it.packageName, it.loadLabel(packageManager).toString(), it.loadIcon(packageManager)) }
         .sortedWith(compareBy<LaunchedApp> { it.id !in first }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-internal fun SettingsActivity.createRememberedLanguagesRow(): View = createTapRow(
-    title = getString(R.string.remembered_languages),
+internal fun SettingsActivity.createRememberedLanguagesRow(): View = tapRow(
+    title = R.string.remembered_languages,
     subtitle = { rememberedLanguages().joinToString { it.second }.ifEmpty { getString(R.string.remembered_languages_none) } },
     onClick = {
         val remembered = rememberedLanguages()

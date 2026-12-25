@@ -1,7 +1,6 @@
 package com.iannox.kibo
 
 import android.app.AlertDialog
-import android.content.Intent
 import android.net.Uri
 import android.view.View
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
@@ -14,82 +13,56 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
  */
 internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false)
 
-internal fun SettingsActivity.createPreferencesCard(): View {
-    val body = verticalBody()
-    body.addView(createAppLanguageSection())
-    body.addView(divider())
-    body.addView(createBoolSettingSwitch(
-        title = getString(R.string.incognito),
-        subtitle = getString(R.string.incognito_desc),
-        setting = KiboPrefs.INCOGNITO
-    ))
-    body.addView(divider())
-    body.addView(createIncognitoAppsRow())
-    body.addView(divider())
-    body.addView(createBackupSection())
-    return createPlainCard(R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary, body)
-}
+internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
+    title = R.string.page_preferences,
+    icon = R.drawable.ic_tb_settings,
+    summary = R.string.page_preferences_summary,
+    body = column {
+        addGroup(createAppLanguageSection())
+        addGroup(switchRow(R.string.incognito, R.string.incognito_desc, KiboPrefs.INCOGNITO))
+        addGroup(createIncognitoAppsRow())
+        addGroup(createBackupSection())
+    }
+)
 
-private fun SettingsActivity.createAppLanguageSection() = verticalBody().apply {
-    addView(subsectionTitle(getString(R.string.app_language)))
-    addView(subsectionSubtitle(getString(R.string.app_language_desc)))
-    addView(createSegmentedSelector(
+private fun SettingsActivity.createAppLanguageSection() = titledSection(
+    R.string.app_language, R.string.app_language_desc,
+    segmentedSelector(
+        KiboPrefs.APP_LANGUAGE,
         // Each language under its own name, so it can be found from any other.
         listOf(
             KiboPrefs.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),
             KiboPrefs.APP_LANGUAGE_ENGLISH to "English",
             KiboPrefs.APP_LANGUAGE_ITALIAN to "Italiano"
         ),
-        current = { KiboPrefs.APP_LANGUAGE.get(this@createAppLanguageSection) }
-    ) { picked ->
-        if (picked != KiboPrefs.APP_LANGUAGE.get(this@createAppLanguageSection)) {
-            KiboPrefs.APP_LANGUAGE.set(this@createAppLanguageSection, picked)
-            recreate()
-        }
-    })
-}
+        onPick = ::recreate
+    ),
+    topDp = 0
+)
 
-private fun SettingsActivity.createBackupSection(): View {
-    val body = verticalBody()
-    body.addView(subsectionTitle(getString(R.string.backup_title)))
-    body.addView(subsectionSubtitle(
-        getString(R.string.backup_desc)
-    ))
-    body.addView(createActionButton(getString(R.string.export_settings)) {
-        val choices = DEFAULT_BACKUP_CHOICES
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.also_include))
-            .setMultiChoiceItems(
-                arrayOf(
-                    getString(R.string.personal_dictionary_and_shortcuts),
-                    getString(R.string.imported_dictionaries),
-                    getString(R.string.learned_removed_held_words)
-                ),
-                choices
-            ) { _, which, isChecked -> choices[which] = isChecked }
-            .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
-                backupChoices = choices
-                val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_TITLE, "kibo_settings.json")
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(picker, REQ_EXPORT_SETTINGS)
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showStyled()
-    })
-    body.addView(createActionButton(getString(R.string.import_settings)) {
-        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            // Some file managers report .json as text/plain or octet-stream.
-            type = "*/*"
+private fun SettingsActivity.createBackupSection() = titledSection(
+    R.string.backup_title, R.string.backup_desc,
+    actionButton(getString(R.string.export_settings), onClick = ::askWhatToExport),
+    actionButton(getString(R.string.import_settings)) { openFile(REQ_IMPORT_SETTINGS) },
+    topDp = 0
+)
+
+private fun SettingsActivity.askWhatToExport() {
+    val choices = DEFAULT_BACKUP_CHOICES
+    val names = arrayOf(
+        getString(R.string.personal_dictionary_and_shortcuts),
+        getString(R.string.imported_dictionaries),
+        getString(R.string.learned_removed_held_words)
+    )
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.also_include))
+        .setMultiChoiceItems(names, choices) { _, which, isChecked -> choices[which] = isChecked }
+        .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
+            backupChoices = choices
+            createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
         }
-        @Suppress("DEPRECATION")
-        startActivityForResult(picker, REQ_IMPORT_SETTINGS)
-    })
-    return body
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
 }
 
 internal fun SettingsActivity.exportSettingsTo(uri: Uri) {

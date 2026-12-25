@@ -142,7 +142,7 @@ internal class WordWriter(
         val ic = connection() ?: return false
         softSpaces.keyPressed()
         keyPressed = action != KrustBridge.ACTION_MOVE_CURSOR
-        val armed = undoArmed
+        val justCorrected = undoArmed
         undoArmed = false
         val glided = glidedWord.take(ic)
         if (glided != null && (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER)) {
@@ -150,82 +150,78 @@ internal class WordWriter(
         }
         return when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
-                cursorEditor.stopSelecting()
-                val text = String(Character.toChars(payload))
-                if (field.literal) {
-                    ic.commitText(text, 1)
-                    return true
-                }
-                val closedPair = autoPairs.stepOver(ic, text)
-                if (glided != null) {
-                    commitAfterGlidedWord(ic, glided, text)
-                    return true
-                }
-                val ch = text.firstOrNull()
-                if (text == " ") {
-                    commitSpace(ic)
-                } else if (ch != null && softSpaces.punctuate(ic, ch)) {
-                    suggestions.reset()
-                } else if (ch == null || ch !in TextScan.WORD_END_PUNCTUATION || !handleWordEndWithAutoCorrect(text)) {
-                    if (armed && Character.isLetterOrDigit(payload) &&
-                        corrections.lastSeparator != " "
-                    ) {
-                        revertLastAutoCorrection(ic, keepSeparator = true)
-                    }
-                    if (closedPair || !autoPairs.open(ic, text, KiboPrefs.getAutoPairs(context))) ic.commitText(text, 1)
-                    // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
-                    if (Character.isLetter(payload) || (ch != null && ch in TextScan.APOSTROPHES)) {
-                        suggestions.sync()
-                    } else {
-                        suggestions.reset()
-                    }
-                }
+                writeChar(ic, payload, glided, justCorrected)
                 true
             }
-            KrustBridge.ACTION_BACKSPACE -> {
-                cursorEditor.stopSelecting()
-                if (armed && KiboPrefs.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
-                    suggestions.sync()
-                    return true
-                }
-                // Backspace right after a glide takes its whole word. The space in front stays, so the
-                // next swipe or word lands where this one was.
-                if (glided != null) {
-                    ic.deleteSurroundingText(glided.word.length, 0)
-                    learning.onGlideDeleted(glided)
-                    suggestions.reset()
-                    return true
-                }
-                val deleted = autoPairs.deletePair(ic) || cursorEditor.deleteCharBefore(ic)
-                suggestions.sync()
-                deleted
-            }
-            KrustBridge.ACTION_DELETE_WORD -> {
-                cursorEditor.stopSelecting()
-                val deleted = cursorEditor.deleteWordBefore(ic)
-                if (glided != null) learning.onGlideDeleted(glided)
-                suggestions.sync()
-                deleted
-            }
-            KrustBridge.ACTION_MOVE_CURSOR -> {
-                val moved = cursorEditor.moveBy(ic, payload)
-                suggestions.sync()
-                moved
-            }
+            KrustBridge.ACTION_BACKSPACE -> deleteBack(ic, glided, justCorrected)
+            KrustBridge.ACTION_DELETE_WORD -> deleteWord(ic, glided)
+            KrustBridge.ACTION_MOVE_CURSOR -> cursorEditor.moveBy(ic, payload).also { suggestions.sync() }
             KrustBridge.ACTION_ENTER -> {
-                cursorEditor.stopSelecting()
-                val resolvedAction = engine.getImeAction()
-                if (glided == null && !field.literal) endWordAtEnter(newLine = resolvedAction == 0)
-                suggestions.reset()
-                if (resolvedAction != 0) {
-                    ic.performEditorAction(resolvedAction)
-                } else {
-                    ic.pressKey(KeyEvent.KEYCODE_ENTER)
-                }
+                pressEnter(ic, glided)
                 true
             }
             else -> false
         }
+    }
+
+    private fun writeChar(ic: InputConnection, codePoint: Int, glided: GlidedWord.Glide?, justCorrected: Boolean) {
+        cursorEditor.stopSelecting()
+        val text = String(Character.toChars(codePoint))
+        if (field.literal) {
+            ic.commitText(text, 1)
+            return
+        }
+        val closedPair = autoPairs.stepOver(ic, text)
+        val ch = text[0]
+        when {
+            glided != null -> commitAfterGlidedWord(ic, glided, text)
+            text == " " -> commitSpace(ic)
+            softSpaces.punctuate(ic, ch) -> suggestions.reset()
+            ch in TextScan.WORD_END_PUNCTUATION && handleWordEndWithAutoCorrect(text) -> {}
+            else -> {
+                if (justCorrected && Character.isLetterOrDigit(codePoint) && corrections.lastSeparator != " ") {
+                    revertLastAutoCorrection(ic, keepSeparator = true)
+                }
+                if (closedPair || !autoPairs.open(ic, text, KiboPrefs.getAutoPairs(context))) ic.commitText(text, 1)
+                // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
+                if (Character.isLetter(codePoint) || ch in TextScan.APOSTROPHES) suggestions.sync() else suggestions.reset()
+            }
+        }
+    }
+
+    private fun deleteBack(ic: InputConnection, glided: GlidedWord.Glide?, justCorrected: Boolean): Boolean {
+        cursorEditor.stopSelecting()
+        if (justCorrected && KiboPrefs.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
+            suggestions.sync()
+            return true
+        }
+        // Backspace right after a glide takes its whole word. The space in front stays, so the
+        // next swipe or word lands where this one was.
+        if (glided != null) {
+            ic.deleteSurroundingText(glided.word.length, 0)
+            learning.onGlideDeleted(glided)
+            suggestions.reset()
+            return true
+        }
+        val deleted = autoPairs.deletePair(ic) || cursorEditor.deleteCharBefore(ic)
+        suggestions.sync()
+        return deleted
+    }
+
+    private fun deleteWord(ic: InputConnection, glided: GlidedWord.Glide?): Boolean {
+        cursorEditor.stopSelecting()
+        val deleted = cursorEditor.deleteWordBefore(ic)
+        if (glided != null) learning.onGlideDeleted(glided)
+        suggestions.sync()
+        return deleted
+    }
+
+    private fun pressEnter(ic: InputConnection, glided: GlidedWord.Glide?) {
+        cursorEditor.stopSelecting()
+        val imeAction = engine.getImeAction()
+        if (glided == null && !field.literal) endWordAtEnter(newLine = imeAction == 0)
+        suggestions.reset()
+        if (imeAction != 0) ic.performEditorAction(imeAction) else ic.pressKey(KeyEvent.KEYCODE_ENTER)
     }
 
     /**

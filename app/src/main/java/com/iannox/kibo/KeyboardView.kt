@@ -458,6 +458,69 @@ class KeyboardView(
     }
 
     fun renderLayout() {
+        clear()
+        val layoutMode = pages.layoutMode
+        accessibilityPaneTitle = context.getString(nameOfLayout(layoutMode))
+
+        val window = currentWindowBoundsPx()
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val windowWidthDp = window.width() / density
+        val sizes = KeyboardSizes(windowWidthDp, window.height() / density, splitLandscapeEnabled)
+        val rows = pages.rows(sizes.splitGap)
+
+        val showSuggestions = KiboPrefs.SUGGESTIONS_ENABLED.get(context)
+        val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
+        // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
+        val shareRow = showToolbar && toolbarInSuggestionRow && showSuggestions
+        val toolbarRowCount = when {
+            !showToolbar || shareRow -> 0
+            toolbarMultiRowEnabled -> sizes.toolbarRows(toolbar.tools.size)
+            else -> 1
+        }
+
+        // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
+        val rowScales = FloatArray(rows.size) { i -> rowHeightScales.getOrElse(rows.size - 1 - i) { 1f } }
+        shownKeyHeightDp = sizes.keyHeightDp(wantedKeyHeightDp, rowScales, toolbarRowCount)
+        val rowHeights = IntArray(rows.size) { dp(Math.round(shownKeyHeightDp * rowScales[it])) }
+
+        when {
+            // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
+            panel == Panel.EMOJI_SEARCH -> addToolbar(emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44))
+            shareRow -> {
+                val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), windowWidthDp)
+                addToolbar(sharedRow.build(buildSuggestionStrip(), tools))
+                refreshSuggestionRow()
+            }
+            showSuggestions -> {
+                addView(buildSuggestionStrip())
+                refreshSuggestionRow()
+            }
+        }
+        if (toolbarRowCount > 0) {
+            val rowPx = dp(sizes.toolbarRowDp)
+            addToolbar(
+                if (toolbarMultiRowEnabled) toolbar.buildRows(rowPx, toolbarRowCount)
+                else toolbar.buildStrip(rowPx, windowWidthDp)
+            )
+        }
+
+        when (panel) {
+            Panel.CLIPBOARD -> addView(clipboardPanel.build(rowHeights.sum()))
+            Panel.EMOJI -> {
+                // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
+                val stripPx = if (showSuggestions && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
+                addView(emojiPanel.build(rowHeights.sum() + stripPx))
+            }
+            // A split keyboard already puts the keys under both thumbs, so it takes precedence.
+            else -> {
+                val into = if (oneHanded.enabled && !sizes.isSplit) oneHanded.addTo(this) else this
+                addKeys(rows, rowHeights, layoutMode, into)
+            }
+        }
+    }
+
+    /** Drops every view, and what the parts of the keyboard keep of theirs. */
+    private fun clear() {
         unplaced = true
         cancelActiveTouches()
         clipboardPanel.detach()
@@ -467,94 +530,30 @@ class KeyboardView(
         sharedRow.detach()
         oneHanded.detach()
         removeAllViews()
+    }
 
-        val layoutMode = pages.layoutMode
-        accessibilityPaneTitle = context.getString(nameOfLayout(layoutMode))
+    /** Touches down to the end of [view] are its own, not the keys'. */
+    private fun addToolbar(view: View) {
+        toolbarContainer = view
+        addView(view)
+    }
+
+    private fun addKeys(rows: List<List<KeySpec>>, heightsPx: IntArray, layoutMode: Int, into: LinearLayout) {
         val shiftState = KrustBridge.getShiftState()
-
-        val bounds = currentWindowBoundsPx()
-        val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        val windowWidthDp = bounds.width() / density
-        val sizes = KeyboardSizes(windowWidthDp, bounds.height() / density, splitLandscapeEnabled)
-        val rows = pages.rows(sizes.splitGap)
-
-        val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
-        // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
-        val shareRow = showToolbar && toolbarInSuggestionRow && KiboPrefs.SUGGESTIONS_ENABLED.get(context)
-        val toolbarRowCount = when {
-            !showToolbar || shareRow -> 0
-            toolbarMultiRowEnabled -> sizes.toolbarRows(toolbar.tools.size)
-            else -> 1
-        }
-
-        // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
-        val rowScales = FloatArray(rows.size) { i -> rowHeightScales.getOrElse(rows.size - 1 - i) { 1f } }
-        val keyHeightDp = sizes.keyHeightDp(wantedKeyHeightDp, rowScales, toolbarRowCount)
-        shownKeyHeightDp = keyHeightDp
-
-        if (panel == Panel.EMOJI_SEARCH) {
-            val strip = emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44)
-            // With no toolbar below it, only this keeps the strip's taps from being read as keys.
-            toolbarContainer = strip
-            addView(strip)
-        } else if (shareRow) {
-            val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), windowWidthDp)
-            val row = sharedRow.build(buildSuggestionStrip(), tools)
-            toolbarContainer = row
-            addView(row)
-            refreshSuggestionRow()
-        } else if (KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
-            addView(buildSuggestionStrip())
-            refreshSuggestionRow()
-        }
-
-        if (showToolbar && !shareRow) {
-            val tbView = if (toolbarMultiRowEnabled) {
-                toolbar.buildRows(dp(sizes.toolbarRowDp), toolbarRowCount)
-            } else {
-                toolbar.buildStrip(dp(sizes.toolbarRowDp), windowWidthDp)
-            }
-            toolbarContainer = tbView
-            addView(tbView)
-        }
-
-        val rowHeights = IntArray(rows.size) { dp(Math.round(keyHeightDp * rowScales[it])) }
-
-        if (panel == Panel.CLIPBOARD) {
-            addView(clipboardPanel.build(rowHeights.sum()))
-            return
-        }
-        if (panel == Panel.EMOJI) {
-            // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
-            val stripPx = if (KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
-            addView(emojiPanel.build(rowHeights.sum() + stripPx))
-            return
-        }
-
-        // A split keyboard already puts the keys under both thumbs, so it takes precedence.
-        val keysParent = if (oneHanded.enabled && !sizes.isSplit) oneHanded.addTo(this) else this
         val lang = KiboPrefs.getActiveLanguage(context)
-        for ((rowIdx, row) in rows.withIndex()) {
-            val rowLayout = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeights[rowIdx])
-            }
-
-            for (spec in row) {
-                if (spec.isSpacer) {
-                    val spacer = View(context).apply {
-                        layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, spec.weight)
+        for ((row, heightPx) in rows.zip(heightsPx.asIterable())) {
+            into.addView(LinearLayout(context).apply {
+                for (spec in row) {
+                    if (spec.isSpacer) {
+                        addView(View(context), LayoutParams(0, MATCH, spec.weight))
+                        continue
                     }
-                    rowLayout.addView(spacer)
-                    continue
+                    val key = keys.build(spec, shownKeyHeightDp, layoutMode, shiftState, lang)
+                    key.accessibilityDelegate = accessibilityOf(key, spec.code)
+                    grid.add(key, spec)
+                    addView(key)
                 }
-
-                val key = keys.build(spec, keyHeightDp, layoutMode, shiftState, lang)
-                key.accessibilityDelegate = accessibilityOf(key, spec.code)
-                grid.add(key, spec)
-                rowLayout.addView(key)
-            }
-            keysParent.addView(rowLayout)
+            }, fullWidth(heightPx))
         }
     }
 

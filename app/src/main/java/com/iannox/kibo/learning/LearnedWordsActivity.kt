@@ -220,7 +220,7 @@ class LearnedWordsActivity : Activity() {
             Tab.HELD, Tab.REMOVED -> restore(rows)
             Tab.SWIPES -> confirmDeleteSwipes()
         }
-    }.apply { layoutParams = fullWidth(dp(48)).apply { topMargin = dp(10) } }
+    }.apply { layoutParams = fullWidth().apply { topMargin = dp(10) } }
 
     /** Asks the engine, once it holds the dictionaries, which learned words look like slips. */
     private fun findTypos() {

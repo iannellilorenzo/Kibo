@@ -25,7 +25,6 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
     private val languageBar = activity.row {
         layoutParams = fullWidth().apply { bottomMargin = dp(10) }
         languageButtons.forEach(::addView)
-        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         addView(activity.textView(activity.getString(R.string.copy_to), 13f, Typeface.DEFAULT_BOLD) {
             background = activity.rippleBackground(14)
             setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -103,14 +102,17 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
         }
     }
 
-    private fun createLanguageButton(lang: String) = activity.textButton(KeyboardLayouts.spaceLabel(lang), 12f) {
+    private fun createLanguageButton(lang: String) = activity.textButton(lang, 13f) {
         if (language != lang) {
             language = lang
             deselect()
         }
     }.apply {
-        setPadding(dp(12), 0, dp(12), 0)
-        layoutParams = wrapped(dp(32)).apply { marginEnd = dp(6) }
+        // The names of them all would push the copy button off the screen.
+        contentDescription = KeyboardLayouts.spaceLabel(lang)
+        shrinkToOneLine()
+        setPadding(0, 0, 0, 0)
+        layoutParams = stretched(dp(32)).apply { marginEnd = dp(6) }
     }
 
     private fun render() {

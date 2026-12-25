@@ -171,9 +171,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** The [icon] of a pill, before its text; 0 for none. */
     private fun TextView.setLeadingIcon(icon: Int, color: Int) {
-        val drawable = if (icon == 0) null else context.getDrawable(icon)?.mutate()
-        drawable?.setTint(color)
-        drawable?.setBounds(0, 0, dp(18), dp(18))
+        val drawable = if (icon == 0) null else context.getDrawable(icon)?.mutate()?.apply {
+            setTint(color)
+            setBounds(0, 0, dp(18), dp(18))
+        }
         setCompoundDrawablesRelative(drawable, null, null, null)
     }
 

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -20,21 +21,24 @@ internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R
     background = fill?.let { context.roundedBox(context.uiColor(it), radiusDp) }
 }
 
-/**
- * Separate buttons of equal width, one of them picked; [onPick] only hears of a change.
- * [tight] trades the platform's padding for a few dp at the sides, for labels that need the room.
- */
+/** Shrinks a label too wide for its share of a row, in a longer language or a larger font. */
+internal fun TextView.shrinkToOneLine() {
+    maxLines = 1
+    setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+}
+
+/** Separate buttons of equal width, one of them picked; [onPick] only hears of a change. */
 internal fun <T> Context.choiceButtons(
     options: List<Pair<T, String>>,
     initial: T,
     radiusDp: Int,
     gapDp: Int = 6,
     heightDp: Int = 38,
-    tight: Boolean = false,
     onPick: (T) -> Unit
 ): LinearLayout {
     var picked = initial
-    val bar = LinearLayout(this)
+    // Labels shrunk to different sizes would push their buttons up and down.
+    val bar = LinearLayout(this).apply { isBaselineAligned = false }
     fun repaint() {
         for ((i, option) in options.withIndex()) (bar.getChildAt(i) as TextView).paintChoice(option.first == picked, radiusDp)
     }
@@ -47,7 +51,8 @@ internal fun <T> Context.choiceButtons(
                 onPick(value)
             }
         }.apply {
-            if (tight) setPadding(dp(4), 0, dp(4), 0)
+            shrinkToOneLine()
+            setPadding(dp(4), 0, dp(4), 0)
             layoutParams = stretched(dp(heightDp)).apply { if (i > 0) marginStart = dp(gapDp) }
         })
     }
@@ -74,8 +79,9 @@ internal fun Context.segmentedSelector(
     for ((value, label) in options) {
         bar.addView(textView(label, 13f, Typeface.DEFAULT_BOLD) {
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            layoutParams = stretched()
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            // As tall as the one whose label takes a second line.
+            layoutParams = stretched(MATCH)
             setOnClickListener {
                 if (value == setting.get(context)) return@setOnClickListener
                 setting.set(context, value)

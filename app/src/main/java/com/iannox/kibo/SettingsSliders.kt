@@ -52,7 +52,7 @@ internal fun SettingsActivity.sliderRow(
 
     return column {
         addView(row {
-            addView(rowTitle(getString(title), Typeface.DEFAULT_BOLD).apply { layoutParams = stretched() })
+            addView(rowTitle(getString(title), Typeface.DEFAULT_BOLD).apply { layoutParams = stretched().apply { marginEnd = dp(8) } })
             addView(value)
         })
         addView(rowSubtitle(getString(subtitle), bottomDp = 8))

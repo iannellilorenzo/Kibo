@@ -60,7 +60,7 @@ private fun SettingsActivity.createThemeSelector(): View {
         KiboPrefs.THEME_AMOLED to "AMOLED",
         KiboPrefs.THEME_LIGHT to getString(R.string.light)
     )
-    val buttons = choiceButtons(themes, initial = KiboPrefs.THEME_MODE.get(this), radiusDp = 20, tight = true) { theme ->
+    val buttons = choiceButtons(themes, initial = KiboPrefs.THEME_MODE.get(this), radiusDp = 20) { theme ->
         KiboPrefs.THEME_MODE.set(this, theme)
         themeDependentRefreshers.forEach { it() }
     }

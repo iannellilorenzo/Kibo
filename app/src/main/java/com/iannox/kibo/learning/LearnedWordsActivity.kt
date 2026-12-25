@@ -41,6 +41,7 @@ import com.iannox.kibo.plainPill
 import com.iannox.kibo.roundedBox
 import com.iannox.kibo.row
 import com.iannox.kibo.searchField
+import com.iannox.kibo.setFittingTextSize
 import com.iannox.kibo.showStyled
 import com.iannox.kibo.stretched
 import com.iannox.kibo.textView
@@ -114,6 +115,7 @@ class LearnedWordsActivity : Activity() {
     private lateinit var barLabel: TextView
     private lateinit var barAction: Button
     private lateinit var emptyState: TextView
+    private lateinit var list: ListView
     private lateinit var actOnAll: Button
     private val adapter = WordsAdapter()
 
@@ -143,12 +145,20 @@ class LearnedWordsActivity : Activity() {
             addView(textView(getString(R.string.learned_words_screen), 24f) { setPadding(dp(6), 0, 0, 0) })
         })
         addView(createTabRow())
+        addView(createSearchRow())
+        list = createList()
+        addView(list, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        actOnAll = createActOnAllButton()
+        addView(actOnAll)
+    }
+
+    /** What the tab's words are. It scrolls away with them: in a large font it alone fills the screen. */
+    private fun createListHeader() = column {
         description = textView("", 13f) {
             alpha = 0.7f
-            setPadding(0, dp(10), 0, dp(12))
+            setPadding(0, dp(12), 0, 0)
         }
         addView(description)
-        addView(createSearchRow())
         summary = textView("", 12.5f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
             setPadding(dp(2), dp(12), 0, dp(6))
         }
@@ -160,9 +170,6 @@ class LearnedWordsActivity : Activity() {
             setPadding(0, dp(32), 0, dp(32))
         }
         addView(emptyState)
-        addView(createList(), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        actOnAll = createActOnAllButton()
-        addView(actOnAll)
     }
 
     private fun createTabRow() = LinearLayout(this).apply {
@@ -175,19 +182,25 @@ class LearnedWordsActivity : Activity() {
 
     private fun createTab(shown: Tab) = textView(getString(shown.label), 14f, MEDIUM_FONT) {
         gravity = Gravity.CENTER
-        setPadding(0, dp(10), 0, dp(10))
-        layoutParams = stretched()
+        maxLines = 1
+        setFittingTextSize(14f)
+        layoutParams = stretched(dp(38))
         setOnClickListener {
             if (tab != shown) {
                 tab = shown
                 search.setText("")
                 reload()
+                list.setSelection(0)
             }
         }
     }
 
     private fun createSearchRow() = row {
-        search = searchField(R.string.search_words, hintAlpha = 0x99) { applyFilter() }.apply { layoutParams = stretched() }
+        layoutParams = fullWidth().apply { topMargin = dp(12) }
+        search = searchField(R.string.search_words, hintAlpha = 0x99) {
+            applyFilter()
+            list.setSelection(0)
+        }.apply { layoutParams = stretched() }
         addView(search)
         addView(iconButton(R.drawable.ic_set_close, getString(R.string.clear_search)) { search.setText("") }
             .margins { marginStart = dp(4) })
@@ -208,6 +221,7 @@ class LearnedWordsActivity : Activity() {
     }
 
     private fun createList() = ListView(this).apply {
+        addHeaderView(createListHeader(), null, false)
         adapter = this@LearnedWordsActivity.adapter
         divider = ColorDrawable(Color.TRANSPARENT)
         dividerHeight = dp(2)
@@ -276,7 +290,13 @@ class LearnedWordsActivity : Activity() {
         }
     }
 
+    private fun isSearching() = !search.text.isNullOrBlank()
+
     private fun renderBar() {
+        if (isSearching()) {
+            bar.isVisible = false
+            return
+        }
         // Never hidden just to be shown again: a screen reader reading it would lose its place.
         when (tab) {
             Tab.LEARNED -> {
@@ -338,7 +358,6 @@ class LearnedWordsActivity : Activity() {
             Tab.REMOVED -> LearnedVocabulary.removedWords(this).map { Row(LearnedVocabulary.Entry(it, 0)) }
             Tab.SWIPES -> swipeRows()
         }
-        renderBar()
         for ((view, shown) in tabs.zip(Tab.entries)) view.paintChoice(shown == tab, radiusDp = 20, idle = null)
         description.text = getString(tab.description)
         actOnAll.text = getString(tab.actOnAll)
@@ -359,12 +378,16 @@ class LearnedWordsActivity : Activity() {
 
     private fun applyFilter() {
         val query = search.text?.toString().orEmpty()
-        visible = if (query.isBlank()) rows else FuzzyMatcher.rank(query, rows) { it.key }
+        val searching = isSearching()
+        visible = if (searching) FuzzyMatcher.rank(query, rows) { it.key } else rows
+        // Above the keyboard there is room for what was found, and little else.
+        description.isVisible = !searching
+        renderBar()
         adapter.notifyDataSetChanged()
         summary.text = when {
             rows.isEmpty() -> ""
-            query.isBlank() -> wordCount(rows.size)
-            else -> getString(R.string.shown_of_words, visible.size, wordCount(rows.size))
+            searching -> getString(R.string.shown_of_words, visible.size, wordCount(rows.size))
+            else -> wordCount(rows.size)
         }
         emptyState.isVisible = visible.isEmpty()
         emptyState.text = if (rows.isEmpty()) whyEmpty() else getString(R.string.no_word_matches, query)
@@ -525,7 +548,7 @@ class LearnedWordsActivity : Activity() {
     private inner class WordRowView : LinearLayout(this@LearnedWordsActivity) {
         private var bound: Row? = null
         private val word = textView("", 16f, MEDIUM_FONT) { isSingleLine = true }
-        private val hint = textView("", 12.5f) { isSingleLine = true }
+        private val hint = textView("", 12.5f)
         private val uses = textView("", 12f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
             setPadding(dp(8), 0, dp(8), 0)
         }

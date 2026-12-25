@@ -10,6 +10,9 @@ use crate::predictor::history::AfterWord;
 /// Words the typed letters spell exactly, up to accents and apostrophes ("lho" -> "l'ho"), are
 /// what was typed: a correction that needs edits must be about a hundred times as likely.
 const SPELLED_WORD_MARGIN: f32 = TYPING_FREQ_W * 2.0 * std::f32::consts::LN_10;
+/// Share of that margin lost when a tap is on the border between two keys: the word next door may
+/// be the one meant ("un" for "in").
+const DOUBTFUL_TAP_SHARE: f32 = 0.5;
 /// The literal typed word also beats those variants unless one is about ten times as likely:
 /// Italian "pero" becomes "però", Spanish "esta" stays next to "está".
 const TYPED_WORD_MARGIN: f32 = TYPING_FREQ_W * std::f32::consts::LN_10;
@@ -20,7 +23,7 @@ const NAME_MARGIN: f32 = TYPED_WORD_MARGIN * 0.5;
 /// the keyboard's.
 const CAPITAL_NAME_MARGIN: f32 = 2.5;
 /// Share of the glide's sentence context a typed word gets. Capped below `SPELLED_WORD_MARGIN`,
-/// so context ranks the corrections of a typo but never overrides a word typed correctly.
+/// so context ranks the corrections of a typo but never overrides a word typed with clear taps.
 const CONTEXT_W: f32 = TYPING_FREQ_W / 0.85;
 const CONTEXT_MAX: f32 = TYPED_WORD_MARGIN;
 /// What each letter a word adds costs, beyond its price as a completion, where Space would write it:
@@ -56,7 +59,9 @@ struct Manner {
     has_apostrophe: bool,
     is_elision: bool,
     means_a_name: bool,
-    /// What the literal word earns over its variants: less the less clear the taps are.
+    /// What a word earns by spelling the letters: less the less clear the taps are.
+    spelled_margin: f32,
+    /// What the literal word earns over its variants, less in the same way.
     literal_margin: f32,
 }
 
@@ -67,8 +72,8 @@ impl Manner {
             (true, true) if self.title_case => CAPITAL_NAME_MARGIN,
             (true, true) => NAME_MARGIN,
             (true, false) => 0.0,
-            (false, true) => SPELLED_WORD_MARGIN + self.literal_margin,
-            (false, false) => SPELLED_WORD_MARGIN,
+            (false, true) => self.spelled_margin + self.literal_margin,
+            (false, false) => self.spelled_margin,
         }
     }
 }
@@ -136,13 +141,15 @@ impl PredictorEngine {
     }
 
     fn manner_of(&self, input: &[char], typed: Typed) -> Manner {
+        let doubt = self.tap_doubt(input, typed.taps);
         Manner {
             title_case: input[0].is_uppercase(),
             // Nobody types one by accident: "dov'e" is "dov'è", never "dove".
             has_apostrophe: input[..input.len() - 1].contains(&'\''),
             is_elision: self.is_elision(typed.word),
             means_a_name: typed.starts_a_name(),
-            literal_margin: TYPED_WORD_MARGIN * (1.0 - self.tap_doubt(input, typed.taps)),
+            spelled_margin: SPELLED_WORD_MARGIN * (1.0 - DOUBTFUL_TAP_SHARE * doubt),
+            literal_margin: TYPED_WORD_MARGIN * (1.0 - doubt),
         }
     }
 

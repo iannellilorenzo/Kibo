@@ -2,17 +2,18 @@
 
 use super::*;
 
-/// A tap read as a neighbouring key: a fixed price, plus how much farther (squared, in key units)
-/// the tap landed from that key than from the one it hit. A tap on the border between two keys
-/// is then almost free to read either way, one in the middle of a key is not. Measured with
-/// `typing_eval`, like the constants around it.
-pub(super) const NEIGHBOUR_TAP_COST: f32 = 0.1;
-pub(super) const NEIGHBOUR_TAP_W: f32 = 1.0;
+/// A tap read as a neighbouring key costs how much farther (squared, in key units) it landed from
+/// that key than from the one it hit. A tap on the border between two keys is then free to read
+/// either way, one in the middle of a key is not. Measured with `typing_eval`, like the constants
+/// around it.
+const NEIGHBOUR_TAP_W: f32 = 0.9;
+/// A finger strays less from the row it aims at than along it: a key is taller than it is wide.
+const ROW_W: f32 = 1.5;
 /// Farthest a key can be, in key units, from the tap and still read as the one meant: the ring
 /// of neighbours around a key, diagonals included.
 const NEIGHBOUR_KEY_DIST: f32 = 1.6;
 /// How much nearer (squared, in key units) a tap must be to the key it hit than to any other to leave
-/// no doubt about it. With less, a word typed exactly loses up to all of `TYPED_WORD_MARGIN`.
+/// no doubt about it. With less, a word typed exactly is less protected from corrections.
 const CLEAR_TAP_GAP: f32 = 0.4;
 
 /// Where each letter of a word was tapped, in 0..1 of the keyboard: negative for one that no tap on
@@ -49,8 +50,8 @@ impl PredictorEngine {
             if dist > NEIGHBOUR_KEY_DIST {
                 return 1.35 + dist * 0.4;
             }
-            let own = hit.map_or(0.0, |hit| dist_sq(tap, hit).sqrt());
-            return NEIGHBOUR_TAP_COST + NEIGHBOUR_TAP_W * (dist * dist - own * own).max(0.0);
+            let strayed = |key: Point| (tap.0 - key.0).powi(2) + ROW_W * (tap.1 - key.1).powi(2);
+            return NEIGHBOUR_TAP_W * (strayed(meant) - hit.map_or(0.0, strayed)).max(0.0);
         }
         let Some(hit) = hit else { return 1.85 };
         let dist = dist_sq(hit, meant).sqrt();

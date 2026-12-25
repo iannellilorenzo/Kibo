@@ -2,7 +2,7 @@
 //! then short completions of the prefixes left. States carry an index into `PredictScratch::paths`
 //! instead of their spelling, so it allocates nothing once the buffers have grown.
 
-use super::taps::{Taps, NEIGHBOUR_TAP_COST, NEIGHBOUR_TAP_W};
+use super::taps::Taps;
 use super::*;
 
 /// Typed-word beam width and how many letters a completion may add.
@@ -11,7 +11,7 @@ const COMPLETION_LETTERS: u8 = 3;
 /// How many of the ways a prefix goes on are followed to complete it.
 const COMPLETION_BRANCHES: usize = 3;
 /// Converts the cost of slips into the scale of `TYPING_FREQ_W`.
-const SLIP_W: f32 = 1.6;
+const SLIP_W: f32 = 1.75;
 /// The first letter is the one people miss the least: slips there cost this much more.
 const FIRST_LETTER_W: f32 = 1.35;
 /// An apostrophe the user did not type ("lho" for "l'ho") costs a little, so a word without it
@@ -22,10 +22,11 @@ const EXTRA_LETTER_COST: f32 = 1.25;
 /// A letter left out of the word costs about what one typed too many does.
 const MISSING_LETTER_COST: f32 = 1.3;
 /// Two letters typed in each other's place ("qunado").
-const SWAPPED_LETTERS_COST: f32 = 1.3;
+const SWAPPED_LETTERS_COST: f32 = 1.1;
 /// Up to this cost a tap is imprecise rather than wrong, and does not count among the edits a word
-/// may need: it landed a fifth of a key or more off the middle of the key hit, towards the one meant.
-const NEAR_TAP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 0.6 * NEIGHBOUR_TAP_W;
+/// may need: it landed a tenth of a key or more off the middle of the key hit, towards the one meant,
+/// or about a quarter if that is on another row.
+const NEAR_TAP_MAX_COST: f32 = 0.7;
 /// What each letter completing a word costs.
 const COMPLETED_LETTER_COST: f32 = 0.38;
 /// `PredictScratch::paths` index of the empty prefix.

@@ -913,7 +913,7 @@ fn two_letter_slips_are_fixed_and_not_completed() {
 #[test]
 fn where_the_tap_landed_decides_between_neighbouring_keys() {
     let engine = engine_with("casa\t50000\n", LANG_IT);
-    let key = |c: char| PredictorEngine::letter_index(&engine.inner.key_coords, c).and_then(|i| engine.inner.key_coords[i]).unwrap();
+    let key = |c: char| engine.inner.key_of(c).unwrap();
     let taps = |last: (f32, f32)| {
         let mut all: Vec<(f32, f32)> = "cas".chars().map(key).collect();
         all.push(last);
@@ -924,6 +924,24 @@ fn where_the_tap_landed_decides_between_neighbouring_keys() {
     assert!(cost((ax + (sx - ax) * 0.55, y)) < cost((sx, y)) * 0.4);
     let (xs, ys) = taps((ax + (sx - ax) * 0.55, y));
     assert_eq!(engine.predict("cass", &xs, &ys, "", 3)[0], "casa");
+}
+
+#[test]
+fn a_tap_between_two_keys_leaves_the_likelier_word_a_chance() {
+    let engine = engine_with("un\t900000\nin\t9000\n", LANG_IT);
+    let key = |c: char| engine.inner.key_of(c).unwrap();
+    let ((ix, y), (ux, _), (nx, ny)) = (key('i'), key('u'), key('n'));
+    let written = |x: f32| engine.predict("in", &[x, nx], &[y, ny], "", 3).swap_remove(0);
+    assert_eq!(written(ix), "in");
+    assert_eq!(written(ix + (ux - ix) * 0.49), "un");
+}
+
+#[test]
+fn a_tap_is_likelier_off_to_the_side_than_onto_another_row() {
+    let engine = engine_with("casa\t50000\n", LANG_IT);
+    let key = |c: char| engine.inner.key_of(c).unwrap();
+    let on = |typed: char, meant: char| engine.spatial_cost(Some(key(typed)), typed, meant);
+    assert!(on('s', 'a') < on('s', 'w'));
 }
 
 #[test]
@@ -1058,7 +1076,7 @@ fn the_word_after_an_elision_may_make_another_with_it() {
 
 /// Types `meant` with every tap of `slips` just past the border of the key next to it.
 fn typed_past_borders(engine: &PredictorEngine, meant: &str, slips: &[(usize, char)]) -> String {
-    let key = |c| PredictorEngine::letter_index(&engine.inner.key_coords, c).and_then(|i| engine.inner.key_coords[i]).unwrap();
+    let key = |c: char| engine.inner.key_of(c).unwrap();
     let mut typed: Vec<char> = meant.chars().collect();
     let (mut xs, mut ys): (Vec<f32>, Vec<f32>) = typed.iter().map(|&c| key(c)).unzip();
     for &(at, hit) in slips {

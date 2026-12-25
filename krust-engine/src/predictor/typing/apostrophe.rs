@@ -1,6 +1,6 @@
 //! Words with an apostrophe no dictionary lists whole: each side is read on its own.
 
-use super::taps::{Taps, NEIGHBOUR_TAP_COST, NEIGHBOUR_TAP_W};
+use super::taps::Taps;
 use super::*;
 use crate::predictor::italian::ELIDED;
 
@@ -10,8 +10,8 @@ const FRENCH_ELIDED: [&str; 15] =
 /// What follows the apostrophe of an English contraction, and never one that shortens a word.
 const ENGLISH_ENDINGS: [&str; 7] = ["t", "s", "d", "m", "ll", "re", "ve"];
 /// Farthest a slip may be, as a cost, to turn the start of an elision into a known one: a tap in the
-/// middle of the next key, or a little past it.
-const ELISION_SLIP_MAX_COST: f32 = NEIGHBOUR_TAP_COST + 1.125 * NEIGHBOUR_TAP_W;
+/// middle of the next key of the row, or a little past it.
+const ELISION_SLIP_MAX_COST: f32 = 1.2;
 
 /// The English pronoun with what is shortened after it ("i'm"), which takes a capital wherever it is.
 pub(super) fn is_english_i(word: &str) -> bool {

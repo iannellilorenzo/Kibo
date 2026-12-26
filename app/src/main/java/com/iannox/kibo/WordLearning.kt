@@ -28,17 +28,18 @@ internal class WordLearning(
     /** Taken back by Backspace or from the bar: not to be made again on the word being written. */
     private var declined: AutoCorrections.Record? = null
 
-    /** The user kept an "e" as it is in this field: the word after one says nothing against them. */
-    var keepsBareE = false
-        private set
+    /** Words the user kept without an accent in this field: what comes after one says nothing against them. */
+    private val keptBare = HashSet<String>()
 
-    fun keepBareE() {
-        keepsBareE = true
+    fun keepsBare(word: String): Boolean = word.lowercase() in keptBare
+
+    fun keepBare(word: String) {
+        keptBare += word.lowercase()
     }
 
     private fun decline(rec: AutoCorrections.Record) {
         declined = rec.ofLastWord()
-        if (LateAccent.isIn(rec)) keepBareE()
+        LateAccent.givenIn(rec)?.let(::keepBare)
     }
 
     /** The word a correction was just undone on, not to be corrected again. */
@@ -54,7 +55,7 @@ internal class WordLearning(
     fun startField(allowed: Boolean) {
         this.allowed = allowed
         written.clear()
-        keepsBareE = false
+        keptBare.clear()
         undoneCorrection = null
         declined = null
         deletedGlide = null

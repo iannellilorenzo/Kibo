@@ -565,6 +565,52 @@ class WordWriterTest {
     }
 
     @Test
+    fun whatComesAfterGivesOtherWordsTheirAccent() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        for ((typed, meant) in listOf(
+            "Si grazie " to "Sì grazie ", "ma si dai " to "ma sì dai ", "sono la fuori " to "sono là fuori ",
+            "resta li con " to "resta lì con ", "non ho fame ne la " to "non ho fame né la ",
+            "Si, " to "Sì, ", "SI! " to "SÌ! ", "chi va la?" to "chi va là?", "è li." to "è lì.",
+            "dove e?" to "dove è?",
+        )) {
+            openField()
+            type(typed)
+            shows("$meant|")
+        }
+        for (typed in listOf(
+            "si vede ", "si è ", "la casa ", "li vedo ", "me ne da ", "ce ne in ", "la, la, ", "si ", "la ", "ne, ",
+            "e? ", "tu e. "
+        )) {
+            openField()
+            type(typed)
+            shows("$typed|")
+        }
+    }
+
+    @Test
+    fun anAccentGivenByAMarkIsTakenBackForTheField() {
+        FakePreferences.edit().putString("active_language_code", "IT").apply()
+        openField("è |")
+        type("li.")
+        shows("è lì.|")
+        backspace()
+        shows("è li|")
+        type(". resta li, ")
+        shows("è li. resta li, |")
+        openField("è |")
+        type("li, ")
+        shows("è lì, |")
+    }
+
+    @Test
+    fun wordsOfOtherLanguagesGetNoItalianAccent() {
+        FakePreferences.edit().putString("active_language_code", "ES").apply()
+        openField()
+        type("si la ")
+        shows("si la |")
+    }
+
+    @Test
     fun noOtherLetterOnItsOwnIsCorrected() {
         engine.readings["s"] = listOf("a", "s")
         type("s")

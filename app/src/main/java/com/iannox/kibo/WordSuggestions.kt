@@ -27,7 +27,8 @@ internal class WordSuggestions(
     private val glidedWord: GlidedWord,
     /** Whether the user just took back this correction (second) of the word (first). */
     private val isDeclined: (String, String) -> Boolean,
-    private val keepsBareE: () -> Boolean,
+    /** Whether the user keeps this word without the accent it seems to lack. */
+    private val keepsBare: (String) -> Boolean,
     private val textBefore: () -> String
 ) {
     var field = WritingField()
@@ -131,21 +132,34 @@ internal class WordSuggestions(
 
     /**
      * What ending the word [before] the cursor writes in its place, if anything. The one place that
-     * decides it: what the bar announced is what Space writes.
+     * decides it: what the bar announced is what Space writes. Another [separator] may tell more.
      */
-    fun correctionOf(before: String): Correction? =
-        if (before == syncedBefore) syncedCorrection
-        else correction(before) { predict(TextScan.wordAtEnd(before), before).firstOrNull() }
+    fun correctionOf(before: String, separator: String = " "): Correction? {
+        val announced =
+            if (before == syncedBefore) syncedCorrection
+            else correction(before) { predict(TextScan.wordAtEnd(before), before).firstOrNull() }
+        return announced ?: accentBefore(separator, before)
+    }
+
+    /** "è li" may go on with "vedo"; "è li." does not. */
+    private fun accentBefore(separator: String, before: String): Correction? {
+        val word = TextScan.wordAtEnd(before)
+        if (!mayCorrect(word, before) || keepsBare(word) ||
+            !LateAccent.lacksBefore(separator, word, before, KiboPrefs.getWritingLanguages(context))
+        ) return null
+        return Correction(word, LateAccent.accented(word)).takeIf(::mayMake)
+    }
+
+    private fun mayCorrect(word: String, before: String): Boolean =
+        word.isNotEmpty() &&
+            field.autoCorrectAllowed &&
+            KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
+            KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
+            !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() })
 
     private fun correction(before: String, best: () -> String?): Correction? {
         val word = TextScan.wordAtEnd(before)
-        val token = before.takeLastWhile { !it.isWhitespace() }
-        if (word.isEmpty() ||
-            !field.autoCorrectAllowed ||
-            !KiboPrefs.SUGGESTIONS_ENABLED.get(context) ||
-            !KiboPrefs.AUTO_CORRECT_ENABLED.get(context) ||
-            TextScan.isInsideToken(word, token)
-        ) return null
+        if (!mayCorrect(word, before)) return null
         val isPronoun = isEnglishPronoun(word)
         // A letter on its own is too little to correct, but for the accent it lacks ("non e").
         val isBareE = word.equals("e", ignoreCase = true)
@@ -159,10 +173,10 @@ internal class WordSuggestions(
     private fun mayMake(correction: Correction) =
         !isDeclined(correction.original, correction.text) && TrustStore.corrections.mayWrite(context, correction.text)
 
-    /** [written], in place of [word], together with the "e" before it if it shows that "è" was meant. */
+    /** [written], in place of [word], together with the word before it if it shows that one lacks its accent. */
     private fun withLateAccent(before: String, word: String, written: String): Correction? {
-        if (keepsBareE() || "IT" !in KiboPrefs.getWritingLanguages(context)) return null
-        val bare = LateAccent.lacking(before, written) ?: return null
+        val bare = LateAccent.lacking(before, written, KiboPrefs.getWritingLanguages(context)) ?: return null
+        if (keepsBare(bare.trimEnd())) return null
         return Correction(bare + word, LateAccent.accented(bare) + written).takeIf {
             mayMake(it) && !LearnedVocabulary.isRemoved(context, it.text)
         }

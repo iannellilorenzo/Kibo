@@ -32,7 +32,7 @@ internal class WordWriter(
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
         context, engine, bar, glidedWord,
-        isDeclined = learning::isDeclined, keepsBareE = learning::keepsBareE, textBefore = { textBefore() }
+        isDeclined = learning::isDeclined, keepsBare = learning::keepsBare, textBefore = { textBefore() }
     )
     private var field = WritingField()
 
@@ -281,7 +281,7 @@ internal class WordWriter(
 
         // Decided before an undone correction is settled, as the bar did. On a correction made already
         // the bar offers its original instead: the word stays.
-        val correction = if (correct && corrections.active == null) suggestions.correctionOf(before) else null
+        val correction = if (correct && corrections.active == null) suggestions.correctionOf(before, separator) else null
         val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         if (correction != null) {
@@ -445,7 +445,7 @@ internal class WordWriter(
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         // The bar may offer to correct the word before too.
         val ofBoth = suggestions.correctionOf(before)?.takeIf { ' ' in it.original }
-        if (chosenWord == ofBoth?.text?.substringAfterLast(' ')) learning.keepBareE()
+        if (chosenWord == ofBoth?.text?.substringAfterLast(' ')) learning.keepBare(ofBoth.original.substringBefore(' '))
         val replaced = when (chosenWord) {
             shortcutMatch?.word -> token.length
             ofBoth?.text -> ofBoth.original.length

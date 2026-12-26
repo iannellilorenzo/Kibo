@@ -69,6 +69,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Shift:** with text selected it changes its case; on a word, it offers that word capitalized, in
   capitals or in lowercase.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.
+- **Conversions:** write a measure in miles, pounds or °F and its metric value is a tap away, or the other way
+  around if you like.
 - **Formatting:** select text in WhatsApp, Telegram and similar apps and put it in bold, italic or
   strikethrough with a tap.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in

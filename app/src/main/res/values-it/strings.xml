@@ -528,6 +528,11 @@
     <string name="emoji_suggestions_desc">Una parola che indica un\'emoji la propone nella barra (pizza → 🍕); un tocco la scrive dopo la parola</string>
     <string name="sums">Calcoli</string>
     <string name="sums_desc">Un calcolo ha il suo risultato nella barra (12,50*3 → 37,50): un tocco lo scrive al posto del calcolo, oppure dopo, con l\'uguale. Vanno bene anche percentuali e parentesi</string>
+    <string name="conversions">Conversioni</string>
+    <string name="conversions_desc">Una misura ha nella barra il suo valore nell\'altro sistema (5 miglia → 8,05 km), da mettere al suo posto o dopo. Lunghezze, pesi, volumi, velocità e temperature</string>
+    <string name="conversions_off">No</string>
+    <string name="conversions_metric">In metrico</string>
+    <string name="conversions_both">Entrambi</string>
     <string name="shift_word_case">Maiusc cambia la parola</string>
     <string name="shift_word_case_desc">Con il cursore dentro o accanto a una parola, Maiusc la propone nella barra: ciao → Ciao, premuto due volte → CIAO, e di nuovo in minuscolo. Un tocco la cambia</string>
     <string name="quick_format">Formattazione rapida</string>

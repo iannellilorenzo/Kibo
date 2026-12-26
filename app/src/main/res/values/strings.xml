@@ -529,6 +529,11 @@
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
     <string name="sums">Sums</string>
     <string name="sums_desc">A sum gets its result in the suggestion bar (12.50*3 → 37.50): a tap writes it in place of the sum, or after it with the equals sign. Percentages and brackets work too</string>
+    <string name="conversions">Conversions</string>
+    <string name="conversions_desc">A measure gets its value in the other system in the suggestion bar (5 miles → 8.05 km), to put in its place or after it. Lengths, weights, volumes, speeds and temperatures</string>
+    <string name="conversions_off">Off</string>
+    <string name="conversions_metric">To metric</string>
+    <string name="conversions_both">Both ways</string>
     <string name="shift_word_case">Shift changes the word\'s case</string>
     <string name="shift_word_case_desc">With the cursor in or beside a word, Shift offers it in the suggestion bar: ciao → Ciao, pressed twice → CIAO, and back to lowercase. A tap changes it</string>
     <string name="quick_format">Quick formatting</string>

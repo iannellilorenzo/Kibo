@@ -51,6 +51,12 @@ internal object Sums {
         return null
     }
 
+    /** [written], a number, after [change], as it would be written beside it. Null for anything else. */
+    fun changed(written: String, commaDecimals: Boolean, change: (BigDecimal) -> BigDecimal): String? {
+        val (value, notation) = Parser(written, commaDecimals).readNumber() ?: return null
+        return notation.write(Value(change(value.number)))
+    }
+
     private fun isMeantAsSum(written: String, value: Value): Boolean {
         if (DATE.matches(written) || RANGE.matches(written)) return false
         val (day, month) = DAY_AND_MONTH.matchEntire(written)?.destructured ?: return true
@@ -97,6 +103,11 @@ internal object Sums {
             val value = sum() ?: return null
             if (at < text.length || operations == 0) return null
             return value to Notation(commaDecimals ?: commaIsLikelier, grouped, cents)
+        }
+
+        fun readNumber(): Pair<Value, Notation>? {
+            val value = factor() ?: return null
+            return if (at < text.length) null else value to Notation(commaDecimals ?: commaIsLikelier, grouped, cents = false)
         }
 
         /** Steps past the next character, spaces aside, if it is one of [signs]; else stays where it is. */

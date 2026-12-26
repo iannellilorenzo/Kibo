@@ -29,7 +29,8 @@ internal class WordSuggestions(
     private val isDeclined: (String, String) -> Boolean,
     /** Whether the user keeps this word without the accent it seems to lack. */
     private val keepsBare: (String) -> Boolean,
-    private val textBefore: () -> String
+    private val textBefore: () -> String,
+    private val textAfter: () -> String
 ) {
     var field = WritingField()
 
@@ -107,8 +108,14 @@ internal class WordSuggestions(
 
         if (word.isEmpty()) {
             bar()?.clearLetterTaps()
-            val sum = sumEnding(before)
-            bar()?.updateSuggestions(if (sum == null) nextWords(before) else listOfNotNull(sum.result.trim(), sum.equation?.trim()))
+            // Not only sums: "10 m2" ends with no word either.
+            val worked = workedOut(before)
+            bar()?.updateSuggestions(if (worked == null) nextWords(before) else listOfNotNull(worked.result.trim(), worked.equation?.trim()))
+            return
+        }
+
+        conversionSlots(word, before)?.let {
+            bar()?.updateSuggestions(it)
             return
         }
 
@@ -137,7 +144,7 @@ internal class WordSuggestions(
     fun showGlided(readings: List<String>) {
         caseOffer = null
         glideReadings = readings
-        bar()?.updateSuggestions(readings, willAutoReplace = false)
+        bar()?.updateSuggestions(conversionSlots(readings.first(), textBefore()) ?: readings, willAutoReplace = false)
     }
 
     /** The swiped word is now in the case of [like], and so are the others it may be swapped for. */
@@ -197,7 +204,9 @@ internal class WordSuggestions(
             field.autoCorrectAllowed &&
             KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
             KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
-            !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() })
+            !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() }) &&
+            // "60 mph" is no misspelled word.
+            conversionEnding(before) == null
 
     private fun correction(before: String, best: () -> String?): Correction? {
         val word = TextScan.wordAtEnd(before)
@@ -247,11 +256,29 @@ internal class WordSuggestions(
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
     }
 
+    private val commaDecimals: Boolean get() = KiboPrefs.getActiveLanguage(context) != "EN"
+
     /** The sum [before] the cursor ends with, for the bar to work out. */
-    fun sumEnding(before: String): Sums.Sum? {
+    private fun sumEnding(before: String): Sums.Sum? {
         if (field.kind != FieldKind.TEXT || !KiboPrefs.SUMS.get(context)) return null
-        return Sums.endOf(before, commaDecimals = KiboPrefs.getActiveLanguage(context) != "EN")
+        return Sums.endOf(before, commaDecimals)
     }
+
+    /** The measure [before] the cursor ends with, for the bar to put in the other system. */
+    private fun conversionEnding(before: String): Sums.Sum? {
+        val setting = KiboPrefs.CONVERSIONS.get(context)
+        if (field.kind != FieldKind.TEXT || setting == KiboPrefs.CONVERT_NOTHING) return null
+        return Conversions.endOf(before, commaDecimals, toImperial = setting == KiboPrefs.CONVERT_BOTH_WAYS)
+            // The rest of "5 pound|s" would stay behind what takes its place.
+            ?.takeUnless { textAfter().firstOrNull()?.isLetter() == true }
+    }
+
+    /** The [word] a measure ends with stays first: only a pick converts it. */
+    private fun conversionSlots(word: String, before: String): List<String>? =
+        conversionEnding(before)?.let { listOf(word, it.equation.orEmpty().trim(), it.result) }
+
+    /** What the bar worked out from the end of the text, if anything. */
+    fun workedOut(before: String): Sums.Sum? = sumEnding(before) ?: conversionEnding(before)
 
     private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }
 

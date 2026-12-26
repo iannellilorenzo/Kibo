@@ -9,6 +9,14 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     val autoCorrect = switchRow(R.string.auto_correction, R.string.auto_correction_desc, KiboPrefs.AUTO_CORRECT_ENABLED)
     val shiftWordCase = switchRow(R.string.shift_word_case, R.string.shift_word_case_desc, KiboPrefs.SHIFT_WORD_CASE)
     val sums = switchRow(R.string.sums, R.string.sums_desc, KiboPrefs.SUMS)
+    val conversions = titledSection(R.string.conversions, R.string.conversions_desc, segmentedSelector(
+        KiboPrefs.CONVERSIONS,
+        listOf(
+            KiboPrefs.CONVERT_NOTHING to getString(R.string.conversions_off),
+            KiboPrefs.CONVERT_TO_METRIC to getString(R.string.conversions_metric),
+            KiboPrefs.CONVERT_BOTH_WAYS to getString(R.string.conversions_both)
+        )
+    ), bottomDp = 6)
     val quickFormat = switchRow(R.string.quick_format, R.string.quick_format_desc, KiboPrefs.QUICK_FORMAT)
     val accentHint = subsectionSubtitle()
     val accentSwatches = colorSwatches(R.string.accent_color, KiboPrefs.SUGGESTION_ACCENT_COLOR)
@@ -29,6 +37,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         autoCorrect.setTreeEnabled(hasBar)
         shiftWordCase.setTreeEnabled(hasBar)
         sums.setTreeEnabled(hasBar)
+        conversions.setTreeEnabled(hasBar)
         quickFormat.setTreeEnabled(hasBar)
         refreshAccent()
     }
@@ -49,6 +58,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         )
         addGroup(switchRow(R.string.emoji_suggestions, R.string.emoji_suggestions_desc, KiboPrefs.EMOJI_SUGGESTIONS))
         addGroup(sums)
+        addGroup(conversions)
         addGroup(shiftWordCase)
         addGroup(quickFormat)
         addGroup(switchRow(R.string.auto_capitalization, R.string.auto_capitalization_desc, KiboPrefs.AUTO_CAPS))

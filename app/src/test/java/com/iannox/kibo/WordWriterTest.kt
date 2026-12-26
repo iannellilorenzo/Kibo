@@ -205,6 +205,27 @@ class WordWriterTest {
     }
 
     @Test
+    fun aMeasureIsWrittenInOnesOwnUnitsOnlyIfPicked() {
+        type("150 lbs")
+        assertEquals("68 kg", bar.shown.last())
+        type(" ")
+        shows("150 lbs |")
+        openField("150 lbs|")
+        pick("68 kg")
+        shows("68 kg|")
+        openField("150 lb|s")
+        assertFalse("68 kg" in bar.shown)
+        KiboPrefs.CONVERSIONS.set(context, KiboPrefs.CONVERT_BOTH_WAYS)
+        openField()
+        type("10 m2")
+        pick("108 sq ft")
+        shows("108 sq ft|")
+        KiboPrefs.CONVERSIONS.set(context, KiboPrefs.CONVERT_NOTHING)
+        openField("150 lbs|")
+        assertFalse("68 kg" in bar.shown)
+    }
+
+    @Test
     fun spaceWritesTheCorrectionTheBarAnnounced() {
         type("teh")
         assertEquals(listOf("the", "teh", "tea"), bar.shown)

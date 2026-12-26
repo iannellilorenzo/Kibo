@@ -313,6 +313,13 @@ object KiboPrefs {
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
     val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
 
+    const val CONVERT_NOTHING = 0
+    const val CONVERT_TO_METRIC = 1
+    const val CONVERT_BOTH_WAYS = 2
+
+    /** Which measures the suggestion bar puts in the other system. */
+    val CONVERSIONS = int("conversions", CONVERT_TO_METRIC, CONVERT_NOTHING..CONVERT_BOTH_WAYS, SettingsGroup.TYPING)
+
     /** Whether text an app lost or emptied can be put back, see [TextRecovery]. */
     val TEXT_RECOVERY = bool("text_recovery", true, SettingsGroup.TYPING)
 

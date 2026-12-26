@@ -33,7 +33,8 @@ internal class WordWriter(
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
         context, engine, bar, glidedWord,
-        isDeclined = learning::isDeclined, keepsBare = learning::keepsBare, textBefore = { textBefore() }
+        isDeclined = learning::isDeclined, keepsBare = learning::keepsBare, textBefore = { textBefore() },
+        textAfter = { connection()?.let(::textAfter).orEmpty() }
     )
     private var field = WritingField()
 
@@ -496,13 +497,14 @@ internal class WordWriter(
             replaceActiveCorrection(chosenWord, reverting = false)
             return
         }
+        val before = textBefore()
+        val workedOut = suggestions.workedOut(before)
+        when (chosenWord) {
+            workedOut?.result?.trim() -> return writeOver(workedOut.written, workedOut.result)
+            workedOut?.equation?.trim() -> return writeOver("", workedOut.equation.orEmpty())
+        }
         if (chosenWord.none(Char::isLetter)) {
-            val sum = suggestions.sumEnding(textBefore())
-            when (chosenWord) {
-                sum?.result?.trim() -> writeOver(sum.written, sum.result)
-                sum?.equation?.trim() -> writeOver("", sum.equation.orEmpty())
-                else -> commitEmojiAfterWord(chosenWord)
-            }
+            commitEmojiAfterWord(chosenWord)
             return
         }
         val ic = connection() ?: return
@@ -511,7 +513,6 @@ internal class WordWriter(
             return
         }
         val languages = KiboPrefs.getWritingLanguages(context)
-        val before = textBefore()
         val (typed, token) = wordAndToken(before)
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         // The bar may offer to correct the word before too.
@@ -551,7 +552,7 @@ internal class WordWriter(
         }
     }
 
-    /** Puts the [result] of a sum in the place of [written], which ends the text before the cursor. */
+    /** Puts the [result] of a sum or a conversion in the place of [written], which ends the text before the cursor. */
     private fun writeOver(written: String, result: String) {
         val ic = connection() ?: return
         ic.beginBatchEdit()

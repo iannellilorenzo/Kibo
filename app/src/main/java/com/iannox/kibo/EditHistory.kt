@@ -59,6 +59,10 @@ class EditHistory {
     /** Where Kibo's own edits and the app's reports leave the selection, for apps that do not tell when asked. */
     internal val selection: TextSelection? get() = if (selStart < 0) null else TextSelection(selStart, selEnd)
 
+    /** Whether the text is as Kibo left it, after writing in it: also once all of it was undone or deleted. */
+    var isTextOurs = false
+        private set
+
     /** The field starts over, or the keyboard opens on it again, with its text: its edits can still be undone. */
     fun resume(start: Int, end: Int) = if (start < 0) reset(start, end) else onSelectionUpdate(start, end)
 
@@ -249,6 +253,7 @@ class EditHistory {
     }
 
     private fun push(edit: Edit, sealed: Boolean) {
+        isTextOurs = true
         val last = undoSteps.lastOrNull()
         if (!sealed && last != null && !last.sealed && continues(last, edit)) {
             val merged = merged(last, edit)
@@ -295,6 +300,7 @@ class EditHistory {
     }
 
     private fun clearSteps() {
+        isTextOurs = false
         undoSteps.clear()
         redoSteps.clear()
     }

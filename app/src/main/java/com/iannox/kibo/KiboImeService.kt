@@ -36,6 +36,11 @@ private const val SYSTEM_UI = "com.android.systemui"
 /** How long after the screen turned a field may start again: time to tap it, where the app closed the keyboard. */
 private const val TURN_SETTLES_MS = 10_000L
 
+private const val READ_TEXT_EVERY_MS = 500L
+
+/** How much of the text is read on each side of the cursor. */
+private const val MAX_READ = 10_000
+
 class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
@@ -49,8 +54,11 @@ class KiboImeService : InputMethodService() {
     private val inlineAutofill = InlineAutofill(this) { keyboardView?.showInlineOffers(it) }
 
     // Held in a field: SharedPreferences keeps its listeners only weakly.
-    private val incognitoListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == KiboPrefs.INCOGNITO.key || key == KiboPrefs.INCOGNITO_IN_APP.key) onIncognitoChanged()
+    private val privacyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            KiboPrefs.INCOGNITO.key, KiboPrefs.INCOGNITO_IN_APP.key -> onIncognitoChanged()
+            KiboPrefs.TEXT_RECOVERY.key -> forgetWritten()
+        }
     }
 
     /** Whether the field may hold words written in incognito. */
@@ -84,6 +92,19 @@ class KiboImeService : InputMethodService() {
 
     private val fieldRestart: FieldRestart = FieldRestart(HandlerTimer(Handler(Looper.getMainLooper()))) { currentInputConnection }
 
+    private val textReader = Handler(Looper.getMainLooper())
+    private val readText = Runnable { followWritten() }
+
+    /** The field under way, null where what is written is not to be kept. */
+    private var recoverable: FieldKey? = null
+
+    /** The field opened empty with a lost text to offer, and nothing was written since: the app did not empty it now. */
+    private var offeringLost = false
+
+    // What is offered is forgotten with the rest.
+    private val textRecovery =
+        TextRecovery(HandlerTimer(Handler(Looper.getMainLooper())), SystemClock::elapsedRealtime) { offerLostText() }
+
     private val writer = WordWriter(
         this, KrustBridge, cursorEditor, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write,
         ::buildAutoCorrectedText
@@ -100,6 +121,7 @@ class KiboImeService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         editHistory.onSelectionUpdate(newSelStart, newSelEnd)
         offerFormatting()
+        followWrittenSoon(now = newSelStart == 0 && newSelEnd == 0)
         // A silent field reads as an empty one, and the word being written would be forgotten.
         if (!fieldRestart.isUnderWay()) writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
     }
@@ -120,12 +142,14 @@ class KiboImeService : InputMethodService() {
         Thread { EmojiData.categories(appCtx) }.start()
         EmojiData.preload(appCtx, KiboPrefs.getActiveLanguage(appCtx))
         clipboardSync.start()
-        KiboPrefs.registerChangeListener(this, incognitoListener)
+        KiboPrefs.registerChangeListener(this, privacyListener)
     }
 
     override fun onDestroy() {
-        KiboPrefs.unregisterChangeListener(this, incognitoListener)
+        KiboPrefs.unregisterChangeListener(this, privacyListener)
         clipboardSync.stop()
+        textReader.removeCallbacks(readText)
+        textRecovery.clear()
         super.onDestroy()
     }
 
@@ -236,6 +260,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun onIncognitoChanged() {
+        if (KiboPrefs.isIncognito(this)) forgetWritten()
         if (!isInputViewShown) return
         keyboardView?.renderSoon()
         // Switched off, the field still holds what was written meanwhile: learning waits for the next one.
@@ -300,6 +325,67 @@ class KiboImeService : InputMethodService() {
         offerCopiedText()
     }
 
+    /** The text is read now and then as it is written, and at once when it may have just been emptied. */
+    private fun followWrittenSoon(now: Boolean) {
+        val field = recoverable ?: return
+        val written = editHistory.isTextOurs
+        if (!written && !textRecovery.follows(field)) return
+        if (written) offeringLost = false
+        if (now) {
+            textReader.removeCallbacks(readText)
+            followWritten()
+        } else if (!textReader.hasCallbacks(readText)) {
+            textReader.postDelayed(readText, READ_TEXT_EVERY_MS)
+        }
+    }
+
+    private fun followWritten() {
+        val field = recoverable ?: return
+        // A field that starts over has no text to tell for a moment.
+        val text = currentInputConnection?.let(::readAll) ?: return
+        when {
+            text.isNotBlank() -> {
+                textRecovery.onWritten(field, text)
+                // The app may put a draft back once the field is open.
+                offerLost(null)
+            }
+            // Emptied by the user, who has Undo for it.
+            editHistory.isTextOurs -> textRecovery.forget(field)
+            !offeringLost -> textRecovery.onEmptied(field)
+        }
+    }
+
+    private fun readAll(ic: InputConnection): String? {
+        val before = ic.getTextBeforeCursor(MAX_READ, 0) ?: return null
+        val after = ic.getTextAfterCursor(MAX_READ, 0) ?: return null
+        return "$before${ic.getSelectedText(0) ?: ""}$after"
+    }
+
+    private fun isEmpty(ic: InputConnection) = readAll(ic)?.isEmpty() == true
+
+    /** Undo in a field its app emptied: there is nothing else to take back. */
+    private fun putBackEmptied(ic: InputConnection): Boolean {
+        val text = recoverable?.let(textRecovery::emptiedFrom)?.takeIf { isEmpty(ic) } ?: return false
+        return ic.commitText(text, 1)
+    }
+
+    private fun offerLostText() {
+        val lost = recoverable?.let(textRecovery::lostBy)
+        offerLost(lost?.takeIf { currentInputConnection?.let(::isEmpty) == true })
+    }
+
+    private fun offerLost(text: String?) {
+        offeringLost = text != null
+        keyboardView?.offerLostText(text)
+    }
+
+    /** What is written in this field from now on is not kept either. */
+    private fun forgetWritten() {
+        recoverable = null
+        textRecovery.clear()
+        offerLost(null)
+    }
+
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onWindowShown() {
@@ -354,6 +440,9 @@ class KiboImeService : InputMethodService() {
         if (restarting && sameText && !silent) {
             writer.resumeField()
             offerFormatting()
+            // On a web page this may be another field, with only its hint to tell.
+            recoverable = recoverable?.copy(hint = info?.hintText?.toString())
+            followWrittenSoon(now = false)
             fieldRestart.finished()
             return
         }
@@ -373,6 +462,10 @@ class KiboImeService : InputMethodService() {
         fieldIsIncognito = KiboPrefs.isIncognito(this) || restarting && fieldIsIncognito
         val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
         fieldKind = field.kind
+        val followed = recoverable
+        recoverable = FieldKey(pkg, info?.fieldId, inputType, info?.hintText?.toString()).takeIf {
+            field.kind == FieldKind.TEXT && field.learningAllowed && KiboPrefs.TEXT_RECOVERY.get(this)
+        }
         keyboardView?.setFieldKind(fieldKind)
         if (!restarting) keyboardView?.startField()
         writer.startField(field, sameText)
@@ -385,6 +478,11 @@ class KiboImeService : InputMethodService() {
         keyboardView?.refreshInsets()
         if (!silent) writer.showField(sameField)
         offerFormatting()
+        if (!silent) {
+            // Many apps start a field over as they empty it. Another field of the same view starts over too.
+            if (restarting && recoverable == followed) followWrittenSoon(now = true)
+            offerLostText()
+        }
         if (restarting) fieldRestart.finished()
     }
 
@@ -400,6 +498,14 @@ class KiboImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        if (textReader.hasCallbacks(readText)) {
+            textReader.removeCallbacks(readText)
+            // Closing, a field may read as empty with its text still there to be lost.
+            val field = recoverable
+            val text = currentInputConnection?.let(::readAll)
+            if (field != null && !text.isNullOrBlank()) textRecovery.onWritten(field, text)
+        }
+        recoverable = null
         inlineAutofill.clear()
     }
 
@@ -465,7 +571,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun perform(ic: InputConnection, tool: EditorTool): Boolean = when (tool) {
-        EditorTool.UNDO -> if (editHistory.undo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = false)
+        EditorTool.UNDO -> if (editHistory.undo(ic) || putBackEmptied(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = false)
         EditorTool.REDO -> if (editHistory.redo(ic)) afterHistoryEdit() else sendCtrlShortcut(ic, KeyEvent.KEYCODE_Z, shift = true)
         EditorTool.CURSOR_LEFT -> cursorEditor.moveBy(ic, -1)
         EditorTool.CURSOR_RIGHT -> cursorEditor.moveBy(ic, 1)

@@ -46,7 +46,7 @@ internal interface SuggestionBarHost {
 /**
  * The row of three suggestions, top match in the middle. In their place it shows the pill that
  * undoes an autocorrection, a [Notice], or the offers: the styles for selected text, what other apps
- * have for the field, and a text just copied.
+ * have for the field, a text its app lost and one just copied.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val palette get() = host.palette
@@ -73,6 +73,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private var copiedPieces: List<String> = emptyList()
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
+
+    private var lost: String? = null
 
     private var revertWord: String? = null
     private var revertAlternatives: List<String> = emptyList()
@@ -105,14 +107,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || offers.isNotEmpty() || showsCopied || hasWords
+        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || offers.isNotEmpty() || lost != null || showsCopied || hasWords
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
 
     private val showsOffers: Boolean
         get() = notice == null && revertWord.isNullOrEmpty() &&
-            (formatting || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
+            (formatting || lost != null || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
 
     private val showsCopied: Boolean
         get() = copied != null && !copiedPassed
@@ -142,6 +144,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         fillOffers()
     }
 
+    /** What was being written here before the app lost it; null takes it away. True when that changes what the bar shows. */
+    fun offerLost(text: String?): Boolean {
+        if (text == lost) return false
+        lost = text
+        fillOffers()
+        return true
+    }
+
     /** Another field may be the one the copied text is for. */
     fun startField() {
         if (!copiedPassed) return
@@ -152,8 +162,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     /** Something was written. */
     fun preferWords() {
         wordsFirst = true
-        if (!showsCopied) return
+        if (!showsCopied && lost == null) return
         copiedPassed = true
+        lost = null
         fillOffers()
         host.refresh()
     }
@@ -161,8 +172,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private fun fillOffers() {
         if (view == null) return
         val styles = if (formatting) TextFormat.Style.entries.map(::buildStyleButton) else emptyList()
-        val copied = if (showsCopied) copiedPieces.map(::buildCopiedChip) else emptyList()
-        offerStrip.setOffers(styles + offers + copied)
+        val lost = listOfNotNull(lost).map { buildTextChip(it, R.string.recover_text, R.drawable.ic_sugg_recover) }
+        val copied = if (showsCopied) copiedPieces.map { buildTextChip(it, R.string.paste_copied, R.drawable.ic_tb_clipboard) } else emptyList()
+        offerStrip.setOffers(styles + lost + offers + copied)
     }
 
     private fun buildStyleButton(style: TextFormat.Style): TextView {
@@ -186,11 +198,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
     }
 
-    private fun buildCopiedChip(copiedText: String) = TextView(context).apply {
+    /** Writes [fullText] at a tap. */
+    private fun buildTextChip(fullText: String, action: Int, icon: Int) = TextView(context).apply {
         // Only its start fits, and a copied book must not be laid out to show it.
-        val shown = copiedText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
+        val shown = fullText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
-        contentDescription = context.getString(R.string.paste_copied, shown)
+        contentDescription = context.getString(action, shown)
         setFittingTextSize(PRIMARY_SP)
         typeface = host.keyFont
         setTextColor(palette.keyText)
@@ -200,12 +213,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         maxWidth = dp(260)
         setPadding(dp(12), 0, dp(12), 0)
         compoundDrawablePadding = dp(8)
-        setLeadingIcon(R.drawable.ic_tb_clipboard, host.accentColor)
+        setLeadingIcon(icon, host.accentColor)
         background = context.roundedBox(palette.keyBg, 16)
         layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            host.paste(copiedText)
+            host.paste(fullText)
             // One piece is likely all this field wants: the others wait for the next.
             preferWords()
         }

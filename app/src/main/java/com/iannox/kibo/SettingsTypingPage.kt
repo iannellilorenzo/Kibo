@@ -38,6 +38,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         addGroup(autoCorrect)
         addGroup(switchRow(R.string.inline_autofill, R.string.inline_autofill_desc, KiboPrefs.INLINE_AUTOFILL))
         addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, KiboPrefs.UNDO_AUTOCORRECT))
+        addGroup(switchRow(R.string.text_recovery, R.string.text_recovery_desc, KiboPrefs.TEXT_RECOVERY))
         addGroup(switchRow(R.string.correct_before_glide, R.string.correct_before_glide_desc, KiboPrefs.CORRECT_BEFORE_GLIDE))
         addGroup(switchRow(R.string.split_words, R.string.split_words_desc, KiboPrefs.SPLIT_WORDS))
         addGroup(createLanguagesTogetherSection())

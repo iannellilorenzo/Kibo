@@ -159,6 +159,21 @@ class EditHistoryTest {
         assertEquals("Re: ciao", ed.text.toString())
     }
 
+    @Test
+    fun aTextIsOursUntilTheAppChangesItEvenOnceNothingIsLeft() {
+        val ed = editor()
+        assertFalse(ed.history.isTextOurs)
+        ed.type("hi")
+        repeat(2) { ed.deleteSurroundingText(1, 0) }
+        assertTrue("deleted", ed.history.isTextOurs)
+        ed.type("hi")
+        assertTrue(ed.history.undo(ed))
+        assertTrue("undone", ed.history.isTextOurs)
+        ed.type("hi")
+        ed.history.onSelectionUpdate(0, 0)
+        assertFalse("sent", ed.history.isTextOurs)
+    }
+
     /** Takes one change of its text, then is gone, as the connection of a field that starts over. */
     private class OneChange(private val field: FakeTextField) : InputConnection by field {
         private var gone = false

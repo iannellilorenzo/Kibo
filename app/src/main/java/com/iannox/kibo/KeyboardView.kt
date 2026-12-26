@@ -833,6 +833,11 @@ class KeyboardView(
         refreshSuggestionRow()
     }
 
+    /** What this field had in it when its app closed. */
+    fun offerLostText(text: String?) {
+        if (suggestionBar.offerLost(text)) refreshSuggestionRow()
+    }
+
     /** Whether there is selected text, in an app that reads the marks for bold and the like. */
     fun offerFormatting(offer: Boolean) {
         if (suggestionBar.offerFormatting(offer)) refreshSuggestionRow()

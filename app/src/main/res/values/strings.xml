@@ -397,6 +397,11 @@
     <string name="one_handed_mode_desc">Narrower keys on one side; the buttons beside them switch sides or go back to full width. Also on the toolbar. A landscape split layout takes precedence</string>
     <string name="one_handed_width">One-handed width</string>
     <string name="one_handed_width_desc">How much of the screen the keys take in one-handed mode</string>
+    <string name="floating_keyboard">Floating keyboard</string>
+    <string name="floating_keyboard_desc">Smaller, over the app: drag it by its bottom edge wherever you want. Also on the toolbar</string>
+    <string name="floating_width">Floating keyboard width</string>
+    <string name="floating_width_desc">How much of the screen it takes; the keys get shorter with it</string>
+    <string name="move_keyboard">Move the keyboard</string>
     <string name="emoji_key">Emoji key</string>
     <string name="emoji_key_desc">Which key opens the emoji panel: a long press on the comma, a key of its own beside the space bar, or none. The toolbar\'s emoji button is set on the Toolbar page</string>
     <string name="emoji_key_comma">Hold comma</string>

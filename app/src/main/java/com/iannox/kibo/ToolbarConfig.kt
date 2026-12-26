@@ -24,6 +24,7 @@ object ToolbarConfig {
         ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, R.string.tool_clipboard, R.drawable.ic_tb_clipboard),
         ToolbarTool("voice", KeyboardTool.VOICE, R.string.tool_voice, R.drawable.ic_tb_voice),
         ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, R.string.one_handed_mode, R.drawable.ic_tb_one_handed),
+        ToolbarTool("floating", KeyboardTool.FLOATING, R.string.floating_keyboard, R.drawable.ic_tb_floating),
         ToolbarTool("incognito", KeyboardTool.INCOGNITO, R.string.incognito, R.drawable.ic_tb_incognito),
         ToolbarTool("undo", EditorTool.UNDO, R.string.undo, R.drawable.ic_tb_undo),
         ToolbarTool("redo", EditorTool.REDO, R.string.tool_redo, R.drawable.ic_tb_redo),

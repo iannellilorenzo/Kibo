@@ -396,6 +396,11 @@
     <string name="one_handed_mode_desc">Tasti più stretti su un lato; i pulsanti accanto cambiano lato o tornano a tutta larghezza. È anche nella barra degli strumenti. La tastiera divisa in orizzontale ha la precedenza</string>
     <string name="one_handed_width">Larghezza a una mano</string>
     <string name="one_handed_width_desc">Quanto schermo occupano i tasti in modalità a una mano</string>
+    <string name="floating_keyboard">Tastiera fluttuante</string>
+    <string name="floating_keyboard_desc">Più piccola, sopra l\'app: trascinala dal bordo in basso dove vuoi. È anche nella barra degli strumenti</string>
+    <string name="floating_width">Larghezza della tastiera fluttuante</string>
+    <string name="floating_width_desc">Quanto schermo occupa; i tasti si accorciano di conseguenza</string>
+    <string name="move_keyboard">Sposta la tastiera</string>
     <string name="emoji_key">Tasto emoji</string>
     <string name="emoji_key_desc">Quale tasto apre le emoji: una pressione lunga sulla virgola, un tasto dedicato accanto allo spazio, o nessuno. Il pulsante emoji della barra si imposta nella pagina della barra degli strumenti</string>
     <string name="emoji_key_comma">Tieni virgola</string>

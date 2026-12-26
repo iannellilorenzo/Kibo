@@ -43,12 +43,19 @@ class KeyboardView(
     private val grid = KeyGrid(this)
     private val pages = KeyPages(context, KrustBridge)
 
-    private var palette = KeyboardPalette.resolve(context)
+    internal var palette = KeyboardPalette.resolve(context)
+        private set
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
     private var wantedKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var splitLandscapeEnabled = true
+    private var floating = false
+    private var floatingWidthPct = KiboPrefs.FLOATING_WIDTH_PCT.default
+
+    /** 0 while the keyboard is as wide as the screen. */
+    val floatingWidthPx: Int
+        get() = if (floating) currentWindowBoundsPx().run { minOf(width(), height()) } * floatingWidthPct / 100 else 0
 
     private var extraBottomPadPx = 0
     // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
@@ -305,6 +312,8 @@ class KeyboardView(
         palette = KeyboardPalette.resolve(context)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
         oneHanded.reloadPreferences()
+        floating = KiboPrefs.FLOATING.get(context)
+        floatingWidthPct = KiboPrefs.FLOATING_WIDTH_PCT.get(context)
 
         toolbarEnabled = KiboPrefs.TOOLBAR_ENABLED.get(context)
         toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
@@ -418,6 +427,7 @@ class KeyboardView(
     }
 
     private fun applyBottomSystemInset(insets: WindowInsets?) {
+        if (floating) return setPadding(dp(4), paddingTop, dp(4), 0)
         val mask = WindowInsets.Type.navigationBars() or
                 WindowInsets.Type.mandatorySystemGestures() or
                 WindowInsets.Type.tappableElement() or
@@ -493,8 +503,8 @@ class KeyboardView(
 
         val window = currentWindowBoundsPx()
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        val windowWidthDp = window.width() / density
-        val sizes = KeyboardSizes(windowWidthDp, window.height() / density, splitLandscapeEnabled)
+        val widthDp = (if (floating) floatingWidthPx else window.width()) / density
+        val sizes = KeyboardSizes(widthDp, window.height() / density, splitLandscapeEnabled && !floating)
         val rows = pages.rows(sizes.splitGap)
 
         val showSuggestions = KiboPrefs.SUGGESTIONS_ENABLED.get(context)
@@ -509,7 +519,9 @@ class KeyboardView(
 
         // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
         val rowScales = FloatArray(rows.size) { i -> rowHeightScales.getOrElse(rows.size - 1 - i) { 1f } }
-        shownKeyHeightDp = sizes.keyHeightDp(wantedKeyHeightDp, rowScales, toolbarRowCount)
+        // Narrower keys as tall as ever would look stretched.
+        val keyHeightDp = if (floating) wantedKeyHeightDp * (100 + floatingWidthPct) / 200 else wantedKeyHeightDp
+        shownKeyHeightDp = sizes.keyHeightDp(keyHeightDp, rowScales, toolbarRowCount)
         val rowHeights = IntArray(rows.size) { dp(Math.round(shownKeyHeightDp * rowScales[it])) }
 
         val search = search
@@ -517,7 +529,7 @@ class KeyboardView(
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
             search != null -> addToolbar(search.buildStrip(if (shareRow) SUGGESTION_STRIP_DP else 44))
             shareRow -> {
-                val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), windowWidthDp)
+                val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), widthDp)
                 addToolbar(sharedRow.build(buildSuggestionStrip(), tools))
                 refreshSuggestionRow()
             }
@@ -530,7 +542,7 @@ class KeyboardView(
             val rowPx = dp(sizes.toolbarRowDp)
             addToolbar(
                 if (toolbarMultiRowEnabled) toolbar.buildRows(rowPx, toolbarRowCount)
-                else toolbar.buildStrip(rowPx, windowWidthDp)
+                else toolbar.buildStrip(rowPx, widthDp)
             )
         }
 
@@ -541,9 +553,9 @@ class KeyboardView(
                 val stripPx = if (showSuggestions && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
                 addView(emojiPanel.build(rowHeights.sum() + stripPx))
             }
-            // A split keyboard already puts the keys under both thumbs, so it takes precedence.
+            // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
             else -> {
-                val into = if (oneHanded.enabled && !sizes.isSplit) oneHanded.addTo(this) else this
+                val into = if (oneHanded.enabled && !sizes.isSplit && !floating) oneHanded.addTo(this) else this
                 addKeys(rows, rowHeights, layoutMode, into)
             }
         }
@@ -591,6 +603,7 @@ class KeyboardView(
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
+        KeyboardTool.FLOATING -> floating
         KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
         else -> false
     }

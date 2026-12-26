@@ -39,6 +39,7 @@ private const val TURN_SETTLES_MS = 10_000L
 class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
+    private var keyboardFrame: KeyboardFrame? = null
     private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor({ editHistory.selection }) { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) {
@@ -203,7 +204,30 @@ class KiboImeService : InputMethodService() {
         view.onDismissAutoCorrectRevert = writer::dismissCorrection
 
         keyboardView = view
-        return view
+        return KeyboardFrame(view.context, view, dock = { setFloating(false) }).also { keyboardFrame = it }
+    }
+
+    private fun setFloating(on: Boolean) {
+        KiboPrefs.FLOATING.set(this, on)
+        reloadKeyboard()
+        keyboardView?.renderSoon()
+    }
+
+    private fun reloadKeyboard() {
+        keyboardView?.reloadPreferences()
+        keyboardView?.refreshInsets()
+        keyboardFrame?.reloadPreferences()
+    }
+
+    /** A floating keyboard takes no room from the app, which goes on getting the touches around it. */
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val frame = keyboardFrame?.takeIf { it.isFloating && it.isShown } ?: return
+        val height = window?.window?.decorView?.height ?: return
+        outInsets.contentTopInsets = height
+        outInsets.visibleTopInsets = height
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(frame.cardBounds())
     }
 
     /** What [edit] tells, or true if it has to wait. */
@@ -227,6 +251,7 @@ class KiboImeService : InputMethodService() {
     private fun run(tool: KeyboardTool) {
         when (tool) {
             KeyboardTool.VOICE -> startVoiceTyping()
+            KeyboardTool.FLOATING -> setFloating(!KiboPrefs.FLOATING.get(this))
             KeyboardTool.CHANGE_KEYBOARD -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             KeyboardTool.NEXT_LANGUAGE -> switchToNextLanguage()
             KeyboardTool.HIDE_KEYBOARD -> requestHideSelf(0)
@@ -282,8 +307,7 @@ class KiboImeService : InputMethodService() {
     override fun onWindowShown() {
         super.onWindowShown()
         KiboPrefs.syncToRust(this)
-        keyboardView?.reloadPreferences()
-        keyboardView?.refreshInsets()
+        reloadKeyboard()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

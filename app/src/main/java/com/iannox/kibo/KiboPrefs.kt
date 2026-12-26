@@ -189,6 +189,15 @@ object KiboPrefs {
 
     val ONE_HANDED_RIGHT = bool("one_handed_right", true, SettingsGroup.LAYOUT)
 
+    val FLOATING = bool("floating", false, SettingsGroup.LAYOUT)
+
+    /** Of the screen's shorter side. */
+    val FLOATING_WIDTH_PCT = int("floating_width_pct", 78, 60..95, SettingsGroup.LAYOUT)
+
+    /** Where it floats, in thousandths of the room it has to move in. */
+    val FLOATING_X = int("floating_x", 500, 0..1000, SettingsGroup.LAYOUT)
+    val FLOATING_Y = int("floating_y", 850, 0..1000, SettingsGroup.LAYOUT)
+
     private const val KEY_RECENT_EMOJI = "recent_emoji"
     private const val KEY_EMOJI_TONES = "emoji_tones"
     const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()

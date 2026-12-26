@@ -22,6 +22,8 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addGroup(switchRow(R.string.split_landscape, R.string.split_landscape_desc, KiboPrefs.SPLIT_LANDSCAPE))
         addGroup(switchRow(R.string.one_handed_mode, R.string.one_handed_mode_desc, KiboPrefs.ONE_HANDED))
         addGroup(sliderRow(R.string.one_handed_width, R.string.one_handed_width_desc, KiboPrefs.ONE_HANDED_WIDTH_PCT, "%"))
+        addGroup(switchRow(R.string.floating_keyboard, R.string.floating_keyboard_desc, KiboPrefs.FLOATING))
+        addGroup(sliderRow(R.string.floating_width, R.string.floating_width_desc, KiboPrefs.FLOATING_WIDTH_PCT, "%"))
         addGroup(createEmojiKeySection())
         addGroup(titledSection(R.string.numpad_layout, R.string.numpad_layout_desc, createNumpadSelector(), bottomDp = 6))
         addGroup(titledSection(R.string.emoji_category_color, categoryHint, categorySwatches, bottomDp = 4))

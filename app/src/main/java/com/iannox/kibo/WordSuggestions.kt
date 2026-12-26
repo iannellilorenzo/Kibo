@@ -145,11 +145,14 @@ internal class WordSuggestions(
     }
 
     private fun offerStickers() {
-        val takesThem = field.kind == FieldKind.TEXT && field.pictures.isNotEmpty() && KiboPrefs.STICKER_SUGGESTIONS.get(context)
+        bar()?.offerStickers(calledStickers())
+    }
+
+    private fun calledStickers(): List<String> {
+        if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !KiboPrefs.STICKER_SUGGESTIONS.get(context)) return emptyList()
         // The start of a longer word is not the word.
-        val offered = if (!takesThem || textAfter().firstOrNull()?.isLetterOrDigit() == true) emptyList()
-        else Stickers.calledBy(context, textBefore()).filter { Stickers.kindToSend(it, field.pictures) != null }
-        bar()?.offerStickers(offered.take(MAX_STICKERS))
+        if (textAfter().firstOrNull()?.isLetterOrDigit() == true) return emptyList()
+        return Stickers.calledBy(context, textBefore()).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
     }
 
     /** The words a swipe reads as, the one it wrote first. */

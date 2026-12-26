@@ -45,7 +45,8 @@ internal object StickerArchive {
             .put("version", 1)
             .put("folders", JSONArray(StickerFolders.all(context).map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
             .put("stickers", JSONArray(names.map { name ->
-                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank).put("words", JSONArray(StickerWords.of(context, name)))
+                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank)
+                    .put("words", JSONArray(StickerWords.of(context, name)))
             }))
     }
 

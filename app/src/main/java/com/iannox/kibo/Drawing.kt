@@ -18,10 +18,7 @@ internal class Drawing {
             if (drawn == xs.size) return path
             drawn = xs.size
             val last = xs.size - 1
-            path.rewind()
-            path.moveTo(xs[0], ys[0])
-            // Through the middle of each stretch, for a line without corners.
-            for (i in 1 until last) path.quadTo(xs[i], ys[i], (xs[i] + xs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2)
+            path.curveThrough(xs, ys)
             // A tap is a dot, but a line that goes nowhere may not be drawn.
             path.lineTo(xs[last] + 0.01f, ys[last])
             return path

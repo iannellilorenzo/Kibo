@@ -13,6 +13,16 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 
+/**
+ * Starts over from the point [from], and stops short of the last one. Through the middle of each stretch: no
+ * corners, however far apart a fast finger leaves the points.
+ */
+internal fun Path.curveThrough(xs: SampleBuffer, ys: SampleBuffer, from: Int = 0) {
+    rewind()
+    moveTo(xs[from], ys[from])
+    for (i in from + 1 until xs.size - 1) quadTo(xs[i], ys[i], (xs[i] + xs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2)
+}
+
 /** Draws a [GlideTrail]. Allocates nothing: it runs at every move of a glide. */
 internal class TrailPainter(private val density: Float) {
     var trail = GlideTrail(GlideTrails.TAPERED, GlideTrails.DEFAULT_COLOR)
@@ -84,14 +94,14 @@ internal class TrailPainter(private val density: Float) {
 
     /** Of one width, its color moved towards white by [white]. */
     private fun drawLine(canvas: Canvas, xs: SampleBuffer, ys: SampleBuffer, from: Int, widthDp: Float, opacity: Float, white: Float) {
-        // Curves through the middle of each stretch: no corners, however far apart a fast swipe leaves the points.
-        val last = xs.size - 1
-        line.rewind()
-        line.moveTo(xs[from], ys[from])
-        for (i in from + 1 until last) line.quadTo(xs[i], ys[i], (xs[i] + xs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2)
-        line.lineTo(xs[last], ys[last])
+        line.curveThrough(xs, ys, from)
+        line.lineTo(xs[xs.size - 1], ys[ys.size - 1])
         linePaint.strokeWidth = widthDp * density * widthScale
-        linePaint.shader = if (isRainbow) (if (white > 0) paleRainbow else rainbow) else null
+        linePaint.shader = when {
+            !isRainbow -> null
+            white > 0 -> paleRainbow
+            else -> rainbow
+        }
         linePaint.color = withAlpha(if (isRainbow) Color.BLACK else blend(color, Color.WHITE, white), alphaOf(opacity))
         canvas.drawPath(line, linePaint)
     }

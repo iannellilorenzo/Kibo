@@ -40,11 +40,11 @@ internal object StickerWords {
 
     @Synchronized
     fun set(context: Context, words: Map<String, List<String>>) =
-        store(context, all(context).mapValues { it.value.written } + words.mapValues { (_, some) -> some.distinctBy(SearchQuery::fold).take(MAX_WORDS) })
+        store(context, written(context) + words.mapValues { (_, some) -> some.distinctBy(SearchQuery::fold).take(MAX_WORDS) })
 
     @Synchronized
     fun forget(context: Context, stickers: Collection<String>) =
-        store(context, all(context).mapValues { it.value.written } - stickers.toSet())
+        store(context, written(context) - stickers.toSet())
 
     /** The stickers whose words end the text [before] the cursor, maybe with a space after them. */
     fun calledBy(context: Context, before: String): List<String> {
@@ -52,12 +52,15 @@ internal object StickerWords {
         if (all.isEmpty()) return emptyList()
         // One character more than any word, to tell where it starts.
         val end = SearchQuery.fold(before.removeSuffix(" ").takeLast(MAX_LENGTH + 1))
-        return all.filterValues { words -> words.folded.any { end.endsWith(it) && end.getOrNull(end.length - it.length - 1)?.isLetterOrDigit() != true } }
-            .keys.toList()
+        return all.filterValues { words -> words.folded.any { end.endsWithWord(it) } }.keys.toList()
     }
+
+    private fun String.endsWithWord(word: String) = endsWith(word) && getOrNull(lastIndex - word.length)?.isLetterOrDigit() != true
 
     /** Whether [text] is only one of the words of [sticker]. */
     fun isOnly(context: Context, sticker: String, text: String): Boolean = SearchQuery.fold(text.trim()) in all(context)[sticker]?.folded.orEmpty()
+
+    private fun written(context: Context): Map<String, List<String>> = all(context).mapValues { it.value.written }
 
     private fun all(context: Context): Map<String, Words> {
         val stored = KiboPrefs.prefs(context).getString(KEY, null).orEmpty()

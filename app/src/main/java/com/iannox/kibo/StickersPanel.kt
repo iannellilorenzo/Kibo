@@ -117,7 +117,8 @@ internal class StickersPanel(private val host: PanelHost) {
         setPadding(dp(4), dp(4), dp(4), dp(4))
         val stickers = Stickers.all(context, folder)
         stickers.associateWithTo(tiles, ::tile)
-        for (some in (listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null) + tiles.values).chunked(PER_ROW)) addView(context.row {
+        val makers = listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null)
+        for (some in (makers + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
         }, fullWidth(dp(TILE_DP)))
@@ -133,21 +134,21 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun cell() = stretched(MATCH).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
 
-    private fun addTile() = context.panelIcon(R.drawable.ic_sticker_add, R.string.sticker_add, palette.keyText).apply {
-        background = host.keyBackground(KeySpec.STYLE_ACTION)
-        onTap { open(Intent(context, StickerPickerActivity::class.java).putExtra(StickerPickerActivity.EXTRA_FOLDER, folder)) }
+    private fun addTile() = actionKey(R.drawable.ic_sticker_add, R.string.sticker_add) {
+        open(Intent(context, StickerPickerActivity::class.java).putExtra(StickerPickerActivity.EXTRA_FOLDER, folder))
     }
 
-    private fun drawTile() = context.panelIcon(R.drawable.ic_sticker_draw, R.string.sticker_draw, palette.keyText).apply {
+    private fun drawTile() = actionKey(R.drawable.ic_sticker_draw, R.string.sticker_draw) { switchTo(Mode.Drawing) }
+
+    private fun actionKey(icon: Int, name: Int, action: View.() -> Unit) = context.panelIcon(icon, name, palette.keyText).apply {
         background = host.keyBackground(KeySpec.STYLE_ACTION)
-        onTap { switchTo(Mode.Drawing) }
+        onTap { action() }
     }
 
     private fun drawingBar() = modeBar(
         sheet.buttons(),
-        context.panelIcon(R.drawable.ic_drawing_save, R.string.drawing_save, palette.keyText).apply {
-            background = host.keyBackground(KeySpec.STYLE_ACTION)
-            onTap { makeSticker(this, { Stickers.addDrawing(context, it, folder) }) { true } }
+        actionKey(R.drawable.ic_drawing_save, R.string.drawing_save) {
+            makeSticker(this, { Stickers.addDrawing(context, it, folder) }) { true }
         },
         context.panelIcon(R.drawable.ic_key_enter_send, R.string.drawing_send, palette.keyEnterText).apply {
             background = host.keyBackground(KeySpec.STYLE_ENTER)
@@ -162,27 +163,26 @@ internal class StickersPanel(private val host: PanelHost) {
     )
 
     /** What is drawn goes through [make] off the main thread; if [use] then tells it worked, the sheet is for the next one. */
-    private fun <T> makeSticker(button: View, make: (Bitmap) -> T, use: (T) -> Boolean) {
+    private fun <T : Any> makeSticker(button: View, make: (Bitmap) -> T, use: (T) -> Boolean) {
         if (makingSticker || sheet.isEmpty) return
         makingSticker = true
         val picture = sheet.toBitmap()
         Thread {
             val made = try {
-                Result.success(make(picture))
-            } catch (e: IOException) {
-                Result.failure(e)
+                make(picture)
+            } catch (_: IOException) {
+                null
             }
             mainThread.post {
                 makingSticker = false
                 // Closed meanwhile, the field may be another one.
                 if (content == null || !button.isAttachedToWindow) return@post
-                made.onFailure { host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L) }
-                    .onSuccess {
-                        if (use(it)) {
-                            sheet.clear()
-                            switchTo(Mode.Browsing)
-                        }
-                    }
+                if (made == null) {
+                    host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L)
+                } else if (use(made)) {
+                    sheet.clear()
+                    switchTo(Mode.Browsing)
+                }
             }
         }.start()
     }
@@ -291,13 +291,10 @@ internal class StickersPanel(private val host: PanelHost) {
             }
             addView(newFolderButton(chosen), tabSize())
         },
-        context.panelIcon(R.drawable.ic_sticker_words, R.string.sticker_words, palette.keyText).apply {
-            background = host.keyBackground(KeySpec.STYLE_ACTION)
-            onTap {
-                val stickers = chosen.toTypedArray()
-                keepStickersIn(Mode.Browsing)
-                open(Intent(context, StickerWordsActivity::class.java).putExtra(StickerWordsActivity.EXTRA_STICKERS, stickers))
-            }
+        actionKey(R.drawable.ic_sticker_words, R.string.sticker_words) {
+            val stickers = chosen.toTypedArray()
+            keepStickersIn(Mode.Browsing)
+            open(Intent(context, StickerWordsActivity::class.java).putExtra(StickerWordsActivity.EXTRA_STICKERS, stickers))
         },
         context.panelIcon(R.drawable.ic_sugg_remove, R.string.sticker_delete, palette.keyText).apply {
             background = host.keyBackground(KeySpec.STYLE_ACTION)

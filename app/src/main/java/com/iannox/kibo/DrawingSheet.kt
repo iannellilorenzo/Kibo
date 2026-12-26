@@ -46,19 +46,20 @@ internal class DrawingSheet(private val host: PanelHost) {
             addView(it, LinearLayout.LayoutParams(dp(44), MATCH))
         }
         add(R.drawable.ic_tb_undo, R.string.drawing_undo) { edit { undo() } }
-        add(R.drawable.ic_sugg_remove, R.string.drawing_wipe) { edit { clear() } }
+        add(R.drawable.ic_sugg_remove, R.string.drawing_wipe, ::clear)
         lateinit var toggle: View
-        fun showBorder() {
-            val on = KiboPrefs.DRAWING_BORDER.get(context)
-            toggle.isSelected = on
-            toggle.background = if (on) context.roundedBox(withAlpha(palette.barText, 0x33), 10) else null
-        }
         toggle = add(R.drawable.ic_drawing_border, R.string.drawing_border) {
-            KiboPrefs.DRAWING_BORDER.set(context, !KiboPrefs.DRAWING_BORDER.get(context))
-            showBorder()
+            val on = !KiboPrefs.DRAWING_BORDER.get(context)
+            KiboPrefs.DRAWING_BORDER.set(context, on)
+            toggle.showPicked(on)
             paper?.invalidate()
         }
-        showBorder()
+        toggle.showPicked(KiboPrefs.DRAWING_BORDER.get(context))
+    }
+
+    private fun View.showPicked(picked: Boolean) {
+        isSelected = picked
+        background = if (picked) context.roundedBox(withAlpha(palette.barText, 0x33), 10) else null
     }
 
     fun toBitmap(): Bitmap = drawing.toBitmap(Stickers.SIDE_PX, border)
@@ -73,7 +74,7 @@ internal class DrawingSheet(private val host: PanelHost) {
     }
 
     private fun colors() = choices(
-        (COLORS.toList() + KiboPrefs.getRecentColors(context).toList()).distinct(), KiboPrefs.DRAWING_COLOR, sizeDp = 26,
+        (COLORS + KiboPrefs.getRecentColors(context).toList()).distinct(), KiboPrefs.DRAWING_COLOR, sizeDp = 26,
         nameOf = { context.getString(R.string.drawing_color, hexOf(it)) }
     ) { it }
 
@@ -84,11 +85,8 @@ internal class DrawingSheet(private val host: PanelHost) {
 
     /** Round samples of [values], one of them picked; as large as they say with no [sizeDp]. */
     private fun choices(values: List<Int>, setting: KiboPrefs.IntSetting, sizeDp: Int?, nameOf: (Int) -> String, colorOf: (Int) -> Int) = context.row {
-        fun showPicked() {
-            for ((i, value) in values.withIndex()) getChildAt(i).apply {
-                isSelected = value == setting.get(context)
-                background = if (isSelected) context.roundedBox(withAlpha(palette.barText, 0x33), 10) else null
-            }
+        fun showChoice() {
+            for ((i, value) in values.withIndex()) getChildAt(i).showPicked(value == setting.get(context))
         }
         for (value in values) addView(FrameLayout(context).apply {
             contentDescription = nameOf(value)
@@ -102,10 +100,10 @@ internal class DrawingSheet(private val host: PanelHost) {
             }, FrameLayout.LayoutParams(dp(sizeDp ?: value), dp(sizeDp ?: value), Gravity.CENTER))
             onTap(host) {
                 setting.set(context, value)
-                showPicked()
+                showChoice()
             }
         }, LinearLayout.LayoutParams(dp(34), MATCH))
-        showPicked()
+        showChoice()
     }
 
     @SuppressLint("ViewConstructor")
@@ -147,7 +145,7 @@ internal class DrawingSheet(private val host: PanelHost) {
     private companion object {
         const val BORDER_DP = 4
         val WIDTHS_DP = listOf(4, 8, 14, 22)
-        val COLORS = intArrayOf(
+        val COLORS = listOf(
             0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFF44336.toInt(), 0xFFFF9800.toInt(), 0xFFFFEB3B.toInt(), 0xFF4CAF50.toInt(), 0xFF2196F3.toInt(),
             0xFF9C27B0.toInt(), 0xFFF06292.toInt(), 0xFF795548.toInt(), 0xFFFFCC99.toInt(), 0xFF00BCD4.toInt(), 0xFF3F51B5.toInt(), 0xFF9E9E9E.toInt()
         )

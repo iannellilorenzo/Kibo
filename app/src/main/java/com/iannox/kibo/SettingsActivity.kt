@@ -33,7 +33,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_EXPORT_GLIDE_SAMPLES = 206
         internal const val REQ_EXPORT_SETTINGS = 207
         internal const val REQ_IMPORT_SETTINGS = 208
-        internal const val REQ_THEME_PHOTO = 209
+        internal const val REQ_THEME_PHOTO = 210
         private const val REQUEST_MEDIA_PERMISSION = 209
 
         /** Plain "w" may leave the end of a longer file in place. */

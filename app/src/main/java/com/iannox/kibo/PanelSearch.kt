@@ -87,7 +87,7 @@ internal class PanelSearch(
             // What was typed last stays in sight.
             ellipsize = if (query.isEmpty()) TextUtils.TruncateAt.END else TextUtils.TruncateAt.START
             text = query.ifEmpty { context.getString(this@PanelSearch.hint) }
-            setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
+            setTextColor(if (query.isEmpty()) withAlpha(palette.keyText, 0x80) else palette.keyText)
         }
         val results = results ?: return
         results.removeAllViews()

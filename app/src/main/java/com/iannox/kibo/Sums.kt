@@ -99,7 +99,7 @@ internal object Sums {
             return value to Notation(commaDecimals ?: commaIsLikelier, grouped, cents)
         }
 
-        /** The operator next in line if it is one of [signs], and what follows it. */
+        /** Steps past the next character, spaces aside, if it is one of [signs]; else stays where it is. */
         private fun next(signs: String): Char? {
             val start = at
             skipSpaces()
@@ -187,11 +187,9 @@ internal object Sums {
                 else -> (mark == ',') == (commaDecimals ?: commaIsLikelier)
             }
             val wholeGroups = if (decimals) groups.dropLast(1) else groups
-            val wholeMark = if (decimals && wholeGroups.size > 1) written.first { !it.isAsciiDigit() } else mark
             if (decimals && sameMarks > 1) return null
             if (wholeGroups.size > 1) {
                 if (wholeGroups.first().length > 3 || wholeGroups.drop(1).any { it.length != 3 }) return null
-                if (decimals && wholeMark == mark) return null
                 grouped = true
             }
             val comma = (mark == ',') == decimals

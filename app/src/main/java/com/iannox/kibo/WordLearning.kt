@@ -1,9 +1,9 @@
 package com.iannox.kibo
 
 import android.content.Context
+import com.iannox.kibo.WritingStats.Stat
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
-import com.iannox.kibo.WritingStats.Stat
 import com.iannox.kibo.learning.LearnedWords
 
 /**

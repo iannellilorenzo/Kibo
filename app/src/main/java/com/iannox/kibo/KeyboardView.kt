@@ -96,6 +96,7 @@ class KeyboardView(
     )
     private val emojiPanel = EmojiPanel(panelHost)
     private val stickersPanel = StickersPanel(panelHost)
+    private val symbolsPanel = SymbolsPanel(panelHost)
 
     /** The search the keys write in, if one is open. */
     private val search: PanelSearch?
@@ -454,6 +455,7 @@ class KeyboardView(
         panel == Panel.CLIPBOARD -> R.string.tool_clipboard
         panel == Panel.EMOJI -> R.string.emoji
         panel == Panel.STICKERS -> R.string.stickers
+        panel == Panel.SYMBOLS -> R.string.tool_symbols
         panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
         panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
@@ -554,6 +556,7 @@ class KeyboardView(
             Panel.CLIPBOARD -> addView(clipboardPanel.build(rowHeights.sum()))
             Panel.EMOJI -> addView(emojiPanel.build(panelHeightPx))
             Panel.STICKERS -> addView(stickersPanel.build(panelHeightPx))
+            Panel.SYMBOLS -> addView(symbolsPanel.build(panelHeightPx))
             // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
             else -> {
                 val into = if (oneHanded.enabled && !sizes.isSplit && !floating) oneHanded.addTo(this) else this
@@ -605,6 +608,7 @@ class KeyboardView(
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
         KeyboardTool.STICKERS -> panel == Panel.STICKERS
+        KeyboardTool.SYMBOLS -> panel == Panel.SYMBOLS
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
         KeyboardTool.FLOATING -> floating
         KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
@@ -616,6 +620,7 @@ class KeyboardView(
         when (action) {
             KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI, haptic)
             KeyboardTool.STICKERS -> togglePanel(Panel.STICKERS, haptic)
+            KeyboardTool.SYMBOLS -> togglePanel(Panel.SYMBOLS, haptic)
             KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD, haptic)
             is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
             is KeyboardTool -> {

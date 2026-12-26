@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout.LayoutParams
+import android.widget.TextView
 import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
 
 /** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace. */
@@ -61,3 +62,32 @@ private fun lighten(color: Int): Int = Color.rgb(
     (Color.green(color) + 40).coerceAtMost(255),
     (Color.blue(color) + 40).coerceAtMost(255)
 )
+
+/** One tab per section of a panel, the one on show filled in. [ink] is for signs: emoji bring their own colors. */
+internal class SectionTabs(
+    host: PanelHost,
+    private val tabs: List<TextView>,
+    private val ink: Int? = null,
+    onPick: (Int) -> Unit
+) {
+    private val context = host.view.context
+    private val color =
+        if (ThemePick.current(context).setsAccent) host.palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
+    val view = context.row { tabs.forEach { addView(it, stretched(MATCH)) } }
+
+    init {
+        for ((i, tab) in tabs.withIndex()) tab.setOnClickListener {
+            onPick(i)
+            highlight(i)
+        }
+        highlight(0)
+    }
+
+    fun highlight(section: Int) {
+        for ((i, tab) in tabs.withIndex()) {
+            tab.isSelected = i == section
+            tab.background = if (i == section) context.roundedBox(color, 10) else null
+            if (ink != null) tab.setTextColor(if (i == section) readableOn(color) else ink)
+        }
+    }
+}

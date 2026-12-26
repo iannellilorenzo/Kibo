@@ -48,7 +48,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(grid)
         }
-        val tabs = SectionTabs(sections) { section ->
+        val tabs = SectionTabs(host, sections.map(::tab)) { section ->
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             scroller.scrollTo(0, grid.sectionTop(section))
         }
@@ -75,31 +75,8 @@ internal class EmojiPanel(private val host: PanelHost) {
         onLongPressEnd = { host.tooltip.hideSoon() }
     }
 
-    /** One tab per section of the grid, the one on show filled in. */
-    private inner class SectionTabs(sections: List<EmojiData.Category>, onPick: (Int) -> Unit) {
-        private val color =
-            if (ThemePick.current(context).setsAccent) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
-        private val tabs = sections.mapIndexed { i, section ->
-            emojiView(section.icon, dp(16)).apply {
-                contentDescription = context.getString(section.name)
-                setOnClickListener {
-                    onPick(i)
-                    highlight(i)
-                }
-            }
-        }
-        val view = LinearLayout(context).apply { tabs.forEach { addView(it, stretched(MATCH)) } }
-
-        init {
-            highlight(0)
-        }
-
-        fun highlight(section: Int) {
-            for ((i, tab) in tabs.withIndex()) {
-                tab.background = if (i == section) context.roundedBox(color, 10) else null
-            }
-        }
-    }
+    private fun tab(section: EmojiData.Category) =
+        emojiView(section.icon, dp(16)).apply { contentDescription = context.getString(section.name) }
 
     /** Emoji bring their own colors, and fill a cell of a fixed size whatever the system's font size. */
     private fun emojiView(emoji: String, sizePx: Int) = TextView(context).apply {

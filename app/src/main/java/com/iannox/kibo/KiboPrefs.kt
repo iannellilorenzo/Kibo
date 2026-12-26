@@ -503,7 +503,8 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
+                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, Symbols.KEY_FAVORITES,
+                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
             )).associateWith { 's' }

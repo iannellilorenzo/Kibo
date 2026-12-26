@@ -79,6 +79,8 @@ one each sentence is in. It can also remember a language for each app.
   more, in the order you choose. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
   Copy a message and its code, link, email or number is ready to paste by itself.
+- **Symbols:** arrows, fractions, superscripts, math, currencies and kaomoji in a panel, with your favorites on
+  top.
 - **Stickers:** make them from your own pictures and GIFs, and send them in chats like any other.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.

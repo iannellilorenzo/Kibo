@@ -14,12 +14,13 @@ internal enum class Panel {
     CLIPBOARD,
     EMOJI,
     STICKERS,
+    SYMBOLS,
 
     /** The letter keys stay, typing into the search instead of the app. */
     EMOJI_SEARCH,
     CLIPBOARD_SEARCH;
 
-    val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS
+    val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS
     val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH
 }
 

@@ -4,7 +4,9 @@ package com.iannox.kibo
 sealed interface ToolAction
 
 /** Tools the keyboard carries out itself, without touching the text field. */
-enum class KeyboardTool : ToolAction { CLIPBOARD, EMOJI, VOICE, ONE_HANDED, INCOGNITO, SETTINGS }
+enum class KeyboardTool : ToolAction {
+    CLIPBOARD, EMOJI, VOICE, ONE_HANDED, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD
+}
 
 /** What the keyboard asks KiboImeService to do to the text field. */
 sealed interface EditorCommand

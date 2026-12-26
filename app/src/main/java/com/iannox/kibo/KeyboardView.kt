@@ -100,7 +100,7 @@ class KeyboardView(
             Panel.CLIPBOARD_SEARCH -> clipboardPanel.search
             else -> null
         }
-    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
+    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive) { runTool(it) }
     private val sharedRow = SharedRow(
         panelHost, toolbar, refresh = ::refreshSuggestionRow, openSettings = { openSettings(R.string.page_toolbar) }
     )
@@ -120,8 +120,8 @@ class KeyboardView(
     /** Returns the word before the cursor, ignoring the letter committed by the glide's touch-down. */
     var glideContextProvider: ((initialCharCommitted: Boolean) -> String)? = null
 
-    var onSpaceLongPress: (() -> Unit)? = null
-    var onVoiceTyping: (() -> Unit)? = null
+    /** A tool only the service can carry out: voice typing, or leaving for another keyboard or language. */
+    var onServiceTool: ((KeyboardTool) -> Unit)? = null
 
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
         suggestionBar.preferWords()
@@ -205,7 +205,8 @@ class KeyboardView(
         override fun updateShift() = updateShiftVisuals()
         override fun openNumpad() = this@KeyboardView.openNumpad()
         override fun toggleEmoji() = togglePanel(Panel.EMOJI)
-        override fun spaceHeld() { onSpaceLongPress?.invoke() }
+        override fun runGesture(tool: ToolAction, held: Boolean) =
+            runTool(tool, if (held) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.KEYBOARD_TAP)
         override fun wordBeforeGlide(initialCharCommitted: Boolean) =
             glideContextProvider?.invoke(initialCharCommitted).orEmpty()
         override fun glided(stroke: GlideTracker.Stroke) = onGlided(stroke)
@@ -291,8 +292,8 @@ class KeyboardView(
     }
 
     /** A tap on a panel's key or toolbar button opens it, or closes it when it is already open. */
-    private fun togglePanel(target: Panel) {
-        triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    private fun togglePanel(target: Panel, haptic: Int = HapticFeedbackConstants.KEYBOARD_TAP) {
+        triggerHaptic(haptic)
         switchPanel(if (panel == target) Panel.NONE else target)
     }
 
@@ -456,16 +457,18 @@ class KeyboardView(
         choices = {
             pages.alternatesOf(code).map { text ->
                 KeyAccessibility.Choice(if (text == KeyTouches.EMOJI_OPENER) context.getString(R.string.emoji) else text) { touches.writeAlternate(text) }
-            }
+            } + toolsOn(code, held = false).map { KeyAccessibility.Choice(context.getString(it.title)) { runTool(it.action) } }
         },
         hold = when (code) {
-            ' '.code -> KeyAccessibility.Hold(R.string.change_keyboard) { onSpaceLongPress?.invoke() }
             KrustBridge.KEY_SHIFT -> KeyAccessibility.Hold(R.string.lock_shift) { lockShift(key) }
             KrustBridge.KEY_TO_SYMBOLS -> KeyAccessibility.Hold(R.string.numpad, ::openNumpad)
             KrustBridge.KEY_BACKSPACE -> KeyAccessibility.Hold(R.string.delete_word) { onCommand(KrustBridge.ACTION_DELETE_WORD, 0) }
-            else -> null
+            else -> toolsOn(code, held = true).firstOrNull()?.let { KeyAccessibility.Hold(it.title) { runTool(it.action) } }
         }
     )
+
+    private fun toolsOn(code: Int, held: Boolean) =
+        KeyGestures.assigned(context).filterKeys { it.code == code && it.isHold == held }.values
 
     /** Two quick taps lock Shift, after one more where a capital was already due: too fast to ask of a screen reader. */
     private fun lockShift(key: View) = repeat(3) {
@@ -594,29 +597,22 @@ class KeyboardView(
         else -> false
     }
 
-    private fun runTool(action: ToolAction) {
+    private fun runTool(action: ToolAction, haptic: Int = HapticFeedbackConstants.KEYBOARD_TAP) {
         touches.finishKeys()
         when (action) {
-            KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI)
-            KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD)
-            KeyboardTool.ONE_HANDED -> {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                oneHanded.toggle()
+            KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI, haptic)
+            KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD, haptic)
+            is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
+            is KeyboardTool -> {
+                triggerHaptic(haptic)
+                when (action) {
+                    KeyboardTool.ONE_HANDED -> oneHanded.toggle()
+                    // The service hears of the change, wherever it is made, and shows it.
+                    KeyboardTool.INCOGNITO -> KiboPrefs.toggleIncognito(context)
+                    KeyboardTool.SETTINGS -> openSettings()
+                    else -> onServiceTool?.invoke(action)
+                }
             }
-            KeyboardTool.VOICE -> {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                onVoiceTyping?.invoke()
-            }
-            // The service hears of the change, wherever it is made, and shows it.
-            KeyboardTool.INCOGNITO -> {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                KiboPrefs.toggleIncognito(context)
-            }
-            KeyboardTool.SETTINGS -> {
-                triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                openSettings()
-            }
-            is EditorTool -> if (onEditorCommand(action)) triggerHaptic(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
 

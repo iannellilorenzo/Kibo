@@ -15,7 +15,7 @@
     <string name="page_glide">Scrittura con swipe</string>
     <string name="page_glide_summary">Scrivere con lo swipe e la sua scia</string>
     <string name="page_feedback">Tasti e feedback</string>
-    <string name="page_feedback_summary">Vibrazione, suono, pressioni</string>
+    <string name="page_feedback_summary">Vibrazione, suono, gesti, pressioni</string>
     <string name="page_stats">Le tue statistiche</string>
     <string name="page_stats_summary">Parole, swipe e correzioni, contati su questo telefono</string>
     <string name="stats_today">Oggi</string>
@@ -182,6 +182,16 @@
     <string name="space">Spazio</string>
     <string name="space_writes_it">La scrive Spazio</string>
     <string name="change_keyboard">Cambia tastiera</string>
+    <string name="tool_next_language">Lingua successiva</string>
+    <string name="tool_hide_keyboard">Nascondi la tastiera</string>
+    <string name="gestures">Gesti</string>
+    <string name="gestures_desc">Scegli cosa fa ognuno. Toccati, i tasti fanno quello di sempre</string>
+    <string name="gesture_hold_space">Tieni premuta la barra spaziatrice</string>
+    <string name="gesture_swipe_space">Swipe verso l\'alto sulla barra spaziatrice</string>
+    <string name="gesture_hold_enter">Tieni premuto Invio</string>
+    <string name="gesture_swipe_enter">Swipe verso l\'alto su Invio</string>
+    <string name="gesture_swipe_symbols">Swipe verso l\'alto su ?123</string>
+    <string name="gesture_nothing">Niente</string>
     <string name="delete_word">Elimina tutta la parola</string>
     <string name="image">Immagine</string>
     <string name="enter">Invio</string>

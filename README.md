@@ -64,7 +64,8 @@ one each sentence is in. It can also remember a language for each app.
 ### Editing without leaving the keys
 
 - **Gestures:** slide on the space bar to move the cursor, on Backspace to delete whole words, and
-  up on a letter for the character in its corner.
+  up on a letter for the character in its corner. Holding or swiping up on the space bar, Enter and
+  ?123 does what you pick: emoji, clipboard, undo, the next language and more.
 - **Shift:** with text selected it changes its case; on a word, it offers that word capitalized, in
   capitals or in lowercase.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.

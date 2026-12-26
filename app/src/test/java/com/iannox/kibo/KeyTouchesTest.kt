@@ -111,6 +111,7 @@ class KeyTouchesTest {
 
         override fun onPointerUp(pointerId: Int): Long {
             fingers -= pointerId
+            if (pointerId == trackpad) trackpad = -1
             val code = pending?.takeIf { it.first == pointerId }?.second ?: return command()
             pending = null
             val (char, refresh) = typed(code)
@@ -119,6 +120,7 @@ class KeyTouchesTest {
 
         override fun onPointerCancel() {
             fingers.clear()
+            trackpad = -1
             pending = null
         }
 
@@ -298,7 +300,7 @@ class KeyTouchesTest {
             render()
         }
         override fun toggleEmoji() { events += "emoji" }
-        override fun spaceHeld() { events += "space held" }
+        override fun runGesture(tool: ToolAction, held: Boolean) { events += "$tool ${if (held) "held" else "swiped"}" }
         override fun wordBeforeGlide(initialCharCommitted: Boolean) = "before"
         override fun glided(stroke: GlideTracker.Stroke) { this.stroke = stroke }
         override fun allLifted() { timesAllLifted++ }
@@ -318,7 +320,10 @@ class KeyTouchesTest {
     }
 
     @Before
-    fun setUp() = touches.reloadPreferences(context)
+    fun setUp() {
+        FakePreferences.edit().remove(KeyGestures.KEY).apply()
+        touches.reloadPreferences(context)
+    }
 
     private fun set(setting: KiboPrefs.BoolSetting, on: Boolean) {
         // Not through the setting: some tell the engine at once.
@@ -634,10 +639,82 @@ class KeyTouchesTest {
     fun aHeldSpaceDoesItsOwnThingAndTypesNothing() {
         down(at(' '))
         clock.pass(420)
-        assertEquals(listOf("space held"), keyboard.events)
+        assertEquals(listOf("CHANGE_KEYBOARD held"), keyboard.events)
         up(at(' '))
         assertEquals("", typed())
         assertNothingHeld()
+    }
+
+    private fun assign(gesture: KeyGesture, tool: KeyboardTool?) {
+        KeyGestures.assign(context, gesture, KeyGestures.TOOLS.find { it.action == tool })
+        touches.reloadPreferences(context)
+    }
+
+    private fun swipeUp(from: Pair<Float, Float>) {
+        down(from)
+        clock.pass(60)
+        move(from by (3f to -60f))
+        up(from by (3f to -110f))
+    }
+
+    @Test
+    fun aSwipeUpRunsTheToolGivenToItsKey() {
+        assign(KeyGesture.SWIPE_SPACE, KeyboardTool.EMOJI)
+        assign(KeyGesture.SWIPE_ENTER, KeyboardTool.CLIPBOARD)
+        assign(KeyGesture.SWIPE_SYMBOLS, KeyboardTool.SETTINGS)
+        for ((key, tool) in listOf(' '.code to "EMOJI", KrustBridge.KEY_ENTER to "CLIPBOARD", KrustBridge.KEY_TO_SYMBOLS to "SETTINGS")) {
+            keyboard.events.clear()
+            swipeUp(at(key))
+            assertEquals(listOf("$tool swiped"), keyboard.events)
+            assertEquals("", typed())
+            assertEquals(KrustBridge.LAYOUT_LETTERS, engine.layout)
+            assertNothingHeld()
+        }
+    }
+
+    @Test
+    fun keysWithAGestureStillDoTheirOwnWorkWhenTapped() {
+        assign(KeyGesture.HOLD_ENTER, KeyboardTool.EMOJI)
+        assign(KeyGesture.SWIPE_ENTER, KeyboardTool.CLIPBOARD)
+        assign(KeyGesture.SWIPE_SPACE, KeyboardTool.CLIPBOARD)
+        tap(at('a'))
+        tap(at(' '))
+        tap(at(KrustBridge.KEY_ENTER))
+        assertEquals("a \n", typed())
+        assertEquals(emptyList<String>(), keyboard.events)
+        down(at(KrustBridge.KEY_ENTER))
+        clock.pass(420)
+        up(at(KrustBridge.KEY_ENTER))
+        assertEquals(listOf("EMOJI held"), keyboard.events)
+        assertEquals("a \n", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun enterWaitsForItsReleaseOnlyWithAGesture() {
+        down(at(KrustBridge.KEY_ENTER))
+        assertEquals("\n", typed())
+        up(at(KrustBridge.KEY_ENTER))
+        assign(KeyGesture.HOLD_ENTER, KeyboardTool.EMOJI)
+        down(at(KrustBridge.KEY_ENTER))
+        assertEquals("\n", typed())
+        touches.finishPage()
+        down(at('a'), 1)
+        assertEquals("another key ends it, in the order pressed", "\n\n", typed())
+        up(at(KrustBridge.KEY_ENTER))
+        up(at('a'), 1)
+        assertEquals("\n\na", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aGestureLeftWithNothingDoesNothing() {
+        assign(KeyGesture.HOLD_SPACE, null)
+        down(at(' '))
+        clock.pass(2_000)
+        up(at(' '))
+        assertEquals(" ", typed())
+        assertEquals(emptyList<String>(), keyboard.events)
     }
 
     @Test

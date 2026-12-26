@@ -16,7 +16,7 @@
     <string name="page_glide">Glide typing</string>
     <string name="page_glide_summary">Swipe to type, the trail it draws</string>
     <string name="page_feedback">Keys &amp; feedback</string>
-    <string name="page_feedback_summary">Vibration, sound, long-press and backspace</string>
+    <string name="page_feedback_summary">Vibration, sound, gestures, long-press and backspace</string>
     <string name="page_stats">Your statistics</string>
     <string name="page_stats_summary">Words, swipes and corrections, counted on this phone</string>
     <string name="stats_today">Today</string>
@@ -183,6 +183,16 @@
     <string name="space">Space</string>
     <string name="space_writes_it">Space writes it</string>
     <string name="change_keyboard">Change keyboard</string>
+    <string name="tool_next_language">Next language</string>
+    <string name="tool_hide_keyboard">Hide the keyboard</string>
+    <string name="gestures">Gestures</string>
+    <string name="gestures_desc">Pick what each one does. The keys do what they always did when tapped</string>
+    <string name="gesture_hold_space">Hold the space bar</string>
+    <string name="gesture_swipe_space">Swipe up on the space bar</string>
+    <string name="gesture_hold_enter">Hold Enter</string>
+    <string name="gesture_swipe_enter">Swipe up on Enter</string>
+    <string name="gesture_swipe_symbols">Swipe up on ?123</string>
+    <string name="gesture_nothing">Nothing</string>
     <string name="delete_word">Delete the whole word</string>
     <string name="image">Image</string>
     <string name="enter">Enter</string>

@@ -473,7 +473,7 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
+                ToolbarConfig.KEY, KeyGestures.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS
             )).associateWith { 's' }
@@ -554,7 +554,8 @@ object KiboPrefs {
             SettingsGroup.GLIDE -> listOf(
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
             )
-            SettingsGroup.CLIPBOARD, SettingsGroup.FEEDBACK -> emptyList()
+            SettingsGroup.FEEDBACK -> listOf(KeyGestures.KEY)
+            SettingsGroup.CLIPBOARD -> emptyList()
         }
 
     fun resetGroup(context: Context, group: SettingsGroup) {

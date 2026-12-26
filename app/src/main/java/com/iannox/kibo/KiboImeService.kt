@@ -197,12 +197,7 @@ class KiboImeService : InputMethodService() {
         view.onGlideCandidates = writer::onGlide
         view.glideContextProvider = { initialCharCommitted -> writer.previousWord(if (initialCharCommitted) 1 else 0) }
 
-        view.onSpaceLongPress = {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showInputMethodPicker()
-        }
-
-        view.onVoiceTyping = ::startVoiceTyping
+        view.onServiceTool = ::run
         view.setFieldKind(fieldKind)
         view.onRevertAutoCorrect = { writer.revertCorrection() }
         view.onDismissAutoCorrectRevert = writer::dismissCorrection
@@ -227,6 +222,28 @@ class KiboImeService : InputMethodService() {
         fieldIsIncognito = true
         writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true), sameText = true)
         writer.showField(sameField = true)
+    }
+
+    private fun run(tool: KeyboardTool) {
+        when (tool) {
+            KeyboardTool.VOICE -> startVoiceTyping()
+            KeyboardTool.CHANGE_KEYBOARD -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            KeyboardTool.NEXT_LANGUAGE -> switchToNextLanguage()
+            KeyboardTool.HIDE_KEYBOARD -> requestHideSelf(0)
+            else -> Unit
+        }
+    }
+
+    /** Among those turned on in Android's settings. With only one, there is where to turn on another. */
+    private fun switchToNextLanguage() {
+        val enabled = getSystemService(InputMethodManager::class.java)?.let(::enabledLanguages).orEmpty()
+        val languages = Languages.SUPPORTED.filter(enabled::containsKey)
+        if (languages.size < 2) {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        val next = languages[(languages.indexOf(KiboPrefs.getActiveLanguage(this)) + 1) % languages.size]
+        switchInputMethod(ComponentName(this, javaClass).flattenToShortString(), enabled.getValue(next))
     }
 
     private fun startVoiceTyping() {

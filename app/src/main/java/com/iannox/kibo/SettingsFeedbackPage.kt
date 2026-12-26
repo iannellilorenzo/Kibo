@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.app.AlertDialog
 import android.view.View
 
 internal fun SettingsActivity.createFeedbackCard(): View {
@@ -22,6 +23,10 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         muteRows.forEach { addGroup(it) }
         addGroup(switchRow(R.string.key_press_sound, R.string.key_press_sound_desc, KiboPrefs.KEY_SOUND) { refreshRows() })
         addGroup(soundVolume)
+        addGroup(
+            titledSection(R.string.gestures, R.string.gestures_desc, topDp = 0),
+            *KeyGesture.entries.map(::createGestureRow).toTypedArray()
+        )
         addGroup(sliderRow(R.string.long_press_delay, R.string.long_press_delay_desc, KiboPrefs.LONG_PRESS_DELAY_MS, "ms"))
         addGroup(sliderRow(R.string.numpad_long_press_delay, R.string.numpad_long_press_delay_desc, KiboPrefs.NUMPAD_LONG_PRESS_MS, "ms"))
         addGroup(sliderRow(R.string.backspace_char_speed, R.string.backspace_char_speed_desc, KiboPrefs.BACKSPACE_CHAR_SPEED_MS, "ms"))
@@ -36,4 +41,22 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         group = KiboPrefs.SettingsGroup.FEEDBACK,
         refreshRows = ::refreshRows
     )
+}
+
+private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {
+    val nothing = getString(R.string.gesture_nothing)
+    return tapRow(gesture.title, { KeyGestures.toolOf(this, gesture)?.let { getString(it.title) } ?: nothing }) {
+        val tools = listOf<ToolbarTool?>(null) + KeyGestures.TOOLS
+        AlertDialog.Builder(this)
+            .setTitle(getString(gesture.title))
+            .setSingleChoiceItems(
+                tools.map { it?.let { tool -> getString(tool.title) } ?: nothing }.toTypedArray(),
+                tools.indexOf(KeyGestures.toolOf(this, gesture))
+            ) { dialog, which ->
+                KeyGestures.assign(this, gesture, tools[which])
+                dialog.dismiss()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
 }

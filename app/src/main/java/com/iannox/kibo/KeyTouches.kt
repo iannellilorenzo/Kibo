@@ -60,7 +60,7 @@ internal interface TouchedKeyboard {
     fun updateShift()
     fun openNumpad()
     fun toggleEmoji()
-    fun spaceHeld()
+    fun runGesture(tool: ToolAction, held: Boolean)
 
     /** The word before the cursor, leaving out the letter a glide's first touch already typed. */
     fun wordBeforeGlide(initialCharCommitted: Boolean): String
@@ -129,11 +129,17 @@ internal class KeyTouches(
     private val swipeUp = SwipeUpTracker()
     private val swipeUpPreviewExpiry = Runnable { if (swipeUp.pointerId != -1) retractSwipeUpPreview() }
 
-    private val spaceHold = PointerHold(timer) {
+    private var gestures: Map<KeyGesture, ToolbarTool> = emptyMap()
+    private var enterHasGesture = false
+
+    /** What holding the key under the finger runs, and what a swipe up on it does. */
+    private var heldTool: ToolAction? = null
+    private var swipedTool: ToolAction? = null
+    private val gestureHold = PointerHold(timer) {
         cancel()
-        keyboard.haptic(HapticFeedbackConstants.LONG_PRESS)
-        keyboard.spaceHeld()
+        heldTool?.let { keyboard.runGesture(it, held = true) }
     }
+    private val gestureSwipe = SwipeUpTracker()
 
     // Holding ?123 opens the numpad; a quick tap still goes to symbols, on release.
     private val symbolsHold = PointerHold(timer) { keyboard.openNumpad() }
@@ -159,6 +165,8 @@ internal class KeyTouches(
     }
 
     fun reloadPreferences(context: Context) {
+        gestures = KeyGestures.assigned(context)
+        enterHasGesture = gestures.keys.any { it.code == KrustBridge.KEY_ENTER }
         previewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
         swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
         swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
@@ -176,18 +184,20 @@ internal class KeyTouches(
         if (altKeys.isShowing) writePickedAlternate()
 
         val touched = keyboard.keyAt(x, y)
-        if (opensSymbols(keyboard.codeOf(touched))) {
+        val touchedCode = keyboard.codeOf(touched)
+        if (actsOnRelease(touchedCode)) {
             hold(pointerId, touched)
             keyboard.showPressed(touched, x, y)
             keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            keyboard.click(KrustBridge.KEY_TO_SYMBOLS)
+            keyboard.click(touchedCode)
             keyboard.hidePreview()
-            symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(48))
+            if (opensSymbols(touchedCode)) symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(48))
+            awaitGesture(pointerId, touched, x, y, time)
             return
         }
 
         // Shift then stays as it is: it was pressed for the text, not for the next letter.
-        if (!anyFingerDown && keyboard.codeOf(touched) == KrustBridge.KEY_SHIFT && keyboard.changeSelectionCase()) {
+        if (!anyFingerDown && touchedCode == KrustBridge.KEY_SHIFT && keyboard.changeSelectionCase()) {
             hold(pointerId, touched)
             press(pointerId, touched, x, y, deletes = false)
             return
@@ -209,7 +219,7 @@ internal class KeyTouches(
 
         // Counted only now: a command that rebuilt the page let go of every finger.
         val alone = fingersDown == 1
-        if (alone && code == ' '.code) spaceHold.start(pointerId, x, y, SPACE_HOLD_MS, keyboard.px(10))
+        awaitGesture(pointerId, key, x, y, time)
 
         val onLetter = !keyboard.numpadOpen && engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
             code > 0 && code.toChar().isLetter()
@@ -232,6 +242,35 @@ internal class KeyTouches(
             // Multi-touch fast chord typing cancels single-finger glide
             glide.cancel()
         }
+    }
+
+    /** Follows the finger that landed on [key], the only one down, for the gestures the user gave a tool to. */
+    private fun awaitGesture(pointerId: Int, key: Int, x: Float, y: Float, time: Long) {
+        gestureSwipe.disarm()
+        if (fingersDown != 1) return
+        val code = keyboard.codeOf(key)
+        for ((gesture, tool) in gestures) {
+            if (gesture.code != code) continue
+            if (gesture.isHold) {
+                heldTool = tool.action
+                gestureHold.start(pointerId, x, y, GESTURE_HOLD_MS, keyboard.px(10))
+            } else {
+                swipedTool = tool.action
+                gestureSwipe.arm(pointerId, key, x, y, time)
+            }
+        }
+    }
+
+    /** Whether lifting a finger off [key] there completes a swipe up with a tool, which then runs in place of the key. */
+    private fun endGestureSwipe(key: Int, x: Float, y: Float, time: Long): Boolean {
+        gestureSwipe.disarm()
+        // Narrower than the space bar: aside, a finger on it moves the cursor.
+        val width = minOf(keyboard.keyWidth(key), keyboard.keyHeight(key))
+        val tool = swipedTool ?: return false
+        if (anyFingerDown || !gestureSwipe.completesAt(x, y, time, width, keyboard.keyHeight(key))) return false
+        cancel()
+        keyboard.runGesture(tool, held = false)
+        return true
     }
 
     /** Shows [key] pressed and starts what holding it leads to. */
@@ -269,7 +308,11 @@ internal class KeyTouches(
         val pointerId = finger.pointerId
         val x = finger.x
         val y = finger.y
-        spaceHold.move(pointerId, x, y)
+        gestureHold.move(pointerId, x, y)
+        if (pointerId == gestureSwipe.pointerId) {
+            for (h in 0 until finger.historySize) gestureSwipe.track(finger.historicalX(h))
+            gestureSwipe.track(x)
+        }
 
         if (pointerId == swipeUp.pointerId) {
             for (h in 0 until finger.historySize) swipeUp.track(finger.historicalX(h))
@@ -306,8 +349,9 @@ internal class KeyTouches(
         if (pointerId == longPressPointer) cancelLongPress()
         keyboard.hidePreview()
         if (altKeys.isShowing && pointerId == altKeys.pointerId) writePickedAlternate()
-        spaceHold.release(pointerId)
+        gestureHold.release(pointerId)
         release(pointerId)
+        if (pointerId == gestureSwipe.pointerId && endGestureSwipe(key, x, y, time)) return
 
         if (pointerId == swipeUp.pointerId) {
             swipeUp.disarm()
@@ -326,8 +370,9 @@ internal class KeyTouches(
             return
         }
 
-        if (opensSymbols(code)) {
+        if (actsOnRelease(code)) {
             symbolsHold.cancel()
+            if (code == KrustBridge.KEY_ENTER) letterTaps.clear()
             // The engine never saw this finger land: it gets the whole tap now.
             dispatch(engine.onPointerDown(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time))
             dispatch(engine.onPointerUp(pointerId))
@@ -403,16 +448,18 @@ internal class KeyTouches(
 
     /**
      * Another finger is about to land. A key still held that brings another page (?123, or a space
-     * among the symbols) does so first: the new finger was aimed at that page.
+     * among the symbols) does so first: the new finger was aimed at that page. So does an Enter that
+     * waits for its release, which was pressed before.
      */
     fun finishPage() {
         val onLetters = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
-        finish { _, code -> opensSymbols(code) || !onLetters && code > 0 }
+        finish { _, code -> actsOnRelease(code) || !onLetters && code > 0 }
     }
 
     private inline fun finish(which: (pointerId: Int, code: Int) -> Boolean) {
         if (!anyFingerDown || glide.isActive) return
         swipeUp.disarm()
+        gestureSwipe.disarm()
         for (pointerId in heldKeys.indices) {
             val key = heldKeys[pointerId]
             if (key != -1 && which(pointerId, keyboard.codeOf(key))) {
@@ -429,7 +476,8 @@ internal class KeyTouches(
         altKeys.dismiss()
         cancelLongPress()
         symbolsHold.cancel()
-        spaceHold.cancel()
+        gestureHold.cancel()
+        gestureSwipe.disarm()
         glide.cancel()
         swipeUp.disarm()
         stopBackspaceRepeat()
@@ -447,7 +495,7 @@ internal class KeyTouches(
     fun startBackspaceRepeat() {
         backspaceHeld = true
         backspaceTicks = 0
-        timer.start(backspaceRepeat, BACKSPACE_HOLD_MS)
+        timer.start(backspaceRepeat, BACKGESTURE_HOLD_MS)
     }
 
     fun stopBackspaceRepeat() {
@@ -515,6 +563,9 @@ internal class KeyTouches(
         return keyboard.cornerCharOf(key)
     }
 
+    /** Keys whose tap is told apart from a gesture on them only once the finger lifts. */
+    private fun actsOnRelease(code: Int) = opensSymbols(code) || enterHasGesture && code == KrustBridge.KEY_ENTER
+
     private fun opensSymbols(code: Int) = code == KrustBridge.KEY_TO_SYMBOLS && !keyboard.numpadOpen &&
         engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
 
@@ -574,8 +625,8 @@ internal class KeyTouches(
         const val EMOJI_OPENER = "\uD83D\uDE42"
 
         // Held this long without drifting, space opens the system keyboard picker instead of typing.
-        private const val SPACE_HOLD_MS = 420L
-        private const val BACKSPACE_HOLD_MS = 400L
+        private const val GESTURE_HOLD_MS = 420L
+        private const val BACKGESTURE_HOLD_MS = 400L
         private const val CHARS_BEFORE_WORDS = 20
     }
 }

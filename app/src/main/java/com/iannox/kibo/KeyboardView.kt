@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -308,6 +310,7 @@ class KeyboardView(
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
 
         setBackgroundColor(palette.background)
+        matchNavigationIcons()
         keyPreview.setPalette(palette)
 
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
@@ -362,6 +365,7 @@ class KeyboardView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         refreshInsets()
+        matchNavigationIcons()
     }
 
     override fun onDetachedFromWindow() {
@@ -380,6 +384,13 @@ class KeyboardView(
     fun refreshInsets() {
         applyBottomSystemInset(rootWindowInsets)
         requestApplyInsets()
+    }
+
+    /** The system draws its own keys over this background, white unless told that it is light. */
+    private fun matchNavigationIcons() {
+        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val isLight = Color.luminance(palette.background) > 0.5f
+        windowInsetsController?.setSystemBarsAppearance(if (isLight) lightBars else 0, lightBars)
     }
 
     private fun currentWindowBoundsPx(): Rect {

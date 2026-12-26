@@ -1,4 +1,8 @@
 <resources>
     <!-- Native platform theme: supports system dark mode and dynamic colors with zero dependencies -->
-    <style name="Theme.Kibo" parent="@android:style/Theme.DeviceDefault.DayNight" />
+    <style name="Theme.Kibo" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <!-- Screens draw behind the system bars, whose icons are white unless told otherwise. -->
+        <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?android:attr/isLightTheme</item>
+    </style>
 </resources>

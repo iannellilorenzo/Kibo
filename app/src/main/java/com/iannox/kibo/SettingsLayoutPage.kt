@@ -11,7 +11,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
     val categorySwatches = colorSwatches(R.string.emoji_tab_color, KiboPrefs.EMOJI_TAB_COLOR)
 
     fun refreshCategoryColor() {
-        val themed = KiboPrefs.themeSetsAccent(this)
+        val themed = KiboPrefs.everyThemeSetsAccent(this)
         categoryHint.text = getString(if (themed) R.string.color_from_theme else R.string.emoji_tab_color_desc)
         categorySwatches.setTreeEnabled(!themed)
     }

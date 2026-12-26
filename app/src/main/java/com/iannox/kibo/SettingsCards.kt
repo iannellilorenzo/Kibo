@@ -158,7 +158,7 @@ private class CardMenu(
             activity.keyboardPreviews.remove(shown)
             preview = null
         } else {
-            preview = activity.keyboardPreview().also { host.addView(it, 0) }
+            preview = activity.keyboardPreview(besideThemes = activity.themeSection?.view?.parent == host).also { host.addView(it, 0) }
         }
     }
 
@@ -172,10 +172,12 @@ private class CardMenu(
     }
 }
 
-private fun SettingsActivity.keyboardPreview() = KeyboardPreviewView(this).apply {
+private fun SettingsActivity.keyboardPreview(besideThemes: Boolean) = KeyboardPreviewView(this).apply {
     layoutParams = fullWidth().apply { bottomMargin = dp(14) }
     contentDescription = getString(R.string.keyboard_preview)
     onLetterTap = ::pickCornerCharFromPreview
     onToolbarTap = { pages.open(R.string.page_toolbar) }
+    // Beside the themes it shows the one being picked, maybe not the one of the moment.
+    if (besideThemes) themeSlot = { shownThemeSlot }
     keyboardPreviews.add(this)
 }

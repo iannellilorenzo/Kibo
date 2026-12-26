@@ -72,6 +72,13 @@ class KeyboardPreviewView(context: Context) : View(context) {
     var onLetterTap: ((Char) -> Unit)? = null
     var onToolbarTap: (() -> Unit)? = null
 
+    /** The theme it shows: the keyboard's own of the moment, unless set. */
+    var themeSlot: () -> ThemeSlot = { ThemeSlot.current(context) }
+        set(value) {
+            field = value
+            refresh()
+        }
+
     init {
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
@@ -81,8 +88,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     fun refresh() {
+        val slot = themeSlot()
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-        palette = KeyboardPalette.resolve(context.applicationContext)
+        palette = KeyboardPalette.resolve(context.applicationContext, slot)
         background = palette.backdrop(context)
         rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
@@ -139,7 +147,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         trailSmooth = KiboPrefs.GLIDE_TRAIL_STYLE.get(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
-        trailColor = if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
+        trailColor = if (KiboPrefs.themeSetsAccent(context, slot)) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
 
         val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
         val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0

@@ -46,6 +46,7 @@ class SettingsActivity : Activity() {
         private const val STATE_NOTICE = "notice"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
         private const val STATE_THEME = "theme_to_open"
+        private const val STATE_THEME_SLOT = "theme_slot"
         /** The title resource of the page to open on, as the keyboard asks for one. */
         const val EXTRA_PAGE = "open_page"
         /** Asks for access to the photos on opening, which a keyboard cannot do itself. */
@@ -97,6 +98,11 @@ class SettingsActivity : Activity() {
     internal var learnedWordsButton: Button? = null
     internal var glideTuning: GlideTuningSection? = null
     internal var themeSection: ThemeSection? = null
+    /** Null until the user turns to one: see [shownThemeSlot]. */
+    internal var pickedThemeSlot: ThemeSlot? = null
+    /** Which of two themes [themeSection] is on: the one of the moment, until the user turns to the other. */
+    internal val shownThemeSlot: ThemeSlot
+        get() = pickedThemeSlot?.takeIf { it in ThemeSlot.inUse(this) } ?: ThemeSlot.current(this)
     /** A theme from another app the user has yet to accept, asked about again if the phone turns. */
     internal var themeToOpen: Uri? = null
 
@@ -108,6 +114,7 @@ class SettingsActivity : Activity() {
 
         if (savedInstanceState == null) askPhotoAccess(intent)
         savedInstanceState?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
+        savedInstanceState?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         KiboPrefs.syncToRust(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
@@ -158,6 +165,8 @@ class SettingsActivity : Activity() {
     private fun askAboutTheme(uri: Uri) {
         themeToOpen = uri
         pages.open(R.string.page_appearance, animate = false)
+        // It becomes the keyboard's theme, not the one for later.
+        themeSection?.show(null)
         themeSection?.onFilePicked(uri, asked = false)
     }
 
@@ -201,6 +210,7 @@ class SettingsActivity : Activity() {
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
         outState.putBooleanArray(STATE_BACKUP_CHOICES, backupChoices)
         outState.putString(STATE_THEME, themeToOpen?.toString())
+        outState.putString(STATE_THEME_SLOT, pickedThemeSlot?.name)
     }
 
     // Android 12 path: OnBackInvokedCallback needs API 33.

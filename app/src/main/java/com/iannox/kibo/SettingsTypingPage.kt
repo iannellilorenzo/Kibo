@@ -15,7 +15,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
 
     fun refreshAccent() {
         val usesAccent = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(this) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
-        val themed = KiboPrefs.themeSetsAccent(this)
+        val themed = KiboPrefs.everyThemeSetsAccent(this)
         accentHint.text = getString(when {
             !usesAccent -> R.string.accent_color_needs_accent
             themed -> R.string.color_from_theme

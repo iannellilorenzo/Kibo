@@ -1,7 +1,6 @@
 package com.iannox.kibo
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -39,13 +38,14 @@ data class KeyboardPalette(
 
     companion object {
         /** The colors of the theme that is on. */
-        fun resolve(context: Context): KeyboardPalette {
-            return when (KiboPrefs.THEME_MODE.get(context)) {
+        fun resolve(context: Context, slot: ThemeSlot = ThemeSlot.current(context)): KeyboardPalette {
+            val night = slot.night ?: context.isNight()
+            return when (slot.mode.get(context)) {
                 KiboPrefs.THEME_AMOLED -> amoled()
                 KiboPrefs.THEME_LIGHT -> light()
                 KiboPrefs.THEME_DARK -> dark()
-                KiboPrefs.THEME_OWN -> OwnThemes.active(context)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context)
-                else -> dynamic(context)
+                KiboPrefs.THEME_OWN -> OwnThemes.active(context, slot)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
+                else -> dynamic(context, night)
             }
         }
 
@@ -91,11 +91,8 @@ data class KeyboardPalette(
             popupBg = Color.parseColor("#F8FAFC")
         )
 
-        private fun dynamic(context: Context): KeyboardPalette {
-            val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-
-            return if (isNight) {
+        private fun dynamic(context: Context, night: Boolean): KeyboardPalette {
+            return if (night) {
                 KeyboardPalette(
                     background = context.getColor(android.R.color.system_neutral1_900),
                     keyBg = context.getColor(android.R.color.system_neutral1_800),

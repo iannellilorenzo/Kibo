@@ -507,11 +507,21 @@ object KiboPrefs {
 
     val THEME_MODE = int("theme_mode", THEME_DYNAMIC, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
 
-    /** Which of [OwnThemes] is on with [THEME_OWN]. */
     val OWN_THEME = int("own_theme", 0, group = SettingsGroup.APPEARANCE)
 
+    /** Two themes instead, taking turns with the phone's own light and dark: see [ThemeSlot]. */
+    val THEME_FOLLOWS_PHONE = bool("theme_follows_phone", false, SettingsGroup.APPEARANCE)
+    val LIGHT_THEME_MODE = int("light_theme_mode", THEME_LIGHT, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
+    val LIGHT_OWN_THEME = int("light_own_theme", 0, group = SettingsGroup.APPEARANCE)
+    val DARK_THEME_MODE = int("dark_theme_mode", THEME_DARK, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
+    val DARK_OWN_THEME = int("dark_own_theme", 0, group = SettingsGroup.APPEARANCE)
+
     /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
-    fun themeSetsAccent(context: Context): Boolean = THEME_MODE.get(context) in THEME_DYNAMIC..THEME_OWN
+    fun themeSetsAccent(context: Context, slot: ThemeSlot = ThemeSlot.current(context)): Boolean =
+        slot.mode.get(context) in THEME_DYNAMIC..THEME_OWN
+
+    /** Whether the colors picked by hand never show. */
+    fun everyThemeSetsAccent(context: Context): Boolean = ThemeSlot.inUse(context).all { themeSetsAccent(context, it) }
 
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 

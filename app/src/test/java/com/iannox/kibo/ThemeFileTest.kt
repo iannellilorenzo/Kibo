@@ -41,7 +41,7 @@ class ThemeFileTest {
 
     @Test
     fun valuesOutOfRangeAreBroughtBackIn() {
-        assertEquals(OwnThemes.VEIL.max, edited("\"veil\": 55", "\"veil\": 5000")!!.theme.veil)
+        assertEquals(OwnThemes.VEIL.of(1).max, edited("\"veil\": 55", "\"veil\": 5000")!!.theme.veil)
         assertEquals(OwnThemes.VEIL.default, edited("\"veil\": 55", "\"veil\": \"x\"")!!.theme.veil)
         assertEquals("Mare", edited("Mare è", "Ma\\u001Fre\\u001E\\n\\u202E")!!.theme.name)
         assertEquals(40, edited("Mare è", "a".repeat(5000))!!.theme.name.length)
@@ -69,8 +69,8 @@ class ThemeFileTest {
     @Test
     fun anAddedThemeGetsANumberOfItsOwn() {
         val context = FakeContext(folder.root)
-        repeat(2) { OwnThemes.add(context, theme.copy(id = 0, photo = 0)) }
+        repeat(2) { OwnThemes.add(context, ThemeSlot.ALWAYS, theme.copy(id = 0, photo = 0)) }
         assertEquals(listOf(1, 2), OwnThemes.all(context).map { it.id })
-        assertEquals(2, OwnThemes.active(context)?.id)
+        assertEquals(2, OwnThemes.active(context, ThemeSlot.ALWAYS)?.id)
     }
 }

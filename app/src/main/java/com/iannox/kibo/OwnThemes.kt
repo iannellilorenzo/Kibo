@@ -48,41 +48,49 @@ internal data class OwnTheme(
     }
 }
 
-/** The themes the user made, of which [KiboPrefs.OWN_THEME] is on while the theme is [KiboPrefs.THEME_OWN]. */
+/** The themes the user made. Which one is on is up to a [ThemeSlot]. */
 internal object OwnThemes {
     const val KEY = "own_themes"
 
-    val KEY_OPACITY = field(20..100, 80, OwnTheme::keyOpacity) { copy(keyOpacity = it) }
-    val VEIL = field(0..90, 40, OwnTheme::veil) { copy(veil = it) }
-    val PHOTO_POSITION = field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
+    val KEY_OPACITY = Field(20..100, 80, OwnTheme::keyOpacity) { copy(keyOpacity = it) }
+    val VEIL = Field(0..90, 40, OwnTheme::veil) { copy(veil = it) }
+    val PHOTO_POSITION = Field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
 
-    /** A number of the theme that is on. */
-    private fun field(range: IntRange, default: Int, read: (OwnTheme) -> Int, write: OwnTheme.(Int) -> OwnTheme) =
-        object : KiboPrefs.IntValue {
+    /** A number every theme has. */
+    class Field(
+        private val range: IntRange,
+        val default: Int,
+        private val read: (OwnTheme) -> Int,
+        private val write: OwnTheme.(Int) -> OwnTheme
+    ) {
+        fun clamp(value: Int?) = (value ?: default).coerceIn(range)
+
+        /** The one of the theme numbered [id]. */
+        fun of(id: Int) = object : KiboPrefs.IntValue {
             override val min = range.first
             override val max = range.last
-            override val default = default
-            override fun get(context: Context) = active(context)?.let(read) ?: default
-            override fun set(context: Context, value: Int) = change(context) { write(value.coerceIn(range)) }
+            override val default = this@Field.default
+            override fun get(context: Context) = find(context, id)?.let(read) ?: default
+            override fun set(context: Context, value: Int) = change(context, id) { write(clamp(value)) }
         }
+    }
 
     fun all(context: Context): List<OwnTheme> =
         KiboPrefs.prefs(context).getString(KEY, null)?.split(ENTRY_SEP)?.mapNotNull(::parse).orEmpty()
 
-    fun active(context: Context): OwnTheme? {
-        if (KiboPrefs.THEME_MODE.get(context) != KiboPrefs.THEME_OWN) return null
-        val id = KiboPrefs.OWN_THEME.get(context)
-        return all(context).find { it.id == id }
+    private fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
+
+    fun active(context: Context, slot: ThemeSlot): OwnTheme? =
+        if (slot.mode.get(context) == KiboPrefs.THEME_OWN) find(context, slot.own.get(context)) else null
+
+    fun select(context: Context, slot: ThemeSlot, theme: OwnTheme) {
+        slot.own.set(context, theme.id)
+        slot.mode.set(context, KiboPrefs.THEME_OWN)
     }
 
-    fun select(context: Context, theme: OwnTheme) {
-        KiboPrefs.OWN_THEME.set(context, theme.id)
-        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_OWN)
-    }
-
-    /** A new theme that looks like [palette], turned on. */
-    fun add(context: Context, name: String, palette: KeyboardPalette) {
-        add(context, OwnTheme(
+    /** A new theme that looks like [palette], turned on in [slot]. */
+    fun add(context: Context, slot: ThemeSlot, name: String, palette: KeyboardPalette) {
+        add(context, slot, OwnTheme(
             id = 0,
             name = KiboPrefs.cleanEntryField(name),
             background = palette.background,
@@ -92,26 +100,26 @@ internal object OwnThemes {
         ))
     }
 
-    /** Adds [theme] under a number of its own, and turns it on. */
-    fun add(context: Context, theme: OwnTheme) {
+    /** Adds [theme] under a number of its own, and turns it on in [slot]. */
+    fun add(context: Context, slot: ThemeSlot, theme: OwnTheme) {
         val themes = all(context)
         val added = theme.copy(id = (themes.maxOfOrNull { it.id } ?: 0) + 1)
         store(context, themes + added)
-        select(context, added)
+        select(context, slot, added)
     }
 
-    /** Changes the theme that is on. */
-    fun change(context: Context, edit: OwnTheme.() -> OwnTheme) {
-        val old = active(context) ?: return
+    fun change(context: Context, id: Int, edit: OwnTheme.() -> OwnTheme) {
+        val themes = all(context)
+        val old = themes.find { it.id == id } ?: return
         val new = old.edit()
-        store(context, all(context).map { if (it.id == old.id) new.copy(name = KiboPrefs.cleanEntryField(new.name)) else it })
+        store(context, themes.map { if (it.id == id) new.copy(name = KiboPrefs.cleanEntryField(new.name)) else it })
         if (new.photo != old.photo) dropUnusedPhotos(context)
     }
 
-    fun deleteActive(context: Context) {
-        val theme = active(context) ?: return
-        store(context, all(context).filter { it.id != theme.id })
-        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_MODE.default)
+    fun delete(context: Context, id: Int) {
+        // Every place it is on, or the next theme to get its number would turn up there.
+        for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
+        store(context, all(context).filter { it.id != id })
         dropUnusedPhotos(context)
     }
 
@@ -131,7 +139,6 @@ internal object OwnThemes {
         if (fields.size != 10) return null
         fun number(at: Int) = fields[at].toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
-        fun value(at: Int, of: KiboPrefs.IntValue) = (number(at) ?: of.default).coerceIn(of.min, of.max)
         return OwnTheme(
             id = number(0) ?: return null,
             name = fields[1],
@@ -140,9 +147,9 @@ internal object OwnThemes {
             text = color(4) ?: return null,
             accent = color(5) ?: return null,
             photo = fields[6].toLongOrNull() ?: 0,
-            keyOpacity = value(7, KEY_OPACITY),
-            veil = value(8, VEIL),
-            photoPosition = value(9, PHOTO_POSITION)
+            keyOpacity = KEY_OPACITY.clamp(number(7)),
+            veil = VEIL.clamp(number(8)),
+            photoPosition = PHOTO_POSITION.clamp(number(9))
         )
     }
 }

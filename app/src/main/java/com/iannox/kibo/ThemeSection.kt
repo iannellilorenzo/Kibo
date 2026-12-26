@@ -29,9 +29,14 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             KiboPrefs.THEME_AMOLED to "AMOLED",
             KiboPrefs.THEME_LIGHT to getString(R.string.light)
         )
-        val active = OwnThemes.active(this)
-        val buttons = choiceButtons(builtIn, initial = KiboPrefs.THEME_MODE.get(this), radiusDp = 20) { theme ->
-            KiboPrefs.THEME_MODE.set(this, theme)
+        val slot = shownThemeSlot
+        if (slot != ThemeSlot.ALWAYS) {
+            val phone = listOf(ThemeSlot.LIGHT to getString(R.string.phone_light), ThemeSlot.DARK to getString(R.string.phone_dark))
+            view.addView(choiceButtons(phone, initial = slot, radiusDp = 20, onPick = ::show).apply { setPadding(0, dp(6), 0, dp(12)) })
+        }
+        val active = OwnThemes.active(this, slot)
+        val buttons = choiceButtons(builtIn, initial = slot.mode.get(this), radiusDp = 20) { theme ->
+            slot.mode.set(this, theme)
             rebuild()
         }
         view.addView(titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons))
@@ -51,7 +56,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(row {
             isBaselineAligned = false
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
-            addView(actionButton(getString(R.string.theme_from_file), accent = false) { openFile(REQ_THEME_FILE) }, stretched())
+            addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick(REQ_THEME_FILE) }, stretched())
         })
         if (active != null) addEditor(active)
     }
@@ -61,8 +66,15 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         activity.themeDependentRefreshers.forEach { it() }
     }
 
-    private fun change(edit: OwnTheme.() -> OwnTheme) {
-        OwnThemes.change(activity, edit)
+    /** Turns to the theme kept in [slot], or for null to the one of the moment. */
+    fun show(slot: ThemeSlot?) {
+        activity.pickedThemeSlot = slot
+        activity.keyboardPreviews.forEach { it.refresh() }
+        rebuild()
+    }
+
+    private fun change(theme: OwnTheme, edit: OwnTheme.() -> OwnTheme) {
+        OwnThemes.change(activity, theme.id, edit)
         rebuild()
     }
 
@@ -78,7 +90,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             }
             setOnClickListener {
                 if (picked) return@setOnClickListener
-                OwnThemes.select(activity, theme)
+                OwnThemes.select(activity, shownThemeSlot, theme)
                 rebuild()
             }
         }
@@ -87,7 +99,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     private fun addTheme() {
         // Settings may be forced dark by its AMOLED option, which is not how the keyboard looks.
         val context = activity.applicationContext
-        OwnThemes.add(context, newName(), KeyboardPalette.resolve(context))
+        val slot = activity.shownThemeSlot
+        OwnThemes.add(context, slot, newName(), KeyboardPalette.resolve(context, slot))
         rebuild()
     }
 
@@ -102,23 +115,23 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             smallButton(getString(R.string.rename)) { askName(theme) },
             smallButton(getString(R.string.delete)) { confirmDelete(theme) }
         ))
-        view.addView(colorRow(R.string.theme_background, theme.background) { copy(background = it) })
-        view.addView(colorRow(R.string.theme_keys, theme.keys) { copy(keys = it) })
-        view.addView(colorRow(R.string.theme_letters, theme.text) { copy(text = it) })
-        view.addView(colorRow(R.string.theme_accent, theme.accent) { copy(accent = it) })
+        view.addView(colorRow(theme, R.string.theme_background, theme.background) { copy(background = it) })
+        view.addView(colorRow(theme, R.string.theme_keys, theme.keys) { copy(keys = it) })
+        view.addView(colorRow(theme, R.string.theme_letters, theme.text) { copy(text = it) })
+        view.addView(colorRow(theme, R.string.theme_accent, theme.accent) { copy(accent = it) })
         if (!theme.isReadable) view.addView(rowSubtitle(getString(R.string.theme_hard_to_read), bottomDp = 6))
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
             rowTitle(getString(R.string.theme_photo)),
             smallButton(getString(if (hasPhoto) R.string.change else R.string.choose_photo), ::openPhoto),
-            if (hasPhoto) smallButton(getString(R.string.remove)) { change { copy(photo = 0) } } else null
+            if (hasPhoto) smallButton(getString(R.string.remove)) { change(theme) { copy(photo = 0) } } else null
         ))
         if (hasPhoto) {
             for (slider in listOf(
-                sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY, "%"),
-                sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL, "%"),
-                sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION, "%")
+                sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%"),
+                sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"),
+                sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION.of(theme.id), "%")
             )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
         }
         view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
@@ -132,7 +145,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         withButton(title.apply { layoutParams = stretched() }, buttons).apply { setPadding(0, dp(6), 0, dp(6)) }
     }
 
-    private fun colorRow(title: Int, color: Int, write: OwnTheme.(Int) -> OwnTheme): LinearLayout = with(activity) {
+    private fun colorRow(theme: OwnTheme, title: Int, color: Int, write: OwnTheme.(Int) -> OwnTheme): LinearLayout = with(activity) {
         row {
             background = rippleBackground(14)
             setPadding(0, dp(8), 0, dp(8))
@@ -142,7 +155,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 layoutParams = square(dp(30))
             })
             contentDescription = getString(R.string.pick_any_color, getString(title))
-            setOnClickListener { pickColor(title, color) { picked -> change { write(picked) } } }
+            setOnClickListener { pickColor(title, color) { picked -> change(theme) { write(picked) } } }
         }
     }
 
@@ -161,7 +174,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             })
             .setPositiveButton(getString(R.string.set)) { _, _ ->
                 val name = input.text.toString().trim()
-                if (name.isNotEmpty()) change { copy(name = name) }
+                if (name.isNotEmpty()) change(theme) { copy(name = name) }
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
@@ -171,19 +184,26 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.delete_theme, theme.name))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
-                OwnThemes.deleteActive(this)
+                OwnThemes.delete(this, theme.id)
                 rebuild()
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }
 
-    private fun openPhoto() = activity.openFile(REQ_THEME_PHOTO, "image/*")
+    private fun openPhoto() = pick(REQ_THEME_PHOTO, "image/*")
+
+    private fun pick(request: Int, type: String = "*/*") {
+        // What comes back is for this theme, even if the phone turns dark meanwhile.
+        activity.pickedThemeSlot = activity.shownThemeSlot
+        activity.openFile(request, type)
+    }
 
     fun onPhotoPicked(uri: Uri) = with(activity) {
+        val theme = OwnThemes.active(this, shownThemeSlot) ?: return@with
         inBackground({ ThemePhotos.save(this, uri) }) { photo ->
             if (photo == null) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR)
-            else change { copy(photo = photo) }
+            else change(theme) { copy(photo = photo) }
         }
     }
 
@@ -225,6 +245,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
     private fun addFrom(content: ThemeFile.Content) = with(activity) {
         val name = content.theme.name.ifEmpty { newName() }
+        val slot = shownThemeSlot
         inBackground({
             val photo = try {
                 content.photo?.let { ThemePhotos.save(this, it) }
@@ -232,7 +253,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 null
             }
             // Here and not once done: turning the phone meanwhile would lose the theme.
-            OwnThemes.add(this, content.theme.copy(name = name, photo = photo ?: 0))
+            OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0))
             content.photo == null || photo != null
         }) { complete ->
             rebuild()

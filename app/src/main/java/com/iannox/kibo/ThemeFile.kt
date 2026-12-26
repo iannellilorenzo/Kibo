@@ -38,7 +38,7 @@ internal object ThemeFile {
         }
         if (root.optString("format") != FORMAT) return null
         fun color(key: String) = root.optString(key).takeIf(HEX::matches)?.let { opaque(it.drop(1).toInt(16)) }
-        fun value(key: String, of: KiboPrefs.IntValue) = root.optInt(key, of.default).coerceIn(of.min, of.max)
+        fun value(key: String, of: OwnThemes.Field) = of.clamp(root.optInt(key, of.default))
         val theme = OwnTheme(
             id = 0,
             name = KiboPrefs.cleanEntryField(root.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME),

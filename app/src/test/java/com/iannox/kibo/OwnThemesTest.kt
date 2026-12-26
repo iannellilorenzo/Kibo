@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import com.iannox.kibo.ThemeSlot.ALWAYS
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,50 +29,70 @@ class OwnThemesTest {
 
     @Test
     fun aNewThemeStartsFromTheOneThatIsOnAndTakesItsPlace() {
-        assertNull(OwnThemes.active(context))
-        OwnThemes.add(context, "Night", look)
-        assertEquals(OwnTheme(1, "Night", navy, cream, ink, red), OwnThemes.active(context))
+        assertNull(OwnThemes.active(context, ALWAYS))
+        OwnThemes.add(context, ALWAYS, "Night", look)
+        assertEquals(OwnTheme(1, "Night", navy, cream, ink, red), OwnThemes.active(context, ALWAYS))
         assertTrue(KiboPrefs.themeSetsAccent(context))
     }
 
     @Test
-    fun changesTouchOnlyTheThemeThatIsOn() {
-        OwnThemes.add(context, "One", look)
-        OwnThemes.add(context, "Two", look)
-        OwnThemes.change(context) { copy(name = "Tw\u001Fo", keys = navy) }
-        OwnThemes.VEIL.set(context, 200)
-        assertEquals(90, OwnThemes.VEIL.get(context))
+    fun changesTouchOneThemeOnly() {
+        OwnThemes.add(context, ALWAYS, "One", look)
+        OwnThemes.add(context, ALWAYS, "Two", look)
+        OwnThemes.change(context, 2) { copy(name = "Tw\u001Fo", keys = navy) }
+        OwnThemes.VEIL.of(2).set(context, 200)
+        assertEquals(90, OwnThemes.VEIL.of(2).get(context))
         assertEquals(listOf("One", "Two"), OwnThemes.all(context).map { it.name })
         assertEquals(listOf(cream, navy), OwnThemes.all(context).map { it.keys })
-        OwnThemes.select(context, OwnThemes.all(context)[0])
-        assertEquals(OwnThemes.VEIL.default, OwnThemes.VEIL.get(context))
+        assertEquals(OwnThemes.VEIL.default, OwnThemes.VEIL.of(1).get(context))
     }
 
     @Test
     fun deletingTheThemeThatIsOnGoesBackToTheDefaultOne() {
-        OwnThemes.add(context, "One", look)
-        OwnThemes.add(context, "Two", look)
-        OwnThemes.deleteActive(context)
+        OwnThemes.add(context, ALWAYS, "One", look)
+        OwnThemes.add(context, ALWAYS, "Two", look)
+        OwnThemes.delete(context, 2)
         assertEquals(KiboPrefs.THEME_DYNAMIC, KiboPrefs.THEME_MODE.get(context))
         assertEquals(listOf("One"), OwnThemes.all(context).map { it.name })
-        OwnThemes.deleteActive(context)
-        assertEquals("with none on, nothing goes", 1, OwnThemes.all(context).size)
+    }
+
+    @Test
+    fun aDeletedThemeIsLeftBehindWhereverItIsOn() {
+        OwnThemes.add(context, ThemeSlot.LIGHT, "Day", look)
+        OwnThemes.add(context, ThemeSlot.DARK, "Night", look)
+        OwnThemes.select(context, ALWAYS, OwnThemes.all(context)[1])
+        OwnThemes.delete(context, 2)
+        assertEquals("Day", OwnThemes.active(context, ThemeSlot.LIGHT)?.name)
+        assertEquals(KiboPrefs.THEME_DARK, ThemeSlot.DARK.mode.get(context))
+        assertEquals(KiboPrefs.THEME_DYNAMIC, ALWAYS.mode.get(context))
+    }
+
+    @Test
+    fun theFirstOfTwoThemesIsTheOneAlreadyOn() {
+        OwnThemes.add(context, ALWAYS, "One", look)
+        ThemeSlot.startPair(context, now = ThemeSlot.DARK)
+        assertEquals("One", OwnThemes.active(context, ThemeSlot.DARK)?.name)
+        assertEquals(KiboPrefs.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
+        ThemeSlot.DARK.mode.set(context, KiboPrefs.THEME_AMOLED)
+        ThemeSlot.startPair(context, now = ThemeSlot.LIGHT)
+        assertEquals("picked once, kept", KiboPrefs.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
+        assertEquals("One", OwnThemes.active(context, ALWAYS)?.name)
     }
 
     @Test
     fun onlyThePhotosOfThemesAreKept() {
         val photos = folder.newFolder("theme_photos")
         for (photo in listOf(5, 6, 7)) photos.resolve("$photo.jpg").writeText("")
-        OwnThemes.add(context, "One", look)
-        OwnThemes.change(context) { copy(photo = 5) }
+        OwnThemes.add(context, ALWAYS, "One", look)
+        OwnThemes.change(context, 1) { copy(photo = 5) }
         assertEquals(listOf("5.jpg"), photos.list()?.toList())
-        OwnThemes.deleteActive(context)
+        OwnThemes.delete(context, 1)
         assertEquals(0, photos.list()?.size)
     }
 
     @Test
     fun brokenEntriesAreLeftOut() {
-        OwnThemes.add(context, "One", look)
+        OwnThemes.add(context, ALWAYS, "One", look)
         val stored = FakePreferences.getString(OwnThemes.KEY, null)
         FakePreferences.edit().putString(OwnThemes.KEY, "junk\u001E$stored\u001E2\u001Fhalf").apply()
         assertEquals(listOf("One"), OwnThemes.all(context).map { it.name })

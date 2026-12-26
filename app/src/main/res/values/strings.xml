@@ -250,6 +250,10 @@
     <string name="reset">Reset</string>
     <string name="back">Back</string>
     <string name="amoled_settings_desc">Pure black, always dark Settings screens</string>
+    <string name="theme_follows_phone">Light and dark theme</string>
+    <string name="theme_follows_phone_desc">One theme while the phone is light, another while it is dark</string>
+    <string name="phone_light">Phone light</string>
+    <string name="phone_dark">Phone dark</string>
     <string name="key_borders">Key borders</string>
     <string name="key_borders_desc">Draw subtle 1dp outlines around keys</string>
     <string name="key_press_preview">Key press preview</string>

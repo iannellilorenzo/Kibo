@@ -82,11 +82,11 @@ one each sentence is in. It can also remember a language for each app.
 ### A look of your own
 
 Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
-like: pick the colors, or put a photo under the keys, and share one as a file, photo included.
-Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters
-and symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want,
-a split layout for landscape, an optional number row and a numeric pad laid out like a computer's
-or a phone's.
+like: pick the colors, or put a photo under the keys, and share one as a file, photo included. Pick
+two, and they take turns as the phone goes from light to dark. Adjust key radius, spacing, label
+size, row heights, accent color and glide trail, or move letters and symbols to other keys. There
+is a one-handed mode, a floating keyboard to drag where you want, a split layout for landscape, an
+optional number row and a numeric pad laid out like a computer's or a phone's.
 
 Settings are searchable and can be backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.

@@ -70,10 +70,11 @@ private class NoticeView(
         setPadding(margin, 0, margin, margin)
 
         card.addView(createBadge(tone), square(dp(28)).apply { marginEnd = dp(12) })
-        card.addView(createTexts(title, message), stretched())
-        if (actionLabel != null && action != null) {
-            card.addView(createAction(actionLabel, action), wrapped().apply { marginStart = dp(4) })
-        }
+        val texts = createTexts(title, message).apply { layoutParams = stretched() }
+        val body =
+            if (actionLabel == null || action == null) texts
+            else context.withButton(texts, createAction(actionLabel, action))
+        card.addView(body, stretched())
         card.addView(createCloseButton(), square(dp(40)))
         val maxWidth = minOf(resources.displayMetrics.widthPixels - 2 * margin, dp(560))
         addView(card, LayoutParams(maxWidth, WRAP, Gravity.CENTER_HORIZONTAL))
@@ -130,6 +131,7 @@ private class NoticeView(
 
     private fun createAction(label: String, action: () -> Unit) =
         context.textView(label, 14f, Typeface.DEFAULT_BOLD, context.uiColor(R.color.key_enter_bg)) {
+            layoutParams = wrapped().apply { marginStart = dp(4) }
             gravity = Gravity.CENTER
             minHeight = dp(40)
             setPadding(dp(12), 0, dp(12), 0)

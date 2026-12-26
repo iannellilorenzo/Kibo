@@ -5,9 +5,11 @@ import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.widget.TextView
 
 /**
  * The look of Kibo's own screens, in the app language. AMOLED is forced dark, so the values-night
@@ -16,6 +18,7 @@ import android.graphics.drawable.InsetDrawable
 object SettingsTheme {
     private const val AMOLED_CARD = 0xFF101010.toInt()
     private const val AMOLED_CONTROL = 0xFF262626.toInt()
+    private const val MAX_TITLE_LINES = 4
 
     /** Call from [Activity.attachBaseContext], before anything reads resources or the theme. */
     fun applyTo(activity: Activity, base: Context) {
@@ -50,6 +53,13 @@ object SettingsTheme {
      */
     fun styleDialog(dialog: Dialog) {
         val context = dialog.context
+        // The platform cuts a title at two lines, which large fonts go past.
+        val titleId = Resources.getSystem().getIdentifier("alertTitle", "id", "android")
+        dialog.findViewById<TextView>(titleId)?.apply {
+            // It sets those two itself when it finds its single line too short.
+            isSingleLine = false
+            maxLines = MAX_TITLE_LINES
+        }
         if (!KiboPrefs.SETTINGS_AMOLED.get(context)) return
         val density = context.resources.displayMetrics.density
         val shape = GradientDrawable().apply {

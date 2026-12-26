@@ -46,6 +46,7 @@ import com.iannox.kibo.showStyled
 import com.iannox.kibo.stretched
 import com.iannox.kibo.textView
 import com.iannox.kibo.uiColor
+import com.iannox.kibo.withButton
 
 /**
  * Lists learned words, words Kibo stopped writing by itself, and words removed from suggestions,
@@ -210,12 +211,10 @@ class LearnedWordsActivity : Activity() {
     private fun createBar(): View {
         barLabel = textView("", 13f) { layoutParams = stretched() }
         barAction = accentPill("") {}
-        bar = row {
+        bar = withButton(barLabel, barAction).apply {
             background = roundedBox(uiColor(R.color.key_action_bg), 18)
             setPadding(dp(14), dp(6), dp(6), dp(6))
             layoutParams = fullWidth().apply { bottomMargin = dp(8) }
-            addView(barLabel)
-            addView(barAction)
         }
         return bar
     }

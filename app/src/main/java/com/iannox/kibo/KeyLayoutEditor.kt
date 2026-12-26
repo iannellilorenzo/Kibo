@@ -73,19 +73,19 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
         render()
     }
 
-    private fun createHeader() = activity.row {
-        addView(activity.column {
+    private fun createHeader() = activity.withButton(
+        activity.column {
             layoutParams = stretched().apply { marginEnd = dp(8) }
             addView(activity.rowTitle(activity.getString(R.string.key_positions), Typeface.DEFAULT_BOLD))
             addView(activity.rowSubtitle(activity.getString(R.string.key_positions_desc)))
-        })
-        addView(activity.textButton(activity.getString(R.string.reset), 12f, onClick = ::confirmReset).apply {
+        },
+        activity.textButton(activity.getString(R.string.reset), 12f, onClick = ::confirmReset).apply {
             setTextColor(activity.uiColor(R.color.key_text))
             background = activity.roundedBox(activity.uiColor(R.color.key_action_bg), 10)
             setPadding(dp(10), 0, dp(10), 0)
             layoutParams = wrapped(dp(34))
-        })
-    }
+        }
+    )
 
     private fun createPageTabs() = activity.choiceButtons(
         listOf(SYMBOLS to "?123", MORE_SYMBOLS to "=\\<", LETTERS to "ABC"),

@@ -35,6 +35,17 @@ internal fun Context.row(init: LinearLayout.() -> Unit = {}) = LinearLayout(this
     init()
 }
 
+/** [text] with [button] at its end, or under it in a large font. */
+internal fun Context.withButton(text: View, button: View) = row {
+    if (hasLargeFont) {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.END
+        text.layoutParams = fullWidth()
+    }
+    addView(text)
+    addView(button)
+}
+
 /** The theme's own font for a null [font]. */
 internal fun Context.textView(
     text: CharSequence,

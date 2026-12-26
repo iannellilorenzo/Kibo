@@ -13,6 +13,10 @@ internal fun View.dp(value: Int): Int = context.dp(value)
 /** How far text follows the system's font size on the keyboard, whose rows and keys do not grow with it. */
 private const val MAX_FONT_SCALE = 1.3f
 
+/** Whether text is so large that a button next to it would leave it a few letters a line. */
+internal val Context.hasLargeFont: Boolean
+    get() = resources.configuration.fontScale > MAX_FONT_SCALE
+
 /** [sp] in pixels, up to what fits a bar or a key of a fixed size. */
 internal fun Context.fittingTextPx(sp: Float): Float {
     val metrics = resources.displayMetrics

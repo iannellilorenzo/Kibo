@@ -70,7 +70,9 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         }
         addView(LinearLayout(context).apply {
             addView(compare, stretched(dp(44)).apply { marginEnd = dp(12) })
-            addView(hex, LayoutParams(dp(112), dp(44)))
+            // Room for a whole code in any font size, whatever is typed.
+            val codeWidth = hex.paint.measureText("#000000").toInt() + dp(26)
+            addView(hex, LayoutParams(maxOf(dp(112), codeWidth), dp(44)))
         }, fullWidth().apply { topMargin = dp(16) })
         if (recent.isNotEmpty()) addRecentRow(recent)
         render()

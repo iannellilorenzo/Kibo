@@ -3,7 +3,7 @@ package com.iannox.kibo.learning
 import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
-import android.widget.LinearLayout
+import android.widget.ScrollView
 import com.iannox.kibo.MEDIUM_FONT
 import com.iannox.kibo.NoticeTone
 import com.iannox.kibo.R
@@ -14,7 +14,6 @@ import com.iannox.kibo.errorColor
 import com.iannox.kibo.fullWidth
 import com.iannox.kibo.iconButton
 import com.iannox.kibo.isVisible
-import com.iannox.kibo.margins
 import com.iannox.kibo.plainPill
 import com.iannox.kibo.roundedBox
 import com.iannox.kibo.row
@@ -23,6 +22,7 @@ import com.iannox.kibo.showStyled
 import com.iannox.kibo.stretched
 import com.iannox.kibo.textView
 import com.iannox.kibo.uiColor
+import com.iannox.kibo.withButton
 
 /**
  * Steps through the swipes recorded for [word], to delete them or file them under the word Kibo
@@ -50,7 +50,6 @@ internal class SwipeDialog(
     private val newer = activity.iconButton(R.drawable.ic_set_back, activity.getString(R.string.newer_swipe)) { step(+1) }
         .apply { rotation = 180f }
     private val meant = activity.accentPill("") { misreadAs(reads[at])?.let { move(listOf(at), it) } }
-        .margins { marginEnd = dp(8) }
     private val delete = activity.plainPill(activity.getString(R.string.delete_swipe)) { deleteCurrent() }
 
     private val allLabel = stretchedLabel(13.5f)
@@ -75,7 +74,7 @@ internal class SwipeDialog(
         render()
         dialog = AlertDialog.Builder(activity)
             .setTitle(word)
-            .setView(body())
+            .setView(ScrollView(activity).apply { addView(body()) })
             .setPositiveButton(activity.getString(R.string.close), null)
             .showStyled()
     }
@@ -91,12 +90,9 @@ internal class SwipeDialog(
             addView(position)
             addView(newer)
         })
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-            addView(meant)
-            addView(delete)
-        })
+        // One under the other: side by side a longer word or language would cut them.
+        addView(meant, fullWidth().apply { topMargin = dp(8) })
+        addView(delete, fullWidth().apply { topMargin = dp(8) })
         addView(movedRow, fullWidth().apply { topMargin = dp(10) })
     }
 
@@ -218,9 +214,7 @@ internal class SwipeDialog(
 
     private fun stretchedLabel(sizeSp: Float) = activity.textView("", sizeSp) { layoutParams = stretched() }
 
-    private fun noticeRow(label: View, action: View) = activity.row {
+    private fun noticeRow(label: View, action: View) = activity.withButton(label, action).apply {
         background = activity.roundedBox(activity.uiColor(R.color.key_action_bg), 18)
-        addView(label)
-        addView(action)
     }
 }

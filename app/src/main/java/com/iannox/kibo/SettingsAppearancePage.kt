@@ -29,6 +29,7 @@ internal fun SettingsActivity.createAppearanceCard(): View {
         addGroup(themes.view)
         addGroup(createAppThemesRow())
         addGroup(KeyLightSection(this@createAppearanceCard).view)
+        addGroup(KeyEffectSection(this@createAppearanceCard).view)
         addGroup(FontSection(this@createAppearanceCard).also { fontSection = it }.view)
         addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, KiboPrefs.SETTINGS_AMOLED) {
             // Every color on screen was resolved under the old theme.

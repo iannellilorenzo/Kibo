@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -33,8 +34,11 @@ internal class KeyViews(
     private var labelScale = 1f
     private var hintsEnabled = false
     private var animationsEnabled = true
+    private var bounce = 0f
 
-    fun reloadPreferences() {
+    /** [bounce] is how much of [KeyEffects.BOUNCE] the keys have, from 0 to 1. */
+    fun reloadPreferences(bounce: Float) {
+        this.bounce = bounce
         cornerRadiusPx = context.dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context)).toFloat()
         borderPx = if (KiboPrefs.KEY_BORDERS.get(context)) context.dp(1) else 0
         // Each key takes half the gap on every side, so neighbours end up the whole gap apart.
@@ -102,7 +106,7 @@ internal class KeyViews(
         view.contentDescription = nameOf(spec.code)?.let(context::getString)
         if (spec.code == KrustBridge.KEY_SHIFT) view.stateDescription = shiftName(shiftState)
         if (spec.code == ' '.code && KiboPrefs.isIncognito(context)) view.stateDescription = context.getString(R.string.incognito)
-        view.stateListAnimator = if (animationsEnabled) pressAnimator() else null
+        view.stateListAnimator = if (bounce > 0f) bounceAnimator() else if (animationsEnabled) pressAnimator() else null
         return view
     }
 
@@ -170,6 +174,11 @@ internal class KeyViews(
     private fun pressAnimator() = StateListAnimator().apply {
         addState(intArrayOf(android.R.attr.state_pressed), scaleTo(0.94f, 40L))
         addState(IntArray(0), scaleTo(1f, 120L))
+    }
+
+    private fun bounceAnimator() = StateListAnimator().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), scaleTo(1 - 0.25f * bounce, 50L))
+        addState(IntArray(0), scaleTo(1f, 380L).apply { interpolator = OvershootInterpolator(2 + 4 * bounce) })
     }
 
     private fun scaleTo(scale: Float, durationMs: Long) = ObjectAnimator.ofPropertyValuesHolder(

@@ -65,6 +65,7 @@ class KeyboardView(
     private val keyPreview = KeyPreviewPopup(this)
     private val feedback = KeyFeedback(this)
     private val lights = KeyLightShow(this, grid)
+    private val effects = KeyEffectShow(this)
     private var animationsEnabled = true
     private var toolbarInSuggestionRow = false
     private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
@@ -193,7 +194,9 @@ class KeyboardView(
             view.drawableHotspotChanged(x - bounds.left, y - bounds.top)
             view.isPressed = true
             // They would go on showing what was pressed.
-            if (pages.fieldKind != FieldKind.PASSWORD) lights.press(key)
+            if (pages.fieldKind == FieldKind.PASSWORD) return
+            lights.press(key)
+            effects.press(x, y)
         }
         override fun showReleased(key: Int) { grid.view(key)?.isPressed = false }
         override fun glidedOver(x: Float, y: Float) = lights.glideOver(x, y)
@@ -338,7 +341,10 @@ class KeyboardView(
         pages.reloadPreferences()
 
         touches.reloadPreferences(context)
-        keys.reloadPreferences()
+        val effect = KeyEffects.of(context, theme)
+        keys.reloadPreferences(bounce = if (effect.style == KeyEffects.BOUNCE) effect.strength / 100f else 0f)
+        effects.effect = effect
+        effects.themeColor = palette.keyEnterBg
         feedback.reloadPreferences(theme)
         lights.light = KeyLights.of(context, theme)
         lights.themeColor = palette.keyEnterBg
@@ -382,6 +388,7 @@ class KeyboardView(
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         lights.draw(canvas, keys.cornerRadiusPx)
+        effects.draw(canvas)
         glide.draw(canvas)
     }
 

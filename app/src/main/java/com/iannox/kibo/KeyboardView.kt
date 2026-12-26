@@ -153,6 +153,10 @@ class KeyboardView(
             touches.finishKeys()
             onEditorCommand(CommitText(text))
         }
+        override fun send(sticker: String) {
+            touches.finishKeys()
+            onEditorCommand(SendSticker(sticker, byWord = true))
+        }
         override fun decorate(style: FancyText.Style) {
             touches.finishKeys()
             onEditorCommand(Decorate(style))
@@ -900,6 +904,10 @@ class KeyboardView(
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
         suggestionBar.setCandidates(candidates, willAutoReplace)
         refreshSuggestionRow()
+    }
+
+    override fun offerStickers(names: List<String>) {
+        if (suggestionBar.offerStickers(names)) refreshSuggestionRow()
     }
 
     /**

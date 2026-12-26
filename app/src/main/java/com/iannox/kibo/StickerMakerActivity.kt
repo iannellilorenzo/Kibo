@@ -39,6 +39,7 @@ class StickerMakerActivity : Activity() {
     private var cut: StickerCut = StickerCut.Whole
     private var topText = ""
     private var bottomText = ""
+    private lateinit var words: EditText
     private val styleListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showDesign() }
 
     override fun attachBaseContext(newBase: Context) {
@@ -107,6 +108,9 @@ class StickerMakerActivity : Activity() {
                     addView(folders)
                 })
                 showFolders()
+                addView(titledSection(R.string.sticker_words, R.string.sticker_words_desc, topDp = 14))
+                words = stickerWordsField().apply { background = roundedBox(uiColor(R.color.key_bg), 22) }
+                addView(words)
             }
             addView(scrolled)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -279,7 +283,9 @@ class StickerMakerActivity : Activity() {
 
     private fun addAll(button: View) {
         button.isEnabled = false
-        addStickersAndFinish(pictures, folder, if (pictures.size == 1) design() else StickerDesign(), tellIfDone = intent.action != null)
+        addStickersAndFinish(
+            pictures, folder, if (pictures.size == 1) design() else StickerDesign(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null
+        )
     }
 
     companion object {
@@ -309,11 +315,12 @@ internal fun Activity.addStickersAndFinish(
     pictures: List<Uri>,
     folder: Int,
     design: StickerDesign = StickerDesign(),
+    words: List<String> = emptyList(),
     tellIfDone: Boolean = false
 ) = Thread {
     val refused = pictures.asReversed().count { picture ->
         try {
-            Stickers.add(this, picture, folder, design)
+            Stickers.add(this, picture, folder, design, words)
             false
         } catch (_: Throwable) {
             // Broken, too large even for the memory, or no longer there.

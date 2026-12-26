@@ -11,7 +11,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** Types, swipes and picks words in a text field as the keyboard would, one key at a time. */
 class WordWriterTest {
@@ -20,6 +22,9 @@ class WordWriterTest {
     private lateinit var writer: WordWriter
     private val engine = FakeEngine()
     private val bar = FakeBar()
+
+    @get:Rule
+    val files = TemporaryFolder()
 
     private class FakeEngine : WritingEngine {
         /** What the engine reads in a typed word, best first. */
@@ -53,6 +58,7 @@ class WordWriterTest {
     private class FakeBar : WritingBar {
         var shown = emptyList<String>()
         var replaces = false
+        var stickers = emptyList<String>()
         var original: String? = null
         var others = emptyList<String>()
         var held: LearnedVocabulary.Held? = null
@@ -62,6 +68,9 @@ class WordWriterTest {
         override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
             shown = candidates
             replaces = willAutoReplace
+        }
+        override fun offerStickers(names: List<String>) {
+            stickers = names
         }
         override fun removeSuggestion(word: String) {
             shown = shown - word
@@ -165,6 +174,34 @@ class WordWriterTest {
         set("writing_stats_enabled", false)
         type("two ")
         assertEquals(listOf(0, 0, 0, 0, 0), counted())
+    }
+
+    @Test
+    fun aWordOffersItsStickerWhereItCanBeSent() {
+        context = FakeContext(files.root)
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
+        File(Stickers.folder(context), "1.webp").writeText("")
+        StickerWords.set(context, mapOf("1.webp" to listOf("ciao"), "gone.webp" to listOf("ciao")))
+        val chat = WritingField(pictures = listOf("image/webp"))
+        openField(field = chat)
+        type("cia")
+        assertEquals(emptyList<String>(), bar.stickers)
+        type("o")
+        assertEquals(listOf("1.webp"), bar.stickers)
+        type("n")
+        assertEquals(emptyList<String>(), bar.stickers)
+        openField("oh |", chat)
+        glide("ciao")
+        assertEquals(listOf("1.webp"), bar.stickers)
+        openField("ciao|ne", chat)
+        assertEquals("not a word by itself", emptyList<String>(), bar.stickers)
+        for (field in listOf(WritingField(), WritingField(pictures = listOf("text/plain")), WritingField(FieldKind.PASSWORD, pictures = chat.pictures))) {
+            openField("ciao|", field)
+            assertEquals(emptyList<String>(), bar.stickers)
+        }
+        set("sticker_suggestions", false)
+        openField("ciao|", chat)
+        assertEquals(emptyList<String>(), bar.stickers)
     }
 
     @Test

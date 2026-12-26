@@ -268,7 +268,7 @@ class KiboImeService : InputMethodService() {
         if (!KiboPrefs.isIncognito(this)) return
         val info = currentInputEditorInfo ?: return
         fieldIsIncognito = true
-        writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true), sameText = true)
+        writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true, picturesTaken()), sameText = true)
         writer.showField(sameField = true)
     }
 
@@ -463,7 +463,7 @@ class KiboImeService : InputMethodService() {
         val turned = turn?.takeIf { unchanged && !it.settled && SystemClock.uptimeMillis() - it.atMs < TURN_SETTLES_MS }
         if (turned == null) KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
         fieldIsIncognito = KiboPrefs.isIncognito(this) || restarting && fieldIsIncognito
-        val field = WritingField.of(inputType, imeOptions, fieldIsIncognito)
+        val field = WritingField.of(inputType, imeOptions, fieldIsIncognito, picturesTaken())
         fieldKind = field.kind
         val followed = recoverable
         recoverable = FieldKey(pkg, info?.fieldId, inputType, info?.hintText?.toString()).takeIf {
@@ -571,7 +571,7 @@ class KiboImeService : InputMethodService() {
             }
             is Decorate -> cursorEditor.decorate(ic, command.style)
             is PasteImage -> pasteImage(ic, command.fileName)
-            is SendSticker -> sendSticker(ic, command.name)
+            is SendSticker -> sendSticker(ic, command.name).also { if (it && command.byWord) dropCallingWord(ic, command.name) }
         }
     }
 
@@ -609,9 +609,19 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun sendSticker(ic: InputConnection, name: String): Boolean {
-        val accepted = currentInputEditorInfo?.contentMimeTypes?.toList().orEmpty()
-        val (file, kind) = Stickers.toSend(this, name, accepted) ?: return false
+        val (file, kind) = Stickers.toSend(this, name, picturesTaken()) ?: return false
         return send(ic, KiboClipboardProvider.getUriForSticker(this, file), "Kibo Sticker", kind)
+    }
+
+    private fun picturesTaken(): List<String> = currentInputEditorInfo?.contentMimeTypes?.toList().orEmpty()
+
+    /** Written only to find the sticker, the word would be left behind. In a longer text it is part of it. */
+    private fun dropCallingWord(ic: InputConnection, sticker: String) {
+        if (!KiboPrefs.STICKER_REPLACES_WORD.get(this)) return
+        val before = ic.getTextBeforeCursor(StickerWords.MAX_LENGTH + 2, 0) ?: return
+        if (!ic.getTextAfterCursor(1, 0).isNullOrEmpty() || !StickerWords.isOnly(this, sticker, before.toString())) return
+        ic.deleteSurroundingText(before.length, 0)
+        writer.onPasted()
     }
 
     private fun send(ic: InputConnection, picture: Uri, label: String, kind: String): Boolean {

@@ -42,6 +42,12 @@ internal object Stickers {
         return StickerFolders.sorted(context, files(context).associate { it.name to it.lastModified() }, folder)
     }
 
+    /** Those the text [before] the cursor offers, by their [StickerWords], in the same order. */
+    fun calledBy(context: Context, before: String): List<String> {
+        val files = StickerWords.calledBy(context, before).map { File(folder(context), it) }.filter(File::exists)
+        return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, StickerFolders.NONE)
+    }
+
     /** If it moves and can be kept so, the first moment of it, and [movesAs] its kind. */
     class Picture(val bitmap: Bitmap, val movesAs: String?)
 
@@ -57,8 +63,8 @@ internal object Stickers {
         return Picture(bitmap, movesAs)
     }
 
-    /** Puts [picture] in one of the [StickerFolders], or in none, made into [design] if it does not move. Not for the main thread. */
-    fun add(context: Context, picture: Uri, folder: Int, design: StickerDesign = StickerDesign()) {
+    /** Puts [picture] in one of the [StickerFolders], or in none, made into [design] if it does not move, and offered by [words]. Not for the main thread. */
+    fun add(context: Context, picture: Uri, folder: Int, design: StickerDesign = StickerDesign(), words: List<String> = emptyList()) {
         val read = read(context, picture, design.cut, SIDE_PX)
         val (ending, bytes) = when (read.movesAs) {
             GIF -> MOVING_GIF to readAnimated(context, picture)
@@ -69,6 +75,7 @@ internal object Stickers {
         // Adding one counts as a use.
         StickerFolders.recordUse(context, name)
         StickerFolders.move(context, listOf(name), folder)
+        if (words.isNotEmpty()) StickerWords.set(context, mapOf(name to words))
     }
 
     /** Makes a sticker of a picture from a [StickerArchive] and tells its name; null if it is not one. */
@@ -189,5 +196,6 @@ internal object Stickers {
             file.delete()
         }
         StickerFolders.forget(context, names)
+        StickerWords.forget(context, names)
     }
 }

@@ -326,6 +326,12 @@ object KiboPrefs {
     /** Whether a word that names an emoji offers it in the suggestion bar. */
     val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
 
+    /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
+    val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.TYPING)
+
+    /** Whether such a sticker goes in place of its word, when nothing else is written. */
+    val STICKER_REPLACES_WORD = bool("sticker_replaces_word", true, SettingsGroup.TYPING)
+
     /** Whether the suggestion bar works out the sum being written. */
     val SUMS = bool("sums", true, SettingsGroup.TYPING)
 

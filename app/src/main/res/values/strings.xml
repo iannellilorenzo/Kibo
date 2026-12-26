@@ -105,6 +105,9 @@
     <string name="sticker_text_caps">All capitals</string>
     <string name="sticker_text_still_only">It moves, so it can only be added as it is</string>
     <string name="sticker_no_picture">There is no picture to make a sticker of</string>
+    <string name="sticker_words">Words that offer it</string>
+    <string name="sticker_words_desc">Write one of them in a chat and the sticker shows up in the suggestion bar. Put a comma between them</string>
+    <string name="sticker_words_hint">hi, good night</string>
     <string name="stickers_added">Added to Kibo\'s stickers</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
@@ -624,6 +627,10 @@
     <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
+    <string name="sticker_suggestions">Sticker suggestions</string>
+    <string name="sticker_suggestions_desc">A word you gave to a sticker offers it in the bar, where the app takes stickers. Hold a sticker to pick its words</string>
+    <string name="sticker_replaces_word">The sticker replaces the word</string>
+    <string name="sticker_replaces_word_desc">Only when nothing else is written: a longer message is left as it is</string>
     <string name="sums">Sums</string>
     <string name="sums_desc">A sum gets its result in the suggestion bar (12.50*3 → 37.50): a tap writes it in place of the sum, or after it with the equals sign. Percentages and brackets work too</string>
     <string name="conversions">Conversions</string>

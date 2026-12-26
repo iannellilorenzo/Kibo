@@ -11,7 +11,9 @@ internal class WritingField(
     /** False for addresses and passwords, and where the app asks for no suggestions, as for user names. */
     val autoCorrectAllowed: Boolean = true,
     /** Caps modes to ask the editor for, from the field's input type; 0 for addresses and passwords. */
-    val capsRequest: Int = 0
+    val capsRequest: Int = 0,
+    /** The kinds of pictures the app takes from the keyboard. */
+    val pictures: List<String> = emptyList()
 ) {
     /**
      * Only what the keys say is written: a password's dots hide any help given, and the bar would
@@ -20,14 +22,15 @@ internal class WritingField(
     val literal: Boolean get() = kind == FieldKind.PASSWORD || kind == FieldKind.PHONE
 
     companion object {
-        fun of(inputType: Int, imeOptions: Int, incognito: Boolean = false): WritingField {
+        fun of(inputType: Int, imeOptions: Int, incognito: Boolean = false, pictures: List<String> = emptyList()): WritingField {
             val kind = FieldKind.of(inputType)
             return WritingField(
                 kind = kind,
                 learningAllowed = !incognito && kind != FieldKind.PASSWORD &&
                     (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
                 autoCorrectAllowed = kind == FieldKind.TEXT && (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0,
-                capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0
+                capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0,
+                pictures = pictures
             )
         }
 

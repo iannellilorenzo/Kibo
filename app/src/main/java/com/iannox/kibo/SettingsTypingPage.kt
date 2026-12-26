@@ -17,6 +17,10 @@ internal fun SettingsActivity.createCorrectionCard(): View {
             KiboPrefs.CONVERT_BOTH_WAYS to getString(R.string.conversions_both)
         )
     ), bottomDp = 6)
+    val stickerReplaces = switchRow(R.string.sticker_replaces_word, R.string.sticker_replaces_word_desc, KiboPrefs.STICKER_REPLACES_WORD)
+    val stickerSuggestions = switchRow(R.string.sticker_suggestions, R.string.sticker_suggestions_desc, KiboPrefs.STICKER_SUGGESTIONS) {
+        stickerReplaces.setTreeEnabled(it)
+    }
     val quickFormat = switchRow(R.string.quick_format, R.string.quick_format_desc, KiboPrefs.QUICK_FORMAT)
     val fancyText = switchRow(R.string.fancy_text, R.string.fancy_text_desc, KiboPrefs.FANCY_TEXT)
     val accentHint = subsectionSubtitle()
@@ -37,6 +41,8 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         val hasBar = KiboPrefs.SUGGESTIONS_ENABLED.get(this)
         autoCorrect.setTreeEnabled(hasBar)
         shiftWordCase.setTreeEnabled(hasBar)
+        stickerSuggestions.setTreeEnabled(hasBar)
+        stickerReplaces.setTreeEnabled(hasBar && KiboPrefs.STICKER_SUGGESTIONS.get(this))
         sums.setTreeEnabled(hasBar)
         conversions.setTreeEnabled(hasBar)
         quickFormat.setTreeEnabled(hasBar)
@@ -59,6 +65,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
             createRememberedLanguagesRow()
         )
         addGroup(switchRow(R.string.emoji_suggestions, R.string.emoji_suggestions_desc, KiboPrefs.EMOJI_SUGGESTIONS))
+        addGroup(stickerSuggestions, stickerReplaces)
         addGroup(sums)
         addGroup(conversions)
         addGroup(shiftWordCase)

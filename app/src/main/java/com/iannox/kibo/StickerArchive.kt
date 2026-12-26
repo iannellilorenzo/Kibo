@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** The [Stickers] and their folders as one ZIP to take to another phone, or to open and take the pictures from. */
+/** The [Stickers], their folders and their words as one ZIP to take to another phone, or to open and take the pictures from. */
 internal object StickerArchive {
     const val MIME = "application/zip"
     private const val INDEX = "stickers.json"
@@ -45,7 +45,7 @@ internal object StickerArchive {
             .put("version", 1)
             .put("folders", JSONArray(StickerFolders.all(context).map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
             .put("stickers", JSONArray(names.map { name ->
-                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank)
+                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank).put("words", JSONArray(StickerWords.of(context, name)))
             }))
     }
 
@@ -110,6 +110,13 @@ internal object StickerArchive {
             val name = names[sticker.optString("file")] ?: return@mapNotNull null
             val rank = sticker.optDouble("rank").takeIf { it.isFinite() }
             name to StickerFolders.Place(folders[sticker.optInt("folder")] ?: StickerFolders.NONE, rank)
+        }.toMap())
+        StickerWords.set(context, index.objects("stickers").mapNotNull { sticker ->
+            val name = names[sticker.optString("file")] ?: return@mapNotNull null
+            val words = sticker.optJSONArray("words") ?: return@mapNotNull null
+            // The words it already has here stay.
+            if (StickerWords.of(context, name).isNotEmpty()) return@mapNotNull null
+            name to StickerWords.parse((0 until words.length()).joinToString(",", transform = words::optString))
         }.toMap())
     }
 

@@ -58,6 +58,7 @@ class StickerArchiveTest {
         val pets = StickerFolders.add(this, "🐱")
         StickerFolders.move(this, listOf("1.webp", "2.gif"), pets.id)
         repeat(3) { StickerFolders.recordUse(this, "1.webp", 103 * day) }
+        StickerWords.set(this, mapOf("1.webp" to listOf("meow", "good night"), "2.gif" to listOf("woof")))
         export()
     }
 
@@ -70,6 +71,7 @@ class StickerArchiveTest {
             assertEquals(listOf("cat", "sun", "dog"), contents())
             assertEquals(listOf("😀", "🐱"), StickerFolders.all(this).map { it.emoji })
             assertEquals(listOf("cat", "dog"), contents(StickerFolders.all(this)[1].id))
+            assertEquals("cat", File(Stickers.folder(this), Stickers.calledBy(this, "good night").single()).readText())
         }
     }
 
@@ -90,14 +92,16 @@ class StickerArchiveTest {
     }
 
     @Test
-    fun aFolderPickedHereWins() {
+    fun aFolderAndWordsPickedHereWin() {
         val zip = exported()
         with(phone("new")) {
             sticker("9.webp", "dog", 50 * day)
             val trips = StickerFolders.add(this, "🌍")
             StickerFolders.move(this, listOf("9.webp"), trips.id)
+            StickerWords.set(this, mapOf("9.webp" to listOf("rex")))
             import(zip)
             assertEquals(listOf("dog"), contents(trips.id))
+            assertEquals(listOf("rex"), StickerWords.of(this, "9.webp"))
         }
     }
 

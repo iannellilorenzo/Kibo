@@ -20,6 +20,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -34,6 +35,7 @@ internal interface SuggestionBarHost {
     fun haptic(constant: Int)
     fun pick(word: String)
     fun paste(text: String)
+    fun send(sticker: String)
     fun format(style: TextFormat.Style)
     fun decorate(style: FancyText.Style)
     fun remove(word: String)
@@ -78,6 +80,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private var lost: String? = null
 
+    /** What the last word offers besides words. */
+    private var stickers: List<String> = emptyList()
+    private lateinit var stickerRow: LinearLayout
+    private val thumbnails = Thumbnails(Stickers.folder(context), kept = 8)
+
     private var revertWord: String? = null
     private var revertAlternatives: List<String> = emptyList()
     private lateinit var revertPill: LinearLayout
@@ -109,7 +116,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || decorating || offers.isNotEmpty() || lost != null || showsCopied || hasWords
+        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || decorating || offers.isNotEmpty() || lost != null || showsCopied || hasWords || stickers.isNotEmpty()
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
@@ -153,6 +160,27 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         lost = text
         fillOffers()
         return true
+    }
+
+    /** [names] of their files. True when that changes what the bar shows. */
+    fun offerStickers(names: List<String>): Boolean {
+        if (names == stickers) return false
+        stickers = names
+        fillStickers()
+        return true
+    }
+
+    private fun fillStickers() {
+        if (view == null) return
+        stickerRow.removeAllViews()
+        for (name in stickers) stickerRow.addView(ImageView(context).apply {
+            contentDescription = context.getString(R.string.sticker)
+            thumbnails.show(name, this)
+            setOnClickListener {
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                host.send(name)
+            }
+        }, LinearLayout.LayoutParams(dp(40), MATCH).apply { marginStart = dp(4) })
     }
 
     /** Another field may be the one the copied text is for. */
@@ -364,8 +392,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             slots.add(slot)
             bar.addView(slot)
         }
+        stickerRow = context.row { isVisible = false }
+        bar.addView(stickerRow, wrapped(MATCH))
         view = bar
         fillOffers()
+        fillStickers()
         return bar
     }
 
@@ -589,6 +620,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val accentColor = host.accentColor
         val notice = notice
         offerStrip.isVisible = showsOffers
+        stickerRow.isVisible = stickers.isNotEmpty() && notice == null && revertWord.isNullOrEmpty() && !showsOffers
         if (notice != null) {
             renderNotice(bar, notice, accentColor)
             return

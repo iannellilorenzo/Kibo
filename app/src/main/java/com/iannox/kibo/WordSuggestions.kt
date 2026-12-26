@@ -8,6 +8,8 @@ import com.iannox.kibo.learning.LearnedVocabulary
 interface WritingBar {
     val lastGlideTrace: GlideSampleRecorder.Trace?
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
+    /** Beside the words, by the names of their files. */
+    fun offerStickers(names: List<String>)
     fun removeSuggestion(word: String)
     fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
@@ -62,6 +64,7 @@ internal class WordSuggestions(
         forget()
         glidedWord.clear()
         bar()?.clearLetterTaps()
+        bar()?.offerStickers(emptyList())
         bar()?.updateSuggestions(emptyList())
     }
 
@@ -71,6 +74,7 @@ internal class WordSuggestions(
     }
 
     fun sync() {
+        offerStickers()
         if (field.literal) {
             bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
@@ -140,8 +144,17 @@ internal class WordSuggestions(
         bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
     }
 
+    private fun offerStickers() {
+        val takesThem = field.kind == FieldKind.TEXT && field.pictures.isNotEmpty() && KiboPrefs.STICKER_SUGGESTIONS.get(context)
+        // The start of a longer word is not the word.
+        val offered = if (!takesThem || textAfter().firstOrNull()?.isLetterOrDigit() == true) emptyList()
+        else Stickers.calledBy(context, textBefore()).filter { Stickers.kindToSend(it, field.pictures) != null }
+        bar()?.offerStickers(offered.take(MAX_STICKERS))
+    }
+
     /** The words a swipe reads as, the one it wrote first. */
     fun showGlided(readings: List<String>) {
+        offerStickers()
         caseOffer = null
         glideReadings = readings
         bar()?.updateSuggestions(conversionSlots(readings.first(), textBefore()) ?: readings, willAutoReplace = false)
@@ -293,5 +306,10 @@ internal class WordSuggestions(
         return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), 3).map {
             if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
         }
+    }
+
+    private companion object {
+        /** More would leave the words no room. */
+        const val MAX_STICKERS = 2
     }
 }

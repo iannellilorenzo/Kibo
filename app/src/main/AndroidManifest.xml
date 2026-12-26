@@ -64,6 +64,14 @@
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".StickerWordsActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Kibo.OverApp" />
+
         <!-- Apart from the screen it opens, to be turned off in the settings. -->
         <activity-alias
             android:name=".ShareStickers"

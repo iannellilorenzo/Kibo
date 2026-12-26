@@ -123,17 +123,13 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun addTile() = context.panelIcon(R.drawable.ic_sticker_add, R.string.sticker_add, palette.keyText).apply {
         background = host.keyBackground(KeySpec.STYLE_ACTION)
-        onTap {
-            try {
-                context.startActivity(
-                    Intent(context, StickerPickerActivity::class.java)
-                        .putExtra(StickerPickerActivity.EXTRA_FOLDER, folder)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } catch (_: ActivityNotFoundException) {
-                // Until the phone is first unlocked there are no pictures to pick, nor the screen that asks for them.
-            }
-        }
+        onTap { open(Intent(context, StickerPickerActivity::class.java).putExtra(StickerPickerActivity.EXTRA_FOLDER, folder)) }
+    }
+
+    private fun open(screen: Intent) = try {
+        context.startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        // Until the phone is first unlocked there are no pictures to pick, nor any of these screens.
     }
 
     private fun tile(name: String) = FrameLayout(context).apply {
@@ -234,6 +230,14 @@ internal class StickersPanel(private val host: PanelHost) {
             }
             addView(newFolderButton(chosen), tabSize())
         },
+        context.panelIcon(R.drawable.ic_sticker_words, R.string.sticker_words, palette.keyText).apply {
+            background = host.keyBackground(KeySpec.STYLE_ACTION)
+            onTap {
+                val stickers = chosen.toTypedArray()
+                keepStickersIn(Mode.Browsing)
+                open(Intent(context, StickerWordsActivity::class.java).putExtra(StickerWordsActivity.EXTRA_STICKERS, stickers))
+            }
+        },
         context.panelIcon(R.drawable.ic_sugg_remove, R.string.sticker_delete, palette.keyText).apply {
             background = host.keyBackground(KeySpec.STYLE_ACTION)
             var asked = emptySet<String>()
@@ -266,14 +270,14 @@ internal class StickersPanel(private val host: PanelHost) {
         }, stretched(MATCH).apply { marginStart = dp(4) })
     })
 
-    /** The bar while something is asked: a way out, the [middle], and maybe an [end]. */
-    private fun modeBar(middle: View, end: View? = null) = context.row {
+    /** The bar while something is asked: a way out, the [middle], and maybe something at the [end]. */
+    private fun modeBar(middle: View, vararg end: View) = context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
         addView(context.panelIcon(R.drawable.ic_set_close, R.string.cancel, palette.barText).apply {
             onTap { if (mode is Mode.PickingEmoji) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
         }, LayoutParams(dp(48), MATCH))
         addView(middle, stretched(MATCH))
-        if (end != null) addView(end, LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
+        for (button in end) addView(button, LayoutParams(dp(52), MATCH).apply { marginStart = dp(4) })
     }
 
     private fun newFolderButton(stickers: Set<String>) =

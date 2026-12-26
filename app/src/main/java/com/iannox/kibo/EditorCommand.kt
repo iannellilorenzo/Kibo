@@ -42,8 +42,8 @@ internal data class Format(val style: TextFormat.Style) : EditorCommand
 /** A clipboard image, by its file name in [KiboClipboardProvider.getImagesDir]. */
 data class PasteImage(val fileName: String) : EditorCommand
 
-/** One of [Stickers], by the name of its file. */
-data class SendSticker(val name: String) : EditorCommand
+/** One of [Stickers], by the name of its file; [byWord] if one of its [StickerWords] offered it. */
+data class SendSticker(val name: String, val byWord: Boolean = false) : EditorCommand
 
 /** Puts the selected text in letters of [style], or takes it out of them. */
 internal data class Decorate(val style: FancyText.Style) : EditorCommand

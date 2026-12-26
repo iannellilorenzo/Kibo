@@ -85,7 +85,8 @@ one each sentence is in. It can also remember a language for each app.
   top.
 - **Stickers:** make them from your own pictures and GIFs, picked from the keyboard or shared from any app, cut
   out what matters, add a white border or a caption as in a meme, and send them in chats like any other. Sort
-  them into folders; the ones you use most come first. All of them fit in one ZIP file, to take to another phone.
+  them into folders; the ones you use most come first. Give one a word, and writing it
+  offers the sticker. All of them fit in one ZIP file, to take to another phone.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.

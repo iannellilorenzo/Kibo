@@ -8,7 +8,7 @@ import android.view.View
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Draws the [KeyLight] of the last keys pressed over the ones in [grid]. Allocates nothing: it follows every press. */
+/** Draws the [KeyLight] of the last keys pressed over the ones in [grid]. Allocates nothing: it follows every press and every move of a glide. */
 internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
     var light = KeyLight()
 

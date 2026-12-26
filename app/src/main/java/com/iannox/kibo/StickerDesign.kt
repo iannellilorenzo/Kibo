@@ -20,11 +20,16 @@ internal class StickerDesign(
     private val borderPct: Int = 0,
     private val caption: StickerCaption? = null
 ) {
+    /** How wide what [cut] keeps is in a sticker [side] pixels wide: the border goes around it. */
+    fun cutSide(side: Float) = side - 2 * borderWidth(side)
+
+    private fun borderWidth(side: Float) = side * borderPct / 100
+
     /** A sticker [side] pixels wide and tall. */
     fun draw(canvas: Canvas, side: Float, picture: Bitmap) {
-        val border = side * borderPct / 100
+        val border = borderWidth(side)
         val area = cut.area(picture.width, picture.height)
-        val scale = (side - 2 * border) / area.side
+        val scale = cutSide(side) / area.side
         val place = Matrix().apply {
             setScale(scale, scale)
             postTranslate(side / 2 - area.centerX * scale, side / 2 - area.centerY * scale)

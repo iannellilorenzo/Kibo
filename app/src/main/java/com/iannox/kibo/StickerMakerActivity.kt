@@ -177,8 +177,7 @@ class StickerMakerActivity : Activity() {
             Shape.WHOLE, Shape.BY_HAND -> StickerCut.Whole
             Shape.SQUARE, Shape.ROUND -> StickerCut.Frame(round = shape == Shape.ROUND)
         }
-        preview.drawing = shape == Shape.BY_HAND
-        preview.layoutParams = preview.layoutParams.apply { height = dp(if (preview.drawing) DRAWING_DP else PREVIEW_DP) }
+        setDrawing(shape == Shape.BY_HAND)
         shapeRows.removeAllViews()
         shapeRows.addView(evenRows(
             Shape.entries.map { choiceButton(getString(it.label), it == shape) { showShape(it) } }, perRow = Shape.entries.size
@@ -189,11 +188,13 @@ class StickerMakerActivity : Activity() {
 
     private fun onCut(picked: StickerCut) {
         cut = picked
-        if (preview.drawing) {
-            preview.drawing = false
-            preview.layoutParams = preview.layoutParams.apply { height = dp(PREVIEW_DP) }
-        }
+        if (preview.drawing) setDrawing(false)
         showDesign()
+    }
+
+    private fun setDrawing(drawing: Boolean) {
+        preview.drawing = drawing
+        preview.layoutParams = preview.layoutParams.apply { height = dp(if (drawing) DRAWING_DP else PREVIEW_DP) }
     }
 
     private fun captionField(hint: Int, action: Int, onText: (String) -> Unit) = EditText(this).apply {

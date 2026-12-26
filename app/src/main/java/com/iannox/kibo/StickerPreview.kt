@@ -78,7 +78,8 @@ internal class StickerPreview(context: Context, private val onCut: (StickerCut) 
     private fun drag(event: MotionEvent) {
         pinch.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1) move(event.x - lastX, event.y - lastY, 1f)
+            // Dragging after a double tap zooms with one finger.
+            MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1 && !pinch.isInProgress) move(event.x - lastX, event.y - lastY, 1f)
             // The finger that stays is not where the other one was.
             MotionEvent.ACTION_POINTER_UP -> {
                 val left = if (event.actionIndex == 0) 1 else 0
@@ -94,7 +95,8 @@ internal class StickerPreview(context: Context, private val onCut: (StickerCut) 
     private fun move(dx: Float, dy: Float, scale: Float) {
         val picture = picture ?: return
         val frame = design.cut as? StickerCut.Frame ?: return
-        onCut(frame.moved(dx / side, dy / side, scale, picture.width, picture.height))
+        val shown = design.cutSide(side)
+        onCut(frame.moved(dx / shown, dy / shown, scale, picture.width, picture.height))
     }
 
     private fun draw(event: MotionEvent) {
@@ -107,7 +109,8 @@ internal class StickerPreview(context: Context, private val onCut: (StickerCut) 
                 for (h in 0 until event.historySize) addPoint(event.getHistoricalX(h), event.getHistoricalY(h))
                 addPoint(event.x, event.y)
             }
-            MotionEvent.ACTION_UP -> {
+            // With another finger still down, the line would jump to it.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (event.actionIndex == 0) {
                 val outline = outline()
                 clearLine()
                 if (outline != null) onCut(outline)

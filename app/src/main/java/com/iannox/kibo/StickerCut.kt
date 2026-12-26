@@ -70,7 +70,8 @@ internal sealed interface StickerCut {
             fun of(xs: FloatArray, ys: FloatArray): Outline? {
                 if (xs.size < 3) return null
                 fun inside(values: FloatArray) = FloatArray(values.size) { values[it].coerceIn(0f, 1f) }
-                val (keptX, keptY) = inside(xs) to inside(ys)
+                val keptX = inside(xs)
+                val keptY = inside(ys)
                 val isLine = keptX.max() - keptX.min() < SMALLEST || keptY.max() - keptY.min() < SMALLEST
                 return if (isLine) null else Outline(keptX, keptY)
             }

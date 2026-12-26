@@ -189,6 +189,7 @@ class KiboImeService : InputMethodService() {
         )
 
         view.onSuggestionPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
+        view.onShiftPressed = { write(writer::onShiftPressed) }
         view.onRemoveSuggestion = writer::onSuggestionRemoved
         view.onUndoRemoveSuggestion = writer::onRemovalUndone
 

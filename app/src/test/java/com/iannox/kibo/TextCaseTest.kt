@@ -38,6 +38,19 @@ class TextCaseTest {
     }
 
     @Test
+    fun shiftPutsAWordInItsOwnCaseAndTakesItBack() {
+        fun cases(word: String) = listOf(KrustBridge.SHIFT_ONCE, KrustBridge.SHIFT_CAPS, KrustBridge.SHIFT_OFF)
+            .map { TextCase.forShift(word, it) }
+        assertEquals(listOf("Ciao", "CIAO", null), cases("ciao"))
+        assertEquals(listOf("ciao", "CIAO", "ciao"), cases("Ciao"))
+        assertEquals(listOf("Ciao", "ciao", "ciao"), cases("CIAO"))
+        assertEquals(listOf("Ciao", "CIAO", "ciao"), cases("cIAO"))
+        assertEquals(listOf("L'ho", "L'HO", null), cases("l'ho"))
+        assertEquals(listOf("A", "A", null), cases("a"))
+        assertEquals(listOf(null, null, null), cases(""))
+    }
+
+    @Test
     fun theSelectionStaysOnTheText() {
         val text = FakeTextField("dico [ciao a te] ora").apply { extracts = true }
         val editor = CursorEditor {}

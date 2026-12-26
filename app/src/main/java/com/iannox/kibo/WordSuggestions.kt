@@ -38,6 +38,13 @@ internal class WordSuggestions(
     private var syncedCorrection: Correction? = null
     private var followed: Pair<List<String>, String>? = null
 
+    /** What the bar shows of the last glide. */
+    private var glideReadings = emptyList<String>()
+    private var caseOffer: CaseOffer? = null
+
+    /** [text] is the word at the cursor in another case, offered while [before] is what comes before it. */
+    private class CaseOffer(val before: String, val text: String)
+
     /** [text] takes the place of [original], the end of what is before the cursor. */
     class Correction(val original: String, val text: String)
 
@@ -46,6 +53,7 @@ internal class WordSuggestions(
         syncedBefore = null
         syncedLangs = emptyList()
         syncedCorrection = null
+        caseOffer = null
     }
 
     /** The word is done, or gone: nothing to suggest until the next key. */
@@ -69,6 +77,9 @@ internal class WordSuggestions(
 
         val languages = KiboPrefs.getWritingLanguages(context)
         val before = textBefore()
+        // The app may tell only now of the letter typed before Shift.
+        if (caseOffer?.before == before) return
+        caseOffer = null
         val token = before.takeLastWhile { !it.isWhitespace() }
         val word = TextScan.wordAtEnd(before)
         // The bar keeps a glide's alternatives until its word gets its space.
@@ -119,6 +130,36 @@ internal class WordSuggestions(
         }
         val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
         bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
+    }
+
+    /** The words a swipe reads as, the one it wrote first. */
+    fun showGlided(readings: List<String>) {
+        caseOffer = null
+        glideReadings = readings
+        bar()?.updateSuggestions(readings, willAutoReplace = false)
+    }
+
+    /** The swiped word is now in the case of [like], and so are the others it may be swapped for. */
+    fun recaseGlided(like: String) {
+        glideReadings = glideReadings.map { TextCase.like(like, it) }
+    }
+
+    val offersCase: Boolean get() = caseOffer != null
+
+    fun isCaseOffer(word: String): Boolean = caseOffer?.text == word
+
+    /** Offers [text], the word at the cursor in another case. What Space would correct stays beside it. */
+    fun offerCase(text: String) {
+        val before = textBefore()
+        val correction = if (glidedWord.ends(before)) null else correctionOf(before)?.text
+        caseOffer = CaseOffer(before, text)
+        bar()?.updateSuggestions(listOfNotNull(text, correction).distinct(), willAutoReplace = false)
+    }
+
+    /** Back to what the bar showed before the offer. */
+    fun endCaseOffer() {
+        refresh()
+        if (glidedWord.ends(textBefore())) showGlided(glideReadings)
     }
 
     /** Once a word: what the sentence is in only matters with several languages, and changes with its words. */

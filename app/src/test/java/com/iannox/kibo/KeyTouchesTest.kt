@@ -214,6 +214,7 @@ class KeyTouchesTest {
         val text = StringBuilder()
         /** What happened besides typing, in order. */
         val events = ArrayList<String>()
+        var shiftPresses = 0
         val pressed = HashSet<Int>()
         val clicks = ArrayList<Int>()
         val haptics = ArrayList<Int>()
@@ -282,6 +283,8 @@ class KeyTouchesTest {
             if (textSelected) events += "case"
             return textSelected
         }
+
+        override fun shiftPressed() { shiftPresses++ }
 
         // As the view does: whatever was held belongs to keys that are gone.
         override fun render() {
@@ -495,6 +498,17 @@ class KeyTouchesTest {
         type("a")
         assertEquals("a", typed())
         assertNothingHeld()
+    }
+
+    @Test
+    fun shiftIsToldOncePressedAndNotWhenALetterUsesItUp() {
+        tap(at(KrustBridge.KEY_SHIFT))
+        assertEquals(1, keyboard.shiftPresses)
+        type("ab")
+        assertEquals(1, keyboard.shiftPresses)
+        keyboard.textSelected = true
+        tap(at(KrustBridge.KEY_SHIFT))
+        assertEquals("the selection took it", 1, keyboard.shiftPresses)
     }
 
     @Test

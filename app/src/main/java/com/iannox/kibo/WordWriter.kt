@@ -416,7 +416,7 @@ internal class WordWriter(
         val glide = glidedWord.write(ic, top, previousWord(0), candidates)
         learning.onGlided(glide, bar()?.lastGlideTrace)
         bar()?.clearLetterTaps()
-        bar()?.updateSuggestions(shiftedWords, willAutoReplace = false)
+        suggestions.showGlided(shiftedWords)
     }
 
     private fun applyShiftToWord(word: String, shiftState: Int): String = when {
@@ -425,7 +425,67 @@ internal class WordWriter(
         else -> word
     }
 
+    /**
+     * Shift was pressed: with the cursor in a word or beside it, the bar offers that word in the
+     * case the key now shows. False when there is nothing to offer.
+     */
+    fun onShiftPressed(): Boolean {
+        val ic = connection() ?: return false
+        if (field.literal || !KiboPrefs.SUGGESTIONS_ENABLED.get(context) || !KiboPrefs.SHIFT_WORD_CASE.get(context)) return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        val (start, rest) = wordAround(ic)
+        val word = start + rest
+        // Shift may have come on by itself at the start of a sentence: the first press then turns it
+        // off, but a capital is what the word lacks.
+        val recased = TextCase.forShift(word, engine.getShiftState())
+            ?: TextCase.forShift(word, KrustBridge.SHIFT_ONCE).takeUnless { suggestions.offersCase }
+        if (recased != null) {
+            corrections.leave()
+            suggestions.offerCase(recased)
+            return true
+        }
+        if (suggestions.offersCase) {
+            suggestions.endCaseOffer()
+            corrections.land(ic, cursorIn(ic) ?: -1)
+        }
+        return false
+    }
+
+    /** The word the cursor is in or beside, in its parts before and after it. */
+    private fun wordAround(ic: InputConnection): Pair<String, String> {
+        val after = textAfter(ic)
+        return TextScan.wordAtEnd(textBefore()) to after.take(TextScan.restOfWord(after))
+    }
+
+    /** Puts the word at the cursor in the case of [recased]. The cursor stays where it was in it. */
+    private fun recaseWord(recased: String) {
+        val ic = connection() ?: return
+        val (start, rest) = wordAround(ic)
+        if (!(start + rest).equals(recased, ignoreCase = true)) return suggestions.refresh()
+        val cursor = cursorIn(ic)
+        val glided = rest.isEmpty() && glidedWord.isAtCursor(ic)
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(start.length, rest.length)
+            ic.commitText(recased, 1)
+            if (rest.isNotEmpty() && cursor != null) ic.setSelection(cursor, cursor)
+        } finally {
+            ic.endBatchEdit()
+        }
+        if (glided) {
+            glidedWord.onRecased(recased)
+            suggestions.recaseGlided(like = recased)
+        }
+        // Shift was for this word, not for the next letter. Caps lock stays.
+        if (engine.setAutoShift(false)) bar()?.updateShiftVisuals()
+        suggestions.endCaseOffer()
+    }
+
     fun onSuggestionPicked(chosenWord: String) {
+        if (suggestions.isCaseOffer(chosenWord)) {
+            recaseWord(chosenWord)
+            return
+        }
         if (corrections.active != null) {
             replaceActiveCorrection(chosenWord, reverting = false)
             return

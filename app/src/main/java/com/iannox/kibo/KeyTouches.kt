@@ -49,6 +49,9 @@ internal interface TouchedKeyboard {
     /** False when no text is selected. */
     fun changeSelectionCase(): Boolean
 
+    /** Shift changed, by its own key. */
+    fun shiftPressed()
+
     /** Rebuilds the page, which ends every touch with [KeyTouches.cancel]. */
     fun render()
 
@@ -202,6 +205,7 @@ internal class KeyTouches(
             press(pointerId, key, x, y, deletes = actionOf(command) == KrustBridge.ACTION_BACKSPACE)
         }
         dispatch(command)
+        if (code == KrustBridge.KEY_SHIFT) keyboard.shiftPressed()
 
         // Counted only now: a command that rebuilt the page let go of every finger.
         val alone = fingersDown == 1

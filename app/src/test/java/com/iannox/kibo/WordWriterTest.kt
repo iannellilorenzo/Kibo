@@ -36,7 +36,11 @@ class WordWriterTest {
             followed += recent
         }
         override fun getShiftState() = shift
-        override fun setAutoShift(capitalize: Boolean) = false
+        override fun setAutoShift(capitalize: Boolean): Boolean {
+            if (capitalize || shift != KrustBridge.SHIFT_ONCE) return false
+            shift = KrustBridge.SHIFT_OFF
+            return true
+        }
         var action = 0
         override fun getImeAction() = action
         override fun safeLearnableWord(word: String) = word.substringAfterLast('\'')
@@ -112,6 +116,10 @@ class WordWriterTest {
     private fun pick(word: String) = edit { writer.onSuggestionPicked(word) }
     private fun glide(vararg words: String, shift: Int = KrustBridge.SHIFT_OFF) =
         edit { writer.onGlide(words.toList(), initialCharCommitted = false, shiftState = shift, isFinal = true) }
+    private fun shift(state: Int): Boolean {
+        engine.shift = state
+        return writer.onShiftPressed()
+    }
     private fun tapAt(position: Int) = edit { text.setSelection(position, position) }
 
     private fun shows(expected: String) = assertEquals(expected, text.toString())
@@ -1045,5 +1053,121 @@ class WordWriterTest {
         writer.resumeField()
         type(",")
         shows("hello the, |")
+    }
+
+    @Test
+    fun shiftOffersTheWordAtTheCursorInItsCase() {
+        type("ciao")
+        assertTrue(shift(KrustBridge.SHIFT_ONCE))
+        assertEquals("Ciao", bar.shown.first())
+        assertFalse(bar.replaces)
+        assertTrue(shift(KrustBridge.SHIFT_CAPS))
+        assertEquals("CIAO", bar.shown.first())
+        pick("CIAO")
+        shows("CIAO|")
+        assertEquals("caps lock stays", KrustBridge.SHIFT_CAPS, engine.shift)
+        assertTrue(shift(KrustBridge.SHIFT_OFF))
+        pick("ciao")
+        shows("ciao|")
+    }
+
+    @Test
+    fun aWordRecasedInTheTextKeepsTheCursorAndTheSpaces() {
+        for ((before, after) in listOf("dico |ciao a te" to "dico |Ciao a te", "dico ci|ao a te" to "dico Ci|ao a te", "dico ciao|, a te" to "dico Ciao|, a te")) {
+            openField(before)
+            assertTrue(shift(KrustBridge.SHIFT_ONCE))
+            pick("Ciao")
+            shows(after)
+            assertEquals("the capital is used up", KrustBridge.SHIFT_OFF, engine.shift)
+        }
+        assertEquals(emptySet<String>(), learned())
+    }
+
+    @Test
+    fun shiftTurnedOffAgainBringsTheSuggestionsBack() {
+        type("teh")
+        val usual = bar.shown
+        shift(KrustBridge.SHIFT_ONCE)
+        assertEquals("what Space writes is still in sight", listOf("Teh", "the"), bar.shown)
+        shift(KrustBridge.SHIFT_CAPS)
+        assertFalse(shift(KrustBridge.SHIFT_OFF))
+        assertEquals(usual, bar.shown)
+        assertTrue(bar.replaces)
+        shift(KrustBridge.SHIFT_ONCE)
+        type(" ")
+        shows("the |")
+    }
+
+    @Test
+    fun shiftTurnedOffWhereACapitalWasDueOffersItAllTheSame() {
+        openField("|ciao")
+        assertTrue(shift(KrustBridge.SHIFT_OFF))
+        assertEquals(listOf("Ciao"), bar.shown)
+        assertFalse(shift(KrustBridge.SHIFT_OFF))
+    }
+
+    @Test
+    fun aSwipedWordCanBeRecasedAndStillWaitsForItsSpace() {
+        glide("ciao", "ciò")
+        shift(KrustBridge.SHIFT_ONCE)
+        assertEquals(listOf("Ciao"), bar.shown)
+        shift(KrustBridge.SHIFT_CAPS)
+        shift(KrustBridge.SHIFT_OFF)
+        assertEquals(listOf("ciao", "ciò"), bar.shown)
+        shift(KrustBridge.SHIFT_ONCE)
+        pick("Ciao")
+        shows("Ciao|")
+        assertEquals("the others follow", listOf("Ciao", "Ciò"), bar.shown)
+        pick("Ciò")
+        shows("Ciò|")
+        type("a")
+        shows("Ciò a|")
+        openField("dell'|")
+        glide("acqua")
+        shift(KrustBridge.SHIFT_CAPS)
+        pick("DELL'ACQUA")
+        shows("DELL'ACQUA|")
+        backspace()
+        shows("DELL'|")
+    }
+
+    @Test
+    fun aCorrectedWordCanBeRecasedToo() {
+        type("teh ")
+        tapAt(2)
+        assertEquals("teh", bar.original)
+        assertTrue(shift(KrustBridge.SHIFT_CAPS))
+        assertNull(bar.original)
+        pick("THE")
+        shows("TH|E ")
+        openField()
+        type("teh ")
+        tapAt(2)
+        shift(KrustBridge.SHIFT_ONCE)
+        shift(KrustBridge.SHIFT_OFF)
+        assertEquals("teh", bar.original)
+    }
+
+    @Test
+    fun shiftOffersNothingAwayFromAWordInAPasswordOrOnceTurnedOff() {
+        openField("ciao |")
+        assertFalse(shift(KrustBridge.SHIFT_ONCE))
+        openField("[12]")
+        assertFalse(shift(KrustBridge.SHIFT_ONCE))
+        openField("ciao|", WritingField(kind = FieldKind.PASSWORD))
+        assertFalse(shift(KrustBridge.SHIFT_ONCE))
+        set("shift_word_case", false)
+        openField("ciao|")
+        assertFalse(shift(KrustBridge.SHIFT_ONCE))
+    }
+
+    @Test
+    fun aLetterAfterShiftGoesBackToTheUsualSuggestions() {
+        type("c")
+        shift(KrustBridge.SHIFT_ONCE)
+        writer.onSelectionChanged(0, 0, 1, 1)
+        assertEquals("told late of the letter before", "C", bar.shown.first())
+        type("d")
+        assertEquals(listOf("cd"), bar.shown)
     }
 }

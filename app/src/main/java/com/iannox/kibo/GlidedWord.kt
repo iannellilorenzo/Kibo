@@ -49,6 +49,11 @@ internal class GlidedWord {
         return replaced
     }
 
+    /** The text at the cursor now reads [text], the same in another case: the word goes on waiting. */
+    fun onRecased(text: String) {
+        waiting = waiting?.let { Glide(it.prevWord, text.takeLast(it.word.length), it.readings) }
+    }
+
     /** A key is being handled: the word at the cursor, if it is the glided one, stops waiting. */
     fun take(ic: InputConnection): Glide? = atCursor(ic).also { clear() }
 

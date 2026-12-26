@@ -184,6 +184,10 @@ class KeyboardView(
         // Not in a password, whose dots would not show the change.
         override fun changeSelectionCase() =
             panel != Panel.EMOJI_SEARCH && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
+        override fun shiftPressed() {
+            // A word is worth more than an offer for a field already written in.
+            if (panel != Panel.EMOJI_SEARCH && onShiftPressed?.invoke() == true) suggestionBar.preferWords()
+        }
         override fun render() = renderLayout()
         override fun renderSoon() = this@KeyboardView.renderSoon()
         override fun updateShift() = updateShiftVisuals()
@@ -833,6 +837,8 @@ class KeyboardView(
 
     override fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray> = touches.letterTaps.ofWord(wordLen)
 
+    /** Shift was pressed with no text selected. True when the bar offers a word for it. */
+    var onShiftPressed: (() -> Boolean)? = null
     var onRevertAutoCorrect: ((String) -> Unit)? = null
     var onDismissAutoCorrectRevert: (() -> Unit)? = null
 

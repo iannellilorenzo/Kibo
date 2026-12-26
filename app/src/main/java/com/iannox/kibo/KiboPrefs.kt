@@ -554,8 +554,15 @@ object KiboPrefs {
 
     val OWN_THEME = int("own_theme", 0, group = SettingsGroup.APPEARANCE)
 
-    /** Two themes instead, taking turns with the phone's own light and dark: see [ThemeSlot]. */
+    /** Two themes instead, taking turns as [THEME_TURNS] tells: see [ThemeSlot]. */
     val THEME_FOLLOWS_PHONE = bool("theme_follows_phone", false, SettingsGroup.APPEARANCE)
+
+    /** With the phone's own light and dark, or by one of [ThemeHours]. */
+    val THEME_TURNS = int("theme_turns", ThemeHours.AS_PHONE, ThemeHours.AS_PHONE..ThemeHours.BY_SUN, SettingsGroup.APPEARANCE)
+    // In minutes from midnight.
+    val THEME_DAY_FROM = int("theme_day_from", 7 * 60, 0 until DayHours.MINUTES, SettingsGroup.APPEARANCE)
+    val THEME_NIGHT_FROM = int("theme_night_from", 20 * 60, 0 until DayHours.MINUTES, SettingsGroup.APPEARANCE)
+    val THEME_SUN_SHIFT_MIN = int("theme_sun_shift_min", 0, -120..120, SettingsGroup.APPEARANCE)
     val LIGHT_THEME_MODE = int("light_theme_mode", THEME_LIGHT, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
     val LIGHT_OWN_THEME = int("light_own_theme", 0, group = SettingsGroup.APPEARANCE)
     val DARK_THEME_MODE = int("dark_theme_mode", THEME_DARK, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)

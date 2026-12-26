@@ -23,13 +23,9 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     refreshCornerChars()
 
     val themes = ThemeSection(this).also { themeSection = it }
-    val themeFollowsPhone = switchRow(R.string.theme_follows_phone, R.string.theme_follows_phone_desc, KiboPrefs.THEME_FOLLOWS_PHONE) { on ->
-        if (on) ThemeSlot.startPair(this, now = ThemeSlot.current(this))
-        themes.show(null)
-    }
 
     val body = column {
-        addGroup(themeFollowsPhone)
+        addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
         addGroup(themes.view)
         addGroup(createAppThemesRow())
         addGroup(KeyLightSection(this@createAppearanceCard).view)

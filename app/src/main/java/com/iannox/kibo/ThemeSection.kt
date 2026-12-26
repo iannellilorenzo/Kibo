@@ -40,8 +40,12 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.removeAllViews()
         val slot = shownThemeSlot
         if (slot != ThemeSlot.ALWAYS) {
-            val phone = listOf(ThemeSlot.LIGHT to getString(R.string.phone_light), ThemeSlot.DARK to getString(R.string.phone_dark))
-            view.addView(choiceButtons(phone, initial = slot, radiusDp = 20, onPick = ::show).apply { setPadding(0, dp(6), 0, dp(12)) })
+            val byPhone = KiboPrefs.THEME_TURNS.get(this) == ThemeHours.AS_PHONE
+            val pair = listOf(
+                ThemeSlot.LIGHT to getString(if (byPhone) R.string.phone_light else R.string.theme_of_day),
+                ThemeSlot.DARK to getString(if (byPhone) R.string.phone_dark else R.string.theme_of_night)
+            )
+            view.addView(choiceButtons(pair, initial = slot, radiusDp = 20, onPick = ::show).apply { setPadding(0, dp(6), 0, dp(12)) })
         }
         val active = OwnThemes.active(this, slot)
         val buttons = choiceButtons(builtInThemes(), initial = slot.mode.get(this), radiusDp = 20) { theme ->

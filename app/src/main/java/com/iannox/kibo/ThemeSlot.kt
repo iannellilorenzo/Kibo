@@ -3,12 +3,12 @@ package com.iannox.kibo
 import android.content.Context
 import android.content.res.Configuration
 
-/** Where a choice of theme is kept: one for good, or one for each way the phone looks. */
+/** Where a choice of theme is kept: one for good, or two that take turns. */
 enum class ThemeSlot(
     val mode: KiboPrefs.IntSetting,
     /** Which of [OwnThemes] is on with [KiboPrefs.THEME_OWN]. */
     val own: KiboPrefs.IntSetting,
-    /** How the phone looks while it is on, null for either way. */
+    /** Which of the two it is, null for the one kept for good. */
     val night: Boolean?
 ) {
     ALWAYS(KiboPrefs.THEME_MODE, KiboPrefs.OWN_THEME, night = null),
@@ -21,14 +21,18 @@ enum class ThemeSlot(
         /** The one of the moment, in every app without a theme of its own. */
         fun current(context: Context): ThemeSlot = when {
             !KiboPrefs.THEME_FOLLOWS_PHONE.get(context) -> ALWAYS
-            // The app's own context: Settings may be forced dark by its AMOLED option.
-            context.applicationContext.isNight() -> DARK
+            isDarkTurn(context) -> DARK
             else -> LIGHT
         }
 
+        private fun isDarkTurn(context: Context) =
+            if (KiboPrefs.THEME_TURNS.get(context) != ThemeHours.AS_PHONE) ThemeHours.isNight(context)
+            // The app's own context: Settings may be forced dark by its AMOLED option.
+            else context.applicationContext.isNight()
+
         fun inUse(context: Context) = if (KiboPrefs.THEME_FOLLOWS_PHONE.get(context)) listOf(LIGHT, DARK) else listOf(ALWAYS)
 
-        /** The first time there are two themes, the one for how the phone looks [now] is the one already on. */
+        /** The first time there are two themes, the one for [now] is the one already on. */
         fun startPair(context: Context, now: ThemeSlot) {
             if (listOf(LIGHT, DARK).any { KiboPrefs.prefs(context).contains(it.mode.key) }) return
             now.own.set(context, ALWAYS.own.get(context))

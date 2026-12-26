@@ -395,6 +395,20 @@ class KiboImeService : InputMethodService() {
         super.onWindowShown()
         KiboPrefs.syncToRust(this)
         reloadKeyboard()
+        awaitThemeTurn()
+    }
+
+    private val clock = Handler(Looper.getMainLooper())
+
+    /** The other theme takes over at its hour even under the user's fingers. */
+    private fun awaitThemeTurn() {
+        clock.removeCallbacksAndMessages(null)
+        val wait = ThemeHours.msToTurn(this) ?: return
+        clock.postDelayed({
+            reloadKeyboard()
+            keyboardView?.renderSoon()
+            awaitThemeTurn()
+        }, wait)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -525,6 +539,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        clock.removeCallbacksAndMessages(null)
         // Many apps close the keyboard as they turn: what it showed is for when it opens again.
         turn?.run {
             page = keyboardView?.openPage

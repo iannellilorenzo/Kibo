@@ -82,6 +82,20 @@
     <string name="sticker_folder_change_emoji">Cambia emoji</string>
     <string name="sticker_folder_delete">Elimina cartella</string>
     <string name="sticker_folder_deleted">Gli sticker restano tra tutti gli altri</string>
+    <string name="sticker_folder">Cartella</string>
+    <string name="sticker_folder_desc">Dove metterlo, oltre che tra tutti gli sticker</string>
+    <string name="sticker_folder_none">Nessuna</string>
+    <string name="sticker_text_top">Testo in alto</string>
+    <string name="sticker_text_bottom">Testo in basso</string>
+    <string name="sticker_text_small">Piccolo</string>
+    <string name="sticker_text_medium">Medio</string>
+    <string name="sticker_text_large">Grande</string>
+    <string name="sticker_text_color">Colore del testo</string>
+    <string name="sticker_text_font_meme">Meme</string>
+    <string name="sticker_text_caps">Tutto maiuscolo</string>
+    <string name="sticker_text_still_only">Si muove, quindi si può solo aggiungere così com\'è</string>
+    <string name="sticker_no_picture">Non c\'è nessuna foto da cui fare uno sticker</string>
+    <string name="stickers_added">Aggiunto agli sticker di Kibo</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
     <string name="tool_cursor_right">Cursore a destra</string>
@@ -511,6 +525,10 @@
     <string name="sticker_order_desc">Nei più usati, gli usi recenti contano più di quelli vecchi</string>
     <string name="stickers_most_used">Più usati</string>
     <string name="stickers_last_used">Ultimi usati</string>
+    <string name="sticker_text">Scritte sui nuovi sticker</string>
+    <string name="sticker_text_desc">Scegliendo una sola foto puoi aggiungere del testo, come nei meme</string>
+    <string name="sticker_share">Sticker da altre app</string>
+    <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto</string>
     <string name="key_row_height">Altezza delle righe</string>
     <string name="key_row_height_desc">Altezza di ogni riga della tastiera</string>
     <string name="bottom_padding">Spazio in basso</string>
@@ -666,6 +684,10 @@
     <plurals name="stickers_delete_again">
         <item quantity="one">Tocca ancora per eliminarlo</item>
         <item quantity="other">Tocca ancora per eliminare %d sticker</item>
+    </plurals>
+    <plurals name="stickers_new">
+        <item quantity="one">Nuovo sticker</item>
+        <item quantity="other">%d nuovi sticker</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">Una foto non è stata aggiunta</item>

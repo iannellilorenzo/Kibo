@@ -12,7 +12,7 @@ import java.io.IOException
 /** The pictures the user made stickers of, copied where the keyboard can always read them. */
 internal object Stickers {
     private const val WEBP = "image/webp"
-    private const val GIF = "image/gif"
+    const val GIF = "image/gif"
     private const val PNG = "image/png"
 
     /** How WhatsApp calls a picture it should show as a sticker and not as a photo. */
@@ -35,16 +35,25 @@ internal object Stickers {
         return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, folder)
     }
 
-    /** Puts [picture] in one of the [StickerFolders], or in none. Not for the main thread. */
-    fun add(context: Context, picture: Uri, folder: Int) {
-        var animated: String? = null
+    /** A picture as large as fits in a sticker. If it moves and can be kept so, the first moment of it, and [movesAs] its kind. */
+    class Picture(val bitmap: Bitmap, val movesAs: String?)
+
+    /** Not for the main thread. */
+    fun read(context: Context, picture: Uri): Picture {
+        var movesAs: String? = null
         val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture)) { info ->
-            if (info.isAnimated) animated = info.mimeType
+            if (info.isAnimated && (info.mimeType == GIF || info.mimeType == WEBP)) movesAs = info.mimeType
         }
-        val (ending, bytes) = when (animated) {
+        return Picture(bitmap, movesAs)
+    }
+
+    /** Puts [picture] in one of the [StickerFolders], or in none, with [caption] over it if it does not move. Not for the main thread. */
+    fun add(context: Context, picture: Uri, folder: Int, caption: StickerCaption? = null) {
+        val read = read(context, picture)
+        val (ending, bytes) = when (read.movesAs) {
             GIF -> ".gif" to readAnimated(context, picture)
             WEBP -> ANIMATED to readAnimated(context, picture)
-            else -> STILL to square(bitmap)
+            else -> STILL to square(read.bitmap, caption)
         }
         val name = "${System.nanoTime()}$ending"
         write(File(folder(context), name), bytes)
@@ -89,9 +98,11 @@ internal object Stickers {
         }
     }
 
-    private fun square(picture: Bitmap): ByteArray {
+    private fun square(picture: Bitmap, caption: StickerCaption?): ByteArray {
         val sticker = Bitmap.createBitmap(SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888)
-        Canvas(sticker).drawBitmap(picture, (SIDE_PX - picture.width) / 2f, (SIDE_PX - picture.height) / 2f, null)
+        val canvas = Canvas(sticker)
+        canvas.drawBitmap(picture, (SIDE_PX - picture.width) / 2f, (SIDE_PX - picture.height) / 2f, null)
+        caption?.draw(canvas, SIDE_PX.toFloat())
         var quality = 90
         while (true) {
             val bytes = sticker.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, quality)

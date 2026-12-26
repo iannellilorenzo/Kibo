@@ -255,6 +255,18 @@ object KiboPrefs {
     const val STICKERS_LAST_USED = 1
     val STICKER_ORDER = int("sticker_order", STICKERS_MOST_USED, STICKERS_MOST_USED..STICKERS_LAST_USED, SettingsGroup.LAYOUT)
 
+    /** Whether a single picture picked for a sticker opens [StickerMakerActivity], to write on it. */
+    val STICKER_TEXT = bool("sticker_text", true, SettingsGroup.LAYOUT)
+
+    /** Whether other apps can share pictures to Kibo. */
+    val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.LAYOUT) { context, _ -> StickerMakerActivity.syncSharing(context) }
+
+    // How the words on a sticker look, picked where they are written: no page of settings to reset holds them.
+    val CAPTION_SIZE_PCT = int("caption_size_pct", 100, 50..150, group = null)
+    val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
+    val CAPTION_CAPS = bool("caption_caps", true, group = null)
+    val CAPTION_FONT = int("caption_font", StickerCaption.MEME_FONT, group = null)
+
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
     val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.LAYOUT)
 

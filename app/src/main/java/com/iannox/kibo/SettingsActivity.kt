@@ -119,6 +119,8 @@ class SettingsActivity : Activity() {
         savedInstanceState?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         KiboPrefs.syncToRust(this)
+        // A reset or an import, which lead here, may have changed it.
+        StickerMakerActivity.syncSharing(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
         KiboDictionaryLoader.ensureLoadedAsync(this)
 

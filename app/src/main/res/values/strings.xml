@@ -83,6 +83,20 @@
     <string name="sticker_folder_change_emoji">Change emoji</string>
     <string name="sticker_folder_delete">Delete folder</string>
     <string name="sticker_folder_deleted">The stickers are still among all</string>
+    <string name="sticker_folder">Folder</string>
+    <string name="sticker_folder_desc">Where to put it, besides all the stickers</string>
+    <string name="sticker_folder_none">None</string>
+    <string name="sticker_text_top">Text at the top</string>
+    <string name="sticker_text_bottom">Text at the bottom</string>
+    <string name="sticker_text_small">Small</string>
+    <string name="sticker_text_medium">Medium</string>
+    <string name="sticker_text_large">Large</string>
+    <string name="sticker_text_color">Color of the text</string>
+    <string name="sticker_text_font_meme">Meme</string>
+    <string name="sticker_text_caps">All capitals</string>
+    <string name="sticker_text_still_only">It moves, so it can only be added as it is</string>
+    <string name="sticker_no_picture">There is no picture to make a sticker of</string>
+    <string name="stickers_added">Added to Kibo\'s stickers</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
     <string name="tool_cursor_right">Move cursor right</string>
@@ -512,6 +526,10 @@
     <string name="sticker_order_desc">In the most used, recent uses count more than old ones</string>
     <string name="stickers_most_used">Most used</string>
     <string name="stickers_last_used">Last used</string>
+    <string name="sticker_text">Write on new stickers</string>
+    <string name="sticker_text_desc">Picking a single picture offers to add text, as in a meme</string>
+    <string name="sticker_share">Stickers from other apps</string>
+    <string name="sticker_share_desc">Kibo is among the apps you can share a picture to</string>
     <string name="key_row_height">Key row height</string>
     <string name="key_row_height_desc">Vertical height of each keyboard row</string>
     <string name="bottom_padding">Bottom padding</string>
@@ -667,6 +685,10 @@
     <plurals name="stickers_delete_again">
         <item quantity="one">Tap again to delete it</item>
         <item quantity="other">Tap again to delete %d stickers</item>
+    </plurals>
+    <plurals name="stickers_new">
+        <item quantity="one">New sticker</item>
+        <item quantity="other">%d new stickers</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">A picture could not be added</item>

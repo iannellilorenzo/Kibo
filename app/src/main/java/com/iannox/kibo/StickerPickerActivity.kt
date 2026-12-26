@@ -1,12 +1,12 @@
 package com.iannox.kibo
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.widget.Toast
 
 /** Asks for the pictures to make stickers of, over the app being written in: a keyboard can not ask by itself. */
 class StickerPickerActivity : Activity() {
@@ -29,36 +29,30 @@ class StickerPickerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val clip = data?.clipData
         val pictures: List<Uri> = if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
-        if (resultCode != RESULT_OK || pictures.isEmpty()) {
+        if (requestCode == REQ_MAKE || resultCode != RESULT_OK || pictures.isEmpty()) {
             finish()
             return
         }
-        // Finished only once done: the right to read the pictures goes with this screen. The manifest keeps
-        // it from being made anew meanwhile, as the new one would never be told to finish.
-        Thread {
-            val refused = pictures.asReversed().count { !add(it) }
-            runOnUiThread {
-                if (refused > 0) {
-                    val texts = AppLanguage.localize(this).resources
-                    Toast.makeText(this, texts.getQuantityString(R.plurals.stickers_refused, refused, refused), Toast.LENGTH_LONG).show()
-                }
-                finish()
-            }
-        }.start()
-    }
-
-    private fun add(picture: Uri) = try {
-        Stickers.add(this, picture, intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE))
-        true
-    } catch (_: Throwable) {
-        // Broken, too large even for the memory, or no longer there.
-        false
+        val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
+        // Words are for a single picture that does not move.
+        if (pictures.size > 1 || !KiboPrefs.STICKER_TEXT.get(this) || contentResolver.getType(pictures[0]) == Stickers.GIF) {
+            addStickersAndFinish(pictures, folder)
+            return
+        }
+        // It comes back here, which holds the right to read the picture until then.
+        startActivityForResult(
+            Intent(this, StickerMakerActivity::class.java)
+                .putExtra(EXTRA_FOLDER, folder)
+                .apply { clipData = ClipData.newRawUri(null, pictures[0]) },
+            REQ_MAKE
+        )
     }
 
     companion object {
         /** The number of the [StickerFolder] the pictures are for. */
         const val EXTRA_FOLDER = "folder"
         private const val REQ_PICTURES = 1
-        private const val MAX_AT_ONCE = 30
+        private const val REQ_MAKE = 2
+        internal const val MAX_AT_ONCE = 30
     }
 }

@@ -20,7 +20,9 @@ internal data class OwnTheme(
     /** Which part of the photo shows, from its top or left to its other end. */
     val photoPosition: Int = OwnThemes.PHOTO_POSITION.default,
     /** One of [KeyFonts]. */
-    val font: Int = KeyFonts.USUAL
+    val font: Int = KeyFonts.USUAL,
+    /** One of [KeySounds]. */
+    val sound: Int = KeySounds.USUAL
 ) {
     fun palette(hasPhoto: Boolean) = KeyboardPalette(
         background = background,
@@ -134,18 +136,21 @@ internal object OwnThemes {
     /** Also those of themes an imported backup replaced, or picked as Settings closed. */
     fun dropUnusedPhotos(context: Context) = ThemePhotos.keepOnly(context, all(context).map { it.photo })
 
+    /** A theme may come from a Kibo that has more sounds. */
+    fun soundOf(number: Int?) = number?.takeIf { it in KeySounds.USUAL..KeySounds.LAST } ?: KeySounds.USUAL
+
     private fun store(context: Context, themes: List<OwnTheme>) =
         KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()
 
     private fun serialize(theme: OwnTheme) = theme.run {
-        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font).joinToString(SEP)
+        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound).joinToString(SEP)
     }
 
     /** Null for what is not a theme: it may come from a backup edited by hand. */
     private fun parse(entry: String): OwnTheme? {
         val fields = entry.split(SEP)
-        // The font came later.
-        if (fields.size !in 10..11) return null
+        // The font came later, and the sound after it.
+        if (fields.size !in 10..12) return null
         fun number(at: Int) = fields[at].toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
         return OwnTheme(
@@ -159,7 +164,8 @@ internal object OwnThemes {
             keyOpacity = KEY_OPACITY.clamp(number(7)),
             veil = VEIL.clamp(number(8)),
             photoPosition = PHOTO_POSITION.clamp(number(9)),
-            font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL
+            font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL,
+            sound = soundOf(fields.getOrNull(11)?.toIntOrNull())
         )
     }
 }

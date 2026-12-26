@@ -119,6 +119,8 @@ object KiboPrefs {
     val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
     val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)
     val GLIDE_TRAIL_WIDTH_PCT = int("glide_trail_width_pct", 100, 40..250, SettingsGroup.APPEARANCE)
+    /** One of [KeySounds], for every theme without its own. */
+    val KEY_SOUND_KIND = int("key_sound_kind", KeySounds.ANDROID, KeySounds.ANDROID..KeySounds.LAST, SettingsGroup.FEEDBACK)
     val KEY_SOUND_VOLUME_PCT = int("key_sound_volume_pct", 40, 5..100, SettingsGroup.FEEDBACK)
     // Capped at 85% so the side column keeps room for its 48dp buttons on a 360dp-wide phone.
     val ONE_HANDED_WIDTH_PCT = int("one_handed_width_pct", 80, 60..85, SettingsGroup.LAYOUT)

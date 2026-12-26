@@ -24,7 +24,7 @@ internal class KeyFeedback(private val keyboard: View) {
     private var soundModeReadAt = 0L
     private var soundModeAllowsHaptic = true
 
-    fun reloadPreferences() {
+    fun reloadPreferences(theme: ThemePick) {
         val context = keyboard.context
         hapticEnabled = KiboPrefs.HAPTIC_ENABLED.get(context)
         hapticMuteDnd = KiboPrefs.HAPTIC_MUTE_DND.get(context)
@@ -32,6 +32,8 @@ internal class KeyFeedback(private val keyboard: View) {
         hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
         soundEnabled = KiboPrefs.KEY_SOUND.get(context)
         soundVolume = KiboPrefs.KEY_SOUND_VOLUME_PCT.get(context) / 100f
+        // Android's own takes no memory while the sound is off.
+        KeySounds.load(context, if (soundEnabled) KeySounds.of(context, theme) else KeySounds.ANDROID)
         soundModeReadAt = 0L
     }
 
@@ -41,14 +43,7 @@ internal class KeyFeedback(private val keyboard: View) {
     }
 
     fun click(code: Int) {
-        if (!soundEnabled) return
-        val effect = when (code) {
-            ' '.code -> AudioManager.FX_KEYPRESS_SPACEBAR
-            KrustBridge.KEY_BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
-            KrustBridge.KEY_ENTER -> AudioManager.FX_KEYPRESS_RETURN
-            else -> AudioManager.FX_KEYPRESS_STANDARD
-        }
-        audioManager?.playSoundEffect(effect, soundVolume)
+        if (soundEnabled) KeySounds.play(audioManager, code, soundVolume)
     }
 
     private fun allowsHaptic(): Boolean {

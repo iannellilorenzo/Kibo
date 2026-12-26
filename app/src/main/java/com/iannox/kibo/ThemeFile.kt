@@ -31,6 +31,7 @@ internal object ThemeFile {
         .put("veil", theme.veil)
         .put("photoPosition", theme.photoPosition)
         .put("photo", photo?.let(Base64.getEncoder()::encodeToString))
+        .put("sound", theme.sound)
         .put("androidFont", theme.font.takeUnless(KeyFonts::isOwn))
         .put("font", font?.let {
             JSONObject().put("name", it.name).put("files", JSONArray(it.files.files.map(Base64.getEncoder()::encodeToString)))
@@ -57,7 +58,8 @@ internal object ThemeFile {
             keyOpacity = value("keyOpacity", OwnThemes.KEY_OPACITY),
             veil = value("veil", OwnThemes.VEIL),
             photoPosition = value("photoPosition", OwnThemes.PHOTO_POSITION),
-            font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL
+            font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL,
+            sound = OwnThemes.soundOf(root.optInt("sound"))
         )
         val photo = try {
             root.optString("photo").takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode)

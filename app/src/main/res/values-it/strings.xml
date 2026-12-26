@@ -285,7 +285,8 @@
     <string name="font_unknown_archive">Kibo apre gli archivi ZIP e TAR.GZ. Estrai prima questo, poi scegli il font</string>
     <string name="font_without_letters">%1$s non ha lettere: forse è un font di icone</string>
     <string name="theme_font">Font</string>
-    <string name="font_usual">Come gli altri temi</string>
+    <string name="as_other_themes">Come gli altri temi</string>
+    <string name="theme_sound">Suono dei tasti</string>
     <string name="app_theme_none">Come le altre app</string>
     <string name="phone_light">Telefono chiaro</string>
     <string name="phone_dark">Telefono scuro</string>
@@ -398,6 +399,13 @@
     <string name="key_sound_volume_desc">Intensità del clic, rispetto al volume dei suoni di sistema</string>
     <string name="key_press_sound">Suono dei tasti</string>
     <string name="key_press_sound_desc">Un clic a ogni tasto premuto</string>
+    <string name="key_sound_kind">Tipo di suono</string>
+    <string name="key_sound_kind_desc">Toccane uno per sentirlo. Un tuo tema può averne uno suo</string>
+    <string name="sound_android">Di Android</string>
+    <string name="sound_typewriter">Macchina da scrivere</string>
+    <string name="sound_mechanical">Meccanica</string>
+    <string name="sound_drop">Goccia</string>
+    <string name="sound_wood">Legno</string>
     <string name="long_press_delay">Durata della pressione (accenti)</string>
     <string name="long_press_delay_desc">Quanto tenere premuto prima che compaiano i caratteri accentati</string>
     <string name="numpad_long_press_delay">Durata della pressione (tastierino)</string>

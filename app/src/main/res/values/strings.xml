@@ -286,7 +286,8 @@
     <string name="font_unknown_archive">Kibo opens ZIP and TAR.GZ archives. Extract this one first, then pick the font</string>
     <string name="font_without_letters">%1$s has no letters: it may be a font of icons</string>
     <string name="theme_font">Font</string>
-    <string name="font_usual">As the other themes</string>
+    <string name="as_other_themes">As the other themes</string>
+    <string name="theme_sound">Key sound</string>
     <string name="app_theme_none">Same as the other apps</string>
     <string name="phone_light">Phone light</string>
     <string name="phone_dark">Phone dark</string>
@@ -399,6 +400,13 @@
     <string name="key_sound_volume_desc">Loudness of the click, on the system sounds volume</string>
     <string name="key_press_sound">Key press sound</string>
     <string name="key_press_sound_desc">Play a click on every key press</string>
+    <string name="key_sound_kind">Kind of sound</string>
+    <string name="key_sound_kind_desc">Tap one to hear it. A theme of yours can have its own</string>
+    <string name="sound_android">Android\'s</string>
+    <string name="sound_typewriter">Typewriter</string>
+    <string name="sound_mechanical">Mechanical</string>
+    <string name="sound_drop">Drop</string>
+    <string name="sound_wood">Wood</string>
     <string name="long_press_delay">Long-press delay (accents)</string>
     <string name="long_press_delay_desc">Hold duration before accented character popup opens</string>
     <string name="numpad_long_press_delay">Numpad long-press delay</string>

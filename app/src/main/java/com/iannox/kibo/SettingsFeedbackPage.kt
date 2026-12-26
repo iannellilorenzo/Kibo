@@ -10,10 +10,12 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         switchRow(R.string.haptic_mute_silent, R.string.haptic_mute_silent_desc, KiboPrefs.HAPTIC_MUTE_SILENT)
     )
     val soundVolume = sliderRow(R.string.key_sound_volume, R.string.key_sound_volume_desc, KiboPrefs.KEY_SOUND_VOLUME_PCT, "%")
+    val soundKind = titledSection(R.string.key_sound_kind, R.string.key_sound_kind_desc, createSoundButtons(), bottomDp = 6)
     val wordSpeed = sliderRow(R.string.backspace_word_speed, R.string.backspace_word_speed_desc, KiboPrefs.BACKSPACE_WORD_SPEED_MS, "ms")
 
     fun refreshRows() {
         muteRows.forEach { it.setTreeEnabled(KiboPrefs.HAPTIC_ENABLED.get(this)) }
+        soundKind.setTreeEnabled(KiboPrefs.KEY_SOUND.get(this))
         soundVolume.setTreeEnabled(KiboPrefs.KEY_SOUND.get(this))
         wordSpeed.setTreeEnabled(KiboPrefs.BACKSPACE_BY_WORD.get(this))
     }
@@ -22,6 +24,7 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         addGroup(switchRow(R.string.haptic_feedback, R.string.haptic_feedback_desc, KiboPrefs.HAPTIC_ENABLED) { refreshRows() })
         muteRows.forEach { addGroup(it) }
         addGroup(switchRow(R.string.key_press_sound, R.string.key_press_sound_desc, KiboPrefs.KEY_SOUND) { refreshRows() })
+        addGroup(soundKind)
         addGroup(soundVolume)
         addGroup(
             titledSection(R.string.gestures, R.string.gestures_desc, topDp = 0),
@@ -41,6 +44,24 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         group = KiboPrefs.SettingsGroup.FEEDBACK,
         refreshRows = ::refreshRows
     )
+}
+
+/** Each is heard as it is picked. */
+private fun SettingsActivity.createSoundButtons(): View {
+    val rows = column()
+    fun fill() {
+        rows.removeAllViews()
+        val picked = KiboPrefs.KEY_SOUND_KIND.get(this)
+        evenRows(KeySounds.all(this).map { (kind, name) ->
+            choiceButton(name, kind == picked) {
+                KiboPrefs.KEY_SOUND_KIND.set(this, kind)
+                KeySounds.preview(this, kind, KiboPrefs.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
+                fill()
+            }
+        }).forEach(rows::addView)
+    }
+    fill()
+    return rows
 }
 
 private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {

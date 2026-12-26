@@ -117,9 +117,14 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(colorRow(theme, R.string.theme_accent, theme.accent) { copy(accent = it) })
         if (!theme.isReadable) view.addView(rowSubtitle(getString(R.string.theme_hard_to_read), bottomDp = 6))
 
-        val fonts = listOf(KeyFonts.USUAL to getString(R.string.font_usual)) + KeyFonts.all(this)
-        val font = fonts.find { it.first == theme.font } ?: fonts[0]
-        view.addView(buttonsRow(rowTitle(getString(R.string.theme_font)), smallButton(font.second) { pickFont(theme, fonts, font) }, null))
+        view.addView(choiceRow(R.string.theme_font, theme.font, KeyFonts.USUAL, KeyFonts.all(this)) {
+            change(theme) { copy(font = it) }
+        })
+        view.addView(choiceRow(R.string.theme_sound, theme.sound, KeySounds.USUAL, KeySounds.all(this)) {
+            change(theme) { copy(sound = it) }
+            val sound = KeySounds.of(this, ThemePick(KiboPrefs.THEME_OWN, theme.id))
+            KeySounds.preview(this, sound, KiboPrefs.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
+        })
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
@@ -215,16 +220,22 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         }
     }
 
-    private fun pickFont(theme: OwnTheme, fonts: List<Pair<Int, String>>, current: Pair<Int, String>) = with(activity) {
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.theme_font))
-            .setSingleChoiceItems(fonts.map { it.second }.toTypedArray(), fonts.indexOf(current)) { dialog, i ->
-                change(theme) { copy(font = fonts[i].first) }
-                dialog.dismiss()
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showStyled()
-    }
+    /** A row whose button names what is [picked], and opens a list to pick another: [usual], as the other themes, or one of [others]. */
+    private fun choiceRow(title: Int, picked: Int, usual: Int, others: List<Pair<Int, String>>, onPick: (Int) -> Unit): View =
+        with(activity) {
+            val choices = listOf(usual to getString(R.string.as_other_themes)) + others
+            val current = choices.find { it.first == picked } ?: choices[0]
+            buttonsRow(rowTitle(getString(title)), smallButton(current.second) {
+                AlertDialog.Builder(this)
+                    .setTitle(getString(title))
+                    .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), choices.indexOf(current)) { dialog, i ->
+                        onPick(choices[i].first)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(getString(R.string.cancel), null)
+                    .showStyled()
+            }, null)
+        }
 
     private fun askName(theme: OwnTheme) = with(activity) {
         val input = EditText(this).apply {

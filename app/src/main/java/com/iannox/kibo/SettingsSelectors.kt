@@ -53,6 +53,17 @@ internal fun <T> Context.choiceButtons(
     return bar
 }
 
+/** One of many choices, for [evenRows]. */
+internal fun Context.choiceButton(name: String, picked: Boolean, font: Typeface? = MEDIUM_FONT, onClick: () -> Unit) =
+    textView(name, 13f, font) {
+        gravity = Gravity.CENTER
+        shrinkToFit(lines = if (' ' in name) 2 else 1)
+        setPadding(dp(6), 0, dp(6), 0)
+        paintChoice(picked, radiusDp = 20)
+        isSelected = picked
+        setOnClickListener { onClick() }
+    }
+
 /** One pill split among the values of [setting]; [onPick] runs once another one is stored. */
 internal fun Context.segmentedSelector(
     setting: KiboPrefs.IntSetting,

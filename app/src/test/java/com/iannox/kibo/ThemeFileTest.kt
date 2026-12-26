@@ -80,6 +80,12 @@ class ThemeFileTest {
     }
 
     @Test
+    fun aSoundThisKiboLacksIsTheUsualOne() {
+        assertEquals(3, ThemeFile.read(ThemeFile.write(theme.copy(sound = 3), null))!!.theme.sound)
+        assertEquals(KeySounds.USUAL, ThemeFile.read(ThemeFile.write(theme.copy(sound = 99), null))!!.theme.sound)
+    }
+
+    @Test
     fun aBrokenFontLeavesTheTheme() {
         val file = ThemeFile.write(theme, null, font("500.ttf"))
         val content = ThemeFile.read(file.replace(Regex("\"files\": \\[[^]]*]"), "\"files\": [\"AQID\"]"))

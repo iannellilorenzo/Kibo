@@ -96,7 +96,8 @@ light to dark, or give a single app a theme of its own.
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive
 it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone
 or in a ZIP or TAR.GZ, and evens out their height so that letters sit in the middle of the keys.
-Everything is read on the phone, by Kibo's own code.
+Everything is read on the phone, by Kibo's own code. They can also sound like a typewriter, a mechanical
+keyboard, a drop of water or a piece of wood, and a theme can have a font and a sound of its own.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
 symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want, a split

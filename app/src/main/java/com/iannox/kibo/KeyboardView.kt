@@ -327,7 +327,7 @@ class KeyboardView(
 
         touches.reloadPreferences(context)
         keys.reloadPreferences()
-        feedback.reloadPreferences()
+        feedback.reloadPreferences(theme)
         toolbar.reloadPreferences()
         sharedRow.reloadPreferences()
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))

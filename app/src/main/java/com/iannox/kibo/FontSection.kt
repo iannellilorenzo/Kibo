@@ -2,8 +2,6 @@ package com.iannox.kibo
 
 import android.app.AlertDialog
 import android.net.Uri
-import android.view.Gravity
-import android.view.View
 import com.iannox.kibo.SettingsActivity.Companion.REQ_FONT
 import com.iannox.kibo.fonts.FontReader
 
@@ -20,7 +18,9 @@ internal class FontSection(private val activity: SettingsActivity) {
         val picked = KiboPrefs.KEY_FONT.get(this)
         view.addView(titledSection(R.string.key_font, R.string.key_font_desc, topDp = 0))
         val fonts = KeyFonts.all(this)
-        evenRows(fonts.map { (id, name) -> fontButton(id, name, id == picked) }).forEach(view::addView)
+        evenRows(fonts.map { (id, name) ->
+            choiceButton(name, id == picked, KeyFonts.find(this, id)?.letters) { if (id != picked) pick(id) }
+        }).forEach(view::addView)
         fonts.find { it.first == picked && KeyFonts.isOwn(picked) }?.let { (id, name) ->
             val title = rowTitle(name).apply { layoutParams = stretched() }
             view.addView(withButton(title, smallButton(getString(R.string.delete)) { confirmDelete(id, name) }).apply { setPadding(0, 0, 0, dp(6)) })
@@ -31,17 +31,6 @@ internal class FontSection(private val activity: SettingsActivity) {
     private fun rebuild() {
         build()
         activity.themeSection?.rebuild()
-    }
-
-    private fun fontButton(id: Int, name: String, picked: Boolean): View = with(activity) {
-        textView(name, 13f, KeyFonts.find(this, id)?.letters) {
-            gravity = Gravity.CENTER
-            shrinkToFit(lines = if (' ' in name) 2 else 1)
-            setPadding(dp(6), 0, dp(6), 0)
-            paintChoice(picked, radiusDp = 20)
-            isSelected = picked
-            setOnClickListener { if (!picked) pick(id) }
-        }
     }
 
     private fun pick(id: Int) {

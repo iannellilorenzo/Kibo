@@ -264,14 +264,8 @@ impl KeyboardState {
             refresh_ui = true;
         }
 
-        if self.auto_caps
-            && !self.is_password
-            && self.layout_mode == LAYOUT_LETTERS
-            && ch == ' '
-            && matches!(self.last_char, Some('.' | '!' | '?'))
-        {
-            self.shift_state = SHIFT_ONCE;
-            refresh_shift = true;
+        if ch == ' ' && matches!(self.last_char, Some('.' | '!' | '?')) {
+            refresh_shift |= self.set_auto_shift(true);
         }
 
         self.last_char = Some(ch);
@@ -397,7 +391,9 @@ impl KeyboardState {
             }
             KEY_TO_SYMBOLS => {
                 self.layout_mode = LAYOUT_SYMBOLS;
-                self.shift_state = SHIFT_OFF;
+                if self.shift_state == SHIFT_ONCE {
+                    self.shift_state = SHIFT_OFF;
+                }
                 cmd.refresh_ui = true;
             }
             KEY_TO_LETTERS => {
@@ -410,10 +406,7 @@ impl KeyboardState {
             }
             KEY_ENTER => {
                 self.last_char = None;
-                if self.auto_caps && !self.is_password && self.layout_mode == LAYOUT_LETTERS {
-                    self.shift_state = SHIFT_ONCE;
-                    cmd.refresh_shift = true;
-                }
+                cmd.refresh_shift |= self.set_auto_shift(true);
                 cmd.action = ACTION_ENTER;
             }
             _ => {}
@@ -522,10 +515,10 @@ impl KeyboardState {
         self.pending.take_if(|p| p.pointer_id == pointer_id);
     }
 
-    /// Applies the editor's caps mode to the one-shot shift. Caps lock is the user's choice and is
-    /// never overridden. Returns whether the shift state changed.
+    /// Turns the one-shot shift on where the next letter starts a sentence, or takes it back. Caps
+    /// lock is the user's choice and is never overridden. Returns whether the shift state changed.
     pub(crate) fn set_auto_shift(&mut self, capitalize: bool) -> bool {
-        if !self.auto_caps || self.is_password || self.layout_mode != LAYOUT_LETTERS || self.shift_state == SHIFT_CAPS {
+        if (capitalize && !self.auto_caps) || self.is_password || self.layout_mode != LAYOUT_LETTERS || self.shift_state == SHIFT_CAPS {
             return false;
         }
         let next = if capitalize { SHIFT_ONCE } else { SHIFT_OFF };

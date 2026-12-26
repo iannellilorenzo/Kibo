@@ -14,23 +14,23 @@ fn has(cmd: i64, flag: u64) -> bool {
     cmd as u64 & flag != 0
 }
 
-/// One row of 40-px keys: a, b, ., space, Shift, backspace, ?123, Enter.
+/// One row of 40-px keys, those of the letters and of the symbols together.
+const KEYS: [i32; 10] = [
+    'a' as i32, 'b' as i32, '.' as i32, ' ' as i32, KEY_SHIFT, KEY_BACKSPACE, KEY_TO_SYMBOLS, KEY_ENTER, '\'' as i32, KEY_TO_LETTERS,
+];
+
 fn keyboard() -> KeyboardState {
-    let codes = ['a' as i32, 'b' as i32, '.' as i32, ' ' as i32, KEY_SHIFT, KEY_BACKSPACE, KEY_TO_SYMBOLS, KEY_ENTER];
-    let ids: Vec<i32> = (0..codes.len() as i32).collect();
-    let bounds: Vec<f32> = (0..codes.len()).flat_map(|i| [i as f32 * 40.0, 0.0, i as f32 * 40.0 + 40.0, 40.0]).collect();
+    let ids: Vec<i32> = (0..KEYS.len() as i32).collect();
+    let bounds: Vec<f32> = (0..KEYS.len()).flat_map(|i| [i as f32 * 40.0, 0.0, i as f32 * 40.0 + 40.0, 40.0]).collect();
     let mut kb = KeyboardState::default();
     kb.configure(true, true, DENSITY);
-    kb.set_keys(&ids, &codes, &bounds);
+    kb.set_keys(&ids, &KEYS, &bounds);
     kb.start_editing("", 1, 0);
     kb
 }
 
 fn key_x(code: i32) -> f32 {
-    let at = ['a' as i32, 'b' as i32, '.' as i32, ' ' as i32, KEY_SHIFT, KEY_BACKSPACE, KEY_TO_SYMBOLS, KEY_ENTER]
-        .iter()
-        .position(|&c| c == code)
-        .unwrap();
+    let at = KEYS.iter().position(|&c| c == code).unwrap();
     at as f32 * 40.0 + 20.0
 }
 
@@ -110,6 +110,38 @@ fn auto_shift_never_overrides_caps_lock() {
     kb.shift_state = SHIFT_CAPS;
     assert!(!kb.set_auto_shift(false));
     assert_eq!(kb.shift_state, SHIFT_CAPS);
+}
+
+#[test]
+fn caps_lock_outlasts_the_symbols_the_end_of_a_sentence_and_enter() {
+    let mut kb = keyboard();
+    for keys in [vec![KEY_TO_SYMBOLS, '\'' as i32], vec![KEY_TO_SYMBOLS, KEY_TO_LETTERS], vec!['.' as i32, ' ' as i32], vec![KEY_ENTER]] {
+        kb.shift_state = SHIFT_CAPS;
+        for (i, &code) in keys.iter().enumerate() {
+            tap(&mut kb, code, i as i64 * 1_000);
+        }
+        assert_eq!((kb.layout_mode, kb.shift_state), (LAYOUT_LETTERS, SHIFT_CAPS), "{keys:?}");
+    }
+}
+
+#[test]
+fn a_capital_meant_for_the_next_letter_does_not_outlast_the_symbols() {
+    let mut kb = keyboard();
+    kb.shift_state = SHIFT_ONCE;
+    tap(&mut kb, KEY_TO_SYMBOLS, 0);
+    tap(&mut kb, KEY_TO_LETTERS, 1_000);
+    assert_eq!(kb.shift_state, SHIFT_OFF);
+}
+
+#[test]
+fn a_capital_is_taken_back_even_without_auto_caps() {
+    let mut kb = keyboard();
+    kb.configure(false, true, DENSITY);
+    tap(&mut kb, KEY_SHIFT, 1_000);
+    assert_eq!(kb.shift_state, SHIFT_ONCE);
+    assert!(kb.set_auto_shift(false));
+    assert_eq!(kb.shift_state, SHIFT_OFF);
+    assert!(!kb.set_auto_shift(true));
 }
 
 #[test]

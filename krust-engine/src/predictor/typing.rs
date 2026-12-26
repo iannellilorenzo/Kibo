@@ -90,6 +90,14 @@ struct Prediction {
     top_score: f32,
 }
 
+impl Prediction {
+    /// `word` may be among the candidates already.
+    fn put_first(&mut self, word: String) {
+        self.words.retain(|w| *w != word);
+        self.words.insert(0, word);
+    }
+}
+
 fn is_all_caps(word: &str) -> bool {
     word.chars().nth(1).is_some() && word.chars().all(|c| !c.is_alphabetic() || c.is_uppercase())
 }
@@ -132,8 +140,7 @@ impl PredictorEngine {
         });
         let to_beat = self.score_to_correct(typed);
         if let Some(written) = self.known_by_rule(typed, &prediction, to_beat) {
-            prediction.words.retain(|w| *w != written);
-            prediction.words.insert(0, written);
+            prediction.put_first(written);
         } else if !prediction.spells_a_word {
             if let Some(words) = self.predict_after_elision(typed, max_results) {
                 return elision_or_listed(typed.word, words, prediction.words, max_results);
@@ -145,7 +152,7 @@ impl PredictorEngine {
             }
             self.add_split(&mut prediction, typed.word, to_beat);
             if !prediction.words.is_empty() && prediction.top_score < to_beat {
-                prediction.words.insert(0, typed.word.to_string());
+                prediction.put_first(typed.word.to_string());
             }
         }
         prediction.words.truncate(max_results.max(1));

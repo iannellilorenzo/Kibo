@@ -660,6 +660,15 @@ fn typing_writes_accents_and_apostrophes_the_letters_leave_out() {
 }
 
 #[test]
+fn a_word_in_capitals_is_suggested_once_whatever_its_language() {
+    let mut engine = engine_with("lo\t80000\n", LANG_EN);
+    engine.merge_dictionary("l'ho\t300\n", LANG_IT);
+    engine.set_active_language_mask(LANG_EN);
+    let words = engine.predict("L'HO", &[-1.0; 4], &[-1.0; 4], "", 3);
+    assert_eq!(words.iter().filter(|w| *w == "L'HO").count(), 1, "{words:?}");
+}
+
+#[test]
 fn typed_words_keep_their_spelling_unless_a_variant_is_far_more_common() {
     let mut engine = PredictorEngine::new();
     engine.merge_dictionary("esta\t1051900\nestá\t2433246\n", LANG_ES);

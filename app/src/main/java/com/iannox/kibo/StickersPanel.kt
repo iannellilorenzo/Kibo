@@ -41,9 +41,6 @@ internal class StickersPanel(private val host: PanelHost) {
     private val sheet = DrawingSheet(host)
     private val mainThread = Handler(Looper.getMainLooper())
 
-    /** Whether a drawing is being made a sticker, once however many times it is asked. */
-    private var makingSticker = false
-
     /** Those on show, by the file name of their sticker. */
     private val tiles = LinkedHashMap<String, FrameLayout>()
 
@@ -53,7 +50,7 @@ internal class StickersPanel(private val host: PanelHost) {
 
     fun build(totalHeightPx: Int): View {
         // A drawing left halfway is still there.
-        if (mode !is Mode.Drawing || sheet.isEmpty) mode = Mode.Browsing
+        if (mode !is Mode.Drawing || sheet.isEmpty || !KiboPrefs.STICKER_DRAW.get(context)) mode = Mode.Browsing
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
         fill()
@@ -154,7 +151,8 @@ internal class StickersPanel(private val host: PanelHost) {
             background = host.keyBackground(KeySpec.STYLE_ENTER)
             onTap {
                 makeSticker(this, { Stickers.prepareDrawing(context, it) }) { name ->
-                    host.perform(SendSticker(name)).also {
+                    // Closed meanwhile, the field may be another one.
+                    isAttachedToWindow && host.perform(SendSticker(name)).also {
                         if (!it) host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
                     }
                 }
@@ -164,8 +162,8 @@ internal class StickersPanel(private val host: PanelHost) {
 
     /** What is drawn goes through [make] off the main thread; if [use] then tells it worked, the sheet is for the next one. */
     private fun <T : Any> makeSticker(button: View, make: (Bitmap) -> T, use: (T) -> Boolean) {
-        if (makingSticker || sheet.isEmpty) return
-        makingSticker = true
+        if (sheet.isLocked || sheet.isEmpty) return
+        sheet.isLocked = true
         val picture = sheet.toBitmap()
         Thread {
             val made = try {
@@ -174,14 +172,12 @@ internal class StickersPanel(private val host: PanelHost) {
                 null
             }
             mainThread.post {
-                makingSticker = false
-                // Closed meanwhile, the field may be another one.
-                if (content == null || !button.isAttachedToWindow) return@post
+                sheet.isLocked = false
                 if (made == null) {
-                    host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L)
+                    if (button.isAttachedToWindow) host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L)
                 } else if (use(made)) {
                     sheet.clear()
-                    switchTo(Mode.Browsing)
+                    if (content != null) switchTo(Mode.Browsing)
                 }
             }
         }.start()

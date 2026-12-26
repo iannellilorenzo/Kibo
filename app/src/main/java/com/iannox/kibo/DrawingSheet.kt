@@ -23,6 +23,13 @@ internal class DrawingSheet(private val host: PanelHost) {
 
     val isEmpty get() = drawing.isEmpty
 
+    /** While a sticker is made of it: what is drawn then would be wiped without being in it. */
+    var isLocked = false
+        set(value) {
+            field = value
+            paper?.finger = -1
+        }
+
     private fun dp(value: Int) = context.dp(value)
 
     fun build(): View = context.column {
@@ -125,6 +132,7 @@ internal class DrawingSheet(private val host: PanelHost) {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (isLocked) return false
                     finger = event.getPointerId(0)
                     drawing.start(event.x, event.y, KiboPrefs.DRAWING_COLOR.get(context), dp(KiboPrefs.DRAWING_WIDTH_DP.get(context)).toFloat())
                 }

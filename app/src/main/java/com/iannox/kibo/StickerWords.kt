@@ -7,7 +7,7 @@ import com.iannox.kibo.KiboPrefs.SEP
 /** The words, or short phrases, that offer each of the [Stickers] as they are written. */
 internal object StickerWords {
     private const val KEY = "sticker_words"
-    private const val MAX_WORDS = 20
+    private const val MAX_WORDS = 50
     const val MAX_LENGTH = 40
 
     private class Words(val written: List<String>) {
@@ -24,7 +24,8 @@ internal object StickerWords {
     /** Those in a list the user wrote. */
     fun parse(list: String): List<String> = list.split(',', ';', '\n')
         .map { KiboPrefs.cleanEntryField(it.replace(SPACES, " ")).take(MAX_LENGTH).trim() }
-        .filter { it.isNotEmpty() }
+        // An accent by itself folds to nothing, which every text ends with.
+        .filter { SearchQuery.fold(it).isNotEmpty() }
         .distinctBy(SearchQuery::fold)
         .take(MAX_WORDS)
 
@@ -40,7 +41,7 @@ internal object StickerWords {
 
     @Synchronized
     fun set(context: Context, words: Map<String, List<String>>) =
-        store(context, written(context) + words.mapValues { (_, some) -> some.distinctBy(SearchQuery::fold).take(MAX_WORDS) })
+        store(context, written(context) + words.mapValues { (_, some) -> some.distinctBy(SearchQuery::fold) })
 
     @Synchronized
     fun forget(context: Context, stickers: Collection<String>) =

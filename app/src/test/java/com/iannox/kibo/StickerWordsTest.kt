@@ -14,7 +14,7 @@ class StickerWordsTest {
 
     @Test
     fun aListIsReadAsItIsWritten() =
-        assertEquals(listOf("ciao", "buona notte", "hey"), StickerWords.parse(" ciao, buona   notte ,,Ciao;hey\n"))
+        assertEquals(listOf("ciao", "buona notte", "hey"), StickerWords.parse(" ciao, buona   notte ,,\u0301,Ciao;hey\n"))
 
     @Test
     fun aWholeWordCallsWhateverItsCaseAndAccents() {
@@ -52,6 +52,14 @@ class StickerWordsTest {
         assertEquals(listOf("notte", "salve"), StickerWords.of(context, "b"))
         StickerWords.replaceShared(context, listOf("a"), emptyList())
         assertEquals(emptyList<String>(), called("hey"))
+    }
+
+    @Test
+    fun aSharedWordJoinsHoweverManyThereAre() {
+        give("a" to (1..50).joinToString(",") { "word$it" }, "b" to "")
+        StickerWords.replaceShared(context, listOf("a", "b"), listOf("hi"))
+        assertEquals(listOf("a", "b"), called("hi").sorted())
+        assertEquals(listOf("a"), called("word50"))
     }
 
     @Test

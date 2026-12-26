@@ -328,6 +328,8 @@
     <string name="key_light_speed_desc">How soon they go out</string>
     <string name="key_light_reach">Reach</string>
     <string name="key_light_reach_desc">How far from the key they go, of the keyboard\'s width</string>
+    <string name="key_light_glide">Lights along swipes</string>
+    <string name="key_light_glide_desc">The keys your finger goes over light up too</string>
     <string name="key_light_per_theme">Lights for each theme</string>
     <string name="key_light_per_theme_desc">Each theme keeps its own; pick a theme above to change its lights</string>
     <string name="theme_sound">Key sound</string>

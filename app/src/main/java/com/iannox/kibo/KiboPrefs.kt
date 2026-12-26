@@ -558,6 +558,9 @@ object KiboPrefs {
     /** Whether each theme has a [KeyLight] of its own. */
     val KEY_LIGHT_PER_THEME = bool("key_light_per_theme", false, SettingsGroup.APPEARANCE)
 
+    /** Whether they also light up under a glide. */
+    val KEY_LIGHT_GLIDE = bool("key_light_glide", true, SettingsGroup.APPEARANCE)
+
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 
     val KEY_PREVIEW = bool("key_preview", true, SettingsGroup.APPEARANCE)

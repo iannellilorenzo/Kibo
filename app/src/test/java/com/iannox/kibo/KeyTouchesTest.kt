@@ -218,6 +218,7 @@ class KeyTouchesTest {
         val events = ArrayList<String>()
         var shiftPresses = 0
         val pressed = HashSet<Int>()
+        val glidedKeys = LinkedHashSet<Int>()
         val clicks = ArrayList<Int>()
         val haptics = ArrayList<Int>()
         var preview: String? = null
@@ -260,6 +261,7 @@ class KeyTouchesTest {
 
         override fun showPressed(key: Int, x: Float, y: Float) { pressed += key }
         override fun showReleased(key: Int) { pressed -= key }
+        override fun glidedOver(x: Float, y: Float) { glidedKeys += keyAt(x, y) }
         override fun showPreview(key: Int, text: String?) { preview = text ?: codeOf(key).toChar().toString() }
         override fun hidePreview() { preview = null }
         override fun showAlternates(pointerId: Int, texts: List<String>, key: Int) = popup.show(pointerId, texts)
@@ -917,6 +919,7 @@ class KeyTouchesTest {
         assertArrayEquals(expected.map { it.first }.toFloatArray(), stroke.xs, 0f)
         assertArrayEquals(expected.map { it.second }.toFloatArray(), stroke.ys, 0f)
         assertEquals(listOf("before", false, KrustBridge.SHIFT_ONCE), listOf(stroke.prevWord, stroke.initialCharCommitted, stroke.startShift))
+        assertEquals("the keys on the way, those between two frames too", listOf(e, i, o).map { keyboard.keyAt(it.first, it.second) }, keyboard.glidedKeys.toList())
         assertEquals("", typed())
         assertTaps("", emptyList())
         assertNothingHeld()

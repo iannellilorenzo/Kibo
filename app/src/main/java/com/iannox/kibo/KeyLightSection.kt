@@ -5,9 +5,11 @@ import android.view.View
 /** How the keys light up, in every theme or in the one on show in [ThemeSection]. */
 internal class KeyLightSection(private val activity: SettingsActivity) {
     private val choices = activity.column()
+    // Not among what is made anew, as the row below it: they stay bound to the page.
+    private val alongGlides = activity.switchRow(R.string.key_light_glide, R.string.key_light_glide_desc, KiboPrefs.KEY_LIGHT_GLIDE)
     val view = activity.column {
         addView(choices)
-        // Not among what is made anew: its row stays bound to the page.
+        addView(alongGlides)
         addView(activity.switchRow(R.string.key_light_per_theme, R.string.key_light_per_theme_desc, KiboPrefs.KEY_LIGHT_PER_THEME) { build() })
     }
 
@@ -20,6 +22,7 @@ internal class KeyLightSection(private val activity: SettingsActivity) {
         choices.removeAllViews()
         val theme = shownThemeSlot.pick(this)
         val light = KeyLights.of(this, theme)
+        alongGlides.isVisible = light.style != KeyLights.OFF
         fun change(edit: KeyLight.() -> KeyLight) {
             KeyLights.change(this, theme, edit)
             build()

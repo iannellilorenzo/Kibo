@@ -34,6 +34,9 @@ internal interface TouchedKeyboard {
     fun showPressed(key: Int, x: Float, y: Float)
     fun showReleased(key: Int)
 
+    /** A glide went through there. */
+    fun glidedOver(x: Float, y: Float)
+
     /** The enlarged character above [key]: its own, or [text]. */
     fun showPreview(key: Int, text: String?)
     fun hidePreview()
@@ -332,7 +335,11 @@ internal class KeyTouches(
             if (altKeys.select(x, y)) keyboard.haptic(HapticFeedbackConstants.CLOCK_TICK)
         } else if (pointerId == glide.pointerId && !altKeys.isShowing) {
             if (glide.passedSlop(x, y, keyboard.px(20))) startGlide(pointerId)
-            if (glide.isActive) glide.addSamples(finger)
+            if (glide.isActive) {
+                glide.addSamples(finger)
+                for (h in 0 until finger.historySize) keyboard.glidedOver(finger.historicalX(h), finger.historicalY(h))
+                keyboard.glidedOver(x, y)
+            }
         } else {
             dispatch(engine.onPointerMove(pointerId, x, y))
         }

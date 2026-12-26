@@ -192,6 +192,7 @@ class KeyboardView(
             if (pages.fieldKind != FieldKind.PASSWORD) lights.press(key)
         }
         override fun showReleased(key: Int) { grid.view(key)?.isPressed = false }
+        override fun glidedOver(x: Float, y: Float) = lights.glideOver(x, y)
         override fun showPreview(key: Int, text: String?) {
             if (!isAttachedToWindow) return
             val spec = grid.spec(key) ?: return
@@ -337,6 +338,7 @@ class KeyboardView(
         feedback.reloadPreferences(theme)
         lights.light = KeyLights.of(context, theme)
         lights.themeColor = palette.keyEnterBg
+        lights.followGlides = KiboPrefs.KEY_LIGHT_GLIDE.get(context)
         toolbar.reloadPreferences()
         sharedRow.reloadPreferences()
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))

@@ -103,8 +103,8 @@ or in a ZIP or TAR.GZ, and evens out their height so that letters sit in the mid
 Everything is read on the phone, by Kibo's own code. They can also sound like a typewriter, a mechanical
 keyboard, a drop of water or a piece of wood, and a theme can have a font and a sound of its own.
 
-The keys can light up as you press them, with a glow, a wave that spreads or a cross. Color, brightness,
-speed and reach are up to you, the same everywhere or different in each theme.
+The keys can light up as you press them, with a glow, a wave that spreads or a cross, and follow your finger
+along a swipe. Color, brightness, speed and reach are up to you, the same everywhere or different in each theme.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
 symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want, a split

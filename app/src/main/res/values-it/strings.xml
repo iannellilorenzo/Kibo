@@ -327,6 +327,8 @@
     <string name="key_light_speed_desc">Quanto presto si spengono</string>
     <string name="key_light_reach">Ampiezza</string>
     <string name="key_light_reach_desc">Quanto si allontanano dal tasto, rispetto alla larghezza della tastiera</string>
+    <string name="key_light_glide">Luci lungo lo swipe</string>
+    <string name="key_light_glide_desc">Si illuminano anche i tasti su cui passa il dito</string>
     <string name="key_light_per_theme">Luci diverse per ogni tema</string>
     <string name="key_light_per_theme_desc">Ogni tema tiene le sue; scegli un tema qui sopra per cambiarne le luci</string>
     <string name="theme_sound">Suono dei tasti</string>

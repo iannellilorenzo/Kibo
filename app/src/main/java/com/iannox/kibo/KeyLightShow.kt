@@ -14,39 +14,52 @@ internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
 
     /** What [KeyLights.THEME_COLOR] stands for. */
     var themeColor = 0
+    var followGlides = true
 
     private class Press {
         var x = 0f
         var y = 0f
         var at = 0L
         var hue = 0f
+        var style = KeyLights.OFF
     }
 
-    // As many as a fast typist leaves behind before the first is out.
-    private val presses = Array(8) { Press() }
+    // As many keys as a fast glide leaves behind before the first is out.
+    private val presses = Array(16) { Press() }
     private var last = 0
+    private var lastKey = -1
     private val hsv = floatArrayOf(0f, 0.85f, 1f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    fun press(key: Int) {
+    fun press(key: Int) = start(key, light.style, HUE_STEP)
+
+    /** Only a glow: a wave from every key on the way would light them all. */
+    fun glideOver(x: Float, y: Float) {
+        if (light.style == KeyLights.OFF || !followGlides) return
+        val key = grid.keyAt(x, y)
+        if (key != -1 && key != lastKey) start(key, KeyLights.GLOW, GLIDE_HUE_STEP)
+    }
+
+    private fun start(key: Int, style: Int, hueStep: Float) {
         if (light.style == KeyLights.OFF) return
+        lastKey = key
         val bounds = grid.boundsOf(key)
-        val hue = presses[last].hue + HUE_STEP
+        val hue = presses[last].hue + hueStep
         last = (last + 1) % presses.size
         presses[last].apply {
             x = bounds.exactCenterX()
             y = bounds.exactCenterY()
             at = SystemClock.uptimeMillis()
             this.hue = hue % 360f
+            this.style = style
         }
         view.postInvalidateOnAnimation()
     }
 
     fun draw(canvas: Canvas, cornerPx: Float) {
         if (light.style == KeyLights.OFF) return
-        val durationMs = durationMs(light)
         val now = view.drawingTime
-        if (presses.none { now - it.at < durationMs }) return
+        if (presses.none { now - it.at < durationMs(it.style) }) return
         val reach = view.width * light.reach / 100f
         grid.forEach { key, _ ->
             val bounds = grid.boundsOf(key)
@@ -54,11 +67,11 @@ internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
             var color = 0
             for (press in presses) {
                 // Pressed after this frame began, it is a little in the future.
-                val age = ((now - press.at) / durationMs).coerceAtLeast(0f)
+                val age = ((now - press.at) / durationMs(press.style)).coerceAtLeast(0f)
                 if (age >= 1f) continue
                 val dx = bounds.exactCenterX() - press.x
                 val dy = bounds.exactCenterY() - press.y
-                val level = level(light.style, dx, dy, bounds.width(), bounds.height(), reach, age)
+                val level = level(press.style, dx, dy, bounds.width(), bounds.height(), reach, age)
                 if (level > brightest) {
                     brightest = level
                     color = colorOf(press, hypot(dx, dy) / reach)
@@ -71,6 +84,8 @@ internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
         }
         view.postInvalidateOnAnimation()
     }
+
+    private fun durationMs(style: Int) = (if (style == KeyLights.WAVE) 750f else 500f) * 100 / light.speed
 
     private fun colorOf(press: Press, distance: Float): Int = when (light.color) {
         KeyLights.THEME_COLOR -> themeColor
@@ -87,9 +102,9 @@ internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
 
         // Keys pressed in a row get colors far from each other.
         private const val HUE_STEP = 137.5f
+        /** Along a glide they blend into each other instead. */
+        private const val GLIDE_HUE_STEP = 24f
         private const val HUE_SPREAD = 220f
-
-        private fun durationMs(light: KeyLight) = (if (light.style == KeyLights.WAVE) 750f else 500f) * 100 / light.speed
 
         /**
          * How bright, from 0 to 1, a key is whose centre is [dx] and [dy] away from the one pressed;

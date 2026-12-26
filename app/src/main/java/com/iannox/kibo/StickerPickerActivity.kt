@@ -34,7 +34,7 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        // Words are for a single picture that does not move.
+        // Cuts and words are for a single picture that does not move.
         if (pictures.size > 1 || !KiboPrefs.STICKER_TEXT.get(this) || contentResolver.getType(pictures[0]) == Stickers.GIF) {
             addStickersAndFinish(pictures, folder)
             return

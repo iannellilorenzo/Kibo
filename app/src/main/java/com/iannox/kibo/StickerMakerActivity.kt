@@ -9,10 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputFilter
@@ -28,7 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Makes stickers of the pictures it is opened with, by [StickerPickerActivity] or by another app: which folder, and which words. */
+/** Makes stickers of the pictures it is opened with, by [StickerPickerActivity] or by another app: which folder, which part of them and which words. */
 class StickerMakerActivity : Activity() {
     private var pictures: List<Uri> = emptyList()
     private var folder = StickerFolders.NONE
@@ -38,10 +34,12 @@ class StickerMakerActivity : Activity() {
     private lateinit var preview: StickerPreview
     private lateinit var folders: LinearLayout
     /** Empty until the picture is known to be a still one. */
-    private lateinit var captionRows: LinearLayout
+    private lateinit var designRows: LinearLayout
+    private lateinit var shapeRows: LinearLayout
+    private var cut: StickerCut = StickerCut.Whole
     private var topText = ""
     private var bottomText = ""
-    private val styleListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showCaption() }
+    private val styleListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showDesign() }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -96,12 +94,12 @@ class StickerMakerActivity : Activity() {
             })
             addView(accentPill(getString(R.string.add)) {}.apply { setOnClickListener { addAll(this) } })
         }
-        preview = StickerPreview(context).apply { layoutParams = fullWidth(dp(PREVIEW_DP)) }
+        preview = StickerPreview(context, ::onCut).apply { layoutParams = fullWidth(dp(PREVIEW_DP)) }
         addView(ScrollView(context).apply {
             scrolled = column {
                 setPadding(dp(16), dp(4), dp(16), dp(16))
-                captionRows = column()
-                addView(captionRows)
+                designRows = column()
+                addView(designRows)
                 addView(titledSection(R.string.sticker_folder, R.string.sticker_folder_desc, topDp = 12))
                 folders = row()
                 addView(HorizontalScrollView(context).apply {
@@ -125,7 +123,7 @@ class StickerMakerActivity : Activity() {
 
     private fun readFirst() = Thread {
         val picture = try {
-            Stickers.read(this, pictures[0])
+            Stickers.preview(this, pictures[0])
         } catch (_: Throwable) {
             // Adding it will say so.
             null
@@ -135,13 +133,21 @@ class StickerMakerActivity : Activity() {
             preview.picture = picture.bitmap
             when {
                 pictures.size > 1 -> Unit
-                picture.movesAs != null -> captionRows.addView(rowSubtitle(getString(R.string.sticker_text_still_only)))
-                else -> addCaptionRows()
+                picture.movesAs != null -> designRows.addView(rowSubtitle(getString(R.string.sticker_text_still_only)))
+                else -> addDesignRows()
             }
         }
     }.start()
 
-    private fun addCaptionRows() = with(captionRows) {
+    private fun addDesignRows() = with(designRows) {
+        shapeRows = column()
+        addView(shapeRows)
+        showShape(Shape.WHOLE)
+        addView(segmentedSelector(KiboPrefs.STICKER_BORDER_PCT, listOf(
+            0 to getString(R.string.sticker_border_none),
+            3 to getString(R.string.sticker_border_thin),
+            6 to getString(R.string.sticker_border_thick)
+        )).apply { layoutParams = fullWidth().apply { topMargin = dp(6) } })
         addView(captionField(R.string.sticker_text_top, EditorInfo.IME_ACTION_NEXT) { topText = it })
         addView(captionField(R.string.sticker_text_bottom, EditorInfo.IME_ACTION_DONE) { bottomText = it })
         addView(segmentedSelector(KiboPrefs.CAPTION_SIZE_PCT, listOf(
@@ -158,6 +164,38 @@ class StickerMakerActivity : Activity() {
         })
     }
 
+    private enum class Shape(val label: Int, val hint: Int?) {
+        WHOLE(R.string.sticker_shape_whole, null),
+        SQUARE(R.string.sticker_shape_square, R.string.sticker_shape_drag),
+        ROUND(R.string.sticker_shape_round, R.string.sticker_shape_drag),
+        BY_HAND(R.string.sticker_shape_by_hand, R.string.sticker_shape_draw)
+    }
+
+    /** Starts over with [shape], also when it is the one already picked. */
+    private fun showShape(shape: Shape) {
+        cut = when (shape) {
+            Shape.WHOLE, Shape.BY_HAND -> StickerCut.Whole
+            Shape.SQUARE, Shape.ROUND -> StickerCut.Frame(round = shape == Shape.ROUND)
+        }
+        preview.drawing = shape == Shape.BY_HAND
+        preview.layoutParams = preview.layoutParams.apply { height = dp(if (preview.drawing) DRAWING_DP else PREVIEW_DP) }
+        shapeRows.removeAllViews()
+        shapeRows.addView(evenRows(
+            Shape.entries.map { choiceButton(getString(it.label), it == shape) { showShape(it) } }, perRow = Shape.entries.size
+        ).single().apply { setPadding(0, dp(8), 0, dp(4)) })
+        if (shape.hint != null) shapeRows.addView(rowSubtitle(getString(shape.hint), bottomDp = 4))
+        showDesign()
+    }
+
+    private fun onCut(picked: StickerCut) {
+        cut = picked
+        if (preview.drawing) {
+            preview.drawing = false
+            preview.layoutParams = preview.layoutParams.apply { height = dp(PREVIEW_DP) }
+        }
+        showDesign()
+    }
+
     private fun captionField(hint: Int, action: Int, onText: (String) -> Unit) = EditText(this).apply {
         this.hint = getString(hint)
         textSize = 15f
@@ -171,7 +209,7 @@ class StickerMakerActivity : Activity() {
         layoutParams = fullWidth().apply { topMargin = dp(8) }
         onTextChanged {
             onText(it)
-            showCaption()
+            showDesign()
         }
     }
 
@@ -193,8 +231,11 @@ class StickerMakerActivity : Activity() {
         return button
     }
 
-    private fun showCaption() {
-        preview.caption = StickerCaption.of(this, topText, bottomText)
+    private fun design() = StickerDesign(cut, KiboPrefs.STICKER_BORDER_PCT.get(this), StickerCaption.of(this, topText, bottomText))
+
+    private fun showDesign() {
+        // Nothing in the way of the finger that draws.
+        preview.design = if (preview.drawing) StickerDesign() else design()
     }
 
     private fun showFolders() {
@@ -237,42 +278,12 @@ class StickerMakerActivity : Activity() {
 
     private fun addAll(button: View) {
         button.isEnabled = false
-        addStickersAndFinish(pictures, folder, StickerCaption.of(this, topText, bottomText), tellIfDone = intent.action != null)
-    }
-
-    /** The sticker as it will be. */
-    private class StickerPreview(context: Context) : View(context) {
-        var picture: Bitmap? = null
-            set(value) {
-                field = value
-                invalidate()
-            }
-        var caption: StickerCaption? = null
-            set(value) {
-                field = value
-                invalidate()
-            }
-        private val card = context.roundedBox(context.uiColor(R.color.key_bg), 20)
-        private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
-        private val place = RectF()
-
-        override fun onDraw(canvas: Canvas) {
-            val side = minOf(width, height)
-            canvas.translate((width - side) / 2f, (height - side) / 2f)
-            card.setBounds(0, 0, side, side)
-            card.draw(canvas)
-            val picture = picture ?: return
-            val scale = side / maxOf(picture.width, picture.height).toFloat()
-            val left = (side - picture.width * scale) / 2
-            val top = (side - picture.height * scale) / 2
-            place.set(left, top, side - left, side - top)
-            canvas.drawBitmap(picture, null, place, smooth)
-            caption?.draw(canvas, side.toFloat())
-        }
+        addStickersAndFinish(pictures, folder, if (pictures.size == 1) design() else StickerDesign(), tellIfDone = intent.action != null)
     }
 
     companion object {
         private const val PREVIEW_DP = 200
+        private const val DRAWING_DP = 320
         private const val MAX_CAPTION = 80
         private val CAPTION_COLORS = intArrayOf(
             0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFFEB3B.toInt(), 0xFFFF5252.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt()
@@ -296,12 +307,12 @@ class StickerMakerActivity : Activity() {
 internal fun Activity.addStickersAndFinish(
     pictures: List<Uri>,
     folder: Int,
-    caption: StickerCaption? = null,
+    design: StickerDesign = StickerDesign(),
     tellIfDone: Boolean = false
 ) = Thread {
     val refused = pictures.asReversed().count { picture ->
         try {
-            Stickers.add(this, picture, folder, caption)
+            Stickers.add(this, picture, folder, design)
             false
         } catch (_: Throwable) {
             // Broken, too large even for the memory, or no longer there.

@@ -83,8 +83,8 @@ one each sentence is in. It can also remember a language for each app.
   Copy a message and its code, link, email or number is ready to paste by itself.
 - **Symbols:** arrows, fractions, superscripts, math, currencies and kaomoji in a panel, with your favorites on
   top.
-- **Stickers:** make them from your own pictures and GIFs, picked from the keyboard or shared from any app, write
-  on them as in a meme, and send them in chats like any other. Sort them into folders; the ones you use most
+- **Stickers:** make them from your own pictures and GIFs, picked from the keyboard or shared from any app, cut
+  out what matters, add a white border or a caption as in a meme, and send them in chats like any other. Sort them into folders; the ones you use most
   come first.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.

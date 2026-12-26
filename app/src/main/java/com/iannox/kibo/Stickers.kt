@@ -20,6 +20,9 @@ internal object Stickers {
 
     // What WhatsApp asks of a sticker; the other apps take any.
     private const val SIDE_PX = 512
+    private const val PREVIEW_PX = 1024
+    // A small part of a picture asks for more of it, up to this.
+    private const val MAX_READ_PX = 2048f
     private const val MAX_BYTES = 100_000
     private const val MAX_ANIMATED_BYTES = 8 * 1024 * 1024
     private const val STILL = ".webp"
@@ -35,25 +38,28 @@ internal object Stickers {
         return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, folder)
     }
 
-    /** A picture as large as fits in a sticker. If it moves and can be kept so, the first moment of it, and [movesAs] its kind. */
+    /** If it moves and can be kept so, the first moment of it, and [movesAs] its kind. */
     class Picture(val bitmap: Bitmap, val movesAs: String?)
 
-    /** Not for the main thread. */
-    fun read(context: Context, picture: Uri): Picture {
+    /** For [StickerPreview], where any part of it may be brought closer. Not for the main thread. */
+    fun preview(context: Context, picture: Uri) = read(context, picture, StickerCut.Whole, PREVIEW_PX)
+
+    /** As large as it takes for the part [cut] keeps to fill [sidePx]. */
+    private fun read(context: Context, picture: Uri, cut: StickerCut, sidePx: Int): Picture {
         var movesAs: String? = null
-        val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture)) { info ->
+        val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture), cut, sidePx) { info ->
             if (info.isAnimated && (info.mimeType == GIF || info.mimeType == WEBP)) movesAs = info.mimeType
         }
         return Picture(bitmap, movesAs)
     }
 
-    /** Puts [picture] in one of the [StickerFolders], or in none, with [caption] over it if it does not move. Not for the main thread. */
-    fun add(context: Context, picture: Uri, folder: Int, caption: StickerCaption? = null) {
-        val read = read(context, picture)
+    /** Puts [picture] in one of the [StickerFolders], or in none, made into [design] if it does not move. Not for the main thread. */
+    fun add(context: Context, picture: Uri, folder: Int, design: StickerDesign = StickerDesign()) {
+        val read = read(context, picture, design.cut, SIDE_PX)
         val (ending, bytes) = when (read.movesAs) {
             GIF -> ".gif" to readAnimated(context, picture)
             WEBP -> ANIMATED to readAnimated(context, picture)
-            else -> STILL to square(read.bitmap, caption)
+            else -> STILL to still(read.bitmap, design)
         }
         val name = "${System.nanoTime()}$ending"
         write(File(folder(context), name), bytes)
@@ -62,13 +68,17 @@ internal object Stickers {
         StickerFolders.move(context, listOf(name), folder)
     }
 
-    /** As large as fits in a sticker. */
-    private fun decode(source: ImageDecoder.Source, onInfo: (ImageDecoder.ImageInfo) -> Unit = {}): Bitmap =
+    private fun decode(
+        source: ImageDecoder.Source,
+        cut: StickerCut = StickerCut.Whole,
+        sidePx: Int = SIDE_PX,
+        onInfo: (ImageDecoder.ImageInfo) -> Unit = {}
+    ): Bitmap =
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             onInfo(info)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val size = info.size
-            val scale = SIDE_PX / maxOf(size.width, size.height).toFloat()
+            val scale = minOf(sidePx / cut.area(size.width, size.height).side, MAX_READ_PX / maxOf(size.width, size.height))
             decoder.setTargetSize((size.width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
         }
 
@@ -98,11 +108,9 @@ internal object Stickers {
         }
     }
 
-    private fun square(picture: Bitmap, caption: StickerCaption?): ByteArray {
+    private fun still(picture: Bitmap, design: StickerDesign): ByteArray {
         val sticker = Bitmap.createBitmap(SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(sticker)
-        canvas.drawBitmap(picture, (SIDE_PX - picture.width) / 2f, (SIDE_PX - picture.height) / 2f, null)
-        caption?.draw(canvas, SIDE_PX.toFloat())
+        design.draw(Canvas(sticker), SIDE_PX.toFloat(), picture)
         var quality = 90
         while (true) {
             val bytes = sticker.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, quality)

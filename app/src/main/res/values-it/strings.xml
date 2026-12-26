@@ -85,6 +85,15 @@
     <string name="sticker_folder">Cartella</string>
     <string name="sticker_folder_desc">Dove metterlo, oltre che tra tutti gli sticker</string>
     <string name="sticker_folder_none">Nessuna</string>
+    <string name="sticker_shape_whole">Intera</string>
+    <string name="sticker_shape_square">Quadrata</string>
+    <string name="sticker_shape_round">Tonda</string>
+    <string name="sticker_shape_by_hand">A mano</string>
+    <string name="sticker_shape_drag">Trascina la foto qui sopra per scegliere la parte da tenere, e pizzicala per ingrandirla</string>
+    <string name="sticker_shape_draw">Con un dito disegna il contorno di quello che vuoi tenere. Per ricominciare tocca di nuovo A mano</string>
+    <string name="sticker_border_none">Senza bordo</string>
+    <string name="sticker_border_thin">Bordo sottile</string>
+    <string name="sticker_border_thick">Bordo spesso</string>
     <string name="sticker_text_top">Testo in alto</string>
     <string name="sticker_text_bottom">Testo in basso</string>
     <string name="sticker_text_small">Piccolo</string>
@@ -527,8 +536,8 @@
     <string name="sticker_order_desc">Nei più usati, gli usi recenti contano più di quelli vecchi</string>
     <string name="stickers_most_used">Più usati</string>
     <string name="stickers_last_used">Ultimi usati</string>
-    <string name="sticker_text">Scritte sui nuovi sticker</string>
-    <string name="sticker_text_desc">Scegliendo una sola foto puoi aggiungere del testo, come nei meme</string>
+    <string name="sticker_text">Ritocca i nuovi sticker</string>
+    <string name="sticker_text_desc">Scegliendo una sola foto puoi ritagliarla, aggiungere un bordo o scriverci sopra</string>
     <string name="sticker_share">Sticker da altre app</string>
     <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto</string>
     <string name="key_row_height">Altezza delle righe</string>

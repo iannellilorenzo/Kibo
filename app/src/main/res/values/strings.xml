@@ -86,6 +86,15 @@
     <string name="sticker_folder">Folder</string>
     <string name="sticker_folder_desc">Where to put it, besides all the stickers</string>
     <string name="sticker_folder_none">None</string>
+    <string name="sticker_shape_whole">Whole</string>
+    <string name="sticker_shape_square">Square</string>
+    <string name="sticker_shape_round">Round</string>
+    <string name="sticker_shape_by_hand">By hand</string>
+    <string name="sticker_shape_drag">Drag the picture above to choose the part to keep, and pinch it to bring it closer</string>
+    <string name="sticker_shape_draw">Draw around what to keep with a finger. Tap By hand again to start over</string>
+    <string name="sticker_border_none">No border</string>
+    <string name="sticker_border_thin">Thin border</string>
+    <string name="sticker_border_thick">Thick border</string>
     <string name="sticker_text_top">Text at the top</string>
     <string name="sticker_text_bottom">Text at the bottom</string>
     <string name="sticker_text_small">Small</string>
@@ -528,8 +537,8 @@
     <string name="sticker_order_desc">In the most used, recent uses count more than old ones</string>
     <string name="stickers_most_used">Most used</string>
     <string name="stickers_last_used">Last used</string>
-    <string name="sticker_text">Write on new stickers</string>
-    <string name="sticker_text_desc">Picking a single picture offers to add text, as in a meme</string>
+    <string name="sticker_text">Edit new stickers</string>
+    <string name="sticker_text_desc">Picking a single picture lets you cut it, add a border or write on it</string>
     <string name="sticker_share">Stickers from other apps</string>
     <string name="sticker_share_desc">Kibo is among the apps you can share a picture to</string>
     <string name="key_row_height">Key row height</string>

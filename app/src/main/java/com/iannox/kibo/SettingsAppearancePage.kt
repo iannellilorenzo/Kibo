@@ -31,6 +31,7 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     val body = column {
         addGroup(themeFollowsPhone)
         addGroup(themes.view)
+        addGroup(createAppThemesRow())
         addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, KiboPrefs.SETTINGS_AMOLED) {
             // Every color on screen was resolved under the old theme.
             recreate()

@@ -495,7 +495,7 @@ object KiboPrefs {
             (CustomLayouts.storedIn + listOf(
                 ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
-                PerApp.KEY_INCOGNITO_APPS
+                PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
             )).associateWith { 's' }
 
     fun isGroupLocked(context: Context, group: SettingsGroup): Boolean =
@@ -516,12 +516,9 @@ object KiboPrefs {
     val DARK_THEME_MODE = int("dark_theme_mode", THEME_DARK, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
     val DARK_OWN_THEME = int("dark_own_theme", 0, group = SettingsGroup.APPEARANCE)
 
-    /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
-    fun themeSetsAccent(context: Context, slot: ThemeSlot = ThemeSlot.current(context)): Boolean =
-        slot.mode.get(context) in THEME_DYNAMIC..THEME_OWN
-
-    /** Whether the colors picked by hand never show. */
-    fun everyThemeSetsAccent(context: Context): Boolean = ThemeSlot.inUse(context).all { themeSetsAccent(context, it) }
+    /** Whether the accents picked by hand never show. */
+    fun everyThemeSetsAccent(context: Context): Boolean =
+        (ThemeSlot.inUse(context).map { it.pick(context) } + PerApp.themes(context).values).all { it.setsAccent }
 
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 
@@ -580,7 +577,7 @@ object KiboPrefs {
 
     private fun groupKeys(group: SettingsGroup): List<String> =
         settings.filter { it.group == group }.map { it.key } + when (group) {
-            SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES)
+            SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES, PerApp.KEY_THEMES)
             SettingsGroup.LAYOUT -> CustomLayouts.storedIn
             SettingsGroup.TOOLBAR -> listOf(ToolbarConfig.KEY)
             SettingsGroup.TYPING -> listOf(KEY_AUTO_PAIRS)

@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.app.AlertDialog
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +14,14 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
+
+/** The themes that come with Kibo, by their THEME_ number in [KiboPrefs], with their names. */
+internal fun Context.builtInThemes() = listOf(
+    KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
+    KiboPrefs.THEME_DARK to getString(R.string.dark),
+    KiboPrefs.THEME_AMOLED to "AMOLED",
+    KiboPrefs.THEME_LIGHT to getString(R.string.light)
+)
 
 /** The themes to choose from, the user's own among them, and what the own one that is on is made of. */
 internal class ThemeSection(private val activity: SettingsActivity) {
@@ -28,19 +37,13 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
     private fun build() = with(activity) {
         view.removeAllViews()
-        val builtIn = listOf(
-            KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
-            KiboPrefs.THEME_DARK to getString(R.string.dark),
-            KiboPrefs.THEME_AMOLED to "AMOLED",
-            KiboPrefs.THEME_LIGHT to getString(R.string.light)
-        )
         val slot = shownThemeSlot
         if (slot != ThemeSlot.ALWAYS) {
             val phone = listOf(ThemeSlot.LIGHT to getString(R.string.phone_light), ThemeSlot.DARK to getString(R.string.phone_dark))
             view.addView(choiceButtons(phone, initial = slot, radiusDp = 20, onPick = ::show).apply { setPadding(0, dp(6), 0, dp(12)) })
         }
         val active = OwnThemes.active(this, slot)
-        val buttons = choiceButtons(builtIn, initial = slot.mode.get(this), radiusDp = 20) { theme ->
+        val buttons = choiceButtons(builtInThemes(), initial = slot.mode.get(this), radiusDp = 20) { theme ->
             slot.mode.set(this, theme)
             rebuild()
         }
@@ -101,7 +104,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         // Settings may be forced dark by its AMOLED option, which is not how the keyboard looks.
         val context = activity.applicationContext
         val slot = activity.shownThemeSlot
-        OwnThemes.add(context, slot, newName(), KeyboardPalette.resolve(context, slot))
+        OwnThemes.add(context, slot, newName(), KeyboardPalette.resolve(context, slot.pick(context)))
         rebuild()
     }
 

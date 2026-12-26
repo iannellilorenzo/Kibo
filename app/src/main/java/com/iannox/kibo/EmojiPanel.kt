@@ -80,7 +80,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     /** One tab per section of the grid, the one on show filled in. */
     private inner class SectionTabs(sections: List<EmojiData.Category>, onPick: (Int) -> Unit) {
         private val color =
-            if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
+            if (ThemePick.current(context).setsAccent) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
         private val tabs = sections.mapIndexed { i, section ->
             emojiView(section.icon, dp(16)).apply {
                 contentDescription = context.getString(section.name)

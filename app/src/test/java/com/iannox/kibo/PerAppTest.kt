@@ -86,4 +86,42 @@ class PerAppTest {
         PerApp.onEntered(context, "chat")
         assertTrue(KiboPrefs.isIncognito(context))
     }
+
+    @Test
+    fun anAppWithAThemeWearsItAndTheOthersTheUsualOne() {
+        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_LIGHT)
+        PerApp.setTheme(context, "chat", ThemePick(KiboPrefs.THEME_AMOLED))
+        PerApp.onEntered(context, "chat")
+        assertEquals(KiboPrefs.THEME_AMOLED, ThemePick.current(context).mode)
+        assertFalse("Material You shows in no app", KiboPrefs.everyThemeSetsAccent(context))
+        PerApp.onEntered(context, "mail")
+        assertEquals(KiboPrefs.THEME_LIGHT, ThemePick.current(context).mode)
+        PerApp.setTheme(context, "chat", null)
+        assertTrue(PerApp.themes(context).isEmpty())
+    }
+
+    @Test
+    fun aDeletedThemeLeavesTheAppsItWasIn() {
+        val look = OwnTheme(0, "Night", 1, 2, 3, 4)
+        repeat(2) { OwnThemes.add(context, ThemeSlot.ALWAYS, look) }
+        PerApp.setTheme(context, "chat", ThemePick(KiboPrefs.THEME_OWN, 1))
+        PerApp.setTheme(context, "mail", ThemePick(KiboPrefs.THEME_OWN, 2))
+        PerApp.setTheme(context, "maps", ThemePick(KiboPrefs.THEME_DARK))
+        OwnThemes.delete(context, 2)
+        OwnThemes.add(context, ThemeSlot.ALWAYS, look)
+        assertEquals(setOf("chat", "maps"), PerApp.themes(context).keys)
+    }
+
+    @Test
+    fun aKeyboardStartedAgainEntersTheAppAnew() {
+        PerApp.onEntered(context, "chat")
+        PerApp.onKeyboardStarted()
+        assertEquals(null, PerApp.front)
+    }
+
+    @Test
+    fun aThemeByAppThatMakesNoSenseIsLeftOut() {
+        FakePreferences.edit().putString(PerApp.KEY_THEMES, "chat=4:9,mail=7,maps,=,web=x:1,bank=1").apply()
+        assertEquals(mapOf("bank" to ThemePick(KiboPrefs.THEME_AMOLED)), PerApp.themes(context))
+    }
 }

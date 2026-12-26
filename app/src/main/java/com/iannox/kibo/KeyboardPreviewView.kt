@@ -88,9 +88,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     fun refresh() {
-        val slot = themeSlot()
+        val theme = themeSlot().pick(context)
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-        palette = KeyboardPalette.resolve(context.applicationContext, slot)
+        palette = KeyboardPalette.resolve(context.applicationContext, theme)
         background = palette.backdrop(context)
         rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
@@ -147,7 +147,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         trailSmooth = KiboPrefs.GLIDE_TRAIL_STYLE.get(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
-        trailColor = if (KiboPrefs.themeSetsAccent(context, slot)) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
+        trailColor = if (theme.setsAccent) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
 
         val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
         val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0

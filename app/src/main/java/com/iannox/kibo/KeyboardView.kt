@@ -43,7 +43,8 @@ class KeyboardView(
     private val grid = KeyGrid(this)
     private val pages = KeyPages(context, KrustBridge)
 
-    internal var palette = KeyboardPalette.resolve(context)
+    private var theme = ThemePick.current(context)
+    internal var palette = KeyboardPalette.resolve(context, theme)
         private set
 
     private var toolbarEnabled = true
@@ -309,7 +310,8 @@ class KeyboardView(
     }
 
     fun reloadPreferences() {
-        palette = KeyboardPalette.resolve(context)
+        theme = ThemePick.current(context)
+        palette = KeyboardPalette.resolve(context, theme)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
         oneHanded.reloadPreferences()
         floating = KiboPrefs.FLOATING.get(context)
@@ -339,7 +341,7 @@ class KeyboardView(
 
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)
-        glide.trailColor = if (KiboPrefs.themeSetsAccent(context)) {
+        glide.trailColor = if (theme.setsAccent) {
             palette.keyEnterBg
         } else {
             KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
@@ -413,7 +415,8 @@ class KeyboardView(
     /** The system draws its own keys over this background, white unless told that it is light. */
     private fun matchNavigationIcons() {
         val lightBars = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        val isLight = Color.luminance(palette.background) > 0.5f
+        // Under a floating keyboard it is the app's background, which most likely looks as the phone does.
+        val isLight = if (floatingWidthPx > 0) !context.isNight() else Color.luminance(palette.background) > 0.5f
         windowInsetsController?.setSystemBarsAppearance(if (isLight) lightBars else 0, lightBars)
     }
 
@@ -845,7 +848,7 @@ class KeyboardView(
     }
 
     private fun resolveSuggestionAccentColor(): Int =
-        if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
+        if (theme.setsAccent) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {

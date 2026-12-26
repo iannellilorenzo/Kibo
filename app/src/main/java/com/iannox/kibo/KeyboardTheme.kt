@@ -37,14 +37,13 @@ data class KeyboardPalette(
     }
 
     companion object {
-        /** The colors of the theme that is on. */
-        fun resolve(context: Context, slot: ThemeSlot = ThemeSlot.current(context)): KeyboardPalette {
-            val night = slot.night ?: context.isNight()
-            return when (slot.mode.get(context)) {
+        fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {
+            val night = theme.night ?: context.isNight()
+            return when (theme.mode) {
                 KiboPrefs.THEME_AMOLED -> amoled()
                 KiboPrefs.THEME_LIGHT -> light()
                 KiboPrefs.THEME_DARK -> dark()
-                KiboPrefs.THEME_OWN -> OwnThemes.active(context, slot)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
+                KiboPrefs.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
         }

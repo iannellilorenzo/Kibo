@@ -53,9 +53,6 @@ class KiboImeService : InputMethodService() {
         if (key == KiboPrefs.INCOGNITO.key || key == KiboPrefs.INCOGNITO_IN_APP.key) onIncognitoChanged()
     }
 
-    /** The app in front, even with nothing to write in. */
-    private var app: String? = null
-
     /** Whether the field may hold words written in incognito. */
     private var fieldIsIncognito = false
 
@@ -109,6 +106,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        PerApp.onKeyboardStarted()
         // Without this the IME window stops at a landscape notch and leaves a bare strip there.
         window?.window?.let { w ->
             w.attributes = w.attributes.apply {
@@ -317,11 +315,13 @@ class KiboImeService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        val entered = attribute?.packageName ?: return
+        enterApp(attribute)
+    }
+
+    private fun enterApp(field: EditorInfo?) {
+        val entered = field?.packageName ?: return
         // The notification shade and a screenshot's thumbnail take the focus over an app that is still there.
-        if (entered == app || entered == SYSTEM_UI) return
-        app = entered
-        PerApp.onEntered(this, entered)
+        if (entered != PerApp.front && entered != SYSTEM_UI) PerApp.onEntered(this, entered)
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -377,7 +377,7 @@ class KiboImeService : InputMethodService() {
         if (!restarting) keyboardView?.startField()
         writer.startField(field, sameText)
         clipboardSync.sync()
-        keyboardView?.reloadPreferences()
+        reloadKeyboard()
         keyboardView?.setSelectionModeVisual(false)
         turned?.page?.let { keyboardView?.reopen(it) }
         if (!silent) turned?.settled = true
@@ -403,7 +403,11 @@ class KiboImeService : InputMethodService() {
         inlineAutofill.clear()
     }
 
-    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? = inlineAutofill.request()
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        // Android may ask before onStartInput, and the offers take the colors of the app's theme.
+        enterApp(currentInputEditorInfo)
+        return inlineAutofill.request()
+    }
 
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         inlineAutofill.onAnswer(response.inlineSuggestions)
@@ -509,8 +513,9 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun buildAutoCorrectedText(replacement: String, original: String): CharSequence {
-        val accentColor = if (KiboPrefs.themeSetsAccent(this)) {
-            KeyboardPalette.resolve(this).keyEnterBg
+        val theme = ThemePick.current(this)
+        val accentColor = if (theme.setsAccent) {
+            KeyboardPalette.resolve(this, theme).keyEnterBg
         } else {
             KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this)
         }

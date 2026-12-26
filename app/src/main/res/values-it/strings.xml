@@ -251,6 +251,9 @@
     <string name="amoled_settings_desc">Schermate delle impostazioni sempre scure, con nero puro</string>
     <string name="theme_follows_phone">Tema chiaro e tema scuro</string>
     <string name="theme_follows_phone_desc">Un tema quando il telefono è chiaro, un altro quando è scuro</string>
+    <string name="app_themes">Temi per singole app</string>
+    <string name="app_themes_desc">Dai a un\'app un tema tutto suo, per esempio uno per le chat e uno per il lavoro</string>
+    <string name="app_theme_none">Come le altre app</string>
     <string name="phone_light">Telefono chiaro</string>
     <string name="phone_dark">Telefono scuro</string>
     <string name="key_borders">Bordi dei tasti</string>

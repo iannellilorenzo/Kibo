@@ -15,8 +15,10 @@ enum class ThemeSlot(
     LIGHT(KiboPrefs.LIGHT_THEME_MODE, KiboPrefs.LIGHT_OWN_THEME, night = false),
     DARK(KiboPrefs.DARK_THEME_MODE, KiboPrefs.DARK_OWN_THEME, night = true);
 
+    fun pick(context: Context) = ThemePick(mode.get(context), own.get(context), night)
+
     companion object {
-        /** The one the keyboard follows now. */
+        /** The one of the moment, in every app without a theme of its own. */
         fun current(context: Context): ThemeSlot = when {
             !KiboPrefs.THEME_FOLLOWS_PHONE.get(context) -> ALWAYS
             // The app's own context: Settings may be forced dark by its AMOLED option.
@@ -32,6 +34,22 @@ enum class ThemeSlot(
             now.own.set(context, ALWAYS.own.get(context))
             now.mode.set(context, ALWAYS.mode.get(context))
         }
+    }
+}
+
+/** A theme to show: [mode] is one of [KiboPrefs]' THEME_ numbers, [own] one of [OwnThemes] with [KiboPrefs.THEME_OWN]. */
+data class ThemePick(
+    val mode: Int,
+    val own: Int = 0,
+    /** Which side of Material You to take, null for the phone's. */
+    val night: Boolean? = null
+) {
+    /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
+    val setsAccent get() = mode == KiboPrefs.THEME_DYNAMIC || mode == KiboPrefs.THEME_OWN
+
+    companion object {
+        /** What the keyboard wears now, in the app it is in. */
+        fun current(context: Context): ThemePick = PerApp.theme(context) ?: ThemeSlot.current(context).pick(context)
     }
 }
 

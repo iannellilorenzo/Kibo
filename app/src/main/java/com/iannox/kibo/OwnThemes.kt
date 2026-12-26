@@ -83,7 +83,7 @@ internal object OwnThemes {
     fun all(context: Context): List<OwnTheme> =
         KiboPrefs.prefs(context).getString(KEY, null)?.split(ENTRY_SEP)?.mapNotNull(::parse).orEmpty()
 
-    private fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
+    fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
 
     fun active(context: Context, slot: ThemeSlot): OwnTheme? =
         if (slot.mode.get(context) == KiboPrefs.THEME_OWN) find(context, slot.own.get(context)) else null
@@ -124,6 +124,7 @@ internal object OwnThemes {
     fun delete(context: Context, id: Int) {
         // Every place it is on, or the next theme to get its number would turn up there.
         for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
+        PerApp.forgetOwnTheme(context, id)
         store(context, all(context).filter { it.id != id })
         dropUnusedPhotos(context)
     }

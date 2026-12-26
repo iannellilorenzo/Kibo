@@ -32,7 +32,7 @@ class OwnThemesTest {
         assertNull(OwnThemes.active(context, ALWAYS))
         OwnThemes.add(context, ALWAYS, "Night", look)
         assertEquals(OwnTheme(1, "Night", navy, cream, ink, red), OwnThemes.active(context, ALWAYS))
-        assertTrue(KiboPrefs.themeSetsAccent(context))
+        assertTrue(ThemePick.current(context).setsAccent)
     }
 
     @Test

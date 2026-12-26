@@ -252,6 +252,9 @@
     <string name="amoled_settings_desc">Pure black, always dark Settings screens</string>
     <string name="theme_follows_phone">Light and dark theme</string>
     <string name="theme_follows_phone_desc">One theme while the phone is light, another while it is dark</string>
+    <string name="app_themes">Themes for single apps</string>
+    <string name="app_themes_desc">Give an app its own theme, such as one for chats and one for work</string>
+    <string name="app_theme_none">Same as the other apps</string>
     <string name="phone_light">Phone light</string>
     <string name="phone_dark">Phone dark</string>
     <string name="key_borders">Key borders</string>

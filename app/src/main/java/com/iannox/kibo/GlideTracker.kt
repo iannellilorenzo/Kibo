@@ -1,8 +1,6 @@
 package com.iannox.kibo
 
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -50,9 +48,7 @@ internal class GlideTracker(
     )
 
     var trailEnabled = true
-    var trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED
-    var trailColor = KiboPrefs.DEFAULT_GLIDE_TRAIL_COLOR
-    var trailWidthScale = 1f
+    val trail = TrailPainter(view.resources.displayMetrics.density)
 
     override var pointerId = -1
         private set
@@ -76,13 +72,6 @@ internal class GlideTracker(
 
     private val handler = Handler(Looper.getMainLooper())
     private var trailAlpha = 0f
-    private val trailPath = Path()
-    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val smoothStrokePx = 4.5f * view.resources.displayMetrics.density
     private val fadeStep = object : Runnable {
         override fun run() {
             if (trailAlpha <= 0.04f) {
@@ -188,39 +177,8 @@ internal class GlideTracker(
 
     /** The last points of the trail, fading as the gesture ends. */
     fun draw(canvas: Canvas) {
-        val totalPts = rawXs.size
-        if (!trailEnabled || trailAlpha <= 0f || totalPts < 2) return
-
-        val rgb = trailColor and 0x00FFFFFF
-        val startIdx = (totalPts - TRAIL_TAIL_POINTS).coerceAtLeast(0)
-
-        if (trailStyle == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH) {
-            // Quadratic segments through the midpoints keep the stroke C1-continuous
-            // even at the coarse touch sampling rate of fast swipes.
-            val lastIdx = totalPts - 1
-            trailPath.rewind()
-            trailPath.moveTo(rawXs[startIdx], rawYs[startIdx])
-            for (i in (startIdx + 1) until lastIdx) {
-                trailPath.quadTo(rawXs[i], rawYs[i], (rawXs[i] + rawXs[i + 1]) * 0.5f, (rawYs[i] + rawYs[i + 1]) * 0.5f)
-            }
-            trailPath.lineTo(rawXs[lastIdx], rawYs[lastIdx])
-            trailPaint.strokeWidth = smoothStrokePx * trailWidthScale
-            trailPaint.color = rgb or ((trailAlpha * 210f).toInt().coerceIn(0, 255) shl 24)
-            canvas.drawPath(trailPath, trailPaint)
-            return
-        }
-
-        val span = (totalPts - 1 - startIdx).coerceAtLeast(1)
-        val maxStroke = view.dp(7).toFloat() * (0.45f + 0.55f * trailAlpha) * trailWidthScale
-        val minStroke = view.dp(1).toFloat() * trailWidthScale
-        for (i in (startIdx + 1) until totalPts) {
-            val t = (i - startIdx).toFloat() / span.toFloat()
-            val eased = t * t
-            val alphaInt = (trailAlpha * (35f + 175f * eased)).toInt().coerceIn(0, 255)
-            trailPaint.color = rgb or (alphaInt shl 24)
-            trailPaint.strokeWidth = minStroke + (maxStroke - minStroke) * t
-            canvas.drawLine(rawXs[i - 1], rawYs[i - 1], rawXs[i], rawYs[i], trailPaint)
-        }
+        if (!trailEnabled || trailAlpha <= 0f) return
+        trail.draw(canvas, rawXs, rawYs, from = (rawXs.size - TRAIL_TAIL_POINTS).coerceAtLeast(0), trailAlpha)
     }
 
     companion object {

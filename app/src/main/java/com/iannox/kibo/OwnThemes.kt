@@ -130,6 +130,7 @@ internal object OwnThemes {
         for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
         PerApp.forgetOwnTheme(context, id)
         KeyLights.forgetOwnTheme(context, id)
+        GlideTrails.forgetOwnTheme(context, id)
         store(context, all(context).filter { it.id != id })
         dropUnusedPhotos(context)
     }

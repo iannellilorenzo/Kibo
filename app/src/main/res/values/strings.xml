@@ -480,7 +480,7 @@
     <string name="backspace_by_word">Backspace by word</string>
     <string name="backspace_by_word_desc">Delete whole words on long-press escalation or leftward swipe</string>
     <string name="glide_trail_style">Glide trail style</string>
-    <string name="glide_trail_style_desc">Tapered narrows toward your fingertip, Smooth keeps a uniform stroke</string>
+    <string name="glide_trail_style_desc">What follows your finger as you swipe</string>
     <string name="tapered">Tapered</string>
     <string name="smooth">Smooth</string>
     <string name="trail_color">Trail color</string>
@@ -489,6 +489,13 @@
     <string name="trail_color_desc">Choose trail color for static Dark, AMOLED, and Light themes</string>
     <string name="show_glide_trail">Show glide trail</string>
     <string name="show_glide_trail_desc">Render a fading accent trail along your swipe path</string>
+    <string name="glide_trail_neon">Neon</string>
+    <string name="glide_trail_dots">Dots</string>
+    <string name="glide_trail_sparks">Sparks</string>
+    <string name="glide_trail_rainbow_desc">The color changes along the way</string>
+    <string name="glide_trail_per_theme">A trail for each theme</string>
+    <string name="glide_trail_per_theme_desc">Each theme keeps its own style and color; switch theme to change those of another</string>
+    <string name="glide_trail_of_theme">Only in the %1$s theme</string>
     <string name="glide_typing_desc">Slide across letters to type whole words continuously</string>
     <string name="record_swipes">Record swipes for tuning</string>
     <string name="record_swipes_desc">Keep your swipes with the word you kept, to tune glide typing to you. Never in password or incognito fields</string>

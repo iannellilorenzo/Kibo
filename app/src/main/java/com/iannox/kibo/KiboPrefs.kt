@@ -525,7 +525,7 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, Symbols.KEY_FAVORITES,
+                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, GlideTrails.KEY, Symbols.KEY_FAVORITES,
                 KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
@@ -624,7 +624,7 @@ object KiboPrefs {
             SettingsGroup.TOOLBAR -> listOf(ToolbarConfig.KEY)
             SettingsGroup.TYPING -> listOf(KEY_AUTO_PAIRS)
             SettingsGroup.GLIDE -> listOf(
-                KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
+                GlideTrails.KEY, KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
             )
             SettingsGroup.FEEDBACK -> listOf(KeyGestures.KEY)
             SettingsGroup.CLIPBOARD -> emptyList()
@@ -677,18 +677,12 @@ object KiboPrefs {
 
     val GLIDE_TRAIL_ENABLED = bool("glide_trail_enabled", true, SettingsGroup.GLIDE)
 
-    const val GLIDE_TRAIL_STYLE_TAPERED = 0
-    const val GLIDE_TRAIL_STYLE_SMOOTH = 1
-    const val DEFAULT_GLIDE_TRAIL_COLOR = 0xFF4F8EF7.toInt()
+    // The one every theme shares: see [GlideTrails].
+    val GLIDE_TRAIL_STYLE = int("glide_trail_style", GlideTrails.TAPERED, GlideTrails.TAPERED..GlideTrails.SPARKS, SettingsGroup.GLIDE)
+    val GLIDE_TRAIL_COLOR = int("glide_trail_color", GlideTrails.DEFAULT_COLOR, group = SettingsGroup.GLIDE)
 
-    val GLIDE_TRAIL_STYLE = int(
-        "glide_trail_style",
-        GLIDE_TRAIL_STYLE_TAPERED,
-        GLIDE_TRAIL_STYLE_TAPERED..GLIDE_TRAIL_STYLE_SMOOTH,
-        SettingsGroup.GLIDE
-    )
-
-    val GLIDE_TRAIL_COLOR = int("glide_trail_color", DEFAULT_GLIDE_TRAIL_COLOR, group = SettingsGroup.GLIDE)
+    /** Whether each theme has a [GlideTrail] of its own. */
+    val GLIDE_TRAIL_PER_THEME = bool("glide_trail_per_theme", false, SettingsGroup.GLIDE)
 }
 
 /**

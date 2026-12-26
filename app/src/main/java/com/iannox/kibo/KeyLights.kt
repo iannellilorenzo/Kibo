@@ -64,11 +64,9 @@ internal object KeyLights {
         store(context, all(context) + (ownerOf(context, theme) to of(context, theme).edit()))
 
     /** The next theme made may get the number of the one deleted. */
-    fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - nameOf(ThemePick(KiboPrefs.THEME_OWN, id)))
+    fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - ThemePick(KiboPrefs.THEME_OWN, id).storedName)
 
-    private fun ownerOf(context: Context, theme: ThemePick) = if (KiboPrefs.KEY_LIGHT_PER_THEME.get(context)) nameOf(theme) else SHARED
-
-    private fun nameOf(theme: ThemePick) = if (theme.mode == KiboPrefs.THEME_OWN) "own${theme.own}" else "${theme.mode}"
+    private fun ownerOf(context: Context, theme: ThemePick) = if (KiboPrefs.KEY_LIGHT_PER_THEME.get(context)) theme.storedName else SHARED
 
     private fun all(context: Context): Map<String, KeyLight> =
         KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(ENTRY_SEP).mapNotNull { entry ->

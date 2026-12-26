@@ -479,7 +479,7 @@
     <string name="backspace_by_word">Cancella per parole</string>
     <string name="backspace_by_word_desc">Cancella parole intere se tieni premuto a lungo o scorri verso sinistra</string>
     <string name="glide_trail_style">Stile della scia</string>
-    <string name="glide_trail_style_desc">Affusolata si assottiglia verso il dito, Uniforme ha sempre lo stesso spessore</string>
+    <string name="glide_trail_style_desc">Cosa segue il dito mentre fai uno swipe</string>
     <string name="tapered">Affusolata</string>
     <string name="smooth">Uniforme</string>
     <string name="trail_color">Colore della scia</string>
@@ -488,6 +488,13 @@
     <string name="trail_color_desc">Scegli il colore della scia per i temi Scuro, AMOLED e Chiaro</string>
     <string name="show_glide_trail">Mostra la scia</string>
     <string name="show_glide_trail_desc">Disegna una scia colorata che sfuma lungo il percorso dello swipe</string>
+    <string name="glide_trail_neon">Neon</string>
+    <string name="glide_trail_dots">Puntini</string>
+    <string name="glide_trail_sparks">Scintille</string>
+    <string name="glide_trail_rainbow_desc">Il colore cambia lungo il percorso</string>
+    <string name="glide_trail_per_theme">Una scia diversa per ogni tema</string>
+    <string name="glide_trail_per_theme_desc">Ogni tema tiene il suo stile e il suo colore; cambia tema per scegliere quelli di un altro</string>
+    <string name="glide_trail_of_theme">Solo nel tema %1$s</string>
     <string name="glide_typing_desc">Scorri sulle lettere per scrivere parole intere</string>
     <string name="record_swipes">Registra gli swipe per la calibrazione</string>
     <string name="record_swipes_desc">Conserva i tuoi swipe con la parola che hai tenuto, per adattare lo swipe a te. Mai nei campi password o in incognito</string>

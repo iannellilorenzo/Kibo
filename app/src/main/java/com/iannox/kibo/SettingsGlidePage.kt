@@ -6,42 +6,13 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_GLIDE_SAMPLES
 import com.iannox.kibo.learning.LearnedWordsActivity
 
 internal fun SettingsActivity.createGlideCard(): View {
-    val trailStyle = titledSection(
-        R.string.glide_trail_style, R.string.glide_trail_style_desc,
-        segmentedSelector(
-            KiboPrefs.GLIDE_TRAIL_STYLE,
-            listOf(
-                KiboPrefs.GLIDE_TRAIL_STYLE_TAPERED to getString(R.string.tapered),
-                KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH to getString(R.string.smooth)
-            )
-        ),
-        bottomDp = 6
-    )
-    val colorHint = subsectionSubtitle()
-    val swatches = colorSwatches(R.string.trail_color, KiboPrefs.GLIDE_TRAIL_COLOR)
-    val trailColor = titledSection(R.string.glide_trail_color, colorHint, swatches, bottomDp = 4)
-
-    lateinit var showTrail: View
-    fun refreshTrailRows() {
-        val glideOn = KiboPrefs.GLIDE_TYPING_ENABLED.get(this)
-        val trailOn = glideOn && KiboPrefs.GLIDE_TRAIL_ENABLED.get(this)
-        val themed = KiboPrefs.everyThemeSetsAccent(this)
-        colorHint.text = getString(if (themed) R.string.color_from_theme else R.string.trail_color_desc)
-        showTrail.setTreeEnabled(glideOn)
-        trailStyle.setTreeEnabled(trailOn)
-        trailColor.setTreeEnabled(trailOn)
-        if (trailOn && themed) swatches.setTreeEnabled(false)
-    }
-    showTrail = switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, KiboPrefs.GLIDE_TRAIL_ENABLED) {
-        refreshTrailRows()
-    }
-
+    val trail = GlideTrailSection(this)
     val swipesRecorded = subsectionSubtitle()
     val tuning = GlideTuningSection(this, swipesRecorded).also { glideTuning = it }
 
     val body = column {
-        addGroup(switchRow(R.string.page_glide, R.string.glide_typing_desc, KiboPrefs.GLIDE_TYPING_ENABLED) { refreshTrailRows() })
-        addGroup(showTrail, trailStyle, trailColor)
+        addGroup(switchRow(R.string.page_glide, R.string.glide_typing_desc, KiboPrefs.GLIDE_TYPING_ENABLED) { trail.refresh() })
+        addGroup(trail.view)
         addGroup(
             switchRow(R.string.record_swipes, R.string.record_swipes_desc, KiboPrefs.GLIDE_RECORDING),
             swipesRecorded,
@@ -58,7 +29,8 @@ internal fun SettingsActivity.createGlideCard(): View {
         summary = R.string.page_glide_summary,
         body = body,
         group = KiboPrefs.SettingsGroup.GLIDE,
-        refreshRows = ::refreshTrailRows
+        withPreview = true,
+        refreshRows = trail::refresh
     )
 }
 

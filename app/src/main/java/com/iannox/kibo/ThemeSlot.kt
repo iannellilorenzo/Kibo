@@ -47,6 +47,9 @@ data class ThemePick(
     /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
     val setsAccent get() = mode == KiboPrefs.THEME_DYNAMIC || mode == KiboPrefs.THEME_OWN
 
+    /** What a setting kept for each theme calls it. */
+    val storedName get() = if (mode == KiboPrefs.THEME_OWN) "own$own" else "$mode"
+
     companion object {
         /** What the keyboard wears now, in the app it is in. */
         fun current(context: Context): ThemePick = PerApp.theme(context) ?: ThemeSlot.current(context).pick(context)

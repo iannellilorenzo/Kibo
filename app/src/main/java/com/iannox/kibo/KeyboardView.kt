@@ -342,7 +342,6 @@ class KeyboardView(
         toolbar.reloadPreferences()
         sharedRow.reloadPreferences()
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
-        glide.trailWidthScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
 
         background = palette.backdrop(context)
@@ -350,12 +349,7 @@ class KeyboardView(
         keyPreview.setLook(palette, font.letters)
 
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
-        glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)
-        glide.trailColor = if (theme.setsAccent) {
-            palette.keyEnterBg
-        } else {
-            KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
-        }
+        glide.trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context))
     }
 
     /** Posted: rebuilding inside a touch or a click would remove the view it is on mid-dispatch. */

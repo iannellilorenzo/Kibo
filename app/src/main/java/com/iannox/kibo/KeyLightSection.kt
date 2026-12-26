@@ -60,7 +60,7 @@ internal class KeyLightSection(private val activity: SettingsActivity) {
         choices.addView(slider(R.string.key_light_speed, R.string.key_light_speed_desc, KeyLights.SPEED))
         if (light.style != KeyLights.GLOW) choices.addView(slider(R.string.key_light_reach, R.string.key_light_reach_desc, KeyLights.REACH))
     }
-
-    private fun nameOf(theme: ThemePick): String =
-        activity.builtInThemes().find { it.first == theme.mode }?.second ?: OwnThemes.find(activity, theme.own)?.name.orEmpty()
 }
+
+internal fun SettingsActivity.nameOf(theme: ThemePick): String =
+    builtInThemes().find { it.first == theme.mode }?.second ?: OwnThemes.find(this, theme.own)?.name.orEmpty()

@@ -25,7 +25,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var rows: List<List<Key>> = emptyList()
     private var rowHeights = FloatArray(0)
 
-    // A short swipe over c-i-a-o, to show the trail width and color.
+    // A short swipe over c-i-a-o, to show the trail.
     private val trailWord = "ciao"
 
     private lateinit var palette: KeyboardPalette
@@ -47,18 +47,14 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var oneHandedRight = true
     private var sideIcons: List<Drawable> = emptyList()
     private var trailEnabled = true
-    private var trailScale = 1f
-    private var trailSmooth = false
-    private var trailColor = 0
+    private val trail = TrailPainter(resources.displayMetrics.density)
+    private val trailXs = SampleBuffer(64)
+    private val trailYs = SampleBuffer(64)
     private val backgrounds = arrayOfNulls<Drawable>(3)
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
     private val keyRect = RectF()
     private val keyCenters = HashMap<Char, Pair<Float, Float>>()
     // Where the last frame drew each letter and the toolbar (its rows, or the shared row's toggle).
@@ -144,9 +140,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         bottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
         trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
-        trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
-        trailSmooth = KiboPrefs.GLIDE_TRAIL_STYLE.get(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
-        trailColor = if (theme.setsAccent) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
+        trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context))
 
         val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
         val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0
@@ -345,28 +339,19 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
     }
 
-    /** Same two styles as the keyboard: even width, or tapered from thin to full at the finger. */
     private fun drawTrail(canvas: Canvas) {
+        trailXs.clear()
+        trailYs.clear()
         val points = trailWord.mapNotNull { keyCenters[it] }
-        if (points.size < 2) return
-        val steps = 10
-        val total = (points.size - 1) * steps
-        val maxStroke = dp(7) * trailScale
-        val minStroke = dp(1) * trailScale
-        val rgb = trailColor and 0x00FFFFFF
-        var prev = points[0]
-        for (i in 1..total) {
-            val seg = minOf((i - 1) / steps, points.size - 2)
-            val t = (i - seg * steps) / steps.toFloat()
-            val (ax, ay) = points[seg]
-            val (bx, by) = points[seg + 1]
-            val next = ax + (bx - ax) * t to ay + (by - ay) * t
-            val progress = if (trailSmooth) 1f else i / total.toFloat()
-            trailPaint.strokeWidth = if (trailSmooth) dp(4.5f) * trailScale else minStroke + (maxStroke - minStroke) * progress
-            trailPaint.color = rgb or ((35 + 175 * progress * progress).toInt().coerceIn(0, 255) shl 24)
-            canvas.drawLine(prev.first, prev.second, next.first, next.second, trailPaint)
-            prev = next
+        for ((from, to) in points.zipWithNext()) for (i in 0 until TRAIL_STEPS) {
+            trailXs.add(from.first + (to.first - from.first) * i / TRAIL_STEPS)
+            trailYs.add(from.second + (to.second - from.second) * i / TRAIL_STEPS)
         }
+        points.lastOrNull()?.let { (x, y) ->
+            trailXs.add(x)
+            trailYs.add(y)
+        }
+        trail.draw(canvas, trailXs, trailYs, from = 0, strength = 1f)
     }
 
     private fun dp(value: Int): Float = value * resources.displayMetrics.density
@@ -377,6 +362,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
     private companion object {
+        const val TRAIL_STEPS = 10
         const val STYLE_NORMAL = 0
         const val STYLE_ACTION = 1
         const val STYLE_ENTER = 2

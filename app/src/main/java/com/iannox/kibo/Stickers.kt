@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.util.Size
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 
 /** The pictures the user made stickers of, copied where the keyboard can always read them. */
 internal object Stickers {
@@ -24,18 +26,20 @@ internal object Stickers {
     // A small part of a picture asks for more of it, up to this.
     private const val MAX_READ_PX = 2048f
     private const val MAX_BYTES = 100_000
-    private const val MAX_ANIMATED_BYTES = 8 * 1024 * 1024
+    const val MAX_ANIMATED_BYTES = 8 * 1024 * 1024
     private const val STILL = ".webp"
     private const val ANIMATED = ".moving.webp"
+    private const val MOVING_GIF = ".gif"
 
     fun folder(context: Context) =
         File(context.createDeviceProtectedStorageContext().filesDir, "stickers").apply { mkdirs() }
 
+    /** Every one, without the copies made by [toSend]. */
+    fun files(context: Context): List<File> = folder(context).listFiles().orEmpty().filter { it.extension != "png" }
+
     /** Those in one of the [StickerFolders], or all, in the order the user wants. */
     fun all(context: Context, folder: Int): List<String> {
-        // Not the copies made by [toSend].
-        val files = folder(context).listFiles().orEmpty().filter { it.extension != "png" }
-        return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, folder)
+        return StickerFolders.sorted(context, files(context).associate { it.name to it.lastModified() }, folder)
     }
 
     /** If it moves and can be kept so, the first moment of it, and [movesAs] its kind. */
@@ -48,7 +52,7 @@ internal object Stickers {
     private fun read(context: Context, picture: Uri, cut: StickerCut, sidePx: Int): Picture {
         var movesAs: String? = null
         val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture), cut, sidePx) { info ->
-            if (info.isAnimated && (info.mimeType == GIF || info.mimeType == WEBP)) movesAs = info.mimeType
+            movesAs = movesAs(info)
         }
         return Picture(bitmap, movesAs)
     }
@@ -57,16 +61,41 @@ internal object Stickers {
     fun add(context: Context, picture: Uri, folder: Int, design: StickerDesign = StickerDesign()) {
         val read = read(context, picture, design.cut, SIDE_PX)
         val (ending, bytes) = when (read.movesAs) {
-            GIF -> ".gif" to readAnimated(context, picture)
+            GIF -> MOVING_GIF to readAnimated(context, picture)
             WEBP -> ANIMATED to readAnimated(context, picture)
             else -> STILL to still(read.bitmap, design)
         }
-        val name = "${System.nanoTime()}$ending"
-        write(File(folder(context), name), bytes)
+        val name = keep(context, ending, bytes)
         // Adding one counts as a use.
         StickerFolders.recordUse(context, name)
         StickerFolders.move(context, listOf(name), folder)
     }
+
+    /** Makes a sticker of a picture from a [StickerArchive] and tells its name; null if it is not one. */
+    fun restore(context: Context, picture: ByteArray): String? = try {
+        lateinit var found: ImageDecoder.ImageInfo
+        // Decoded in any case: half a picture would show up as an empty sticker.
+        val bitmap = decode(ImageDecoder.createSource(ByteBuffer.wrap(picture))) { found = it }
+        val isSticker = found.mimeType == WEBP && found.size == Size(SIDE_PX, SIDE_PX) && picture.size <= MAX_BYTES
+        when {
+            movesAs(found) == GIF -> keep(context, MOVING_GIF, picture)
+            movesAs(found) == WEBP -> keep(context, ANIMATED, picture)
+            // As it is: it would lose some quality each time it is saved.
+            isSticker -> keep(context, STILL, picture)
+            else -> keep(context, STILL, still(bitmap, StickerDesign()))
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: OutOfMemoryError) {
+        // One picture too large even for the memory: the others may not be.
+        null
+    }
+
+    private fun keep(context: Context, ending: String, bytes: ByteArray): String =
+        "${System.nanoTime()}$ending".also { write(context, File(folder(context), it), bytes) }
+
+    /** The kind of what moves and can be kept so. */
+    private fun movesAs(info: ImageDecoder.ImageInfo) = info.mimeType.takeIf { info.isAnimated && (it == GIF || it == WEBP) }
 
     private fun decode(
         source: ImageDecoder.Source,
@@ -82,29 +111,20 @@ internal object Stickers {
             decoder.setTargetSize((size.width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
         }
 
-    /** Read in pieces: Android 12 has no readNBytes, and the picture may be of any size. */
     private fun readAnimated(context: Context, picture: Uri): ByteArray {
-        val read = ByteArrayOutputStream()
         val input = context.contentResolver.openInputStream(picture) ?: throw IOException("No longer there")
-        input.use {
-            val chunk = ByteArray(64 * 1024)
-            var count = it.read(chunk)
-            while (count != -1) {
-                if (read.size() + count > MAX_ANIMATED_BYTES) throw IOException("Too large")
-                read.write(chunk, 0, count)
-                count = it.read(chunk)
-            }
-        }
-        return read.toByteArray()
+        return input.use { it.readUpTo(MAX_ANIMATED_BYTES) } ?: throw IOException("Too large")
     }
 
-    /** Leaves nothing behind if it fails: half a picture on a full phone would pass for a sticker. */
-    private fun write(file: File, bytes: ByteArray) {
+    /** Puts [file] in place only once whole: the keyboard may be reading the folder, and half a picture would pass for a sticker. */
+    private fun write(context: Context, file: File, bytes: ByteArray) {
+        // Not in the cache folder: Android would go on counting it as cache.
+        val unfinished = File(context.createDeviceProtectedStorageContext().filesDir, file.name)
         try {
-            file.writeBytes(bytes)
-        } catch (e: IOException) {
-            file.delete()
-            throw e
+            unfinished.writeBytes(bytes)
+            if (!unfinished.renameTo(file)) throw IOException("Sticker not kept")
+        } finally {
+            unfinished.delete()
         }
     }
 
@@ -133,7 +153,7 @@ internal object Stickers {
         val png = pngOf(file)
         if (!png.exists()) {
             try {
-                write(png, decode(ImageDecoder.createSource(file)).toBytes(Bitmap.CompressFormat.PNG, 100))
+                write(context, png, decode(ImageDecoder.createSource(file)).toBytes(Bitmap.CompressFormat.PNG, 100))
             } catch (_: IOException) {
                 return null
             }

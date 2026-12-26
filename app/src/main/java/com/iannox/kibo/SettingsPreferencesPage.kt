@@ -5,7 +5,9 @@ import android.net.Uri
 import android.view.View
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_SETTINGS
+import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_STICKERS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
+import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_STICKERS
 
 /**
  * Whether a backup carries the personal words, the imported dictionaries and the learned words.
@@ -22,6 +24,7 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
         addGroup(switchRow(R.string.incognito, R.string.incognito_desc, KiboPrefs.INCOGNITO))
         addGroup(createIncognitoAppsRow())
         addGroup(createBackupSection())
+        addGroup(createStickerBackupSection())
     }
 )
 
@@ -46,6 +49,31 @@ private fun SettingsActivity.createBackupSection() = titledSection(
     actionButton(getString(R.string.import_settings)) { openFile(REQ_IMPORT_SETTINGS) },
     topDp = 0
 )
+
+private fun SettingsActivity.createStickerBackupSection() = titledSection(
+    R.string.sticker_backup, R.string.sticker_backup_desc,
+    actionButton(getString(R.string.export_stickers)) {
+        if (Stickers.files(this).isEmpty()) showNotice(getString(R.string.no_stickers_yet), NoticeTone.INFO)
+        else createFile("kibo_stickers.zip", StickerArchive.MIME, REQ_EXPORT_STICKERS)
+    },
+    actionButton(getString(R.string.import_stickers), accent = false) { openFile(REQ_IMPORT_STICKERS) },
+    topDp = 0
+)
+
+internal fun SettingsActivity.exportStickersTo(uri: Uri) = inBackground({
+    contentResolver.openOutputStream(uri, OVERWRITE)?.use { StickerArchive.write(this, it) }
+}) { noticeSaved(it != null, getString(R.string.stickers_exported)) }
+
+internal fun SettingsActivity.importStickersFrom(uri: Uri) = inBackground({
+    contentResolver.openInputStream(uri)?.use { StickerArchive.read(this, it) }
+}) { result ->
+    when {
+        result == null || result.added + result.alreadyHere == 0 ->
+            showNotice(getString(R.string.no_stickers_in_file), NoticeTone.ERROR, title = getString(R.string.import_failed))
+        result.added == 0 -> showNotice(getString(R.string.stickers_all_here), NoticeTone.INFO)
+        else -> showNotice(resources.getQuantityString(R.plurals.stickers_imported, result.added, result.added), NoticeTone.SUCCESS)
+    }
+}
 
 private fun SettingsActivity.askWhatToExport() {
     val choices = DEFAULT_BACKUP_CHOICES

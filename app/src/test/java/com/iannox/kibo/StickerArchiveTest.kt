@@ -1,0 +1,162 @@
+package com.iannox.kibo
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.attribute.FileTime
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class StickerArchiveTest {
+    @get:Rule
+    val files = TemporaryFolder()
+
+    /** Also leaves every stored setting behind. */
+    private fun phone(name: String) = FakeContext(files.newFolder(name))
+
+    private fun FakeContext.sticker(name: String, content: String, usedAt: Long) = File(Stickers.folder(this), name).run {
+        writeText(content)
+        setLastModified(usedAt)
+    }
+
+    private fun FakeContext.contents(folder: Int = StickerFolders.NONE) =
+        Stickers.all(this, folder).map { File(Stickers.folder(this), it).readText() }
+
+    private fun FakeContext.export() = ByteArrayOutputStream().also { StickerArchive.write(this, it) }.toByteArray()
+
+    /** Takes as a picture whatever does not say otherwise. */
+    private fun FakeContext.import(zip: ByteArray): StickerArchive.Result {
+        var next = 0
+        return StickerArchive.read(this, zip.inputStream()) { bytes ->
+            if (bytes.decodeToString().startsWith("not a picture")) null
+            else "new${next++}.webp".also { File(Stickers.folder(this), it).writeBytes(bytes) }
+        }
+    }
+
+    private fun zip(vararg entries: Pair<String, String>) = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip ->
+            for ((name, content) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray())
+            }
+        }
+    }.toByteArray()
+
+    private val day = 24 * 60 * 60 * 1000L
+
+    private fun exported(): ByteArray = phone("old").run {
+        sticker("1.webp", "cat", 100 * day)
+        sticker("2.gif", "dog", 101 * day)
+        sticker("3.webp", "sun", 102 * day)
+        File(Stickers.folder(this), "2.gif.png").writeText("a copy")
+        StickerFolders.add(this, "😀")
+        val pets = StickerFolders.add(this, "🐱")
+        StickerFolders.move(this, listOf("1.webp", "2.gif"), pets.id)
+        repeat(3) { StickerFolders.recordUse(this, "1.webp", 103 * day) }
+        export()
+    }
+
+    @Test
+    fun anotherPhoneGetsPicturesFoldersAndOrder() {
+        val zip = exported()
+        with(phone("new")) {
+            val result = import(zip)
+            assertEquals(listOf(3, 0), listOf(result.added, result.alreadyHere))
+            assertEquals(listOf("cat", "sun", "dog"), contents())
+            assertEquals(listOf("😀", "🐱"), StickerFolders.all(this).map { it.emoji })
+            assertEquals(listOf("cat", "dog"), contents(StickerFolders.all(this)[1].id))
+        }
+    }
+
+    @Test
+    fun whatIsHereStaysAndIsNotDoubled() {
+        val zip = exported()
+        with(phone("new")) {
+            sticker("9.webp", "dog", 50 * day)
+            val pets = StickerFolders.add(this, "🐱")
+            StickerFolders.add(this, "🌍")
+            val result = import(zip)
+            assertEquals(listOf(2, 1), listOf(result.added, result.alreadyHere))
+            assertEquals("the one that was here had no folder", listOf("cat", "dog"), contents(pets.id))
+            assertEquals(listOf("🐱", "🌍", "😀"), StickerFolders.all(this).map { it.emoji })
+            assertEquals("a second time adds nothing", 0, import(zip).added)
+            assertEquals(3, contents().size)
+        }
+    }
+
+    @Test
+    fun aFolderPickedHereWins() {
+        val zip = exported()
+        with(phone("new")) {
+            sticker("9.webp", "dog", 50 * day)
+            val trips = StickerFolders.add(this, "🌍")
+            StickerFolders.move(this, listOf("9.webp"), trips.id)
+            import(zip)
+            assertEquals(listOf("dog"), contents(trips.id))
+        }
+    }
+
+    @Test
+    fun anyZipOfPicturesWill() = with(phone("new")) {
+        assertEquals(2, import(zip("holiday/" to "", "holiday/a.webp" to "a", "b.gif" to "b", "read me.txt" to "not a picture")).added)
+        assertEquals(setOf("a", "b"), contents().toSet())
+    }
+
+    @Test
+    fun brokenIndexesLoseOnlyTheFolders() {
+        for ((i, index) in listOf(
+            "{", "[]", """{"format":"other"}""", """{"format":"kibo-stickers","folders":3,"stickers":[7,{"file":"a.webp","folder":"x","rank":"y"}]}"""
+        ).withIndex()) with(phone("new$i")) {
+            assertEquals(index, 1, import(zip("stickers.json" to index, "a.webp" to "a")).added)
+            assertEquals(listOf("a"), contents())
+        }
+    }
+
+    @Test
+    fun aFileCutShortGivesWhatItHas() {
+        val zip = zip("a.webp" to "a", "b.webp" to "b".repeat(5000))
+        assertEquals(1, phone("new").import(zip.copyOf(zip.size / 2)).added)
+    }
+
+    @Test
+    fun aFileThatIsNoZipHasNone() = assertEquals(0, phone("new").import("not a zip".toByteArray()).added)
+
+    @Test
+    fun namesInAnotherAlphabetAreNoMatter() {
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out, Charsets.ISO_8859_1).use { it.putNextEntry(ZipEntry("città.webp")) }
+        }.toByteArray()
+        assertEquals(1, phone("new").import(zip).added)
+    }
+
+    @Test
+    fun picturesWithTheSameNameAllCount() {
+        val twice = zip("a.webp" to "a", "b.webp" to "b").toString(Charsets.ISO_8859_1).replace("b.webp", "a.webp")
+        assertEquals(2, phone("new").import(twice.toByteArray(Charsets.ISO_8859_1)).added)
+    }
+
+    @Test
+    fun noneWasUsedBefore1970NorInTheFuture() = with(phone("new")) {
+        val zip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                for ((name, usedAt) in listOf("a.webp" to -365 * day, "b.webp" to System.currentTimeMillis() + 365 * day)) {
+                    zip.putNextEntry(ZipEntry(name).setLastModifiedTime(FileTime.fromMillis(usedAt)))
+                    zip.write(name.toByteArray())
+                }
+            }
+        }.toByteArray()
+        assertEquals(2, import(zip).added)
+        assertTrue(Stickers.files(this).all { it.lastModified() <= System.currentTimeMillis() })
+    }
+
+    @Test
+    fun readingStopsPastTheLimit() {
+        assertArrayEquals(ByteArray(100), ByteArray(100).inputStream().readUpTo(100))
+        assertEquals(null, ByteArray(101).inputStream().readUpTo(100))
+    }
+}

@@ -265,6 +265,14 @@
     <string name="file_not_written">The file could not be written. Try another folder.</string>
     <string name="not_saved">Not saved</string>
     <string name="not_a_backup">This file is not a Kibo settings backup, so nothing was changed.</string>
+    <string name="sticker_backup">Stickers</string>
+    <string name="sticker_backup_desc">Save every sticker and folder to a single ZIP file, and bring them to another phone. What is already there stays</string>
+    <string name="export_stickers">Export stickers</string>
+    <string name="import_stickers">Import stickers</string>
+    <string name="stickers_exported">Stickers exported</string>
+    <string name="no_stickers_yet">There are no stickers to export yet</string>
+    <string name="no_stickers_in_file">There are no pictures in this file. Pick a ZIP exported by Kibo</string>
+    <string name="stickers_all_here">All these stickers were already here</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
     <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries and the words Kibo learned come along; the clipboard and recorded swipes always stay out.</string>
@@ -700,6 +708,10 @@
     <plurals name="stickers_new">
         <item quantity="one">New sticker</item>
         <item quantity="other">%d new stickers</item>
+    </plurals>
+    <plurals name="stickers_imported">
+        <item quantity="one">One sticker added</item>
+        <item quantity="other">%d stickers added</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">A picture could not be added</item>

@@ -264,6 +264,14 @@
     <string name="file_not_written">Non è stato possibile scrivere il file. Prova un\'altra cartella.</string>
     <string name="not_saved">Non salvato</string>
     <string name="not_a_backup">Questo file non è un backup delle impostazioni di Kibo, quindi non è cambiato nulla.</string>
+    <string name="sticker_backup">Sticker</string>
+    <string name="sticker_backup_desc">Salva tutti gli sticker e le cartelle in un unico file ZIP, per portarli su un altro telefono. Quelli che ci sono già restano</string>
+    <string name="export_stickers">Esporta sticker</string>
+    <string name="import_stickers">Importa sticker</string>
+    <string name="stickers_exported">Sticker esportati</string>
+    <string name="no_stickers_yet">Non c\'è ancora nessuno sticker da esportare</string>
+    <string name="no_stickers_in_file">In questo file non ci sono immagini. Scegli uno ZIP esportato da Kibo</string>
+    <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
     <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari e le parole che Kibo ha imparato; appunti e swipe registrati restano sempre fuori.</string>
@@ -699,6 +707,10 @@
     <plurals name="stickers_new">
         <item quantity="one">Nuovo sticker</item>
         <item quantity="other">%d nuovi sticker</item>
+    </plurals>
+    <plurals name="stickers_imported">
+        <item quantity="one">Uno sticker aggiunto</item>
+        <item quantity="other">%d sticker aggiunti</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">Una foto non è stata aggiunta</item>

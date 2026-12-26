@@ -23,7 +23,7 @@ internal object StickerFolders {
     private const val HALF_LIFE_MS = 14.0 * 24 * 60 * 60 * 1000
 
     /** The higher its [rank], the more a sticker is used; null if no use of it was ever counted. */
-    private class Entry(val folder: Int, val rank: Double?)
+    class Place(val folder: Int, val rank: Double?)
 
     fun all(context: Context): List<StickerFolder> =
         KiboPrefs.prefs(context).getString(KEY_FOLDERS, null).orEmpty().split(ENTRY_SEP).mapNotNull { entry ->
@@ -34,18 +34,22 @@ internal object StickerFolders {
 
     fun find(context: Context, id: Int): StickerFolder? = all(context).find { it.id == id }
 
+    // An import adds folders off the main thread, where the user may be changing others.
+    @Synchronized
     fun add(context: Context, emoji: String): StickerFolder {
         val folders = all(context)
         return StickerFolder((folders.maxOfOrNull { it.id } ?: NONE) + 1, emoji).also { store(context, folders + it) }
     }
 
+    @Synchronized
     fun rename(context: Context, id: Int, emoji: String) =
         store(context, all(context).map { if (it.id == id) it.copy(emoji = emoji) else it })
 
     /** Its stickers stay, in no folder. */
+    @Synchronized
     fun delete(context: Context, id: Int) {
         store(context, all(context).filter { it.id != id })
-        change(context) { entries -> entries.replaceAll { _, entry -> if (entry.folder == id) Entry(NONE, entry.rank) else entry } }
+        change(context) { entries -> entries.replaceAll { _, entry -> if (entry.folder == id) Place(NONE, entry.rank) else entry } }
     }
 
     private fun store(context: Context, folders: List<StickerFolder>) =
@@ -62,12 +66,12 @@ internal object StickerFolders {
     fun move(context: Context, stickers: Collection<String>, folder: Int) = change(context) { entries ->
         // Deleted while pictures were being added to it, its number would go to the next one made.
         val existing = find(context, folder)?.id ?: NONE
-        for (sticker in stickers) entries[sticker] = Entry(existing, entries[sticker]?.rank)
+        for (sticker in stickers) entries[sticker] = Place(existing, entries[sticker]?.rank)
     }
 
     fun recordUse(context: Context, sticker: String, nowMs: Long = System.currentTimeMillis()) = change(context) { entries ->
         val before = entries[sticker]
-        entries[sticker] = Entry(before?.folder ?: NONE, rankAfterUse(before?.rank, nowMs))
+        entries[sticker] = Place(before?.folder ?: NONE, rankAfterUse(before?.rank, nowMs))
     }
 
     fun forget(context: Context, stickers: Collection<String>) = change(context) { it.keys.removeAll(stickers.toSet()) }
@@ -82,16 +86,27 @@ internal object StickerFolders {
         return if (before == null) now else maxOf(before, now) + log2(1 + 2.0.pow(-abs(before - now)))
     }
 
-    private fun entries(context: Context): MutableMap<String, Entry> =
+    /** Where each sticker is, by its file name. */
+    fun places(context: Context): Map<String, Place> = entries(context)
+
+    /** What a sticker already has stays: it only gets the folder or the rank it is without. */
+    fun place(context: Context, stickers: Map<String, Place>) = change(context) { entries ->
+        for ((sticker, place) in stickers) {
+            val before = entries[sticker]
+            entries[sticker] = Place(before?.folder?.takeIf { it != NONE } ?: place.folder, before?.rank ?: place.rank)
+        }
+    }
+
+    private fun entries(context: Context): MutableMap<String, Place> =
         KiboPrefs.prefs(context).getString(KEY_STICKERS, null).orEmpty().split(ENTRY_SEP).mapNotNull { entry ->
             val fields = entry.split(SEP)
             if (fields.size != 3) return@mapNotNull null
-            fields[0] to Entry(fields[1].toIntOrNull() ?: NONE, fields[2].toDoubleOrNull())
+            fields[0] to Place(fields[1].toIntOrNull() ?: NONE, fields[2].toDoubleOrNull())
         }.toMap(LinkedHashMap())
 
     // Pictures are added off the main thread, which may be moving others.
     @Synchronized
-    private fun change(context: Context, edit: (MutableMap<String, Entry>) -> Unit) {
+    private fun change(context: Context, edit: (MutableMap<String, Place>) -> Unit) {
         val entries = entries(context).also(edit)
         KiboPrefs.prefs(context).edit()
             .putString(KEY_STICKERS, entries.entries.joinToString(ENTRY_SEP) { (name, entry) -> "$name$SEP${entry.folder}$SEP${entry.rank ?: ""}" })

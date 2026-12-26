@@ -19,7 +19,6 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
-import java.io.ByteArrayOutputStream
 
 class SettingsActivity : Activity() {
 
@@ -37,6 +36,8 @@ class SettingsActivity : Activity() {
         internal const val REQ_THEME_PHOTO = 210
         internal const val REQ_THEME_FILE = 211
         internal const val REQ_FONT = 212
+        internal const val REQ_EXPORT_STICKERS = 213
+        internal const val REQ_IMPORT_STICKERS = 214
         private const val REQUEST_MEDIA_PERMISSION = 209
 
         /** Plain "w" may leave the end of a longer file in place. */
@@ -291,6 +292,8 @@ class SettingsActivity : Activity() {
             REQ_THEME_PHOTO -> themeSection?.onPhotoPicked(uri)
             REQ_THEME_FILE -> themeSection?.onFilePicked(uri, asked = true)
             REQ_FONT -> fontSection?.onFilePicked(uri)
+            REQ_EXPORT_STICKERS -> exportStickersTo(uri)
+            REQ_IMPORT_STICKERS -> importStickersFrom(uri)
             REQ_EXPORT_GLIDE_SAMPLES -> inBackground({
                 contentResolver.openOutputStream(uri, OVERWRITE)?.use { GlideSampleRecorder.exportTo(this, it) }
             }) { noticeSaved(it != null, getString(R.string.swipes_exported)) }
@@ -313,17 +316,8 @@ class SettingsActivity : Activity() {
     }.start()
 
     /** The text at [uri], null past [maxBytes]: what another app sends may be any size. */
-    internal fun readText(uri: Uri, maxBytes: Int): String? = contentResolver.openInputStream(uri)?.use { input ->
-        val read = ByteArrayOutputStream()
-        val chunk = ByteArray(64 * 1024)
-        var count = input.read(chunk)
-        while (count != -1) {
-            if (read.size() + count > maxBytes) return null
-            read.write(chunk, 0, count)
-            count = input.read(chunk)
-        }
-        read.toString(Charsets.UTF_8.name())
-    }
+    internal fun readText(uri: Uri, maxBytes: Int): String? =
+        contentResolver.openInputStream(uri)?.use { it.readUpTo(maxBytes) }?.toString(Charsets.UTF_8)
 
     internal fun queryFileDisplayName(uri: Uri): String {
         try {

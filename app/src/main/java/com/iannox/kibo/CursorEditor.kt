@@ -176,6 +176,12 @@ internal class CursorEditor(
         } finally {
             ic.endBatchEdit()
         }
+        // The marks may start before the selection and end after it, and what holds it moves with them.
+        anchor = when (anchor) {
+            start -> from
+            end -> from + edit.text.length
+            else -> anchor
+        }
         return true
     }
 

@@ -103,4 +103,16 @@ class CursorEditorTest {
         editor.moveByWord(field, forward = false)
         assertEquals("[one 𝘁𝘄𝗼]", field.toString())
     }
+
+    @Test
+    fun aSelectionGoesOnFromTheMarksPutAroundIt() {
+        val field = FakeTextField("one two|").apply { extracts = true }
+        val marks = TextFormat.Marks("*", "_", "~")
+        editor.toggleSelecting(field)
+        editor.moveByWord(field, forward = false)
+        assertTrue(editor.format(field, marks, TextFormat.Style.BOLD))
+        val bold = field.toString()
+        editor.moveByWord(field, forward = false)
+        assertEquals("$bold then a word left", "[one *two*]", field.toString())
+    }
 }

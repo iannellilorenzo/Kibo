@@ -297,6 +297,13 @@
     <string name="photo_veil_desc">The higher, the easier the bar is to read</string>
     <string name="photo_position">Part of the photo</string>
     <string name="photo_position_desc">From one end of the photo to the other</string>
+    <string name="theme_from_file">From a file</string>
+    <string name="share_theme">Share this theme</string>
+    <string name="add_theme">Add the theme %1$s?</string>
+    <string name="add_theme_message">It becomes the keyboard\'s theme. The one you use now stays in the list.</string>
+    <string name="theme_added">%1$s added</string>
+    <string name="not_a_theme">This file is not a Kibo theme</string>
+    <string name="theme_locked">Appearance is locked: unlock it to add a theme</string>
     <string name="corner_characters_desc">Pick which long-press character each letter shows in its corner and types on a swipe up, here or by tapping a letter in the preview</string>
     <string name="reset_all">Reset all</string>
     <string name="corner_char_turn_on_hints">Turn on key hints or swipe up for the corner character to pick one.</string>

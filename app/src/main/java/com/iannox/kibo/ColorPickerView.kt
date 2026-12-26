@@ -132,8 +132,6 @@ class ColorPickerView(context: Context, initial: Int, recent: IntArray = IntArra
         hueBar.invalidate()
     }
 
-    private fun hexOf(c: Int) = String.format("#%06X", 0xFFFFFF and c)
-
     private fun swatch(fill: Int, left: Boolean) = GradientDrawable().apply {
         val r = dp(14).toFloat()
         cornerRadii = if (left) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)

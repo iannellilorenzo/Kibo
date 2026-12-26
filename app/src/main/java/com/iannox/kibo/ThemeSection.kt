@@ -1,6 +1,8 @@
 package com.iannox.kibo
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.InputType
@@ -8,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 
 /** The themes to choose from, the user's own among them, and what the own one that is on is made of. */
@@ -45,7 +48,11 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 repeat(THEMES_PER_ROW - themes.size) { addView(View(context), stretched(dp(44)).apply { marginStart = dp(6) }) }
             })
         }
-        view.addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme))
+        view.addView(row {
+            isBaselineAligned = false
+            addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
+            addView(actionButton(getString(R.string.theme_from_file), accent = false) { openFile(REQ_THEME_FILE) }, stretched())
+        })
         if (active != null) addEditor(active)
     }
 
@@ -80,10 +87,13 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     private fun addTheme() {
         // Settings may be forced dark by its AMOLED option, which is not how the keyboard looks.
         val context = activity.applicationContext
-        val names = OwnThemes.all(context).map { it.name }
-        val name = generateSequence(1) { it + 1 }.map { activity.getString(R.string.theme_name, it) }.first { it !in names }
-        OwnThemes.add(context, name, KeyboardPalette.resolve(context))
+        OwnThemes.add(context, newName(), KeyboardPalette.resolve(context))
         rebuild()
+    }
+
+    private fun newName(): String {
+        val names = OwnThemes.all(activity).map { it.name }
+        return generateSequence(1) { it + 1 }.map { activity.getString(R.string.theme_name, it) }.first { it !in names }
     }
 
     private fun addEditor(theme: OwnTheme) = with(activity) {
@@ -111,6 +121,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION, "%")
             )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
         }
+        view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
     }
 
     private fun buttonsRow(title: View, first: View, second: View?) = with(activity) {
@@ -176,7 +187,63 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         }
     }
 
+    private fun share(theme: OwnTheme) = with(activity) {
+        inBackground({ ThemeFile.prepare(this, theme) }) { file ->
+            if (file == null) return@inBackground showNotice(getString(R.string.file_not_written), NoticeTone.ERROR)
+            val uri = KiboClipboardProvider.getUriForTheme(this, file)
+            val send = Intent(Intent.ACTION_SEND).setType(ThemeFile.MIME).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // The chooser passes the permission on only for what is in the clip.
+            send.clipData = ClipData.newRawUri(theme.name, uri)
+            startActivity(Intent.createChooser(send, theme.name))
+        }
+    }
+
+    /** [asked] if the user went for this file in Kibo, rather than another app opening it here. */
+    fun onFilePicked(uri: Uri, asked: Boolean) = with(activity) {
+        inBackground({ readText(uri, MAX_FILE_BYTES)?.let(ThemeFile::read) }) { content ->
+            when {
+                content == null -> {
+                    themeToOpen = null
+                    showNotice(getString(R.string.not_a_theme), NoticeTone.ERROR)
+                }
+                asked -> addFrom(content)
+                KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.APPEARANCE) -> {
+                    themeToOpen = null
+                    showNotice(getString(R.string.theme_locked), NoticeTone.INFO)
+                }
+                else -> AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.add_theme, content.theme.name.ifEmpty { newName() }))
+                    .setMessage(getString(R.string.add_theme_message))
+                    .setPositiveButton(getString(R.string.add)) { _, _ -> addFrom(content) }
+                    .setNegativeButton(getString(R.string.cancel), null)
+                    .setOnDismissListener { themeToOpen = null }
+                    .showStyled()
+            }
+        }
+    }
+
+    private fun addFrom(content: ThemeFile.Content) = with(activity) {
+        val name = content.theme.name.ifEmpty { newName() }
+        inBackground({
+            val photo = try {
+                content.photo?.let { ThemePhotos.save(this, it) }
+            } catch (_: Exception) {
+                null
+            }
+            // Here and not once done: turning the phone meanwhile would lose the theme.
+            OwnThemes.add(this, content.theme.copy(name = name, photo = photo ?: 0))
+            content.photo == null || photo != null
+        }) { complete ->
+            rebuild()
+            if (complete == true) showNotice(getString(R.string.theme_added, name), NoticeTone.SUCCESS)
+            else showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR)
+        }
+    }
+
     private companion object {
+        /** Far more than a photo as Kibo keeps them. */
+        const val MAX_FILE_BYTES = 12 * 1024 * 1024
         const val THEMES_PER_ROW = 3
     }
 }

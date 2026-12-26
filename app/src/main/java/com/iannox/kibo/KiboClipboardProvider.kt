@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
+/** Lets other apps read the clipboard's images, and the theme being shared, one file at a time. */
 class KiboClipboardProvider : ContentProvider() {
 
     companion object {
@@ -23,26 +24,37 @@ class KiboClipboardProvider : ContentProvider() {
         }
 
         // The authority follows the application id, which differs between debug and release builds.
-        fun getUriForFile(context: Context, file: File): Uri =
+        fun getUriForFile(context: Context, file: File): Uri = uriOf(context, IMAGES, file)
+
+        internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
+
+        private fun uriOf(context: Context, kind: String, file: File): Uri =
             Uri.Builder()
                 .scheme("content")
                 .authority("${context.packageName}.clipboardprovider")
-                .appendPath("images")
+                .appendPath(kind)
                 .appendPath(file.name)
                 .build()
+
+        private const val IMAGES = "images"
+        private const val THEMES = "themes"
     }
+
+    private fun isTheme(uri: Uri) = uri.pathSegments.firstOrNull() == THEMES
+
+    private fun folderOf(context: Context, uri: Uri) = if (isTheme(uri)) ThemeFile.folder(context) else getImagesDir(context)
 
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String = "image/png"
+    override fun getType(uri: Uri): String = if (isTheme(uri)) ThemeFile.MIME else "image/png"
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val ctx = context ?: throw FileNotFoundException("Missing context")
         val fileName = uri.lastPathSegment ?: throw FileNotFoundException("Invalid URI")
-        val dir = getImagesDir(ctx)
+        val dir = folderOf(ctx, uri)
         val target = File(dir, fileName)
         if (!target.canonicalPath.startsWith(dir.canonicalPath) || !target.exists()) {
-            throw FileNotFoundException("Clipboard image not found")
+            throw FileNotFoundException("No such file")
         }
         return ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)
     }
@@ -56,7 +68,7 @@ class KiboClipboardProvider : ContentProvider() {
     ): Cursor? {
         val ctx = context ?: return null
         val fileName = uri.lastPathSegment ?: return null
-        val file = File(getImagesDir(ctx), fileName)
+        val file = File(folderOf(ctx, uri), fileName)
         if (!file.exists()) return null
 
         val cols = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)

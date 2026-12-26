@@ -8,6 +8,9 @@ internal fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alph
 
 internal fun opaque(color: Int) = color or (0xFF shl 24)
 
+/** As #RRGGBB, without its alpha. */
+internal fun hexOf(color: Int) = "#%06X".format(color and 0xFFFFFF)
+
 /** [from] moved towards [to] by [amount], opaque. */
 internal fun blend(from: Int, to: Int, amount: Float): Int {
     fun channel(shift: Int): Int {

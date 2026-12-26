@@ -19,6 +19,7 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
+import java.io.ByteArrayOutputStream
 
 class SettingsActivity : Activity() {
 
@@ -34,6 +35,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_EXPORT_SETTINGS = 207
         internal const val REQ_IMPORT_SETTINGS = 208
         internal const val REQ_THEME_PHOTO = 210
+        internal const val REQ_THEME_FILE = 211
         private const val REQUEST_MEDIA_PERMISSION = 209
 
         /** Plain "w" may leave the end of a longer file in place. */
@@ -43,6 +45,7 @@ class SettingsActivity : Activity() {
         private const val STATE_PAGE = "page"
         private const val STATE_NOTICE = "notice"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
+        private const val STATE_THEME = "theme_to_open"
         /** The title resource of the page to open on, as the keyboard asks for one. */
         const val EXTRA_PAGE = "open_page"
         /** Asks for access to the photos on opening, which a keyboard cannot do itself. */
@@ -94,6 +97,8 @@ class SettingsActivity : Activity() {
     internal var learnedWordsButton: Button? = null
     internal var glideTuning: GlideTuningSection? = null
     internal var themeSection: ThemeSection? = null
+    /** A theme from another app the user has yet to accept, asked about again if the phone turns. */
+    internal var themeToOpen: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,6 +143,22 @@ class SettingsActivity : Activity() {
         }
         pages.open(page ?: 0, animate = false)
         savedInstanceState?.getString(STATE_NOTICE)?.let { showNotice(it, NoticeTone.SUCCESS) }
+        if (savedInstanceState == null) openThemeFile(intent)
+        else savedInstanceState.getString(STATE_THEME)?.let { askAboutTheme(Uri.parse(it)) }
+    }
+
+    /** A theme touched in another app, as a chat it was sent in. */
+    private fun openThemeFile(intent: Intent) {
+        val uri = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW } ?: return
+        // Coming back from the recent apps brings the same intent again.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        askAboutTheme(uri)
+    }
+
+    private fun askAboutTheme(uri: Uri) {
+        themeToOpen = uri
+        pages.open(R.string.page_appearance, animate = false)
+        themeSection?.onFilePicked(uri, asked = false)
     }
 
     /** The home page's header, then every page; what lists them on the home page goes in between. */
@@ -164,6 +185,7 @@ class SettingsActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         askPhotoAccess(intent)
+        openThemeFile(intent)
         if (intent.hasExtra(EXTRA_PAGE)) pages.open(intent.getIntExtra(EXTRA_PAGE, 0))
     }
 
@@ -178,6 +200,7 @@ class SettingsActivity : Activity() {
         outState.putInt(STATE_PAGE, pages.openTitle)
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
         outState.putBooleanArray(STATE_BACKUP_CHOICES, backupChoices)
+        outState.putString(STATE_THEME, themeToOpen?.toString())
     }
 
     // Android 12 path: OnBackInvokedCallback needs API 33.
@@ -252,6 +275,7 @@ class SettingsActivity : Activity() {
             REQ_EXPORT_SETTINGS -> exportSettingsTo(uri)
             REQ_IMPORT_SETTINGS -> importSettingsFrom(uri)
             REQ_THEME_PHOTO -> themeSection?.onPhotoPicked(uri)
+            REQ_THEME_FILE -> themeSection?.onFilePicked(uri, asked = true)
             REQ_EXPORT_GLIDE_SAMPLES -> inBackground({
                 contentResolver.openOutputStream(uri, OVERWRITE)?.use { GlideSampleRecorder.exportTo(this, it) }
             }) { noticeSaved(it != null, getString(R.string.swipes_exported)) }
@@ -266,9 +290,25 @@ class SettingsActivity : Activity() {
             work()
         } catch (_: Exception) {
             null
+        } catch (_: StackOverflowError) {
+            // Android's JSON parser on a file of nothing but brackets.
+            null
         }
         runOnUiThread { if (!isDestroyed) done(result) }
     }.start()
+
+    /** The text at [uri], null past [maxBytes]: what another app sends may be any size. */
+    internal fun readText(uri: Uri, maxBytes: Int): String? = contentResolver.openInputStream(uri)?.use { input ->
+        val read = ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        var count = input.read(chunk)
+        while (count != -1) {
+            if (read.size() + count > maxBytes) return null
+            read.write(chunk, 0, count)
+            count = input.read(chunk)
+        }
+        read.toString(Charsets.UTF_8.name())
+    }
 
     internal fun queryFileDisplayName(uri: Uri): String {
         try {

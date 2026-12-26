@@ -82,17 +82,22 @@ internal object OwnThemes {
 
     /** A new theme that looks like [palette], turned on. */
     fun add(context: Context, name: String, palette: KeyboardPalette) {
-        val themes = all(context)
-        val theme = OwnTheme(
-            id = (themes.maxOfOrNull { it.id } ?: 0) + 1,
+        add(context, OwnTheme(
+            id = 0,
             name = KiboPrefs.cleanEntryField(name),
             background = palette.background,
             keys = opaque(palette.keyBg),
             text = palette.keyText,
             accent = palette.keyEnterBg
-        )
-        store(context, themes + theme)
-        select(context, theme)
+        ))
+    }
+
+    /** Adds [theme] under a number of its own, and turns it on. */
+    fun add(context: Context, theme: OwnTheme) {
+        val themes = all(context)
+        val added = theme.copy(id = (themes.maxOfOrNull { it.id } ?: 0) + 1)
+        store(context, themes + added)
+        select(context, added)
     }
 
     /** Changes the theme that is on. */

@@ -296,6 +296,13 @@
     <string name="photo_veil_desc">Più è alto, meglio si legge la barra</string>
     <string name="photo_position">Parte della foto</string>
     <string name="photo_position_desc">Da un capo all\'altro della foto</string>
+    <string name="theme_from_file">Da un file</string>
+    <string name="share_theme">Condividi questo tema</string>
+    <string name="add_theme">Aggiungere il tema %1$s?</string>
+    <string name="add_theme_message">Diventa il tema della tastiera. Quello che usi ora resta nell\'elenco.</string>
+    <string name="theme_added">%1$s aggiunto</string>
+    <string name="not_a_theme">Questo file non è un tema di Kibo</string>
+    <string name="theme_locked">Aspetto è bloccato: sbloccalo per aggiungere un tema</string>
     <string name="corner_characters_desc">Scegli quale carattere secondario ogni lettera mostra nell\'angolo e scrive con uno swipe verso l\'alto, qui o toccando una lettera nell\'anteprima</string>
     <string name="reset_all">Ripristina tutti</string>
     <string name="corner_char_turn_on_hints">Attiva i caratteri secondari sui tasti o lo swipe verso l\'alto per sceglierne uno.</string>

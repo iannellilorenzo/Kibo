@@ -11,12 +11,15 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import java.io.File
+import java.nio.ByteBuffer
+import kotlin.math.sqrt
 
 /** The photos of [OwnThemes], copied where the keyboard can read them before the phone is unlocked. */
 internal object ThemePhotos {
     // As large as a keyboard gets on the phones it runs on.
     private const val WIDTH_PX = 1080
     private const val HEIGHT_PX = 900
+    private const val MAX_PIXELS = 8_000_000f
 
     private var loaded: Pair<Long, Bitmap>? = null
 
@@ -24,13 +27,21 @@ internal object ThemePhotos {
 
     private fun file(context: Context, photo: Long) = File(folder(context), "$photo.jpg")
 
-    /** Copies the picture at [uri], no larger than it needs to be. Returns its number. Not for the main thread. */
-    fun save(context: Context, uri: Uri): Long {
-        val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+    fun save(context: Context, uri: Uri) = save(context, ImageDecoder.createSource(context.contentResolver, uri))
+
+    fun save(context: Context, picture: ByteArray) = save(context, ImageDecoder.createSource(ByteBuffer.wrap(picture)))
+
+    /** Copies the picture in [source], no larger than it needs to be. Returns its number. Not for the main thread. */
+    private fun save(context: Context, source: ImageDecoder.Source): Long {
+        val picture = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val size = info.size
-            val scale = maxOf(WIDTH_PX / size.width.toFloat(), HEIGHT_PX / size.height.toFloat())
-            if (scale < 1) decoder.setTargetSize((size.width * scale).toInt(), (size.height * scale).toInt())
+            val filling = maxOf(WIDTH_PX / size.width.toFloat(), HEIGHT_PX / size.height.toFloat())
+            // A long strip of a picture is huge even when it just fills the keyboard.
+            val scale = minOf(filling, sqrt(MAX_PIXELS / size.width / size.height))
+            if (scale < 1) {
+                decoder.setTargetSize((size.width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
+            }
         }
         val photo = System.currentTimeMillis()
         val file = file(context, photo)
@@ -38,6 +49,8 @@ internal object ThemePhotos {
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         return photo
     }
+
+    fun read(context: Context, photo: Long): ByteArray? = if (exists(context, photo)) file(context, photo).readBytes() else null
 
     fun exists(context: Context, photo: Long) = photo != 0L && file(context, photo).exists()
 

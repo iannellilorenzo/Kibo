@@ -107,7 +107,8 @@ internal class WordSuggestions(
 
         if (word.isEmpty()) {
             bar()?.clearLetterTaps()
-            bar()?.updateSuggestions(nextWords(before), willAutoReplace = false)
+            val sum = sumEnding(before)
+            bar()?.updateSuggestions(if (sum == null) nextWords(before) else listOfNotNull(sum.result.trim(), sum.equation?.trim()))
             return
         }
 
@@ -244,6 +245,12 @@ internal class WordSuggestions(
         val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
         val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
+    }
+
+    /** The sum [before] the cursor ends with, for the bar to work out. */
+    fun sumEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.SUMS.get(context)) return null
+        return Sums.endOf(before, commaDecimals = KiboPrefs.getActiveLanguage(context) != "EN")
     }
 
     private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }

@@ -184,7 +184,8 @@ internal class WordWriter(
                 }
                 if (closedPair || !autoPairs.open(ic, text, KiboPrefs.getAutoPairs(context))) ic.commitText(text, 1)
                 // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
-                if (Character.isLetter(codePoint) || ch in TextScan.APOSTROPHES) suggestions.sync() else suggestions.reset()
+                val hasSuggestions = Character.isLetter(codePoint) || ch in TextScan.APOSTROPHES || Sums.mayEndWith(ch)
+                if (hasSuggestions) suggestions.sync() else suggestions.reset()
             }
         }
     }
@@ -491,7 +492,12 @@ internal class WordWriter(
             return
         }
         if (chosenWord.none(Char::isLetter)) {
-            commitEmojiAfterWord(chosenWord)
+            val sum = suggestions.sumEnding(textBefore())
+            when (chosenWord) {
+                sum?.result?.trim() -> writeOver(sum.written, sum.result)
+                sum?.equation?.trim() -> writeOver("", sum.equation.orEmpty())
+                else -> commitEmojiAfterWord(chosenWord)
+            }
             return
         }
         val ic = connection() ?: return
@@ -538,6 +544,20 @@ internal class WordWriter(
             suggestions.refresh()
             softSpaces.clear()
         }
+    }
+
+    /** Puts the [result] of a sum in the place of [written], which ends the text before the cursor. */
+    private fun writeOver(written: String, result: String) {
+        val ic = connection() ?: return
+        ic.beginBatchEdit()
+        try {
+            if (written.isNotEmpty()) ic.deleteSurroundingText(written.length, 0)
+            ic.commitText(result, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        suggestions.reset()
+        softSpaces.clear()
     }
 
     /** An emoji picked from the bar follows the word, which stays as typed. */

@@ -127,6 +127,43 @@ class WordWriterTest {
     private fun uses(word: String) = LearnedWords.uses(context)[word] ?: 0
 
     @Test
+    fun aSumGetsItsResultInTheBar() {
+        type("pay 12.50*3")
+        assertEquals(listOf("37.50", "=37.50"), bar.shown)
+        assertFalse(bar.replaces)
+        pick("37.50")
+        shows("pay 37.50|")
+        type("+2")
+        pick("=39.50")
+        shows("pay 37.50+2=39.50|")
+        assertEquals(emptyList<String>(), bar.shown)
+        type(" 2*3 =")
+        assertEquals(listOf("6"), bar.shown)
+        pick("6")
+        shows("pay 37.50+2=39.50 2*3 = 6|")
+    }
+
+    @Test
+    fun deletingBackIntoASumWorksItOutAgain() {
+        openField("(2+30|)")
+        backspace()
+        assertEquals(listOf("5", "=5"), bar.shown)
+        type(")")
+        assertEquals(listOf("5", "=5"), bar.shown)
+        pick("5")
+        shows("5|)")
+    }
+
+    @Test
+    fun spaceNeverWritesAResult() {
+        type("2+3 ")
+        shows("2+3 |")
+        set("sums", false)
+        type("2+3")
+        assertEquals(emptyList<String>(), bar.shown)
+    }
+
+    @Test
     fun spaceWritesTheCorrectionTheBarAnnounced() {
         type("teh")
         assertEquals(listOf("the", "teh", "tea"), bar.shown)

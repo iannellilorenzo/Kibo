@@ -426,6 +426,8 @@
     <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
+    <string name="sums">Sums</string>
+    <string name="sums_desc">A sum gets its result in the suggestion bar (12.50*3 → 37.50): a tap writes it in place of the sum, or after it with the equals sign. Percentages and brackets work too</string>
     <string name="shift_word_case">Shift changes the word\'s case</string>
     <string name="shift_word_case_desc">With the cursor in or beside a word, Shift offers it in the suggestion bar: ciao → Ciao, pressed twice → CIAO, and back to lowercase. A tap changes it</string>
     <string name="auto_capitalization">Auto-capitalization</string>

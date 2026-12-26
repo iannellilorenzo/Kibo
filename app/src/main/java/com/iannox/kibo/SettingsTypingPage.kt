@@ -8,6 +8,7 @@ import android.view.textservice.TextServicesManager
 internal fun SettingsActivity.createCorrectionCard(): View {
     val autoCorrect = switchRow(R.string.auto_correction, R.string.auto_correction_desc, KiboPrefs.AUTO_CORRECT_ENABLED)
     val shiftWordCase = switchRow(R.string.shift_word_case, R.string.shift_word_case_desc, KiboPrefs.SHIFT_WORD_CASE)
+    val sums = switchRow(R.string.sums, R.string.sums_desc, KiboPrefs.SUMS)
     val accentHint = subsectionSubtitle()
     val accentSwatches = colorSwatches(R.string.accent_color, KiboPrefs.SUGGESTION_ACCENT_COLOR)
 
@@ -26,6 +27,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         val hasBar = KiboPrefs.SUGGESTIONS_ENABLED.get(this)
         autoCorrect.setTreeEnabled(hasBar)
         shiftWordCase.setTreeEnabled(hasBar)
+        sums.setTreeEnabled(hasBar)
         refreshAccent()
     }
 
@@ -43,6 +45,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
             createRememberedLanguagesRow()
         )
         addGroup(switchRow(R.string.emoji_suggestions, R.string.emoji_suggestions_desc, KiboPrefs.EMOJI_SUGGESTIONS))
+        addGroup(sums)
         addGroup(shiftWordCase)
         addGroup(switchRow(R.string.auto_capitalization, R.string.auto_capitalization_desc, KiboPrefs.AUTO_CAPS))
         addGroup(switchRow(R.string.double_space_period, R.string.double_space_period_desc, KiboPrefs.DOUBLE_SPACE_PERIOD))

@@ -287,6 +287,9 @@ object KiboPrefs {
     /** Whether a word that names an emoji offers it in the suggestion bar. */
     val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
 
+    /** Whether the suggestion bar works out the sum being written. */
+    val SUMS = bool("sums", true, SettingsGroup.TYPING)
+
     /** Whether Shift, pressed on a word, offers it in another case in the suggestion bar. */
     val SHIFT_WORD_CASE = bool("shift_word_case", true, SettingsGroup.TYPING)
 

@@ -67,6 +67,7 @@ one each sentence is in. It can also remember a language for each app.
   up on a letter for the character in its corner.
 - **Shift:** with text selected it changes its case; on a word, it offers that word capitalized, in
   capitals or in lowercase.
+- **Sums:** write one and the suggestion bar has its result, to put in its place or after it.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
   more, in the order you choose. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and new screenshots, with pinned items and automatic expiry.

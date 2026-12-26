@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -16,6 +17,10 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 /** The themes to choose from, the user's own among them, and what the own one that is on is made of. */
 internal class ThemeSection(private val activity: SettingsActivity) {
     val view = activity.column()
+    /** The themes that go with a photo, by its number. */
+    private var matching: Pair<Long, List<List<ThemeColors>>>? = null
+    /** What one of [matching] took the place of, by the number of the theme. */
+    private val replaced = HashMap<Int, ThemeColors>()
 
     init {
         build()
@@ -42,16 +47,9 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons))
         view.addView(titledSection(R.string.own_themes, R.string.own_themes_desc, topDp = 14, bottomDp = 8))
         for (themes in OwnThemes.all(this).chunked(THEMES_PER_ROW)) {
-            view.addView(row {
-                setPadding(0, 0, 0, dp(6))
-                themes.forEachIndexed { i, theme ->
-                    addView(themeButton(theme, theme.id == active?.id), stretched(dp(44)).apply {
-                        if (i > 0) marginStart = dp(6)
-                    })
-                }
-                // A last theme alone is no wider than the others.
-                repeat(THEMES_PER_ROW - themes.size) { addView(View(context), stretched(dp(44)).apply { marginStart = dp(6) }) }
-            })
+            // A last theme alone is no wider than the others.
+            val gaps = List(THEMES_PER_ROW - themes.size) { View(this) }
+            view.addView(evenRow(themes.map { themeButton(it, picked = it.id == active?.id) } + gaps))
         }
         view.addView(row {
             isBaselineAligned = false
@@ -78,6 +76,11 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         rebuild()
     }
 
+    private fun evenRow(buttons: List<View>) = activity.row {
+        setPadding(0, 0, 0, dp(6))
+        buttons.forEachIndexed { i, button -> addView(button, stretched(dp(44)).apply { if (i > 0) marginStart = dp(6) }) }
+    }
+
     /** Named in its own colors. */
     private fun themeButton(theme: OwnTheme, picked: Boolean): View = with(activity) {
         textView(theme.name, 13f, Typeface.DEFAULT_BOLD, theme.palette(hasPhoto = false).barText) {
@@ -85,9 +88,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             shrinkToFit()
             setPadding(dp(6), 0, dp(6), 0)
             isSelected = picked
-            background = roundedBox(theme.background, 20).apply {
-                if (picked) setStroke(dp(3), theme.accent) else setStroke(dp(1), withAlpha(uiColor(R.color.key_text), 0x40))
-            }
+            background = roundedBox(theme.background, 20).apply { outline(picked, theme.accent) }
             setOnClickListener {
                 if (picked) return@setOnClickListener
                 OwnThemes.select(activity, shownThemeSlot, theme)
@@ -128,6 +129,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             if (hasPhoto) smallButton(getString(R.string.remove)) { change(theme) { copy(photo = 0) } } else null
         ))
         if (hasPhoto) {
+            view.addView(photoColors(theme))
             for (slider in listOf(
                 sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%"),
                 sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"),
@@ -135,6 +137,58 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
         }
         view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
+    }
+
+    /** The [matching] themes to pick from, once they are worked out. */
+    private fun photoColors(theme: OwnTheme) = activity.column().apply {
+        val known = matching?.takeIf { it.first == theme.photo }
+        if (known != null) return@apply fillPhotoColors(this, theme, known.second)
+        activity.inBackground({ ThemeColors.matching(ThemePhotos.mainColors(activity, theme.photo)) }) { found ->
+            if (found == null) return@inBackground
+            matching = theme.photo to found
+            fillPhotoColors(this, theme, found)
+            // On a locked page these have to be locked too.
+            activity.themeDependentRefreshers.forEach { it() }
+        }
+    }
+
+    private fun fillPhotoColors(section: LinearLayout, theme: OwnTheme, themes: List<List<ThemeColors>>) = with(activity) {
+        val before = replaced[theme.id]
+        section.addView(rowTitle(getString(R.string.photo_colors)).apply { setPadding(0, dp(6), 0, 0) })
+        section.addView(rowSubtitle(getString(R.string.photo_colors_desc), bottomDp = 8))
+        val names = listOf(R.string.photo_colors_dark, R.string.photo_colors_light)
+        for ((name, choices) in names.zip(themes)) section.addView(evenRow(choices.mapIndexed { i, choice ->
+            colorsButton(choice, picked = choice == theme.colors) {
+                if (before == null) replaced[theme.id] = theme.colors
+                change(theme) { withColors(choice) }
+            }.apply { contentDescription = getString(name, i + 1) }
+        }))
+        // Below, not to move the colors under the finger trying them.
+        if (before != null) section.addView(actionButton(getString(R.string.photo_colors_undo), accent = false) {
+            replaced.remove(theme.id)
+            change(theme) { withColors(before) }
+        })
+    }
+
+    /** A bit of a keyboard in [colors]: a key, and Enter. */
+    private fun colorsButton(colors: ThemeColors, picked: Boolean, onPick: () -> Unit): View = with(activity) {
+        row {
+            gravity = Gravity.CENTER
+            isSelected = picked
+            background = roundedBox(colors.background, 20).apply { outline(picked, colors.accent) }
+            addView(textView("A", 14f, Typeface.DEFAULT_BOLD, colors.text) {
+                gravity = Gravity.CENTER
+                shrinkToFit()
+                includeFontPadding = false
+                background = roundedBox(colors.keys, 6)
+            }, square(dp(26)))
+            addView(View(context).apply { background = roundedBox(colors.accent, 6) }, square(dp(26)).apply { marginStart = dp(6) })
+            setOnClickListener { if (!picked) onPick() }
+        }
+    }
+
+    private fun GradientDrawable.outline(picked: Boolean, accent: Int) = with(activity) {
+        if (picked) setStroke(dp(3), accent) else setStroke(dp(1), withAlpha(uiColor(R.color.key_text), 0x40))
     }
 
     private fun buttonsRow(title: View, first: View, second: View?) = with(activity) {
@@ -155,7 +209,10 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 layoutParams = square(dp(30))
             })
             contentDescription = getString(R.string.pick_any_color, getString(title))
-            setOnClickListener { pickColor(title, color) { picked -> change(theme) { write(picked) } } }
+            setOnClickListener { pickColor(title, color) { picked ->
+                replaced.remove(theme.id)
+                change(theme) { write(picked) }
+            } }
         }
     }
 
@@ -185,6 +242,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             .setTitle(getString(R.string.delete_theme, theme.name))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 OwnThemes.delete(this, theme.id)
+                // The next theme may get its number.
+                replaced.remove(theme.id)
                 rebuild()
             }
             .setNegativeButton(getString(R.string.cancel), null)

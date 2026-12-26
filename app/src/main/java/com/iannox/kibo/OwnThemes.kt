@@ -40,6 +40,11 @@ internal data class OwnTheme(
 
     private fun overPhoto(color: Int, hasPhoto: Boolean) = if (hasPhoto) withAlpha(color, keyOpacity * 255 / 100) else color
 
+    val colors get() = ThemeColors(background, keys, text, accent)
+
+    fun withColors(colors: ThemeColors) =
+        copy(background = colors.background, keys = colors.keys, text = colors.text, accent = colors.accent)
+
     val isReadable get() = contrast(text, keys) >= READABLE
 
     companion object {

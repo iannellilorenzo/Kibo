@@ -295,6 +295,11 @@
     <string name="rename">Rename</string>
     <string name="delete_theme">Delete %1$s?</string>
     <string name="photo_not_read">This photo can\'t be read</string>
+    <string name="photo_colors">Colors from the photo</string>
+    <string name="photo_colors_desc">Tap one to give the theme its colors</string>
+    <string name="photo_colors_dark">Dark colors %1$d</string>
+    <string name="photo_colors_light">Light colors %1$d</string>
+    <string name="photo_colors_undo">Back to the colors before</string>
     <string name="key_opacity">Key opacity</string>
     <string name="key_opacity_desc">The lower, the more of the photo shows through the keys</string>
     <string name="photo_veil">Background over the photo</string>

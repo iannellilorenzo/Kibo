@@ -294,6 +294,11 @@
     <string name="rename">Rinomina</string>
     <string name="delete_theme">Eliminare %1$s?</string>
     <string name="photo_not_read">Questa foto non si riesce a leggere</string>
+    <string name="photo_colors">Colori dalla foto</string>
+    <string name="photo_colors_desc">Toccane uno per dare al tema i suoi colori</string>
+    <string name="photo_colors_dark">Colori scuri %1$d</string>
+    <string name="photo_colors_light">Colori chiari %1$d</string>
+    <string name="photo_colors_undo">Torna ai colori di prima</string>
     <string name="key_opacity">Opacità dei tasti</string>
     <string name="key_opacity_desc">Più è bassa, più la foto si vede attraverso i tasti</string>
     <string name="photo_veil">Sfondo sopra la foto</string>

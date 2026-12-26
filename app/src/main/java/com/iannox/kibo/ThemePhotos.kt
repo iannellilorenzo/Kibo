@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.app.WallpaperColors
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -62,6 +63,17 @@ internal object ThemePhotos {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Up to three colors that stand for the whole picture, the most common first. Not for the main thread. */
+    fun mainColors(context: Context, photo: Long): List<Int> {
+        val small = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file(context, photo))) { decoder, _, _ ->
+            // Its pixels are read, which one kept by the graphics card does not allow.
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(4)
+        }
+        val colors = WallpaperColors.fromBitmap(small)
+        return listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor).map { it.toArgb() }
     }
 
     @Synchronized

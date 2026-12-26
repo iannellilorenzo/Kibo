@@ -21,8 +21,6 @@ object ToolbarConfig {
 
     val ALL_TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("emoji", KeyboardTool.EMOJI, R.string.emoji, R.drawable.ic_key_emoji),
-        ToolbarTool("stickers", KeyboardTool.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers),
-        ToolbarTool("symbols", KeyboardTool.SYMBOLS, R.string.tool_symbols, R.drawable.ic_tb_symbols),
         ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, R.string.tool_clipboard, R.drawable.ic_tb_clipboard),
         ToolbarTool("voice", KeyboardTool.VOICE, R.string.tool_voice, R.drawable.ic_tb_voice),
         ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, R.string.one_handed_mode, R.drawable.ic_tb_one_handed),
@@ -30,6 +28,8 @@ object ToolbarConfig {
         ToolbarTool("incognito", KeyboardTool.INCOGNITO, R.string.incognito, R.drawable.ic_tb_incognito),
         ToolbarTool("undo", EditorTool.UNDO, R.string.undo, R.drawable.ic_tb_undo),
         ToolbarTool("redo", EditorTool.REDO, R.string.tool_redo, R.drawable.ic_tb_redo),
+        ToolbarTool("stickers", KeyboardTool.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers),
+        ToolbarTool("symbols", KeyboardTool.SYMBOLS, R.string.tool_symbols, R.drawable.ic_tb_symbols),
         ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, R.string.tool_cursor_left, R.drawable.ic_tb_left),
         ToolbarTool("cursor_right", EditorTool.CURSOR_RIGHT, R.string.tool_cursor_right, R.drawable.ic_tb_right),
         ToolbarTool("select_mode", EditorTool.TOGGLE_SELECT, R.string.tool_select_mode, R.drawable.ic_tb_select_mode),

@@ -43,8 +43,7 @@ class KeyboardView(
     private val grid = KeyGrid(this)
     private val pages = KeyPages(context, KrustBridge)
 
-    private var themeMode = KiboPrefs.THEME_DYNAMIC
-    private var palette = KeyboardPalette.resolve(context, themeMode)
+    private var palette = KeyboardPalette.resolve(context)
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
@@ -303,8 +302,7 @@ class KeyboardView(
     }
 
     fun reloadPreferences() {
-        themeMode = KiboPrefs.THEME_MODE.get(context)
-        palette = KeyboardPalette.resolve(context, themeMode)
+        palette = KeyboardPalette.resolve(context)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
         oneHanded.reloadPreferences()
 
@@ -326,13 +324,13 @@ class KeyboardView(
         glide.trailWidthScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
 
-        setBackgroundColor(palette.background)
+        background = palette.backdrop(context)
         matchNavigationIcons()
         keyPreview.setPalette(palette)
 
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)
-        glide.trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
+        glide.trailColor = if (KiboPrefs.themeSetsAccent(context)) {
             palette.keyEnterBg
         } else {
             KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
@@ -834,7 +832,7 @@ class KeyboardView(
     }
 
     private fun resolveSuggestionAccentColor(): Int =
-        if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
+        if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {

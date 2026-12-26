@@ -112,8 +112,6 @@ internal fun View.padForSystemBarsAndKeyboard() = setOnApplyWindowInsetsListener
     insets
 }
 
-internal fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
-
 internal fun oval(color: Int) = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
     setColor(color)

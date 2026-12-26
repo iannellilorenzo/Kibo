@@ -23,7 +23,7 @@ internal fun SettingsActivity.createAppearanceCard(): View {
     refreshCornerChars()
 
     val body = column {
-        addGroup(createThemeSelector())
+        addGroup(ThemeSection(this@createAppearanceCard).also { themeSection = it }.view)
         addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, KiboPrefs.SETTINGS_AMOLED) {
             // Every color on screen was resolved under the old theme.
             recreate()
@@ -51,20 +51,6 @@ internal fun SettingsActivity.createAppearanceCard(): View {
         withPreview = true,
         refreshRows = { swipeUpPreview.setTreeEnabled(KiboPrefs.SWIPE_UP_ALTERNATE.get(this)) }
     )
-}
-
-private fun SettingsActivity.createThemeSelector(): View {
-    val themes = listOf(
-        KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
-        KiboPrefs.THEME_DARK to getString(R.string.dark),
-        KiboPrefs.THEME_AMOLED to "AMOLED",
-        KiboPrefs.THEME_LIGHT to getString(R.string.light)
-    )
-    val buttons = choiceButtons(themes, initial = KiboPrefs.THEME_MODE.get(this), radiusDp = 20) { theme ->
-        KiboPrefs.THEME_MODE.set(this, theme)
-        themeDependentRefreshers.forEach { it() }
-    }
-    return titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons)
 }
 
 /** Whether a key's corner shows its character or a swipe up types it. */

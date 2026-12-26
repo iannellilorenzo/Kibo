@@ -121,7 +121,7 @@ internal class KeyboardToolbar(
     }
 
     private fun paint(button: View, active: Boolean) {
-        val color = if (active) host.palette.keyEnterText else host.palette.keyText
+        val color = if (active) host.palette.keyEnterText else host.palette.barText
         when (button) {
             is ImageButton -> button.imageTintList = ColorStateList.valueOf(color)
             is TextView -> button.setTextColor(color)

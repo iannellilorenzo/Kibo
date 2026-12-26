@@ -28,7 +28,7 @@ internal class InlineAutofill(private val context: Context, private val show: (L
         if (!KiboPrefs.INLINE_AUTOFILL.get(context) || !KiboPrefs.SUGGESTIONS_ENABLED.get(context)) return null
         val height = context.dp(CHIP_HEIGHT_DP)
         val spec = InlinePresentationSpec.Builder(Size(context.dp(48), height), Size(context.dp(260), height))
-            .setStyle(chipStyle(KeyboardPalette.resolve(context, KiboPrefs.THEME_MODE.get(context))))
+            .setStyle(chipStyle(KeyboardPalette.resolve(context)))
             .build()
         return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(MAX_CHIPS).build()
     }

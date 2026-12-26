@@ -15,13 +15,13 @@ internal fun SettingsActivity.createCorrectionCard(): View {
 
     fun refreshAccent() {
         val usesAccent = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(this) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
-        val dynamic = KiboPrefs.isDynamicTheme(this)
+        val themed = KiboPrefs.themeSetsAccent(this)
         accentHint.text = getString(when {
             !usesAccent -> R.string.accent_color_needs_accent
-            dynamic -> R.string.color_from_material_you
+            themed -> R.string.color_from_theme
             else -> R.string.accent_color_desc
         })
-        accentSwatches.setTreeEnabled(KiboPrefs.SUGGESTIONS_ENABLED.get(this) && usesAccent && !dynamic)
+        accentSwatches.setTreeEnabled(KiboPrefs.SUGGESTIONS_ENABLED.get(this) && usesAccent && !themed)
     }
 
     fun refreshRows() {

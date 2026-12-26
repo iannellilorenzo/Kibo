@@ -25,12 +25,12 @@ internal fun SettingsActivity.createGlideCard(): View {
     fun refreshTrailRows() {
         val glideOn = KiboPrefs.GLIDE_TYPING_ENABLED.get(this)
         val trailOn = glideOn && KiboPrefs.GLIDE_TRAIL_ENABLED.get(this)
-        val dynamic = KiboPrefs.isDynamicTheme(this)
-        colorHint.text = getString(if (dynamic) R.string.color_from_material_you else R.string.trail_color_desc)
+        val themed = KiboPrefs.themeSetsAccent(this)
+        colorHint.text = getString(if (themed) R.string.color_from_theme else R.string.trail_color_desc)
         showTrail.setTreeEnabled(glideOn)
         trailStyle.setTreeEnabled(trailOn)
         trailColor.setTreeEnabled(trailOn)
-        if (trailOn && dynamic) swatches.setTreeEnabled(false)
+        if (trailOn && themed) swatches.setTreeEnabled(false)
     }
     showTrail = switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, KiboPrefs.GLIDE_TRAIL_ENABLED) {
         refreshTrailRows()

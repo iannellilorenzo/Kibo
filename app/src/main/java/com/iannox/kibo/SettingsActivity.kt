@@ -33,6 +33,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_EXPORT_GLIDE_SAMPLES = 206
         internal const val REQ_EXPORT_SETTINGS = 207
         internal const val REQ_IMPORT_SETTINGS = 208
+        internal const val REQ_THEME_PHOTO = 209
         private const val REQUEST_MEDIA_PERMISSION = 209
 
         /** Plain "w" may leave the end of a longer file in place. */
@@ -92,6 +93,7 @@ class SettingsActivity : Activity() {
     internal var personalWords: PersonalWordsSection? = null
     internal var learnedWordsButton: Button? = null
     internal var glideTuning: GlideTuningSection? = null
+    internal var themeSection: ThemeSection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,7 +233,7 @@ class SettingsActivity : Activity() {
     private fun refreshSetupCard() = refreshSetupCard(setupCard)
 
     /** Any file: managers give the types Kibo reads all sorts of names, and some of them none. */
-    internal fun openFile(request: Int) = pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), request)
+    internal fun openFile(request: Int, type: String = "*/*") = pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type), request)
 
     internal fun createFile(name: String, type: String, request: Int) =
         pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType(type).putExtra(Intent.EXTRA_TITLE, name), request)
@@ -249,6 +251,7 @@ class SettingsActivity : Activity() {
         when (requestCode) {
             REQ_EXPORT_SETTINGS -> exportSettingsTo(uri)
             REQ_IMPORT_SETTINGS -> importSettingsFrom(uri)
+            REQ_THEME_PHOTO -> themeSection?.onPhotoPicked(uri)
             REQ_EXPORT_GLIDE_SAMPLES -> inBackground({
                 contentResolver.openOutputStream(uri, OVERWRITE)?.use { GlideSampleRecorder.exportTo(this, it) }
             }) { noticeSaved(it != null, getString(R.string.swipes_exported)) }

@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -9,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 
 /**
  * A still sketch of the keyboard drawn from the saved settings, so Settings can show a style
@@ -57,7 +59,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRect = RectF()
     // Same faces as KeyboardView: Google Sans Text where the system has it.
     private val letterTypeface = Typeface.create(Typeface.create("google-sans-text", Typeface.NORMAL), 500, false)
@@ -72,13 +73,17 @@ class KeyboardPreviewView(context: Context) : View(context) {
     var onToolbarTap: (() -> Unit)? = null
 
     init {
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, dp(16))
+        }
         refresh()
     }
 
     fun refresh() {
-        val themeMode = KiboPrefs.THEME_MODE.get(context)
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-        palette = KeyboardPalette.resolve(context.applicationContext, themeMode)
+        palette = KeyboardPalette.resolve(context.applicationContext)
+        background = palette.backdrop(context)
         rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
         cornerChoices = KiboPrefs.getSwipeUpChoices(context)
@@ -120,8 +125,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
         ).map { it.mutate().apply { setTint(palette.keyText) } }
-        for (tool in tools) tool.icon?.setTint(palette.keyText)
-        sharedToggleIcon = context.getDrawable(R.drawable.ic_set_toolbar)?.mutate()?.apply { setTint(palette.keyText) }
+        for (tool in tools) tool.icon?.setTint(palette.barText)
+        sharedToggleIcon = context.getDrawable(R.drawable.ic_set_toolbar)?.mutate()?.apply { setTint(palette.barText) }
         rows = buildRows()
         letterRects.clear()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
@@ -134,7 +139,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         trailScale = KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context) / 100f
         trailSmooth = KiboPrefs.GLIDE_TRAIL_STYLE.get(context) == KiboPrefs.GLIDE_TRAIL_STYLE_SMOOTH
-        trailColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
+        trailColor = if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.GLIDE_TRAIL_COLOR.get(context)
 
         val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
         val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0
@@ -188,9 +193,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        backgroundPaint.color = palette.background
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(16), dp(16), backgroundPaint)
-
         val charTextPx = sp((rowHeightDp * 0.40f).coerceIn(15f, 23f) * labelScale)
         val actionTextPx = sp((rowHeightDp * 0.28f).coerceIn(11f, 16f) * labelScale)
         val inset = gapPx / 2f
@@ -256,8 +258,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
             }
             val cell = (width - dp(4) - x) / suggestionWords.size
             textPaint.textSize = sp(15f)
-            textPaint.color = palette.keyText
-            dividerPaint.color = palette.keyText
+            textPaint.color = palette.barText
+            dividerPaint.color = palette.barText
             dividerPaint.alpha = 40
             for ((i, word) in suggestionWords.withIndex()) {
                 textPaint.typeface = if (i == 1) labelTypeface else letterTypeface
@@ -310,7 +312,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         } else if (label != null) {
             textPaint.textSize = sp(12f)
             textPaint.typeface = labelTypeface
-            textPaint.color = palette.keyText
+            textPaint.color = palette.barText
             canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
         }
     }

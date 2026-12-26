@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -18,15 +19,33 @@ data class KeyboardPalette(
     val keyText: Int,
     val keyEnterText: Int,
     val borderColor: Int,
-    val popupBg: Int
+    val popupBg: Int,
+    /** For what is written on [background] itself, off the keys. */
+    val barText: Int = keyText,
+    /** Whether the whole space bar is faded, or its label alone: between colors far apart it would turn gray. */
+    val fadesSpace: Boolean = true,
+    val photo: Photo? = null
 ) {
+    /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
+    data class Photo(val number: Long, val veil: Int, val position: Float)
+
+    /** What a strip over the keyboard is filled with, for the photo to show through. */
+    val strip: Int get() = if (photo == null) background else Color.TRANSPARENT
+
+    fun backdrop(context: Context): Drawable {
+        val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return ColorDrawable(background)
+        return PhotoBackdrop(picture, photo.veil, photo.position)
+    }
+
     companion object {
-        fun resolve(context: Context, mode: Int): KeyboardPalette {
-            return when (mode) {
+        /** The colors of the theme that is on. */
+        fun resolve(context: Context): KeyboardPalette {
+            return when (KiboPrefs.THEME_MODE.get(context)) {
                 KiboPrefs.THEME_AMOLED -> amoled()
                 KiboPrefs.THEME_LIGHT -> light()
-                KiboPrefs.THEME_DYNAMIC -> dynamic(context)
-                else -> dark()
+                KiboPrefs.THEME_DARK -> dark()
+                KiboPrefs.THEME_OWN -> OwnThemes.active(context)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context)
+                else -> dynamic(context)
             }
         }
 

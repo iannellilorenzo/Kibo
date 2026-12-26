@@ -485,9 +485,8 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun buildAutoCorrectedText(replacement: String, original: String): CharSequence {
-        val themeMode = KiboPrefs.THEME_MODE.get(this)
-        val accentColor = if (themeMode == KiboPrefs.THEME_DYNAMIC) {
-            KeyboardPalette.resolve(this, themeMode).keyEnterBg
+        val accentColor = if (KiboPrefs.themeSetsAccent(this)) {
+            KeyboardPalette.resolve(this).keyEnterBg
         } else {
             KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this)
         }

@@ -67,7 +67,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     }
 
     private fun createGrid(sections: List<EmojiData.Category>) = EmojiGridView(context).apply {
-        setContent(sections, palette.keyText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
+        setContent(sections, palette.barText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
         tones = KiboPrefs.getEmojiTones(context)
         defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
         onPick = { commit(it) }
@@ -81,7 +81,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     /** One tab per section of the grid, the one on show filled in. */
     private inner class SectionTabs(sections: List<EmojiData.Category>, onPick: (Int) -> Unit) {
         private val color =
-            if (KiboPrefs.isDynamicTheme(context)) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
+            if (KiboPrefs.themeSetsAccent(context)) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
         private val tabs = sections.mapIndexed { i, section ->
             emojiView(section.icon, dp(16)).apply {
                 contentDescription = context.getString(section.name)
@@ -116,7 +116,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             background = palette.buildKeyBackground(abcColor, lighten(abcColor), host.keyCornerRadiusPx, 0)
             setOnClickListener { host.tapTo(Panel.NONE) }
         }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
-        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.keyText).apply {
+        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.barText).apply {
             setOnClickListener { openSearch() }
         }, LayoutParams(dp(40), MATCH))
         addView(tabs, stretched(MATCH))

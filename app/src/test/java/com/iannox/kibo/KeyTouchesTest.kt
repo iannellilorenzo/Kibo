@@ -320,10 +320,7 @@ class KeyTouchesTest {
     }
 
     @Before
-    fun setUp() {
-        FakePreferences.edit().remove(KeyGestures.KEY).apply()
-        touches.reloadPreferences(context)
-    }
+    fun setUp() = touches.reloadPreferences(context)
 
     private fun set(setting: KiboPrefs.BoolSetting, on: Boolean) {
         // Not through the setting: some tell the engine at once.

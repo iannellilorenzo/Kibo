@@ -76,7 +76,7 @@ internal class SharedRow(
         this.tools = tools
         return SwipeRow(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(host.palette.background)
+            setBackgroundColor(host.palette.strip)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardView.SUGGESTION_STRIP_DP))
             addView(toggle)
             addView(FrameLayout(context).apply {
@@ -94,7 +94,7 @@ internal class SharedRow(
             // Only with words to swap the tools for; with none, the tools already show.
             visibility = if (hasWords) VISIBLE else GONE
             background = toolbar.buttonBackground(toolsOverWords)
-            imageTintList = ColorStateList.valueOf(if (toolsOverWords) host.palette.keyEnterText else host.palette.keyText)
+            imageTintList = ColorStateList.valueOf(if (toolsOverWords) host.palette.keyEnterText else host.palette.barText)
             contentDescription = context.getString(if (toolsOverWords) R.string.show_suggestions else R.string.show_tools)
         }
         if (hasWords && !tipShown) showTip()

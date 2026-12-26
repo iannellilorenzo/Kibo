@@ -110,19 +110,6 @@ internal fun Context.colorSwatches(
         repaint()
     }
 
-    fun pickCustomColor() {
-        val picker = ColorPickerView(this, setting.get(this), KiboPrefs.getRecentColors(this))
-        AlertDialog.Builder(this)
-            .setTitle(getString(dialogTitle))
-            .setView(ScrollView(this).apply { addView(picker) })
-            .setPositiveButton(getString(R.string.apply)) { _, _ ->
-                pick(picker.color)
-                KiboPrefs.addRecentColor(this, picker.color)
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showStyled()
-    }
-
     repaint()
     return row {
         // Swatches share what the Custom button leaves, so large fonts never squeeze the button.
@@ -133,13 +120,26 @@ internal fun Context.colorSwatches(
                 addView(swatch, FrameLayout.LayoutParams(dp(30), dp(30)))
             })
         }
-        addView(smallButton(getString(R.string.custom), ::pickCustomColor).apply {
+        addView(smallButton(getString(R.string.custom)) { pickColor(dialogTitle, setting.get(context), ::pick) }.apply {
             contentDescription = getString(R.string.pick_any_color, getString(dialogTitle))
             setPadding(dp(12), dp(8), dp(14), dp(8))
             setCompoundDrawablesRelativeWithIntrinsicBounds(colorWheel(dp(16)), null, null, null)
             compoundDrawablePadding = dp(6)
         })
     }
+}
+
+internal fun Context.pickColor(title: Int, current: Int, onPick: (Int) -> Unit) {
+    val picker = ColorPickerView(this, current, KiboPrefs.getRecentColors(this))
+    AlertDialog.Builder(this)
+        .setTitle(getString(title))
+        .setView(ScrollView(this).apply { addView(picker) })
+        .setPositiveButton(getString(R.string.apply)) { _, _ ->
+            onPick(picker.color)
+            KiboPrefs.addRecentColor(this, picker.color)
+        }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
 }
 
 /** Marks the button that leads to any color, beyond the presets. */

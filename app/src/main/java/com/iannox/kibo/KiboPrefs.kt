@@ -25,6 +25,8 @@ object KiboPrefs {
     const val THEME_AMOLED = 1
     const val THEME_LIGHT = 2
     const val THEME_DYNAMIC = 3
+    /** One of [OwnThemes]. */
+    const val THEME_OWN = 4
 
     /**
      * A stored setting. Its declaration holds the key and default, the Settings page whose reset
@@ -64,16 +66,25 @@ object KiboPrefs {
         override fun SharedPreferences.Editor.put(value: Boolean): SharedPreferences.Editor = putBoolean(key, value)
     }
 
+    /** A number a slider can show and change. */
+    interface IntValue {
+        val min: Int
+        val max: Int
+        val default: Int
+        fun get(context: Context): Int
+        fun set(context: Context, value: Int)
+    }
+
     /** Clamped to [min]..[max] both ways, so an old or imported value never escapes the range. */
     class IntSetting internal constructor(
         key: String,
         default: Int,
-        val min: Int,
-        val max: Int,
+        override val min: Int,
+        override val max: Int,
         group: SettingsGroup?,
         portable: Boolean,
         onChange: ((Context, Int) -> Unit)?
-    ) : Setting<Int>(key, default, group, portable, onChange) {
+    ) : Setting<Int>(key, default, group, portable, onChange), IntValue {
         override val type = 'i'
         override fun get(context: Context): Int = prefs(context).getInt(key, default).coerceIn(min, max)
         override fun SharedPreferences.Editor.put(value: Int): SharedPreferences.Editor =
@@ -473,7 +484,7 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KeyGestures.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
+                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS
             )).associateWith { 's' }
@@ -485,10 +496,13 @@ object KiboPrefs {
         prefs(context).edit().putBoolean(group.lockKey, locked).apply()
     }
 
-    val THEME_MODE = int("theme_mode", THEME_DYNAMIC, THEME_DARK..THEME_DYNAMIC, SettingsGroup.APPEARANCE)
+    val THEME_MODE = int("theme_mode", THEME_DYNAMIC, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
 
-    /** The colors then come from Material You, and the ones picked by hand rest. */
-    fun isDynamicTheme(context: Context): Boolean = THEME_MODE.get(context) == THEME_DYNAMIC
+    /** Which of [OwnThemes] is on with [THEME_OWN]. */
+    val OWN_THEME = int("own_theme", 0, group = SettingsGroup.APPEARANCE)
+
+    /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
+    fun themeSetsAccent(context: Context): Boolean = THEME_MODE.get(context) in THEME_DYNAMIC..THEME_OWN
 
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 

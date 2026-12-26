@@ -10,13 +10,13 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
-import com.iannox.kibo.KiboPrefs.IntSetting
+import com.iannox.kibo.KiboPrefs.IntValue
 
 /** A slider bound to [setting], with a button on each side for one [step] and its value to tap and type. */
 internal fun SettingsActivity.sliderRow(
     title: Int,
     subtitle: Int,
-    setting: IntSetting,
+    setting: IntValue,
     unit: String,
     step: Int = 1,
     display: (Int) -> String = { "$it $unit" }
@@ -93,7 +93,7 @@ private fun SettingsActivity.stepButton(symbol: String, onClick: () -> Unit) = t
 /** Typed entry for a slider: out-of-range values are clamped and snapped to [step], never rejected. */
 private fun SettingsActivity.promptNumber(
     title: String,
-    setting: IntSetting,
+    setting: IntValue,
     step: Int,
     unit: String,
     current: Int,

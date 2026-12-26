@@ -62,10 +62,10 @@ internal class PanelSearch(
         this.results = results
         update()
         return context.row {
-            setBackgroundColor(palette.background)
+            setBackgroundColor(palette.strip)
             setPadding(dp(4), dp(3), dp(6), dp(3))
             layoutParams = fullWidth(dp(heightDp))
-            addView(context.panelIcon(R.drawable.ic_tb_left, wayBack, palette.keyText).apply {
+            addView(context.panelIcon(R.drawable.ic_tb_left, wayBack, palette.barText).apply {
                 setOnClickListener { host.tapTo(panel) }
             }, LayoutParams(dp(36), MATCH))
             addView(label, wrapped(MATCH).apply { marginEnd = dp(6) })

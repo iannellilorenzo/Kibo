@@ -89,7 +89,9 @@ internal class KeyViews(
                 }
                 typeface = if (style != STYLE_NORMAL || namesLanguage) labelFont else letterFont
                 setTextColor(color)
-                alpha = if (namesLanguage) 0.65f else 1f
+                if (namesLanguage) {
+                    if (palette().fadesSpace) alpha = 0.65f else setTextColor(withAlpha(color, 0xA6))
+                }
             }
         }
         view.background = background(style)

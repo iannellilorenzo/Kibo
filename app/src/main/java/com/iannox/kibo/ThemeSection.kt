@@ -1,0 +1,182 @@
+package com.iannox.kibo
+
+import android.app.AlertDialog
+import android.graphics.Typeface
+import android.net.Uri
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
+
+/** The themes to choose from, the user's own among them, and what the own one that is on is made of. */
+internal class ThemeSection(private val activity: SettingsActivity) {
+    val view = activity.column()
+
+    init {
+        build()
+    }
+
+    private fun build() = with(activity) {
+        view.removeAllViews()
+        val builtIn = listOf(
+            KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
+            KiboPrefs.THEME_DARK to getString(R.string.dark),
+            KiboPrefs.THEME_AMOLED to "AMOLED",
+            KiboPrefs.THEME_LIGHT to getString(R.string.light)
+        )
+        val active = OwnThemes.active(this)
+        val buttons = choiceButtons(builtIn, initial = KiboPrefs.THEME_MODE.get(this), radiusDp = 20) { theme ->
+            KiboPrefs.THEME_MODE.set(this, theme)
+            rebuild()
+        }
+        view.addView(titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons))
+        view.addView(titledSection(R.string.own_themes, R.string.own_themes_desc, topDp = 14, bottomDp = 8))
+        for (themes in OwnThemes.all(this).chunked(THEMES_PER_ROW)) {
+            view.addView(row {
+                setPadding(0, 0, 0, dp(6))
+                themes.forEachIndexed { i, theme ->
+                    addView(themeButton(theme, theme.id == active?.id), stretched(dp(44)).apply {
+                        if (i > 0) marginStart = dp(6)
+                    })
+                }
+                // A last theme alone is no wider than the others.
+                repeat(THEMES_PER_ROW - themes.size) { addView(View(context), stretched(dp(44)).apply { marginStart = dp(6) }) }
+            })
+        }
+        view.addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme))
+        if (active != null) addEditor(active)
+    }
+
+    private fun rebuild() {
+        build()
+        activity.themeDependentRefreshers.forEach { it() }
+    }
+
+    private fun change(edit: OwnTheme.() -> OwnTheme) {
+        OwnThemes.change(activity, edit)
+        rebuild()
+    }
+
+    /** Named in its own colors. */
+    private fun themeButton(theme: OwnTheme, picked: Boolean): View = with(activity) {
+        textView(theme.name, 13f, Typeface.DEFAULT_BOLD, theme.palette(hasPhoto = false).barText) {
+            gravity = Gravity.CENTER
+            shrinkToFit()
+            setPadding(dp(6), 0, dp(6), 0)
+            isSelected = picked
+            background = roundedBox(theme.background, 20).apply {
+                if (picked) setStroke(dp(3), theme.accent) else setStroke(dp(1), withAlpha(uiColor(R.color.key_text), 0x40))
+            }
+            setOnClickListener {
+                if (picked) return@setOnClickListener
+                OwnThemes.select(activity, theme)
+                rebuild()
+            }
+        }
+    }
+
+    private fun addTheme() {
+        // Settings may be forced dark by its AMOLED option, which is not how the keyboard looks.
+        val context = activity.applicationContext
+        val names = OwnThemes.all(context).map { it.name }
+        val name = generateSequence(1) { it + 1 }.map { activity.getString(R.string.theme_name, it) }.first { it !in names }
+        OwnThemes.add(context, name, KeyboardPalette.resolve(context))
+        rebuild()
+    }
+
+    private fun addEditor(theme: OwnTheme) = with(activity) {
+        view.addView(buttonsRow(
+            rowTitle(theme.name, Typeface.DEFAULT_BOLD),
+            smallButton(getString(R.string.rename)) { askName(theme) },
+            smallButton(getString(R.string.delete)) { confirmDelete(theme) }
+        ))
+        view.addView(colorRow(R.string.theme_background, theme.background) { copy(background = it) })
+        view.addView(colorRow(R.string.theme_keys, theme.keys) { copy(keys = it) })
+        view.addView(colorRow(R.string.theme_letters, theme.text) { copy(text = it) })
+        view.addView(colorRow(R.string.theme_accent, theme.accent) { copy(accent = it) })
+        if (!theme.isReadable) view.addView(rowSubtitle(getString(R.string.theme_hard_to_read), bottomDp = 6))
+
+        val hasPhoto = ThemePhotos.exists(this, theme.photo)
+        view.addView(buttonsRow(
+            rowTitle(getString(R.string.theme_photo)),
+            smallButton(getString(if (hasPhoto) R.string.change else R.string.choose_photo), ::openPhoto),
+            if (hasPhoto) smallButton(getString(R.string.remove)) { change { copy(photo = 0) } } else null
+        ))
+        if (hasPhoto) {
+            for (slider in listOf(
+                sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY, "%"),
+                sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL, "%"),
+                sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION, "%")
+            )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
+        }
+    }
+
+    private fun buttonsRow(title: View, first: View, second: View?) = with(activity) {
+        val buttons = row {
+            addView(first)
+            if (second != null) addView(second.margins { marginStart = dp(6) })
+        }
+        withButton(title.apply { layoutParams = stretched() }, buttons).apply { setPadding(0, dp(6), 0, dp(6)) }
+    }
+
+    private fun colorRow(title: Int, color: Int, write: OwnTheme.(Int) -> OwnTheme): LinearLayout = with(activity) {
+        row {
+            background = rippleBackground(14)
+            setPadding(0, dp(8), 0, dp(8))
+            addView(rowTitle(getString(title)).apply { layoutParams = stretched() })
+            addView(View(context).apply {
+                background = oval(color).apply { setStroke(dp(1), uiColor(R.color.key_text)) }
+                layoutParams = square(dp(30))
+            })
+            contentDescription = getString(R.string.pick_any_color, getString(title))
+            setOnClickListener { pickColor(title, color) { picked -> change { write(picked) } } }
+        }
+    }
+
+    private fun askName(theme: OwnTheme) = with(activity) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine()
+            setText(theme.name)
+            selectAll()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.rename))
+            .setView(column {
+                setPadding(dp(22), dp(8), dp(22), 0)
+                addView(input)
+            })
+            .setPositiveButton(getString(R.string.set)) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) change { copy(name = name) }
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
+
+    private fun confirmDelete(theme: OwnTheme) = with(activity) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.delete_theme, theme.name))
+            .setPositiveButton(getString(R.string.delete)) { _, _ ->
+                OwnThemes.deleteActive(this)
+                rebuild()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
+
+    private fun openPhoto() = activity.openFile(REQ_THEME_PHOTO, "image/*")
+
+    fun onPhotoPicked(uri: Uri) = with(activity) {
+        inBackground({ ThemePhotos.save(this, uri) }) { photo ->
+            if (photo == null) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR)
+            else change { copy(photo = photo) }
+        }
+    }
+
+    private companion object {
+        const val THEMES_PER_ROW = 3
+    }
+}

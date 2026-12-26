@@ -81,7 +81,8 @@ one each sentence is in. It can also remember a language for each app.
 
 ### A look of your own
 
-Four themes: Material You, Dark, Light and a true black AMOLED. Adjust key radius, spacing, label
+Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
+like: pick the colors, or put a photo under the keys. Adjust key radius, spacing, label
 size, row heights, accent color and glide trail, or move letters and symbols to other keys. There is
 a one-handed mode, a split layout for landscape, an optional number row and a numeric
 pad laid out like a computer's or a phone's.

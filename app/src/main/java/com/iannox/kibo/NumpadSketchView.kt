@@ -16,7 +16,7 @@ internal class NumpadSketchView(context: Context, layout: Int) : View(context) {
     private val icons = HashMap<Int, Drawable?>()
 
     // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-    private val palette = KeyboardPalette.resolve(context.applicationContext, KiboPrefs.THEME_MODE.get(context))
+    private val palette = KeyboardPalette.resolve(context.applicationContext)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

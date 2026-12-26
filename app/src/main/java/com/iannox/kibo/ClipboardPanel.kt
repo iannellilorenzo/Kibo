@@ -99,10 +99,11 @@ internal class ClipboardPanel(
         addView(boldText(context.getString(R.string.clipboard_header), 11f).apply {
             gravity = Gravity.CENTER_VERTICAL
             shrinkToFit(maxSp = 11, lines = 2)
+            setTextColor(palette.barText)
             letterSpacing = 0.05f
             alpha = 0.7f
         }, stretched(MATCH).apply { marginEnd = dp(6) })
-        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_clipboard, palette.keyText).apply {
+        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_clipboard, palette.barText).apply {
             setOnClickListener {
                 search.start()
                 host.tapTo(Panel.CLIPBOARD_SEARCH)
@@ -184,7 +185,7 @@ internal class ClipboardPanel(
             }, wrapped(MATCH).apply { marginEnd = dp(6) })
         }
         if (found.isEmpty()) {
-            results.addView(context.textView(context.getString(R.string.no_clip_found), 14f, color = palette.keyText) {
+            results.addView(context.textView(context.getString(R.string.no_clip_found), 14f, color = palette.barText) {
                 setFittingTextSize(14f)
                 gravity = Gravity.CENTER_VERTICAL
                 alpha = 0.6f
@@ -213,7 +214,7 @@ internal class ClipboardPanel(
 
     private fun createEmptyLabel(): View {
         val reason = if (KiboPrefs.isIncognito(context)) R.string.clipboard_incognito else R.string.clipboard_empty
-        return context.textView(context.getString(reason), 14f, color = palette.keyText) {
+        return context.textView(context.getString(reason), 14f, color = palette.barText) {
             gravity = Gravity.CENTER
             alpha = 0.6f
             setPadding(dp(12), dp(28), dp(12), dp(28))

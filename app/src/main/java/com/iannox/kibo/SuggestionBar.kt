@@ -319,7 +319,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(palette.background)
+            setBackgroundColor(palette.strip)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = fullWidth(dp(KeyboardView.SUGGESTION_STRIP_DP))
             isVisible = visible
@@ -330,7 +330,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for (slotIdx in 0 until 3) {
             if (slotIdx > 0) {
                 bar.addView(View(context).apply {
-                    setBackgroundColor(palette.keyText)
+                    setBackgroundColor(palette.barText)
                     alpha = 0.14f
                     layoutParams = LinearLayout.LayoutParams(dp(1), dp(18))
                 }.also { dividers.add(it) })
@@ -453,7 +453,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         ellipsize = TextUtils.TruncateAt.END
         setFittingTextSize(if (isPrimary) PRIMARY_SP else 15f)
         typeface = host.keyFont
-        setTextColor(palette.keyText)
+        setTextColor(palette.barText)
         setPadding(dp(8), dp(4), dp(8), dp(4))
         layoutParams = stretched(MATCH).apply {
             if (!first) marginStart = dp(4)
@@ -602,7 +602,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
                 slot.background = context.roundedBox(palette.keyBg, 100)
             } else {
                 slot.typeface = host.keyFont
-                slot.setTextColor(palette.keyText)
+                slot.setTextColor(palette.barText)
                 slot.background = null
             }
         }
@@ -660,7 +660,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             fill(slot, alternative.orEmpty())
             slot.stateDescription = null
             slot.typeface = host.keyFont
-            slot.setTextColor(palette.keyText)
+            slot.setTextColor(palette.barText)
             slot.background = null
         }
         for ((i, divider) in dividers.withIndex()) {

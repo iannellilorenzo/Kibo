@@ -34,7 +34,7 @@ internal interface AltKeys {
  */
 internal class AltKeysPopup(
     private val keyboard: View,
-    private val typeface: Typeface,
+    private val font: () -> Typeface,
     private val palette: () -> KeyboardPalette
 ) : AltKeys {
     private class Cell(val view: TextView, val text: String, val row: Int, val centerX: Float)
@@ -76,7 +76,10 @@ internal class AltKeysPopup(
         val fontSp = if (wide) 14f else 19f
         // Endings like ".info" get just their text's width, not a fixed wide box.
         val idealCellW = if (wide) {
-            val measure = Paint().apply { textSize = context.fittingTextPx(fontSp) }
+            val measure = Paint().apply {
+                textSize = context.fittingTextPx(fontSp)
+                typeface = font()
+            }
             alts.maxOf { measure.measureText(it) }.toInt() + context.dp(14)
         } else {
             context.dp(34)
@@ -125,7 +128,7 @@ internal class AltKeysPopup(
                     maxLines = 1
                     gravity = Gravity.CENTER
                     setFittingTextSize(fontSp)
-                    typeface = this@AltKeysPopup.typeface
+                    typeface = font()
                     setTextColor(colors.keyText)
                     layoutParams = LinearLayout.LayoutParams(cellW, cellH).apply {
                         setMargins(cellMargin, cellMargin, cellMargin, cellMargin)

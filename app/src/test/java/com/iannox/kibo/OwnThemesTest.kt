@@ -120,4 +120,12 @@ class OwnThemesTest {
         assertEquals(127, theme.palette(hasPhoto = true).keyBg ushr 24)
         assertEquals(7L, theme.palette(hasPhoto = true).photo?.number)
     }
+
+    @Test
+    fun themesMadeBeforeFontsHaveTheUsualOne() {
+        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50).joinToString(KiboPrefs.SEP)).apply()
+        assertEquals(KeyFonts.USUAL, OwnThemes.find(context, 1)!!.font)
+        OwnThemes.change(context, 1) { copy(font = 2) }
+        assertEquals(2, OwnThemes.find(context, 1)!!.font)
+    }
 }

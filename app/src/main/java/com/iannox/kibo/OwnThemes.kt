@@ -18,7 +18,9 @@ internal data class OwnTheme(
     /** How much of [background] covers the photo. */
     val veil: Int = OwnThemes.VEIL.default,
     /** Which part of the photo shows, from its top or left to its other end. */
-    val photoPosition: Int = OwnThemes.PHOTO_POSITION.default
+    val photoPosition: Int = OwnThemes.PHOTO_POSITION.default,
+    /** One of [KeyFonts]. */
+    val font: Int = KeyFonts.USUAL
 ) {
     fun palette(hasPhoto: Boolean) = KeyboardPalette(
         background = background,
@@ -136,13 +138,14 @@ internal object OwnThemes {
         KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()
 
     private fun serialize(theme: OwnTheme) = theme.run {
-        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition).joinToString(SEP)
+        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font).joinToString(SEP)
     }
 
     /** Null for what is not a theme: it may come from a backup edited by hand. */
     private fun parse(entry: String): OwnTheme? {
         val fields = entry.split(SEP)
-        if (fields.size != 10) return null
+        // The font came later.
+        if (fields.size !in 10..11) return null
         fun number(at: Int) = fields[at].toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
         return OwnTheme(
@@ -155,7 +158,8 @@ internal object OwnThemes {
             photo = fields[6].toLongOrNull() ?: 0,
             keyOpacity = KEY_OPACITY.clamp(number(7)),
             veil = VEIL.clamp(number(8)),
-            photoPosition = PHOTO_POSITION.clamp(number(9))
+            photoPosition = PHOTO_POSITION.clamp(number(9)),
+            font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL
         )
     }
 }

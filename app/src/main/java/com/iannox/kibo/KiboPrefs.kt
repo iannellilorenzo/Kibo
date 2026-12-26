@@ -516,6 +516,9 @@ object KiboPrefs {
     val DARK_THEME_MODE = int("dark_theme_mode", THEME_DARK, THEME_DARK..THEME_OWN, SettingsGroup.APPEARANCE)
     val DARK_OWN_THEME = int("dark_own_theme", 0, group = SettingsGroup.APPEARANCE)
 
+    /** One of [KeyFonts], for every theme without its own. */
+    val KEY_FONT = int("key_font", KeyFonts.KIBO, KeyFonts.KIBO..Int.MAX_VALUE, SettingsGroup.APPEARANCE)
+
     /** Whether the accents picked by hand never show. */
     fun everyThemeSetsAccent(context: Context): Boolean =
         (ThemeSlot.inUse(context).map { it.pick(context) } + PerApp.themes(context).values).all { it.setsAccent }

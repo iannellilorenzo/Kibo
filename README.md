@@ -83,11 +83,17 @@ one each sentence is in. It can also remember a language for each app.
 
 Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
 like: pick the colors, or put a photo under the keys and let Kibo suggest colors to match. A theme
-can be shared as a file, photo included. Pick two, and they take turns as the phone goes from light
-to dark, or give a single app a theme of its own. Adjust key radius, spacing, label size, row
-heights, accent color and glide trail, or move letters and symbols to other keys. There is a
-one-handed mode, a floating keyboard to drag where you want, a split layout for landscape, an
-optional number row and a numeric pad laid out like a computer's or a phone's.
+can be shared as a file, photo and font included. Pick two, and they take turns as the phone goes from
+light to dark, or give a single app a theme of its own.
+
+The keys can be written in any font: one of Android's or your own, straight from the file or the archive
+it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone
+or in a ZIP or TAR.GZ, and evens out their height so that letters sit in the middle of the keys.
+Everything is read on the phone, by Kibo's own code.
+
+Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
+symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want, a split
+layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's.
 
 Settings are searchable and can be backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
@@ -205,4 +211,6 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
 - everyday words those lists lack, their weight and which words go together, estimated from the sentences of
   [Tatoeba](https://tatoeba.org), under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
-- most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+- most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt);
+- the dictionary WOFF2 fonts are packed with, from [Brotli](https://github.com/google/brotli), under the
+  [MIT License](LICENSES/Brotli-MIT.txt).

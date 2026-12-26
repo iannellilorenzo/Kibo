@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,8 +22,7 @@ import com.iannox.kibo.KeySpec.Companion.STYLE_NORMAL
 /** Draws each [KeySpec] in the user's colours, shape and sizes, and says its name to screen readers. */
 internal class KeyViews(
     private val context: Context,
-    private val letterFont: Typeface,
-    private val labelFont: Typeface,
+    private val font: () -> KeyFont,
     private val palette: () -> KeyboardPalette,
     private val cornerChar: (code: Int, lang: String, upper: Boolean) -> Char?
 ) {
@@ -77,6 +75,7 @@ internal class KeyViews(
                 cornerHint = hint(spec.code, lang, upper)
                 hintPaint.textSize =
                     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
+                hintPaint.typeface = font().text
                 hintInset = dp(5).toFloat()
                 text = if (namesLanguage) spaceLabel() else spec.label
                 gravity = Gravity.CENTER
@@ -87,7 +86,9 @@ internal class KeyViews(
                 } else {
                     textSize = textSp
                 }
-                typeface = if (style != STYLE_NORMAL || namesLanguage) labelFont else letterFont
+                typeface = if (style != STYLE_NORMAL || namesLanguage) font().labels else font().letters
+                // Fonts for code join signs side by side into one.
+                if (spec.label.length > 1) fontFeatureSettings = "'liga' 0, 'calt' 0"
                 setTextColor(color)
                 if (namesLanguage) {
                     if (palette().fadesSpace) alpha = 0.65f else setTextColor(withAlpha(color, 0xA6))

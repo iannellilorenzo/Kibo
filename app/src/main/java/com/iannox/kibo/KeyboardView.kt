@@ -59,14 +59,10 @@ class KeyboardView(
         get() = if (floating) currentWindowBoundsPx().run { minOf(width(), height()) } * floatingWidthPct / 100 else 0
 
     private var extraBottomPadPx = 0
-    // Pixel phones ship Google Sans Text as a system font family, as Gboard uses; elsewhere
-    // the lookup falls back to the default sans-serif.
-    private val keyFont = Typeface.create("google-sans-text", Typeface.NORMAL)
-    private val letterTypeface = Typeface.create(keyFont, 500, false)
-    private val altKeys = AltKeysPopup(this, letterTypeface) { palette }
-    private val labelTypeface = Typeface.create(keyFont, 600, false)
-    private val keys = KeyViews(context, letterTypeface, labelTypeface, { palette }, pages::cornerChar)
-    private val keyPreview = KeyPreviewPopup(this, letterTypeface)
+    private var font = KeyFonts.of(context, theme)
+    private val altKeys = AltKeysPopup(this, { font.letters }) { palette }
+    private val keys = KeyViews(context, { font }, { palette }, pages::cornerChar)
+    private val keyPreview = KeyPreviewPopup(this)
     private val feedback = KeyFeedback(this)
     private var animationsEnabled = true
     private var toolbarInSuggestionRow = false
@@ -79,8 +75,8 @@ class KeyboardView(
         override val view: View get() = this@KeyboardView
         override val palette: KeyboardPalette get() = this@KeyboardView.palette
         override val tooltip: KeyboardTooltip get() = this@KeyboardView.tooltip
-        override val keyFont: Typeface get() = this@KeyboardView.keyFont
-        override val labelFont: Typeface get() = labelTypeface
+        override val keyFont: Typeface get() = font.text
+        override val labelFont: Typeface get() = font.labels
         override val keyCornerRadiusPx: Float get() = keys.cornerRadiusPx
         override fun keyBackground(style: Int) = keys.background(style)
         override fun haptic(constant: Int) = triggerHaptic(constant)
@@ -140,8 +136,8 @@ class KeyboardView(
 
     private val suggestionBar = SuggestionBar(context, object : SuggestionBarHost {
         override val palette: KeyboardPalette get() = this@KeyboardView.palette
-        override val keyFont: Typeface get() = this@KeyboardView.keyFont
-        override val boldFont: Typeface get() = labelTypeface
+        override val keyFont: Typeface get() = font.text
+        override val boldFont: Typeface get() = font.labels
         override val accentColor: Int get() = resolveSuggestionAccentColor()
         override val animationsEnabled: Boolean get() = this@KeyboardView.animationsEnabled
         override val canRemoveWords: Boolean get() = onRemoveSuggestion != null
@@ -312,6 +308,7 @@ class KeyboardView(
     fun reloadPreferences() {
         theme = ThemePick.current(context)
         palette = KeyboardPalette.resolve(context, theme)
+        font = KeyFonts.of(context, theme)
         animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
         oneHanded.reloadPreferences()
         floating = KiboPrefs.FLOATING.get(context)
@@ -337,7 +334,7 @@ class KeyboardView(
 
         background = palette.backdrop(context)
         matchNavigationIcons()
-        keyPreview.setPalette(palette)
+        keyPreview.setLook(palette, font.letters)
 
         glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
         glide.trailStyle = KiboPrefs.GLIDE_TRAIL_STYLE.get(context)

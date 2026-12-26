@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
+import java.io.IOException
 
 /** The themes that come with Kibo, by their THEME_ number in [KiboPrefs], with their names. */
 internal fun Context.builtInThemes() = listOf(
@@ -49,11 +50,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         }
         view.addView(titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons))
         view.addView(titledSection(R.string.own_themes, R.string.own_themes_desc, topDp = 14, bottomDp = 8))
-        for (themes in OwnThemes.all(this).chunked(THEMES_PER_ROW)) {
-            // A last theme alone is no wider than the others.
-            val gaps = List(THEMES_PER_ROW - themes.size) { View(this) }
-            view.addView(evenRow(themes.map { themeButton(it, picked = it.id == active?.id) } + gaps))
-        }
+        evenRows(OwnThemes.all(this).map { themeButton(it, picked = it.id == active?.id) }).forEach(view::addView)
         view.addView(row {
             isBaselineAligned = false
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
@@ -62,7 +59,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         if (active != null) addEditor(active)
     }
 
-    private fun rebuild() {
+    fun rebuild() {
         build()
         activity.themeDependentRefreshers.forEach { it() }
     }
@@ -77,11 +74,6 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     private fun change(theme: OwnTheme, edit: OwnTheme.() -> OwnTheme) {
         OwnThemes.change(activity, theme.id, edit)
         rebuild()
-    }
-
-    private fun evenRow(buttons: List<View>) = activity.row {
-        setPadding(0, 0, 0, dp(6))
-        buttons.forEachIndexed { i, button -> addView(button, stretched(dp(44)).apply { if (i > 0) marginStart = dp(6) }) }
     }
 
     /** Named in its own colors. */
@@ -125,6 +117,10 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(colorRow(theme, R.string.theme_accent, theme.accent) { copy(accent = it) })
         if (!theme.isReadable) view.addView(rowSubtitle(getString(R.string.theme_hard_to_read), bottomDp = 6))
 
+        val fonts = listOf(KeyFonts.USUAL to getString(R.string.font_usual)) + KeyFonts.all(this)
+        val font = fonts.find { it.first == theme.font } ?: fonts[0]
+        view.addView(buttonsRow(rowTitle(getString(R.string.theme_font)), smallButton(font.second) { pickFont(theme, fonts, font) }, null))
+
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
             rowTitle(getString(R.string.theme_photo)),
@@ -160,12 +156,12 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         section.addView(rowTitle(getString(R.string.photo_colors)).apply { setPadding(0, dp(6), 0, 0) })
         section.addView(rowSubtitle(getString(R.string.photo_colors_desc), bottomDp = 8))
         val names = listOf(R.string.photo_colors_dark, R.string.photo_colors_light)
-        for ((name, choices) in names.zip(themes)) section.addView(evenRow(choices.mapIndexed { i, choice ->
+        for ((name, choices) in names.zip(themes)) evenRows(choices.mapIndexed { i, choice ->
             colorsButton(choice, picked = choice == theme.colors) {
                 if (before == null) replaced[theme.id] = theme.colors
                 change(theme) { withColors(choice) }
             }.apply { contentDescription = getString(name, i + 1) }
-        }))
+        }, perRow = choices.size).forEach(section::addView)
         // Below, not to move the colors under the finger trying them.
         if (before != null) section.addView(actionButton(getString(R.string.photo_colors_undo), accent = false) {
             replaced.remove(theme.id)
@@ -217,6 +213,17 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 change(theme) { write(picked) }
             } }
         }
+    }
+
+    private fun pickFont(theme: OwnTheme, fonts: List<Pair<Int, String>>, current: Pair<Int, String>) = with(activity) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.theme_font))
+            .setSingleChoiceItems(fonts.map { it.second }.toTypedArray(), fonts.indexOf(current)) { dialog, i ->
+                change(theme) { copy(font = fonts[i].first) }
+                dialog.dismiss()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
     }
 
     private fun askName(theme: OwnTheme) = with(activity) {
@@ -314,19 +321,24 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             } catch (_: Exception) {
                 null
             }
+            val font = try {
+                content.font?.let { KeyFonts.add(this, it) }
+            } catch (_: IOException) {
+                null
+            }
             // Here and not once done: turning the phone meanwhile would lose the theme.
-            OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0))
+            OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0, font = font ?: content.theme.font))
             content.photo == null || photo != null
         }) { complete ->
             rebuild()
+            fontSection?.build()
             if (complete == true) showNotice(getString(R.string.theme_added, name), NoticeTone.SUCCESS)
             else showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR)
         }
     }
 
     private companion object {
-        /** Far more than a photo as Kibo keeps them. */
+        /** Far more than a photo and a font as Kibo keeps them. */
         const val MAX_FILE_BYTES = 12 * 1024 * 1024
-        const val THEMES_PER_ROW = 3
     }
 }

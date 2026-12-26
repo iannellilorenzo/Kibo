@@ -1,7 +1,6 @@
 package com.iannox.kibo
 
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
@@ -138,7 +137,7 @@ internal class KeyboardToolbar(
                 gravity = Gravity.CENTER
                 isAllCaps = false
                 setFittingTextSize(13f)
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = host.labelFont
                 isClickable = true
                 isFocusable = true
             }

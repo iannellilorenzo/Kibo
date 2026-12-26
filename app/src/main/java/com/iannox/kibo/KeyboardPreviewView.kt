@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.MotionEvent
@@ -30,6 +29,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val trailWord = "ciao"
 
     private lateinit var palette: KeyboardPalette
+    private lateinit var font: KeyFont
     private var rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
     private var gapPx = 0f
     private var bottomPadPx = 0f
@@ -60,9 +60,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
     }
     private val keyRect = RectF()
-    // Same faces as KeyboardView: Google Sans Text where the system has it.
-    private val letterTypeface = Typeface.create(Typeface.create("google-sans-text", Typeface.NORMAL), 500, false)
-    private val labelTypeface = Typeface.create(letterTypeface, 600, false)
     private val keyCenters = HashMap<Char, Pair<Float, Float>>()
     // Where the last frame drew each letter and the toolbar (its rows, or the shared row's toggle).
     private val letterRects = HashMap<Char, RectF>()
@@ -92,6 +89,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
         palette = KeyboardPalette.resolve(context.applicationContext, theme)
         background = palette.backdrop(context)
+        font = KeyFonts.of(context, theme)
+        hintPaint.typeface = font.text
         rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
         hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
         cornerChoices = KiboPrefs.getSwipeUpChoices(context)
@@ -225,7 +224,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                     }
                     val isChar = key.label.length == 1 && key.label[0].isLetterOrDigit()
                     textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
-                    textPaint.typeface = if (key.style == STYLE_NORMAL) letterTypeface else labelTypeface
+                    textPaint.typeface = if (key.style == STYLE_NORMAL) font.letters else font.labels
                     textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
                     val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)
@@ -270,7 +269,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
             dividerPaint.color = palette.barText
             dividerPaint.alpha = 40
             for ((i, word) in suggestionWords.withIndex()) {
-                textPaint.typeface = if (i == 1) labelTypeface else letterTypeface
+                textPaint.typeface = if (i == 1) font.labels else font.letters
                 val cx = x + cell * (i + 0.5f)
                 canvas.drawText(word, cx, y + h / 2f - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
                 if (i > 0) canvas.drawRect(x + cell * i, y + h * 0.3f, x + cell * i + dp(1), y + h * 0.7f, dividerPaint)
@@ -319,7 +318,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
             icon.draw(canvas)
         } else if (label != null) {
             textPaint.textSize = sp(12f)
-            textPaint.typeface = labelTypeface
+            textPaint.typeface = font.labels
             textPaint.color = palette.barText
             canvas.drawText(label, cx, cy - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
         }

@@ -1,5 +1,8 @@
 package com.iannox.kibo
 
+import com.iannox.kibo.fonts.FontFace
+import com.iannox.kibo.fonts.FontFiles
+import com.iannox.kibo.fonts.FontReader
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -53,6 +56,35 @@ class ThemeFileTest {
         val content = ThemeFile.read(file)
         assertNotNull(content)
         assertNull(content!!.photo)
+    }
+
+    private fun font(name: String) = FontReader.Family("Mine", FontFiles(listOf(FontFace.read(javaClass.getResourceAsStream("/fonts/$name")!!.readBytes()).single().toFile()), name == "variable.ttf"))
+
+    @Test
+    fun aFontOfTheUsersComesAlong() {
+        for (name in listOf("500.ttf", "variable.ttf")) {
+            val sent = font(name)
+            val content = ThemeFile.read(ThemeFile.write(theme.copy(font = 1_800_000_000), null, sent))!!
+            assertEquals("a number of this phone", KeyFonts.USUAL, content.theme.font)
+            assertEquals("Mine", content.font!!.name)
+            assertEquals(sent.files.isVariable, content.font!!.files.isVariable)
+            assertArrayEquals(sent.files.files.single(), content.font!!.files.files.single())
+        }
+    }
+
+    @Test
+    fun aFontOfAndroidIsNamedByItsNumber() {
+        val content = ThemeFile.read(ThemeFile.write(theme.copy(font = 2), null))!!
+        assertEquals(2, content.theme.font)
+        assertNull(content.font)
+    }
+
+    @Test
+    fun aBrokenFontLeavesTheTheme() {
+        val file = ThemeFile.write(theme, null, font("500.ttf"))
+        val content = ThemeFile.read(file.replace(Regex("\"files\": \\[[^]]*]"), "\"files\": [\"AQID\"]"))
+        assertNotNull(content)
+        assertNull(content!!.font)
     }
 
     @Test

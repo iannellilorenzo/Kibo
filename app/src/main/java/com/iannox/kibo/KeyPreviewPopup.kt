@@ -8,10 +8,9 @@ import android.widget.PopupWindow
 import android.widget.TextView
 
 /** The enlarged character shown above a key while a finger covers it. */
-internal class KeyPreviewPopup(private val keyboard: View, font: Typeface) {
+internal class KeyPreviewPopup(private val keyboard: View) {
     private val label = TextView(keyboard.context).apply {
         gravity = Gravity.CENTER
-        typeface = font
         textSize = 24f
         elevation = dp(4).toFloat()
     }
@@ -23,7 +22,8 @@ internal class KeyPreviewPopup(private val keyboard: View, font: Typeface) {
 
     val isShowing get() = popup.isShowing
 
-    fun setPalette(palette: KeyboardPalette) {
+    fun setLook(palette: KeyboardPalette, font: Typeface) {
+        label.typeface = font
         label.setTextColor(palette.keyText)
         label.background = keyboard.context.roundedBox(palette.popupBg, 12).apply {
             setStroke(keyboard.dp(1), palette.borderColor)

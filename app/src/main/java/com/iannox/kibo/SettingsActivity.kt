@@ -36,6 +36,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_IMPORT_SETTINGS = 208
         internal const val REQ_THEME_PHOTO = 210
         internal const val REQ_THEME_FILE = 211
+        internal const val REQ_FONT = 212
         private const val REQUEST_MEDIA_PERMISSION = 209
 
         /** Plain "w" may leave the end of a longer file in place. */
@@ -98,6 +99,7 @@ class SettingsActivity : Activity() {
     internal var learnedWordsButton: Button? = null
     internal var glideTuning: GlideTuningSection? = null
     internal var themeSection: ThemeSection? = null
+    internal var fontSection: FontSection? = null
     /** Null until the user turns to one: see [shownThemeSlot]. */
     internal var pickedThemeSlot: ThemeSlot? = null
     /** Which of two themes [themeSection] is on: the one of the moment, until the user turns to the other. */
@@ -286,6 +288,7 @@ class SettingsActivity : Activity() {
             REQ_IMPORT_SETTINGS -> importSettingsFrom(uri)
             REQ_THEME_PHOTO -> themeSection?.onPhotoPicked(uri)
             REQ_THEME_FILE -> themeSection?.onFilePicked(uri, asked = true)
+            REQ_FONT -> fontSection?.onFilePicked(uri)
             REQ_EXPORT_GLIDE_SAMPLES -> inBackground({
                 contentResolver.openOutputStream(uri, OVERWRITE)?.use { GlideSampleRecorder.exportTo(this, it) }
             }) { noticeSaved(it != null, getString(R.string.swipes_exported)) }

@@ -143,6 +143,16 @@ internal fun Context.groupedRow(position: Int, count: Int) = row {
     layoutParams = fullWidth().apply { bottomMargin = dp(2) }
 }
 
+/** Buttons in rows of [perRow], a last one alone no wider than the others. */
+internal fun Context.evenRows(buttons: List<View>, perRow: Int = 3): List<View> = buttons.chunked(perRow).map { some ->
+    row {
+        setPadding(0, 0, 0, dp(6))
+        for ((i, button) in (some + List(perRow - some.size) { View(context) }).withIndex()) {
+            addView(button, stretched(dp(44)).apply { if (i > 0) marginStart = dp(6) })
+        }
+    }
+}
+
 internal fun Context.emptyListLabel(label: String) = textView(label, 13f) {
     alpha = 0.6f
     setPadding(0, dp(4), 0, dp(8))

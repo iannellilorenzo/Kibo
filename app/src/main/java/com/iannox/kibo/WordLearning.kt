@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.WritingStats.Stat
 import com.iannox.kibo.learning.LearnedWords
 
 /**
@@ -62,6 +63,11 @@ internal class WordLearning(
         GlideSampleRecorder.flush(context)
     }
 
+    /** Counted by the same rule as learning: nothing in passwords, nor in incognito. */
+    fun count(stat: Stat, by: Int = 1) {
+        if (allowed) WritingStats.count(context, stat, by)
+    }
+
     fun onWritten(prevWord: String, word: String, boost: Int) {
         if (!allowed) return
         LearnedWords.record(context, word, boost, engine)
@@ -87,11 +93,15 @@ internal class WordLearning(
     /** A correction Kibo made, or a word picked from the bar, was written: trust in it grows. */
     fun onChosenWritten(prevWord: String, word: String, boost: Int) {
         onWritten(prevWord, word, boost)
+        count(Stat.WORDS)
+        count(if (boost == CORRECTED) Stat.CORRECTED else Stat.PICKED)
         if (allowed) TrustStore.corrections.onWritten(context, word)
     }
 
     fun onGlided(glide: GlidedWord.Glide, trace: GlideSampleRecorder.Trace?) {
         onWritten(glide.prevWord, glide.word, GLIDED)
+        count(Stat.WORDS)
+        count(Stat.SWIPED)
         if (!allowed) return
         SwipeTrust.onWritten(context, glide)
         if (trace != null && KiboPrefs.GLIDE_RECORDING.get(context)) {
@@ -102,6 +112,8 @@ internal class WordLearning(
     /** The user deleted the word a glide wrote: what it taught and its sample go too. */
     fun onGlideDeleted(glide: GlidedWord.Glide) {
         unlearnGlide(glide)
+        count(Stat.WORDS, by = -1)
+        count(Stat.SWIPED, by = -1)
         deletedGlide = glide
         GlideSampleRecorder.discard()
     }
@@ -115,6 +127,7 @@ internal class WordLearning(
         }
         restoreIfRemoved(word)
         onWritten(replaced.prevWord, word, PICKED)
+        count(Stat.PICKED)
     }
 
     private fun unlearnGlide(glide: GlidedWord.Glide) {
@@ -137,6 +150,9 @@ internal class WordLearning(
     /** Backspace right after [rec]: whether it was wrong shows once the word is written. */
     fun onCorrectionUndone(rec: AutoCorrections.Record) {
         unlearnCorrection(rec)
+        count(Stat.UNDONE)
+        // Being written again, it counts once it ends.
+        count(Stat.WORDS, by = -1)
         undoneCorrection = rec.ofLastWord()
         decline(rec)
     }
@@ -158,6 +174,7 @@ internal class WordLearning(
     /** The user put [word] in place of [rec] later on: its original if [reverting], or another reading. */
     fun onCorrectionReplaced(rec: AutoCorrections.Record, word: String, reverting: Boolean) {
         unlearnCorrection(rec)
+        count(Stat.UNDONE)
         if (reverting) decline(rec)
         if (allowed) {
             distrustCorrection(rec.replacement)

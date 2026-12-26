@@ -154,6 +154,7 @@ class SettingsActivity : Activity() {
         addView(createDictionariesCard())
         addView(createGlideCard())
         addView(createFeedbackCard())
+        addView(createStatsCard())
         addView(createPreferencesCard())
         pages.addHomeTo(this, listAt)
     }

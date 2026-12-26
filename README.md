@@ -75,6 +75,7 @@ one each sentence is in. It can also remember a language for each app.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
   Copy a message and its code, link, email or number is ready to paste by itself.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
+- **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 
 ### A look of your own
@@ -99,6 +100,8 @@ interface is in English and Italian.
   can't read them.
 - **No microphone.** Voice typing hands over to the voice keyboard you already use, which has its
   own permissions and privacy policy.
+- **Statistics are only numbers.** They count your words without keeping them, never leave the phone
+  and can be turned off.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
   recording is off until you turn it on. Backups never include the clipboard or recorded swipes.
 

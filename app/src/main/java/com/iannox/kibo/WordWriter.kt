@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
+import com.iannox.kibo.WritingStats.Stat
 import com.iannox.kibo.learning.LearnedVocabulary
 import kotlin.math.abs
 
@@ -276,6 +277,7 @@ internal class WordWriter(
                 ic.endBatchEdit()
             }
             learning.onWritten(prevWord, shortcutMatch.word, WordLearning.PICKED)
+            learning.count(Stat.WORDS)
             suggestions.reset()
             return true
         }
@@ -319,6 +321,7 @@ internal class WordWriter(
 
     /** [insisted]: kept after undoing its correction. It is no slip, so one use is enough to know it by. */
     private fun learnTyped(typed: String, prevWord: String, insisted: Boolean) {
+        if (typed.isNotEmpty()) learning.count(Stat.WORDS)
         if (typed.length < 2) return
         learning.settleDeletedGlide(prevWord, typed)
         learning.onWritten(prevWord, typed, if (insisted) WordLearning.INSISTED else WordLearning.TYPED)
@@ -348,6 +351,8 @@ internal class WordWriter(
         val isShortcut = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context)) != null
         if (insisted || !isShortcut && spaceKeepsIt) {
             learnTyped(typed, previousWord(token.length), insisted)
+        } else if (typed.isNotEmpty()) {
+            learning.count(Stat.WORDS)
         }
     }
 
@@ -567,6 +572,7 @@ internal class WordWriter(
         val after = textAfter(ic)
         val rest = after.take(TextScan.restOfWord(after))
         val word = typed + rest
+        if (word.isNotEmpty()) learning.count(Stat.WORDS)
         if (word.length >= 2) learning.onWritten(previousWord(typed.length), word, WordLearning.TYPED)
         val removed = if (after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         ic.beginBatchEdit()

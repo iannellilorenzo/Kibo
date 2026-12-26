@@ -358,6 +358,9 @@ object KiboPrefs {
         group = SettingsGroup.TYPING
     )
 
+    /** Whether [WritingStats] counts what is written. No page of settings to reset holds it. */
+    val WRITING_STATS = bool("writing_stats_enabled", true, group = null)
+
     // No group: a reset would stop a recording the user started on purpose.
     val GLIDE_RECORDING = bool("glide_recording_enabled", false, group = null)
 

@@ -86,6 +86,7 @@ class WordWriterTest {
         LearnedWords.clear(context)
         TrustStore.corrections.clear(context)
         SwipeTrust.clear(context)
+        WritingStats.clear(context)
         FakePreferences.edit().putString("active_language_code", "EN").apply()
         set("emoji_suggestions", false)
         writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
@@ -125,6 +126,46 @@ class WordWriterTest {
     private fun shows(expected: String) = assertEquals(expected, text.toString())
     private fun learned() = LearnedWords.words(context).keys
     private fun uses(word: String) = LearnedWords.uses(context)[word] ?: 0
+
+    private fun counted() = WritingStats.of(context, days = 1).values.toList()
+
+    @Test
+    fun everyWordCountsOnceHoweverItIsWritten() {
+        type("a teh cat, ")
+        assertEquals("typed", listOf(3, 0, 0, 1, 0), counted())
+        glide("home", "hole")
+        assertEquals("swiped", listOf(4, 1, 0, 1, 0), counted())
+        pick("hole")
+        assertEquals("swapped", listOf(4, 1, 1, 1, 0), counted())
+        backspace()
+        assertEquals("deleted", listOf(3, 0, 1, 1, 0), counted())
+        type("teh ")
+        backspace()
+        assertEquals("undone", listOf(3, 0, 1, 2, 1), counted())
+        type(" ")
+        assertEquals("kept", listOf(4, 0, 1, 2, 1), counted())
+        type("te")
+        pick("te")
+        assertEquals("picked", listOf(5, 0, 2, 2, 1), counted())
+    }
+
+    @Test
+    fun aRevertedCorrectionLeavesItsWordCounted() {
+        type("teh ")
+        tapAt(1)
+        writer.revertCorrection()
+        assertEquals(listOf(1, 0, 0, 1, 1), counted())
+    }
+
+    @Test
+    fun nothingIsCountedWhereNothingIsLearnedOrWhenTurnedOff() {
+        openField(field = WritingField(learningAllowed = false))
+        type("one ")
+        openField()
+        set("writing_stats_enabled", false)
+        type("two ")
+        assertEquals(listOf(0, 0, 0, 0, 0), counted())
+    }
 
     @Test
     fun aSumGetsItsResultInTheBar() {

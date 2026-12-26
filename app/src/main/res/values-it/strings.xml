@@ -71,8 +71,17 @@
     <string name="stickers">Sticker</string>
     <string name="sticker">Sticker</string>
     <string name="sticker_add">Aggiungi sticker</string>
-    <string name="sticker_delete">Elimina questo sticker</string>
-    <string name="stickers_empty">Scegli foto o GIF con + e mandale da qui con un tocco. Tienine premuto uno per eliminarlo</string>
+    <string name="sticker_delete">Elimina gli sticker scelti</string>
+    <string name="stickers_empty">Scegli foto o GIF con + e mandale da qui con un tocco. Tienine premuto uno per metterlo in una cartella o eliminarlo</string>
+    <string name="stickers_all">Tutti gli sticker</string>
+    <string name="sticker_folder_name">Cartella %1$s</string>
+    <string name="sticker_folder_new">Nuova cartella</string>
+    <string name="sticker_folder_emoji">Scegli un\'emoji per la cartella</string>
+    <string name="sticker_folder_empty">Questa cartella è vuota. Aggiungi foto con +, oppure tieni premuto uno degli altri sticker e tocca questa cartella</string>
+    <string name="sticker_folder_leave">Togli dalla cartella</string>
+    <string name="sticker_folder_change_emoji">Cambia emoji</string>
+    <string name="sticker_folder_delete">Elimina cartella</string>
+    <string name="sticker_folder_deleted">Gli sticker restano tra tutti gli altri</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
     <string name="tool_cursor_right">Cursore a destra</string>
@@ -478,6 +487,10 @@
     <string name="abc_key_color">Colore del tasto ABC</string>
     <string name="default_skin_tone">Tonalità della pelle predefinita</string>
     <string name="default_skin_tone_desc">Per tutte le emoji che ne hanno una; quella scelta tenendo premuta un\'emoji resta solo sua</string>
+    <string name="sticker_order">Ordine degli sticker</string>
+    <string name="sticker_order_desc">Nei più usati, gli usi recenti contano più di quelli vecchi</string>
+    <string name="stickers_most_used">Più usati</string>
+    <string name="stickers_last_used">Ultimi usati</string>
     <string name="key_row_height">Altezza delle righe</string>
     <string name="key_row_height_desc">Altezza di ogni riga della tastiera</string>
     <string name="bottom_padding">Spazio in basso</string>
@@ -630,6 +643,10 @@
     <string name="show_swipes">Mostra swipe</string>
     <string name="keep">Tieni</string>
     <string name="not_a_typo">Non è un errore</string>
+    <plurals name="stickers_delete_again">
+        <item quantity="one">Tocca ancora per eliminarlo</item>
+        <item quantity="other">Tocca ancora per eliminare %d sticker</item>
+    </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">Una foto non è stata aggiunta</item>
         <item quantity="other">%d foto non sono state aggiunte</item>

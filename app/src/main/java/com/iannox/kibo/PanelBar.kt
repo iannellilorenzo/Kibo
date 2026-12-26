@@ -63,6 +63,10 @@ private fun lighten(color: Int): Int = Color.rgb(
     (Color.blue(color) + 40).coerceAtMost(255)
 )
 
+/** Behind the tab on show. */
+internal val PanelHost.tabColor: Int
+    get() = if (ThemePick.current(view.context).setsAccent) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(view.context)
+
 /** One tab per section of a panel, the one on show filled in. [ink] is for signs: emoji bring their own colors. */
 internal class SectionTabs(
     host: PanelHost,
@@ -71,8 +75,7 @@ internal class SectionTabs(
     onPick: (Int) -> Unit
 ) {
     private val context = host.view.context
-    private val color =
-        if (ThemePick.current(context).setsAccent) host.palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(context)
+    private val color = host.tabColor
     val view = context.row { tabs.forEach { addView(it, stretched(MATCH)) } }
 
     init {

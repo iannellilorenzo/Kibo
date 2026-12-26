@@ -33,6 +33,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
             bottomDp = 4
         ))
         addGroup(createSkinToneSection())
+        addGroup(createStickerOrderSection())
         addGroup(sliderRow(R.string.key_row_height, R.string.key_row_height_desc, KiboPrefs.KEY_HEIGHT_DP, "dp"))
         addGroup(sliderRow(R.string.bottom_padding, R.string.bottom_padding_desc, KiboPrefs.KEYBOARD_BOTTOM_PAD_DP, "dp"))
         addGroup(subsectionSubtitle(getString(R.string.row_heights_desc)), *createRowHeightSliders())
@@ -67,6 +68,18 @@ private fun SettingsActivity.createSkinToneSection() = titledSection(
     segmentedSelector(
         KiboPrefs.EMOJI_DEFAULT_TONE,
         listOf("", "🏻", "🏼", "🏽", "🏾", "🏿").mapIndexed { tone, modifier -> tone to "👋$modifier" }
+    ),
+    bottomDp = 6
+)
+
+private fun SettingsActivity.createStickerOrderSection() = titledSection(
+    R.string.sticker_order, R.string.sticker_order_desc,
+    segmentedSelector(
+        KiboPrefs.STICKER_ORDER,
+        listOf(
+            KiboPrefs.STICKERS_MOST_USED to getString(R.string.stickers_most_used),
+            KiboPrefs.STICKERS_LAST_USED to getString(R.string.stickers_last_used)
+        )
     ),
     bottomDp = 6
 )

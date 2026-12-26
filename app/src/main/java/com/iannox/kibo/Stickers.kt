@@ -28,15 +28,15 @@ internal object Stickers {
     fun folder(context: Context) =
         File(context.createDeviceProtectedStorageContext().filesDir, "stickers").apply { mkdirs() }
 
-    /** The last used or added come first. */
-    fun all(context: Context): List<String> = folder(context).listFiles().orEmpty()
-        // Copies made by [toSend].
-        .filter { it.extension != "png" }
-        .sortedByDescending { it.lastModified() }
-        .map { it.name }
+    /** Those in one of the [StickerFolders], or all, in the order the user wants. */
+    fun all(context: Context, folder: Int): List<String> {
+        // Not the copies made by [toSend].
+        val files = folder(context).listFiles().orEmpty().filter { it.extension != "png" }
+        return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, folder)
+    }
 
-    /** Not for the main thread. */
-    fun add(context: Context, picture: Uri) {
+    /** Puts [picture] in one of the [StickerFolders], or in none. Not for the main thread. */
+    fun add(context: Context, picture: Uri, folder: Int) {
         var animated: String? = null
         val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture)) { info ->
             if (info.isAnimated) animated = info.mimeType
@@ -46,7 +46,11 @@ internal object Stickers {
             WEBP -> ANIMATED to readAnimated(context, picture)
             else -> STILL to square(bitmap)
         }
-        write(File(folder(context), "${System.nanoTime()}$ending"), bytes)
+        val name = "${System.nanoTime()}$ending"
+        write(File(folder(context), name), bytes)
+        // Adding one counts as a use.
+        StickerFolders.recordUse(context, name)
+        StickerFolders.move(context, listOf(name), folder)
     }
 
     /** As large as fits in a sticker. */
@@ -105,6 +109,7 @@ internal object Stickers {
         if (!file.exists()) return null
         val kind = kindToSend(name, accepted) ?: return null
         file.setLastModified(System.currentTimeMillis())
+        StickerFolders.recordUse(context, name)
         if (kind != PNG) return file to kind
         val png = pngOf(file)
         if (!png.exists()) {
@@ -138,9 +143,12 @@ internal object Stickers {
 
     private fun pngOf(file: File) = File(file.parentFile, file.name + ".png")
 
-    fun delete(context: Context, name: String) {
-        val file = File(folder(context), name)
-        pngOf(file).delete()
-        file.delete()
+    fun delete(context: Context, names: Collection<String>) {
+        for (name in names) {
+            val file = File(folder(context), name)
+            pngOf(file).delete()
+            file.delete()
+        }
+        StickerFolders.forget(context, names)
     }
 }

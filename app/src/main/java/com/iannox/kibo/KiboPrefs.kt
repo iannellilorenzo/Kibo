@@ -251,6 +251,10 @@ object KiboPrefs {
         prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
     }
 
+    const val STICKERS_MOST_USED = 0
+    const val STICKERS_LAST_USED = 1
+    val STICKER_ORDER = int("sticker_order", STICKERS_MOST_USED, STICKERS_MOST_USED..STICKERS_LAST_USED, SettingsGroup.LAYOUT)
+
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
     val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.LAYOUT)
 

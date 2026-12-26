@@ -3,59 +3,115 @@ package com.iannox.kibo
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
 
-/** The user's [Stickers] in place of the keys: a tap sends one, holding one offers to delete it. */
+/**
+ * The user's [Stickers] in place of the keys, with a tab for each of the [StickerFolders]. A tap sends one;
+ * holding one starts to choose some, to put in a folder or to delete.
+ */
 internal class StickersPanel(private val host: PanelHost) {
+    private sealed interface Mode {
+        object Browsing : Mode
+        class Choosing(val chosen: MutableSet<String>) : Mode
+
+        /** For [folder], or for a new one to put [stickers] in. */
+        class PickingEmoji(val folder: StickerFolder?, val stickers: Set<String> = emptySet()) : Mode
+        class Editing(val folder: StickerFolder) : Mode
+    }
+
     private val context = host.view.context
     private val palette get() = host.palette
     private val thumbnails = Thumbnails(Stickers.folder(context), MAX_CACHED)
-    private var grid: LinearLayout? = null
-    private var held: String? = null
+    private var content: FrameLayout? = null
+    private var bar: FrameLayout? = null
+    private var mode: Mode = Mode.Browsing
+
+    /** Those on show, by the file name of their sticker. */
+    private val tiles = LinkedHashMap<String, FrameLayout>()
+
+    /** The one on show, as it was left. */
+    private var folder = StickerFolders.NONE
     private fun dp(value: Int) = context.dp(value)
 
     fun build(totalHeightPx: Int): View {
-        held = null
-        val grid = context.column { setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        this.grid = grid
+        mode = Mode.Browsing
+        val content = FrameLayout(context).also { this.content = it }
+        val bar = FrameLayout(context).also { this.bar = it }
         fill()
-        val title = context.textView(context.getString(R.string.stickers), 13f, host.labelFont, palette.barText) {
-            setFittingTextSize(13f)
-            gravity = Gravity.CENTER
-        }
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
-            addView(ScrollView(context).apply {
-                overScrollMode = View.OVER_SCROLL_NEVER
-                addView(grid)
-            }, LayoutParams(MATCH, 0, 1f))
-            addView(host.panelBar(title), fullWidth(dp(44)))
+            addView(content, LayoutParams(MATCH, 0, 1f))
+            addView(bar, fullWidth(dp(44)))
         }
     }
 
     fun detach() {
-        grid = null
+        content = null
+        bar = null
+        tiles.clear()
+    }
+
+    /** Later: what asks is among what is replaced, and is still handling its touch. */
+    private fun switchTo(next: Mode) {
+        mode = next
+        content?.post(::fill)
+    }
+
+    /** Leaves the stickers where they are: made anew they would scroll back, and read hundreds of pictures again. */
+    private fun keepStickersIn(next: Mode) {
+        mode = next
+        val chosen = (next as? Mode.Choosing)?.chosen.orEmpty()
+        for ((name, tile) in tiles) tile.showChosen(name in chosen)
+        bar?.post(::fillBar)
+    }
+
+    private fun show(folder: Int) {
+        this.folder = folder
+        switchTo(Mode.Browsing)
     }
 
     private fun fill() {
-        val grid = grid ?: return
-        grid.removeAllViews()
-        val stickers = Stickers.all(context)
-        val tiles = listOf(addTile()) + stickers.map(::tile)
-        for (some in tiles.chunked(PER_ROW)) grid.addView(context.row {
+        val content = content ?: return
+        val mode = mode
+        tiles.clear()
+        content.removeAllViews()
+        content.addView(ScrollView(context).apply {
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(if (mode is Mode.PickingEmoji) emojiGrid(mode) else stickerGrid())
+        })
+        fillBar()
+    }
+
+    private fun fillBar() {
+        val bar = bar ?: return
+        bar.removeAllViews()
+        bar.addView(when (val mode = mode) {
+            is Mode.Browsing -> host.panelBar(folderTabs())
+            is Mode.Choosing -> chosenBar(mode.chosen)
+            is Mode.PickingEmoji -> modeBar(title(R.string.sticker_folder_emoji))
+            is Mode.Editing -> editingBar(mode.folder)
+        })
+    }
+
+    private fun stickerGrid() = context.column {
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        val stickers = Stickers.all(context, folder)
+        stickers.associateWithTo(tiles, ::tile)
+        for (some in (listOf(addTile()) + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
         }, fullWidth(dp(TILE_DP)))
         if (stickers.isEmpty()) {
-            grid.addView(context.textView(context.getString(R.string.stickers_empty), 13f, host.keyFont, palette.barText) {
+            val hint = if (folder == StickerFolders.NONE) R.string.stickers_empty else R.string.sticker_folder_empty
+            addView(context.textView(context.getString(hint), 13f, host.keyFont, palette.barText) {
                 setFittingTextSize(13f)
                 alpha = 0.7f
                 setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -67,10 +123,13 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun addTile() = context.panelIcon(R.drawable.ic_sticker_add, R.string.sticker_add, palette.keyText).apply {
         background = host.keyBackground(KeySpec.STYLE_ACTION)
-        setOnClickListener {
-            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        onTap {
             try {
-                context.startActivity(Intent(context, StickerPickerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(
+                    Intent(context, StickerPickerActivity::class.java)
+                        .putExtra(StickerPickerActivity.EXTRA_FOLDER, folder)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             } catch (_: ActivityNotFoundException) {
                 // Until the phone is first unlocked there are no pictures to pick, nor the screen that asks for them.
             }
@@ -78,47 +137,188 @@ internal class StickersPanel(private val host: PanelHost) {
     }
 
     private fun tile(name: String) = FrameLayout(context).apply {
-        contentDescription = context.getString(if (held == name) R.string.sticker_delete else R.string.sticker)
+        contentDescription = context.getString(R.string.sticker)
         background = host.keyBackground(KeySpec.STYLE_NORMAL)
         addView(ImageView(context).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             thumbnails.show(name, this)
-            if (held == name) alpha = 0.3f
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (held == name) addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_sugg_remove)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            background = context.roundedBox(Color.parseColor("#B3261E"), 22)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
-        setOnClickListener {
-            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            when {
-                held == name -> {
-                    Stickers.delete(context, name)
-                    hold(null)
-                }
-                held != null -> hold(null)
-                !host.perform(SendSticker(name)) ->
-                    host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
+        onTap {
+            val chosen = (mode as? Mode.Choosing)?.chosen
+            if (chosen != null) {
+                if (!chosen.remove(name)) chosen.add(name)
+                if (chosen.isEmpty()) keepStickersIn(Mode.Browsing) else showChosen(name in chosen)
+            } else if (!host.perform(SendSticker(name))) {
+                host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
             }
         }
-        setOnLongClickListener {
-            host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            hold(name)
-            true
+        onHold {
+            if (mode !is Mode.Choosing) keepStickersIn(Mode.Choosing(mutableSetOf(name)))
         }
     }
 
-    private fun hold(name: String?) {
-        held = name
-        // Later: the tile that asks is one of those replaced, and is still handling its touch.
-        grid?.post(::fill)
+    private fun FrameLayout.showChosen(chosen: Boolean) {
+        if (chosen == isSelected) return
+        isSelected = chosen
+        getChildAt(0).alpha = if (chosen) 0.4f else 1f
+        if (chosen) addView(chosenMark(), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)) else removeViewAt(1)
+    }
+
+    private fun chosenMark() = ImageView(context).apply {
+        setImageResource(R.drawable.ic_key_enter_done)
+        imageTintList = ColorStateList.valueOf(readableOn(palette.keyEnterBg))
+        background = context.roundedBox(palette.keyEnterBg, 16)
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+    }
+
+    private fun emojiGrid(mode: Mode.PickingEmoji) = EmojiGridView(context).apply {
+        setContent(EmojiData.categories(context), palette.barText, palette.keyBg, "")
+        tones = KiboPrefs.getEmojiTones(context)
+        defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
+        onPick = { pickEmoji(it, mode) }
+        // Screen readers offer the skin tones by name.
+        onPickForm = { _, form -> pickEmoji(form, mode) }
+    }
+
+    private fun pickEmoji(emoji: String, mode: Mode.PickingEmoji) {
+        if (mode.folder != null) {
+            StickerFolders.rename(context, mode.folder.id, emoji)
+            show(mode.folder.id)
+        } else {
+            moveTo(StickerFolders.add(context, emoji).id, mode.stickers)
+        }
+    }
+
+    private fun moveTo(folder: Int, stickers: Set<String>) {
+        StickerFolders.move(context, stickers, folder)
+        show(folder)
+    }
+
+    /** All the stickers, each folder, and a new one. */
+    private fun folderTabs(): View {
+        val folders = StickerFolders.all(context)
+        // The first tab, that of all the stickers, when none of the folders is on show.
+        val shown = folders.indexOfFirst { it.id == folder } + 1
+        return scrollingRow { addFolderTabs(folders) }.apply {
+            // Made anew at each tap, they would go back to the start and leave the one on show out of sight.
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, oldRight, _ ->
+                if (oldRight == 0) scrollX = shown * dp(TAB_DP) - (width - dp(TAB_DP)) / 2
+            }
+        }
+    }
+
+    private fun LinearLayout.addFolderTabs(folders: List<StickerFolder>) {
+        addView(folderTab(ALL_ICON, context.getString(R.string.stickers_all), StickerFolders.NONE), tabSize())
+        for (one in folders) addView(folderTab(one.emoji, folderName(one), one.id).apply {
+            onHold {
+                folder = one.id
+                switchTo(Mode.Editing(one))
+            }
+        }, tabSize())
+        addView(newFolderButton(emptySet()), tabSize())
+    }
+
+    private fun folderTab(icon: String, name: String, id: Int) = emojiButton(icon, name) { show(id) }.apply {
+        isSelected = id == folder
+        if (isSelected) background = context.roundedBox(host.tabColor, 10)
+    }
+
+    /** Where the [chosen] can go. */
+    private fun chosenBar(chosen: Set<String>) = modeBar(
+        scrollingRow {
+            if (folder != StickerFolders.NONE) {
+                addView(emojiButton(ALL_ICON, context.getString(R.string.sticker_folder_leave)) { moveTo(StickerFolders.NONE, chosen) }, tabSize())
+            }
+            for (one in StickerFolders.all(context)) if (one.id != folder) {
+                addView(emojiButton(one.emoji, folderName(one)) { moveTo(one.id, chosen) }, tabSize())
+            }
+            addView(newFolderButton(chosen), tabSize())
+        },
+        context.panelIcon(R.drawable.ic_sugg_remove, R.string.sticker_delete, palette.keyText).apply {
+            background = host.keyBackground(KeySpec.STYLE_ACTION)
+            var asked = emptySet<String>()
+            onTap {
+                // One is held and then deleted, two steps already; several at once have no way back.
+                if (chosen.size > 1 && asked != chosen) {
+                    asked = chosen.toSet()
+                    host.tooltip.flash(this, context.resources.getQuantityString(R.plurals.stickers_delete_again, chosen.size, chosen.size), 2500L)
+                } else {
+                    Stickers.delete(context, chosen)
+                    switchTo(Mode.Browsing)
+                }
+            }
+        }
+    )
+
+    private fun editingBar(folder: StickerFolder) = modeBar(context.row {
+        fun button(label: Int, onClick: () -> Unit) = context.textView(context.getString(label), 13f, host.labelFont, palette.keyText) {
+            shrinkToFit(maxSp = 13)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
+            background = host.keyBackground(KeySpec.STYLE_ACTION)
+            onTap(onClick)
+        }
+        addView(button(R.string.sticker_folder_change_emoji) { switchTo(Mode.PickingEmoji(folder)) }, stretched(MATCH))
+        addView(button(R.string.sticker_folder_delete) {
+            StickerFolders.delete(context, folder.id)
+            bar?.let { host.tooltip.flash(it, context.getString(R.string.sticker_folder_deleted), 2500L) }
+            show(StickerFolders.NONE)
+        }, stretched(MATCH).apply { marginStart = dp(4) })
+    })
+
+    /** The bar while something is asked: a way out, the [middle], and maybe an [end]. */
+    private fun modeBar(middle: View, end: View? = null) = context.row {
+        setPadding(dp(4), dp(3), dp(4), dp(3))
+        addView(context.panelIcon(R.drawable.ic_set_close, R.string.cancel, palette.barText).apply {
+            onTap { if (mode is Mode.PickingEmoji) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
+        }, LayoutParams(dp(48), MATCH))
+        addView(middle, stretched(MATCH))
+        if (end != null) addView(end, LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
+    }
+
+    private fun newFolderButton(stickers: Set<String>) =
+        context.panelIcon(R.drawable.ic_folder_add, R.string.sticker_folder_new, palette.barText).apply {
+            onTap { switchTo(Mode.PickingEmoji(folder = null, stickers)) }
+        }
+
+    private fun emojiButton(emoji: String, name: String, onClick: () -> Unit) = context.textView(emoji, 18f, color = palette.barText) {
+        setFittingTextSize(18f)
+        gravity = Gravity.CENTER
+        contentDescription = name
+        onTap(onClick)
+    }
+
+    private fun title(text: Int) = context.textView(context.getString(text), 13f, host.labelFont, palette.barText) {
+        shrinkToFit(maxSp = 13)
+        gravity = Gravity.CENTER
+    }
+
+    private fun folderName(folder: StickerFolder) = context.getString(R.string.sticker_folder_name, folder.emoji)
+
+    private fun tabSize() = LayoutParams(dp(TAB_DP), MATCH)
+
+    private fun scrollingRow(init: LinearLayout.() -> Unit) = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(context.row(init), FrameLayout.LayoutParams(WRAP, MATCH))
+    }
+
+    private fun View.onTap(action: () -> Unit) = setOnClickListener {
+        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        action()
+    }
+
+    private fun View.onHold(action: () -> Unit) = setOnLongClickListener {
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        action()
+        true
     }
 
     private companion object {
         const val PER_ROW = 4
         const val TILE_DP = 84
+        const val TAB_DP = 44
         const val MAX_CACHED = 60
+        const val ALL_ICON = "🗂️"
     }
 }

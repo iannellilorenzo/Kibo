@@ -48,15 +48,17 @@ class StickerPickerActivity : Activity() {
     }
 
     private fun add(picture: Uri) = try {
-        Stickers.add(this, picture)
+        Stickers.add(this, picture, intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE))
         true
     } catch (_: Throwable) {
         // Broken, too large even for the memory, or no longer there.
         false
     }
 
-    private companion object {
-        const val REQ_PICTURES = 1
-        const val MAX_AT_ONCE = 30
+    companion object {
+        /** The number of the [StickerFolder] the pictures are for. */
+        const val EXTRA_FOLDER = "folder"
+        private const val REQ_PICTURES = 1
+        private const val MAX_AT_ONCE = 30
     }
 }

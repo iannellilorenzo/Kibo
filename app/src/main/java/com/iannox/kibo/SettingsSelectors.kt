@@ -16,6 +16,7 @@ import com.iannox.kibo.SettingsActivity.Companion.PRESET_SWATCH_COLORS
 /** Paints one choice among several: the accent on the picked one, [idle] or nothing on the others. */
 internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R.color.key_action_bg) {
     val fill = if (picked) R.color.key_enter_bg else idle
+    isSelected = picked
     setTextColor(context.uiColor(if (picked) R.color.key_enter_text else R.color.key_text))
     background = fill?.let { context.roundedBox(context.uiColor(it), radiusDp) }
 }
@@ -60,7 +61,6 @@ internal fun Context.choiceButton(name: String, picked: Boolean, font: Typeface?
         shrinkToFit(lines = if (' ' in name) 2 else 1)
         setPadding(dp(6), 0, dp(6), 0)
         paintChoice(picked, radiusDp = 20)
-        isSelected = picked
         setOnClickListener { onClick() }
     }
 

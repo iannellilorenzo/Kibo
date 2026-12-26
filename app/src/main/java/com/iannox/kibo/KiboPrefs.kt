@@ -290,6 +290,9 @@ object KiboPrefs {
     /** Whether the suggestion bar works out the sum being written. */
     val SUMS = bool("sums", true, SettingsGroup.TYPING)
 
+    /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
+    val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
+
     /** Whether Shift, pressed on a word, offers it in another case in the suggestion bar. */
     val SHIFT_WORD_CASE = bool("shift_word_case", true, SettingsGroup.TYPING)
 

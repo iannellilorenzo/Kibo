@@ -151,6 +151,26 @@ internal class CursorEditor(
         return true
     }
 
+    /** Puts the selection in [style] with the [marks] the app reads, or takes it out, and leaves it selected. */
+    fun format(ic: InputConnection, marks: TextFormat.Marks, style: TextFormat.Style): Boolean {
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val (start, end) = selection(ic) ?: return false
+        if (selected.isEmpty() || end - start != selected.length) return false
+        val before = ic.getTextBeforeCursor(MARKS_WINDOW, 0)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(MARKS_WINDOW, 0)?.toString().orEmpty()
+        val edit = TextFormat.toggle(before, selected, after, marks, style) ?: return false
+        val from = start - edit.outside
+        ic.beginBatchEdit()
+        try {
+            if (edit.outside > 0) ic.setSelection(from, end + edit.outside)
+            ic.commitText(edit.text, 1)
+            ic.setSelection(from, from + edit.text.length)
+        } finally {
+            ic.endBatchEdit()
+        }
+        return true
+    }
+
     fun deleteWordBefore(ic: InputConnection): Boolean {
         if (deleteSelection(ic)) return true
         val before = ic.getTextBeforeCursor(48, 0) ?: return false
@@ -194,6 +214,7 @@ internal class CursorEditor(
 
     private companion object {
         const val WORD_WINDOW = 64
+        const val MARKS_WINDOW = 8
         const val LINE_WINDOW = 512
         const val MAX_LINE_WINDOW = 32_768
     }

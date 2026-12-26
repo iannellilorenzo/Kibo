@@ -435,6 +435,14 @@
     <string name="sums_desc">A sum gets its result in the suggestion bar (12.50*3 → 37.50): a tap writes it in place of the sum, or after it with the equals sign. Percentages and brackets work too</string>
     <string name="shift_word_case">Shift changes the word\'s case</string>
     <string name="shift_word_case_desc">With the cursor in or beside a word, Shift offers it in the suggestion bar: ciao → Ciao, pressed twice → CIAO, and back to lowercase. A tap changes it</string>
+    <string name="quick_format">Quick formatting</string>
+    <string name="quick_format_desc">Select some text and the suggestion bar has buttons for bold, italic and strikethrough: a second tap takes them away. In WhatsApp, Telegram, Slack, Discord and other apps that read these marks</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_strikethrough">Strikethrough</string>
+    <string name="format_bold_letter">B</string>
+    <string name="format_italic_letter">I</string>
+    <string name="format_strikethrough_letter">S</string>
     <string name="auto_capitalization">Auto-capitalization</string>
     <string name="auto_capitalization_desc">Capitalize first word and after sentence punctuation</string>
     <string name="double_space_period">Double-space period</string>

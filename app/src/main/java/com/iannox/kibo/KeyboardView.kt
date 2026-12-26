@@ -147,6 +147,10 @@ class KeyboardView(
             touches.finishKeys()
             onEditorCommand(CommitText(text))
         }
+        override fun format(style: TextFormat.Style) {
+            touches.finishKeys()
+            onEditorCommand(Format(style))
+        }
         override fun remove(word: String) { onRemoveSuggestion?.invoke(word) }
         override fun undoRemove(word: String) { onUndoRemoveSuggestion?.invoke(word) }
         override fun revertAutoCorrect(word: String) { onRevertAutoCorrect?.invoke(word) }
@@ -820,6 +824,11 @@ class KeyboardView(
     internal fun offerCopiedText(copied: ClipOffer.Copied?) {
         suggestionBar.offerCopied(copied)
         refreshSuggestionRow()
+    }
+
+    /** Whether there is selected text, in an app that reads the marks for bold and the like. */
+    fun offerFormatting(offer: Boolean) {
+        if (suggestionBar.offerFormatting(offer)) refreshSuggestionRow()
     }
 
     /** Another field than the last is being written in. */

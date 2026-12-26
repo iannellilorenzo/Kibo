@@ -34,5 +34,8 @@ data class CommitText(val text: String) : EditorCommand
 /** Puts the selected text in its next case; nothing happens, and it answers false, with none selected. */
 data object ChangeCase : EditorCommand
 
+/** Puts the selected text in a style, or takes it out of it, in the apps [TextFormat] knows. */
+internal data class Format(val style: TextFormat.Style) : EditorCommand
+
 /** A clipboard image, by its file name in [KiboClipboardProvider.getImagesDir]. */
 data class PasteImage(val fileName: String) : EditorCommand

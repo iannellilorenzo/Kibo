@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -33,6 +34,7 @@ internal interface SuggestionBarHost {
     fun haptic(constant: Int)
     fun pick(word: String)
     fun paste(text: String)
+    fun format(style: TextFormat.Style)
     fun remove(word: String)
     fun undoRemove(word: String)
     fun revertAutoCorrect(word: String)
@@ -43,8 +45,8 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle. In their place it shows the pill that
- * undoes an autocorrection, a [Notice], or the offers: what other apps have for the field, and a
- * text just copied.
+ * undoes an autocorrection, a [Notice], or the offers: the styles for selected text, what other apps
+ * have for the field, and a text just copied.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val palette get() = host.palette
@@ -63,6 +65,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private lateinit var offerStrip: InlineSuggestionStrip
     // The user typed on past the offers: words, once there are any, matter more.
     private var wordsFirst = false
+
+    private var formatting = false
 
     private var copied: ClipOffer.Copied? = null
     /** What it was likely copied for, then all of it. */
@@ -101,14 +105,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || offers.isNotEmpty() || showsCopied || hasWords
+        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || offers.isNotEmpty() || showsCopied || hasWords
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
 
     private val showsOffers: Boolean
         get() = notice == null && revertWord.isNullOrEmpty() &&
-            (showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
+            (formatting || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
 
     private val showsCopied: Boolean
         get() = copied != null && !copiedPassed
@@ -118,6 +122,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         offers = views
         wordsFirst = false
         fillOffers()
+    }
+
+    /** True when that changes what the bar shows. */
+    fun offerFormatting(offer: Boolean): Boolean {
+        if (offer == formatting) return false
+        formatting = offer
+        fillOffers()
+        return true
     }
 
     /** A text just copied, a tap away from being pasted; null takes it away. */
@@ -147,7 +159,31 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     private fun fillOffers() {
-        if (view != null) offerStrip.setOffers(offers + if (showsCopied) copiedPieces.map(::buildCopiedChip) else emptyList())
+        if (view == null) return
+        val styles = if (formatting) TextFormat.Style.entries.map(::buildStyleButton) else emptyList()
+        val copied = if (showsCopied) copiedPieces.map(::buildCopiedChip) else emptyList()
+        offerStrip.setOffers(styles + offers + copied)
+    }
+
+    private fun buildStyleButton(style: TextFormat.Style): TextView {
+        val (letter, name, look) = when (style) {
+            TextFormat.Style.BOLD -> Triple(R.string.format_bold_letter, R.string.format_bold, StyleSpan(Typeface.BOLD))
+            TextFormat.Style.ITALIC -> Triple(R.string.format_italic_letter, R.string.format_italic, StyleSpan(Typeface.ITALIC))
+            TextFormat.Style.STRIKETHROUGH ->
+                Triple(R.string.format_strikethrough_letter, R.string.format_strikethrough, StrikethroughSpan())
+        }
+        return context.textView("", PRIMARY_SP, Typeface.DEFAULT, palette.keyText) {
+            text = SpannableString(context.getString(letter)).apply { setSpan(look, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            setFittingTextSize(PRIMARY_SP)
+            contentDescription = context.getString(name)
+            gravity = Gravity.CENTER
+            background = context.roundedBox(palette.keyBg, 16)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(InlineAutofill.CHIP_HEIGHT_DP))
+            setOnClickListener {
+                host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                host.format(style)
+            }
+        }
     }
 
     private fun buildCopiedChip(copiedText: String) = TextView(context).apply {

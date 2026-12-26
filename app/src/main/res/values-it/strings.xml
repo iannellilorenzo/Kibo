@@ -434,6 +434,14 @@
     <string name="sums_desc">Un calcolo ha il suo risultato nella barra (12,50*3 → 37,50): un tocco lo scrive al posto del calcolo, oppure dopo, con l\'uguale. Vanno bene anche percentuali e parentesi</string>
     <string name="shift_word_case">Maiusc cambia la parola</string>
     <string name="shift_word_case_desc">Con il cursore dentro o accanto a una parola, Maiusc la propone nella barra: ciao → Ciao, premuto due volte → CIAO, e di nuovo in minuscolo. Un tocco la cambia</string>
+    <string name="quick_format">Formattazione rapida</string>
+    <string name="quick_format_desc">Seleziona del testo e la barra ha i tasti per grassetto, corsivo e barrato: un secondo tocco li toglie. In WhatsApp, Telegram, Slack, Discord e nelle altre app che leggono questi segni</string>
+    <string name="format_bold">Grassetto</string>
+    <string name="format_italic">Corsivo</string>
+    <string name="format_strikethrough">Barrato</string>
+    <string name="format_bold_letter">G</string>
+    <string name="format_italic_letter">C</string>
+    <string name="format_strikethrough_letter">S</string>
     <string name="auto_capitalization">Maiuscole automatiche</string>
     <string name="auto_capitalization_desc">Maiuscola alla prima parola e dopo la fine di una frase</string>
     <string name="double_space_period">Punto con doppio spazio</string>

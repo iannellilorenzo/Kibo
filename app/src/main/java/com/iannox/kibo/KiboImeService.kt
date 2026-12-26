@@ -101,6 +101,7 @@ class KiboImeService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         editHistory.onSelectionUpdate(newSelStart, newSelEnd)
+        offerFormatting()
         // A silent field reads as an empty one, and the word being written would be forgotten.
         if (!fieldRestart.isUnderWay()) writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
     }
@@ -246,6 +247,14 @@ class KiboImeService : InputMethodService() {
         keyboardView?.offerCopiedText(offered)
     }
 
+    private fun offerFormatting() {
+        val hasSelection = editHistory.selection?.let { it.start != it.end } == true
+        keyboardView?.offerFormatting(
+            hasSelection && fieldKind == FieldKind.TEXT && KiboPrefs.QUICK_FORMAT.get(this) &&
+                TextFormat.marksOf(currentInputEditorInfo?.packageName) != null
+        )
+    }
+
     private fun onPasted(text: String) {
         clipboardSync.onPasted(text)
         offerCopiedText()
@@ -303,6 +312,7 @@ class KiboImeService : InputMethodService() {
         // would let go of the keys held, the page and caps lock.
         if (restarting && sameText && !silent) {
             writer.resumeField()
+            offerFormatting()
             fieldRestart.finished()
             return
         }
@@ -333,6 +343,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
         if (!silent) writer.showField(sameField)
+        offerFormatting()
         if (restarting) fieldRestart.finished()
     }
 
@@ -399,6 +410,10 @@ class KiboImeService : InputMethodService() {
                 writer.onPasted()
                 onPasted(command.text)
                 true
+            }
+            is Format -> {
+                val marks = TextFormat.marksOf(currentInputEditorInfo?.packageName) ?: return false
+                cursorEditor.format(ic, marks, command.style)
             }
             is PasteImage -> pasteImage(ic, command.fileName)
         }

@@ -35,6 +35,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addGroup(createSkinToneSection())
         addGroup(createStickerOrderSection())
         addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, KiboPrefs.STICKER_TEXT))
+        addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, KiboPrefs.STICKER_DRAW))
         addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, KiboPrefs.STICKER_SHARE))
         addGroup(sliderRow(R.string.key_row_height, R.string.key_row_height_desc, KiboPrefs.KEY_HEIGHT_DP, "dp"))
         addGroup(sliderRow(R.string.bottom_padding, R.string.bottom_padding_desc, KiboPrefs.KEYBOARD_BOTTOM_PAD_DP, "dp"))

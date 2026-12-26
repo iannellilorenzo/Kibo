@@ -53,6 +53,11 @@ internal fun PanelHost.tapTo(panel: Panel) {
     switchTo(panel)
 }
 
+internal fun View.onTap(host: PanelHost, action: () -> Unit) = setOnClickListener {
+    host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    action()
+}
+
 /** An icon of a panel's own bar. */
 internal fun Context.panelIcon(icon: Int, description: Int, color: Int) = ImageView(this).apply {
     setImageResource(icon)

@@ -108,6 +108,15 @@
     <string name="sticker_words">Words that offer it</string>
     <string name="sticker_words_desc">Write one of them in a chat and the sticker shows up in the suggestion bar. Put a comma between them</string>
     <string name="sticker_words_hint">hi, good night</string>
+    <string name="drawing_paper">Sheet to draw on</string>
+    <string name="drawing_undo">Undo the last stroke</string>
+    <string name="drawing_wipe">Wipe everything</string>
+    <string name="drawing_border">White border</string>
+    <string name="drawing_color">Color %1$s</string>
+    <string name="drawing_width">Thickness %1$d</string>
+    <string name="drawing_save">Keep among the stickers</string>
+    <string name="drawing_send">Send the drawing</string>
+    <string name="drawing_not_saved">There is no room to save it</string>
     <string name="stickers_added">Added to Kibo\'s stickers</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
@@ -557,6 +566,8 @@
     <string name="stickers_last_used">Last used</string>
     <string name="sticker_text">Edit new stickers</string>
     <string name="sticker_text_desc">Picking a single picture lets you cut it, add a border or write on it</string>
+    <string name="sticker_draw">Draw stickers</string>
+    <string name="sticker_draw_desc">A pencil among the stickers opens a sheet to draw one with a finger</string>
     <string name="sticker_share">Stickers from other apps</string>
     <string name="sticker_share_desc">Kibo is among the apps you can share a picture to</string>
     <string name="key_row_height">Key row height</string>

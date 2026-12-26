@@ -3,6 +3,9 @@ package com.iannox.kibo
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -12,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
+import java.io.IOException
 
 /**
  * The user's [Stickers] in place of the keys, with a tab for each of the [StickerFolders]. A tap sends one;
@@ -20,6 +24,7 @@ import android.widget.ScrollView
 internal class StickersPanel(private val host: PanelHost) {
     private sealed interface Mode {
         object Browsing : Mode
+        object Drawing : Mode
         class Choosing(val chosen: MutableSet<String>) : Mode
 
         /** For [folder], or for a new one to put [stickers] in. */
@@ -33,6 +38,11 @@ internal class StickersPanel(private val host: PanelHost) {
     private var content: FrameLayout? = null
     private var bar: FrameLayout? = null
     private var mode: Mode = Mode.Browsing
+    private val sheet = DrawingSheet(host)
+    private val mainThread = Handler(Looper.getMainLooper())
+
+    /** Whether a drawing is being made a sticker, once however many times it is asked. */
+    private var makingSticker = false
 
     /** Those on show, by the file name of their sticker. */
     private val tiles = LinkedHashMap<String, FrameLayout>()
@@ -42,7 +52,8 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun dp(value: Int) = context.dp(value)
 
     fun build(totalHeightPx: Int): View {
-        mode = Mode.Browsing
+        // A drawing left halfway is still there.
+        if (mode !is Mode.Drawing || sheet.isEmpty) mode = Mode.Browsing
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
         fill()
@@ -83,7 +94,7 @@ internal class StickersPanel(private val host: PanelHost) {
         val mode = mode
         tiles.clear()
         content.removeAllViews()
-        content.addView(ScrollView(context).apply {
+        content.addView(if (mode is Mode.Drawing) sheet.build() else ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(if (mode is Mode.PickingEmoji) emojiGrid(mode) else stickerGrid())
         })
@@ -95,6 +106,7 @@ internal class StickersPanel(private val host: PanelHost) {
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
             is Mode.Browsing -> host.panelBar(folderTabs())
+            is Mode.Drawing -> drawingBar()
             is Mode.Choosing -> chosenBar(mode.chosen)
             is Mode.PickingEmoji -> modeBar(title(R.string.sticker_folder_emoji))
             is Mode.Editing -> editingBar(mode.folder)
@@ -105,7 +117,7 @@ internal class StickersPanel(private val host: PanelHost) {
         setPadding(dp(4), dp(4), dp(4), dp(4))
         val stickers = Stickers.all(context, folder)
         stickers.associateWithTo(tiles, ::tile)
-        for (some in (listOf(addTile()) + tiles.values).chunked(PER_ROW)) addView(context.row {
+        for (some in (listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null) + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
         }, fullWidth(dp(TILE_DP)))
@@ -124,6 +136,55 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun addTile() = context.panelIcon(R.drawable.ic_sticker_add, R.string.sticker_add, palette.keyText).apply {
         background = host.keyBackground(KeySpec.STYLE_ACTION)
         onTap { open(Intent(context, StickerPickerActivity::class.java).putExtra(StickerPickerActivity.EXTRA_FOLDER, folder)) }
+    }
+
+    private fun drawTile() = context.panelIcon(R.drawable.ic_sticker_draw, R.string.sticker_draw, palette.keyText).apply {
+        background = host.keyBackground(KeySpec.STYLE_ACTION)
+        onTap { switchTo(Mode.Drawing) }
+    }
+
+    private fun drawingBar() = modeBar(
+        sheet.buttons(),
+        context.panelIcon(R.drawable.ic_drawing_save, R.string.drawing_save, palette.keyText).apply {
+            background = host.keyBackground(KeySpec.STYLE_ACTION)
+            onTap { makeSticker(this, { Stickers.addDrawing(context, it, folder) }) { true } }
+        },
+        context.panelIcon(R.drawable.ic_key_enter_send, R.string.drawing_send, palette.keyEnterText).apply {
+            background = host.keyBackground(KeySpec.STYLE_ENTER)
+            onTap {
+                makeSticker(this, { Stickers.prepareDrawing(context, it) }) { name ->
+                    host.perform(SendSticker(name)).also {
+                        if (!it) host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
+                    }
+                }
+            }
+        }
+    )
+
+    /** What is drawn goes through [make] off the main thread; if [use] then tells it worked, the sheet is for the next one. */
+    private fun <T> makeSticker(button: View, make: (Bitmap) -> T, use: (T) -> Boolean) {
+        if (makingSticker || sheet.isEmpty) return
+        makingSticker = true
+        val picture = sheet.toBitmap()
+        Thread {
+            val made = try {
+                Result.success(make(picture))
+            } catch (e: IOException) {
+                Result.failure(e)
+            }
+            mainThread.post {
+                makingSticker = false
+                // Closed meanwhile, the field may be another one.
+                if (content == null || !button.isAttachedToWindow) return@post
+                made.onFailure { host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L) }
+                    .onSuccess {
+                        if (use(it)) {
+                            sheet.clear()
+                            switchTo(Mode.Browsing)
+                        }
+                    }
+            }
+        }.start()
     }
 
     private fun open(screen: Intent) = try {
@@ -274,7 +335,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun modeBar(middle: View, vararg end: View) = context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
         addView(context.panelIcon(R.drawable.ic_set_close, R.string.cancel, palette.barText).apply {
-            onTap { if (mode is Mode.PickingEmoji) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
+            onTap { if (mode is Mode.PickingEmoji || mode is Mode.Drawing) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
         }, LayoutParams(dp(48), MATCH))
         addView(middle, stretched(MATCH))
         for (button in end) addView(button, LayoutParams(dp(52), MATCH).apply { marginStart = dp(4) })
@@ -307,10 +368,7 @@ internal class StickersPanel(private val host: PanelHost) {
         addView(context.row(init), FrameLayout.LayoutParams(WRAP, MATCH))
     }
 
-    private fun View.onTap(action: () -> Unit) = setOnClickListener {
-        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        action()
-    }
+    private fun View.onTap(action: () -> Unit) = onTap(host, action)
 
     private fun View.onHold(action: () -> Unit) = setOnLongClickListener {
         host.haptic(HapticFeedbackConstants.LONG_PRESS)

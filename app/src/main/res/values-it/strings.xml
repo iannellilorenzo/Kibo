@@ -107,6 +107,15 @@
     <string name="sticker_words">Parole che lo propongono</string>
     <string name="sticker_words_desc">Scrivine una in chat e lo sticker compare nella barra dei suggerimenti. Separale con una virgola</string>
     <string name="sticker_words_hint">ciao, buona notte</string>
+    <string name="drawing_paper">Foglio su cui disegnare</string>
+    <string name="drawing_undo">Annulla l\'ultimo tratto</string>
+    <string name="drawing_wipe">Cancella tutto</string>
+    <string name="drawing_border">Bordo bianco</string>
+    <string name="drawing_color">Colore %1$s</string>
+    <string name="drawing_width">Spessore %1$d</string>
+    <string name="drawing_save">Salva tra gli sticker</string>
+    <string name="drawing_send">Invia il disegno</string>
+    <string name="drawing_not_saved">Non c\'è spazio per salvarlo</string>
     <string name="stickers_added">Aggiunto agli sticker di Kibo</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
@@ -556,6 +565,8 @@
     <string name="stickers_last_used">Ultimi usati</string>
     <string name="sticker_text">Ritocca i nuovi sticker</string>
     <string name="sticker_text_desc">Scegliendo una sola foto puoi ritagliarla, aggiungere un bordo o scriverci sopra</string>
+    <string name="sticker_draw">Disegna sticker</string>
+    <string name="sticker_draw_desc">Una matita tra gli sticker apre un foglio per disegnarne uno con il dito</string>
     <string name="sticker_share">Sticker da altre app</string>
     <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto</string>
     <string name="key_row_height">Altezza delle righe</string>

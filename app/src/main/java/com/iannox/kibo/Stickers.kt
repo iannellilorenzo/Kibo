@@ -21,7 +21,7 @@ internal object Stickers {
     private const val WHATSAPP = "image/webp.wasticker"
 
     // What WhatsApp asks of a sticker; the other apps take any.
-    private const val SIDE_PX = 512
+    const val SIDE_PX = 512
     private const val PREVIEW_PX = 1024
     // A small part of a picture asks for more of it, up to this.
     private const val MAX_READ_PX = 2048f
@@ -30,12 +30,16 @@ internal object Stickers {
     private const val STILL = ".webp"
     private const val ANIMATED = ".moving.webp"
     private const val MOVING_GIF = ".gif"
+    /** Drawn to be sent and not kept. */
+    private const val DRAWN = ".drawn.webp"
+    private const val DRAWN_KEPT_MS = 24 * 60 * 60 * 1000L
 
     fun folder(context: Context) =
         File(context.createDeviceProtectedStorageContext().filesDir, "stickers").apply { mkdirs() }
 
-    /** Every one, without the copies made by [toSend]. */
-    fun files(context: Context): List<File> = folder(context).listFiles().orEmpty().filter { it.extension != "png" }
+    /** Every one, without the copies made by [toSend] and what [prepareDrawing] leaves. */
+    fun files(context: Context): List<File> =
+        folder(context).listFiles().orEmpty().filter { it.extension != "png" && !it.name.endsWith(DRAWN) }
 
     /** Those in one of the [StickerFolders], or all, in the order the user wants. */
     fun all(context: Context, folder: Int): List<String> {
@@ -71,6 +75,20 @@ internal object Stickers {
             WEBP -> ANIMATED to readAnimated(context, picture)
             else -> STILL to still(read.bitmap, design)
         }
+        addNew(context, ending, bytes, folder, words)
+    }
+
+    /** Puts one drawn by the user in [folder]. Not for the main thread. */
+    fun addDrawing(context: Context, picture: Bitmap, folder: Int) = addNew(context, STILL, still(picture, StickerDesign()), folder)
+
+    /** Leaves a drawing where an app can be let in to read it, under the name it returns for [toSend]. Not for the main thread. */
+    fun prepareDrawing(context: Context, picture: Bitmap): String {
+        val old = System.currentTimeMillis() - DRAWN_KEPT_MS
+        folder(context).listFiles { file -> DRAWN in file.name && file.lastModified() < old }?.forEach { it.delete() }
+        return keep(context, DRAWN, still(picture, StickerDesign()))
+    }
+
+    private fun addNew(context: Context, ending: String, bytes: ByteArray, folder: Int, words: List<String> = emptyList()) {
         val name = keep(context, ending, bytes)
         // Adding one counts as a use.
         StickerFolders.recordUse(context, name)
@@ -154,8 +172,10 @@ internal object Stickers {
         val file = File(folder(context), name)
         if (!file.exists()) return null
         val kind = kindToSend(name, accepted) ?: return null
-        file.setLastModified(System.currentTimeMillis())
-        StickerFolders.recordUse(context, name)
+        if (!name.endsWith(DRAWN)) {
+            file.setLastModified(System.currentTimeMillis())
+            StickerFolders.recordUse(context, name)
+        }
         if (kind != PNG) return file to kind
         val png = pngOf(file)
         if (!png.exists()) {

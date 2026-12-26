@@ -261,8 +261,14 @@ object KiboPrefs {
     /** Whether other apps can share pictures to Kibo. */
     val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.LAYOUT) { context, _ -> StickerMakerActivity.syncSharing(context) }
 
+    /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
+    val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.LAYOUT)
+
     // How a sticker is made, picked where it is: no page of settings to reset holds them.
     val STICKER_BORDER_PCT = int("sticker_border_pct", 0, 0..10, group = null)
+    val DRAWING_COLOR = int("drawing_color", 0xFF000000.toInt(), group = null)
+    val DRAWING_WIDTH_DP = int("drawing_width_dp", 8, 1..40, group = null)
+    val DRAWING_BORDER = bool("drawing_border", true, group = null)
     val CAPTION_SIZE_PCT = int("caption_size_pct", 100, 50..150, group = null)
     val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
     val CAPTION_CAPS = bool("caption_caps", true, group = null)

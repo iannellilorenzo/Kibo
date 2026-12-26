@@ -42,19 +42,8 @@ internal class KeyLightSection(private val activity: SettingsActivity) {
         ))
         if (light.style == KeyLights.OFF) return@with
 
-        val pickedByHand = light.color != KeyLights.THEME_COLOR && light.color != KeyLights.RAINBOW
-        val colors = listOf(
-            KeyLights.THEME_COLOR to getString(R.string.key_light_theme_color),
-            KeyLights.RAINBOW to getString(R.string.key_light_rainbow),
-            (if (pickedByHand) light.color else KiboPrefs.DEFAULT_SUGGESTION_ACCENT_COLOR) to getString(R.string.key_light_one_color)
-        )
-        choices.addView(titledSection(
-            R.string.key_light_color, subsectionSubtitle(getString(R.string.key_light_color_desc)),
-            choiceButtons(colors, light.color, radiusDp = 20) { change { copy(color = it) } },
-            topDp = 0, bottomDp = 10
-        ))
-        if (pickedByHand) choices.addView(colorSwatches(R.string.key_light_color, KeyLights.COLOR.of(theme)))
-        fun slider(title: Int, about: Int, field: KeyLights.Field): View =
+        choices.addView(lookColors(R.string.key_light_color, R.string.key_light_color_desc, KeyLights.COLOR.of(theme), ::build))
+        fun slider(title: Int, about: Int, field: ThemeLooks<KeyLight>.Field): View =
             sliderRow(title, about, field.of(theme), "%").apply { setPadding(0, dp(12), 0, 0) }
         choices.addView(slider(R.string.key_light_strength, R.string.key_light_strength_desc, KeyLights.STRENGTH))
         choices.addView(slider(R.string.key_light_speed, R.string.key_light_speed_desc, KeyLights.SPEED))

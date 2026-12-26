@@ -25,9 +25,9 @@ class GlideTrailsTest {
     fun eachThemeCanHaveItsOwn() {
         KiboPrefs.GLIDE_TRAIL_PER_THEME.set(context, true)
         GlideTrails.change(context, light) { copy(style = GlideTrails.DOTS) }
-        GlideTrails.change(context, own) { copy(style = GlideTrails.SPARKS, color = GlideTrails.RAINBOW) }
+        GlideTrails.change(context, own) { copy(style = GlideTrails.SPARKS, color = ThemeLooks.RAINBOW) }
         assertEquals(listOf(GlideTrails.TAPERED, GlideTrails.DOTS, GlideTrails.SPARKS), styles())
-        assertEquals(GlideTrails.RAINBOW, GlideTrails.colorOf(own).get(context))
+        assertEquals(ThemeLooks.RAINBOW, GlideTrails.COLOR.of(own).get(context))
         KiboPrefs.GLIDE_TRAIL_PER_THEME.set(context, false)
         assertEquals(List(3) { GlideTrails.TAPERED }, styles())
     }

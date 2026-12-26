@@ -44,7 +44,7 @@ internal class TrailPainter(private val density: Float) {
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hsv = floatArrayOf(0f, 0.85f, 1f)
-    private val isRainbow get() = trail.color == GlideTrails.RAINBOW
+    private val isRainbow get() = trail.color == ThemeLooks.RAINBOW
     private val rainbow by lazy(LazyThreadSafetyMode.NONE) { rainbow(white = 0f) }
     private val paleRainbow by lazy(LazyThreadSafetyMode.NONE) { rainbow(NEON_WHITE) }
 

@@ -12,7 +12,7 @@ import kotlin.math.hypot
 internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
     var light = KeyLight()
 
-    /** What [KeyLights.THEME_COLOR] stands for. */
+    /** What [ThemeLooks.THEME_COLOR] stands for. */
     var themeColor = 0
     var followGlides = true
 
@@ -88,8 +88,8 @@ internal class KeyLightShow(private val view: View, private val grid: KeyGrid) {
     private fun durationMs(style: Int) = (if (style == KeyLights.WAVE) 750f else 500f) * 100 / light.speed
 
     private fun colorOf(press: Press, distance: Float): Int = when (light.color) {
-        KeyLights.THEME_COLOR -> themeColor
-        KeyLights.RAINBOW -> {
+        ThemeLooks.THEME_COLOR -> themeColor
+        ThemeLooks.RAINBOW -> {
             hsv[0] = (press.hue + distance * HUE_SPREAD) % 360f
             Color.HSVToColor(hsv)
         }

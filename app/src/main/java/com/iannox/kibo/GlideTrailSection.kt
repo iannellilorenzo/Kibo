@@ -47,12 +47,12 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
             R.string.glide_trail_style, subsectionSubtitle(about), column { evenRows(styles).forEach(::addView) }, bottomDp = 6
         ))
 
-        val isRainbow = trail.color == GlideTrails.RAINBOW
+        val isRainbow = trail.color == ThemeLooks.RAINBOW
         val setsAccent = if (isPerTheme) theme.setsAccent else KiboPrefs.everyThemeSetsAccent(this)
         val plain = if (isRainbow) GlideTrails.DEFAULT_COLOR else trail.color
         val colors = listOf(
             plain to getString(if (setsAccent) R.string.key_light_theme_color else R.string.key_light_one_color),
-            GlideTrails.RAINBOW to getString(R.string.key_light_rainbow)
+            ThemeLooks.RAINBOW to getString(R.string.key_light_rainbow)
         )
         val hint = when {
             isRainbow -> R.string.glide_trail_rainbow_desc
@@ -64,7 +64,7 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
             choiceButtons(colors, trail.color, radiusDp = 20) { change { copy(color = it) } },
             bottomDp = 10
         ))
-        if (!isRainbow && !setsAccent) choices.addView(colorSwatches(R.string.trail_color, GlideTrails.colorOf(theme)))
+        if (!isRainbow && !setsAccent) choices.addView(colorSwatches(R.string.trail_color, GlideTrails.COLOR.of(theme)))
         refresh()
     }
 }

@@ -152,6 +152,10 @@ class KeyboardView(
             touches.finishKeys()
             onEditorCommand(CommitText(text))
         }
+        override fun decorate(style: FancyText.Style) {
+            touches.finishKeys()
+            onEditorCommand(Decorate(style))
+        }
         override fun format(style: TextFormat.Style) {
             touches.finishKeys()
             onEditorCommand(Format(style))
@@ -847,9 +851,9 @@ class KeyboardView(
         if (suggestionBar.offerLost(text)) refreshSuggestionRow()
     }
 
-    /** Whether there is selected text, in an app that reads the marks for bold and the like. */
-    fun offerFormatting(offer: Boolean) {
-        if (suggestionBar.offerFormatting(offer)) refreshSuggestionRow()
+    /** What there is for selected text: the [marks] for bold and the like if the app reads them, and the [letters] of [FancyText]. */
+    fun offerFormatting(marks: Boolean, letters: Boolean) {
+        if (suggestionBar.offerFormatting(marks, letters)) refreshSuggestionRow()
     }
 
     /** Another field than the last is being written in. */

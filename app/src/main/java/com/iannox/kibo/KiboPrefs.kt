@@ -315,6 +315,9 @@ object KiboPrefs {
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
     val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
 
+    /** Whether selected text can be put in letters of [FancyText]. */
+    val FANCY_TEXT = bool("fancy_text", true, SettingsGroup.TYPING)
+
     const val CONVERT_NOTHING = 0
     const val CONVERT_TO_METRIC = 1
     const val CONVERT_BOTH_WAYS = 2

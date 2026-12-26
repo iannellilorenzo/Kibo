@@ -135,19 +135,27 @@ internal class CursorEditor(
     }
 
     /** Puts the selection in its next case and leaves it selected. False with no letters selected. */
-    fun changeCase(ic: InputConnection): Boolean {
+    fun changeCase(ic: InputConnection): Boolean = changeSelection(ic, TextCase::next)
+
+    /** Puts the selection in letters of [style], or takes it out of them, and leaves it selected. */
+    fun decorate(ic: InputConnection, style: FancyText.Style): Boolean =
+        changeSelection(ic) { selected -> FancyText.toggle(selected, style).takeIf { it != selected } }
+
+    private fun changeSelection(ic: InputConnection, change: (String) -> String?): Boolean {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
-        val recased = TextCase.next(selected) ?: return false
+        val changed = change(selected) ?: return false
         val (start, end) = selection(ic) ?: return false
         // An editor that hands over only part of a long selection would lose the rest.
         if (end - start != selected.length) return false
         ic.beginBatchEdit()
         try {
-            ic.commitText(recased, 1)
-            ic.setSelection(start, end)
+            ic.commitText(changed, 1)
+            ic.setSelection(start, start + changed.length)
         } finally {
             ic.endBatchEdit()
         }
+        // Selected backwards, it is held by its end, which moves with the length.
+        if (anchor == end) anchor = start + changed.length
         return true
     }
 

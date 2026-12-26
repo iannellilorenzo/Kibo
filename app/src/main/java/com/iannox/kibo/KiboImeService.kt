@@ -314,10 +314,12 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun offerFormatting() {
-        val hasSelection = editHistory.selection?.let { it.start != it.end } == true
+        val canStyle = fieldKind == FieldKind.TEXT && editHistory.selection?.let { it.start != it.end } == true
+        val inputClass = (currentInputEditorInfo?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS
         keyboardView?.offerFormatting(
-            hasSelection && fieldKind == FieldKind.TEXT && KiboPrefs.QUICK_FORMAT.get(this) &&
-                TextFormat.marksOf(currentInputEditorInfo?.packageName) != null
+            marks = canStyle && KiboPrefs.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
+            // A field for numbers drops the signs, and the selection with them.
+            letters = canStyle && KiboPrefs.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT
         )
     }
 
@@ -567,6 +569,7 @@ class KiboImeService : InputMethodService() {
                 val marks = TextFormat.marksOf(currentInputEditorInfo?.packageName) ?: return false
                 cursorEditor.format(ic, marks, command.style)
             }
+            is Decorate -> cursorEditor.decorate(ic, command.style)
             is PasteImage -> pasteImage(ic, command.fileName)
             is SendSticker -> sendSticker(ic, command.name)
         }

@@ -44,3 +44,6 @@ data class PasteImage(val fileName: String) : EditorCommand
 
 /** One of [Stickers], by the name of its file. */
 data class SendSticker(val name: String) : EditorCommand
+
+/** Puts the selected text in letters of [style], or takes it out of them. */
+internal data class Decorate(val style: FancyText.Style) : EditorCommand

@@ -18,6 +18,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         )
     ), bottomDp = 6)
     val quickFormat = switchRow(R.string.quick_format, R.string.quick_format_desc, KiboPrefs.QUICK_FORMAT)
+    val fancyText = switchRow(R.string.fancy_text, R.string.fancy_text_desc, KiboPrefs.FANCY_TEXT)
     val accentHint = subsectionSubtitle()
     val accentSwatches = colorSwatches(R.string.accent_color, KiboPrefs.SUGGESTION_ACCENT_COLOR)
 
@@ -39,6 +40,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         sums.setTreeEnabled(hasBar)
         conversions.setTreeEnabled(hasBar)
         quickFormat.setTreeEnabled(hasBar)
+        fancyText.setTreeEnabled(hasBar)
         refreshAccent()
     }
 
@@ -61,6 +63,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         addGroup(conversions)
         addGroup(shiftWordCase)
         addGroup(quickFormat)
+        addGroup(fancyText)
         addGroup(switchRow(R.string.auto_capitalization, R.string.auto_capitalization_desc, KiboPrefs.AUTO_CAPS))
         addGroup(switchRow(R.string.double_space_period, R.string.double_space_period_desc, KiboPrefs.DOUBLE_SPACE_PERIOD))
         addGroup(createAutoPairSection())

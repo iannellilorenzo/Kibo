@@ -75,6 +75,8 @@ one each sentence is in. It can also remember a language for each app.
   strikethrough with a tap.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
   memory for ten minutes and never saved, nor kept at all in passwords and incognito.
+- **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
+  posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
   more, in the order you choose. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.

@@ -92,4 +92,15 @@ class CursorEditorTest {
         editor.toggleSelecting(field)
         assertEquals("one two|", field.toString())
     }
+
+    @Test
+    fun decoratedTextStaysSelectedAndTheSelectionGoesOn() {
+        val field = FakeTextField("one two|").apply { extracts = true }
+        editor.toggleSelecting(field)
+        editor.moveByWord(field, forward = false)
+        assertTrue(editor.decorate(field, FancyText.Style.BOLD))
+        assertEquals("one [𝘁𝘄𝗼]", field.toString())
+        editor.moveByWord(field, forward = false)
+        assertEquals("[one 𝘁𝘄𝗼]", field.toString())
+    }
 }

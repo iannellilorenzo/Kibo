@@ -35,6 +35,7 @@ internal interface SuggestionBarHost {
     fun pick(word: String)
     fun paste(text: String)
     fun format(style: TextFormat.Style)
+    fun decorate(style: FancyText.Style)
     fun remove(word: String)
     fun undoRemove(word: String)
     fun revertAutoCorrect(word: String)
@@ -67,6 +68,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private var wordsFirst = false
 
     private var formatting = false
+    private var decorating = false
 
     private var copied: ClipOffer.Copied? = null
     /** What it was likely copied for, then all of it. */
@@ -107,14 +109,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || offers.isNotEmpty() || lost != null || showsCopied || hasWords
+        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || decorating || offers.isNotEmpty() || lost != null || showsCopied || hasWords
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
 
     private val showsOffers: Boolean
         get() = notice == null && revertWord.isNullOrEmpty() &&
-            (formatting || lost != null || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
+            (formatting || decorating || lost != null || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
 
     private val showsCopied: Boolean
         get() = copied != null && !copiedPassed
@@ -127,9 +129,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     /** True when that changes what the bar shows. */
-    fun offerFormatting(offer: Boolean): Boolean {
-        if (offer == formatting) return false
-        formatting = offer
+    fun offerFormatting(marks: Boolean, letters: Boolean): Boolean {
+        if (marks == formatting && letters == decorating) return false
+        formatting = marks
+        decorating = letters
         fillOffers()
         return true
     }
@@ -174,7 +177,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val styles = if (formatting) TextFormat.Style.entries.map(::buildStyleButton) else emptyList()
         val lost = listOfNotNull(lost).map { buildTextChip(it, R.string.recover_text, R.drawable.ic_sugg_recover) }
         val copied = if (showsCopied) copiedPieces.map { buildTextChip(it, R.string.paste_copied, R.drawable.ic_tb_clipboard) } else emptyList()
-        offerStrip.setOffers(styles + lost + offers + copied)
+        val letters = if (decorating) FancyText.Style.entries.map(::buildLettersButton) else emptyList()
+        // The many letters come last: text is also selected to paste over it.
+        offerStrip.setOffers(styles + lost + offers + copied + letters)
     }
 
     private fun buildStyleButton(style: TextFormat.Style): TextView {
@@ -184,8 +189,16 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             TextFormat.Style.STRIKETHROUGH ->
                 Triple(R.string.format_strikethrough_letter, R.string.format_strikethrough, StrikethroughSpan())
         }
-        return context.textView("", PRIMARY_SP, Typeface.DEFAULT, palette.keyText) {
-            text = SpannableString(context.getString(letter)).apply { setSpan(look, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        val shown = SpannableString(context.getString(letter)).apply { setSpan(look, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        return buildSelectionButton(shown, name) { host.format(style) }
+    }
+
+    private fun buildLettersButton(style: FancyText.Style) =
+        buildSelectionButton(FancyText.toggle("Aa", style), style.label) { host.decorate(style) }
+
+    private fun buildSelectionButton(shown: CharSequence, name: Int, onPick: () -> Unit) =
+        context.textView("", PRIMARY_SP, Typeface.DEFAULT, palette.keyText) {
+            text = shown
             setFittingTextSize(PRIMARY_SP)
             contentDescription = context.getString(name)
             gravity = Gravity.CENTER
@@ -193,10 +206,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             layoutParams = LinearLayout.LayoutParams(dp(56), dp(InlineAutofill.CHIP_HEIGHT_DP))
             setOnClickListener {
                 host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                host.format(style)
+                onPick()
             }
         }
-    }
 
     /** Writes [fullText] at a tap. */
     private fun buildTextChip(fullText: String, action: Int, icon: Int) = TextView(context).apply {

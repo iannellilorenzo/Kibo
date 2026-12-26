@@ -80,6 +80,7 @@ internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
             KiboPrefs.syncToRust(this)
+            OwnThemes.dropUnusedPhotos(this)
             KiboDictionaryLoader.reloadAllAsync(this)
         }
 }) { result ->

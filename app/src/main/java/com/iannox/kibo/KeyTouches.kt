@@ -129,7 +129,8 @@ internal class KeyTouches(
     private val swipeUp = SwipeUpTracker()
     private val swipeUpPreviewExpiry = Runnable { if (swipeUp.pointerId != -1) retractSwipeUpPreview() }
 
-    private var gestures: Map<KeyGesture, ToolbarTool> = emptyMap()
+    // A list, gone through by index: a map would allocate an iterator at every touch.
+    private var gestures: List<Pair<KeyGesture, ToolbarTool>> = emptyList()
     private var enterHasGesture = false
 
     /** What holding the key under the finger runs, and what a swipe up on it does. */
@@ -165,8 +166,8 @@ internal class KeyTouches(
     }
 
     fun reloadPreferences(context: Context) {
-        gestures = KeyGestures.assigned(context)
-        enterHasGesture = gestures.keys.any { it.code == KrustBridge.KEY_ENTER }
+        gestures = KeyGestures.assigned(context).toList()
+        enterHasGesture = gestures.any { (gesture) -> gesture.code == KrustBridge.KEY_ENTER }
         previewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
         swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
         swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
@@ -191,8 +192,12 @@ internal class KeyTouches(
             keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             keyboard.click(touchedCode)
             keyboard.hidePreview()
-            if (opensSymbols(touchedCode)) symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(48))
             awaitGesture(pointerId, touched, x, y, time)
+            if (opensSymbols(touchedCode)) {
+                // A swipe up on it must not turn into a hold halfway.
+                val slopDp = if (gestureSwipe.pointerId == pointerId) 10 else 48
+                symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(slopDp))
+            }
             return
         }
 
@@ -249,7 +254,8 @@ internal class KeyTouches(
         gestureSwipe.disarm()
         if (fingersDown != 1) return
         val code = keyboard.codeOf(key)
-        for ((gesture, tool) in gestures) {
+        for (i in gestures.indices) {
+            val (gesture, tool) = gestures[i]
             if (gesture.code != code) continue
             if (gesture.isHold) {
                 heldTool = tool.action
@@ -495,7 +501,7 @@ internal class KeyTouches(
     fun startBackspaceRepeat() {
         backspaceHeld = true
         backspaceTicks = 0
-        timer.start(backspaceRepeat, BACKGESTURE_HOLD_MS)
+        timer.start(backspaceRepeat, BACKSPACE_HOLD_MS)
     }
 
     fun stopBackspaceRepeat() {
@@ -624,9 +630,9 @@ internal class KeyTouches(
         /** Long-press choice that opens the emoji panel instead of typing itself. */
         const val EMOJI_OPENER = "\uD83D\uDE42"
 
-        // Held this long without drifting, space opens the system keyboard picker instead of typing.
+        // Held this long without drifting, a key runs the tool given to it instead of typing.
         private const val GESTURE_HOLD_MS = 420L
-        private const val BACKGESTURE_HOLD_MS = 400L
+        private const val BACKSPACE_HOLD_MS = 400L
         private const val CHARS_BEFORE_WORDS = 20
     }
 }

@@ -14,7 +14,7 @@ import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
+import kotlin.math.roundToInt
 
 /**
  * Holds the keyboard along the bottom of the screen or, while it floats, as a card anywhere on it.
@@ -42,8 +42,7 @@ internal class KeyboardFrame(
         addView(dockButton, LayoutParams(dp(48), MATCH, Gravity.END))
         setOnTouchListener(Drag())
     }
-    private val card = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private val card = context.column {
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
                 outline.setRoundRect(0, 0, view.width, view.height, dp(RADIUS_DP).toFloat())
@@ -61,7 +60,7 @@ internal class KeyboardFrame(
 
     /** Follows the keyboard, which has just read its own. */
     fun reloadPreferences() {
-        handle.visibility = if (isFloating) VISIBLE else GONE
+        handle.isVisible = isFloating
         card.clipToOutline = isFloating
         card.elevation = if (isFloating) dp(8).toFloat() else 0f
         val palette = keyboard.palette
@@ -145,19 +144,19 @@ internal class KeyboardFrame(
         private fun keepPlace() {
             val room = room()
             if (room.width() > 0) {
-                KiboPrefs.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).toInt())
+                KiboPrefs.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).roundToInt())
             }
             if (room.height() > 0) {
-                KiboPrefs.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).toInt())
+                KiboPrefs.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).roundToInt())
             }
             // Android asks again where touches are taken.
             requestLayout()
         }
     }
 
-    companion object {
+    private companion object {
         const val PLACES = 1000f
-        private const val HANDLE_DP = 26
-        private const val RADIUS_DP = 18
+        const val HANDLE_DP = 26
+        const val RADIUS_DP = 18
     }
 }

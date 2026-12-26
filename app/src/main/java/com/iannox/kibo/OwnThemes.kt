@@ -100,15 +100,18 @@ internal object OwnThemes {
         val old = active(context) ?: return
         val new = old.edit()
         store(context, all(context).map { if (it.id == old.id) new.copy(name = KiboPrefs.cleanEntryField(new.name)) else it })
-        if (new.photo != old.photo) ThemePhotos.delete(context, old.photo)
+        if (new.photo != old.photo) dropUnusedPhotos(context)
     }
 
     fun deleteActive(context: Context) {
         val theme = active(context) ?: return
         store(context, all(context).filter { it.id != theme.id })
         KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_MODE.default)
-        ThemePhotos.delete(context, theme.photo)
+        dropUnusedPhotos(context)
     }
+
+    /** Also those of themes an imported backup replaced, or picked as Settings closed. */
+    fun dropUnusedPhotos(context: Context) = ThemePhotos.keepOnly(context, all(context).map { it.photo })
 
     private fun store(context: Context, themes: List<OwnTheme>) =
         KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()

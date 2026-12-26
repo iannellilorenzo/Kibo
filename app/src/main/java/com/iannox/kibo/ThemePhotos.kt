@@ -20,8 +20,9 @@ internal object ThemePhotos {
 
     private var loaded: Pair<Long, Bitmap>? = null
 
-    private fun file(context: Context, photo: Long) =
-        File(File(context.createDeviceProtectedStorageContext().filesDir, "theme_photos"), "$photo.jpg")
+    private fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "theme_photos")
+
+    private fun file(context: Context, photo: Long) = File(folder(context), "$photo.jpg")
 
     /** Copies the picture at [uri], no larger than it needs to be. Returns its number. Not for the main thread. */
     fun save(context: Context, uri: Uri): Long {
@@ -51,9 +52,10 @@ internal object ThemePhotos {
     }
 
     @Synchronized
-    fun delete(context: Context, photo: Long) {
-        if (loaded?.first == photo) loaded = null
-        if (photo != 0L) file(context, photo).delete()
+    fun keepOnly(context: Context, photos: List<Long>) {
+        if (loaded?.first !in photos) loaded = null
+        val kept = photos.map { file(context, it) }
+        folder(context).listFiles()?.forEach { if (it !in kept) it.delete() }
     }
 }
 

@@ -28,7 +28,11 @@ internal object WritingStats {
         if (!KiboPrefs.WRITING_STATS.get(context)) return
         val counts = counts(context)
         counts.putIfAbsent(SINCE, day)
-        for (period in listOf(day, EVER)) counts.merge(key(period, stat), by) { old, new -> (old + new).coerceAtLeast(0) }
+        for (period in listOf(day, EVER)) {
+            val key = key(period, stat)
+            // What is taken back may have been counted yesterday, or before the numbers were cleared.
+            counts[key] = ((counts[key] ?: 0) + by).coerceAtLeast(0)
+        }
         counts.keys.removeAll { it.substringBefore(':').toIntOrNull()?.let { counted -> counted <= day - DAYS_KEPT } == true }
         KiboPrefs.prefs(context).edit().putString(KEY, KiboPrefs.serializeCounts(counts)).apply()
     }
@@ -38,7 +42,7 @@ internal object WritingStats {
     fun of(context: Context, days: Int?, day: Int = today()): Map<Stat, Int> {
         val counts = counts(context)
         val periods = if (days == null) listOf(EVER) else (day - days + 1..day).toList()
-        return Stat.entries.associateWith { stat -> periods.sumOf { (counts[key(it, stat)] ?: 0).coerceAtLeast(0) } }
+        return Stat.entries.associateWith { stat -> periods.sumOf { counts[key(it, stat)] ?: 0 } }
     }
 
     /** The first day counted, null with nothing counted yet. */

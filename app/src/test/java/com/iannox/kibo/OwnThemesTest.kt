@@ -59,6 +59,17 @@ class OwnThemesTest {
     }
 
     @Test
+    fun onlyThePhotosOfThemesAreKept() {
+        val photos = folder.newFolder("theme_photos")
+        for (photo in listOf(5, 6, 7)) photos.resolve("$photo.jpg").writeText("")
+        OwnThemes.add(context, "One", look)
+        OwnThemes.change(context) { copy(photo = 5) }
+        assertEquals(listOf("5.jpg"), photos.list()?.toList())
+        OwnThemes.deleteActive(context)
+        assertEquals(0, photos.list()?.size)
+    }
+
+    @Test
     fun brokenEntriesAreLeftOut() {
         OwnThemes.add(context, "One", look)
         val stored = FakePreferences.getString(OwnThemes.KEY, null)

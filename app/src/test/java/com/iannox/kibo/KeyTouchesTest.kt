@@ -670,6 +670,20 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aSlowSwipeUpOnSymbolsDoesNotOpenTheNumpad() {
+        assign(KeyGesture.SWIPE_SYMBOLS, KeyboardTool.EMOJI)
+        val key = at(KrustBridge.KEY_TO_SYMBOLS)
+        down(key)
+        clock.pass(200)
+        move(key by (0f to -40f))
+        clock.pass(130)
+        up(key by (0f to -110f))
+        assertEquals(listOf("EMOJI swiped"), keyboard.events)
+        assertFalse(keyboard.numpadOpen)
+        assertNothingHeld()
+    }
+
+    @Test
     fun keysWithAGestureStillDoTheirOwnWorkWhenTapped() {
         assign(KeyGesture.HOLD_ENTER, KeyboardTool.EMOJI)
         assign(KeyGesture.SWIPE_ENTER, KeyboardTool.CLIPBOARD)

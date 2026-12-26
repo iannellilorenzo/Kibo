@@ -53,6 +53,14 @@ class WritingStatsTest {
     }
 
     @Test
+    fun aWordTakenBackOnTheNextDayDoesNotHideTheNextOne() {
+        write(100, 1)
+        write(101, -1)
+        write(101, 1)
+        assertEquals(1, words(1, 101))
+    }
+
+    @Test
     fun clearingStartsOver() {
         write(100, 5)
         WritingStats.clear(context)

@@ -1139,6 +1139,90 @@ fn the_word_before_tells_which_accent_is_missing() {
 }
 
 #[test]
+fn an_accent_typed_on_purpose_stays() {
+    let engine = engine_with(
+        "la\t450000\nlà\t3200\nsi\t210000\nsì\t4400\nqui\t90000\nsta\t90000\ncaffè\t9000\nsenno\t900\ntiro\t900\n\
+        tirare\t900\n",
+        LANG_IT,
+    );
+    for word in ["là", "sì", "Sì", "tirò", "sennò"] {
+        assert_eq!(written(&engine, word, ""), word);
+    }
+    for (typed, meant) in [("quì", "qui"), ("stà", "sta"), ("caffé", "caffè"), ("sè", "sé")] {
+        assert_eq!(written(&engine, typed, ""), meant);
+    }
+}
+
+#[test]
+fn everyday_words_win_over_rare_ones_on_the_same_letters() {
+    let mut engine = engine_with(
+        "papa\t10000\nfaro\t1100\nmassi\t550\nsveglio\t900\nsvegliare\t900\narrivo\t900\narrivare\t900\nse\t90000\n",
+        LANG_IT,
+    );
+    engine.merge_dictionary("papà\t700\nfarò\t3900\nmassì\t900\nsvegliò\t900\narrivò\t900\nsé\t8000\n", LANG_IT);
+    for (prev, typed, meant) in [
+        ("", "papa", "papà"), ("il", "papa", "papa"), ("con", "papa", "papà"), ("con", "Papa", "Papa"), ("lo", "faro", "farò"), ("un", "faro", "faro"),
+        ("ma", "massi", "massì"), ("", "Massi", "Massì"), ("dei", "massi", "massi"),
+        ("si", "sveglio", "svegliò"), ("mi", "sveglio", "sveglio"), ("si", "arrivo", "arrivo"),
+        ("con", "se", "sé"), ("anche", "se", "se"),
+    ] {
+        assert_eq!(written(&engine, typed, prev), meant, "{prev} {typed}");
+    }
+}
+
+/// Swipes of "massì" and "mai" differ by a stop at most: what comes before tells them apart.
+#[test]
+fn massi_and_mai_are_told_apart_by_where_they_come() {
+    let mut engine = PredictorEngine::new();
+    for list in [
+        include_str!("../../../app/src/main/assets/common_it.tsv"),
+        include_str!("../../../app/src/main/assets/kibo_it.tsv"),
+    ] {
+        engine.merge_vocabulary(list, LANG_IT);
+    }
+    engine.merge_pairs(include_str!("../../../app/src/main/assets/pairs_it.tsv"), LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    // The finger slows down on every letter, as when one means to be read.
+    let bar = |word: &str, prev: &str| {
+        let keys: Vec<Point> = word
+            .chars()
+            .filter_map(|c| engine.inner.key_coords[PredictorEngine::letter_index(&engine.inner.key_coords, c)?])
+            .collect();
+        let (mut xs, mut ys) = (Vec::new(), Vec::new());
+        for stroke in keys.windows(2) {
+            for i in 0..24 {
+                let t = (1.0 - (std::f32::consts::PI * i as f32 / 24.0).cos()) / 2.0;
+                xs.push(stroke[0].0 + (stroke[1].0 - stroke[0].0) * t);
+                ys.push(stroke[0].1 + (stroke[1].1 - stroke[0].1) * t);
+            }
+        }
+        engine.decode_glide(&xs, &ys, prev, 3)
+    };
+    for prev in ["", "ma", "dai"] {
+        assert_eq!(bar("massi", prev)[0], "massì", "after {prev:?}");
+    }
+    for prev in ["", "ho", "non", "è"] {
+        assert_eq!(bar("mai", prev)[0], "mai", "after {prev:?}");
+    }
+}
+
+#[test]
+fn italian_words_made_from_listed_ones_stay_whole() {
+    let engine = engine_with(
+        "fratello\t9000\nne\t28000\ntesoro\t9000\ntesori\t900\nno\t90000\ngiornata\t9000\nvieni\t9000\nmi\t90000\n\
+        usa\t9000\nusare\t9000\nlo\t90000\nreplicato\t900\nreplicare\t900\nre\t9000\nfuoco\t9000\nfuochi\t900\n\
+        gonna\t900\nmini\t900\naccorgersi\t900\naccorge\t900\nrete\t900\nfatte\t9000\nper\t90000\nfavore\t9000\n",
+        LANG_IT,
+    );
+    for word in [
+        "fratellone", "tesorino", "vienimi", "usalo", "replicatore", "fuochino", "minigonna", "accorgerete", "fattene",
+    ] {
+        assert_eq!(written(&engine, word, ""), word);
+    }
+    assert_eq!(written(&engine, "perfavore", ""), "per favore");
+}
+
+#[test]
 fn everyday_slips_are_known_by_heart_until_the_user_writes_them() {
     let mut engine = engine_with("pro\t9000\nquale\t90000\nalto\t9000\n", LANG_IT);
     assert_eq!(written(&engine, "pò", ""), "po'");

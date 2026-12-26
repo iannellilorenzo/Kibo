@@ -22,6 +22,16 @@ PAIRS_KEPT = 50_000
 # Many sentences there are one with a word changed: a pair counts once for every different two words around it.
 MIN_CONTEXTS = 4
 MIN_LIFT = 0.7
+# What those sentences lack: "massì", which a swipe tells from "mai" only by where it comes. It nearly always
+# opens a sentence ("" before it, or a comma), but "mai" is common enough to open more of them: a stronger lift
+# there takes swipes from it.
+EVERYDAY_PAIRS = {
+    "it": {
+        **dict.fromkeys(["", ",", "e", "ma"], ("massì", 8)),
+        **dict.fromkeys(["ah", "beh", "dai", "eh", "mah", "no", "oh", "sì", "vabbè"], ("massì", 14)),
+        **dict.fromkeys(["caduta", "dei", "di", "i"], ("massi", 40)),
+    },
+}
 
 
 def sentences(path):
@@ -81,6 +91,8 @@ def main():
     kept.sort(reverse=True)
     lists = defaultdict(list)
     for _, prev, word, lift in kept[:PAIRS_KEPT]:
+        lists[prev].append((lift, word))
+    for prev, (word, lift) in EVERYDAY_PAIRS.get(language, {}).items():
         lists[prev].append((lift, word))
     lines = ["# Words that go together, from the sentences of tatoeba.org (CC BY 2.0). Made by tools/build_pairs.py"]
     for prev in sorted(lists):

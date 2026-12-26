@@ -24,7 +24,14 @@ pub(super) fn is_lexicon_word(word: &str) -> bool {
 
 /// FNV-1a: stable, allocation-free and good enough to key a few hundred thousand words.
 pub(super) fn word_hash(word: &str) -> u64 {
-    word.bytes()
+    parts_hash(&[word])
+}
+
+/// The [word_hash] of the word that `parts` make up.
+pub(super) fn parts_hash(parts: &[&str]) -> u64 {
+    parts
+        .iter()
+        .flat_map(|part| part.bytes())
         .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
@@ -42,6 +49,11 @@ pub(super) fn with_case_of(typed: &str, word: String) -> String {
         (true, false) => capitalized(&word),
         _ => word,
     }
+}
+
+/// Whether some letter of `word` carries an accent.
+pub(super) fn has_accent(word: &str) -> bool {
+    word.chars().any(|c| c.is_alphabetic() && !c.is_ascii() && base_char(c).is_ascii())
 }
 
 /// The plain letter an accented one is a variant of, in lowercase.

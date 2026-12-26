@@ -1,27 +1,36 @@
 //! Italian words no dictionary lists but any reader knows: regular verb forms ("proverò",
 //! "provavi"), pronouns joined to a verb ("aiutarvi", "portarglielo") and adverbs in "-mente".
 //! The AOSP list is drawn from encyclopedic text, so the first and second persons people write
-//! to each other are mostly missing from it. Each form is accepted only through a listed word.
+//! to each other are mostly missing from it. So are the words made from others: "tesorino",
+//! "giornataccia", "minigonna", "replicatore". Each form is accepted only through a listed word.
 
 use super::*;
 
-/// Endings that follow the stem in each conjugation, infinitive first.
+/// Endings that follow the stem in each conjugation, infinitive first, nouns and adjectives of the verb last.
 const ARE: &[&str] = &[
     "are", "o", "i", "a", "iamo", "ate", "ano", "avo", "avi", "ava", "avamo", "avate", "avano", "ai", "asti", "ò",
     "ammo", "aste", "arono", "erò", "erai", "erà", "eremo", "erete", "eranno", "erei", "eresti", "erebbe", "eremmo",
     "ereste", "erebbero", "ino", "iate", "assi", "asse", "assimo", "assero", "ando", "ato", "ata", "ati",
+    "atore", "atori", "atrice", "atrici", "abile", "abili",
 ];
 const ERE: &[&str] = &[
     "ere", "o", "i", "e", "iamo", "ete", "ono", "evo", "evi", "eva", "evamo", "evate", "evano", "erò", "erai", "erà",
     "eremo", "erete", "eranno", "erei", "eresti", "erebbe", "eremmo", "ereste", "erebbero", "a", "ano", "iate", "essi",
     "esse", "essimo", "essero", "este", "endo", "uto", "uta", "uti", "ute", "ei", "esti", "é", "emmo", "erono",
+    "itore", "itori", "itrice", "itrici", "ibile", "ibili",
 ];
 const IRE: &[&str] = &[
     "ire", "o", "i", "e", "iamo", "ite", "ono", "isco", "isci", "isce", "iscono", "isca", "iscano", "ivo", "ivi",
     "iva", "ivamo", "ivate", "ivano", "irò", "irai", "irà", "iremo", "irete", "iranno", "irei", "iresti", "irebbe",
     "iremmo", "ireste", "irebbero", "a", "ano", "iate", "issi", "isse", "issimo", "issero", "iste", "endo", "ito",
-    "ita", "iti", "ii", "isti", "ì", "immo", "irono",
+    "ita", "iti", "ii", "isti", "ì", "immo", "irono", "itore", "itori", "itrice", "itrici", "ibile", "ibili",
 ];
+/// Each conjugation: the infinitive, the one of its reflexive verbs, and the endings.
+const CONJUGATIONS: [(&str, &str, &[&str]); 3] = [("are", "arsi", ARE), ("ere", "ersi", ERE), ("ire", "irsi", IRE)];
+/// Imperatives that take a pronoun and end like no regular one.
+const IRREGULAR_IMPERATIVES: &[&str] = &["vieni", "tieni"];
+/// Imperatives that double the first letter of the pronoun: "dammi", "fallo", "vattene".
+const SHORT_IMPERATIVES: &[&str] = &["da", "di", "fa", "sta", "va"];
 /// Futures and conditionals that drop the vowel of the infinitive, and what follows them.
 const SHORT_FUTURES: &[&str] = &[
     "sar", "star", "dar", "far", "avr", "andr", "potr", "dovr", "sapr", "vedr", "vivr", "cadr", "verr", "terr", "vorr",
@@ -33,6 +42,16 @@ const PRONOUNS: &[&str] = &[
     "gliela", "gliele", "glieli", "glielo", "gliene", "cela", "cele", "celi", "celo", "cene", "mela", "mele", "meli",
     "melo", "mene", "sela", "sele", "seli", "selo", "sene", "tela", "tele", "teli", "telo", "tene", "vela", "vele",
     "veli", "velo", "vene", "gli", "ci", "la", "le", "li", "lo", "mi", "ne", "si", "ti", "vi",
+];
+/// Endings that make a small, big, bad or very much so of a word: "tesorino", "librone", "bruttissimo".
+const SHADES: &[&str] = &[
+    "ino", "ina", "ini", "ine", "etto", "etta", "etti", "ette", "one", "ona", "oni", "accio", "accia", "acci", "acce",
+    "uccio", "uccia", "ucci", "ucce", "issimo", "issima", "issimi", "issime",
+];
+/// What is written joined to the word after it, and is no word a forgotten space could leave there.
+const PREFIXES: &[&str] = &[
+    "mini", "maxi", "mega", "micro", "macro", "nano", "multi", "semi", "anti", "ultra", "iper", "inter", "vice", "neo",
+    "pseudo", "tele", "bio", "psico", "elettro",
 ];
 /// Words an apostrophe shortens before the next one: "dell'acqua", "quest'anno".
 pub(super) const ELIDED: &[&str] = &[
@@ -56,37 +75,95 @@ const ACCENTED_AFTER: &[(&str, &str, &[&str])] = &[
         "da", "di", "fin", "è", "era", "sono", "sei", "siamo", "ero", "eri", "erano", "sta", "stai", "resta", "rimani",
         "andare", "andato", "andata", "stare", "stato", "stata", "essere", "arrivare", "entrare",
     ]),
+    ("la", "là", &["di", "fin"]),
     ("te", "tè", &["il", "un", "del"]),
+    ("se", "sé", &["a", "di", "da", "in", "con", "per", "tra", "fra"]),
     ("si", "sì", &["di"]),
     ("po", "po'", &["un", "altro", "bel"]),
-    ("papa", "papà", &["mio", "tuo"]),
     ("meta", "metà", &["a"]),
-    ("faro", "farò", &["io", "non", "lo", "la", "le", "mi", "ti", "ci", "vi", "gli"]),
 ];
+
+/// Words people write to each other far less than the accented one on the same letters, and the words
+/// before them that say they are meant all the same: "papa" is "papà", but "il papa" is not.
+const ACCENTED_UNLESS_AFTER: &[(&str, &str, &[&str])] = &[
+    ("papa", "papà", &["il", "del", "al", "dal", "un", "sul", "nel", "ex", "nuovo", "primo", "quel", "questo", "ogni"]),
+    ("faro", "farò", &["il", "del", "al", "dal", "un", "sul", "nel", "vecchio", "nuovo", "quel", "questo", "ogni"]),
+    ("massi", "massì", &[
+        "i", "dei", "di", "ai", "sui", "nei", "coi", "con", "tra", "fra", "quei", "questi", "alcuni", "molti",
+        "pochi", "altri", "due", "tre", "grandi", "grossi", "enormi", "caduta", "sassi",
+    ]),
+];
+
+/// After these a verb in "-o" lacks the accent of the past: "si sveglio" is "si svegliò".
+const THIRD_PERSONS: &[&str] = &["si", "lui", "lei"];
+/// But for these: other words as well, or what follows "sì" or "da lui" without a comma ("si arrivo").
+const NO_PAST: &[&str] = &[
+    "addosso", "adoro", "amo", "arrivo", "ascolto", "aspetto", "attraverso", "capitano", "chiamo", "compro", "confermo",
+    "controllo", "dato", "detto", "entro", "gioco", "guardo", "incontro", "lavoro", "mando", "mangio", "meno", "parlo",
+    "penso", "perdono", "porto", "presto", "provo", "ricordo", "riguardo", "rischio", "sono", "spero", "studio",
+    "torno", "uso", "verso",
+];
+
+/// About how many syllables a word has: its runs of vowels.
+fn syllables(word: &str) -> usize {
+    word.split(|c: char| !"aeiou".contains(base_char(c))).filter(|vowels| !vowels.is_empty()).count()
+}
 
 impl PredictorEngine {
     fn lists_italian(&self, parts: &[&str]) -> bool {
         let letters = parts.iter().flat_map(|part| part.chars());
         self.inner.freqs_spelled(letters).is_some_and(|f| f.listed && f.mask & LANG_IT != 0)
+            || self.inner.rare_words[LANG_IT.trailing_zeros() as usize].binary_search(&parts_hash(parts)).is_ok()
     }
 
-    /// A regular form of a listed infinitive.
+    /// A regular form of a listed infinitive, whose stem is long enough not to be there by chance.
     fn conjugates(&self, word: &str) -> bool {
-        [("are", ARE), ("ere", ERE), ("ire", IRE)].iter().any(|&(infinitive, endings)| {
+        self.conjugates_from(word, 3)
+    }
+
+    fn conjugates_from(&self, word: &str, min_stem: usize) -> bool {
+        CONJUGATIONS.iter().any(|&(infinitive, reflexive, endings)| {
             endings.iter().any(|&ending| {
-                let Some(stem) = word.strip_suffix(ending).filter(|stem| stem.chars().count() >= 3) else {
+                let Some(stem) = word.strip_suffix(ending).filter(|stem| stem.chars().count() >= min_stem) else {
                     return false;
                 };
-                if self.lists_italian(&[stem, infinitive]) {
+                let of_verb = |stem: &str, vowel: &str| {
+                    self.lists_italian(&[stem, vowel, infinitive]) || self.lists_italian(&[stem, vowel, reflexive])
+                };
+                // "mattiniere" is no verb.
+                if !(infinitive == "ere" && stem.ends_with('i')) && of_verb(stem, "") {
                     return true;
                 }
-                // "giocare" hardens into "giocherò", "mangiare" loses its i in "mangerò".
-                infinitive == "are"
+                // "giocare" hardens into "giocherò".
+                if infinitive == "are"
                     && ending.starts_with(['e', 'i'])
-                    && (stem.strip_suffix('h').is_some_and(|hard| hard.ends_with(['c', 'g']) && self.lists_italian(&[hard, infinitive]))
-                        || (stem.ends_with(['c', 'g']) && self.lists_italian(&[stem, "i", infinitive])))
+                    && stem.strip_suffix('h').is_some_and(|hard| hard.ends_with(['c', 'g']) && of_verb(hard, ""))
+                {
+                    return true;
+                }
+                // "mangiare" loses its i in "mangerò", "negoziare" in "negoziamo".
+                let may_lose_i = ending.starts_with('i') || (ending.starts_with('e') && stem.ends_with(['c', 'g']));
+                infinitive != "ire" && may_lose_i && of_verb(stem, "i")
             })
         })
+    }
+
+    /// Whether no list holds `typed` but it is an Italian word with an ending of `SHADES`, or a listed one behind a prefix.
+    pub(super) fn derives(&self, typed: &str) -> bool {
+        let word = typed.to_lowercase();
+        if self.inner.active_lang_mask & LANG_IT == 0 || self.lexicon_freqs(&word).is_some() {
+            return false;
+        }
+        let shaded = SHADES.iter().any(|shade| {
+            let Some(stem) = word.strip_suffix(shade).filter(|stem| stem.chars().count() >= 3) else { return false };
+            // "fuoco" hardens into "fuochino".
+            let stem = stem.strip_suffix('h').filter(|hard| hard.ends_with(['c', 'g'])).unwrap_or(stem);
+            ["o", "a", "e", "i", "à"].iter().any(|vowel| self.lists_italian(&[stem, vowel]))
+        });
+        shaded
+            || PREFIXES.iter().any(|prefix| {
+                word.strip_prefix(prefix).is_some_and(|rest| rest.chars().count() >= 4 && self.lists_italian(&[rest]))
+            })
     }
 
     fn takes_pronoun(&self, word: &str) -> bool {
@@ -94,13 +171,20 @@ impl PredictorEngine {
             let Some(verb) = word.strip_suffix(pronoun).filter(|verb| verb.chars().count() >= 3) else {
                 return false;
             };
+            if IRREGULAR_IMPERATIVES.contains(&verb)
+                || verb.strip_suffix(&pronoun[..1]).is_some_and(|short| SHORT_IMPERATIVES.contains(&short))
+            {
+                return true;
+            }
             if verb.ends_with('r') {
                 // "portare" gives "portarmi", "porre" gives "porlo".
                 return self.lists_italian(&[verb, "e"]) || self.lists_italian(&[verb, "re"]);
             }
             // "provandolo", "proviamolo", "provatelo", and the imperative "provalo".
             let takes_any = ["ando", "endo", "iamo", "ate", "ete", "ite"].iter().any(|end| verb.ends_with(end));
-            (takes_any && self.lists_italian(&[verb])) || ((takes_any || !verb.ends_with('o')) && self.conjugates(verb))
+            let is_participle = ["ato", "uto", "ito"].iter().any(|end| verb.ends_with(end));
+            (takes_any && self.lists_italian(&[verb]))
+                || ((takes_any || is_participle || !verb.ends_with('o')) && self.conjugates_from(verb, 2))
         })
     }
 
@@ -141,10 +225,51 @@ impl PredictorEngine {
         if self.inner.active_lang_mask & LANG_IT == 0 {
             return None;
         }
-        let &(_, accented, _) = ACCENTED_AFTER.iter().find(|(bare, _, before)| {
-            bare.chars().eq(typed.chars().flat_map(char::to_lowercase)) && before.contains(&prev_word)
-        })?;
-        (!self.inner.blocked_words.contains(accented)).then(|| with_case_of(typed, accented.to_string()))
+        let is_typed = |bare: &str| bare.chars().eq(typed.chars().flat_map(char::to_lowercase));
+        let is_known = |accented| self.lexicon_freqs(accented).is_some_and(|f| f.mask & LANG_IT != 0);
+        // A capital within a sentence is typed on purpose: "con Papa Francesco".
+        let is_name = !matches!(prev_word, "" | ",") && typed.starts_with(char::is_uppercase);
+        let by_heart = ACCENTED_AFTER
+            .iter()
+            .find(|(bare, _, before)| is_typed(bare) && before.contains(&prev_word))
+            .or_else(|| {
+                ACCENTED_UNLESS_AFTER.iter().find(|&&(bare, accented, before)| {
+                    is_typed(bare) && !is_name && !before.contains(&prev_word) && is_known(accented)
+                })
+            });
+        let accented = match by_heart {
+            Some(&(_, accented, _)) => accented.to_string(),
+            None if THIRD_PERSONS.contains(&prev_word) => self.past_without_accent(typed)?,
+            None => return None,
+        };
+        (!self.inner.blocked_words.contains(accented.as_str())).then(|| with_case_of(typed, accented))
+    }
+
+    /// The past of a third person that `typed` spells but for its accent: "sveglio" is "svegliò".
+    fn past_without_accent(&self, typed: &str) -> Option<String> {
+        let lower = typed.to_lowercase();
+        let stem = lower.strip_suffix('o')?;
+        let has_past = !NO_PAST.contains(&lower.as_str())
+            && self.lists_italian(&[stem, "are"])
+            && self.lists_italian(&[stem, "ò"]);
+        has_past.then(|| format!("{stem}ò"))
+    }
+
+    /// Whether the accents of `typed` are to stay, where `best` would be written instead. They take a long
+    /// press, so nobody types one by accident: a word that has it is the one meant ("sì", however much
+    /// commoner "si" is), and an unknown one keeps it at its end unless it is short ("quì", "stà").
+    pub(super) fn accent_is_meant(&self, typed: &str, best: Option<&String>) -> bool {
+        let Some(best) = best.filter(|_| has_accent(typed)) else { return false };
+        let lower: String = typed.chars().map(normalize_apostrophe).flat_map(char::to_lowercase).collect();
+        let same_letters = skeleton(best).eq(skeleton(&lower));
+        if same_letters && has_accent(best) {
+            return false;
+        }
+        let mask = self.inner.active_lang_mask;
+        self.lexicon_freqs(&lower).is_some_and(|f| f.mask & mask != 0)
+            || self.is_rare_word(&lower, mask)
+            || (mask & LANG_IT != 0 && self.conjugates(&lower))
+            || (same_letters && lower.ends_with(|c: char| !c.is_ascii()) && syllables(&lower) > 1)
     }
 
     /// Only futures: a past such as "pensò" without its accent is the present "penso".

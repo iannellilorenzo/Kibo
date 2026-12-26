@@ -30,6 +30,8 @@ const RARE_WORD_MIN_LETTERS: usize = 3;
 const RARE_WORD_MARGIN: f32 = 4.0;
 /// The same for a regular form of an Italian verb: "domai" is one of "domare", and still "domani".
 const VERB_FORM_MARGIN: f32 = 5.0;
+/// The same for a word made from another: slips end in "-ino" or "-one" by chance more often.
+const DERIVED_WORD_MARGIN: f32 = 2.0;
 /// A split replaces the typed letters only this far above keeping them; below it is offered in
 /// the bar, so a wrong split costs a glance rather than an autocorrection. With the costs in [split]
 /// it brings autocorrections of unlisted words into two from 42% to 10%.
@@ -42,8 +44,9 @@ const USER_SUCCESSOR_BONUS: f32 = 2.0;
 /// A next word both the user and the dictionary pairs back is likelier than either says alone.
 const AGREED_SUCCESSOR_BONUS: f32 = 0.5;
 /// Misspellings so common that they are known by heart, where another word is nearer to the letters.
-const EVERYDAY_SLIPS: [(u8, &str, &str); 10] = [
+const EVERYDAY_SLIPS: [(u8, &str, &str); 11] = [
     (LANG_IT, "pò", "po'"),
+    (LANG_IT, "sè", "sé"),
     (LANG_IT, "qual'è", "qual è"),
     (LANG_IT, "qual'e", "qual è"),
     (LANG_IT, "qual'era", "qual era"),
@@ -128,7 +131,7 @@ impl PredictorEngine {
             Err(_) => self.search(&mut PredictScratch::default(), typed, max_results),
         });
         let to_beat = self.score_to_correct(typed);
-        if let Some(written) = self.known_by_rule(typed, prediction.top_score, to_beat) {
+        if let Some(written) = self.known_by_rule(typed, &prediction, to_beat) {
             prediction.words.retain(|w| *w != written);
             prediction.words.insert(0, written);
         } else if !prediction.spells_a_word {
@@ -179,10 +182,12 @@ impl PredictorEngine {
         }
     }
 
-    /// What the letters stand for whatever the candidates, whose best scores `top_score`: a slip
-    /// known by heart, a word the one before leaves no doubt about, a rare word or a regular form.
-    fn known_by_rule(&self, typed: Typed, top_score: f32, to_beat: f32) -> Option<String> {
+    /// What the letters stand for whatever the candidates of `prediction`: a slip known by heart, an accent
+    /// typed on purpose, a word the one before leaves no doubt about, a rare word or a regular form.
+    fn known_by_rule(&self, typed: Typed, prediction: &Prediction, to_beat: f32) -> Option<String> {
+        let top_score = prediction.top_score;
         self.everyday_slip(typed.word)
+            .or_else(|| self.accent_is_meant(typed.word, prediction.words.first()).then(|| typed.word.to_string()))
             .or_else(|| self.accented_after(typed.word, typed.prev))
             .or_else(|| {
                 let is_rare = top_score < to_beat + RARE_WORD_MARGIN
@@ -193,6 +198,10 @@ impl PredictorEngine {
             .or_else(|| {
                 self.unlisted_italian(typed.word)
                     .filter(|form| form != typed.word || top_score < to_beat + VERB_FORM_MARGIN)
+            })
+            .or_else(|| {
+                let is_derived = top_score < to_beat + DERIVED_WORD_MARGIN && self.derives(typed.word);
+                is_derived.then(|| typed.word.to_string())
             })
     }
 

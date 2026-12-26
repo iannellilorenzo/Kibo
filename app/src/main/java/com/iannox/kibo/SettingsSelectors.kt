@@ -101,7 +101,7 @@ internal fun Context.segmentedSelector(
 /** The [presets] for a color [setting], and a button that opens the full picker. */
 internal fun Context.colorSwatches(
     dialogTitle: Int,
-    setting: KiboPrefs.IntSetting,
+    setting: KiboPrefs.IntValue,
     presets: IntArray = PRESET_SWATCH_COLORS
 ): LinearLayout {
     val swatches = presets.map { View(this) }

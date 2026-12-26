@@ -129,6 +129,7 @@ internal object OwnThemes {
         // Every place it is on, or the next theme to get its number would turn up there.
         for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
         PerApp.forgetOwnTheme(context, id)
+        KeyLights.forgetOwnTheme(context, id)
         store(context, all(context).filter { it.id != id })
         dropUnusedPhotos(context)
     }

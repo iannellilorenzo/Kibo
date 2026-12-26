@@ -512,7 +512,7 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, Symbols.KEY_FAVORITES,
+                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, Symbols.KEY_FAVORITES,
                 KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
@@ -542,6 +542,9 @@ object KiboPrefs {
     /** Whether the accents picked by hand never show. */
     fun everyThemeSetsAccent(context: Context): Boolean =
         (ThemeSlot.inUse(context).map { it.pick(context) } + PerApp.themes(context).values).all { it.setsAccent }
+
+    /** Whether each theme has a [KeyLight] of its own. */
+    val KEY_LIGHT_PER_THEME = bool("key_light_per_theme", false, SettingsGroup.APPEARANCE)
 
     val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
 
@@ -600,7 +603,7 @@ object KiboPrefs {
 
     private fun groupKeys(group: SettingsGroup): List<String> =
         settings.filter { it.group == group }.map { it.key } + when (group) {
-            SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES, PerApp.KEY_THEMES)
+            SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES, KeyLights.KEY, PerApp.KEY_THEMES)
             SettingsGroup.LAYOUT -> CustomLayouts.storedIn
             SettingsGroup.TOOLBAR -> listOf(ToolbarConfig.KEY)
             SettingsGroup.TYPING -> listOf(KEY_AUTO_PAIRS)

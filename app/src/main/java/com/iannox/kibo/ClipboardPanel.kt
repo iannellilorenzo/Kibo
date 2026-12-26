@@ -31,7 +31,7 @@ internal class ClipboardPanel(
     private val context = host.view.context
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
-    private val thumbnails = ClipThumbnails(context)
+    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), KiboPrefs.CLIPBOARD_MAX_ITEMS.max)
     private fun dp(value: Int) = context.dp(value)
 
     val search = PanelSearch(host, Panel.CLIPBOARD, R.string.search_clipboard, R.string.back_to_clipboard, ::addResults)

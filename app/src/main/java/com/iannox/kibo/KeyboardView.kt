@@ -95,6 +95,7 @@ class KeyboardView(
         panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
     )
     private val emojiPanel = EmojiPanel(panelHost)
+    private val stickersPanel = StickersPanel(panelHost)
 
     /** The search the keys write in, if one is open. */
     private val search: PanelSearch?
@@ -452,6 +453,7 @@ class KeyboardView(
     private fun nameOfLayout(layoutMode: Int): Int = when {
         panel == Panel.CLIPBOARD -> R.string.tool_clipboard
         panel == Panel.EMOJI -> R.string.emoji
+        panel == Panel.STICKERS -> R.string.stickers
         panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
         panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
@@ -546,13 +548,12 @@ class KeyboardView(
             )
         }
 
+        // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
+        val panelHeightPx = rowHeights.sum() + if (showSuggestions && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
         when (panel) {
             Panel.CLIPBOARD -> addView(clipboardPanel.build(rowHeights.sum()))
-            Panel.EMOJI -> {
-                // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
-                val stripPx = if (showSuggestions && !shareRow) dp(SUGGESTION_STRIP_DP) else 0
-                addView(emojiPanel.build(rowHeights.sum() + stripPx))
-            }
+            Panel.EMOJI -> addView(emojiPanel.build(panelHeightPx))
+            Panel.STICKERS -> addView(stickersPanel.build(panelHeightPx))
             // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
             else -> {
                 val into = if (oneHanded.enabled && !sizes.isSplit && !floating) oneHanded.addTo(this) else this
@@ -566,6 +567,7 @@ class KeyboardView(
         unplaced = true
         cancelActiveTouches()
         clipboardPanel.detach()
+        stickersPanel.detach()
         grid.clear()
         toolbarContainer = null
         toolbar.detach()
@@ -602,6 +604,7 @@ class KeyboardView(
     private fun isToolActive(action: ToolAction): Boolean = when (action) {
         KeyboardTool.CLIPBOARD -> panel == Panel.CLIPBOARD
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
+        KeyboardTool.STICKERS -> panel == Panel.STICKERS
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
         KeyboardTool.FLOATING -> floating
         KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
@@ -612,6 +615,7 @@ class KeyboardView(
         touches.finishKeys()
         when (action) {
             KeyboardTool.EMOJI -> togglePanel(Panel.EMOJI, haptic)
+            KeyboardTool.STICKERS -> togglePanel(Panel.STICKERS, haptic)
             KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD, haptic)
             is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
             is KeyboardTool -> {

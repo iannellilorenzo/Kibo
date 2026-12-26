@@ -57,6 +57,11 @@
     <string name="incognito">Incognito</string>
     <string name="incognito_desc">While it is on, Kibo learns no words and keeps no copies or recent emoji. What is already saved stays. It is also in the toolbar, and the space bar says so. Once it is off, Kibo learns again from the next field</string>
     <string name="tool_clipboard">Clipboard history</string>
+    <string name="stickers">Stickers</string>
+    <string name="sticker">Sticker</string>
+    <string name="sticker_add">Add stickers</string>
+    <string name="sticker_delete">Delete this sticker</string>
+    <string name="stickers_empty">Pick pictures or GIFs with + and send them from here with a tap. Hold one to delete it</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
     <string name="tool_cursor_right">Move cursor right</string>
@@ -589,6 +594,10 @@
     <string name="show_swipes">Show swipes</string>
     <string name="keep">Keep</string>
     <string name="not_a_typo">Not a typo</string>
+    <plurals name="stickers_refused">
+        <item quantity="one">A picture could not be added</item>
+        <item quantity="other">%d pictures could not be added</item>
+    </plurals>
     <plurals name="settings_count">
         <item quantity="one">%d setting</item>
         <item quantity="other">%d settings</item>

@@ -56,6 +56,11 @@
     <string name="incognito">Incognito</string>
     <string name="incognito_desc">Finché è attivo, Kibo non impara parole e non salva copie né emoji recenti. Ciò che è già salvato resta. È anche nella barra degli strumenti, e la barra spaziatrice lo segnala. Dopo averlo spento, Kibo ricomincia a imparare dal campo successivo</string>
     <string name="tool_clipboard">Cronologia appunti</string>
+    <string name="stickers">Sticker</string>
+    <string name="sticker">Sticker</string>
+    <string name="sticker_add">Aggiungi sticker</string>
+    <string name="sticker_delete">Elimina questo sticker</string>
+    <string name="stickers_empty">Scegli foto o GIF con + e mandale da qui con un tocco. Tienine premuto uno per eliminarlo</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
     <string name="tool_cursor_right">Cursore a destra</string>
@@ -588,6 +593,10 @@
     <string name="show_swipes">Mostra swipe</string>
     <string name="keep">Tieni</string>
     <string name="not_a_typo">Non è un errore</string>
+    <plurals name="stickers_refused">
+        <item quantity="one">Una foto non è stata aggiunta</item>
+        <item quantity="other">%d foto non sono state aggiunte</item>
+    </plurals>
     <plurals name="settings_count">
         <item quantity="one">%d impostazione</item>
         <item quantity="other">%d impostazioni</item>

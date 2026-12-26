@@ -48,6 +48,14 @@
             android:label="@string/learned_words_screen"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".StickerPickerActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".KiboImeService"
             android:directBootAware="true"

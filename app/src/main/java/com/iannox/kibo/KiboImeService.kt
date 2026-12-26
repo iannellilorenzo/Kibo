@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -567,6 +568,7 @@ class KiboImeService : InputMethodService() {
                 cursorEditor.format(ic, marks, command.style)
             }
             is PasteImage -> pasteImage(ic, command.fileName)
+            is SendSticker -> sendSticker(ic, command.name)
         }
     }
 
@@ -600,11 +602,17 @@ class KiboImeService : InputMethodService() {
     private fun pasteImage(ic: InputConnection, fileName: String): Boolean {
         val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
         if (!file.exists()) return false
-        val info = InputContentInfo(
-            KiboClipboardProvider.getUriForFile(this, file),
-            ClipDescription("Kibo Clipboard Image", arrayOf("image/png")),
-            null
-        )
+        return send(ic, KiboClipboardProvider.getUriForFile(this, file), "Kibo Clipboard Image", "image/png")
+    }
+
+    private fun sendSticker(ic: InputConnection, name: String): Boolean {
+        val accepted = currentInputEditorInfo?.contentMimeTypes?.toList().orEmpty()
+        val (file, kind) = Stickers.toSend(this, name, accepted) ?: return false
+        return send(ic, KiboClipboardProvider.getUriForSticker(this, file), "Kibo Sticker", kind)
+    }
+
+    private fun send(ic: InputConnection, picture: Uri, label: String, kind: String): Boolean {
+        val info = InputContentInfo(picture, ClipDescription(label, arrayOf(kind)), null)
         return ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
     }
 

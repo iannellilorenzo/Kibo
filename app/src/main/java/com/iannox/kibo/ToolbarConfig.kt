@@ -21,6 +21,7 @@ object ToolbarConfig {
 
     val ALL_TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("emoji", KeyboardTool.EMOJI, R.string.emoji, R.drawable.ic_key_emoji),
+        ToolbarTool("stickers", KeyboardTool.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers),
         ToolbarTool("clipboard", KeyboardTool.CLIPBOARD, R.string.tool_clipboard, R.drawable.ic_tb_clipboard),
         ToolbarTool("voice", KeyboardTool.VOICE, R.string.tool_voice, R.drawable.ic_tb_voice),
         ToolbarTool("one_handed", KeyboardTool.ONE_HANDED, R.string.one_handed_mode, R.drawable.ic_tb_one_handed),

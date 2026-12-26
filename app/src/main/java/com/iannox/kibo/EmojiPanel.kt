@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -16,7 +15,6 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
-import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
 
 /**
  * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys
@@ -61,7 +59,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
             addView(scroller, LayoutParams(MATCH, 0, 1f))
-            addView(createBar(tabs.view), fullWidth(dp(44)))
+            addView(host.panelBar(tabs.view, ::openSearch), fullWidth(dp(44)))
         }
     }
 
@@ -100,47 +98,6 @@ internal class EmojiPanel(private val host: PanelHost) {
             for ((i, tab) in tabs.withIndex()) {
                 tab.background = if (i == section) context.roundedBox(color, 10) else null
             }
-        }
-    }
-
-    /** Back to the letters, the search, the sections and backspace. */
-    private fun createBar(tabs: View) = context.row {
-        setPadding(dp(4), dp(3), dp(4), dp(3))
-        val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
-        val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
-        addView(context.textView("ABC", 13f, host.labelFont, abcInk) {
-            setFittingTextSize(13f)
-            contentDescription = context.getString(R.string.letters)
-            gravity = Gravity.CENTER
-            background = palette.buildKeyBackground(abcColor, lighten(abcColor), host.keyCornerRadiusPx, 0)
-            setOnClickListener { host.tapTo(Panel.NONE) }
-        }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
-        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.barText).apply {
-            setOnClickListener { openSearch() }
-        }, LayoutParams(dp(40), MATCH))
-        addView(tabs, stretched(MATCH))
-        addView(createBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
-    }
-
-    private fun createBackspace() = context.panelIcon(R.drawable.ic_key_backspace, R.string.delete, palette.keyText).apply {
-        background = host.keyBackground(STYLE_ACTION)
-        setOnTouchListener { v, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.isPressed = true
-                    host.pressBackspace()
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.isPressed = false
-                    host.releaseBackspace()
-                }
-            }
-            true
-        }
-        // For screen readers, whose taps are no touches.
-        setOnClickListener {
-            host.pressBackspace()
-            host.releaseBackspace()
         }
     }
 
@@ -225,13 +182,6 @@ internal class EmojiPanel(private val host: PanelHost) {
         variantPopup = null
         host.tooltip.hide()
     }
-
-    /** The pressed shade of a custom key color. */
-    private fun lighten(color: Int): Int = Color.rgb(
-        (Color.red(color) + 40).coerceAtMost(255),
-        (Color.green(color) + 40).coerceAtMost(255),
-        (Color.blue(color) + 40).coerceAtMost(255)
-    )
 
     private fun openSearch() {
         dismissVariants()

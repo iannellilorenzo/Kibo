@@ -11,7 +11,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Lets other apps read the clipboard's images, and the theme being shared, one file at a time. */
+/** Lets other apps read the clipboard's images, the stickers and the theme being shared, one file at a time. */
 class KiboClipboardProvider : ContentProvider() {
 
     companion object {
@@ -26,6 +26,8 @@ class KiboClipboardProvider : ContentProvider() {
         // The authority follows the application id, which differs between debug and release builds.
         fun getUriForFile(context: Context, file: File): Uri = uriOf(context, IMAGES, file)
 
+        internal fun getUriForSticker(context: Context, file: File): Uri = uriOf(context, STICKERS, file)
+
         internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
 
         private fun uriOf(context: Context, kind: String, file: File): Uri =
@@ -37,16 +39,23 @@ class KiboClipboardProvider : ContentProvider() {
                 .build()
 
         private const val IMAGES = "images"
+        private const val STICKERS = "stickers"
         private const val THEMES = "themes"
     }
 
-    private fun isTheme(uri: Uri) = uri.pathSegments.firstOrNull() == THEMES
-
-    private fun folderOf(context: Context, uri: Uri) = if (isTheme(uri)) ThemeFile.folder(context) else getImagesDir(context)
+    private fun folderOf(context: Context, uri: Uri) = when (uri.pathSegments.firstOrNull()) {
+        THEMES -> ThemeFile.folder(context)
+        STICKERS -> Stickers.folder(context)
+        else -> getImagesDir(context)
+    }
 
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String = if (isTheme(uri)) ThemeFile.MIME else "image/png"
+    override fun getType(uri: Uri): String = when (uri.pathSegments.firstOrNull()) {
+        THEMES -> ThemeFile.MIME
+        STICKERS -> Stickers.typeOf(uri.lastPathSegment.orEmpty())
+        else -> "image/png"
+    }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val ctx = context ?: throw FileNotFoundException("Missing context")

@@ -1,0 +1,63 @@
+package com.iannox.kibo
+
+import android.graphics.Color
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.LinearLayout.LayoutParams
+import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
+
+/** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace. */
+internal fun PanelHost.panelBar(middle: View, openSearch: (() -> Unit)? = null): View {
+    val context = view.context
+    fun dp(value: Int) = context.dp(value)
+    return context.row {
+        setPadding(dp(4), dp(3), dp(4), dp(3))
+        val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
+        val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
+        addView(context.textView("ABC", 13f, labelFont, abcInk) {
+            setFittingTextSize(13f)
+            contentDescription = context.getString(R.string.letters)
+            gravity = Gravity.CENTER
+            background = palette.buildKeyBackground(abcColor, lighten(abcColor), keyCornerRadiusPx, 0)
+            setOnClickListener { tapTo(Panel.NONE) }
+        }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
+        if (openSearch != null) {
+            addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.barText).apply {
+                setOnClickListener { openSearch() }
+            }, LayoutParams(dp(40), MATCH))
+        }
+        addView(middle, stretched(MATCH))
+        addView(panelBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
+    }
+}
+
+private fun PanelHost.panelBackspace() =
+    view.context.panelIcon(R.drawable.ic_key_backspace, R.string.delete, palette.keyText).apply {
+        background = keyBackground(STYLE_ACTION)
+        setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    pressBackspace()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    releaseBackspace()
+                }
+            }
+            true
+        }
+        // For screen readers, whose taps are no touches.
+        setOnClickListener {
+            pressBackspace()
+            releaseBackspace()
+        }
+    }
+
+/** The pressed shade of a custom key color. */
+private fun lighten(color: Int): Int = Color.rgb(
+    (Color.red(color) + 40).coerceAtMost(255),
+    (Color.green(color) + 40).coerceAtMost(255),
+    (Color.blue(color) + 40).coerceAtMost(255)
+)

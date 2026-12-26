@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
@@ -10,10 +9,10 @@ import android.widget.ImageView
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Small copies of the copied images, read off the main thread and kept while the keyboard lives. */
-internal class ClipThumbnails(private val context: Context) {
+/** Small copies of the images in [folder], up to [kept] of them, read off the main thread and kept while the keyboard lives. */
+internal class Thumbnails(private val folder: File, kept: Int) {
     private val mainThread = Handler(Looper.getMainLooper())
-    private val cache = LruCache<String, Bitmap>(KiboPrefs.CLIPBOARD_MAX_ITEMS.max)
+    private val cache = LruCache<String, Bitmap>(kept)
 
     /** A screenshot takes tens of milliseconds to decode: the first time, [view] fills in a moment later. */
     fun show(fileName: String, view: ImageView) {
@@ -32,7 +31,7 @@ internal class ClipThumbnails(private val context: Context) {
     }
 
     private fun decode(fileName: String): Bitmap? {
-        val file = File(KiboClipboardProvider.getImagesDir(context), fileName)
+        val file = File(folder, fileName)
         if (!file.exists()) return null
         return try {
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }

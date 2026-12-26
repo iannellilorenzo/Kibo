@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeProvider
 import java.io.IOException
-import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -110,10 +109,6 @@ object EmojiData {
 
     private val indexes = ConcurrentHashMap<String, Index>()
     private val loading = ConcurrentHashMap.newKeySet<String>()
-    private val marks = Regex("\\p{Mn}+")
-
-    private fun fold(text: String): String =
-        marks.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), "")
 
     private fun index(context: Context, lang: String): Index =
         indexes[lang] ?: synchronized(indexes) {
@@ -134,7 +129,7 @@ object EmojiData {
                     names[cols[0]] = cols[1]
                     if (cols[0] !in drawable) continue
                     emoji.add(cols[0])
-                    terms.add((listOf(cols[1]) + cols[2].split('|')).filter { it.isNotEmpty() }.map(::fold))
+                    terms.add((listOf(cols[1]) + cols[2].split('|')).filter { it.isNotEmpty() }.map(SearchQuery::fold))
                 }
             }
         } catch (_: IOException) {
@@ -163,7 +158,7 @@ object EmojiData {
             preload(context, lang)
             return null
         }
-        return index.exact[fold(word)]
+        return index.exact[SearchQuery.fold(word)]
     }
 
     /**
@@ -171,7 +166,7 @@ object EmojiData {
      * order. English keywords follow the language's own, as many people search in English.
      */
     fun search(context: Context, lang: String, query: String, limit: Int = 48): List<String> {
-        val q = fold(query.trim())
+        val q = SearchQuery.fold(query.trim())
         if (q.isEmpty()) return emptyList()
         val found = LinkedHashSet<String>()
         for (l in listOf(lang, "EN").distinct()) {

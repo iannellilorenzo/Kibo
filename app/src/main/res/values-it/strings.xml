@@ -142,6 +142,9 @@
     <string name="incognito_apps_desc">Scegli le app in cui l\'incognito si attiva da solo, come la banca o le chat private</string>
     <string name="clipboard_incognito">Incognito attivo: ciò che copi si può incollare, ma non viene salvato qui</string>
     <string name="clipboard_empty">Appunti vuoti: copia del testo o fai uno screenshot per vederli qui</string>
+    <string name="search_clipboard">Cerca negli appunti</string>
+    <string name="back_to_clipboard">Torna agli appunti</string>
+    <string name="no_clip_found">Nessun risultato</string>
     <string name="pinned">📌 Fissato</string>
     <string name="unpin">Sblocca</string>
     <string name="pin">Fissa</string>
@@ -251,6 +254,8 @@
     <string name="corner_char_locked">Sblocca Aspetto e tema per cambiare i caratteri nell\'angolo.</string>
     <string name="clipboard_suggestion">Proponi ciò che hai appena copiato</string>
     <string name="clipboard_suggestion_desc">Per due minuti la barra dei suggerimenti mostra l\'ultimo testo copiato: un tocco e lo incolli. Mai nei campi password, né per i testi che un\'app segna come sensibili</string>
+    <string name="clipboard_pieces">Trova quello che serve</string>
+    <string name="clipboard_pieces_desc">Di un messaggio copiato Kibo propone da soli il codice, il link, l\'email, il numero di telefono, l\'IBAN o l\'importo, nella barra e nella cronologia</string>
     <string name="clipboard_history_limit">Limite della cronologia</string>
     <string name="clipboard_history_limit_desc">Numero massimo di elementi salvati (i più vecchi non fissati vengono tolti per primi)</string>
     <string name="items">elementi</string>

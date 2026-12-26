@@ -1,12 +1,12 @@
 package com.iannox.kibo
 
-import com.iannox.kibo.EmojiQuery.Edit
+import com.iannox.kibo.SearchQuery.Edit
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class EmojiQueryTest {
+class SearchQueryTest {
 
-    private fun edit(query: StringBuilder, action: Int, payload: Int = 0) = EmojiQuery.edit(query, action, payload)
+    private fun edit(query: StringBuilder, action: Int, payload: Int = 0) = SearchQuery.edit(query, action, payload)
 
     @Test
     fun typedCharactersAppend() {

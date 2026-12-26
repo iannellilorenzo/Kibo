@@ -237,7 +237,7 @@ class KeyTouchesTest {
         override val width = 1000
         override val height = 600
         override var numpadOpen = false
-        override var searchingEmoji = false
+        override var searching = false
         override val previewShowing get() = preview != null
 
         override fun px(dp: Int) = dp.toFloat()
@@ -855,9 +855,9 @@ class KeyTouchesTest {
             return keyboard.stroke.also { keyboard.stroke = null }
         }
         assertTrue(strokeFrom(at('s')) != null)
-        keyboard.searchingEmoji = true
+        keyboard.searching = true
         assertEquals(null, strokeFrom(at('s')))
-        keyboard.searchingEmoji = false
+        keyboard.searching = false
         engine.layout = KrustBridge.LAYOUT_SYMBOLS
         assertEquals(null, strokeFrom(150f to 200f))
         engine.layout = KrustBridge.LAYOUT_LETTERS

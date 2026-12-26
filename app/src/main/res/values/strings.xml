@@ -143,6 +143,9 @@
     <string name="incognito_apps_desc">Pick apps where incognito comes on by itself, such as your bank or private chats</string>
     <string name="clipboard_incognito">Incognito is on: what you copy can be pasted but is not kept here</string>
     <string name="clipboard_empty">Clipboard is empty — copy text or screenshots to see them here</string>
+    <string name="search_clipboard">Search clipboard</string>
+    <string name="back_to_clipboard">Back to the clipboard</string>
+    <string name="no_clip_found">Nothing found</string>
     <string name="pinned">📌 Pinned</string>
     <string name="unpin">Unpin</string>
     <string name="pin">Pin</string>
@@ -252,6 +255,8 @@
     <string name="corner_char_locked">Unlock Appearance &amp; Theme to change corner characters.</string>
     <string name="clipboard_suggestion">Offer what you just copied</string>
     <string name="clipboard_suggestion_desc">For two minutes the suggestion bar has the text you copied last, a tap away from being pasted. Never in password fields, nor text an app marks as sensitive</string>
+    <string name="clipboard_pieces">Pick out what matters</string>
+    <string name="clipboard_pieces_desc">From a copied message Kibo offers the code, link, email, phone number, IBAN or amount by itself, in the suggestion bar and in the history</string>
     <string name="clipboard_history_limit">Clipboard history limit</string>
     <string name="clipboard_history_limit_desc">Maximum number of saved items (oldest unpinned are removed first)</string>
     <string name="items">items</string>

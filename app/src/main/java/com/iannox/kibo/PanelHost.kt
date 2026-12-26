@@ -1,8 +1,12 @@
 package com.iannox.kibo
 
+import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.ImageView
 
 /** What takes the keys' place. One value, so two panels can never be open at once. */
 internal enum class Panel {
@@ -10,10 +14,12 @@ internal enum class Panel {
     CLIPBOARD,
     EMOJI,
 
-    /** The letter keys stay, typing into the emoji search instead of the app. */
-    EMOJI_SEARCH;
+    /** The letter keys stay, typing into the search instead of the app. */
+    EMOJI_SEARCH,
+    CLIPBOARD_SEARCH;
 
     val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI
+    val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH
 }
 
 /** What the panels and the toolbar may ask of the keyboard that shows them. */
@@ -37,4 +43,18 @@ internal interface PanelHost {
     /** Deletes once, then repeats like the keyboard's own backspace until [releaseBackspace]. */
     fun pressBackspace()
     fun releaseBackspace()
+}
+
+/** Switches at a tap, which is felt. */
+internal fun PanelHost.tapTo(panel: Panel) {
+    haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    switchTo(panel)
+}
+
+/** An icon of a panel's own bar. */
+internal fun Context.panelIcon(icon: Int, description: Int, color: Int) = ImageView(this).apply {
+    setImageResource(icon)
+    imageTintList = ColorStateList.valueOf(color)
+    scaleType = ImageView.ScaleType.CENTER
+    contentDescription = context.getString(description)
 }

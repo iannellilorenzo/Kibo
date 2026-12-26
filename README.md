@@ -70,7 +70,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
   more, in the order you choose. It can share a row with the suggestions to save space.
-- **Clipboard:** text, images and new screenshots, with pinned items and automatic expiry.
+- **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
+  Copy a message and its code, link, email or number is ready to paste by itself.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 

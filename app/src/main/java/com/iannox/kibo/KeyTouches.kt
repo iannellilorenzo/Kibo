@@ -12,7 +12,7 @@ internal interface TouchedKeyboard {
 
     /** The numpad a held ?123 opens over the letters, which the engine knows nothing of. */
     var numpadOpen: Boolean
-    val searchingEmoji: Boolean
+    val searching: Boolean
     val previewShowing: Boolean
 
     fun px(dp: Int): Float
@@ -225,7 +225,7 @@ internal class KeyTouches(
             swipeUp.previewShown = false
         }
 
-        if (glideEnabled && glideAllowed && onLetter && alone && !keyboard.searchingEmoji && keyboard.width > 0 && keyboard.height > 0) {
+        if (glideEnabled && glideAllowed && onLetter && alone && !keyboard.searching && keyboard.width > 0 && keyboard.height > 0) {
             val typed = actionOf(command) == KrustBridge.ACTION_COMMIT_CHAR || flushesChar(command)
             glide.arm(pointerId, x, y, time, typed, shiftBefore)
         } else if (fingersDown > 1) {

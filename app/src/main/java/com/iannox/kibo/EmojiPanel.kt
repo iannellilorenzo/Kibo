@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
@@ -13,7 +12,6 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.PopupWindow
@@ -23,7 +21,7 @@ import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
 
 /**
  * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys
- * ([Panel.EMOJI_SEARCH]): while it runs, the keyboard routes keys and glides into [editQuery].
+ * ([Panel.EMOJI_SEARCH]).
  */
 internal class EmojiPanel(private val host: PanelHost) {
     private val context = host.view.context
@@ -31,18 +29,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     private fun dp(value: Int) = context.dp(value)
     private var variantPopup: PopupWindow? = null
 
-    private val query = StringBuilder()
-
-    /** The query, for the panel that takes this one's place to [searchFor]. */
-    val searched: String get() = query.toString()
-
-    private var searchLabel: TextView? = null
-    private var searchResults: LinearLayout? = null
-
-    private fun switchTo(panel: Panel) {
-        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        host.switchTo(panel)
-    }
+    val search = PanelSearch(host, Panel.EMOJI, R.string.search_emoji, R.string.back_to_emoji, ::addResults)
 
     private fun commit(emoji: String) {
         if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
@@ -127,23 +114,16 @@ internal class EmojiPanel(private val host: PanelHost) {
             contentDescription = context.getString(R.string.letters)
             gravity = Gravity.CENTER
             background = palette.buildKeyBackground(abcColor, lighten(abcColor), host.keyCornerRadiusPx, 0)
-            setOnClickListener { switchTo(Panel.NONE) }
+            setOnClickListener { host.tapTo(Panel.NONE) }
         }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
-        addView(createIcon(R.drawable.ic_key_enter_search, R.string.search_emoji).apply {
+        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.keyText).apply {
             setOnClickListener { openSearch() }
         }, LayoutParams(dp(40), MATCH))
         addView(tabs, stretched(MATCH))
         addView(createBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
     }
 
-    private fun createIcon(icon: Int, description: Int) = ImageView(context).apply {
-        setImageResource(icon)
-        imageTintList = ColorStateList.valueOf(palette.keyText)
-        scaleType = ImageView.ScaleType.CENTER
-        contentDescription = context.getString(description)
-    }
-
-    private fun createBackspace() = createIcon(R.drawable.ic_key_backspace, R.string.delete).apply {
+    private fun createBackspace() = context.panelIcon(R.drawable.ic_key_backspace, R.string.delete, palette.keyText).apply {
         background = host.keyBackground(STYLE_ACTION)
         setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
@@ -254,73 +234,16 @@ internal class EmojiPanel(private val host: PanelHost) {
         (Color.blue(color) + 40).coerceAtMost(255)
     )
 
-    /** While searching, keys and glides edit the query instead of the app's text. */
-    fun editQuery(action: Int, payload: Int): Boolean = when (EmojiQuery.edit(query, action, payload)) {
-        EmojiQuery.Edit.CHANGED -> {
-            updateSearch()
-            true
-        }
-        EmojiQuery.Edit.DONE -> {
-            host.switchTo(Panel.NONE)
-            true
-        }
-        EmojiQuery.Edit.IGNORED -> false
-    }
-
     private fun openSearch() {
         dismissVariants()
-        searchFor("")
-        switchTo(Panel.EMOJI_SEARCH)
-    }
-
-    /** Starts the query over with [text]. */
-    fun searchFor(text: String) {
-        query.setLength(0)
-        query.append(text)
+        search.start()
         // Parsed while the first letters are typed, not on the first keystroke.
         EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
         EmojiData.preload(context, "EN")
+        host.tapTo(Panel.EMOJI_SEARCH)
     }
 
-    /** Takes the suggestion bar's place: back to the panel, the query, and what it finds. */
-    fun buildSearchStrip(heightDp: Int): View {
-        val label = context.textView("", 15f, host.keyFont, palette.keyText) {
-            setFittingTextSize(15f)
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.START
-            maxWidth = (resources.displayMetrics.widthPixels * 0.35f).toInt()
-            setPadding(dp(12), 0, dp(12), 0)
-            background = context.roundedBox(palette.keyBg, 16)
-        }
-        val results = context.row()
-        searchLabel = label
-        searchResults = results
-        updateSearch()
-        return context.row {
-            setBackgroundColor(palette.background)
-            setPadding(dp(4), dp(3), dp(6), dp(3))
-            layoutParams = fullWidth(dp(heightDp))
-            addView(createIcon(R.drawable.ic_tb_left, R.string.back_to_emoji).apply {
-                setOnClickListener { switchTo(Panel.EMOJI) }
-            }, LayoutParams(dp(36), MATCH))
-            addView(label, wrapped(MATCH).apply { marginEnd = dp(6) })
-            addView(HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
-                addView(results, wrapped(MATCH))
-            }, stretched(MATCH))
-        }
-    }
-
-    private fun updateSearch() {
-        val query = searched
-        searchLabel?.apply {
-            text = query.ifEmpty { context.getString(R.string.search_emoji) }
-            setTextColor(if (query.isEmpty()) palette.keyText and 0x80FFFFFF.toInt() else palette.keyText)
-        }
-        val results = searchResults ?: return
-        results.removeAllViews()
+    private fun addResults(results: LinearLayout, query: String) {
         val found = if (query.isBlank()) KiboPrefs.getRecentEmoji(context)
         else EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query)
         val toned = found.map { EmojiData.toned(context, it) }
@@ -328,7 +251,6 @@ internal class EmojiPanel(private val host: PanelHost) {
         for (emoji in if (query.isBlank()) toned.distinct() else toned) {
             results.addView(createResult(emoji), LayoutParams(dp(42), MATCH))
         }
-        (results.parent as? HorizontalScrollView)?.scrollTo(0, 0)
     }
 
     private fun createResult(emoji: String) = emojiView(emoji, dp(22)).apply {

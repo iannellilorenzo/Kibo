@@ -1,7 +1,14 @@
 package com.iannox.kibo
 
-/** How keys typed into the emoji search change its query. */
-internal object EmojiQuery {
+import java.text.Normalizer
+
+/** How keys typed into a panel's search change its query. */
+internal object SearchQuery {
+    private val MARKS = Regex("\\p{Mn}+")
+
+    /** [text] as it is compared: whatever its case and accents. */
+    fun fold(text: String): String = MARKS.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), "")
+
     enum class Edit {
         CHANGED,
 

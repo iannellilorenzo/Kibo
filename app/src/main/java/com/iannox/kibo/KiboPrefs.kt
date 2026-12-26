@@ -561,6 +561,9 @@ object KiboPrefs {
     /** Whether the suggestion bar offers a text just copied. */
     val CLIPBOARD_SUGGESTION = bool("clipboard_suggestion", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
+    val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
+
     val CLIPBOARD_MAX_ITEMS = int("clipboard_max_items", 20, 1..50, SettingsGroup.CLIPBOARD, onChange = trimClipboard)
 
     val CLIPBOARD_TTL_MINUTES = int(

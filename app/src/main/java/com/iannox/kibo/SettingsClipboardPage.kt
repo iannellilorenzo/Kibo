@@ -8,6 +8,7 @@ internal fun SettingsActivity.createClipboardCard(): View = lockableCard(
     summary = R.string.page_clipboard_summary,
     body = column {
         addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, KiboPrefs.CLIPBOARD_SUGGESTION))
+        addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, KiboPrefs.CLIPBOARD_PIECES))
         addGroup(sliderRow(
             R.string.clipboard_history_limit, R.string.clipboard_history_limit_desc,
             KiboPrefs.CLIPBOARD_MAX_ITEMS, getString(R.string.items)

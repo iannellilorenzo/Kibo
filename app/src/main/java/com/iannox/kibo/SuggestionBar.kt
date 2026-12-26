@@ -65,6 +65,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private var wordsFirst = false
 
     private var copied: ClipOffer.Copied? = null
+    /** What it was likely copied for, then all of it. */
+    private var copiedPieces: List<String> = emptyList()
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
 
@@ -122,6 +124,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     fun offerCopied(next: ClipOffer.Copied?) {
         if (next === copied) return
         copied = next
+        val pieces = if (next != null && KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
+        copiedPieces = pieces.take(MAX_PIECES) + listOfNotNull(next?.text)
         copiedPassed = false
         fillOffers()
     }
@@ -143,12 +147,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     private fun fillOffers() {
-        if (view != null) offerStrip.setOffers(offers + listOfNotNull(copied?.takeIf { showsCopied }?.let(::buildCopiedChip)))
+        if (view != null) offerStrip.setOffers(offers + if (showsCopied) copiedPieces.map(::buildCopiedChip) else emptyList())
     }
 
-    private fun buildCopiedChip(copied: ClipOffer.Copied) = TextView(context).apply {
+    private fun buildCopiedChip(copiedText: String) = TextView(context).apply {
         // Only its start fits, and a copied book must not be laid out to show it.
-        val shown = copied.text.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
+        val shown = copiedText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
         contentDescription = context.getString(R.string.paste_copied, shown)
         setFittingTextSize(PRIMARY_SP)
@@ -165,7 +169,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            host.paste(copied.text)
+            host.paste(copiedText)
+            // One piece is likely all this field wants: the others wait for the next.
+            preferWords()
         }
     }
 
@@ -642,6 +648,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         /** Time to notice an announcement while typing on. */
         const val READ_MS = 2_000L
         const val CHIP_CHARS = 80
+        const val MAX_PIECES = 3
         /** The size of the top suggestion, for whatever takes its place to be as easy to read. */
         const val PRIMARY_SP = 16f
         /** Leaves the alternatives beside the undo pill room to be read. */

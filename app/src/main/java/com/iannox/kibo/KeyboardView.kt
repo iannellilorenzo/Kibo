@@ -92,6 +92,14 @@ class KeyboardView(
         panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard
     )
     private val emojiPanel = EmojiPanel(panelHost)
+
+    /** The search the keys write in, if one is open. */
+    private val search: PanelSearch?
+        get() = when (panel) {
+            Panel.EMOJI_SEARCH -> emojiPanel.search
+            Panel.CLIPBOARD_SEARCH -> clipboardPanel.search
+            else -> null
+        }
     private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     private val sharedRow = SharedRow(
         panelHost, toolbar, refresh = ::refreshSuggestionRow, openSettings = { openSettings(R.string.page_toolbar) }
@@ -150,7 +158,7 @@ class KeyboardView(
         override val width: Int get() = this@KeyboardView.width
         override val height: Int get() = this@KeyboardView.height
         override var numpadOpen: Boolean by pages::numpadHeld
-        override val searchingEmoji: Boolean get() = panel == Panel.EMOJI_SEARCH
+        override val searching: Boolean get() = panel.isSearch
         override val previewShowing: Boolean get() = keyPreview.isShowing
         override fun px(dp: Int) = dp(dp).toFloat()
         override fun keyAt(x: Float, y: Float) = grid.keyAt(x, y)
@@ -183,10 +191,10 @@ class KeyboardView(
         override fun commitText(text: String) { onEditorCommand(CommitText(text)) }
         // Not in a password, whose dots would not show the change.
         override fun changeSelectionCase() =
-            panel != Panel.EMOJI_SEARCH && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
+            !panel.isSearch && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
         override fun shiftPressed() {
             // A word is worth more than an offer for a field already written in.
-            if (panel != Panel.EMOJI_SEARCH && onShiftPressed?.invoke() == true) suggestionBar.preferWords()
+            if (!panel.isSearch && onShiftPressed?.invoke() == true) suggestionBar.preferWords()
         }
         override fun render() = renderLayout()
         override fun renderSoon() = this@KeyboardView.renderSoon()
@@ -254,15 +262,15 @@ class KeyboardView(
     class OpenPage internal constructor(
         internal val panel: Panel,
         internal val numpadHeld: Boolean,
-        internal val emojiQuery: String
+        internal val query: String
     )
 
-    val openPage get() = OpenPage(panel, pages.numpadHeld, emojiPanel.searched)
+    val openPage get() = OpenPage(panel, pages.numpadHeld, search?.query.orEmpty())
 
     fun reopen(page: OpenPage) {
         pages.numpadHeld = page.numpadHeld
         // The field can start twice as the screen turns: a search open since the first time has moved on.
-        if (setPanel(page.panel) && panel == Panel.EMOJI_SEARCH) emojiPanel.searchFor(page.emojiQuery)
+        if (setPanel(page.panel)) search?.start(page.query)
     }
 
     /** Every panel change goes through here, so leaving a panel always cleans up after it. */
@@ -432,6 +440,7 @@ class KeyboardView(
         panel == Panel.CLIPBOARD -> R.string.tool_clipboard
         panel == Panel.EMOJI -> R.string.emoji
         panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
+        panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
         layoutMode == KrustBridge.LAYOUT_SYMBOLS_ALT -> R.string.more_symbols
         layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
@@ -485,7 +494,7 @@ class KeyboardView(
 
         val showSuggestions = KiboPrefs.SUGGESTIONS_ENABLED.get(context)
         val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
-        // An emoji search takes the shared row whole, so the keyboard keeps its height while searching.
+        // A search takes the shared row whole, so the keyboard keeps its height while searching.
         val shareRow = showToolbar && toolbarInSuggestionRow && showSuggestions
         val toolbarRowCount = when {
             !showToolbar || shareRow -> 0
@@ -498,9 +507,10 @@ class KeyboardView(
         shownKeyHeightDp = sizes.keyHeightDp(wantedKeyHeightDp, rowScales, toolbarRowCount)
         val rowHeights = IntArray(rows.size) { dp(Math.round(shownKeyHeightDp * rowScales[it])) }
 
+        val search = search
         when {
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
-            panel == Panel.EMOJI_SEARCH -> addToolbar(emojiPanel.buildSearchStrip(if (shareRow) SUGGESTION_STRIP_DP else 44))
+            search != null -> addToolbar(search.buildStrip(if (shareRow) SUGGESTION_STRIP_DP else 44))
             shareRow -> {
                 val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), windowWidthDp)
                 addToolbar(sharedRow.build(buildSuggestionStrip(), tools))
@@ -793,9 +803,9 @@ class KeyboardView(
         onGlideCandidates?.invoke(candidates, stroke.initialCharCommitted, stroke.startShift, true)
     }
 
-    /** Keys and glides go to the app, except while searching emoji: then they edit the query. */
+    /** Keys and glides go to the app, except while searching: then they edit the query. */
     private fun onCommand(action: Int, payload: Int): Boolean {
-        if (panel == Panel.EMOJI_SEARCH) return emojiPanel.editQuery(action, payload)
+        search?.let { return it.edit(action, payload) }
         // Moving about or deleting may well be to make room for what the bar offers.
         if (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER) suggestionBar.preferWords()
         return sendCommand(action, payload)

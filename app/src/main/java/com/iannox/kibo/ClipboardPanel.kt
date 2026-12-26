@@ -18,7 +18,8 @@ import com.iannox.kibo.KeySpec.Companion.STYLE_NORMAL
 
 /**
  * The clipboard history in place of the keys: tap a clip to paste it, swipe it away to delete it,
- * hold it for pin and delete buttons. The list follows clips as they arrive and expire.
+ * hold it for pin and delete buttons. The list follows clips as they arrive and expire. Its search
+ * ([Panel.CLIPBOARD_SEARCH]) goes over the texts only.
  */
 internal class ClipboardPanel(
     private val host: PanelHost,
@@ -32,6 +33,11 @@ internal class ClipboardPanel(
     private val handler = Handler(Looper.getMainLooper())
     private val thumbnails = ClipThumbnails(context)
     private fun dp(value: Int) = context.dp(value)
+
+    val search = PanelSearch(host, Panel.CLIPBOARD, R.string.search_clipboard, R.string.back_to_clipboard, ::addResults)
+
+    /** Kept while the panel is open: the list is built again every few seconds. */
+    private val pieces = HashMap<Long, List<String>>()
 
     private var expandedId: Long? = null
     private var list: LinearLayout? = null
@@ -55,6 +61,7 @@ internal class ClipboardPanel(
     /** Off screen: the next opening starts with every card collapsed. */
     fun onClosed() {
         expandedId = null
+        pieces.clear()
     }
 
     /** The keyboard is about to drop its views: forget the list they held. */
@@ -95,16 +102,22 @@ internal class ClipboardPanel(
             letterSpacing = 0.05f
             alpha = 0.7f
         }, stretched(MATCH).apply { marginEnd = dp(6) })
+        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_clipboard, palette.keyText).apply {
+            setOnClickListener {
+                search.start()
+                host.tapTo(Panel.CLIPBOARD_SEARCH)
+            }
+        }, square(dp(32)).apply { marginEnd = dp(6) })
         addView(button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10) {
             changeClips(onClear)
         }, wrapped(dp(32)).apply { marginEnd = dp(6) })
         addView(button("ABC", STYLE_ENTER, 12f, 12) {
-            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            host.switchTo(Panel.NONE)
+            host.tapTo(Panel.NONE)
         }.apply { contentDescription = context.getString(R.string.letters) }, wrapped(dp(32)))
     }
 
     fun refresh() {
+        search.refresh()
         if (cardTouched) {
             refreshDeferred = true
             return
@@ -142,11 +155,7 @@ internal class ClipboardPanel(
         clips.removeAllViews()
         if (!ClipboardHistory.hasScreenshotReadPermission(context)) clips.addView(createPhotoAccessButton())
 
-        val entries = try {
-            entries()
-        } catch (_: Exception) {
-            emptyList()
-        }
+        val entries = saved()
         if (entries.isEmpty()) clips.addView(createEmptyLabel())
         for (pair in entries.chunked(2)) {
             clips.addView(LinearLayout(context).apply {
@@ -156,6 +165,39 @@ internal class ClipboardPanel(
                 addView(pair.getOrNull(1)?.let(::createCard) ?: View(context), stretched().apply { marginStart = dp(3) })
             })
         }
+    }
+
+    private fun saved() = try {
+        entries()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun addResults(results: LinearLayout, query: String) {
+        val found = ClipSearch.find(saved(), query)
+        for (entry in found) {
+            results.addView(createPiece(ClipSearch.excerpt(entry.text, query), palette.keyBg).apply {
+                maxWidth = dp(220)
+                gravity = Gravity.CENTER_VERTICAL
+                contentDescription = context.getString(R.string.paste_copied, text)
+                setOnClickListener { paste(entry, this) }
+            }, wrapped(MATCH).apply { marginEnd = dp(6) })
+        }
+        if (found.isEmpty()) {
+            results.addView(context.textView(context.getString(R.string.no_clip_found), 14f, color = palette.keyText) {
+                setFittingTextSize(14f)
+                gravity = Gravity.CENTER_VERTICAL
+                alpha = 0.6f
+            }, wrapped(MATCH))
+        }
+    }
+
+    private fun createPiece(text: String, fill: Int) = context.textView(text, 14f, color = palette.keyText) {
+        setFittingTextSize(14f)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = context.roundedBox(fill, 12)
     }
 
     private fun createPhotoAccessButton() = button(context.getString(R.string.allow_photo_access), STYLE_ENTER, 12f, 12) {
@@ -178,6 +220,11 @@ internal class ClipboardPanel(
         }
     }
 
+    private fun piecesOf(entry: ClipboardHistory.Entry): List<String> = when {
+        entry.isImage || !KiboPrefs.CLIPBOARD_PIECES.get(context) -> emptyList()
+        else -> pieces.getOrPut(entry.id) { ClipPieces.of(entry.text) }
+    }
+
     private fun createCard(entry: ClipboardHistory.Entry): View {
         val expanded = expandedId == entry.id
         val card = context.column {
@@ -186,23 +233,36 @@ internal class ClipboardPanel(
             if (entry.isImage && entry.imageFileName != null) {
                 addView(createPicture(entry, entry.imageFileName), fullWidth(dp(if (expanded) 130 else 86)))
             } else {
-                addView(createText(entry, maxLines = if (expanded) 8 else 4))
+                val pieces = piecesOf(entry).let { if (expanded) it else it.take(PIECES_WHEN_CLOSED) }
+                addView(createText(entry, maxLines = if (expanded) 8 else 4 - pieces.size))
+                for (piece in pieces) {
+                    addView(createPiece(piece, palette.background).apply {
+                        contentDescription = context.getString(R.string.paste_copied, piece)
+                        followFinger(this, entry, this@column) { pasteText(piece) }
+                    }, fullWidth().apply { topMargin = dp(4) })
+                }
                 addView(createTextFooter(entry), fullWidth().apply { topMargin = dp(4) })
             }
             if (expanded) addView(createActions(entry), fullWidth().apply { topMargin = dp(8) })
         }
+        followFinger(card, entry, card) { paste(entry, card) }
+        return card
+    }
+
+    /** Whatever part of its [card] a finger lands on, a clip is held and thrown away as one; a tap is for [touched] alone. */
+    private fun followFinger(touched: View, entry: ClipboardHistory.Entry, card: View, onTap: () -> Unit) {
         // For screen readers, whose taps are no touches; the touch listener below handles fingers.
-        card.setOnClickListener { paste(entry, card) }
-        card.setOnLongClickListener {
+        touched.setOnClickListener { onTap() }
+        touched.setOnLongClickListener {
             toggleActions(entry)
             true
         }
-        card.setOnTouchListener(ClipGestures(card, object : ClipGestures.Listener {
+        touched.setOnTouchListener(ClipGestures(card, object : ClipGestures.Listener {
             override fun onTouched() {
                 cardTouched = true
             }
             override fun onReleased() = releaseCard()
-            override fun onTap() = paste(entry, card)
+            override fun onTap() = onTap()
             override fun onHold() {
                 host.haptic(HapticFeedbackConstants.LONG_PRESS)
                 unfreeze()
@@ -217,7 +277,6 @@ internal class ClipboardPanel(
                 refresh()
             }
         }))
-        return card
     }
 
     private fun createPicture(entry: ClipboardHistory.Entry, fileName: String) = FrameLayout(context).apply {
@@ -286,7 +345,13 @@ internal class ClipboardPanel(
         host.switchTo(Panel.NONE)
     }
 
+    private fun pasteText(text: String) {
+        host.perform(CommitText(text))
+        host.tapTo(Panel.NONE)
+    }
+
     private companion object {
         const val TICK_MS = 15_000L
+        const val PIECES_WHEN_CLOSED = 2
     }
 }

@@ -92,9 +92,12 @@ one each sentence is in. It can also remember a language for each app.
   own look; draw on it with a marker, a highlighter, a dashed line or neon, and an eraser to fix it; add a border, a
   background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
   backward or back and forth, with layers that come in and go when you want and move by themselves, even over a still
-  photo. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
+  photo. A drawing can trace itself, stroke after stroke, in the time you give it. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
 - **Sticker templates:** save the texts, layers, border, colors and motion of a sticker, and one tap puts them on any other
-  photo or video. Each template is shown on the picture you are working on, before you pick it.
+  photo or video. Each template is shown on the picture you are working on, before you pick it. Share one as a file, with
+  or without the photos in it, or keep them all in the backup of your stickers.
+- **Many stickers at once:** pick up to 30 photos, GIFs and videos together, and a template, a shape or a text goes on
+  all of them, each on show as it will come out.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be

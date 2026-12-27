@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
@@ -36,12 +37,15 @@ internal class StickerPreview(
     var moving: MovingPicture? = null
         set(value) {
             field = value
+            drawn = null
             movingScale = if (value == null) 1f else minOf(1f, MAX_MOVING_PX / maxOf(value.width, value.height))
             picture = value?.let {
                 Bitmap.createBitmap((it.width * movingScale).toInt().coerceAtLeast(1), (it.height * movingScale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             }
         }
     private var movingScale = 1f
+    /** What [picture] has, of a collage. */
+    private var drawn: Collage? = null
 
     /** What [picture] comes from, if it is a video. */
     var player: ClipPlayer? = null
@@ -49,6 +53,8 @@ internal class StickerPreview(
 
     private val card = context.roundedBox(context.uiColor(R.color.key_action_bg), 12)
     private val line = Path()
+    /** Apart from [line], which is on show before a finger draws. */
+    private val way = Path()
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -56,6 +62,7 @@ internal class StickerPreview(
         strokeWidth = context.dp(3).toFloat()
         color = context.uiColor(R.color.key_enter_bg)
     }
+    private val dots = DashPathEffect(floatArrayOf(1f, context.dp(8).toFloat()), 0f)
     private val xs = SampleBuffer(256)
     private val ys = SampleBuffer(256)
     private var lastX = 0f
@@ -97,15 +104,57 @@ internal class StickerPreview(
         canvas.clipRect(0f, 0f, stickerWidth, stickerHeight)
         draft.shown.draw(canvas, stickerWidth, stickerHeight, picture, moment)
         if (draft.drawing) return canvas.drawPath(line, linePaint)
+        if (draft.arranging) return drawCell(canvas, picture)
         val picked = draft.design.layers.getOrNull(draft.picked)
         if (picked == null || draft.inking) return
-        if (moment != null && picked.timing.shownAt(moment) == 0f) {
-            // Faint while it is not there, for a finger to find it.
-            canvas.saveLayerAlpha(null, 70)
-            picked.draw(canvas, stickerWidth, stickerHeight)
+        if (moment != null && picked.travel != null) return drawTravel(canvas, picked)
+        if (moment != null && picked.timing.shownAt(moment) == 0f) drawFaint(canvas, picked)
+        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+    }
+
+    /** A line around the picture of a collage being changed. */
+    private fun drawCell(canvas: Canvas, picture: Bitmap) {
+        val place = draft.collage?.places?.getOrNull(draft.cell) ?: return
+        val scale = draft.shown.scale(stickerWidth, stickerHeight, picture)
+        val left = stickerWidth / 2 + (place.left - picture.width / 2) * scale
+        val top = stickerHeight / 2 + (place.top - picture.height / 2) * scale
+        canvas.drawRect(left, top, left + place.width * scale, top + place.height * scale, linePaint)
+    }
+
+    /** The picture of a collage a finger is on; -1 for none. */
+    private fun cellUnder(event: MotionEvent, picture: Bitmap): Int {
+        val scale = draft.shown.scale(stickerWidth, stickerHeight, picture)
+        return draft.collage?.cellAt(
+            (stickerX(event.x) - stickerWidth / 2) / scale + picture.width / 2, (stickerY(event.y) - stickerHeight / 2) / scale + picture.height / 2
+        ) ?: -1
+    }
+
+    /** Where it is not at the moment, for a finger to find it. */
+    private fun drawFaint(canvas: Canvas, layer: StickerLayer) {
+        canvas.saveLayerAlpha(null, 70)
+        layer.draw(canvas, stickerWidth, stickerHeight)
+        canvas.restore()
+    }
+
+    /** The way [layer] goes, and both its ends: a finger moves the one with the frame. */
+    private fun drawTravel(canvas: Canvas, layer: StickerLayer) {
+        way.rewind()
+        for (i in 0..WAY_POINTS) {
+            val (x, y) = layer.centerAt(stickerWidth, stickerHeight, i / WAY_POINTS.toFloat())
+            if (i == 0) way.moveTo(x, y) else way.lineTo(x, y)
+        }
+        linePaint.pathEffect = dots
+        canvas.drawPath(way, linePaint)
+        linePaint.pathEffect = null
+        val (startX, startY) = layer.center(stickerWidth, stickerHeight)
+        val (endX, endY) = layer.arrival(stickerWidth, stickerHeight)
+        for (arrival in listOf(false, true)) {
+            canvas.save()
+            if (arrival) canvas.translate(endX - startX, endY - startY)
+            drawFaint(canvas, layer)
+            if (arrival == draft.arriving) layer.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
             canvas.restore()
         }
-        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
     }
 
     /** Where what is on show is, of all the sticker will last; null for a still one. */
@@ -122,8 +171,12 @@ internal class StickerPreview(
 
     private fun showMoment(moving: MovingPicture, picture: Bitmap, moment: StickerLayer.Moment?) {
         val clip = draft.clip
+        // A collage that does not move is drawn again only as it changes.
+        if (moving.durationMs == 0 && drawn === draft.collage) return
+        drawn = draft.collage
         picture.eraseColor(0)
         val canvas = Canvas(picture).apply { scale(movingScale, movingScale) }
+        if (moving.durationMs == 0) return moving.draw(canvas, 0)
         moving.draw(canvas, if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.layersMove) {
             (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
         } else if (moving.goesBack) {
@@ -141,12 +194,19 @@ internal class StickerPreview(
         val picture = picture ?: return super.onTouchEvent(event)
         measureSticker(picture)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val draws = draft.drawing || draft.inking
+            if (draft.arranging) {
+                val cell = cellUnder(event, picture)
+                if (cell < 0) return super.onTouchEvent(event)
+                draft.touchCell(cell)
+            }
+            val draws = draft.drawing || draft.inking || draft.arranging
             held = if (draws) -1 else layerUnder(event)
             if (!draws && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
             // The page would scroll under it.
             parent.requestDisallowInterceptTouchEvent(true)
             if (held >= 0 && held != draft.picked) onPick(held)
+            // Of its two ends, the one already chosen if they are both there.
+            else if (held >= 0 && !isAt(event, draft.arriving) && isAt(event, !draft.arriving)) draft.arriving = !draft.arriving
         }
         when {
             // Another finger may have chosen to move the drawing: this one would make it jump.
@@ -163,11 +223,25 @@ internal class StickerPreview(
     private fun layerUnder(event: MotionEvent): Int {
         val slack = context.dp(10).toFloat()
         val moment = momentNow()
+        val layers = draft.design.layers
+        val isOnPicked = isAt(event, arrival = false) || isAt(event, arrival = true)
+        // Both ends of its way are on show over the others.
+        if (isOnPicked && moment != null && layers[draft.picked].travel != null) return draft.picked
         // The ones added last are over the others.
-        return draft.design.layers.withIndex().indexOfLast { (i, layer) ->
-            (i == draft.picked || moment == null || layer.timing.shownAt(moment) > 0) &&
-                layer.isUnder(stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, slack)
+        return layers.withIndex().indexOfLast { (i, layer) ->
+            if (i == draft.picked) isOnPicked
+            else (moment == null || layer.timing.shownAt(moment) > 0) && layer.isUnder(
+                stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, slack,
+                if (moment == null) layer.center(stickerWidth, stickerHeight) else layer.centerAt(stickerWidth, stickerHeight, layer.timing.passedAt(moment))
+            )
         }
+    }
+
+    /** Whether a finger is on the layer picked, where it starts from or where it arrives. */
+    private fun isAt(event: MotionEvent, arrival: Boolean): Boolean {
+        val layer = draft.design.layers.getOrNull(draft.picked) ?: return false
+        val place = if (arrival && draft.motion != null) layer.arrival(stickerWidth, stickerHeight) else layer.center(stickerWidth, stickerHeight)
+        return layer.isUnder(stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, context.dp(10).toFloat(), place)
     }
 
     private fun drag(event: MotionEvent) {
@@ -186,7 +260,7 @@ internal class StickerPreview(
                     val angle = angle(event)
                     val span = span(event)
                     // From where it started: a whole size at a time, slow fingers would never change it.
-                    if (held >= 0) draft.changeLayer(held) { turned(angle - lastAngle).resized(firstSizePct * span / firstSpan) }
+                    if (held >= 0) draft.changePlace(held) { turned(angle - lastAngle).resized(firstSizePct * span / firstSpan) }
                     else movePicture(0f, 0f, span / lastSpan)
                     lastAngle = angle
                     lastSpan = span
@@ -202,7 +276,7 @@ internal class StickerPreview(
                 return
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (held >= 0) draft.changeLayer(held) { settled(stickerWidth, stickerHeight) }
+                if (held >= 0) draft.changePlace(held) { settled(stickerWidth, stickerHeight) }
                 onSettled()
             }
         }
@@ -216,11 +290,16 @@ internal class StickerPreview(
     private fun span(event: MotionEvent) = hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0)).coerceAtLeast(1f)
 
     private fun move(dx: Float, dy: Float) {
-        if (held >= 0) draft.changeLayer(held) { moved(dx, dy, stickerWidth, stickerHeight) } else movePicture(dx, dy, 1f)
+        if (held >= 0) draft.changePlace(held) { moved(dx, dy, stickerWidth, stickerHeight) } else movePicture(dx, dy, 1f)
     }
 
     private fun movePicture(dx: Float, dy: Float, scale: Float) {
         val picture = picture ?: return
+        if (draft.arranging) {
+            val shown = draft.shown.scale(stickerWidth, stickerHeight, picture)
+            draft.collage = draft.collage?.moved(draft.cell, dx / shown, dy / shown, scale)
+            return
+        }
         val design = draft.design
         val frame = design.cut as? StickerCut.Frame ?: return
         val wide = design.turn.width(picture.width, picture.height)
@@ -329,5 +408,6 @@ internal class StickerPreview(
 
     private companion object {
         const val MAX_MOVING_PX = 1024f
+        const val WAY_POINTS = 120
     }
 }

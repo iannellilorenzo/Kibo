@@ -57,21 +57,56 @@ internal data class StickerText(val written: String, val look: Look, val isEmoji
         override val height = layout.height.toFloat()
         override val padding = paint.textSize * 0.18f
 
-        override fun draw(canvas: Canvas, ms: Int, traced: Float) {
+        override fun draw(canvas: Canvas, ms: Int, entrance: StickerLayer.Entrance, shown: Float) {
+            val pieces = if (shown < 1) TextPieces.of(layout.text.toString(), entrance) else null
+            fun drawText(color: Int) {
+                paint.color = color
+                if (pieces == null) layout.draw(canvas) else drawPieces(canvas, pieces, shown)
+            }
             val edge = if (look.edge != 0) look.edge else readableOn(look.color)
             if (look.style == Style.PLATE) drawAround(canvas, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edge })
             canvas.translate(-layout.width / 2f, -height / 2)
             if (look.style == Style.OUTLINE) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = paint.textSize * 0.16f
-                paint.color = edge
-                layout.draw(canvas)
+                drawText(edge)
             }
             if (look.style == Style.SHADOW) paint.setShadowLayer(paint.textSize * 0.12f, paint.textSize * 0.05f, paint.textSize * 0.07f, edge)
             paint.style = Paint.Style.FILL
-            paint.color = look.color
-            layout.draw(canvas)
+            drawText(look.color)
             paint.clearShadowLayer()
+        }
+
+        /** Each where the whole has it, and shaped as among the others. */
+        private fun drawPieces(canvas: Canvas, pieces: TextPieces, shown: Float) {
+            val opaque = paint.alpha
+            for ((i, piece) in pieces.withIndex()) {
+                val part = pieces.shownAt(i, shown)
+                if (part == 0f) continue
+                val left = 1 - part
+                paint.alpha = (opaque * part).toInt()
+                val below = left * left * left * pieces.rise * paint.textSize
+                var from = piece.first
+                while (from <= piece.last) from = drawRun(canvas, from, piece.last + 1, below)
+            }
+            paint.alpha = opaque
+        }
+
+        /** Draws from [from] on, up to [end], what is on one line and goes one way, and tells where it stopped: a word may be on two lines. */
+        private fun drawRun(canvas: Canvas, from: Int, end: Int, below: Float): Int {
+            val line = layout.getLineForOffset(from)
+            val lineStart = layout.getLineStart(line)
+            val lineEnd = layout.getLineEnd(line)
+            val isRtl = layout.isRtlCharAt(from)
+            var to = from + 1
+            while (to < minOf(end, lineEnd) && layout.isRtlCharAt(to) == isRtl) to++
+            // Where text turns against its paragraph, the primary one is where what comes before it ends.
+            val isAgainst = isRtl != (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT)
+            val start = if (isAgainst) layout.getSecondaryHorizontal(from) else layout.getPrimaryHorizontal(from)
+            // Text that goes left starts from its right.
+            val width = if (isRtl) paint.getRunAdvance(layout.text, from, to, lineStart, lineEnd, true, to) else 0f
+            canvas.drawTextRun(layout.text, from, to, lineStart, lineEnd, start - width, layout.getLineBaseline(line) + below, isRtl, paint)
+            return to
         }
     }
 

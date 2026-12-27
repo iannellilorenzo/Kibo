@@ -169,8 +169,13 @@ internal object Stickers {
                     else addSound(context, sticker, MovingPicture.of(frames), frames.stepMs) { StickerSound.read(track, clip.fromMs, length, clip) }
                 }
             }
-            val read = read(context, picture, design, SIDE_PX)
             fun toGif(moving: MovingPicture) = MovingGif.of(moving, design, clip, MOVING_SIDES_PX, MAX_ANIMATED_BYTES, onProgress).second
+            Collage.open(context, picture)?.picture()?.let { collage ->
+                prepareProject(movesAs = null)
+                val sticker = if (wanted == null && collage.still != null) keep(STILL, still(collage.still, design)) else keep(MOVING_GIF, toGif(collage))
+                return withSound(context, sound, clip, sticker, collage.durationMs)
+            }
+            val read = read(context, picture, design, SIDE_PX)
             if (read.movesAs == null) {
                 if (wanted != null || !design.changesNothing) prepareProject(movesAs = null)
                 val sticker = if (wanted == null) keep(STILL, still(read.bitmap, design))

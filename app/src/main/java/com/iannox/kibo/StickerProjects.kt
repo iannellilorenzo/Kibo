@@ -98,6 +98,7 @@ internal class StickerProject(
             .put("x", layer.x).put("y", layer.y).put("sizePct", layer.sizePct).put("angle", layer.angle).put("opacityPct", layer.opacityPct)
             .put("fromPct", layer.timing.fromPct).put("lengthPct", layer.timing.lengthPct)
             .put("entrance", layer.timing.entrance.name).put("leavesToo", layer.timing.leavesToo).put("entranceMs", layer.timing.entranceMs)
+            .put("travel", layer.travel?.let(::write))
             .apply {
                 when (val content = layer.content) {
                     is StickerText -> put("written", content.written).put("isEmoji", content.isEmoji).put("font", content.look.font)
@@ -107,6 +108,15 @@ internal class StickerProject(
                     is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
                 }
             }
+
+        private fun write(travel: Travel) = JSONObject()
+            .put("x", travel.x).put("y", travel.y).put("way", travel.way.name).put("bendPct", travel.bendPct)
+            .put("bounces", travel.bounces).put("takesPct", travel.takesPct).put("returns", travel.returns)
+
+        private fun readTravel(of: JSONObject) = Travel(
+            of.float("x"), of.float("y"), Travel.Way.valueOf(of.getString("way")), of.getInt("bendPct"),
+            of.getInt("bounces"), of.getInt("takesPct"), of.getBoolean("returns")
+        )
 
         private fun write(stroke: Stroke) = JSONObject().put("color", stroke.color).put("width", stroke.width).put("brush", stroke.brush.name)
             .put("xs", JSONArray(stroke.xs.toFloatArray().toList())).put("ys", JSONArray(stroke.ys.toFloatArray().toList()))
@@ -126,7 +136,7 @@ internal class StickerProject(
                 else -> readText(of, typeface)
             },
             x = of.float("x"), y = of.float("y"), sizePct = of.getInt("sizePct"), angle = of.float("angle"), opacityPct = of.getInt("opacityPct"),
-            timing = readTiming(of)
+            timing = readTiming(of), travel = of.optJSONObject("travel")?.let(::readTravel)
         )
 
         private fun readTiming(of: JSONObject): StickerLayer.Timing {
@@ -164,6 +174,7 @@ internal class StickerProject(
             // A drawing may have its middle past the edges.
             layer.x in -10f..10f && layer.y in -10f..10f && layer.angle in -360f..360f &&
             layer.timing.run { fromPct in 0..100 && lengthPct in 1..100 && entranceMs in 1..StickerClip.MAX_MS } &&
+            layer.travel?.run { x in -10f..10f && y in -10f..10f && bendPct in -100..100 && bounces in Travel.BOUNCES && takesPct in 1..100 } != false &&
             when (val content = layer.content) {
                 is StickerText -> content.written.length <= StickerText.MAX_LENGTH
                 is StickerPhoto -> content.speedPct in 0..200 && isSound(content.design)
@@ -258,14 +269,16 @@ internal object StickerProjects {
 
     private fun copySource(context: Context, picture: Uri, movesAs: String?, folder: File) {
         val isVideo = Stickers.isVideo(context, picture)
+        val isCollage = Collage.isOne(context, picture)
         val ending = when {
             isVideo -> "mp4"
+            isCollage -> Collage.ENDING
             movesAs == Stickers.GIF -> "gif"
             else -> "webp"
         }
         val source = File(folder, "$SOURCE.$ending")
         // Saved anew each time, a picture would lose some quality each time.
-        if (!isVideo && movesAs == null && !KiboClipboardProvider.isFrom(context, picture)) {
+        if (!isVideo && !isCollage && movesAs == null && !KiboClipboardProvider.isFrom(context, picture)) {
             return source.writeBytes(Stickers.webp(Stickers.preview(context, picture, SOURCE_PX).bitmap))
         }
         context.openMedia(picture).use { file ->

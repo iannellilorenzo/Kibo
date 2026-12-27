@@ -18,7 +18,9 @@ internal data class StickerLayer(
     /** In degrees, clockwise. */
     val angle: Float = 0f,
     val opacityPct: Int = 100,
-    val timing: Timing = Timing()
+    val timing: Timing = Timing(),
+    /** Null if it stays where it is. */
+    val travel: Travel? = null
 ) {
     sealed interface Content {
         /** Whether no part of it goes past the edges of the sticker: 0 and 1 are then against them. */
@@ -40,8 +42,11 @@ internal data class StickerLayer(
         /** How far from it [drawAround] goes. */
         val padding: Float
 
-        /** As it is [ms] after it came on, with its middle at the origin. Of a drawing, only the part already [traced]: 1 for all. */
-        fun draw(canvas: Canvas, ms: Int, traced: Float)
+        /**
+         * As it is [ms] after it came on, with its middle at the origin. [entrance] is only for those that go through what
+         * is in it, piece after piece, of which [shown] is there: 1 for all.
+         */
+        fun draw(canvas: Canvas, ms: Int, entrance: Entrance, shown: Float)
 
         /** The box that holds it, with the same middle. */
         fun drawAround(canvas: Canvas, paint: Paint) {
@@ -62,7 +67,17 @@ internal data class StickerLayer(
         SLIDE(R.string.entrance_slide),
         SPIN(R.string.entrance_spin),
         /** As if a finger was drawing it: only for a [StickerDrawing]. */
-        TRACE(R.string.entrance_trace, usualMs = 2_000)
+        TRACE(R.string.entrance_trace, usualMs = 2_000),
+        /** A letter at a time, or a word: only for a [StickerText]. */
+        TYPE(R.string.entrance_type, usualMs = 1_600),
+        WORDS(R.string.entrance_words, usualMs = 1_600),
+        WAVE(R.string.entrance_wave, usualMs = 1_200);
+
+        fun suits(content: Content) = when (this) {
+            TRACE -> content is StickerDrawing
+            TYPE, WORDS, WAVE -> content is StickerText && !content.isEmoji
+            else -> true
+        }
     }
 
     /** When it is seen, in hundredths of what the sticker lasts, so that it holds as that changes. */
@@ -83,14 +98,22 @@ internal data class StickerLayer(
 
         private fun firstStep(moment: Moment) = stepAt(fromPct, moment).coerceAtMost(moment.steps - 1)
 
+        // Of a short sticker so small a part may be less than a step: it is seen for one.
+        private fun endStep(moment: Moment) = stepAt(minOf(fromPct + lengthPct, 100), moment).coerceAtLeast(firstStep(moment) + 1)
+
+        /** How much of the time it is seen for is gone: 0 at its first step, 1 at the last. */
+        fun passedAt(moment: Moment): Float {
+            val from = firstStep(moment)
+            return ((moment.step - from) / (endStep(moment) - 1 - from).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        }
+
         /** For how long it has been there. */
         fun agedAt(moment: Moment) = (moment.step - firstStep(moment)) * moment.stepMs
 
         /** From 0, not there, to 1, all there. */
         fun shownAt(moment: Moment): Float {
             val from = firstStep(moment)
-            // Of a short sticker so small a part may be less than a step: it is seen for one.
-            val to = stepAt(minOf(fromPct + lengthPct, 100), moment).coerceAtLeast(from + 1)
+            val to = endStep(moment)
             if (moment.step !in from until to) return 0f
             if (entrance == Entrance.NONE) return 1f
             // For the rest of the time it is all there.
@@ -99,6 +122,13 @@ internal data class StickerLayer(
             val entered = (moment.step - from + 1) / length
             return minOf(entered, if (leavesToo) (to - moment.step) / length else 1f, 1f)
         }
+    }
+
+    /** [change] made to where it arrives, for what moves it by where it is. */
+    fun atArrival(change: StickerLayer.() -> StickerLayer): StickerLayer {
+        val travel = travel ?: return change()
+        val changed = copy(x = travel.x, y = travel.y).change()
+        return changed.copy(x = x, y = y, travel = travel.copy(x = changed.x, y = changed.y))
     }
 
     fun resized(pct: Float) = copy(sizePct = pct.roundToInt().coerceIn(SIZES_PCT))
@@ -133,8 +163,18 @@ internal data class StickerLayer(
         return content.lay(width, height, sizePct).also { laid = it }
     }
 
-    /** Where the middle of it is, on a sticker of that size. */
-    fun center(width: Float, height: Float): Pair<Float, Float> {
+    /** Where the middle of it is, on a sticker of that size: where it starts from, if it travels. */
+    fun center(width: Float, height: Float) = center(width, height, x, y)
+
+    fun arrival(width: Float, height: Float) = center(width, height, travel?.x ?: x, travel?.y ?: y)
+
+    /** Once [passed] of the time it is seen for is gone, from 0 to 1. */
+    fun centerAt(width: Float, height: Float, passed: Float): Pair<Float, Float> {
+        val start = center(width, height)
+        return travel?.at(passed, start, arrival(width, height)) ?: start
+    }
+
+    private fun center(width: Float, height: Float, x: Float, y: Float): Pair<Float, Float> {
         if (!content.staysInside) return x * width to y * height
         val laid = lay(width, height)
         val margin = marginOf(width, height)
@@ -149,10 +189,17 @@ internal data class StickerLayer(
             within(y * height, height, laid.height * across + laid.width * up)
     }
 
-    /** Whether a finger there, on a sticker of that size, is on it: [slack] pixels off is still so. */
-    fun isUnder(touchX: Float, touchY: Float, width: Float, height: Float, slack: Float): Boolean {
+    /** Whether a finger there, on a sticker of that size, is on it when it is at [center]: [slack] pixels off is still so. */
+    fun isUnder(
+        touchX: Float,
+        touchY: Float,
+        width: Float,
+        height: Float,
+        slack: Float,
+        center: Pair<Float, Float> = center(width, height)
+    ): Boolean {
         val laid = lay(width, height)
-        val (centerX, centerY) = center(width, height)
+        val (centerX, centerY) = center
         val turned = -angle * PI.toFloat() / 180
         val dx = touchX - centerX
         val dy = touchY - centerY
@@ -165,14 +212,14 @@ internal data class StickerLayer(
         val shown = if (moment == null) 1f else timing.shownAt(moment)
         if (shown == 0f) return
         val laid = lay(width, height)
-        val (centerX, centerY) = center(width, height)
+        val (centerX, centerY) = if (moment == null) center(width, height) else centerAt(width, height, timing.passedAt(moment))
         val left = 1 - shown
         // Fast at first, and slower as it gets there.
         val far = left * left * left
         val saved = canvas.save()
         canvas.translate(centerX, centerY)
         when (timing.entrance) {
-            Entrance.NONE, Entrance.FADE, Entrance.TRACE -> Unit
+            Entrance.NONE, Entrance.FADE, Entrance.TRACE, Entrance.TYPE, Entrance.WORDS, Entrance.WAVE -> Unit
             // A little larger than it is, before it settles.
             Entrance.GROW -> (1 - 2.7f * far + 1.7f * left * left).let { canvas.scale(it, it) }
             // From below the sticker.
@@ -185,7 +232,7 @@ internal data class StickerLayer(
         canvas.rotate(angle)
         val opacity = opacityPct / 100f * (if (timing.entrance == Entrance.FADE) shown else 1f)
         if (opacity < 1) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
-        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment), if (timing.entrance == Entrance.TRACE) shown else 1f)
+        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment), timing.entrance, shown)
         canvas.restoreToCount(saved)
     }
 
@@ -234,7 +281,7 @@ internal data class StickerPhoto(
             override val height = tall.toFloat()
             override val padding = side * 0.04f
 
-            override fun draw(canvas: Canvas, ms: Int, traced: Float) {
+            override fun draw(canvas: Canvas, ms: Int, entrance: StickerLayer.Entrance, shown: Float) {
                 canvas.translate(-this.width / 2, -this.height / 2)
                 design.draw(canvas, this.width, this.height, picture.at(ms * speedPct / 100))
             }

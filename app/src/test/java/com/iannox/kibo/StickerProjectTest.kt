@@ -52,7 +52,8 @@ class StickerProjectTest {
     fun soDoALayerAndItsPicture() {
         val timing = StickerLayer.Timing(10, 60, StickerLayer.Entrance.SPIN, leavesToo = true, entranceMs = 1400)
         val photo = StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), StickerPhoto.Kind.VIDEO, StickerDesign(borderPct = 2), speedPct = 50)
-        val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing)
+        val travel = Travel(0.7f, 0.1f, Travel.Way.BOUNCING, bendPct = -20, bounces = 5, takesPct = 60, returns = true)
+        val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing, travel)
         val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
         val content = again.content as StickerPhoto
         assertArrayEquals(photo.picture.file, content.picture.file)
@@ -111,6 +112,8 @@ class StickerProjectTest {
         assertEquals("ink nowhere", false, sound(StickerDrawing(listOf(Stroke(0, 10f).apply { add(Float.NaN, 0f) }))))
         assertEquals(false, sound(StickerDrawing()) { copy(sizePct = 100_000) })
         assertEquals(false, sound(StickerDrawing()) { copy(x = Float.NaN) })
+        assertEquals(false, sound(StickerDrawing()) { copy(travel = Travel(0f, 0f, takesPct = 0)) })
+        assertEquals(false, sound(StickerDrawing()) { copy(travel = Travel(0f, 0f, bounces = 1_000_000)) })
         assertEquals(false, sound(photo.copy(design = StickerDesign(borderPct = 5000))))
         assertEquals(false, sound(StickerDesign(layers = List(11) { StickerLayer(StickerDrawing()) })))
         assertEquals(false, sound(StickerDesign(StickerCut.Outline(floatArrayOf(), floatArrayOf()))))

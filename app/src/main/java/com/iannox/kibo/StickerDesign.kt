@@ -52,7 +52,7 @@ internal data class StickerDesign(
     val changesNothing get() = copy(borderColor = PLAIN.borderColor) == PLAIN
 
     /** Whether what is over it changes as it moves. */
-    val layersMove get() = layers.any { !it.timing.isAlways || it.content.moves }
+    val layersMove get() = layers.any { !it.timing.isAlways || it.content.moves || it.travel != null }
 
     /** Without the layers whose pictures are broken, which it is slow to find out. Not for the main thread. */
     fun readable() = copy(layers = layers.filter { (it.content as? StickerPhoto)?.picture?.canBeRead() != false })

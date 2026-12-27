@@ -177,6 +177,14 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         val isText = layer.words != null
         if (isText) KiboPrefs.CAPTION_SIZE_PCT.set(this, layer.sizePct)
         placeRows.removeAllViews()
+        val travel = layer.travel.takeIf { draft.motion != null }
+        if (travel != null) {
+            val ends = listOf(false to getString(R.string.travel_start), true to getString(R.string.travel_end))
+            placeRows.addView(titledChoice(R.string.travel_ends, R.string.travel_ends_desc, choiceButtons(ends, draft.arriving, radiusDp = 20) {
+                draft.arriving = it
+                refresh()
+            }).below())
+        }
         placeRows.addView(slider(
             R.string.layer_size, if (layer.content.staysInside) R.string.layer_size_desc else R.string.layer_size_photo_desc,
             HeldValue(StickerLayer.SIZES_PCT.first, StickerLayer.SIZES_PCT.last, layer.sizePct) {
@@ -190,9 +198,10 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         ).below())
         // Also for those who can not drag it there. What may go past the edges would be half out against them.
         val (top, bottom) = if (layer.content.staysInside) 0f to 1f else 0.25f to 0.75f
-        placeRows.addView(evenRows(listOf(top to R.string.place_top, 0.5f to R.string.place_middle, bottom to R.string.place_bottom).map { (y, name) ->
-            choiceButton(getString(name), layer.x == 0.5f && layer.y == y) {
-                change { copy(x = 0.5f, y = y) }
+        val (x, y) = if (travel != null && draft.arriving) travel.x to travel.y else layer.x to layer.y
+        placeRows.addView(evenRows(listOf(top to R.string.place_top, 0.5f to R.string.place_middle, bottom to R.string.place_bottom).map { (place, name) ->
+            choiceButton(getString(name), x == 0.5f && y == place) {
+                draft.changePlace(draft.picked) { copy(x = 0.5f, y = place) }
                 refresh()
             }
         }).single().below())
@@ -287,7 +296,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         val entrances = column()
         fun showEntrances(picked: StickerLayer.Entrance) {
             entrances.removeAllViews()
-            val some = StickerLayer.Entrance.entries.filter { it != StickerLayer.Entrance.TRACE || layer.content is StickerDrawing }
+            val some = StickerLayer.Entrance.entries.filter { it.suits(layer.content) }
             evenRows(some.map {
                 choiceButton(getString(it.label), it == picked) {
                     changeTiming { entering(it) }
@@ -300,6 +309,45 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         view.addView(entrances)
         view.addView(length.below())
         view.addView(leaves.below())
+        addTravel(layer)
+    }
+
+    /** Where it goes while it is seen, and how. */
+    private fun addTravel(layer: StickerLayer) = with(activity) {
+        val rows = column()
+        fun changeTravel(change: Travel.() -> Travel) = change { copy(travel = travel?.change()) }
+        fun percent(pct: Int) = getString(R.string.percent, pct)
+        fun showRows() {
+            val travel = draft.design.layers[draft.picked].travel
+            rows.removeAllViews()
+            val ways = listOf(null) + Travel.Way.entries
+            rows.addView(titledChoice(R.string.travel, R.string.travel_desc, choiceButtons(
+                ways.map { it to getString(it?.label ?: R.string.travel_none) }, travel?.way, radiusDp = 20
+            ) { way ->
+                change { copy(travel = way?.let { this.travel?.copy(way = it) ?: Travel.from(x, y, it) }) }
+                // From here on, what is left to choose is where it goes.
+                draft.arriving = way != null
+                showRows()
+                refresh()
+            }))
+            if (travel == null) return
+            if (travel.way == Travel.Way.CURVED) rows.addView(slider(
+                R.string.travel_bend, R.string.travel_bend_desc, HeldValue(-100, 100, travel.bendPct) { changeTravel { copy(bendPct = it) } },
+                step = 10, display = ::percent
+            ).below())
+            if (travel.way == Travel.Way.BOUNCING) rows.addView(slider(
+                R.string.travel_bounces, R.string.travel_bounces_desc,
+                HeldValue(Travel.BOUNCES.first, Travel.BOUNCES.last, travel.bounces) { changeTravel { copy(bounces = it) } }, step = 1, display = { "$it" }
+            ).below())
+            rows.addView(slider(R.string.travel_takes, R.string.travel_takes_desc, HeldValue(10, 100, travel.takesPct) {
+                changeTravel { copy(takesPct = it) }
+            }, step = 10, display = ::percent).below())
+            rows.addView(toggleRow(R.string.travel_returns, R.string.travel_returns_desc, materialSwitch(travel.returns) {
+                changeTravel { copy(returns = it) }
+            }).below())
+        }
+        showRows()
+        view.addView(rows.below(16))
     }
 
     private fun addLook(look: StickerText.Look) = with(activity) {

@@ -1,0 +1,211 @@
+package com.iannox.kibo
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
+import android.net.Uri
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A few pictures side by side, that a sticker is made of as if they were one. It has a file of its own, to be changed later. */
+internal data class Collage(
+    val cells: List<Cell>,
+    val grid: Grid = Grid.of(cells.size).first(),
+    val format: Format = Format.SQUARE,
+    /** Between a picture and the next, around them all and of their corners: hundredths of the longer side, but for the last. */
+    val gapPct: Int = 2,
+    val edgePct: Int = 2,
+    /** Of the shorter side of each: at 50 a square one is round. */
+    val roundPct: Int = 0,
+    /** What is seen between them; 0 for nothing. */
+    val color: Int = 0xFFFFFFFF.toInt()
+) {
+    enum class Format(val label: Int, val width: Int, val height: Int) {
+        SQUARE(R.string.collage_square, SIDE_PX, SIDE_PX),
+        TALL(R.string.collage_tall, SIDE_PX * 3 / 4, SIDE_PX),
+        WIDE(R.string.collage_wide, SIDE_PX, SIDE_PX * 3 / 4)
+    }
+
+    /** Where a picture goes, in pixels. */
+    data class Place(val left: Float, val top: Float, val width: Float, val height: Float) {
+        fun has(x: Float, y: Float) = x >= left && x < left + width && y >= top && y < top + height
+    }
+
+    /** Rows of as many pictures as [counts] tells, or columns. The fewer they are in one, the larger. */
+    data class Grid(val counts: List<Int>, val areColumns: Boolean = false) {
+        fun places(width: Float, height: Float, edge: Float, gap: Float): List<Place> {
+            val along = if (areColumns) width else height
+            val across = if (areColumns) height else width
+            val room = along - 2 * edge - gap * (counts.size - 1)
+            val shares = counts.sumOf { 1.0 / it }.toFloat()
+            var at = edge
+            return counts.flatMap { count ->
+                val thick = room / count / shares
+                val long = (across - 2 * edge - gap * (count - 1)) / count
+                val start = at
+                at += thick + gap
+                List(count) { i ->
+                    val from = edge + i * (long + gap)
+                    if (areColumns) Place(start, from, thick, long) else Place(from, start, long, thick)
+                }
+            }
+        }
+
+        companion object {
+            private fun rows(vararg counts: Int) = Grid(counts.toList())
+            private fun columns(vararg counts: Int) = Grid(counts.toList(), areColumns = true)
+
+            private val ALL = listOf(
+                rows(2), columns(2),
+                rows(1, 2), columns(1, 2), rows(2, 1), columns(2, 1), rows(3), columns(3),
+                rows(2, 2), rows(1, 3), columns(1, 3), rows(3, 1), columns(3, 1), rows(1, 2, 1), rows(4), columns(4),
+                rows(2, 3), rows(3, 2), columns(2, 3), columns(3, 2), rows(1, 4), columns(1, 4), rows(1, 2, 2), rows(2, 1, 2),
+                rows(3, 3), rows(2, 2, 2), rows(1, 2, 3), columns(1, 2, 3), rows(3, 2, 1), rows(2, 4), rows(1, 5), columns(1, 5)
+            )
+
+            /** Those for [pictures] of them. */
+            fun of(pictures: Int) = ALL.filter { it.counts.sum() == pictures }
+        }
+    }
+
+    /** What is seen of [picture], which fills its place: [zoom] times larger than it takes, from one edge, 0, to the other, 1. */
+    data class Cell(val picture: LayerPicture, val x: Float = 0.5f, val y: Float = 0.5f, val zoom: Float = 1f) {
+        fun scale(place: Place, width: Int, height: Int) = maxOf(place.width / width, place.height / height) * zoom
+
+        /** Dragged by [dx] and [dy], and made [scale] times larger, in a [place] for a picture of that size. */
+        fun moved(place: Place, width: Int, height: Int, dx: Float, dy: Float, scale: Float): Cell {
+            val shown = scale(place, width, height)
+            fun moved(at: Float, by: Float, hidden: Float) = if (hidden < 1) at else (at - by / hidden).coerceIn(0f, 1f)
+            return copy(
+                x = moved(x, dx, width * shown - place.width),
+                y = moved(y, dy, height * shown - place.height),
+                zoom = (zoom * scale).coerceIn(1f, MAX_ZOOM)
+            )
+        }
+    }
+
+    val width get() = format.width
+    val height get() = format.height
+
+    /** The others start over until the longest one ends; 0 if none moves. */
+    val durationMs get() = cells.maxOf { it.picture.durationMs }
+
+    val places by lazy { grid.places(width.toFloat(), height.toFloat(), SIDE_PX * edgePct / 100f, SIDE_PX * gapPct / 100f) }
+
+    /** Which picture is there; -1 for none. */
+    fun cellAt(x: Float, y: Float) = places.indexOfFirst { it.has(x, y) }
+
+    fun moved(i: Int, dx: Float, dy: Float, scale: Float) =
+        with(i) { moved(places[i], picture.width, picture.height, dx, dy, scale) }
+
+    fun with(i: Int, change: Cell.() -> Cell) = copy(cells = cells.mapIndexed { at, cell -> if (at == i) cell.change() else cell })
+
+    fun swapped(i: Int, j: Int) = copy(cells = cells.mapIndexed { at, cell ->
+        when (at) {
+            i -> cells[j]
+            j -> cells[i]
+            else -> cell
+        }
+    })
+
+    fun draw(canvas: Canvas, ms: Int) {
+        if (color != 0) canvas.drawColor(color)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        for ((place, cell) in places zip cells) {
+            val picture = cell.picture.at(ms)
+            val scale = cell.scale(place, picture.width, picture.height)
+            paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(
+                        place.left + (place.width - picture.width * scale) * cell.x,
+                        place.top + (place.height - picture.height * scale) * cell.y
+                    )
+                })
+            }
+            val round = minOf(place.width, place.height) * roundPct / 100
+            canvas.drawRoundRect(place.left, place.top, place.left + place.width, place.top + place.height, round, round, paint)
+        }
+    }
+
+    /** As one picture. Not for the main thread. */
+    fun picture(): MovingPicture {
+        if (durationMs > 0) return MovingPicture.of(width, height, durationMs, ::draw)
+        return MovingPicture.of(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), 0) })
+    }
+
+    fun write(to: OutputStream) {
+        val looks = JSONObject()
+            .put("counts", JSONArray(grid.counts)).put("areColumns", grid.areColumns).put("format", format.name)
+            .put("gapPct", gapPct).put("edgePct", edgePct).put("roundPct", roundPct).put("color", color)
+            .put("cells", JSONArray(cells.map { JSONObject().put("x", it.x).put("y", it.y).put("zoom", it.zoom) }))
+        DataOutputStream(to).run {
+            writeUTF(looks.toString())
+            for (cell in cells) {
+                writeInt(cell.picture.file.size)
+                write(cell.picture.file)
+            }
+            flush()
+        }
+    }
+
+    /** Leaves it where a sticker can be made of it. Not for the main thread. */
+    fun keep(context: Context): Uri {
+        val folder = File(context.cacheDir, FOLDER)
+        val old = System.currentTimeMillis() - KEPT_MS
+        folder.listFiles { file -> file.lastModified() < old }?.forEach { it.delete() }
+        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("No folder")
+        val file = File(folder, "${System.nanoTime()}.$ENDING")
+        file.outputStream().buffered().use(::write)
+        return Uri.fromFile(file)
+    }
+
+    companion object {
+        const val SIDE_PX = 1024
+        const val MAX_ZOOM = 5f
+        const val ENDING = "collage"
+        private const val FOLDER = "collages"
+        private const val KEPT_MS = 60 * 60 * 1000L
+        /** How many pictures it can be of. */
+        val SIZES = 2..6
+
+        fun read(from: InputStream): Collage = DataInputStream(from).run {
+            val looks = JSONObject(readUTF())
+            val cells = looks.getJSONArray("cells")
+            val counts = looks.getJSONArray("counts")
+            Collage(
+                List(cells.length()) {
+                    val cell = cells.getJSONObject(it)
+                    Cell(
+                        LayerPicture(ByteArray(readInt()).also(::readFully)),
+                        cell.getDouble("x").toFloat(), cell.getDouble("y").toFloat(), cell.getDouble("zoom").toFloat()
+                    )
+                },
+                Grid(List(counts.length(), counts::getInt), looks.getBoolean("areColumns")), Format.valueOf(looks.getString("format")),
+                looks.getInt("gapPct"), looks.getInt("edgePct"), looks.getInt("roundPct"), looks.getInt("color")
+            )
+        }
+
+        /** What [keep] or [StickerProjects] has there; null for any other picture. Not for the main thread. */
+        fun open(context: Context, picture: Uri): Collage? {
+            if (!isOne(context, picture)) return null
+            val file = context.contentResolver.openInputStream(picture) ?: throw IOException("No longer there")
+            // A broken picture has to be found here, not as the screen draws it.
+            return file.buffered().use(::read).also { one -> one.cells.forEach { it.picture.at(0) } }
+        }
+
+        /** Only of Kibo's own files: no other app has a say in what is in one. */
+        fun isOne(context: Context, picture: Uri) = picture.lastPathSegment.orEmpty().endsWith(".$ENDING") &&
+            (picture.scheme == "file" || KiboClipboardProvider.isFrom(context, picture))
+    }
+}

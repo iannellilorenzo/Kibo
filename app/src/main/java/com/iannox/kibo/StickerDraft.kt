@@ -35,6 +35,40 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
+    /** What the sticker is made of, if it is more pictures. */
+    var collage: Collage? = null
+        set(value) {
+            field = value
+            onChange()
+        }
+
+    /** Whether the finger moves the pictures of [collage]: nothing else is then on show. */
+    var arranging = false
+        set(value) {
+            field = value
+            cell = -1
+        }
+
+    /** Which picture of [collage] is being changed; -1 for none. */
+    var cell = -1
+        set(value) {
+            field = value
+            swapping = false
+        }
+
+    /** Whether the next one touched trades places with that. */
+    var swapping = false
+        set(value) {
+            field = value
+            onChange()
+        }
+
+    /** For a finger on the [i]th picture. */
+    fun touchCell(i: Int) {
+        if (swapping && i != cell) collage = collage?.swapped(cell, i)
+        cell = i
+    }
+
     /** Whether the finger draws the outline of what to keep: the whole picture is then on show, with nothing in its way. */
     var drawing = false
         set(value) {
@@ -49,11 +83,19 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
+    /** Whether what moves the layer picked is for where its [Travel] ends. */
+    var arriving = false
+        set(value) {
+            field = value
+            onChange()
+        }
+
     /** Which of the layers of [design] is being changed; -1 for none. */
     var picked = -1
         set(value) {
             field = value
             inking = false
+            arriving = false
             onChange()
         }
 
@@ -63,8 +105,9 @@ internal class StickerDraft(context: Context) {
 
     val shown get() = when {
         drawing -> StickerDesign(turn = design.turn, tone = design.tone)
+        arranging -> StickerDesign(tone = design.tone)
         // All the time and all of it: a finger draws on what it sees.
-        inking -> withLayer(picked) { copy(timing = StickerLayer.Timing()) }
+        inking -> withLayer(picked) { copy(timing = StickerLayer.Timing(), travel = null) }
         else -> design
     }
 
@@ -97,6 +140,10 @@ internal class StickerDraft(context: Context) {
     fun changeLayer(index: Int, change: StickerLayer.() -> StickerLayer) {
         design = withLayer(index, change)
     }
+
+    /** For what moves it: maybe only where it arrives. */
+    fun changePlace(index: Int, change: StickerLayer.() -> StickerLayer) =
+        changeLayer(index) { if (arriving && index == picked) atArrival(change) else change() }
 
     private fun withLayer(index: Int, change: StickerLayer.() -> StickerLayer) =
         design.copy(layers = design.layers.mapIndexed { i, layer -> if (i == index) layer.change() else layer })

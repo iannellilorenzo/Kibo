@@ -28,12 +28,12 @@ internal data class StickerDrawing(
             override val height = (area?.height ?: 0f) * scale
             override val padding = 10 * scale
 
-            override fun draw(canvas: Canvas, ms: Int, traced: Float) {
+            override fun draw(canvas: Canvas, ms: Int, entrance: StickerLayer.Entrance, shown: Float) {
                 canvas.scale(scale, scale)
                 canvas.translate(-middleX, -middleY)
                 // Or an eraser would go through the sticker too.
                 val saved = if (strokes.any { it.brush == Brush.ERASER }) canvas.saveLayer(null, null) else canvas.save()
-                val parts = if (traced < 1) strokes.partsAt(traced) else null
+                val parts = if (entrance == StickerLayer.Entrance.TRACE && shown < 1) strokes.partsAt(shown) else null
                 for ((i, stroke) in strokes.withIndex()) {
                     val part = parts?.get(i) ?: 1f
                     if (part > 0) stroke.draw(canvas, part)
@@ -62,9 +62,12 @@ internal data class StickerDrawing(
             val area = strokes.area() ?: return layer.copy(content = drawing.copy(strokes = strokes))
             val dx = (area.centerX - drawing.middleX) * scale
             val dy = (area.centerY - drawing.middleY) * scale
+            val right = (dx * across - dy * up) / width
+            val below = (dx * up + dy * across) / height
             return layer.copy(
-                content = StickerDrawing(strokes, area.centerX, area.centerY),
-                x = layer.x + (dx * across - dy * up) / width, y = layer.y + (dx * up + dy * across) / height
+                content = StickerDrawing(strokes, area.centerX, area.centerY), x = layer.x + right, y = layer.y + below,
+                // Where it arrives, none of them moves either.
+                travel = layer.travel?.run { copy(x = x + right, y = y + below) }
             )
         }
     }

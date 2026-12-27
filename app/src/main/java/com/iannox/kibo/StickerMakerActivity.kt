@@ -29,6 +29,12 @@ import java.io.IOException
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: all of them in the ways of a [StickerDraft] at once. */
 class StickerMakerActivity : Activity() {
     private var pictures: List<Uri> = emptyList()
+    /** Those it was opened with, that [pictures] may be a collage of. */
+    private var separate: List<Uri> = emptyList()
+    /** The collage of them, once made. */
+    private var collage: Uri? = null
+    /** As the user left it, going back to [separate]. */
+    private var arranged: Collage? = null
     private var folder = StickerFolders.NONE
     private lateinit var page: LinearLayout
     private lateinit var scrolled: LinearLayout
@@ -47,10 +53,12 @@ class StickerMakerActivity : Activity() {
     private var played: StickerClip? = null
     /** What the video being asked about plays in. */
     private var asked: ClipPlayer? = null
-    /** On show while a video becomes a layer, which is given up once this is another one. */
+    /** On show while a video becomes a layer, or the pictures a collage: given up once this is another one. */
     @Volatile
     private var working: AlertDialog? = null
     private var onScreen = false
+    /** To make them into one sticker, or each into its own: empty if they can not be one. */
+    private lateinit var ways: LinearLayout
     private lateinit var folders: LinearLayout
     /** Empty until what is on show is read. */
     private lateinit var tabs: LinearLayout
@@ -87,6 +95,19 @@ class StickerMakerActivity : Activity() {
             project = StickerProjects.read(this, sticker) ?: return@let
             pictures = listOf(KiboClipboardProvider.getUriForProject(this, source))
         }
+        folder = intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)
+        separate = pictures
+        startWith(pictures)
+    }
+
+    /** From nothing, also if others were being made into stickers. */
+    private fun startWith(pictures: List<Uri>) {
+        this.pictures = pictures
+        video?.player?.release()
+        video = null
+        played = null
+        section = null
+        strip = null
         // One that does not move, if there is any: what makes it move does so to the others too.
         sample = pictures.find { !Stickers.seemsMoving(this, it) } ?: pictures[0]
         draft = StickerDraft(this).apply {
@@ -94,8 +115,9 @@ class StickerMakerActivity : Activity() {
             if (edited != null || pictures.size > 1) design = StickerDesign.PLAIN
             onChange = ::showDraft
         }
-        folder = intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)
+        val written = if (::words.isInitialized) words.text else null
         page = createContent()
+        written?.let(words::setText)
         placeTop()
         setContentView(page)
         readFirst()
@@ -167,6 +189,9 @@ class StickerMakerActivity : Activity() {
         addView(ScrollView(context).apply {
             scrolled = column {
                 setPadding(dp(16), dp(4), dp(16), dp(16))
+                ways = column()
+                addView(ways)
+                showWays()
                 if (pictures.size > 1) addStrip()
                 tabs = column()
                 addView(tabs)
@@ -184,6 +209,53 @@ class StickerMakerActivity : Activity() {
             }
             addView(scrolled)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    }
+
+    private fun showWays() {
+        if (separate.size !in Collage.SIZES) return
+        val isCollage = pictures != separate
+        ways.removeAllViews()
+        ways.addView(choiceButtons(listOf(false to getString(R.string.collage_apart), true to getString(R.string.collage_one)), isCollage, radiusDp = 20) {
+            when {
+                it == isCollage -> Unit
+                it -> makeCollage()
+                else -> {
+                    // Not there until it is read.
+                    arranged = draft.collage ?: arranged
+                    startWith(separate)
+                }
+            }
+        }.apply { setPadding(0, dp(8), 0, dp(4)) })
+    }
+
+    private fun makeCollage() {
+        collage?.let { return startWith(listOf(it)) }
+        video?.player?.pause()
+        val dialog = startWorking(R.string.collage_working) { showWays() }
+        Thread {
+            val made = try {
+                Collage(separate.mapIndexed { i, picture ->
+                    fun tell(done: Float) = tellWorking(dialog, (i + done) / separate.size)
+                    tell(0f)
+                    Collage.Cell(
+                        if (Stickers.isVideo(this, picture)) Stickers.layerVideo(this, picture, StickerClip(), ::tell)
+                        else Stickers.layerPicture(this, picture)
+                    )
+                }).keep(this)
+            } catch (_: Throwable) {
+                null
+            }
+            runOnUiThread {
+                if (isDestroyed || working !== dialog) return@runOnUiThread
+                stopWorking()
+                if (made == null) {
+                    showWays()
+                    return@runOnUiThread tellNotRead()
+                }
+                collage = made
+                startWith(listOf(made))
+            }
+        }.start()
     }
 
     private fun LinearLayout.addStrip() {
@@ -219,6 +291,7 @@ class StickerMakerActivity : Activity() {
 
     private fun readFirst() = Thread {
         val source = sample
+        val draft = draft
         val isVideo = Stickers.isVideo(this, source)
         // Adding what can not be read will say so.
         val length = if (isVideo) durationMs(this, source, "video/") else 0
@@ -229,19 +302,26 @@ class StickerMakerActivity : Activity() {
             isVideo -> durationMs(this, source, "audio/") > 0
             else -> Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
         }
-        val still = try {
-            if (isVideo) null else Stickers.preview(this, source)
+        val collage = try {
+            if (Collage.isOne(this, source)) arranged ?: Collage.open(this, source) else null
         } catch (_: Throwable) {
             null
         }
-        val moving = try {
+        val still = try {
+            if (isVideo || collage != null) null else Stickers.preview(this, source)
+        } catch (_: Throwable) {
+            null
+        }
+        val moving = if (collage != null) shown(collage, draft) else try {
             if (still?.movesAs == null) null else Stickers.moving(this, source)
         } catch (_: Throwable) {
             null
         }
         runOnUiThread {
-            if (isDestroyed) return@runOnUiThread
+            // The user may have gone from many stickers to one meanwhile.
+            if (isDestroyed || draft !== this.draft) return@runOnUiThread
             addButton.isEnabled = true
+            draft.collage = collage
             design?.let { draft.design = it }
             soundAdded = sound?.isAdded == true
             if (moving != null && moving.durationMs > 0) {
@@ -252,20 +332,27 @@ class StickerMakerActivity : Activity() {
                 draft.motion = StickerDraft.Motion(length, hasSound, showsOrder = false)
                 draft.clip = project?.clip ?: StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, length), withSound = hasSound)
             } else {
-                preview.picture = still?.bitmap ?: return@runOnUiThread
+                if (collage != null) preview.moving = moving else preview.picture = still?.bitmap ?: return@runOnUiThread
                 project?.clip?.let(draft::moveStill)
             }
             show(when {
                 // One made before is most often opened again for what is written on it.
                 draft.design.layers.isNotEmpty() -> Tab.LAYERS
+                collage != null -> Tab.COLLAGE
                 pictures.size > 1 && StickerTemplates.all(this).isNotEmpty() -> Tab.TEMPLATES
                 else -> Tab.SHAPE
             })
             waiting?.let(::addLayer)
+            waiting = null
         }
     }.start()
 
+    /** As [draft] has it at each moment. */
+    private fun shown(collage: Collage, draft: StickerDraft) =
+        MovingPicture.of(collage.width, collage.height, collage.durationMs) { canvas, ms -> draft.collage?.draw(canvas, ms) }
+
     private enum class Tab(val label: Int) {
+        COLLAGE(R.string.sticker_tab_collage),
         SHAPE(R.string.sticker_tab_shape),
         LAYERS(R.string.sticker_tab_layers),
         TONE(R.string.sticker_tab_tone),
@@ -277,7 +364,9 @@ class StickerMakerActivity : Activity() {
         // Only there is it clear what a finger does to the one picked.
         if (tab != Tab.LAYERS) draft.picked = -1
         if (tab != Tab.SHAPE) draft.drawing = false
+        draft.arranging = tab == Tab.COLLAGE
         val section = when (tab) {
+            Tab.COLLAGE -> StickerCollageSection(this, draft)
             Tab.SHAPE -> StickerShapeSection(this, draft)
             Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
@@ -286,9 +375,20 @@ class StickerMakerActivity : Activity() {
         }.also { this.section = it }
         // Each of many that move is of its own length, and has a part of its own to choose.
         val hasMotion = pictures.size == 1 || draft.motion?.isStill != false
-        val names = Tab.entries.filter { it != Tab.MOTION || hasMotion }.map { it to getString(it.label) }
+        val names = Tab.entries.filter {
+            when (it) {
+                Tab.COLLAGE -> draft.collage != null
+                Tab.MOTION -> hasMotion
+                else -> true
+            }
+        }.map { it to getString(it.label) }
         tabs.removeAllViews()
-        tabs.addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show).apply { setPadding(0, dp(8), 0, dp(12)) })
+        tabs.addView(column {
+            setPadding(0, dp(8), 0, dp(12))
+            // In a single row, the longest names of six would be too small to read.
+            if (names.size > 5) evenRows(names.map { (one, name) -> choiceButton(name, one == tab) { show(one) } }).forEach(::addView)
+            else addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show))
+        })
         tabs.addView(section.view)
     }
 
@@ -300,9 +400,11 @@ class StickerMakerActivity : Activity() {
     }
 
     private fun showDraft() {
+        val collage = draft.collage
+        if (collage != null && preview.moving?.run { width == collage.width && height == collage.height } == false) preview.moving = shown(collage, draft)
         preview.invalidate()
         strip?.follow()
-        val height = dp(if (draft.drawing || draft.inking) DRAWING_DP else PREVIEW_DP)
+        val height = dp(if (draft.drawing || draft.inking || draft.arranging) DRAWING_DP else PREVIEW_DP)
         if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
         if (draft.clip != played) play()
     }
@@ -400,19 +502,25 @@ class StickerMakerActivity : Activity() {
     }.start()
 
     private fun addVideoLayer(video: Uri, clip: StickerClip) {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.layer_video_working))
-            .setMessage(getString(R.string.percent, 0))
-            .setNegativeButton(getString(R.string.cancel)) { _, _ -> stopWorking() }
-            .setCancelable(false)
-            .showStyled()
-        working = dialog
-        addLayer(StickerPhoto.Kind.VIDEO, dialog) {
-            Stickers.layerVideo(this, video, clip) { done ->
-                if (working !== dialog) throw IOException("Cancelled")
-                runOnUiThread { dialog.setMessage(getString(R.string.percent, (done * 100).toInt())) }
-            }
+        val dialog = startWorking(R.string.layer_video_working)
+        addLayer(StickerPhoto.Kind.VIDEO, dialog) { Stickers.layerVideo(this, video, clip) { tellWorking(dialog, it) } }
+    }
+
+    private fun startWorking(title: Int, onCancel: () -> Unit = {}) = AlertDialog.Builder(this)
+        .setTitle(getString(title))
+        .setMessage(getString(R.string.percent, 0))
+        .setNegativeButton(getString(R.string.cancel)) { _, _ ->
+            stopWorking()
+            onCancel()
         }
+        .setCancelable(false)
+        .showStyled()
+        .also { working = it }
+
+    /** From the thread at work, which stops there once [dialog] is closed. */
+    private fun tellWorking(dialog: AlertDialog, done: Float) {
+        if (working !== dialog) throw IOException("Cancelled")
+        runOnUiThread { dialog.setMessage(getString(R.string.percent, (done * 100).toInt())) }
     }
 
     private fun stopWorking() {
@@ -480,8 +588,27 @@ class StickerMakerActivity : Activity() {
 
     private fun addAll() {
         addButton.isEnabled = false
+        // Another draft would take the place of the one being made.
+        ways.removeAllViews()
         // Playing it would take a decoder from the work.
         video?.player?.release()
+        val collage = draft.collage ?: return addAll(pictures)
+        Thread {
+            val made = try {
+                collage.keep(this)
+            } catch (_: IOException) {
+                null
+            }
+            runOnUiThread {
+                if (made != null) return@runOnUiThread addAll(listOf(made))
+                addButton.isEnabled = true
+                showWays()
+                tellNotRead()
+            }
+        }.start()
+    }
+
+    private fun addAll(pictures: List<Uri>) {
         addStickersAndFinish(
             pictures, folder, draft.finished(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null,
             clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = edited

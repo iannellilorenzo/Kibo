@@ -41,6 +41,8 @@ internal class MovingPicture private constructor(
             }
         }
 
+        fun of(width: Int, height: Int, durationMs: Int, drawAt: (Canvas, Int) -> Unit) = MovingPicture(width, height, durationMs, drawAt = drawAt)
+
         fun of(still: Bitmap) = MovingPicture(still.width, still.height, 0, still = still) { canvas, _ -> canvas.drawBitmap(still, 0f, 0f, SMOOTH) }
 
         fun of(frames: Frames): MovingPicture {

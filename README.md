@@ -86,10 +86,10 @@ one each sentence is in. It can also remember a language for each app.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and
   send them in chats like any other. Sort them into folders; the ones you use most come first, and a search finds the
   others by what is written on them. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone.
-- **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger; put
-  texts and emoji where you like, dragged, resized and turned with two fingers, each with its own font, color and
-  style; add a border, a background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
-  backward or back and forth.
+- **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger; lay
+  texts, emoji, photos and other stickers over it, dragged, resized and turned with two fingers, each with its own look;
+  add a border, a background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
+  backward or back and forth, with layers that come in and go when you want.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
@@ -102,7 +102,8 @@ one each sentence is in. It can also remember a language for each app.
 
 Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
 like: pick the colors, or put a photo under the keys and let Kibo suggest colors to match. A GIF or a piece
-of a video works too: it moves while you type, and stands still when the battery is low. A theme
+of a video works too: it moves all the time or only while you type, and stands still when the battery is low.
+Any photo can also shift as you tilt the phone, for some depth behind the keys. A theme
 can be shared as a file, background and font included. Pick two, and they take turns as the phone goes from
 light to dark, at the hours you want, or at sunrise and sunset, worked out from the time zone without asking where you
 are. Or give a single app a theme of its own.

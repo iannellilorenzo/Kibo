@@ -105,6 +105,7 @@ class KeyboardView(
         get() = when (panel) {
             Panel.EMOJI_SEARCH -> emojiPanel.search
             Panel.CLIPBOARD_SEARCH -> clipboardPanel.search
+            Panel.STICKER_SEARCH -> stickersPanel.search
             else -> null
         }
     private val toolbar = KeyboardToolbar(panelHost, ::isToolActive) { runTool(it) }
@@ -304,6 +305,7 @@ class KeyboardView(
         if (panel == Panel.CLIPBOARD) clipboardPanel.onClosed()
         emojiPanel.dismissVariants()
         panel = target
+        if (target != Panel.STICKERS) stickersPanel.leave()
         return true
     }
 
@@ -475,6 +477,7 @@ class KeyboardView(
         panel == Panel.SYMBOLS -> R.string.tool_symbols
         panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
         panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
+        panel == Panel.STICKER_SEARCH -> R.string.search_stickers
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
         layoutMode == KrustBridge.LAYOUT_SYMBOLS_ALT -> R.string.more_symbols
         layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
@@ -548,7 +551,7 @@ class KeyboardView(
         val search = search
         when {
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
-            search != null -> addToolbar(search.buildStrip(if (shareRow) SUGGESTION_STRIP_DP else 44))
+            search != null -> addToolbar(search.buildStrip(search.stripDp ?: if (shareRow) SUGGESTION_STRIP_DP else 44))
             shareRow -> {
                 val tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), widthDp)
                 addToolbar(sharedRow.build(buildSuggestionStrip(), tools))

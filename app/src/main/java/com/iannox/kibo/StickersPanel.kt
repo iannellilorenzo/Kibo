@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -47,6 +48,12 @@ internal class StickersPanel(private val host: PanelHost) {
 
     /** The one on show, as it was left. */
     private var folder = StickerFolders.NONE
+
+    /** What Enter in the [search] left on show, in place of the [folder]. */
+    private var found: String? = null
+    val search = PanelSearch(
+        host, Panel.STICKERS, R.string.search_stickers, R.string.back_to_stickers, ::addResults, stripDp = TILE_DP, onDone = ::showFound
+    )
     private fun dp(value: Int) = context.dp(value)
 
     fun build(totalHeightPx: Int): View {
@@ -60,6 +67,11 @@ internal class StickersPanel(private val host: PanelHost) {
             addView(content, LayoutParams(MATCH, 0, 1f))
             addView(bar, fullWidth(dp(44)))
         }
+    }
+
+    /** Once another panel, or none, takes its place. */
+    fun leave() {
+        found = null
     }
 
     fun detach() {
@@ -84,6 +96,7 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun show(folder: Int) {
         this.folder = folder
+        found = null
         switchTo(Mode.Browsing)
     }
 
@@ -103,25 +116,30 @@ internal class StickersPanel(private val host: PanelHost) {
         val bar = bar ?: return
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
-            is Mode.Browsing -> host.panelBar(folderTabs())
+            is Mode.Browsing -> found?.let { modeBar(title(it)) } ?: host.panelBar(folderTabs(), R.string.search_stickers, ::openSearch)
             is Mode.Drawing -> drawingBar()
             is Mode.Choosing -> chosenBar(mode.chosen)
-            is Mode.PickingEmoji -> modeBar(title(R.string.sticker_folder_emoji))
+            is Mode.PickingEmoji -> modeBar(title(context.getString(R.string.sticker_folder_emoji)))
             is Mode.Editing -> editingBar(mode.folder)
         })
     }
 
     private fun stickerGrid() = context.column {
         setPadding(dp(4), dp(4), dp(4), dp(4))
-        val stickers = Stickers.all(context, folder)
+        val found = found
+        val stickers = if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)
         stickers.associateWithTo(tiles, ::tile)
-        val makers = listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null)
+        val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null)
         for (some in (makers + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
         }, fullWidth(dp(TILE_DP)))
         if (stickers.isEmpty()) {
-            val hint = if (folder == StickerFolders.NONE) R.string.stickers_empty else R.string.sticker_folder_empty
+            val hint = when {
+                found != null -> R.string.no_stickers_found
+                folder == StickerFolders.NONE -> R.string.stickers_empty
+                else -> R.string.sticker_folder_empty
+            }
             addView(context.textView(context.getString(hint), 13f, host.keyFont, palette.barText) {
                 setFittingTextSize(13f)
                 alpha = 0.7f
@@ -153,9 +171,7 @@ internal class StickersPanel(private val host: PanelHost) {
             onTap {
                 makeSticker(this, { Stickers.prepareDrawing(context, it) }) { name ->
                     // Closed meanwhile, the field may be another one.
-                    isAttachedToWindow && host.perform(SendSticker(name)).also {
-                        if (!it) host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
-                    }
+                    isAttachedToWindow && send(name)
                 }
             }
         }
@@ -191,7 +207,28 @@ internal class StickersPanel(private val host: PanelHost) {
         // Until the phone is first unlocked there are no pictures to pick, nor any of these screens.
     }
 
-    private fun tile(name: String) = FrameLayout(context).apply {
+    private fun openSearch() {
+        search.start()
+        // Names of the folders' emoji, read before the first key.
+        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
+        host.tapTo(Panel.STICKER_SEARCH)
+    }
+
+    private fun showFound(query: String) {
+        found = query.trim().ifEmpty { null }
+        host.switchTo(Panel.STICKERS)
+    }
+
+    private fun addResults(results: LinearLayout, query: String) {
+        val stickers = StickerSearch.find(context, query).take(MAX_RESULTS)
+        for (name in stickers) results.addView(picture(name).apply { onTap { send(name) } }, square(dp(TILE_DP - 6)).apply { marginEnd = dp(6) })
+        if (stickers.isEmpty()) results.addView(context.textView(context.getString(R.string.no_stickers_found), 13f, host.keyFont, palette.barText) {
+            gravity = Gravity.CENTER_VERTICAL
+            maxWidth = (resources.displayMetrics.widthPixels * 0.55f).toInt()
+        }, LayoutParams(WRAP, MATCH))
+    }
+
+    private fun picture(name: String) = FrameLayout(context).apply {
         contentDescription = context.getString(R.string.sticker)
         background = host.keyBackground(KeySpec.STYLE_NORMAL)
         addView(ImageView(context).apply {
@@ -199,6 +236,14 @@ internal class StickersPanel(private val host: PanelHost) {
             thumbnails.show(name, this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         if (Stickers.soundOf(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
+    }
+
+    /** False, and why, when the app refused it. */
+    private fun View.send(name: String): Boolean = host.perform(SendSticker(name)).also {
+        if (!it) host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
+    }
+
+    private fun tile(name: String) = picture(name).apply {
         onTap {
             val chosen = (mode as? Mode.Choosing)?.chosen
             if (chosen != null) {
@@ -210,8 +255,8 @@ internal class StickersPanel(private val host: PanelHost) {
                     // What can be done with one can not always be with more.
                     fillBar()
                 }
-            } else if (!host.perform(SendSticker(name))) {
-                host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
+            } else {
+                send(name)
             }
         }
         onHold {
@@ -296,6 +341,8 @@ internal class StickersPanel(private val host: PanelHost) {
     /** Where the [chosen] can go. */
     private fun chosenBar(chosen: Set<String>) = modeBar(
         scrollingRow {
+            // Those found are from anywhere.
+            val folder = if (found == null) folder else StickerFolders.NONE
             if (folder != StickerFolders.NONE) {
                 addView(emojiButton(ALL_ICON, context.getString(R.string.sticker_folder_leave)) { moveTo(StickerFolders.NONE, chosen) }, tabSize())
             }
@@ -309,6 +356,13 @@ internal class StickersPanel(private val host: PanelHost) {
             val sticker = chosen.first()
             keepStickersIn(Mode.Browsing)
             open(Intent(context, StickerSoundActivity::class.java).putExtra(StickerSoundActivity.EXTRA_STICKER, sticker))
+        } else null,
+        if (chosen.size == 1) actionKey(R.drawable.ic_sticker_edit, R.string.sticker_edit) {
+            val sticker = chosen.first()
+            keepStickersIn(Mode.Browsing)
+            open(Intent(context, StickerMakerActivity::class.java)
+                .putExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.places(context)[sticker]?.folder ?: StickerFolders.NONE)
+                .apply { clipData = ClipData.newRawUri(null, KiboClipboardProvider.getUriForSticker(context, File(sticker))) })
         } else null,
         actionKey(R.drawable.ic_sticker_words, R.string.sticker_words) {
             val stickers = chosen.toTypedArray()
@@ -351,7 +405,13 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun modeBar(middle: View, vararg end: View?) = context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
         addView(context.panelIcon(R.drawable.ic_set_close, R.string.cancel, palette.barText).apply {
-            onTap { if (mode is Mode.PickingEmoji || mode is Mode.Drawing) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
+            onTap {
+                when (mode) {
+                    is Mode.PickingEmoji, is Mode.Drawing -> switchTo(Mode.Browsing)
+                    is Mode.Browsing -> show(folder)
+                    else -> keepStickersIn(Mode.Browsing)
+                }
+            }
         }, LayoutParams(dp(48), MATCH))
         addView(middle, stretched(MATCH))
         for (button in end.filterNotNull()) addView(button, LayoutParams(dp(52), MATCH).apply { marginStart = dp(4) })
@@ -369,7 +429,7 @@ internal class StickersPanel(private val host: PanelHost) {
         onTap(onClick)
     }
 
-    private fun title(text: Int) = context.textView(context.getString(text), 13f, host.labelFont, palette.barText) {
+    private fun title(text: String) = context.textView(text, 13f, host.labelFont, palette.barText) {
         shrinkToFit(maxSp = 13)
         gravity = Gravity.CENTER
     }
@@ -397,6 +457,7 @@ internal class StickersPanel(private val host: PanelHost) {
         const val TILE_DP = 84
         const val TAB_DP = 44
         const val MAX_CACHED = 60
+        const val MAX_RESULTS = 40
         const val ALL_ICON = "🗂️"
     }
 }

@@ -9,7 +9,7 @@ import android.widget.TextView
 import com.iannox.kibo.KeySpec.Companion.STYLE_ACTION
 
 /** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace. */
-internal fun PanelHost.panelBar(middle: View, openSearch: (() -> Unit)? = null): View {
+internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (() -> Unit)? = null): View {
     val context = view.context
     fun dp(value: Int) = context.dp(value)
     return context.row {
@@ -24,7 +24,7 @@ internal fun PanelHost.panelBar(middle: View, openSearch: (() -> Unit)? = null):
             setOnClickListener { tapTo(Panel.NONE) }
         }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
         if (openSearch != null) {
-            addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_emoji, palette.barText).apply {
+            addView(context.panelIcon(R.drawable.ic_key_enter_search, searchName, palette.barText).apply {
                 setOnClickListener { openSearch() }
             }, LayoutParams(dp(40), MATCH))
         }

@@ -18,7 +18,11 @@ internal class PanelSearch(
     private val panel: Panel,
     private val hint: Int,
     private val wayBack: Int,
-    private val addResults: (LinearLayout, String) -> Unit
+    private val addResults: (LinearLayout, String) -> Unit,
+    /** How tall its strip is, for results that take more room than text. */
+    val stripDp: Int? = null,
+    /** What Enter does with the query. */
+    private val onDone: (String) -> Unit = { host.switchTo(Panel.NONE) }
 ) {
     private val context = host.view.context
     private val palette get() = host.palette
@@ -42,7 +46,7 @@ internal class PanelSearch(
             true
         }
         SearchQuery.Edit.DONE -> {
-            host.switchTo(Panel.NONE)
+            onDone(query)
             true
         }
         SearchQuery.Edit.IGNORED -> false
@@ -68,7 +72,7 @@ internal class PanelSearch(
             addView(context.panelIcon(R.drawable.ic_tb_left, wayBack, palette.barText).apply {
                 setOnClickListener { host.tapTo(panel) }
             }, LayoutParams(dp(36), MATCH))
-            addView(label, wrapped(MATCH).apply { marginEnd = dp(6) })
+            addView(label, wrapped(if (stripDp == null) MATCH else dp(40)).apply { marginEnd = dp(6) })
             addView(HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER

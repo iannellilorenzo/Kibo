@@ -59,7 +59,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
             addView(scroller, LayoutParams(MATCH, 0, 1f))
-            addView(host.panelBar(tabs.view, ::openSearch), fullWidth(dp(44)))
+            addView(host.panelBar(tabs.view, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
         }
     }
 

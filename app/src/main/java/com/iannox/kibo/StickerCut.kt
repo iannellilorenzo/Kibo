@@ -18,6 +18,9 @@ internal sealed interface StickerCut {
     /** The same part of the picture seen in a mirror. */
     fun flipped(): StickerCut
 
+    /** The same part in another shape; the largest one, if it had none. */
+    fun shaped(shape: FrameShape) = if (this is Frame) copy(shape = shape) else Frame(shape)
+
     /** What is kept of a picture of that size, in its pixels. */
     fun path(width: Int, height: Int): Path
 
@@ -40,6 +43,18 @@ internal sealed interface StickerCut {
             // Rounded, half of the shorter side may be a little more than half.
             fun within(center: Float, length: Int) = center.coerceIn(minOf(side / 2 / length, 0.5f), maxOf(1 - side / 2 / length, 0.5f)) * length
             return Area(within(x, width), within(y, height), side, side)
+        }
+
+        /** Where it is between the edges of a picture of that size, across and down: from 0 to 1. */
+        fun place(width: Int, height: Int): Pair<Float, Float> {
+            val area = area(width, height)
+            fun along(center: Float, side: Float, length: Int) = if (length - side < 1) 0.5f else (center - side / 2) / (length - side)
+            return along(area.centerX, area.width, width) to along(area.centerY, area.height, height)
+        }
+
+        fun placed(across: Float, down: Float, width: Int, height: Int): Frame {
+            val side = area(width, height).width
+            return copy(x = (side / 2 + (width - side) * across) / width, y = (side / 2 + (height - side) * down) / height)
         }
 
         fun zoomed(zoom: Float) = copy(zoom = zoom.coerceIn(1f, MAX_ZOOM))

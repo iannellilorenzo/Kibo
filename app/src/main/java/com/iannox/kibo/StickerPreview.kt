@@ -65,11 +65,16 @@ internal class StickerPreview(
     private var lastSpan = 1f
     private var firstSpan = 1f
     private var firstSizePct = 0
+    /** What the finger is drawing; null once it is lifted. */
+    private var stroke: Stroke? = null
+    /** What it draws on, until all the fingers are lifted. */
+    private var sheet: StickerDrawing.Sheet? = null
+    private var inkFinger = -1
     /** The layer the fingers move; -1 for the picture. */
     private var held = -1
 
-    private var stickerWidth = 0f
-    private var stickerHeight = 0f
+    private var stickerWidth by draft::shownWidth
+    private var stickerHeight by draft::shownHeight
 
     /** Square, but for what moves: that has the shape of what is kept of it. */
     private fun measureSticker(picture: Bitmap) {
@@ -99,7 +104,7 @@ internal class StickerPreview(
             picked.draw(canvas, stickerWidth, stickerHeight)
             canvas.restore()
         }
-        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+        if (!draft.inking) picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
     }
 
     /** Where what is on show is, of all the sticker will last; null for a still one. */
@@ -135,13 +140,19 @@ internal class StickerPreview(
         val picture = picture ?: return super.onTouchEvent(event)
         measureSticker(picture)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            held = if (draft.drawing) -1 else layerUnder(event)
-            if (!draft.drawing && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
+            val draws = draft.drawing || draft.inking
+            held = if (draws) -1 else layerUnder(event)
+            if (!draws && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
             // The page would scroll under it.
             parent.requestDisallowInterceptTouchEvent(true)
             if (held >= 0 && held != draft.picked) onPick(held)
         }
-        if (draft.drawing) draw(event) else drag(event)
+        when {
+            // Another finger may have chosen to move the drawing: this one would make it jump.
+            draft.inking || sheet != null -> ink(event)
+            draft.drawing -> draw(event)
+            else -> drag(event)
+        }
         return true
     }
 
@@ -215,6 +226,53 @@ internal class StickerPreview(
         val tall = design.turn.height(picture.width, picture.height)
         val shown = design.scale(stickerWidth, stickerHeight, picture) * frame.area(wide, tall).width
         draft.design = design.copy(cut = frame.moved(dx / shown, dy / shown, scale, wide, tall))
+    }
+
+    private fun ink(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val layer = draft.design.layers.getOrNull(draft.picked) ?: return
+                val drawing = layer.content as? StickerDrawing ?: return
+                held = draft.picked
+                val sheet = StickerDrawing.Sheet(layer, stickerWidth, stickerHeight)
+                this.sheet = sheet
+                val width = context.dp(KiboPrefs.INK_WIDTH_DP.get(context)) / sheet.scale
+                val started = Stroke(KiboPrefs.INK_COLOR.get(context), width, Brush.entries[KiboPrefs.INK_BRUSH.get(context)])
+                // The palm, or another finger, leaves no line.
+                inkFinger = event.getPointerId(0)
+                stroke = started
+                addInk(event.x, event.y)
+                draft.changeLayer(held) { copy(content = drawing.copy(strokes = drawing.strokes + started)) }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!draft.inking) endStroke()
+                val i = event.findPointerIndex(inkFinger)
+                if (i == -1) return
+                for (h in 0 until event.historySize) addInk(event.getHistoricalX(i, h), event.getHistoricalY(i, h))
+                addInk(event.getX(i), event.getY(i))
+            }
+            MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == inkFinger) endStroke()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                endStroke()
+                sheet = null
+            }
+        }
+        invalidate()
+    }
+
+    private fun addInk(viewX: Float, viewY: Float) {
+        stroke?.let { sheet?.add(it, stickerX(viewX), stickerY(viewY)) }
+    }
+
+    private fun endStroke() {
+        val ended = stroke ?: return
+        stroke = null
+        draft.changeLayer(held) {
+            // Another finger may have undone it, or changed the layers, before this one was lifted.
+            val strokes = (content as? StickerDrawing)?.strokes.orEmpty()
+            if (ended in strokes) StickerDrawing.Sheet(this, stickerWidth, stickerHeight).holding(strokes) else this
+        }
+        onSettled()
     }
 
     private fun draw(event: MotionEvent) {

@@ -17,6 +17,9 @@ internal data class StickerClip(
     /** How much of the source makes [ms] of the sticker. */
     fun sourceLasting(ms: Int) = ms * speedPct / 100 / (if (order == Order.BOTH_WAYS) 2 else 1)
 
+    /** Not longer than it can be, once something else about it changed. */
+    fun fitted() = if (lengthMs == ALL_MS) this else copy(lengthMs = minOf(lengthMs, longestMs))
+
     /** How many moments to take of a source that lasts [durationMs], before [inOrder]. */
     fun count(durationMs: Long): Int {
         val takenMs = minOf(lengthMs.toLong(), longestMs.toLong(), durationMs - fromMs)

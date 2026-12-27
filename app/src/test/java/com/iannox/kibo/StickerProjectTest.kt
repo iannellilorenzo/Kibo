@@ -51,7 +51,7 @@ class StickerProjectTest {
     @Test
     fun soDoALayerAndItsPicture() {
         val timing = StickerLayer.Timing(10, 60, StickerLayer.Entrance.SPIN, leavesToo = true)
-        val photo = StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), isSticker = true, StickerDesign(borderPct = 2), speedPct = 50)
+        val photo = StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), StickerPhoto.Kind.VIDEO, StickerDesign(borderPct = 2), speedPct = 50)
         val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing)
         val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
         val content = again.content as StickerPhoto
@@ -60,9 +60,38 @@ class StickerProjectTest {
     }
 
     @Test
+    fun soDoesADrawing() {
+        val stroke = Stroke(0xFF00FF00.toInt(), 12.5f, Brush.NEON).apply {
+            add(-20.5f, 30f)
+            add(40f, 1.25f)
+        }
+        val layer = StickerLayer(StickerDrawing(listOf(stroke), 10f, 15f), 0.4f, 0.6f)
+        val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
+        val drawing = again.content as StickerDrawing
+        val line = drawing.strokes.single()
+        assertEquals(listOf(stroke.color, stroke.width, stroke.brush), listOf(line.color, line.width, line.brush))
+        assertArrayEquals(stroke.xs.toFloatArray(), line.xs.toFloatArray(), 0f)
+        assertArrayEquals(stroke.ys.toFloatArray(), line.ys.toFloatArray(), 0f)
+        assertEquals(layer, again.copy(content = drawing.copy(strokes = listOf(stroke))))
+    }
+
+    @Test
+    fun aStickerLayerOfTheFirstProjectsIsStillOne() {
+        reopened(StickerDesign(layers = listOf(StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1)), StickerPhoto.Kind.PHOTO)))))
+        val file = File(files.root, StickerProject.FILE)
+        val new = file.readText()
+        fun kindIn(text: String): StickerPhoto.Kind {
+            file.writeText(text)
+            return (read()!!.design.layers.single().content as StickerPhoto).kind
+        }
+        assertEquals(StickerPhoto.Kind.STICKER, kindIn(new.replace("\"kind\":\"PHOTO\"", "\"isSticker\":true")))
+        assertEquals(StickerPhoto.Kind.PHOTO, kindIn(new.replace("\"kind\":\"PHOTO\"", "\"isSticker\":false")))
+    }
+
+    @Test
     fun halfAProjectIsNone() {
         assertNull(read())
-        reopened(StickerDesign(layers = listOf(StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1)), isSticker = false)))))
+        reopened(StickerDesign(layers = listOf(StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1)), StickerPhoto.Kind.PHOTO)))))
         File(files.root, "layer0").delete()
         assertNull(read())
     }

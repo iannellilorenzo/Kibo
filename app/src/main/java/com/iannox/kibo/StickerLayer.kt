@@ -27,6 +27,9 @@ internal data class StickerLayer(
         /** Whether it is not the same all the time. */
         val moves: Boolean get() = false
 
+        /** The same one, for something else to draw it at the same time. */
+        fun forAnotherThread(): Content = this
+
         fun lay(width: Float, height: Float, sizePct: Int): Laid
     }
 
@@ -190,16 +193,24 @@ internal data class StickerLayer(
     }
 }
 
-/** A picture over a sticker, or another sticker: [design] has its shape, its border and how it is turned. */
+/** A picture over a sticker, a video or another sticker: [design] has its shape, its border and how it is turned. */
 internal data class StickerPhoto(
     val picture: LayerPicture,
-    val isSticker: Boolean,
+    val kind: Kind,
     val design: StickerDesign = StickerDesign.PLAIN,
     /** 0 to keep one that moves still. */
     val speedPct: Int = 100
 ) : StickerLayer.Content {
+    enum class Kind(val label: Int) {
+        PHOTO(R.string.layer_photo),
+        VIDEO(R.string.layer_video),
+        STICKER(R.string.layer_sticker)
+    }
+
     override val staysInside get() = false
     override val moves get() = speedPct > 0 && picture.durationMs > 0
+
+    override fun forAnotherThread() = copy(picture = picture.copy())
 
     override fun lay(width: Float, height: Float, sizePct: Int): StickerLayer.Laid {
         val side = sqrt(width * height) * 0.45f * sizePct / 100

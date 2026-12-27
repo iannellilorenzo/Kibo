@@ -235,7 +235,7 @@ internal class StickerMotionSection(activity: Activity, draft: StickerDraft) : S
 
     /** With what changes how long it can be, which the sliders have to follow. */
     private fun change(change: StickerClip.() -> StickerClip) {
-        draft.clip = draft.clip.change().run { if (lengthMs == StickerClip.ALL_MS) this else copy(lengthMs = minOf(lengthMs, longestMs)) }
+        draft.clip = draft.clip.change().fitted()
         refresh()
     }
 

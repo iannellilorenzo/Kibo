@@ -85,6 +85,10 @@ internal object Stickers {
         return moving?.let(::LayerPicture)?.takeIf { it.canBeRead() } ?: LayerPicture(webp(read.bitmap)).also { it.at(0) }
     }
 
+    /** The part of a video that goes over a sticker, without its sound. Not for the main thread. */
+    fun layerVideo(context: Context, video: Uri, clip: StickerClip, onProgress: (Float) -> Unit) =
+        LayerPicture(MovingGif.of(context, video, StickerDesign.PLAIN, clip, MOVING_SIDES_PX, onProgress = onProgress).second).also { it.at(0) }
+
     fun webp(picture: Bitmap) = picture.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, 90)
 
     /** As large as it takes for the part [design] keeps to fill [sidePx]. */

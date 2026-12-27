@@ -4,17 +4,20 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputFilter
 import android.text.InputType
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import kotlin.math.roundToInt
 
 /** What is over a sticker: which layers, and how the picked one looks. [ask] lets the user pick what a new one shows. */
 internal class StickerLayersSection(activity: Activity, draft: StickerDraft, private val ask: Ask) : StickerSection(activity, draft) {
     interface Ask {
         fun forEmoji(onPick: (String) -> Unit)
-        /** For a picture, or for one of the user's stickers: it gets there later, when this may no longer be on show. */
-        fun forPicture(isSticker: Boolean)
+        /** It gets there later, when this may no longer be on show. */
+        fun forPicture(kind: StickerPhoto.Kind)
     }
 
     /** Where the picked one is and how large: a finger on the preview changes it too. */
@@ -27,19 +30,24 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
     /** What belongs to the picked layer, or how to have one. */
     fun show(): Unit = with(activity) {
         view.removeAllViews()
+        // Only what it takes, for all of it to be in sight of the sticker.
+        if (draft.inking) return@with addInkRows()
         val layers = draft.design.layers
         if (draft.hasRoom) evenRows(listOf(
             choiceButton(getString(R.string.layer_add_text), picked = false, onClick = ::addText),
             choiceButton(getString(R.string.layer_add_emoji), picked = false) { ask.forEmoji { add(StickerText.emoji(it)) } },
-            choiceButton(getString(R.string.layer_add_photo), picked = false) { ask.forPicture(isSticker = false) },
-            choiceButton(getString(R.string.layer_add_sticker), picked = false) { ask.forPicture(isSticker = true) }
-        ), perRow = 4).forEach(view::addView)
+            choiceButton(getString(R.string.layer_add_drawing), picked = false, onClick = ::addDrawing),
+            choiceButton(getString(R.string.layer_add_photo), picked = false) { ask.forPicture(StickerPhoto.Kind.PHOTO) },
+            choiceButton(getString(R.string.layer_add_video), picked = false) { ask.forPicture(StickerPhoto.Kind.VIDEO) },
+            choiceButton(getString(R.string.layer_add_sticker), picked = false) { ask.forPicture(StickerPhoto.Kind.STICKER) }
+        )).forEach(view::addView)
         evenRows(layers.mapIndexed { i, layer ->
             choiceButton(nameOf(layer.content), i == draft.picked) { pick(if (i == draft.picked) -1 else i) }
         }).forEach(view::addView)
         val layer = layers.getOrNull(draft.picked)
         view.addView(rowSubtitle(getString(if (layer == null) R.string.layer_desc_none else R.string.layer_desc_picked), bottomDp = 4))
         if (layer == null) return@with
+        if (layer.content is StickerDrawing) view.addView(inkOrMove())
         val words = layer.words
         if (words != null) view.addView(textField(words).also { if (words.written.isEmpty()) it.write() })
         view.addView(placeRows)
@@ -49,8 +57,8 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         view.addView(slider(R.string.layer_opacity, R.string.layer_opacity_desc, HeldValue(10, 100, layer.opacityPct) {
             change { copy(opacityPct = it) }
         }, step = 5, display = { getString(R.string.percent, it) }).below())
-        val motion = draft.motion
-        if (motion != null) addTiming(layer.timing, motion) else view.addView(rowSubtitle(getString(R.string.layer_still)).below())
+        val lastsMs = draft.lastsMs
+        if (lastsMs != null) addTiming(layer.timing, lastsMs) else view.addView(rowSubtitle(getString(R.string.layer_still)).below())
         val order = if (layers.size == 1) emptyList() else listOf(
             choiceButton(getString(R.string.layer_behind), picked = false) { swap(-1) },
             choiceButton(getString(R.string.layer_in_front), picked = false) { swap(1) }
@@ -64,7 +72,8 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
 
     private fun nameOf(content: StickerLayer.Content) = when (content) {
         is StickerText -> content.written.trim().ifEmpty { activity.getString(R.string.layer_text) }
-        is StickerPhoto -> activity.getString(if (content.isSticker) R.string.layer_sticker else R.string.layer_photo)
+        is StickerPhoto -> activity.getString(content.kind.label)
+        is StickerDrawing -> activity.getString(R.string.layer_drawing)
     }
 
     fun pick(index: Int) {
@@ -76,6 +85,46 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         // As memes have them: one at the top, the other at the bottom.
         val y = listOf(0f, 1f).find { place -> draft.design.layers.none { it.words != null && it.y == place } } ?: 0.5f
         add(StickerLayer(StickerText("", StickerText.lastLook(activity)), y = y, sizePct = KiboPrefs.CAPTION_SIZE_PCT.get(activity)))
+    }
+
+    private fun addDrawing() {
+        draft.add(StickerLayer(StickerDrawing()))
+        draft.inking = true
+        show()
+    }
+
+    /** Whether a finger on the preview draws, or moves what is drawn. */
+    private fun inkOrMove(): View = with(activity) {
+        choiceButtons(listOf(true to getString(R.string.ink_draw), false to getString(R.string.ink_move)), draft.inking, radiusDp = 20) {
+            draft.inking = it
+            show()
+        }.below(0)
+    }
+
+    private fun addInkRows() = with(activity) {
+        view.addView(inkOrMove())
+        val brushes = column()
+        fun showBrushes() {
+            brushes.removeAllViews()
+            evenRows(Brush.entries.map { brush ->
+                choiceButton(getString(brush.label), brush.ordinal == KiboPrefs.INK_BRUSH.get(this)) {
+                    KiboPrefs.INK_BRUSH.set(this, brush.ordinal)
+                    showBrushes()
+                }
+            }).forEach(brushes::addView)
+        }
+        showBrushes()
+        view.addView(brushes.below())
+        view.addView(colorSwatches(R.string.ink_color, KiboPrefs.INK_COLOR, SWATCHES).below(6))
+        view.addView(evenRows(listOf(
+            choiceButton(getString(R.string.drawing_undo), picked = false) { changeStrokes { dropLast(1) } },
+            choiceButton(getString(R.string.drawing_wipe), picked = false) { changeStrokes { emptyList() } }
+        ), perRow = 2).single().below())
+        view.addView(slider(R.string.ink_width, R.string.ink_width_desc, KiboPrefs.INK_WIDTH_DP, step = 1, display = { "$it" }).below())
+    }
+
+    private fun changeStrokes(change: List<Stroke>.() -> List<Stroke>) = change {
+        StickerDrawing.Sheet(this, draft.shownWidth, draft.shownHeight).holding((content as StickerDrawing).strokes.change())
     }
 
     private fun add(layer: StickerLayer) {
@@ -159,27 +208,55 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         val design = photo.design
         view.addView(rowTitle(getString(R.string.sticker_tab_shape)).below())
         val shapes = column()
-        fun showShapes(cut: StickerCut) {
+        fun showShapes() {
+            val cut = (draft.design.layers[draft.picked].content as StickerPhoto).design.cut
             shapes.removeAllViews()
             evenRows(StickerShape.entries.filter { it != StickerShape.BY_HAND }.map { shape ->
                 choiceButton(getString(shape.label), shape == StickerShape.of(cut)) {
-                    val picked = shape.frame?.let { StickerCut.Frame(it) } ?: StickerCut.Whole
-                    changePhoto { copy(cut = picked) }
-                    showShapes(picked)
+                    // The sliders may have moved it since these were shown.
+                    changePhoto { copy(cut = shape.frame?.let(this.cut::shaped) ?: StickerCut.Whole) }
+                    showShapes()
                 }
             }).forEach(shapes::addView)
+            if (cut is StickerCut.Frame) addFraming(shapes, photo.picture, cut)
         }
-        showShapes(design.cut)
+        showShapes()
         view.addView(shapes.below(8))
         view.addView(evenRows(listOf(choiceButton(getString(R.string.sticker_mirror), picked = false) {
             changePhoto { copy(turn = turn.flipped(), cut = cut.flipped()) }
+            showShapes()
         }), perRow = 1).single())
         view.addView(border(design) { pct, color -> changePhoto { copy(borderPct = pct, borderColor = color) } }.below())
     }
 
+    /** Which part of [picture] is in its shape: on the preview, fingers move the whole layer. */
+    private fun addFraming(rows: LinearLayout, picture: LayerPicture, cut: StickerCut.Frame) = with(activity) {
+        val (across, down) = cut.place(picture.width, picture.height)
+        var framed = cut
+        var acrossPct = (across * 100).roundToInt()
+        var downPct = (down * 100).roundToInt()
+        fun frame() {
+            // At any zoom, the sliders go from an edge of the picture to the other.
+            framed = framed.placed(acrossPct / 100f, downPct / 100f, picture.width, picture.height)
+            changePhoto { copy(cut = framed) }
+        }
+        fun percent(pct: Int) = getString(R.string.percent, pct)
+        rows.addView(slider(R.string.sticker_zoom, R.string.layer_zoom_desc, HeldValue(100, 500, (cut.zoom * 100).roundToInt()) {
+            framed = framed.zoomed(it / 100f)
+            frame()
+        }, step = 10, display = ::percent).below(6))
+        rows.addView(slider(R.string.layer_across, R.string.layer_framing_desc, HeldValue(0, 100, acrossPct) {
+            acrossPct = it
+            frame()
+        }, step = 5, display = ::percent).below(6))
+        rows.addView(slider(R.string.layer_down, R.string.layer_framing_desc, HeldValue(0, 100, downPct) {
+            downPct = it
+            frame()
+        }, step = 5, display = ::percent).below(6))
+    }
+
     /** Of a sticker that moves: when the layer comes and goes, and how. */
-    private fun addTiming(timing: StickerLayer.Timing, motion: StickerDraft.Motion) = with(activity) {
-        val lastsMs = draft.clip.run { lastsMs(count(motion.durationMs.toLong())) }
+    private fun addTiming(timing: StickerLayer.Timing, lastsMs: Int) = with(activity) {
         fun changeTiming(change: StickerLayer.Timing.() -> StickerLayer.Timing) = change { copy(timing = this.timing.change()) }
         fun seconds(pct: Int) = getString(R.string.seconds, lastsMs * pct / 100_000f)
         view.addView(slider(R.string.layer_from, R.string.layer_from_desc, HeldValue(0, 95, timing.fromPct) {

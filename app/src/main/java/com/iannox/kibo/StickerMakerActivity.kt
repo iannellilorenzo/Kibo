@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.io.IOException
 
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: a single one can be changed in every way of a [StickerDraft]. */
 class StickerMakerActivity : Activity() {
@@ -40,6 +41,12 @@ class StickerMakerActivity : Activity() {
     /** Plays behind [preview], which draws each of its frames. */
     private var video: VideoFrames? = null
     private var played: StickerClip? = null
+    /** What the video being asked about plays in. */
+    private var asked: ClipPlayer? = null
+    /** On show while a video becomes a layer, which is given up once this is another one. */
+    @Volatile
+    private var working: AlertDialog? = null
+    private var onScreen = false
     private lateinit var folders: LinearLayout
     /** Empty until what is on show is read, or if there are more to add. */
     private lateinit var tabs: LinearLayout
@@ -96,16 +103,21 @@ class StickerMakerActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        video?.player?.pause()
+        onScreen = false
+        (asked ?: video?.player)?.pause()
     }
 
     override fun onResume() {
         super.onResume()
-        play()
+        onScreen = true
+        asked?.resume() ?: play()
     }
 
     override fun onDestroy() {
         video?.player?.release()
+        asked?.release()
+        working?.dismiss()
+        working = null
         super.onDestroy()
     }
 
@@ -190,7 +202,7 @@ class StickerMakerActivity : Activity() {
         val isVideo = Stickers.isVideo(this, source)
         // Adding what can not be read will say so.
         val length = if (isVideo) durationMs(this, source, "video/") else 0
-        val design = project?.design?.run { copy(layers = layers.filter { (it.content as? StickerPhoto)?.picture?.canBeRead() != false }) }
+        val design = project?.design?.readable()
         val sound = edited?.let { StickerProjects.sound(this, it) }
         val hasSound = when {
             sound != null -> sound.file != null
@@ -234,7 +246,8 @@ class StickerMakerActivity : Activity() {
         SHAPE(R.string.sticker_tab_shape),
         LAYERS(R.string.sticker_tab_layers),
         TONE(R.string.sticker_tab_tone),
-        MOTION(R.string.sticker_tab_motion)
+        MOTION(R.string.sticker_tab_motion),
+        TEMPLATES(R.string.sticker_tab_templates)
     }
 
     private fun show(tab: Tab) {
@@ -246,6 +259,7 @@ class StickerMakerActivity : Activity() {
             Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
             Tab.MOTION -> StickerMotionSection(this, draft)
+            Tab.TEMPLATES -> StickerTemplatesSection(this, draft) { preview.picture }
         }.also { this.section = it }
         val names = Tab.entries.map { it to getString(it.label) }
         tabs.removeAllViews()
@@ -262,7 +276,7 @@ class StickerMakerActivity : Activity() {
 
     private fun showDraft() {
         preview.invalidate()
-        val height = dp(if (draft.drawing) DRAWING_DP else PREVIEW_DP)
+        val height = dp(if (draft.drawing || draft.inking) DRAWING_DP else PREVIEW_DP)
         if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
         if (draft.clip != played) play()
     }
@@ -270,6 +284,8 @@ class StickerMakerActivity : Activity() {
     private fun play() {
         val player = video?.player ?: return
         val length = draft.motion?.durationMs ?: return
+        // It would sound with nothing on show, or take a decoder from what is being asked about or made.
+        if (!onScreen || asked != null || working != null) return
         val clip = draft.clip
         played = clip
         player.setSound(clip.withSound && !soundAdded)
@@ -321,33 +337,86 @@ class StickerMakerActivity : Activity() {
     private val ask = object : StickerLayersSection.Ask {
         override fun forEmoji(onPick: (String) -> Unit) = askEmoji(R.string.sticker_emoji_pick, onPick)
 
-        override fun forPicture(isSticker: Boolean) {
-            if (isSticker) return askSticker { addLayer(Uri.fromFile(File(Stickers.folder(this@StickerMakerActivity), it)), isSticker = true) }
+        override fun forPicture(kind: StickerPhoto.Kind) {
+            if (kind == StickerPhoto.Kind.STICKER) return askSticker { addLayer(Uri.fromFile(File(Stickers.folder(this@StickerMakerActivity), it)), kind) }
             val picker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Intent(MediaStore.ACTION_PICK_IMAGES)
             else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
-            startActivityForResult(picker.setType("image/*"), REQ_LAYER)
+            val isVideo = kind == StickerPhoto.Kind.VIDEO
+            startActivityForResult(picker.setType(if (isVideo) "video/*" else "image/*"), if (isVideo) REQ_VIDEO_LAYER else REQ_LAYER)
         }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_LAYER && resultCode == RESULT_OK) data?.data?.let { addLayer(it, isSticker = false) }
+        val picked = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            REQ_LAYER -> addLayer(picked, StickerPhoto.Kind.PHOTO)
+            REQ_VIDEO_LAYER -> askVideoLayer(picked)
+        }
     }
 
-    private fun addLayer(picture: Uri, isSticker: Boolean) = Thread {
-        val read = try {
-            Stickers.layerPicture(this, picture)
+    private fun askVideoLayer(video: Uri) = Thread {
+        val length = durationMs(this, video, "video/")
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (length <= 0) return@runOnUiThread tellNotRead()
+            this.video?.player?.pause()
+            val lasts = draft.lastsMs.takeIf { draft.motion?.isStill == false }
+            val player = askClip(video, length, R.string.layer_video_part, lasts ?: StickerClip.DEFAULT_MS, onClose = {
+                asked = null
+                play()
+            }) { addVideoLayer(video, it) }
+            asked = player
+            if (!onScreen) player.pause()
+        }
+    }.start()
+
+    private fun addVideoLayer(video: Uri, clip: StickerClip) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.layer_video_working))
+            .setMessage(getString(R.string.percent, 0))
+            .setNegativeButton(getString(R.string.cancel)) { _, _ -> stopWorking() }
+            .setCancelable(false)
+            .showStyled()
+        working = dialog
+        addLayer(StickerPhoto.Kind.VIDEO, dialog) {
+            Stickers.layerVideo(this, video, clip) { done ->
+                if (working !== dialog) throw IOException("Cancelled")
+                runOnUiThread { dialog.setMessage(getString(R.string.percent, (done * 100).toInt())) }
+            }
+        }
+    }
+
+    private fun stopWorking() {
+        working?.dismiss()
+        working = null
+        play()
+    }
+
+    private fun addLayer(picture: Uri, kind: StickerPhoto.Kind) = addLayer(kind) { Stickers.layerPicture(this, picture) }
+
+    /** Given up if [dialog], which tells of it, is closed. */
+    private fun addLayer(kind: StickerPhoto.Kind, dialog: AlertDialog? = null, read: () -> LayerPicture) = Thread {
+        val picture = try {
+            read()
         } catch (_: Throwable) {
             null
         }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
-            if (read == null) return@runOnUiThread Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
-            val layer = StickerLayer(StickerPhoto(read, isSticker))
+            if (dialog != null) {
+                if (working !== dialog) return@runOnUiThread
+                stopWorking()
+            }
+            if (picture == null) return@runOnUiThread tellNotRead()
+            val layer = StickerLayer(StickerPhoto(picture, kind))
             if (section == null) waiting = layer else addLayer(layer)
         }
     }.start()
+
+    private fun tellNotRead() = Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
 
     private fun addLayer(layer: StickerLayer) {
         if (!draft.hasRoom) return
@@ -397,6 +466,7 @@ class StickerMakerActivity : Activity() {
         private const val PREVIEW_DP = 230
         private const val DRAWING_DP = 320
         private const val REQ_LAYER = 1
+        private const val REQ_VIDEO_LAYER = 2
 
         /** Puts Kibo among the apps a picture can be shared to and a pack of stickers opened with, or takes it away. */
         fun syncSharing(context: Context) {

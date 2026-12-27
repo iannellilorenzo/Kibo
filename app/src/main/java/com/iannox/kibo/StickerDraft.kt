@@ -42,14 +42,29 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
-    /** Which of the layers of [design] is being changed; -1 for none. */
-    var picked = -1
+    /** Whether the finger draws on the layer picked, a [StickerDrawing]. */
+    var inking = false
         set(value) {
             field = value
             onChange()
         }
 
+    /** Which of the layers of [design] is being changed; -1 for none. */
+    var picked = -1
+        set(value) {
+            field = value
+            inking = false
+            onChange()
+        }
+
+    /** How large the sticker is on the screen, in pixels. */
+    var shownWidth = 1f
+    var shownHeight = 1f
+
     val shown get() = if (drawing) StickerDesign(turn = design.turn, tone = design.tone) else design
+
+    /** How long the sticker will go on for; null for a still one. */
+    val lastsMs get() = motion?.let { clip.lastsMs(clip.count(it.durationMs.toLong())) }
 
     val hasRoom get() = design.layers.size < MAX_LAYERS
 
@@ -78,11 +93,31 @@ internal class StickerDraft(context: Context) {
         design = design.copy(layers = design.layers.mapIndexed { i, layer -> if (i == index) layer.change() else layer })
     }
 
+    /** What can be made of other pictures too. */
+    fun template() = StickerProject(finished().template(), lastsMs?.let { clip.copy(fromMs = 0, lengthMs = it) }, caption = "")
+
+    /** Leaves which part of the picture, or of what moves in it, is kept. */
+    fun wear(template: StickerProject) {
+        val pace = template.clip
+        picked = -1
+        if (motion?.isStill == false) {
+            if (pace != null) clip = clip.copy(speedPct = pace.speedPct, order = pace.order, stepMs = pace.stepMs).fitted()
+        } else if (pace == null) {
+            keepStill()
+        } else {
+            moveStill(StickerClip(lengthMs = pace.lengthMs.coerceIn(StickerClip.MIN_MS, StickerClip.MAX_MS), stepMs = pace.stepMs))
+        }
+        design = design.wearing(template.design)
+    }
+
     /** The design to make the sticker with, which nothing on the screen draws with at the same time. */
-    fun finished() = design.copy(layers = design.layers.filterNot { it.content is StickerText && it.content.written.isBlank() }.map { layer ->
-        val content = layer.content
-        layer.copy(content = if (content is StickerPhoto) content.copy(picture = content.picture.copy()) else content)
-    })
+    fun finished() = design.copy(layers = design.layers.filterNot { layer ->
+        when (val content = layer.content) {
+            is StickerText -> content.written.isBlank()
+            is StickerDrawing -> content.isBlank
+            is StickerPhoto -> false
+        }
+    }.map { it.copy(content = it.content.forAnotherThread()) })
 
     private companion object {
         const val MAX_LAYERS = 10

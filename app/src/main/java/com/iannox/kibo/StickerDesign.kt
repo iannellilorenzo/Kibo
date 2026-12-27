@@ -54,6 +54,16 @@ internal data class StickerDesign(
     /** Whether what is over it changes as it moves. */
     val layersMove get() = layers.any { !it.timing.isAlways || it.content.moves }
 
+    /** Without the layers whose pictures are broken, which it is slow to find out. Not for the main thread. */
+    fun readable() = copy(layers = layers.filter { (it.content as? StickerPhoto)?.picture?.canBeRead() != false })
+
+    /** What of it can be made of any other picture: not which part of this one is kept. */
+    fun template() = copy(cut = (cut as? StickerCut.Frame)?.let { StickerCut.Frame(it.shape) } ?: StickerCut.Whole, turn = StickerTurn())
+
+    /** The [template] of another one, made of the part of the picture this one keeps. */
+    fun wearing(template: StickerDesign) =
+        template.copy(turn = turn, cut = if (template.cut is StickerCut.Frame) cut.shaped(template.cut.shape) else cut)
+
     private fun area(width: Int, height: Int) = cut.area(turn.width(width, height), turn.height(width, height))
 
     private fun borderWidth(side: Float) = side * borderPct / 100

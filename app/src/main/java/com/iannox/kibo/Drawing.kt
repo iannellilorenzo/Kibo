@@ -3,28 +3,9 @@ package com.iannox.kibo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 
-/** What a finger draws, a stroke at a time, in the pixels of its sheet. */
+/** What a finger draws, a [Stroke] at a time, in the pixels of its sheet. */
 internal class Drawing {
-    private class Stroke(val color: Int, val width: Float) {
-        val xs = SampleBuffer(64)
-        val ys = SampleBuffer(64)
-        private val path by lazy(LazyThreadSafetyMode.NONE) { Path() }
-        private var drawn = 0
-
-        fun path(): Path {
-            if (drawn == xs.size) return path
-            drawn = xs.size
-            val last = xs.size - 1
-            path.curveThrough(xs, ys)
-            // A tap is a dot, but a line that goes nowhere may not be drawn.
-            path.lineTo(xs[last] + 0.01f, ys[last])
-            return path
-        }
-    }
-
     private val strokes = ArrayList<Stroke>()
     val isEmpty get() = strokes.isEmpty()
 
@@ -34,9 +15,7 @@ internal class Drawing {
     }
 
     fun lineTo(x: Float, y: Float) {
-        val stroke = strokes.lastOrNull() ?: return
-        stroke.xs.add(x)
-        stroke.ys.add(y)
+        strokes.lastOrNull()?.add(x, y)
     }
 
     fun undo() {
@@ -47,39 +26,15 @@ internal class Drawing {
 
     /** The square all of it fits in, with a [border] around the ink. */
     fun area(border: Float): StickerCut.Area {
-        var left = Float.MAX_VALUE
-        var top = Float.MAX_VALUE
-        var right = -Float.MAX_VALUE
-        var bottom = -Float.MAX_VALUE
-        for (stroke in strokes) {
-            val around = stroke.width / 2 + border
-            for (i in 0 until stroke.xs.size) {
-                left = minOf(left, stroke.xs[i] - around)
-                right = maxOf(right, stroke.xs[i] + around)
-                top = minOf(top, stroke.ys[i] - around)
-                bottom = maxOf(bottom, stroke.ys[i] + around)
-            }
-        }
-        val side = maxOf(right - left, bottom - top)
-        return StickerCut.Area((left + right) / 2, (top + bottom) / 2, side, side)
-    }
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        val area = strokes.area(border) ?: return StickerCut.Area(0f, 0f, 1f, 1f)
+        val side = maxOf(area.width, area.height)
+        return area.copy(width = side, height = side)
     }
 
     /** With white all around the ink, [border] wide. */
     fun draw(canvas: Canvas, border: Float) {
-        if (border > 0) for (stroke in strokes) draw(canvas, stroke, Color.WHITE, stroke.width + 2 * border)
-        for (stroke in strokes) draw(canvas, stroke, stroke.color, stroke.width)
-    }
-
-    private fun draw(canvas: Canvas, stroke: Stroke, color: Int, width: Float) {
-        paint.color = color
-        paint.strokeWidth = width
-        canvas.drawPath(stroke.path(), paint)
+        if (border > 0) for (stroke in strokes) stroke.drawBorder(canvas, Color.WHITE, border)
+        for (stroke in strokes) stroke.draw(canvas)
     }
 
     /** All of it, as large as fits in [side] pixels. */

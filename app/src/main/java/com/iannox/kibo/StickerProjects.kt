@@ -87,13 +87,29 @@ internal class StickerProject(
                         .put("color", content.look.color).put("style", content.look.style.name).put("edge", content.look.edge).put("caps", content.look.caps)
                     is StickerPhoto -> {
                         File(folder, picture).writeBytes(content.picture.file)
-                        put("picture", picture).put("isSticker", content.isSticker).put("speedPct", content.speedPct).put("design", write(content.design))
+                        put("picture", picture).put("kind", content.kind.name).put("speedPct", content.speedPct).put("design", write(content.design))
                     }
+                    is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
                 }
             }
 
+        private fun write(stroke: Stroke) = JSONObject().put("color", stroke.color).put("width", stroke.width).put("brush", stroke.brush.name)
+            .put("xs", JSONArray(stroke.xs.toFloatArray().toList())).put("ys", JSONArray(stroke.ys.toFloatArray().toList()))
+
+        private fun readStroke(of: JSONObject) = Stroke(of.getInt("color"), of.float("width"), Brush.valueOf(of.getString("brush"))).apply {
+            of.floats("xs").zip(of.floats("ys")) { x, y -> add(x, y) }
+        }
+
+        private fun readDrawing(of: JSONObject) = StickerDrawing(
+            of.getJSONArray("strokes").let { strokes -> List(strokes.length()) { readStroke(strokes.getJSONObject(it)) } }, of.float("middleX"), of.float("middleY")
+        )
+
         private fun readLayer(of: JSONObject, folder: File, typeface: (font: Int) -> Typeface) = StickerLayer(
-            content = if (of.has("picture")) readPhoto(of, folder) else readText(of, typeface),
+            content = when {
+                of.has("picture") -> readPhoto(of, folder)
+                of.has("strokes") -> readDrawing(of)
+                else -> readText(of, typeface)
+            },
             x = of.float("x"), y = of.float("y"), sizePct = of.getInt("sizePct"), angle = of.float("angle"), opacityPct = of.getInt("opacityPct"),
             timing = StickerLayer.Timing(
                 of.getInt("fromPct"), of.getInt("lengthPct"), StickerLayer.Entrance.valueOf(of.getString("entrance")), of.getBoolean("leavesToo")
@@ -101,8 +117,12 @@ internal class StickerProject(
         )
 
         private fun readPhoto(of: JSONObject, folder: File) = StickerPhoto(
-            LayerPicture(File(folder, of.getString("picture")).readBytes()), of.getBoolean("isSticker"), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
+            LayerPicture(File(folder, of.getString("picture")).readBytes()), readKind(of), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
         )
+
+        // Until 0.66.0 it only told whether it was a sticker.
+        private fun readKind(of: JSONObject) =
+            if (of.optBoolean("isSticker")) StickerPhoto.Kind.STICKER else StickerPhoto.Kind.valueOf(of.optString("kind", StickerPhoto.Kind.PHOTO.name))
 
         private fun readText(of: JSONObject, typeface: (font: Int) -> Typeface): StickerText {
             val font = of.getInt("font")

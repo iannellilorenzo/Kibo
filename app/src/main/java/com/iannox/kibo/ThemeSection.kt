@@ -11,9 +11,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 import java.io.IOException
@@ -322,36 +320,10 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
     /** Which part of a [video] goes under the keys. */
     private fun askClip(theme: OwnTheme, video: Uri, durationMs: Int) = with(activity) {
-        val draft = StickerDraft(this).apply {
-            motion = StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)
-            clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, durationMs), withSound = false)
+        player = askClip(video, durationMs, R.string.photo_clip, onClose = { player = null }) { clip ->
+            showNotice(getString(R.string.photo_clip_working), NoticeTone.INFO)
+            savePhoto(theme) { ThemePhotos.save(this, video, clip) }
         }
-        val preview = VideoFrames(this, video) {}
-        fun play() = draft.clip.let { preview.player.play(it.fromMs, it.sourceLengthMs(it.count(durationMs.toLong())), it.speedPct) }
-        player = preview.player
-        preview.player.setSound(false)
-        draft.onChange = ::play
-        play()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.photo_clip))
-            .setView(ScrollView(this).apply {
-                addView(column {
-                    setPadding(dp(20), dp(8), dp(20), 0)
-                    addView(FrameLayout(context).apply { addView(preview, FrameLayout.LayoutParams(1, 1, Gravity.CENTER)) }, fullWidth(dp(180)))
-                    addView(StickerMotionSection(activity, draft).view)
-                })
-            })
-            .setPositiveButton(getString(R.string.set)) { _, _ ->
-                showNotice(getString(R.string.photo_clip_working), NoticeTone.INFO)
-                val clip = draft.clip
-                savePhoto(theme) { ThemePhotos.save(this, video, clip) }
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setOnDismissListener {
-                preview.player.release()
-                player = null
-            }
-            .showStyled()
     }
 
     private fun share(theme: OwnTheme) = with(activity) {

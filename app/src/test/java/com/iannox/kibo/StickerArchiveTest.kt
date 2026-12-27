@@ -76,6 +76,33 @@ class StickerArchiveTest {
     }
 
     @Test
+    fun aSoundGoesWithItsSticker() {
+        val zip = phone("old").run {
+            sticker("1.webp", "cat", 100 * day)
+            sticker("2.gif", "dog", 101 * day)
+            File(Stickers.folder(this), "2.gif.mp4").writeText("1234ftyp woof")
+            export()
+        }
+        with(phone("new")) {
+            sticker("9.webp", "dog", 50 * day)
+            assertEquals(listOf(1, 1), import(zip).run { listOf(added, alreadyHere) })
+            assertEquals("the sound is not a sticker", setOf("cat", "dog"), contents().toSet())
+            assertEquals("1234ftyp woof", File(Stickers.folder(this), "9.webp.mp4").readText())
+            assertEquals(1, Stickers.folder(this).list { _, name -> name.endsWith(".mp4") }!!.size)
+        }
+    }
+
+    @Test
+    fun aSoundHereStaysAndWhatIsNoVideoIsLeftOut() = with(phone("new")) {
+        sticker("9.webp", "dog", 50 * day)
+        sticker("8.webp", "cat", 50 * day)
+        File(Stickers.folder(this), "9.webp.mp4").writeText("mine")
+        import(zip("a.webp" to "dog", "a.webp.mp4" to "1234ftyp other", "b.webp" to "cat", "b.webp.mp4" to "not a video"))
+        assertEquals("mine", File(Stickers.folder(this), "9.webp.mp4").readText())
+        assertEquals(false, File(Stickers.folder(this), "8.webp.mp4").exists())
+    }
+
+    @Test
     fun whatIsHereStaysAndIsNotDoubled() {
         val zip = exported()
         with(phone("new")) {

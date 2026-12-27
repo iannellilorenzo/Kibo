@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
+import java.io.File
 import java.io.IOException
 
 /**
@@ -184,7 +185,8 @@ internal class StickersPanel(private val host: PanelHost) {
     }
 
     private fun open(screen: Intent) = try {
-        context.startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // One left open behind another app would come back as it was, for the sticker it was opened with.
+        context.startActivity(screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     } catch (_: ActivityNotFoundException) {
         // Until the phone is first unlocked there are no pictures to pick, nor any of these screens.
     }
@@ -196,11 +198,18 @@ internal class StickersPanel(private val host: PanelHost) {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             thumbnails.show(name, this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (Stickers.soundOf(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
         onTap {
             val chosen = (mode as? Mode.Choosing)?.chosen
             if (chosen != null) {
                 if (!chosen.remove(name)) chosen.add(name)
-                if (chosen.isEmpty()) keepStickersIn(Mode.Browsing) else showChosen(name in chosen)
+                if (chosen.isEmpty()) {
+                    keepStickersIn(Mode.Browsing)
+                } else {
+                    showChosen(name in chosen)
+                    // What can be done with one can not always be with more.
+                    fillBar()
+                }
             } else if (!host.perform(SendSticker(name))) {
                 host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
             }
@@ -214,7 +223,15 @@ internal class StickersPanel(private val host: PanelHost) {
         if (chosen == isSelected) return
         isSelected = chosen
         getChildAt(0).alpha = if (chosen) 0.4f else 1f
-        if (chosen) addView(chosenMark(), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)) else removeViewAt(1)
+        if (chosen) addView(chosenMark(), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)) else removeViewAt(childCount - 1)
+    }
+
+    private fun soundMark() = ImageView(context).apply {
+        contentDescription = context.getString(R.string.sticker_has_sound)
+        setImageResource(R.drawable.ic_sticker_sound)
+        imageTintList = ColorStateList.valueOf(palette.keyText)
+        background = context.roundedBox(withAlpha(palette.keyBg, 0xCC), 10)
+        setPadding(dp(3), dp(3), dp(3), dp(3))
     }
 
     private fun chosenMark() = ImageView(context).apply {
@@ -287,6 +304,12 @@ internal class StickersPanel(private val host: PanelHost) {
             }
             addView(newFolderButton(chosen), tabSize())
         },
+        // Each sticker has a sound of its own.
+        if (chosen.size == 1) actionKey(R.drawable.ic_sticker_sound, R.string.sticker_sound) {
+            val sticker = chosen.first()
+            keepStickersIn(Mode.Browsing)
+            open(Intent(context, StickerSoundActivity::class.java).putExtra(StickerSoundActivity.EXTRA_STICKER, sticker))
+        } else null,
         actionKey(R.drawable.ic_sticker_words, R.string.sticker_words) {
             val stickers = chosen.toTypedArray()
             keepStickersIn(Mode.Browsing)
@@ -325,13 +348,13 @@ internal class StickersPanel(private val host: PanelHost) {
     })
 
     /** The bar while something is asked: a way out, the [middle], and maybe something at the [end]. */
-    private fun modeBar(middle: View, vararg end: View) = context.row {
+    private fun modeBar(middle: View, vararg end: View?) = context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
         addView(context.panelIcon(R.drawable.ic_set_close, R.string.cancel, palette.barText).apply {
             onTap { if (mode is Mode.PickingEmoji || mode is Mode.Drawing) switchTo(Mode.Browsing) else keepStickersIn(Mode.Browsing) }
         }, LayoutParams(dp(48), MATCH))
         addView(middle, stretched(MATCH))
-        for (button in end) addView(button, LayoutParams(dp(52), MATCH).apply { marginStart = dp(4) })
+        for (button in end.filterNotNull()) addView(button, LayoutParams(dp(52), MATCH).apply { marginStart = dp(4) })
     }
 
     private fun newFolderButton(stickers: Set<String>) =

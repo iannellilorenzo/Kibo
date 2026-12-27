@@ -7,8 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.widget.Toast
 
-/** Asks for the pictures to make stickers of, over the app being written in: a keyboard can not ask by itself. */
+/** Asks for the pictures and videos to make stickers of, over the app being written in: a keyboard can not ask by itself. */
 class StickerPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,10 +19,11 @@ class StickerPickerActivity : Activity() {
     }
 
     private fun picker() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        Intent(MediaStore.ACTION_PICK_IMAGES)
             .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(MAX_AT_ONCE, MediaStore.getPickImagesMaxLimit()))
     } else {
-        Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        Intent(Intent.ACTION_GET_CONTENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
     }
 
     @Deprecated("Deprecated in Java")
@@ -34,8 +36,13 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        // Cuts and words are for a single picture that does not move.
-        if (pictures.size > 1 || !KiboPrefs.STICKER_TEXT.get(this) || contentResolver.getType(pictures[0]) == Stickers.GIF) {
+        // Cuts and words are for a single picture that does not move, and a video needs its part chosen.
+        val asItIs = !KiboPrefs.STICKER_TEXT.get(this) || contentResolver.getType(pictures[0]) == Stickers.GIF
+        if (pictures.size > 1 || asItIs && !Stickers.isVideo(this, pictures[0])) {
+            // Nothing else tells that it is at work.
+            if (pictures.any { Stickers.isVideo(this, it) }) {
+                Toast.makeText(this, AppLanguage.localize(this).getString(R.string.stickers_working), Toast.LENGTH_LONG).show()
+            }
             addStickersAndFinish(pictures, folder)
             return
         }

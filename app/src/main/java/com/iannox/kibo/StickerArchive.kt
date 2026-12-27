@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** The [Stickers], their folders and their words as one ZIP to take to another phone, or to open and take the pictures from. */
+/** The [Stickers], their sounds, folders and words as one ZIP to take to another phone, or to open and take the pictures from. */
 internal object StickerArchive {
     const val MIME = "application/zip"
     private const val INDEX = "stickers.json"
@@ -35,6 +35,12 @@ internal object StickerArchive {
         for (file in files) {
             zip.putNextEntry(ZipEntry(file.name).setLastModifiedTime(FileTime.fromMillis(file.lastModified())))
             file.inputStream().use { it.copyTo(zip) }
+            val sound = Stickers.soundOf(file)
+            // Right after its sticker, for the reader to know whose it is.
+            if (sound.exists()) {
+                zip.putNextEntry(ZipEntry(sound.name))
+                sound.inputStream().use { it.copyTo(zip) }
+            }
         }
     }
 
@@ -70,6 +76,8 @@ internal object StickerArchive {
                     when {
                         bytes == null -> Unit
                         entry.name == INDEX -> index = parse(bytes)
+                        entry.name.endsWith(Stickers.SOUND) ->
+                            names[entry.name.removeSuffix(Stickers.SOUND)]?.let { Stickers.restoreSound(context, it, bytes) }
                         same != null -> {
                             alreadyHere++
                             names[entry.name] = same.name

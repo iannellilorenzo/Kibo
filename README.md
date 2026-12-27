@@ -87,6 +87,10 @@ one each sentence is in. It can also remember a language for each app.
   out what matters, add a white border or a caption as in a meme, and send them in chats like any other. Sort
   them into folders; the ones you use most come first. Give one a word, and writing it
   offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone.
+- **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
+  the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
+  one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
+  given a sound later, from a song or a video.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
@@ -96,7 +100,8 @@ one each sentence is in. It can also remember a language for each app.
 Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
 like: pick the colors, or put a photo under the keys and let Kibo suggest colors to match. A theme
 can be shared as a file, photo and font included. Pick two, and they take turns as the phone goes from
-light to dark, or give a single app a theme of its own.
+light to dark, at the hours you want, or at sunrise and sunset, worked out from the time zone without asking where you
+are. Or give a single app a theme of its own.
 
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive
 it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone
@@ -106,7 +111,8 @@ keyboard, a drop of water or a piece of wood, and a theme can have a font and a 
 
 The keys can light up as you press them, with a glow, a wave that spreads or a cross, and follow your finger
 along a swipe. Color, brightness, speed and reach are up to you, the same everywhere or different in each theme. So is the
-trail of a swipe: a line, a neon tube, dots or sparks, in one color or in all those of the rainbow.
+trail of a swipe: a line, a neon tube, dots or sparks, in one color or in all those of the rainbow. And keys can answer your finger with a ripple, a bounce or a burst of
+particles, as light or as strong as you like.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
 symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want, a split

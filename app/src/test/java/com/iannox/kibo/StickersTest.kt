@@ -1,7 +1,9 @@
 package com.iannox.kibo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StickersTest {
@@ -29,6 +31,12 @@ class StickersTest {
     fun anAppThatReadsOnlyPngGetsOne() {
         assertEquals("image/png", Stickers.kindToSend(still, listOf("image/png")))
         assertEquals("image/png", Stickers.kindToSend(gif, listOf("image/jpeg", "image/png")))
+    }
+
+    @Test
+    fun onlyAnAppThatTakesVideosGetsTheSound() {
+        for (accepted in listOf("video/*", "video/mp4", "*/*")) assertTrue(accepted, Stickers.takesVideo(listOf("image/png", accepted)))
+        for (accepted in listOf("image/*", "video/webm")) assertFalse(accepted, Stickers.takesVideo(listOf(accepted)))
     }
 
     @Test

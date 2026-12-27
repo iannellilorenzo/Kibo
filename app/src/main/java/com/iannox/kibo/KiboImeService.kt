@@ -1,5 +1,7 @@
 package com.iannox.kibo
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ComponentName
 import android.content.Context
@@ -31,6 +33,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import com.iannox.kibo.learning.GlideTuner
+import java.io.File
 
 private const val SYSTEM_UI = "com.android.systemui"
 
@@ -618,14 +621,41 @@ class KiboImeService : InputMethodService() {
 
     /** False when the app takes no images: the clipboard panel says so on the tile that was tapped. */
     private fun pasteImage(ic: InputConnection, fileName: String): Boolean {
-        val file = java.io.File(KiboClipboardProvider.getImagesDir(this), fileName)
+        val file = File(KiboClipboardProvider.getImagesDir(this), fileName)
         if (!file.exists()) return false
         return send(ic, KiboClipboardProvider.getUriForFile(this, file), "Kibo Clipboard Image", "image/png")
     }
 
     private fun sendSticker(ic: InputConnection, name: String): Boolean {
-        val (file, kind) = Stickers.toSend(this, name, picturesTaken()) ?: return false
+        val accepted = picturesTaken()
+        val sound = Stickers.soundToSend(this, name)
+        if (sound != null && !Stickers.takesVideo(accepted) && share(sound)) {
+            Stickers.recordUse(this, name)
+            return true
+        }
+        val (file, kind) = Stickers.toSend(this, name, accepted) ?: return false
         return send(ic, KiboClipboardProvider.getUriForSticker(this, file), "Kibo Sticker", kind)
+    }
+
+    /** Most apps take no video from a keyboard, but nearly all do from their sharing screen. */
+    private fun share(video: File): Boolean {
+        val app = currentInputEditorInfo?.packageName
+        // Kibo itself would make another sticker of it.
+        if (app == null || app == packageName) return false
+        val uri = KiboClipboardProvider.getUriForSticker(this, video)
+        val send = Intent(Intent.ACTION_SEND).setType(Stickers.VIDEO).putExtra(Intent.EXTRA_STREAM, uri).setPackage(app)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The right to read it is passed on only for what is in the clip.
+        send.clipData = ClipData.newRawUri(null, uri)
+        return try {
+            startActivity(send)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            // Only some may share with it.
+            false
+        }
     }
 
     private fun picturesTaken(): List<String> = currentInputEditorInfo?.contentMimeTypes?.toList().orEmpty()

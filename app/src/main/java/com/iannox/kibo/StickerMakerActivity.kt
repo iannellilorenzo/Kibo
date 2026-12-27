@@ -24,14 +24,17 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Makes stickers of the pictures it is opened with, by [StickerPickerActivity] or by another app: which folder, which part of them and which words. */
+/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: which folder, which part of them and which words. */
 class StickerMakerActivity : Activity() {
     private var pictures: List<Uri> = emptyList()
     private var folder = StickerFolders.NONE
     private lateinit var page: LinearLayout
     private lateinit var scrolled: LinearLayout
     private lateinit var header: View
+    /** What is on show, the first of [pictures]: [preview], or [video] in its place. */
+    private lateinit var shown: View
     private lateinit var preview: StickerPreview
+    private var video: ClipView? = null
     private lateinit var folders: LinearLayout
     /** Empty until the picture is known to be a still one. */
     private lateinit var designRows: LinearLayout
@@ -70,7 +73,18 @@ class StickerMakerActivity : Activity() {
         placeTop()
     }
 
+    override fun onPause() {
+        super.onPause()
+        video?.player?.pause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        video?.play()
+    }
+
     override fun onDestroy() {
+        video?.player?.release()
         KiboPrefs.unregisterChangeListener(this, styleListener)
         super.onDestroy()
     }
@@ -95,7 +109,9 @@ class StickerMakerActivity : Activity() {
             })
             addView(accentPill(getString(R.string.add)) {}.apply { setOnClickListener { addAll(this) } })
         }
-        preview = StickerPreview(context, ::onCut).apply { layoutParams = fullWidth(dp(PREVIEW_DP)) }
+        preview = StickerPreview(context, ::onCut)
+        if (pictures.size == 1 && Stickers.isVideo(context, pictures[0])) video = ClipView(context, pictures[0])
+        shown = (video ?: preview).apply { layoutParams = fullWidth(dp(PREVIEW_DP)) }
         addView(ScrollView(context).apply {
             scrolled = column {
                 setPadding(dp(16), dp(4), dp(16), dp(16))
@@ -119,13 +135,43 @@ class StickerMakerActivity : Activity() {
     /** In sight while the words are written; on a phone on its side it would leave no room for them above the keyboard. */
     private fun placeTop() {
         val holder = if (resources.configuration.screenHeightDp >= 600) page else scrolled
-        for ((i, view) in listOf(header, preview).withIndex()) {
+        for ((i, view) in listOf(header, shown).withIndex()) {
             (view.parent as? ViewGroup)?.removeView(view)
             holder.addView(view, i)
         }
     }
 
-    private fun readFirst() = Thread {
+    private fun readFirst() = if (video != null) readVideo() else readPicture()
+
+    private fun readVideo() = Thread {
+        val length = durationMs(this, pictures[0], "video/")
+        val hasSound = durationMs(this, pictures[0], "audio/") > 0
+        // With no length there is nothing to choose, and adding it will say so.
+        runOnUiThread { if (!isDestroyed && length > 0) addClipRows(length, hasSound) }
+    }.start()
+
+    private fun addClipRows(durationMs: Int, hasSound: Boolean) = with(designRows) {
+        val video = video ?: return@with
+        val most = minOf(VideoClip.MAX_MS, durationMs)
+        video.clip = video.clip.copy(lengthMs = minOf(VideoClip.DEFAULT_MS, most), withSound = hasSound)
+        val shapes = listOf(false to getString(R.string.sticker_shape_whole), true to getString(R.string.sticker_shape_square))
+        addView(choiceButtons(shapes, false, radiusDp = 20) { video.clip = video.clip.copy(square = it) }.apply { setPadding(0, dp(8), 0, 0) })
+        addView(clipSliders(durationMs, most, video.clip.lengthMs) { fromMs, lengthMs ->
+            video.clip = video.clip.copy(fromMs = fromMs, lengthMs = lengthMs)
+        })
+        if (!hasSound) return@with
+        val sound = materialSwitch(true) { video.clip = video.clip.copy(withSound = it) }
+        addView(withButton(column {
+            addView(rowTitle(getString(R.string.clip_sound)))
+            addView(rowSubtitle(getString(R.string.clip_sound_desc)))
+            layoutParams = stretched()
+        }, sound).apply {
+            setPadding(0, dp(12), 0, 0)
+            setOnClickListener { sound.toggle() }
+        })
+    }
+
+    private fun readPicture() = Thread {
         val picture = try {
             Stickers.preview(this, pictures[0])
         } catch (_: Throwable) {
@@ -281,11 +327,14 @@ class StickerMakerActivity : Activity() {
         }
     }
 
-    private fun addAll(button: View) {
+    private fun addAll(button: Button) {
         button.isEnabled = false
+        // Playing it would take a decoder from the work.
+        video?.player?.release()
         addStickersAndFinish(
-            pictures, folder, if (pictures.size == 1) design() else StickerDesign(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null
-        )
+            pictures, folder, if (pictures.size == 1) design() else StickerDesign(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null,
+            clip = video?.clip ?: VideoClip()
+        ) { done -> button.text = getString(R.string.percent, (done * 100).toInt()) }
     }
 
     companion object {
@@ -316,11 +365,15 @@ internal fun Activity.addStickersAndFinish(
     folder: Int,
     design: StickerDesign = StickerDesign(),
     words: List<String> = emptyList(),
-    tellIfDone: Boolean = false
+    tellIfDone: Boolean = false,
+    clip: VideoClip = VideoClip(),
+    onProgress: (Float) -> Unit = {}
 ) = Thread {
+    var silenced = false
     val refused = pictures.asReversed().count { picture ->
         try {
-            Stickers.add(this, picture, folder, design, words)
+            val complete = Stickers.add(this, picture, folder, design, words, clip) { runOnUiThread { onProgress(it) } }
+            if (!complete) silenced = true
             false
         } catch (_: Throwable) {
             // Broken, too large even for the memory, or no longer there.
@@ -331,6 +384,7 @@ internal fun Activity.addStickersAndFinish(
         val texts = AppLanguage.localize(this).resources
         val message = when {
             refused > 0 -> texts.getQuantityString(R.plurals.stickers_refused, refused, refused)
+            silenced -> texts.getString(R.string.sticker_sound_not_read)
             tellIfDone -> texts.getString(R.string.stickers_added)
             else -> null
         }

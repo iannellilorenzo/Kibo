@@ -72,6 +72,14 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Kibo.OverApp" />
 
+        <activity
+            android:name=".StickerSoundActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Kibo.OverApp" />
+
         <!-- Apart from the screen it opens, to be turned off in the settings. -->
         <activity-alias
             android:name=".ShareStickers"
@@ -83,6 +91,7 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity-alias>
 

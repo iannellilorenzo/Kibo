@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.app.AlertDialog
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.InputType
@@ -20,12 +21,24 @@ internal fun SettingsActivity.sliderRow(
     unit: String,
     step: Int = 1,
     display: (Int) -> String = { "$it $unit" }
+): LinearLayout = slider(title, subtitle, setting, step, display) { current, update ->
+    promptNumber(getString(title), setting, step, unit, current, update)
+}
+
+/** The same, whose value can not be typed unless [onType] asks for it. */
+internal fun Context.slider(
+    title: Int,
+    subtitle: Int,
+    setting: IntValue,
+    step: Int,
+    display: (Int) -> String,
+    onType: ((current: Int, update: (Int) -> Unit) -> Unit)? = null
 ): LinearLayout {
     var current = setting.get(this)
     val value = textView(display(current), 14f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
         background = rippleBackground(14, withAlpha(uiColor(R.color.key_enter_bg), 0x1F))
         setPadding(dp(12), dp(6), dp(12), dp(6))
-        contentDescription = getString(R.string.tap_to_type_value, getString(title))
+        if (onType != null) contentDescription = getString(R.string.tap_to_type_value, getString(title))
     }
     val seekBar = accentSeekBar().apply {
         max = (setting.max - setting.min) / step
@@ -41,7 +54,7 @@ internal fun SettingsActivity.sliderRow(
         setting.set(this, current)
     }
 
-    value.setOnClickListener { promptNumber(getString(title), setting, step, unit, current, ::update) }
+    if (onType != null) value.setOnClickListener { onType(current, ::update) }
     seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
             if (fromUser) update(setting.min + progress * step)
@@ -64,7 +77,7 @@ internal fun SettingsActivity.sliderRow(
     }
 }
 
-private fun SettingsActivity.accentSeekBar() = SeekBar(this).apply {
+private fun Context.accentSeekBar() = SeekBar(this).apply {
     val accent = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
     progressTintList = accent
     thumbTintList = accent
@@ -82,7 +95,7 @@ private fun SettingsActivity.accentSeekBar() = SeekBar(this).apply {
     }
 }
 
-private fun SettingsActivity.stepButton(symbol: String, onClick: () -> Unit) = textButton(symbol, 16f, onClick = onClick).apply {
+private fun Context.stepButton(symbol: String, onClick: () -> Unit) = textButton(symbol, 16f, onClick = onClick).apply {
     setTextColor(uiColor(R.color.key_text))
     background = rippleBackground(18, uiColor(R.color.key_action_bg))
     stateListAnimator = null

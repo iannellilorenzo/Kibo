@@ -38,6 +38,8 @@ class KiboClipboardProvider : ContentProvider() {
 
         internal fun isFrom(context: Context, uri: Uri) = uri.authority == getUriForFile(context, File("")).authority
 
+        internal fun getUriForPack(context: Context, file: File): Uri = uriOf(context, PACKS, file)
+
         internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
 
         private fun uriOf(context: Context, kind: String, file: File): Uri =
@@ -51,11 +53,13 @@ class KiboClipboardProvider : ContentProvider() {
         private const val IMAGES = "images"
         private const val STICKERS = "stickers"
         private const val THEMES = "themes"
+        private const val PACKS = "packs"
         private const val PROJECTS = "projects"
     }
 
     private fun folderOf(context: Context, uri: Uri) = when (uri.pathSegments.firstOrNull()) {
         THEMES -> ThemeFile.folder(context)
+        PACKS -> StickerArchive.folder(context)
         PROJECTS -> File(StickerProjects.folder(context), uri.pathSegments[1])
         STICKERS -> Stickers.folder(context)
         else -> getImagesDir(context)
@@ -65,6 +69,7 @@ class KiboClipboardProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String = when (uri.pathSegments.firstOrNull()) {
         THEMES -> ThemeFile.MIME
+        PACKS -> StickerArchive.MIME
         STICKERS, PROJECTS -> Stickers.typeOf(uri.lastPathSegment.orEmpty())
         else -> "image/png"
     }

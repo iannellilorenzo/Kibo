@@ -393,7 +393,11 @@ internal class StickersPanel(private val host: PanelHost) {
             background = host.keyBackground(KeySpec.STYLE_ACTION)
             onTap(onClick)
         }
-        addView(button(R.string.sticker_folder_change_emoji) { switchTo(Mode.PickingEmoji(folder)) }, stretched(MATCH))
+        addView(button(R.string.sticker_folder_share) {
+            switchTo(Mode.Browsing)
+            open(Intent(context, StickerShareActivity::class.java).putExtra(StickerShareActivity.EXTRA_FOLDER, folder.id))
+        }, stretched(MATCH))
+        addView(button(R.string.sticker_folder_change_emoji) { switchTo(Mode.PickingEmoji(folder)) }, stretched(MATCH).apply { marginStart = dp(4) })
         addView(button(R.string.sticker_folder_delete) {
             StickerFolders.delete(context, folder.id)
             bar?.let { host.tooltip.flash(it, context.getString(R.string.sticker_folder_deleted), 2500L) }

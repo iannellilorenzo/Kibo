@@ -403,7 +403,7 @@ class StickerMakerActivity : Activity() {
             val state = if (KiboPrefs.STICKER_SHARE.get(context)) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             // Their names in the manifest, which do not follow the application id.
-            for (name in listOf("ShareStickers")) context.packageManager.setComponentEnabledSetting(
+            for (name in listOf("ShareStickers", "OpenStickers")) context.packageManager.setComponentEnabledSetting(
                 ComponentName(context, "com.iannox.kibo.$name"), state, PackageManager.DONT_KILL_APP
             )
         }

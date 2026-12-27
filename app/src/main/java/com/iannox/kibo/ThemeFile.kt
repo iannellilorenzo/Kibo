@@ -86,9 +86,7 @@ internal object ThemeFile {
 
     /** Leaves [theme] where another app can be let in to read it, which one that is offline does later. */
     fun prepare(context: Context, theme: OwnTheme): File {
-        val folder = folder(context)
-        folder.mkdirs()
-        folder.listFiles { file -> file.lastModified() < System.currentTimeMillis() - KEPT_MS }?.forEach { it.delete() }
+        val folder = folder(context).readyToShare()
         val name = theme.name.take(MAX_NAME).map { if (it.isLetterOrDigit() || it in " -_") it else '_' }.joinToString("").trim()
         return File(folder, "${name.ifEmpty { "Kibo" }}.kibo-theme.json").apply {
             val font = KeyFonts.export(context, theme.font)?.takeIf { font -> font.files.files.sumOf { it.size } <= MAX_FONT_BYTES }
@@ -103,5 +101,12 @@ internal object ThemeFile {
     private const val MAX_NAME = 40
     // Past it, few apps would take the file and Kibo would not read it back.
     private const val MAX_FONT_BYTES = 6 * 1024 * 1024
-    private const val KEPT_MS = 24 * 60 * 60 * 1000L
+}
+
+private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
+
+/** For a file another app is let in to read, without the ones shared long ago. */
+internal fun File.readyToShare() = apply {
+    mkdirs()
+    listFiles { file -> file.lastModified() < System.currentTimeMillis() - SHARED_KEPT_MS }?.forEach { it.delete() }
 }

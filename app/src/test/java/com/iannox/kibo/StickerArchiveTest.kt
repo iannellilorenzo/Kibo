@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.attribute.FileTime
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class StickerArchiveTest {
@@ -61,6 +62,72 @@ class StickerArchiveTest {
         StickerWords.set(this, mapOf("1.webp" to listOf("meow", "good night"), "2.gif" to listOf("woof")))
         StickerCaptions.set(this, mapOf("3.webp" to "Good morning", "2.gif" to "Woof!"))
         export()
+    }
+
+    private fun packed(): ByteArray = phone("old").run {
+        sticker("1.webp", "cat", 100 * day)
+        sticker("2.webp", "dog", 101 * day)
+        sticker("3.webp", "sun", 102 * day)
+        StickerFolders.add(this, "😀")
+        val pets = StickerFolders.add(this, "🐱")
+        StickerFolders.move(this, listOf("1.webp", "2.webp"), pets.id)
+        repeat(3) { StickerFolders.recordUse(this, "1.webp", 103 * day) }
+        StickerWords.set(this, mapOf("1.webp" to listOf("meow"), "3.webp" to listOf("secret")))
+        ByteArrayOutputStream().also { StickerArchive.write(this, it, pets) }.toByteArray()
+    }
+
+    @Test
+    fun aPackHasOneFolderAndNothingOfTheOthers() {
+        val pack = packed()
+        val index = ZipInputStream(pack.inputStream()).run { nextEntry; readBytes().decodeToString() }
+        for (kept in listOf("secret", "😀", "rank")) assertTrue(kept, kept !in index)
+        with(phone("new")) {
+            assertEquals(2, import(pack).added)
+            assertEquals(listOf("cat", "dog"), contents())
+            assertEquals(listOf("🐱"), StickerFolders.all(this).map { it.emoji })
+            assertEquals(listOf("cat", "dog"), contents(StickerFolders.all(this).single().id))
+            assertEquals("cat", File(Stickers.folder(this), Stickers.calledBy(this, "meow").single()).readText())
+        }
+    }
+
+    @Test
+    fun theWordsOfAPackMayBeLeftOut() {
+        val pack = packed()
+        with(phone("new")) {
+            StickerArchive.read(this, pack.inputStream(), isPack = true, withWords = false) { bytes ->
+                "${bytes.decodeToString()}.webp".also { File(Stickers.folder(this), it).writeBytes(bytes) }
+            }
+            assertEquals(emptyList<String>(), Stickers.calledBy(this, "meow"))
+        }
+    }
+
+    @Test
+    fun whatAPackHasIsToldBeforeItIsAdded() {
+        val contents = StickerArchive.peek(packed().inputStream(), shown = 1)!!
+        assertEquals("🐱", contents.emoji)
+        assertEquals(2, contents.stickers)
+        assertEquals(listOf("cat"), contents.pictures.map { it.decodeToString() })
+        assertTrue(contents.hasWords)
+        assertTrue(!contents.hasSounds)
+    }
+
+    @Test
+    fun aPackMakesNoFolderWithoutAnEmojiOrStickers() {
+        val index = """{"format":"kibo-stickers","folders":[{"id":1,"emoji":"a/b"},{"id":2,"emoji":"🐱"},{"id":3,"emoji":"🐶"}],
+            "stickers":[{"file":"1.webp","folder":1},{"file":"2.webp","folder":2}]}"""
+        val pack = zip("stickers.json" to index, "1.webp" to "cat", "2.webp" to "dog")
+        with(phone("new")) {
+            StickerArchive.read(this, pack.inputStream(), isPack = true) { bytes ->
+                "${bytes.decodeToString()}.webp".also { File(Stickers.folder(this), it).writeBytes(bytes) }
+            }
+            assertEquals(listOf("🐱"), StickerFolders.all(this).map { it.emoji })
+        }
+    }
+
+    @Test
+    fun anyOtherZipIsNotAPack() {
+        assertEquals(null, StickerArchive.peek(zip("a.webp" to "cat").inputStream(), shown = 1))
+        assertEquals(null, StickerArchive.peek("not a zip".byteInputStream(), shown = 1))
     }
 
     @Test

@@ -85,11 +85,13 @@ one each sentence is in. It can also remember a language for each app.
   top.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and
   send them in chats like any other. Sort them into folders; the ones you use most come first, and a search finds the
-  others by what is written on them. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone.
+  others by what is written on them. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
+  and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger; lay
   texts, emoji, photos and other stickers over it, dragged, resized and turned with two fingers, each with its own look;
   add a border, a background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
-  backward or back and forth, with layers that come in and go when you want.
+  backward or back and forth, with layers that come in and go when you want and move by themselves, even over a still
+  photo. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be

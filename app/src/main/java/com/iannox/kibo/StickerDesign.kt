@@ -45,10 +45,14 @@ internal data class StickerDesign(
     val borderColor: Int = 0xFFFFFFFF.toInt(),
     /** What fills the square around it; 0 to leave it see-through. */
     val background: Int = 0,
-    val texts: List<StickerText> = emptyList()
+    /** The last ones over the others. */
+    val layers: List<StickerLayer> = emptyList()
 ) {
     /** Whether a picture comes out as it was. */
     val changesNothing get() = copy(borderColor = PLAIN.borderColor) == PLAIN
+
+    /** Whether what is over it comes and goes as it moves. */
+    val isTimed get() = layers.any { !it.timing.isAlways }
 
     private fun area(width: Int, height: Int) = cut.area(turn.width(width, height), turn.height(width, height))
 
@@ -80,7 +84,8 @@ internal data class StickerDesign(
         return if (maxOf(across, down) < minOf(across, down) * 1.02f) maxOf(across, down) else minOf(across, down)
     }
 
-    fun draw(canvas: Canvas, width: Float, height: Float, picture: Bitmap) {
+    /** As it is at a [moment], if it moves. */
+    fun draw(canvas: Canvas, width: Float, height: Float, picture: Bitmap, moment: StickerLayer.Moment? = null) {
         if (background != 0) canvas.drawColor(background)
         val area = area(picture.width, picture.height)
         val scale = scale(width, height, picture)
@@ -96,7 +101,7 @@ internal data class StickerDesign(
         if (borderPct > 0) drawBorder(canvas, shape, borderWidth(maxOf(width, height)), paint, isSolid = !picture.hasAlpha())
         paint.colorFilter = tone.colorFilter()
         canvas.drawPath(shape, paint)
-        for (text in texts) text.draw(canvas, width, height)
+        for (layer in layers) layer.draw(canvas, width, height, moment)
     }
 
     private fun drawBorder(canvas: Canvas, shape: Path, border: Float, picture: Paint, isSolid: Boolean) {

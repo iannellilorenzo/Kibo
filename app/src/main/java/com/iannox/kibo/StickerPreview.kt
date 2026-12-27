@@ -14,14 +14,14 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * The sticker [draft] will be. A finger moves the text it is on, or else the picture under a frame; two of them
+ * The sticker [draft] will be. A finger moves the layer it is on, or else the picture under a frame; two of them
  * make it larger and turn it. It can also draw around what to keep.
  */
 @SuppressLint("ViewConstructor")
 internal class StickerPreview(
     context: Context,
     private val draft: StickerDraft,
-    private val onPick: (text: Int) -> Unit,
+    private val onPick: (layer: Int) -> Unit,
     /** Once the finger that changed [draft] is lifted. */
     private val onSettled: () -> Unit
 ) : View(context) {
@@ -42,6 +42,9 @@ internal class StickerPreview(
             }
         }
     private var movingScale = 1f
+
+    /** What [picture] comes from, if it is a video. */
+    var player: ClipPlayer? = null
     private var moments: Pair<StickerClip, List<Int>>? = null
 
     private val card = context.roundedBox(context.uiColor(R.color.key_action_bg), 12)
@@ -62,7 +65,7 @@ internal class StickerPreview(
     private var lastSpan = 1f
     private var firstSpan = 1f
     private var firstSizePct = 0
-    /** The text the fingers move; -1 for the picture. */
+    /** The layer the fingers move; -1 for the picture. */
     private var held = -1
 
     private var stickerWidth = 0f
@@ -78,27 +81,48 @@ internal class StickerPreview(
 
     override fun onDraw(canvas: Canvas) {
         val picture = picture ?: return
-        moving?.let { showMoment(it, picture) }
+        val moment = momentNow()
+        moving?.let { showMoment(it, picture, moment) }
         measureSticker(picture)
         canvas.translate((width - stickerWidth) / 2, (height - stickerHeight) / 2)
         card.setBounds(0, 0, stickerWidth.toInt(), stickerHeight.toInt())
         card.draw(canvas)
         canvas.clipRect(0f, 0f, stickerWidth, stickerHeight)
-        draft.shown.draw(canvas, stickerWidth, stickerHeight, picture)
-        if (draft.drawing) canvas.drawPath(line, linePaint)
-        else draft.design.texts.getOrNull(draft.picked)?.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+        draft.shown.draw(canvas, stickerWidth, stickerHeight, picture, moment)
+        if (draft.drawing) return canvas.drawPath(line, linePaint)
+        val picked = draft.design.layers.getOrNull(draft.picked) ?: return
+        if (moment != null && picked.timing.shownAt(moment) == 0f) {
+            // Faint while it is not there, for a finger to find it.
+            canvas.saveLayerAlpha(null, 70)
+            picked.draw(canvas, stickerWidth, stickerHeight)
+            canvas.restore()
+        }
+        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
     }
 
-    private fun showMoment(moving: MovingPicture, picture: Bitmap) {
+    /** Where what is on show is, of all the sticker will last; null for a still one. */
+    private fun momentNow(): StickerLayer.Moment? {
+        val motion = draft.motion ?: return null
         val clip = draft.clip
-        val now = SystemClock.uptimeMillis()
+        val count = clip.count(motion.durationMs.toLong())
+        val steps = clip.steps(count)
+        val player = player ?: return StickerLayer.Moment((SystemClock.uptimeMillis() / clip.stepMs % steps).toInt(), steps, clip.stepMs)
+        // A video only plays forward: every other time stands for the way back.
+        val before = if (clip.order == StickerClip.Order.BOTH_WAYS && player.laps % 2 == 1) count else 0
+        return StickerLayer.Moment((before + player.playedMs / clip.stepMs).coerceAtMost(steps - 1), steps, clip.stepMs)
+    }
+
+    private fun showMoment(moving: MovingPicture, picture: Bitmap, moment: StickerLayer.Moment?) {
+        val clip = draft.clip
         picture.eraseColor(0)
         val canvas = Canvas(picture).apply { scale(movingScale, movingScale) }
-        moving.draw(canvas, if (clip.keepsAll(moving.durationMs)) {
-            (now % moving.durationMs.coerceAtLeast(1)).toInt()
+        moving.draw(canvas, if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.isTimed) {
+            (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
+        } else if (moving.goesBack) {
+            val moments = moments?.takeIf { it.first == clip } ?: (clip to clip.moments(moving.durationMs)).also { moments = it }
+            moments.second[moment.step]
         } else {
-            val moments = moments?.takeIf { it.first == clip } ?: (clip to (if (moving.goesBack) clip else clip.copy(order = StickerClip.Order.FORWARD)).moments(moving.durationMs)).also { moments = it }
-            moments.second[(now / clip.stepMs % moments.second.size).toInt()]
+            clip.sourceMs(moment.step % clip.count(moving.durationMs.toLong()))
         })
         postInvalidateDelayed(minOf(clip.stepMs, StickerClip.STEP_MS).toLong())
     }
@@ -109,7 +133,7 @@ internal class StickerPreview(
         val picture = picture ?: return super.onTouchEvent(event)
         measureSticker(picture)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            held = if (draft.drawing) -1 else textUnder(event)
+            held = if (draft.drawing) -1 else layerUnder(event)
             if (!draft.drawing && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
             // The page would scroll under it.
             parent.requestDisallowInterceptTouchEvent(true)
@@ -122,21 +146,25 @@ internal class StickerPreview(
     private fun stickerX(viewX: Float) = viewX - (width - stickerWidth) / 2
     private fun stickerY(viewY: Float) = viewY - (height - stickerHeight) / 2
 
-    private fun textUnder(event: MotionEvent): Int {
+    private fun layerUnder(event: MotionEvent): Int {
         val slack = context.dp(10).toFloat()
+        val moment = momentNow()
         // The ones added last are over the others.
-        return draft.design.texts.indexOfLast { it.isUnder(stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, slack) }
+        return draft.design.layers.withIndex().indexOfLast { (i, layer) ->
+            (i == draft.picked || moment == null || layer.timing.shownAt(moment) > 0) &&
+                layer.isUnder(stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, slack)
+        }
     }
 
     private fun drag(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2) {
-                // A small text has no room for two fingers.
+                // A small one has no room for two fingers.
                 if (held < 0) held = draft.picked
                 lastAngle = angle(event)
                 lastSpan = span(event)
                 firstSpan = lastSpan
-                firstSizePct = draft.design.texts.getOrNull(held)?.sizePct ?: 0
+                firstSizePct = draft.design.layers.getOrNull(held)?.sizePct ?: 0
             }
             MotionEvent.ACTION_MOVE -> when {
                 event.pointerCount == 1 -> move(event.x - lastX, event.y - lastY)
@@ -144,7 +172,7 @@ internal class StickerPreview(
                     val angle = angle(event)
                     val span = span(event)
                     // From where it started: a whole size at a time, slow fingers would never change it.
-                    if (held >= 0) draft.changeText(held) { turned(angle - lastAngle).resized(firstSizePct * span / firstSpan) }
+                    if (held >= 0) draft.changeLayer(held) { turned(angle - lastAngle).resized(firstSizePct * span / firstSpan) }
                     else movePicture(0f, 0f, span / lastSpan)
                     lastAngle = angle
                     lastSpan = span
@@ -160,7 +188,7 @@ internal class StickerPreview(
                 return
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (held >= 0) draft.changeText(held) { settled(stickerWidth, stickerHeight) }
+                if (held >= 0) draft.changeLayer(held) { settled(stickerWidth, stickerHeight) }
                 onSettled()
             }
         }
@@ -174,7 +202,7 @@ internal class StickerPreview(
     private fun span(event: MotionEvent) = hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0)).coerceAtLeast(1f)
 
     private fun move(dx: Float, dy: Float) {
-        if (held >= 0) draft.changeText(held) { moved(dx, dy, stickerWidth, stickerHeight) } else movePicture(dx, dy, 1f)
+        if (held >= 0) draft.changeLayer(held) { moved(dx, dy, stickerWidth, stickerHeight) } else movePicture(dx, dy, 1f)
     }
 
     private fun movePicture(dx: Float, dy: Float, scale: Float) {

@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StickerClipTest {
+    @Test
+    fun theWayBackCanHaveMomentsOfItsOwn() {
+        val bothWays = StickerClip(order = Order.BOTH_WAYS)
+        assertEquals(listOf("a", "b", "c", "B"), bothWays.inOrder(listOf("a", "b", "c"), listOf("A", "B", "C")))
+        for (count in 1..5) assertEquals(bothWays.inOrder(List(count) { it }).size, bothWays.steps(count))
+    }
+
     private val second = StickerClip(fromMs = 1000, lengthMs = 400)
 
     @Test

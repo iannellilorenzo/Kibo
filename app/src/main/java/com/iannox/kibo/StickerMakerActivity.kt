@@ -9,17 +9,21 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: a single one can be changed in every way of a [StickerDraft]. */
 class StickerMakerActivity : Activity() {
@@ -110,7 +114,7 @@ class StickerMakerActivity : Activity() {
             })
             addView(accentPill(getString(R.string.add)) {}.apply { setOnClickListener { addAll(this) } })
         }
-        preview = StickerPreview(context, draft, ::showText) { section?.refresh() }.apply {
+        preview = StickerPreview(context, draft, ::showLayer) { section?.refresh() }.apply {
             // Over the video, which only it is there to show.
             setBackgroundColor(uiColor(R.color.kb_background))
             contentDescription = getString(R.string.sticker_preview)
@@ -120,6 +124,7 @@ class StickerMakerActivity : Activity() {
             if (pictures.size == 1 && Stickers.isVideo(context, pictures[0])) {
                 video = VideoFrames(context, pictures[0]) { preview.picture = it }.also { addView(it, FrameLayout.LayoutParams(1, 1)) }
             }
+            preview.player = video?.player
             addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         addView(ScrollView(context).apply {
@@ -195,7 +200,7 @@ class StickerMakerActivity : Activity() {
 
     private enum class Tab(val label: Int) {
         SHAPE(R.string.sticker_tab_shape),
-        TEXT(R.string.sticker_tab_text),
+        LAYERS(R.string.sticker_tab_layers),
         TONE(R.string.sticker_tab_tone),
         MOTION(R.string.sticker_tab_motion)
     }
@@ -203,11 +208,11 @@ class StickerMakerActivity : Activity() {
     private fun show(tab: Tab) {
         val motion = draft.motion
         // Only there is it clear what a finger does to the one picked.
-        if (tab != Tab.TEXT) draft.picked = -1
+        if (tab != Tab.LAYERS) draft.picked = -1
         if (tab != Tab.SHAPE) draft.drawing = false
         val section = when (tab) {
             Tab.SHAPE -> StickerShapeSection(this, draft)
-            Tab.TEXT -> StickerTextSection(this, draft) { onPick -> askEmoji(R.string.sticker_emoji_pick, onPick) }
+            Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
             Tab.MOTION -> StickerMotionSection(this, draft, motion ?: return)
         }.also { this.section = it }
@@ -217,11 +222,11 @@ class StickerMakerActivity : Activity() {
         tabs.addView(section.view)
     }
 
-    private fun showText(index: Int) {
-        val texts = section as? StickerTextSection
-        if (texts != null) return texts.pick(index)
+    private fun showLayer(index: Int) {
+        val layers = section as? StickerLayersSection
+        if (layers != null) return layers.pick(index)
         draft.picked = index
-        show(Tab.TEXT)
+        show(Tab.LAYERS)
     }
 
     private fun showDraft() {
@@ -282,6 +287,66 @@ class StickerMakerActivity : Activity() {
         }
     }
 
+    private val ask = object : StickerLayersSection.Ask {
+        override fun forEmoji(onPick: (String) -> Unit) = askEmoji(R.string.sticker_emoji_pick, onPick)
+
+        override fun forPicture(isSticker: Boolean) {
+            if (isSticker) return askSticker { addLayer(Uri.fromFile(File(Stickers.folder(this@StickerMakerActivity), it)), isSticker = true) }
+            val picker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Intent(MediaStore.ACTION_PICK_IMAGES)
+            else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(picker.setType("image/*"), REQ_LAYER)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_LAYER && resultCode == RESULT_OK) data?.data?.let { addLayer(it, isSticker = false) }
+    }
+
+    private fun addLayer(picture: Uri, isSticker: Boolean) = Thread {
+        val read = try {
+            Stickers.preview(this, picture, LAYER_PX).bitmap
+        } catch (_: Throwable) {
+            null
+        }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (read == null) return@runOnUiThread Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
+            if (!draft.hasRoom) return@runOnUiThread
+            draft.add(StickerLayer(StickerPhoto(read, isSticker)))
+            showLayer(draft.picked)
+        }
+    }.start()
+
+    private fun askSticker(onPick: (String) -> Unit) {
+        val thumbnails = Thumbnails(Stickers.folder(this), kept = 1)
+        lateinit var dialog: AlertDialog
+        val tiles = Stickers.all(this, StickerFolders.NONE).mapIndexed { i, name ->
+            ImageView(this).apply {
+                contentDescription = getString(R.string.sticker_number, i + 1)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = rippleBackground(12, uiColor(R.color.key_action_bg))
+                thumbnails.show(name, this)
+                setOnClickListener {
+                    onPick(name)
+                    dialog.dismiss()
+                }
+            }
+        }
+        if (tiles.isEmpty()) return Toast.makeText(this, getString(R.string.layer_no_stickers), Toast.LENGTH_LONG).show()
+        dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.layer_pick_sticker))
+            .setView(ScrollView(this).apply {
+                addView(column {
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                    evenRows(tiles, perRow = 4, heightDp = 70).forEach(::addView)
+                })
+            })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
+
     private fun addAll(button: Button) {
         button.isEnabled = false
         // Playing it would take a decoder from the work.
@@ -295,6 +360,9 @@ class StickerMakerActivity : Activity() {
     companion object {
         private const val PREVIEW_DP = 230
         private const val DRAWING_DP = 320
+        private const val REQ_LAYER = 1
+        /** Of a picture over the sticker, which rarely fills it. */
+        private const val LAYER_PX = 768
 
         /** Puts Kibo among the apps a picture can be shared to, or takes it away. */
         fun syncSharing(context: Context): Unit = context.packageManager.setComponentEnabledSetting(

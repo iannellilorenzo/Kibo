@@ -144,11 +144,11 @@ internal fun Context.groupedRow(position: Int, count: Int) = row {
 }
 
 /** Buttons in rows of [perRow], a last one alone no wider than the others. */
-internal fun Context.evenRows(buttons: List<View>, perRow: Int = 3): List<View> = buttons.chunked(perRow).map { some ->
+internal fun Context.evenRows(buttons: List<View>, perRow: Int = 3, heightDp: Int = 44): List<View> = buttons.chunked(perRow).map { some ->
     row {
         setPadding(0, 0, 0, dp(6))
         for ((i, button) in (some + List(perRow - some.size) { View(context) }).withIndex()) {
-            addView(button, stretched(dp(44)).apply { if (i > 0) marginStart = dp(6) })
+            addView(button, stretched(dp(heightDp)).apply { if (i > 0) marginStart = dp(6) })
         }
     }
 }

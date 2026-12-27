@@ -44,6 +44,25 @@ internal abstract class StickerSection(protected val activity: Activity, protect
         }
     }
 
+    /** How wide the border of [design] is, and its color once there is one. */
+    protected fun border(design: StickerDesign, onChange: (pct: Int, color: Int) -> Unit): View = with(activity) {
+        var pct = design.borderPct
+        var color = design.borderColor
+        val swatches = colorSwatches(R.string.sticker_border_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, color) {
+            color = it
+            onChange(pct, color)
+        }, SWATCHES)
+        swatches.isVisible = pct > 0
+        column {
+            addView(slider(R.string.sticker_border, R.string.sticker_border_desc, HeldValue(0, 10, pct) {
+                pct = it
+                swatches.isVisible = pct > 0
+                onChange(pct, color)
+            }, step = 1, display = { if (it == 0) getString(R.string.filter_none) else "$it" }))
+            addView(swatches.below(8))
+        }
+    }
+
     protected companion object {
         val SWATCHES = intArrayOf(
             0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFFEB3B.toInt(), 0xFFFF5252.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt()
@@ -51,18 +70,27 @@ internal abstract class StickerSection(protected val activity: Activity, protect
     }
 }
 
+/** What can be picked as the shape of a picture. */
+internal enum class StickerShape(val label: Int, val frame: StickerCut.FrameShape? = null) {
+    WHOLE(R.string.sticker_shape_whole),
+    SQUARE(R.string.sticker_shape_square, StickerCut.FrameShape.SQUARE),
+    ROUNDED(R.string.sticker_shape_rounded, StickerCut.FrameShape.ROUNDED),
+    ROUND(R.string.sticker_shape_round, StickerCut.FrameShape.ROUND),
+    HEART(R.string.sticker_shape_heart, StickerCut.FrameShape.HEART),
+    STAR(R.string.sticker_shape_star, StickerCut.FrameShape.STAR),
+    BY_HAND(R.string.sticker_shape_by_hand);
+
+    companion object {
+        fun of(cut: StickerCut) = when (cut) {
+            is StickerCut.Outline -> BY_HAND
+            is StickerCut.Frame -> entries.first { it.frame == cut.shape }
+            else -> WHOLE
+        }
+    }
+}
+
 /** The part of the picture to keep, and what is around it. */
 internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : StickerSection(activity, draft) {
-    private enum class Shape(val label: Int, val frame: StickerCut.FrameShape? = null) {
-        WHOLE(R.string.sticker_shape_whole),
-        SQUARE(R.string.sticker_shape_square, StickerCut.FrameShape.SQUARE),
-        ROUNDED(R.string.sticker_shape_rounded, StickerCut.FrameShape.ROUNDED),
-        ROUND(R.string.sticker_shape_round, StickerCut.FrameShape.ROUND),
-        HEART(R.string.sticker_shape_heart, StickerCut.FrameShape.HEART),
-        STAR(R.string.sticker_shape_star, StickerCut.FrameShape.STAR),
-        BY_HAND(R.string.sticker_shape_by_hand)
-    }
-
     private val cutRows = activity.column()
 
     init {
@@ -73,20 +101,11 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
                 choiceButton(getString(R.string.sticker_rotate), picked = false) { turn(StickerTurn::rotated, StickerCut::rotated) },
                 choiceButton(getString(R.string.sticker_mirror), picked = false) { turn(StickerTurn::flipped, StickerCut::flipped) }
             ), perRow = 2).single())
-            val swatches = colorSwatches(R.string.sticker_border_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, draft.design.borderColor) {
-                KiboPrefs.STICKER_BORDER_COLOR.set(this, it)
-                draft.design = draft.design.copy(borderColor = it)
-            }, SWATCHES)
-            fun showSwatches() {
-                swatches.isVisible = draft.design.borderPct > 0
-            }
-            showSwatches()
-            view.addView(slider(R.string.sticker_border, R.string.sticker_border_desc, HeldValue(0, 10, draft.design.borderPct) {
-                KiboPrefs.STICKER_BORDER_PCT.set(this, it)
-                draft.design = draft.design.copy(borderPct = it)
-                showSwatches()
-            }, step = 1, display = { if (it == 0) getString(R.string.filter_none) else "$it" }).below())
-            view.addView(swatches.below(8))
+            view.addView(border(draft.design) { pct, color ->
+                KiboPrefs.STICKER_BORDER_PCT.set(this, pct)
+                KiboPrefs.STICKER_BORDER_COLOR.set(this, color)
+                draft.design = draft.design.copy(borderPct = pct, borderColor = color)
+            }.below())
             view.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
                 KiboPrefs.STICKER_BACKGROUND.set(this, it)
                 draft.design = draft.design.copy(background = it)
@@ -96,15 +115,11 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
 
     override fun refresh(): Unit = with(activity) {
         val cut = draft.design.cut
-        val shown = when {
-            draft.drawing || cut is StickerCut.Outline -> Shape.BY_HAND
-            cut is StickerCut.Frame -> Shape.entries.first { it.frame == cut.shape }
-            else -> Shape.WHOLE
-        }
+        val shown = if (draft.drawing) StickerShape.BY_HAND else StickerShape.of(cut)
         cutRows.removeAllViews()
-        for (some in evenRows(Shape.entries.map { choiceButton(getString(it.label), it == shown) { pick(it) } }, perRow = 4)) cutRows.addView(some)
+        for (some in evenRows(StickerShape.entries.map { choiceButton(getString(it.label), it == shown) { pick(it) } }, perRow = 4)) cutRows.addView(some)
         when {
-            shown == Shape.BY_HAND -> cutRows.addView(rowSubtitle(getString(R.string.sticker_shape_draw), bottomDp = 8))
+            shown == StickerShape.BY_HAND -> cutRows.addView(rowSubtitle(getString(R.string.sticker_shape_draw), bottomDp = 8))
             cut is StickerCut.Frame -> cutRows.addView(slider(
                 R.string.sticker_zoom, R.string.sticker_shape_drag, HeldValue(100, 500, (cut.zoom * 100).toInt()) {
                     (draft.design.cut as? StickerCut.Frame)?.let { frame -> draft.design = draft.design.copy(cut = frame.zoomed(it / 100f)) }
@@ -114,7 +129,7 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
     }
 
     /** Starts over with [shape], also when it is the one already picked. */
-    private fun pick(shape: Shape) {
+    private fun pick(shape: StickerShape) {
         val before = draft.design.cut as? StickerCut.Frame
         draft.design = draft.design.copy(cut = when {
             shape.frame == null -> StickerCut.Whole
@@ -122,7 +137,7 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
             before != null && before.shape != shape.frame -> before.copy(shape = shape.frame)
             else -> StickerCut.Frame(shape.frame)
         })
-        draft.drawing = shape == Shape.BY_HAND
+        draft.drawing = shape == StickerShape.BY_HAND
         refresh()
     }
 

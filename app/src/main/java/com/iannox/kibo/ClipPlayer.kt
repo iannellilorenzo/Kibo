@@ -23,6 +23,11 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     private var fromMs = 0
     private var lengthMs = Int.MAX_VALUE
     private var speedPct = 100
+    /** How many times it started over. */
+    var laps = 0
+        private set
+    /** How much of the part it has played, at its speed. */
+    val playedMs get() = if (ready) (player.currentPosition - fromMs).coerceAtLeast(0) * 100 / speedPct else 0
     private var setSpeedPct = 100
 
     init {
@@ -60,6 +65,7 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
         this.lengthMs = lengthMs
         this.speedPct = speedPct
         playing = true
+        laps = 0
         if (ready) restart()
     }
 
@@ -95,7 +101,10 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
 
     private fun watch() {
         val played = player.currentPosition - fromMs
-        if (!player.isPlaying || played >= lengthMs) restart() else clock.postDelayed(::watch, LOOK_MS)
+        if (!player.isPlaying || played >= lengthMs) {
+            laps++
+            restart()
+        } else clock.postDelayed(::watch, LOOK_MS)
     }
 
     private companion object {

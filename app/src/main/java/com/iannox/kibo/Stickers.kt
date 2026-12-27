@@ -61,7 +61,7 @@ internal object Stickers {
     class Picture(val bitmap: Bitmap, val movesAs: String?)
 
     /** For [StickerPreview], where any part of it may be brought closer. Not for the main thread. */
-    fun preview(context: Context, picture: Uri) = read(context, picture, StickerDesign.PLAIN, PREVIEW_PX)
+    fun preview(context: Context, picture: Uri, sidePx: Int = PREVIEW_PX) = read(context, picture, StickerDesign.PLAIN, sidePx)
 
     /** What moves, at any moment of it. Not for the main thread. */
     fun moving(context: Context, picture: Uri) = MovingPicture.open(readAnimated(context, picture))
@@ -94,7 +94,7 @@ internal object Stickers {
             val name = addNew(context, ending, bytes, folder, words)
             // One made of another sticker has its texts in the picture.
             val before = own(context, picture)?.let { StickerCaptions.of(context, it.name) }.orEmpty()
-            StickerCaptions.set(context, mapOf(name to (listOf(before) + design.texts.map { it.written }).joinToString(" ")))
+            StickerCaptions.set(context, mapOf(name to (listOf(before) + design.layers.mapNotNull { (it.content as? StickerText)?.written }).joinToString(" ")))
             return File(folder(context), name)
         }
         val clip = wanted ?: StickerClip(lengthMs = if (isVideo(context, picture)) StickerClip.DEFAULT_MS else StickerClip.ALL_MS)

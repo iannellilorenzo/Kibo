@@ -40,7 +40,7 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
-    /** Which of the texts of [design] is being changed; -1 for none. */
+    /** Which of the layers of [design] is being changed; -1 for none. */
     var picked = -1
         set(value) {
             field = value
@@ -49,10 +49,22 @@ internal class StickerDraft(context: Context) {
 
     val shown get() = if (drawing) StickerDesign(turn = design.turn, tone = design.tone) else design
 
-    fun changeText(index: Int, change: StickerText.() -> StickerText) {
-        design = design.copy(texts = design.texts.mapIndexed { i, text -> if (i == index) text.change() else text })
+    val hasRoom get() = design.layers.size < MAX_LAYERS
+
+    /** Over the others, and picked. */
+    fun add(layer: StickerLayer) {
+        design = design.copy(layers = design.layers + layer)
+        picked = design.layers.lastIndex
+    }
+
+    fun changeLayer(index: Int, change: StickerLayer.() -> StickerLayer) {
+        design = design.copy(layers = design.layers.mapIndexed { i, layer -> if (i == index) layer.change() else layer })
     }
 
     /** The design to make the sticker with, which nothing on the screen draws with at the same time. */
-    fun finished() = design.copy(texts = design.texts.filter { it.written.isNotBlank() }.map { it.copy() })
+    fun finished() = design.copy(layers = design.layers.filterNot { it.content is StickerText && it.content.written.isBlank() }.map { it.copy() })
+
+    private companion object {
+        const val MAX_LAYERS = 10
+    }
 }

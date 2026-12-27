@@ -275,7 +275,7 @@ object KiboPrefs {
     val DRAWING_COLOR = int("drawing_color", 0xFF000000.toInt(), group = null)
     val DRAWING_WIDTH_DP = int("drawing_width_dp", 8, 1..40, group = null)
     val DRAWING_BORDER = bool("drawing_border", true, group = null)
-    val CAPTION_SIZE_PCT = int("caption_size_pct", 100, StickerText.SIZES_PCT, group = null)
+    val CAPTION_SIZE_PCT = int("caption_size_pct", 100, StickerLayer.SIZES_PCT, group = null)
     val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
     val CAPTION_STYLE = int("caption_style", 0, StickerText.Style.entries.indices, group = null)
     /** 0 for the one that stands out the most. */
@@ -568,6 +568,10 @@ object KiboPrefs {
 
     /** Whether the photo of a theme that can move does. */
     val THEME_MOTION = bool("theme_motion", true, SettingsGroup.APPEARANCE)
+    /** Only while a finger is on the keyboard, and a moment longer. */
+    val THEME_MOTION_TYPING = bool("theme_motion_typing", false, SettingsGroup.APPEARANCE)
+    /** How far the photo of a theme goes as the phone leans; 0 to stay in its place. */
+    val THEME_TILT_PCT = int("theme_tilt_pct", 0, 0..100, SettingsGroup.APPEARANCE)
     /** Below this charge it stands still, as it does while the phone saves power; 0 for never. */
     val THEME_MOTION_BATTERY_PCT = int("theme_motion_battery_pct", 20, 0..50, SettingsGroup.APPEARANCE)
 

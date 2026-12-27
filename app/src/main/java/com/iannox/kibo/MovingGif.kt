@@ -29,7 +29,7 @@ internal object MovingGif {
     ): Pair<Frames, ByteArray> {
         if (!Stickers.isVideo(context, source)) {
             val moving = Stickers.moving(context, source)
-            return smallest(sidesPx, lastMaxBytes, { bytesOf(design, moving.width, moving.height, it, clip.count(moving.durationMs.toLong())) }) { side ->
+            return smallest(sidesPx, lastMaxBytes, { bytesOf(design, clip, moving.width, moving.height, it, clip.count(moving.durationMs.toLong())) }) { side ->
                 framesOf(moving, design, clip, side, onProgress)
             }
         }
@@ -43,16 +43,17 @@ internal object MovingGif {
         val wide = format.getInteger(MediaFormat.KEY_WIDTH)
         val tall = format.getInteger(MediaFormat.KEY_HEIGHT)
         return context.openMedia(source).use { video ->
-            smallest(sidesPx, lastMaxBytes, { bytesOf(design, wide, tall, it, count) }) { side ->
-                val maker = FrameMaker(design, clip, side)
-                maker.frames(VideoReader.read(video, clip, { w, h -> design.sourceSide(w, h, side).coerceAtMost(MAX_FRAME_PX) }, onProgress, maker::make))
+            smallest(sidesPx, lastMaxBytes, { bytesOf(design, clip, wide, tall, it, count) }) { side ->
+                val maker = FrameMaker(design, clip, side, count)
+                VideoReader.read(video, clip, { w, h -> design.sourceSide(w, h, side).coerceAtMost(MAX_FRAME_PX) }, onProgress, maker::add)
+                maker.frames()
             }
         }
     }
 
-    private fun bytesOf(design: StickerDesign, width: Int, height: Int, sidePx: Int, count: Int): Long {
+    private fun bytesOf(design: StickerDesign, clip: StickerClip, width: Int, height: Int, sidePx: Int, count: Int): Long {
         val (wide, tall) = design.size(width, height, sidePx)
-        return 4L * wide * tall * count
+        return 4L * wide * tall * count * (if (FrameMaker.goesTwice(design, clip)) 2 else 1)
     }
 
     private fun smallest(sidesPx: List<Int>, lastMaxBytes: Int, bytesFor: (sidePx: Int) -> Long, make: (sidePx: Int) -> Frames): Pair<Frames, ByteArray> {
@@ -73,15 +74,16 @@ internal object MovingGif {
     }
 
     private fun framesOf(moving: MovingPicture, design: StickerDesign, clip: StickerClip, sidePx: Int, onProgress: (Float) -> Unit): Frames {
-        val maker = FrameMaker(design, clip, sidePx)
         val bitmap = Bitmap.createBitmap(moving.width, moving.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val count = clip.count(moving.durationMs.toLong())
-        return maker.frames(List(count) {
+        val maker = FrameMaker(design, clip, sidePx, count)
+        for (i in 0 until count) {
             bitmap.eraseColor(0)
-            moving.draw(canvas, clip.sourceMs(it))
-            onProgress((it + 1f) / count)
-            maker.make(bitmap)
-        })
+            moving.draw(canvas, clip.sourceMs(i))
+            maker.add(bitmap, isNew = true)
+            onProgress((i + 1f) / count)
+        }
+        return maker.frames()
     }
 }

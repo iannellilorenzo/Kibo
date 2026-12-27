@@ -15,16 +15,16 @@ import kotlin.math.roundToInt
 /** Takes the frames out of a video. */
 internal object VideoReader {
     /**
-     * What [make] makes of each frame [clip] takes, the same bitmap every time, in the order they have in the video.
-     * [sideFor] tells how long the longer side of it has to be, for a video of that size. Not for the main thread.
+     * Gives [use] each frame [clip] takes, in the order they have in the video, and whether it is a new one: the bitmap
+     * is the same every time. [sideFor] tells how long the longer side of it has to be, for a video of that size. Not for the main thread.
      */
     fun read(
         video: AssetFileDescriptor,
         clip: StickerClip,
         sideFor: (width: Int, height: Int) -> Int,
         onProgress: (Float) -> Unit,
-        make: (Bitmap) -> IntArray
-    ): List<IntArray> = MediaExtractor().use { source ->
+        use: (frame: Bitmap, isNew: Boolean) -> Unit
+    ) = MediaExtractor().use { source ->
         source.setDataSource(video)
         val format = source.select("video/") ?: throw IOException("No video")
         source.seekTo(clip.fromMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
@@ -37,22 +37,26 @@ internal object VideoReader {
         MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).use { codec ->
             codec.configure(format, null, null, 0)
             val wanted = clip.count(format.getLong(MediaFormat.KEY_DURATION, Long.MAX_VALUE) / 1000)
-            val made = ArrayList<IntArray>(wanted)
-            fun isWantedBefore(timeUs: Long) = made.size < wanted && clip.sourceMs(made.size) * 1000L < timeUs
+            var given = 0
+            fun isWantedBefore(timeUs: Long) = given < wanted && clip.sourceMs(given) * 1000L < timeUs
             lateinit var converter: FrameConverter
             codec.runThrough({ codec.feedFrom(source, it) }) { output, _, nextUs ->
                 // Where nothing moves a video may have no new frame for seconds: each is on show until the next.
                 if (isWantedBefore(nextUs)) {
                     val image = codec.getOutputImage(output) ?: throw IOException("Frame not readable")
-                    if (made.isEmpty()) converter = FrameConverter(image, codec.getOutputFormat(output), rotation, sideFor)
-                    val frame = make(converter.convert(image))
-                    while (isWantedBefore(nextUs)) made += frame
-                    onProgress(made.size / wanted.toFloat())
+                    if (given == 0) converter = FrameConverter(image, codec.getOutputFormat(output), rotation, sideFor)
+                    val frame = converter.convert(image)
+                    var isNew = true
+                    while (isWantedBefore(nextUs)) {
+                        use(frame, isNew)
+                        isNew = false
+                        given++
+                    }
+                    onProgress(given / wanted.toFloat())
                 }
-                made.size < wanted
+                given < wanted
             }
-            if (made.isEmpty()) throw IOException("No frames")
-            made
+            if (given == 0) throw IOException("No frames")
         }
     }
 

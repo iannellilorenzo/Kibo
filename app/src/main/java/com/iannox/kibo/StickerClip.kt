@@ -26,17 +26,24 @@ internal data class StickerClip(
     /** The moment of the source that is the [n]th. */
     fun sourceMs(n: Int) = fromMs + (n.toLong() * stepMs * speedPct / 100).toInt()
 
+    /** How many moments the sticker has, made of [count] of the source. */
+    fun steps(count: Int) = if (order == Order.BOTH_WAYS) count + maxOf(0, count - 2) else count
+
+    /** How long the sticker goes on for, made of [count] moments of the source. */
+    fun lastsMs(count: Int) = steps(count) * stepMs
+
     /** What of the source [count] moments take. */
     fun sourceLengthMs(count: Int) = sourceMs(count) - fromMs
 
     /** The moments of what lasts [durationMs], one for each step of the sticker. */
     fun moments(durationMs: Int): List<Int> = inOrder(List(count(durationMs.toLong()), ::sourceMs))
 
-    fun <T> inOrder(moments: List<T>): List<T> = when (order) {
+    /** On the way back, the [returning] ones take their place. */
+    fun <T> inOrder(moments: List<T>, returning: List<T> = moments): List<T> = when (order) {
         Order.FORWARD -> moments
         Order.BACKWARD -> moments.asReversed()
         // The ones at the ends are not shown twice in a row.
-        Order.BOTH_WAYS -> moments + moments.subList(minOf(1, moments.lastIndex), moments.lastIndex).asReversed()
+        Order.BOTH_WAYS -> moments + returning.subList(minOf(1, returning.lastIndex), returning.lastIndex).asReversed()
     }
 
     /** Whether it leaves what lasts [durationMs] as it is. */

@@ -34,6 +34,7 @@ class StickerMakerActivity : Activity() {
     private lateinit var header: View
     /** The first of [pictures], as [draft] has it. */
     private lateinit var shown: FrameLayout
+    private lateinit var addButton: Button
     private lateinit var preview: StickerPreview
     private lateinit var draft: StickerDraft
     /** Plays behind [preview], which draws each of its frames. */
@@ -44,6 +45,14 @@ class StickerMakerActivity : Activity() {
     private lateinit var tabs: LinearLayout
     private var section: StickerSection? = null
     private lateinit var words: EditText
+    /** The user's sticker this one starts from. */
+    private var edited: String? = null
+    /** How it was made, if that was kept. */
+    private var project: StickerProject? = null
+    /** Picked before what is on show was read, as after Android closed Kibo behind the picker. */
+    private var waiting: StickerLayer? = null
+    /** Whether [video] is not what it sounds like. */
+    private var soundAdded = false
     /** The user's sticker that goes away once the new one is there. */
     private var replaced: String? = null
 
@@ -61,9 +70,15 @@ class StickerMakerActivity : Activity() {
             finish()
             return
         }
+        edited = pictures.singleOrNull()?.let { Stickers.own(this, it) }?.name
+        edited?.let { sticker ->
+            val source = StickerProjects.source(this, sticker) ?: return@let
+            project = StickerProjects.read(this, sticker) ?: return@let
+            pictures = listOf(KiboClipboardProvider.getUriForProject(this, source))
+        }
         draft = StickerDraft(this).apply {
             // One of the user's has its border already.
-            if (pictures.size == 1 && Stickers.own(this@StickerMakerActivity, pictures[0]) != null) design = StickerDesign.PLAIN
+            if (edited != null) design = StickerDesign.PLAIN
             onChange = ::showDraft
         }
         folder = intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)
@@ -112,7 +127,11 @@ class StickerMakerActivity : Activity() {
                 setPadding(dp(6), 0, dp(6), 0)
                 layoutParams = stretched()
             })
-            addView(accentPill(getString(R.string.add)) {}.apply { setOnClickListener { addAll(this) } })
+            addButton = accentPill(getString(R.string.add), ::addAll).apply {
+                // Before a project is open, it would add the picture as it was.
+                isEnabled = false
+            }
+            addView(addButton)
         }
         preview = StickerPreview(context, draft, ::showLayer) { section?.refresh() }.apply {
             // Over the video, which only it is there to show.
@@ -149,7 +168,7 @@ class StickerMakerActivity : Activity() {
     }
 
     private fun LinearLayout.addOriginalRow() {
-        val original = pictures.singleOrNull()?.let { Stickers.own(context, it) }?.name ?: return
+        val original = edited ?: return
         val keep = materialSwitch(true) { on ->
             replaced = if (on) null else original
             if (!on && words.text.isBlank()) words.setText(StickerWords.of(context, original).joinToString(", "))
@@ -171,7 +190,13 @@ class StickerMakerActivity : Activity() {
         val isVideo = Stickers.isVideo(this, source)
         // Adding what can not be read will say so.
         val length = if (isVideo) durationMs(this, source, "video/") else 0
-        val hasSound = if (isVideo) durationMs(this, source, "audio/") > 0 else Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
+        val design = project?.design?.run { copy(layers = layers.filter { (it.content as? StickerPhoto)?.picture?.canBeRead() != false }) }
+        val sound = edited?.let { StickerProjects.sound(this, it) }
+        val hasSound = when {
+            sound != null -> sound.file != null
+            isVideo -> durationMs(this, source, "audio/") > 0
+            else -> Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
+        }
         val still = try {
             if (isVideo && pictures.size == 1) null else Stickers.preview(this, source)
         } catch (_: Throwable) {
@@ -184,17 +209,24 @@ class StickerMakerActivity : Activity() {
         }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
+            addButton.isEnabled = true
+            design?.let { draft.design = it }
+            soundAdded = sound?.isAdded == true
             if (moving != null && moving.durationMs > 0) {
                 draft.motion = StickerDraft.Motion(moving.durationMs, hasSound, showsOrder = moving.goesBack)
-                draft.clip = StickerClip(lengthMs = StickerClip.ALL_MS)
+                draft.clip = project?.clip ?: StickerClip(lengthMs = StickerClip.ALL_MS)
                 preview.moving = moving
             } else if (length > 0) {
                 draft.motion = StickerDraft.Motion(length, hasSound, showsOrder = false)
-                draft.clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, length), withSound = hasSound)
+                draft.clip = project?.clip ?: StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, length), withSound = hasSound)
             } else {
                 preview.picture = still?.bitmap ?: return@runOnUiThread
+                project?.clip?.let(draft::moveStill)
             }
-            if (pictures.size == 1) show(Tab.SHAPE)
+            if (pictures.size > 1) return@runOnUiThread
+            // One made before is most often opened again for what is written on it.
+            show(if (draft.design.layers.isEmpty()) Tab.SHAPE else Tab.LAYERS)
+            waiting?.let(::addLayer)
         }
     }.start()
 
@@ -206,7 +238,6 @@ class StickerMakerActivity : Activity() {
     }
 
     private fun show(tab: Tab) {
-        val motion = draft.motion
         // Only there is it clear what a finger does to the one picked.
         if (tab != Tab.LAYERS) draft.picked = -1
         if (tab != Tab.SHAPE) draft.drawing = false
@@ -214,9 +245,9 @@ class StickerMakerActivity : Activity() {
             Tab.SHAPE -> StickerShapeSection(this, draft)
             Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
-            Tab.MOTION -> StickerMotionSection(this, draft, motion ?: return)
+            Tab.MOTION -> StickerMotionSection(this, draft)
         }.also { this.section = it }
-        val names = Tab.entries.filter { it != Tab.MOTION || motion != null }.map { it to getString(it.label) }
+        val names = Tab.entries.map { it to getString(it.label) }
         tabs.removeAllViews()
         tabs.addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show).apply { setPadding(0, dp(8), 0, dp(12)) })
         tabs.addView(section.view)
@@ -241,7 +272,7 @@ class StickerMakerActivity : Activity() {
         val length = draft.motion?.durationMs ?: return
         val clip = draft.clip
         played = clip
-        player.setSound(clip.withSound)
+        player.setSound(clip.withSound && !soundAdded)
         player.play(clip.fromMs, clip.sourceLengthMs(clip.count(length.toLong())), clip.speedPct)
     }
 
@@ -306,18 +337,23 @@ class StickerMakerActivity : Activity() {
 
     private fun addLayer(picture: Uri, isSticker: Boolean) = Thread {
         val read = try {
-            Stickers.preview(this, picture, LAYER_PX).bitmap
+            Stickers.layerPicture(this, picture)
         } catch (_: Throwable) {
             null
         }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
             if (read == null) return@runOnUiThread Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
-            if (!draft.hasRoom) return@runOnUiThread
-            draft.add(StickerLayer(StickerPhoto(read, isSticker)))
-            showLayer(draft.picked)
+            val layer = StickerLayer(StickerPhoto(read, isSticker))
+            if (section == null) waiting = layer else addLayer(layer)
         }
     }.start()
+
+    private fun addLayer(layer: StickerLayer) {
+        if (!draft.hasRoom) return
+        draft.add(layer)
+        showLayer(draft.picked)
+    }
 
     private fun askSticker(onPick: (String) -> Unit) {
         val thumbnails = Thumbnails(Stickers.folder(this), kept = 1)
@@ -347,31 +383,30 @@ class StickerMakerActivity : Activity() {
             .showStyled()
     }
 
-    private fun addAll(button: Button) {
-        button.isEnabled = false
+    private fun addAll() {
+        addButton.isEnabled = false
         // Playing it would take a decoder from the work.
         video?.player?.release()
         addStickersAndFinish(
             pictures, folder, if (pictures.size == 1) draft.finished() else StickerDesign.PLAIN, StickerWords.parse(words.text.toString()),
-            tellIfDone = intent.action != null, clip = draft.clip.takeIf { pictures.size == 1 && draft.motion != null }, replaced = replaced
-        ) { done -> button.text = getString(R.string.percent, (done * 100).toInt()) }
+            tellIfDone = intent.action != null, clip = draft.clip.takeIf { pictures.size == 1 && draft.motion != null }, replaced = replaced, edited = edited
+        ) { done -> addButton.text = getString(R.string.percent, (done * 100).toInt()) }
     }
 
     companion object {
         private const val PREVIEW_DP = 230
         private const val DRAWING_DP = 320
         private const val REQ_LAYER = 1
-        /** Of a picture over the sticker, which rarely fills it. */
-        private const val LAYER_PX = 768
 
-        /** Puts Kibo among the apps a picture can be shared to, or takes it away. */
-        fun syncSharing(context: Context): Unit = context.packageManager.setComponentEnabledSetting(
-            // Its name in the manifest, which does not follow the application id.
-            ComponentName(context, "com.iannox.kibo.ShareStickers"),
-            if (KiboPrefs.STICKER_SHARE.get(context)) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP
-        )
+        /** Puts Kibo among the apps a picture can be shared to and a pack of stickers opened with, or takes it away. */
+        fun syncSharing(context: Context) {
+            val state = if (KiboPrefs.STICKER_SHARE.get(context)) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            // Their names in the manifest, which do not follow the application id.
+            for (name in listOf("ShareStickers")) context.packageManager.setComponentEnabledSetting(
+                ComponentName(context, "com.iannox.kibo.$name"), state, PackageManager.DONT_KILL_APP
+            )
+        }
     }
 }
 
@@ -388,12 +423,13 @@ internal fun Activity.addStickersAndFinish(
     clip: StickerClip? = null,
     /** One of the user's stickers, to delete once it is made again. */
     replaced: String? = null,
+    edited: String? = null,
     onProgress: (Float) -> Unit = {}
 ) = Thread {
     var silenced = false
     val refused = pictures.asReversed().count { picture ->
         try {
-            val complete = Stickers.add(this, picture, folder, design, words, clip) { runOnUiThread { onProgress(it) } }
+            val complete = Stickers.add(this, picture, folder, design, words, clip, edited) { runOnUiThread { onProgress(it) } }
             if (!complete) silenced = true
             false
         } catch (_: Throwable) {

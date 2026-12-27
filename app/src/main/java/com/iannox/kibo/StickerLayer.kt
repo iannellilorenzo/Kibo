@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import kotlin.math.PI
@@ -25,6 +24,9 @@ internal data class StickerLayer(
         /** Whether no part of it goes past the edges of the sticker: 0 and 1 are then against them. */
         val staysInside: Boolean
 
+        /** Whether it is not the same all the time. */
+        val moves: Boolean get() = false
+
         fun lay(width: Float, height: Float, sizePct: Int): Laid
     }
 
@@ -35,8 +37,8 @@ internal data class StickerLayer(
         /** How far from it [drawAround] goes. */
         val padding: Float
 
-        /** With its middle at the origin. */
-        fun draw(canvas: Canvas)
+        /** As it is [ms] after it came on, with its middle at the origin. */
+        fun draw(canvas: Canvas, ms: Int)
 
         /** The box that holds it, with the same middle. */
         fun drawAround(canvas: Canvas, paint: Paint) {
@@ -61,12 +63,18 @@ internal data class StickerLayer(
     data class Timing(val fromPct: Int = 0, val lengthPct: Int = 100, val entrance: Entrance = Entrance.NONE, val leavesToo: Boolean = false) {
         val isAlways get() = fromPct == 0 && lengthPct == 100 && entrance == Entrance.NONE
 
+        private fun stepAt(pct: Int, moment: Moment) = (moment.steps * pct / 100f).roundToInt()
+
+        private fun firstStep(moment: Moment) = stepAt(fromPct, moment).coerceAtMost(moment.steps - 1)
+
+        /** For how long it has been there. */
+        fun agedAt(moment: Moment) = (moment.step - firstStep(moment)) * moment.stepMs
+
         /** From 0, not there, to 1, all there. */
         fun shownAt(moment: Moment): Float {
-            fun stepAt(pct: Int) = (moment.steps * pct / 100f).roundToInt()
+            val from = firstStep(moment)
             // Of a short sticker so small a part may be less than a step: it is seen for one.
-            val from = stepAt(fromPct).coerceAtMost(moment.steps - 1)
-            val to = stepAt(minOf(fromPct + lengthPct, 100)).coerceAtLeast(from + 1)
+            val to = stepAt(minOf(fromPct + lengthPct, 100), moment).coerceAtLeast(from + 1)
             if (moment.step !in from until to) return 0f
             if (entrance == Entrance.NONE) return 1f
             val length = minOf(ENTRANCE_MS / moment.stepMs, (to - from) / 2) + 1f
@@ -159,7 +167,7 @@ internal data class StickerLayer(
         canvas.rotate(angle)
         val opacity = opacityPct / 100f * (if (timing.entrance == Entrance.FADE) shown else 1f)
         if (opacity < 1) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
-        laid.draw(canvas)
+        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment))
         canvas.restoreToCount(saved)
     }
 
@@ -183,8 +191,15 @@ internal data class StickerLayer(
 }
 
 /** A picture over a sticker, or another sticker: [design] has its shape, its border and how it is turned. */
-internal data class StickerPhoto(val picture: Bitmap, val isSticker: Boolean, val design: StickerDesign = StickerDesign.PLAIN) : StickerLayer.Content {
+internal data class StickerPhoto(
+    val picture: LayerPicture,
+    val isSticker: Boolean,
+    val design: StickerDesign = StickerDesign.PLAIN,
+    /** 0 to keep one that moves still. */
+    val speedPct: Int = 100
+) : StickerLayer.Content {
     override val staysInside get() = false
+    override val moves get() = speedPct > 0 && picture.durationMs > 0
 
     override fun lay(width: Float, height: Float, sizePct: Int): StickerLayer.Laid {
         val side = sqrt(width * height) * 0.45f * sizePct / 100
@@ -194,9 +209,9 @@ internal data class StickerPhoto(val picture: Bitmap, val isSticker: Boolean, va
             override val height = tall.toFloat()
             override val padding = side * 0.04f
 
-            override fun draw(canvas: Canvas) {
+            override fun draw(canvas: Canvas, ms: Int) {
                 canvas.translate(-this.width / 2, -this.height / 2)
-                design.draw(canvas, this.width, this.height, picture)
+                design.draw(canvas, this.width, this.height, picture.at(ms * speedPct / 100))
             }
         }
     }

@@ -261,6 +261,9 @@ object KiboPrefs {
     /** Whether other apps can share pictures to Kibo. */
     val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.LAYOUT) { context, _ -> StickerMakerActivity.syncSharing(context) }
 
+    /** Whether [StickerProjects] are kept, to open a sticker again as it was being made. */
+    val STICKER_PROJECTS = bool("sticker_projects", true, SettingsGroup.LAYOUT)
+
     /** Whether a sticker with a sound is sent as the video that has it. */
     val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.LAYOUT)
 

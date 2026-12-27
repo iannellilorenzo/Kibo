@@ -87,6 +87,8 @@
     <string name="sticker_folder_empty">Nothing in this folder yet. Add pictures with +, or hold a sticker among the others and tap this folder</string>
     <string name="sticker_folder_leave">Take out of the folder</string>
     <string name="sticker_folder_change_emoji">Change emoji</string>
+    <string name="sticker_folder_share">Share</string>
+    <string name="sticker_folder_not_shared">There is nothing to share in this folder</string>
     <string name="sticker_folder_delete">Delete folder</string>
     <string name="sticker_folder_deleted">The stickers are still among all</string>
     <string name="sticker_folder">Folder</string>
@@ -159,6 +161,9 @@
     <string name="layer_length">Stays for</string>
     <string name="layer_length_desc">Then it goes away, until the sticker starts over</string>
     <string name="layer_length_all">To the end</string>
+    <string name="layer_still">To make it come in, go away or move, turn on Animated sticker in Motion</string>
+    <string name="layer_speed_desc">Of this layer only</string>
+    <string name="layer_speed_still">Still</string>
     <string name="entrance">Entrance</string>
     <string name="entrance_desc">How it appears</string>
     <string name="entrance_none">None</string>
@@ -215,6 +220,8 @@
     <string name="clip_smoothness_high">High</string>
     <string name="clip_sound">Keep the sound</string>
     <string name="clip_sound_desc">A GIF has none: Kibo keeps it beside</string>
+    <string name="still_moves">Animated sticker</string>
+    <string name="still_moves_desc">It becomes a GIF: the picture stays still, and its layers can come in, go away and move</string>
     <string name="drawing_paper">Sheet to draw on</string>
     <string name="drawing_undo">Undo the last stroke</string>
     <string name="drawing_wipe">Wipe everything</string>
@@ -225,6 +232,17 @@
     <string name="drawing_send">Send the drawing</string>
     <string name="drawing_not_saved">There is no room to save it</string>
     <string name="stickers_added">Added to Kibo\'s stickers</string>
+    <string name="pack_add">Sticker pack %1$s</string>
+    <string name="pack_with_sounds">%1$s, with sounds</string>
+    <string name="pack_words">Also their words</string>
+    <string name="pack_words_desc">Writing one of them will offer the sticker</string>
+    <string name="pack_share">Share the folder %1$s</string>
+    <string name="pack_share_desc">It goes as a file: whoever has Kibo opens it and adds the stickers, in a folder like this one</string>
+    <string name="pack_sounds">Also their sounds</string>
+    <string name="pack_sounds_desc">The file gets larger</string>
+    <string name="pack_words_send_desc">The ones you gave them: who receives them will read them</string>
+    <string name="pack_adding">Adding them…</string>
+    <string name="not_a_pack">This file is not a pack of Kibo stickers</string>
     <string name="tool_redo">Redo</string>
     <string name="tool_cursor_left">Move cursor left</string>
     <string name="tool_cursor_right">Move cursor right</string>
@@ -715,7 +733,12 @@
     <string name="sticker_sound_send">Send stickers with their sound</string>
     <string name="sticker_sound_send_desc">As a video. If the app does not take one from the keyboard, its sharing screen opens for you to pick the chat. Turned off, the silent GIF is sent</string>
     <string name="sticker_share">Stickers from other apps</string>
-    <string name="sticker_share_desc">Kibo is among the apps you can share a picture or a video to</string>
+    <string name="sticker_share_desc">Kibo appears among the apps you can share a photo or a video to, and open a pack of stickers with</string>
+    <string name="sticker_projects">Reopen stickers as they were made</string>
+    <string name="sticker_projects_desc">Kibo keeps the original picture or video and the layers, so that you can change only a text. They stay on this phone</string>
+    <string name="sticker_projects_delete">Delete the kept originals</string>
+    <string name="sticker_projects_delete_message">They take up %1$s. The stickers stay, but editing one will start from the finished picture</string>
+    <string name="sticker_projects_none">There are none</string>
     <string name="key_row_height">Key row height</string>
     <string name="key_row_height_desc">Vertical height of each keyboard row</string>
     <string name="bottom_padding">Bottom padding</string>
@@ -879,6 +902,10 @@
     <plurals name="stickers_new">
         <item quantity="one">New sticker</item>
         <item quantity="other">%d new stickers</item>
+    </plurals>
+    <plurals name="pack_stickers">
+        <item quantity="one">One sticker</item>
+        <item quantity="other">%d stickers</item>
     </plurals>
     <plurals name="stickers_imported">
         <item quantity="one">One sticker added</item>

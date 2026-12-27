@@ -57,7 +57,7 @@ internal data class StickerText(val written: String, val look: Look, val isEmoji
         override val height = layout.height.toFloat()
         override val padding = paint.textSize * 0.18f
 
-        override fun draw(canvas: Canvas) {
+        override fun draw(canvas: Canvas, ms: Int) {
             val edge = if (look.edge != 0) look.edge else readableOn(look.color)
             if (look.style == Style.PLATE) drawAround(canvas, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edge })
             canvas.translate(-layout.width / 2f, -height / 2)

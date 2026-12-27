@@ -27,12 +27,7 @@ internal object MovingGif {
         lastMaxBytes: Int = MAX_BYTES,
         onProgress: (Float) -> Unit = {}
     ): Pair<Frames, ByteArray> {
-        if (!Stickers.isVideo(context, source)) {
-            val moving = Stickers.moving(context, source)
-            return smallest(sidesPx, lastMaxBytes, { bytesOf(design, clip, moving.width, moving.height, it, clip.count(moving.durationMs.toLong())) }) { side ->
-                framesOf(moving, design, clip, side, onProgress)
-            }
-        }
+        if (!Stickers.isVideo(context, source)) return of(Stickers.moving(context, source), design, clip, sidesPx, lastMaxBytes, onProgress)
         val format = context.openMedia(source).use { file ->
             MediaExtractor().use {
                 it.setDataSource(file)
@@ -48,6 +43,20 @@ internal object MovingGif {
                 VideoReader.read(video, clip, { w, h -> design.sourceSide(w, h, side).coerceAtMost(MAX_FRAME_PX) }, onProgress, maker::add)
                 maker.frames()
             }
+        }
+    }
+
+    fun of(
+        moving: MovingPicture,
+        design: StickerDesign,
+        clip: StickerClip,
+        sidesPx: List<Int>,
+        lastMaxBytes: Int = MAX_BYTES,
+        onProgress: (Float) -> Unit = {}
+    ): Pair<Frames, ByteArray> {
+        val count = clip.count(moving.availableMs.toLong())
+        return smallest(sidesPx, lastMaxBytes, { bytesOf(design, clip, moving.width, moving.height, it, count) }) { side ->
+            framesOf(moving, design, clip, side, count, onProgress)
         }
     }
 
@@ -73,15 +82,17 @@ internal object MovingGif {
         throw IOException("Too large")
     }
 
-    private fun framesOf(moving: MovingPicture, design: StickerDesign, clip: StickerClip, sidePx: Int, onProgress: (Float) -> Unit): Frames {
+    private fun framesOf(moving: MovingPicture, design: StickerDesign, clip: StickerClip, sidePx: Int, count: Int, onProgress: (Float) -> Unit): Frames {
         val bitmap = Bitmap.createBitmap(moving.width, moving.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val count = clip.count(moving.durationMs.toLong())
         val maker = FrameMaker(design, clip, sidePx, count)
         for (i in 0 until count) {
-            bitmap.eraseColor(0)
-            moving.draw(canvas, clip.sourceMs(i))
-            maker.add(bitmap, isNew = true)
+            val isNew = i == 0 || moving.still == null
+            if (isNew) {
+                bitmap.eraseColor(0)
+                moving.draw(canvas, clip.sourceMs(i))
+            }
+            maker.add(bitmap, isNew)
             onProgress((i + 1f) / count)
         }
         return maker.frames()

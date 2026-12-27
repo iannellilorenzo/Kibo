@@ -82,7 +82,7 @@ class StickerSoundActivity : Activity() {
                 hear(false)
                 pickSound()
             }
-            setNegativeButton(getString(R.string.remove)) { _, _ -> Stickers.soundOf(sticker).delete() }
+            setNegativeButton(getString(R.string.remove)) { _, _ -> Stickers.removeSound(this@StickerSoundActivity, sticker) }
             setNeutralButton(getString(R.string.cancel), null)
         }
     }

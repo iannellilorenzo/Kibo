@@ -19,8 +19,13 @@ internal class MovingPicture private constructor(
     val durationMs: Int,
     /** False if an earlier moment is slow to get to. */
     val goesBack: Boolean = true,
+    /** The whole of it, if it does not move. */
+    val still: Bitmap? = null,
     private val drawAt: (Canvas, Int) -> Unit
 ) {
+    /** How much of it a sticker can take: one that does not move goes on for as long as asked. */
+    val availableMs get() = if (durationMs > 0) durationMs else StickerClip.MAX_MS
+
     /** Starts over once it ends. */
     fun draw(canvas: Canvas, ms: Int) = drawAt(canvas, if (durationMs > 0) ms % durationMs else 0)
 
@@ -32,12 +37,11 @@ internal class MovingPicture private constructor(
             return when {
                 webp != null -> of(webp)
                 bytes.size > 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "GIF8" -> ofGif(bytes)
-                else -> {
-                    val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Not a picture")
-                    MovingPicture(picture.width, picture.height, 0) { canvas, _ -> canvas.drawBitmap(picture, 0f, 0f, SMOOTH) }
-                }
+                else -> of(BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Not a picture"))
             }
         }
+
+        fun of(still: Bitmap) = MovingPicture(still.width, still.height, 0, still = still) { canvas, _ -> canvas.drawBitmap(still, 0f, 0f, SMOOTH) }
 
         fun of(frames: Frames): MovingPicture {
             val frame = Bitmap.createBitmap(frames.width, frames.height, Bitmap.Config.ARGB_8888)

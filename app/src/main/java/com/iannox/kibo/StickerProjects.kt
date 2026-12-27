@@ -1,0 +1,237 @@
+package com.iannox.kibo
+
+import android.content.Context
+import android.graphics.Typeface
+import android.net.Uri
+import java.io.File
+import java.io.IOException
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What a sticker was made with. Its picture is apart, as [StickerProjects.source]. */
+internal class StickerProject(
+    val design: StickerDesign,
+    /** Null for a still one. */
+    val clip: StickerClip?,
+    /** What was already written on the picture. */
+    val caption: String
+) {
+    /** Into [folder], with the pictures of its layers. */
+    fun write(folder: File) = File(folder, FILE).writeText(
+        write(design).put("clip", clip?.let(::write)).put("caption", caption)
+            .put("layers", JSONArray(design.layers.mapIndexed { i, layer -> write(layer, folder, "layer$i") })).toString()
+    )
+
+    companion object {
+        const val FILE = "project.json"
+
+        /** What [write] left in [folder]; null if it is not all there. */
+        fun read(folder: File, typeface: (font: Int) -> Typeface): StickerProject? = try {
+            val root = JSONObject(File(folder, FILE).readText())
+            val layers = root.getJSONArray("layers")
+            StickerProject(
+                readDesign(root).copy(layers = List(layers.length()) { readLayer(layers.getJSONObject(it), folder, typeface) }),
+                root.optJSONObject("clip")?.let(::readClip),
+                root.optString("caption")
+            )
+        } catch (_: Exception) {
+            null
+        }
+
+        private fun write(design: StickerDesign) = JSONObject()
+            .put("cut", write(design.cut))
+            .put("quarters", design.turn.quarters).put("mirrored", design.turn.mirrored)
+            .put("filter", design.tone.filter.name).put("brightness", design.tone.brightness)
+            .put("contrast", design.tone.contrast).put("saturation", design.tone.saturation)
+            .put("borderPct", design.borderPct).put("borderColor", design.borderColor).put("background", design.background)
+
+        private fun readDesign(of: JSONObject) = StickerDesign(
+            cut = readCut(of.getJSONObject("cut")),
+            turn = StickerTurn(of.getInt("quarters"), of.getBoolean("mirrored")),
+            tone = StickerTone(
+                StickerTone.Filter.valueOf(of.getString("filter")), of.getInt("brightness"), of.getInt("contrast"), of.getInt("saturation")
+            ),
+            borderPct = of.getInt("borderPct"),
+            borderColor = of.getInt("borderColor"),
+            background = of.getInt("background")
+        )
+
+        private fun write(cut: StickerCut) = when (cut) {
+            StickerCut.Whole -> JSONObject()
+            is StickerCut.Frame -> JSONObject().put("frame", cut.shape.name).put("x", cut.x).put("y", cut.y).put("zoom", cut.zoom)
+            is StickerCut.Outline -> JSONObject().put("xs", JSONArray(cut.xs.toList())).put("ys", JSONArray(cut.ys.toList()))
+        }
+
+        private fun readCut(of: JSONObject) = when {
+            of.has("frame") -> StickerCut.Frame(StickerCut.FrameShape.valueOf(of.getString("frame")), of.float("x"), of.float("y"), of.float("zoom"))
+            of.has("xs") -> StickerCut.Outline(of.floats("xs"), of.floats("ys"))
+            else -> StickerCut.Whole
+        }
+
+        private fun write(clip: StickerClip) = JSONObject()
+            .put("fromMs", clip.fromMs).put("lengthMs", clip.lengthMs).put("withSound", clip.withSound)
+            .put("speedPct", clip.speedPct).put("order", clip.order.name).put("stepMs", clip.stepMs)
+
+        private fun readClip(of: JSONObject) = StickerClip(
+            of.getInt("fromMs"), of.getInt("lengthMs"), of.getBoolean("withSound"),
+            of.getInt("speedPct"), StickerClip.Order.valueOf(of.getString("order")), of.getInt("stepMs")
+        )
+
+        private fun write(layer: StickerLayer, folder: File, picture: String) = JSONObject()
+            .put("x", layer.x).put("y", layer.y).put("sizePct", layer.sizePct).put("angle", layer.angle).put("opacityPct", layer.opacityPct)
+            .put("fromPct", layer.timing.fromPct).put("lengthPct", layer.timing.lengthPct)
+            .put("entrance", layer.timing.entrance.name).put("leavesToo", layer.timing.leavesToo)
+            .apply {
+                when (val content = layer.content) {
+                    is StickerText -> put("written", content.written).put("isEmoji", content.isEmoji).put("font", content.look.font)
+                        .put("color", content.look.color).put("style", content.look.style.name).put("edge", content.look.edge).put("caps", content.look.caps)
+                    is StickerPhoto -> {
+                        File(folder, picture).writeBytes(content.picture.file)
+                        put("picture", picture).put("isSticker", content.isSticker).put("speedPct", content.speedPct).put("design", write(content.design))
+                    }
+                }
+            }
+
+        private fun readLayer(of: JSONObject, folder: File, typeface: (font: Int) -> Typeface) = StickerLayer(
+            content = if (of.has("picture")) readPhoto(of, folder) else readText(of, typeface),
+            x = of.float("x"), y = of.float("y"), sizePct = of.getInt("sizePct"), angle = of.float("angle"), opacityPct = of.getInt("opacityPct"),
+            timing = StickerLayer.Timing(
+                of.getInt("fromPct"), of.getInt("lengthPct"), StickerLayer.Entrance.valueOf(of.getString("entrance")), of.getBoolean("leavesToo")
+            )
+        )
+
+        private fun readPhoto(of: JSONObject, folder: File) = StickerPhoto(
+            LayerPicture(File(folder, of.getString("picture")).readBytes()), of.getBoolean("isSticker"), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
+        )
+
+        private fun readText(of: JSONObject, typeface: (font: Int) -> Typeface): StickerText {
+            val font = of.getInt("font")
+            val look = StickerText.Look(
+                font, typeface(font), of.getInt("color"), StickerText.Style.valueOf(of.getString("style")), of.getInt("edge"), of.getBoolean("caps")
+            )
+            return StickerText(of.getString("written"), look, of.getBoolean("isEmoji"))
+        }
+
+        private fun JSONObject.float(name: String) = getDouble(name).toFloat()
+
+        private fun JSONObject.floats(name: String) = getJSONArray(name).let { array -> FloatArray(array.length()) { array.getDouble(it).toFloat() } }
+    }
+}
+
+/**
+ * The [StickerProject] of each of the [Stickers] made in Kibo, with the picture or the video it is of, to open it again
+ * and change only a part of it. They never leave the phone: what was cut out of a picture is still there.
+ */
+internal object StickerProjects {
+    /** Before its ending, the name of what a sticker is made of. */
+    private const val SOURCE = "source"
+    private const val SOUND = "sound.mp4"
+    /** Its presence tells that the sticker was given another sound, or none, once made. */
+    private const val SOUND_CHANGED = "sound_changed"
+    // About half a minute, as phones record them: longer ones would soon fill the phone.
+    private const val MAX_SOURCE_BYTES = 64L * 1024 * 1024
+    private const val SOURCE_PX = 2048
+    private const val UNFINISHED_KEPT_MS = 24 * 60 * 60 * 1000L
+
+    /** The sound a sticker is made with: null for none. One [isAdded] later goes on under it, whatever becomes of what moves. */
+    class Sound(val file: File?, val isAdded: Boolean)
+
+    fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "sticker_projects")
+
+    private fun folder(context: Context, sticker: String) = File(folder(context), sticker)
+
+    /** The picture or the video [sticker] was made of, if it is still here. */
+    fun source(context: Context, sticker: String): File? {
+        val files = folder(context, sticker).listFiles().orEmpty()
+        return if (files.any { it.name == StickerProject.FILE }) files.find { it.nameWithoutExtension == SOURCE } else null
+    }
+
+    fun read(context: Context, sticker: String) = StickerProject.read(folder(context, sticker)) { StickerText.typeface(context, it) }
+
+    /** Null to go by what [source] has. */
+    fun sound(context: Context, sticker: String): Sound? {
+        val folder = folder(context, sticker)
+        val own = File(folder, SOUND)
+        return when {
+            // Also the one left out the last time, for the user to want it again.
+            File(folder, SOUND_CHANGED).exists() -> Sound(listOf(Stickers.soundOf(File(Stickers.folder(context), sticker)), own).find(File::exists), isAdded = true)
+            own.exists() -> Sound(own, isAdded = false)
+            else -> null
+        }
+    }
+
+    fun soundChanged(context: Context, sticker: String) {
+        val folder = folder(context, sticker)
+        if (!folder.exists()) return
+        File(folder, SOUND).delete()
+        File(folder, SOUND_CHANGED).createNewFile()
+    }
+
+    /**
+     * Puts apart what a sticker is being made of, for [keep] once it is there: by then the right to read [picture]
+     * may be gone. Null if it is not to be kept, or can not be.
+     */
+    fun prepare(context: Context, picture: Uri, movesAs: String?, project: StickerProject, sound: Sound?): File? {
+        dropLost(context)
+        if (!KiboPrefs.STICKER_PROJECTS.get(context)) return null
+        val folder = folder(context, "${System.nanoTime()}")
+        return try {
+            if (!folder.mkdirs()) throw IOException("No folder")
+            copySource(context, picture, movesAs, folder)
+            if (sound?.isAdded == true) File(folder, SOUND_CHANGED).createNewFile()
+            sound?.file?.copyTo(File(folder, SOUND))
+            project.write(folder)
+            folder
+        } catch (_: Throwable) {
+            // The sticker can do without it, even if it was the memory to end.
+            folder.deleteRecursively()
+            null
+        }
+    }
+
+    private fun copySource(context: Context, picture: Uri, movesAs: String?, folder: File) {
+        val isVideo = Stickers.isVideo(context, picture)
+        val ending = when {
+            isVideo -> "mp4"
+            movesAs == Stickers.GIF -> "gif"
+            else -> "webp"
+        }
+        val source = File(folder, "$SOURCE.$ending")
+        // Saved anew each time, a picture would lose some quality each time.
+        if (!isVideo && movesAs == null && !KiboClipboardProvider.isFrom(context, picture)) {
+            return source.writeBytes(Stickers.webp(Stickers.preview(context, picture, SOURCE_PX).bitmap))
+        }
+        context.openMedia(picture).use { file ->
+            file.createInputStream().use { input ->
+                source.outputStream().use { output ->
+                    val chunk = ByteArray(64 * 1024)
+                    var left = MAX_SOURCE_BYTES
+                    // Counted as it goes: not every app tells how large a file is.
+                    while (true) {
+                        val count = input.read(chunk)
+                        if (count == -1) break
+                        left -= count
+                        if (left < 0) throw IOException("Too large")
+                        output.write(chunk, 0, count)
+                    }
+                }
+            }
+        }
+    }
+
+    fun keep(context: Context, prepared: File, sticker: String) {
+        prepared.renameTo(folder(context, sticker))
+    }
+
+    fun forget(context: Context, stickers: Collection<String>) = stickers.forEach { folder(context, it).deleteRecursively() }
+
+    fun bytes(context: Context) = folder(context).walk().filter(File::isFile).sumOf(File::length)
+
+    fun deleteAll(context: Context) = folder(context).deleteRecursively()
+
+    /** Those of a work cut short, as when Android closes Kibo. */
+    private fun dropLost(context: Context) {
+        val old = System.currentTimeMillis() - UNFINISHED_KEPT_MS
+        folder(context).listFiles { folder -> '.' !in folder.name && folder.lastModified() < old }?.forEach { it.deleteRecursively() }
+    }
+}

@@ -83,6 +83,8 @@ internal class StickerPreview(
         val picture = picture ?: return
         val moment = momentNow()
         moving?.let { showMoment(it, picture, moment) }
+        // Nothing else tells when the next moment of a still picture is.
+        if (draft.motion?.isStill == true) postInvalidateDelayed(draft.clip.stepMs.toLong())
         measureSticker(picture)
         canvas.translate((width - stickerWidth) / 2, (height - stickerHeight) / 2)
         card.setBounds(0, 0, stickerWidth.toInt(), stickerHeight.toInt())
@@ -116,7 +118,7 @@ internal class StickerPreview(
         val clip = draft.clip
         picture.eraseColor(0)
         val canvas = Canvas(picture).apply { scale(movingScale, movingScale) }
-        moving.draw(canvas, if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.isTimed) {
+        moving.draw(canvas, if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.layersMove) {
             (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
         } else if (moving.goesBack) {
             val moments = moments?.takeIf { it.first == clip } ?: (clip to clip.moments(moving.durationMs)).also { moments = it }

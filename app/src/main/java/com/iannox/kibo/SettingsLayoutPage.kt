@@ -1,6 +1,8 @@
 package com.iannox.kibo
 
+import android.app.AlertDialog
 import android.graphics.Typeface
+import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -37,6 +39,10 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, KiboPrefs.STICKER_TEXT))
         addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, KiboPrefs.STICKER_DRAW))
         addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, KiboPrefs.STICKER_SOUND))
+        addGroup(
+            switchRow(R.string.sticker_projects, R.string.sticker_projects_desc, KiboPrefs.STICKER_PROJECTS),
+            actionButton(getString(R.string.sticker_projects_delete), accent = false) { askDeleteProjects() }
+        )
         addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, KiboPrefs.STICKER_SHARE))
         addGroup(sliderRow(R.string.key_row_height, R.string.key_row_height_desc, KiboPrefs.KEY_HEIGHT_DP, "dp"))
         addGroup(sliderRow(R.string.bottom_padding, R.string.bottom_padding_desc, KiboPrefs.KEYBOARD_BOTTOM_PAD_DP, "dp"))
@@ -52,6 +58,17 @@ internal fun SettingsActivity.createLayoutCard(): View {
         withPreview = true,
         refreshRows = ::refreshCategoryColor
     )
+}
+
+private fun SettingsActivity.askDeleteProjects() {
+    val bytes = StickerProjects.bytes(this)
+    if (bytes == 0L) return showNotice(getString(R.string.sticker_projects_none), NoticeTone.INFO)
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.sticker_projects_delete))
+        .setMessage(getString(R.string.sticker_projects_delete_message, Formatter.formatShortFileSize(this, bytes)))
+        .setPositiveButton(getString(R.string.delete)) { _, _ -> StickerProjects.deleteAll(this) }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
 }
 
 private fun SettingsActivity.createEmojiKeySection() = titledSection(

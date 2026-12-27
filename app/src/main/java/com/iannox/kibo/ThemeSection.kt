@@ -322,7 +322,10 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
     /** Which part of a [video] goes under the keys. */
     private fun askClip(theme: OwnTheme, video: Uri, durationMs: Int) = with(activity) {
-        val draft = StickerDraft(this).apply { clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, durationMs), withSound = false) }
+        val draft = StickerDraft(this).apply {
+            motion = StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)
+            clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, durationMs), withSound = false)
+        }
         val preview = VideoFrames(this, video) {}
         fun play() = draft.clip.let { preview.player.play(it.fromMs, it.sourceLengthMs(it.count(durationMs.toLong())), it.speedPct) }
         player = preview.player
@@ -335,7 +338,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 addView(column {
                     setPadding(dp(20), dp(8), dp(20), 0)
                     addView(FrameLayout(context).apply { addView(preview, FrameLayout.LayoutParams(1, 1, Gravity.CENTER)) }, fullWidth(dp(180)))
-                    addView(StickerMotionSection(activity, draft, StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)).view)
+                    addView(StickerMotionSection(activity, draft).view)
                 })
             })
             .setPositiveButton(getString(R.string.set)) { _, _ ->

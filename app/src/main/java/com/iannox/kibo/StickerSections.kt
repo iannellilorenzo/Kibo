@@ -20,6 +20,10 @@ internal abstract class StickerSection(protected val activity: Activity, protect
     /** Shows again what a finger on the preview may have changed. */
     abstract fun refresh()
 
+    protected fun times(pct: Int): String = with(activity) {
+        getString(R.string.times, NumberFormat.getInstance(resources.configuration.locales[0]).format(pct / 100.0))
+    }
+
     protected fun View.below(dp: Int = 12) = apply {
         layoutParams = (layoutParams as? LinearLayout.LayoutParams ?: fullWidth()).apply { topMargin = activity.dp(dp) }
     }
@@ -178,13 +182,15 @@ internal class StickerToneSection(activity: Activity, draft: StickerDraft) : Sti
 }
 
 /** Which part of what moves to keep, and how it goes. */
-internal class StickerMotionSection(activity: Activity, draft: StickerDraft, private val motion: StickerDraft.Motion) : StickerSection(activity, draft) {
+internal class StickerMotionSection(activity: Activity, draft: StickerDraft) : StickerSection(activity, draft) {
     init {
         refresh()
     }
 
     override fun refresh(): Unit = with(activity) {
         view.removeAllViews()
+        val motion = draft.motion
+        if (motion == null || motion.isStill) return@with addStillRows(moves = motion != null)
         val clip = draft.clip
         val longest = minOf(clip.longestMs, motion.durationMs)
         view.addView(clipSliders(motion.durationMs, longest, minOf(clip.lengthMs, longest), clip.fromMs) { from, length ->
@@ -192,22 +198,39 @@ internal class StickerMotionSection(activity: Activity, draft: StickerDraft, pri
         })
         fun choice(title: Int, subtitle: Int, buttons: View) = view.addView(titledChoice(title, subtitle, buttons).below(16))
         choice(R.string.clip_speed, if (motion.hasSound) R.string.clip_speed_desc else R.string.clip_speed_silent_desc, choiceButtons(
-            SPEEDS_PCT.map { it to getString(R.string.times, NumberFormat.getInstance(resources.configuration.locales[0]).format(it / 100.0)) }, clip.speedPct, radiusDp = 20
+            SPEEDS_PCT.map { it to times(it) }, clip.speedPct, radiusDp = 20
         ) { change { copy(speedPct = it) } })
         choice(R.string.clip_order, if (motion.showsOrder) R.string.clip_order_desc else R.string.clip_order_video_desc, choiceButtons(listOf(
             StickerClip.Order.FORWARD to getString(R.string.clip_forward),
             StickerClip.Order.BACKWARD to getString(R.string.clip_backward),
             StickerClip.Order.BOTH_WAYS to getString(R.string.clip_both_ways)
         ), clip.order, radiusDp = 20) { change { copy(order = it) } })
-        choice(R.string.clip_smoothness, R.string.clip_smoothness_desc, choiceButtons(listOf(
-            120 to getString(R.string.clip_smoothness_low),
-            StickerClip.STEP_MS to getString(R.string.clip_smoothness_medium),
-            50 to getString(R.string.clip_smoothness_high)
-        ), clip.stepMs, radiusDp = 20) { draft.clip = draft.clip.copy(stepMs = it) })
+        view.addView(smoothness())
         if (motion.hasSound) {
             val sound = materialSwitch(clip.withSound) { draft.clip = draft.clip.copy(withSound = it) }
             view.addView(toggleRow(R.string.clip_sound, R.string.clip_sound_desc, sound).below(16))
         }
+    }
+
+    /** For a picture that does not move: whether what is over it does, and for how long. */
+    private fun addStillRows(moves: Boolean) = with(activity) {
+        view.addView(toggleRow(R.string.still_moves, R.string.still_moves_desc, materialSwitch(moves) { on ->
+            if (on) draft.moveStill() else draft.keepStill()
+            refresh()
+        }))
+        if (!moves) return@with
+        view.addView(slider(R.string.clip_length, R.string.clip_length_desc, HeldValue(StickerClip.MIN_MS, StickerClip.MAX_MS, draft.clip.lengthMs) {
+            draft.clip = draft.clip.copy(lengthMs = it)
+        }, step = 100, display = { getString(R.string.seconds, it / 1000f) }).below(16))
+        view.addView(smoothness())
+    }
+
+    private fun smoothness(): View = with(activity) {
+        titledChoice(R.string.clip_smoothness, R.string.clip_smoothness_desc, choiceButtons(listOf(
+            120 to getString(R.string.clip_smoothness_low),
+            StickerClip.STEP_MS to getString(R.string.clip_smoothness_medium),
+            50 to getString(R.string.clip_smoothness_high)
+        ), draft.clip.stepMs, radiusDp = 20) { draft.clip = draft.clip.copy(stepMs = it) }).below(16)
     }
 
     /** With what changes how long it can be, which the sliders have to follow. */

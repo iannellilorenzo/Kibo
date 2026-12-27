@@ -93,7 +93,7 @@ internal sealed interface StickerCut {
     }
 
     /** What a finger went around: the points it went through, and back to the first. */
-    class Outline(private val xs: FloatArray, private val ys: FloatArray) : StickerCut {
+    class Outline(val xs: FloatArray, val ys: FloatArray) : StickerCut {
         override fun rotated() = Outline(mirrored(ys), xs)
         override fun flipped() = Outline(mirrored(xs), ys)
         private fun mirrored(values: FloatArray) = FloatArray(values.size) { 1 - values[it] }

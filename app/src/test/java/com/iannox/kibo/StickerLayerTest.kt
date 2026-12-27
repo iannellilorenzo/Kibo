@@ -27,6 +27,10 @@ class StickerLayerTest {
     }
 
     @Test
+    fun whatMovesStartsAsItComesOn() =
+        assertEquals(listOf(0, 1900), listOf(10, 29).map { Timing(fromPct = 25, lengthPct = 50).agedAt(Moment(it, 40, stepMs = 100)) })
+
+    @Test
     fun howeverShortItIsSeen() {
         for (steps in 1..30) for (from in 0..95 step 5) for (length in 5..100 step 5) for (entrance in Entrance.entries) {
             val timing = Timing(from, length, entrance, leavesToo = true)

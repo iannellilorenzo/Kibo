@@ -86,6 +86,8 @@
     <string name="sticker_folder_empty">Questa cartella è vuota. Aggiungi foto con +, oppure tieni premuto uno degli altri sticker e tocca questa cartella</string>
     <string name="sticker_folder_leave">Togli dalla cartella</string>
     <string name="sticker_folder_change_emoji">Cambia emoji</string>
+    <string name="sticker_folder_share">Condividi</string>
+    <string name="sticker_folder_not_shared">In questa cartella non c\'è niente da condividere</string>
     <string name="sticker_folder_delete">Elimina cartella</string>
     <string name="sticker_folder_deleted">Gli sticker restano tra tutti gli altri</string>
     <string name="sticker_folder">Cartella</string>
@@ -158,6 +160,9 @@
     <string name="layer_length">Resta per</string>
     <string name="layer_length_desc">Poi sparisce, finché lo sticker ricomincia</string>
     <string name="layer_length_all">Fino alla fine</string>
+    <string name="layer_still">Per farlo entrare, uscire o muovere accendi Sticker animato in Movimento</string>
+    <string name="layer_speed_desc">Solo di questo livello</string>
+    <string name="layer_speed_still">Fermo</string>
     <string name="entrance">Entrata</string>
     <string name="entrance_desc">Come compare</string>
     <string name="entrance_none">Nessuna</string>
@@ -214,6 +219,8 @@
     <string name="clip_smoothness_high">Alta</string>
     <string name="clip_sound">Tieni l\'audio</string>
     <string name="clip_sound_desc">Una GIF non ne ha: Kibo lo conserva accanto</string>
+    <string name="still_moves">Sticker animato</string>
+    <string name="still_moves_desc">Diventa una GIF: la foto resta ferma, e i suoi livelli possono entrare, uscire e muoversi</string>
     <string name="drawing_paper">Foglio su cui disegnare</string>
     <string name="drawing_undo">Annulla l\'ultimo tratto</string>
     <string name="drawing_wipe">Cancella tutto</string>
@@ -224,6 +231,17 @@
     <string name="drawing_send">Invia il disegno</string>
     <string name="drawing_not_saved">Non c\'è spazio per salvarlo</string>
     <string name="stickers_added">Aggiunto agli sticker di Kibo</string>
+    <string name="pack_add">Pacchetto di sticker %1$s</string>
+    <string name="pack_with_sounds">%1$s, con audio</string>
+    <string name="pack_words">Anche le loro parole</string>
+    <string name="pack_words_desc">Scrivendone una, Kibo propone lo sticker</string>
+    <string name="pack_share">Condividi la cartella %1$s</string>
+    <string name="pack_share_desc">Parte come file: chi ha Kibo lo apre e aggiunge gli sticker, in una cartella come questa</string>
+    <string name="pack_sounds">Anche il loro audio</string>
+    <string name="pack_sounds_desc">Il file pesa di più</string>
+    <string name="pack_words_send_desc">Quelle che hai dato tu: chi li riceve le vedrà</string>
+    <string name="pack_adding">Li aggiungo…</string>
+    <string name="not_a_pack">Questo file non è un pacchetto di sticker di Kibo</string>
     <string name="tool_redo">Ripeti</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
     <string name="tool_cursor_right">Cursore a destra</string>
@@ -714,7 +732,12 @@
     <string name="sticker_sound_send">Invia gli sticker con il loro audio</string>
     <string name="sticker_sound_send_desc">Come video. Se l\'app non ne accetta dalla tastiera, si apre la sua condivisione e scegli la chat. Se lo spegni parte la GIF muta</string>
     <string name="sticker_share">Sticker da altre app</string>
-    <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto o un video</string>
+    <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto o un video, e con cui aprire un pacchetto di sticker</string>
+    <string name="sticker_projects">Riapri gli sticker com\'erano</string>
+    <string name="sticker_projects_desc">Kibo conserva la foto o il video originale e i livelli, così puoi cambiare solo una scritta. Restano su questo telefono</string>
+    <string name="sticker_projects_delete">Elimina gli originali conservati</string>
+    <string name="sticker_projects_delete_message">Occupano %1$s. Gli sticker restano, ma per ritoccarli si riparte dall\'immagine finita</string>
+    <string name="sticker_projects_none">Non ce ne sono</string>
     <string name="key_row_height">Altezza delle righe</string>
     <string name="key_row_height_desc">Altezza di ogni riga della tastiera</string>
     <string name="bottom_padding">Spazio in basso</string>
@@ -878,6 +901,10 @@
     <plurals name="stickers_new">
         <item quantity="one">Nuovo sticker</item>
         <item quantity="other">%d nuovi sticker</item>
+    </plurals>
+    <plurals name="pack_stickers">
+        <item quantity="one">Uno sticker</item>
+        <item quantity="other">%d sticker</item>
     </plurals>
     <plurals name="stickers_imported">
         <item quantity="one">Uno sticker aggiunto</item>

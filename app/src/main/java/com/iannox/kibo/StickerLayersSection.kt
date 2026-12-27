@@ -45,11 +45,12 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         view.addView(placeRows)
         refresh()
         if (words != null) addLook(words.look)
-        (layer.content as? StickerPhoto)?.let { addPhotoRows(it.design) }
+        (layer.content as? StickerPhoto)?.let { addPhotoRows(it) }
         view.addView(slider(R.string.layer_opacity, R.string.layer_opacity_desc, HeldValue(10, 100, layer.opacityPct) {
             change { copy(opacityPct = it) }
         }, step = 5, display = { getString(R.string.percent, it) }).below())
-        draft.motion?.let { addTiming(layer.timing, it) }
+        val motion = draft.motion
+        if (motion != null) addTiming(layer.timing, motion) else view.addView(rowSubtitle(getString(R.string.layer_still)).below())
         val order = if (layers.size == 1) emptyList() else listOf(
             choiceButton(getString(R.string.layer_behind), picked = false) { swap(-1) },
             choiceButton(getString(R.string.layer_in_front), picked = false) { swap(1) }
@@ -148,7 +149,14 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         }).single().below())
     }
 
-    private fun addPhotoRows(design: StickerDesign) = with(activity) {
+    private fun addPhotoRows(photo: StickerPhoto) = with(activity) {
+        if (draft.motion != null && photo.picture.durationMs > 0) {
+            val speeds = SPEEDS_PCT.map { it to if (it == 0) getString(R.string.layer_speed_still) else times(it) }
+            view.addView(titledChoice(R.string.clip_speed, R.string.layer_speed_desc, choiceButtons(speeds, photo.speedPct, radiusDp = 20) {
+                change { copy(content = (content as StickerPhoto).copy(speedPct = it)) }
+            }).below())
+        }
+        val design = photo.design
         view.addView(rowTitle(getString(R.string.sticker_tab_shape)).below())
         val shapes = column()
         fun showShapes(cut: StickerCut) {
@@ -250,5 +258,6 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
 
     private companion object {
         const val MAX_LENGTH = 120
+        val SPEEDS_PCT = listOf(0, 50, 100, 200)
     }
 }

@@ -11,7 +11,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Lets other apps read the clipboard's images, the stickers and the theme being shared, one file at a time. */
+/** Lets other apps read the clipboard's images, the stickers, and the theme or the pack of stickers being shared, one file at a time. */
 class KiboClipboardProvider : ContentProvider() {
 
     companion object {
@@ -32,6 +32,12 @@ class KiboClipboardProvider : ContentProvider() {
         internal fun stickerOf(context: Context, uri: Uri): String? =
             uri.lastPathSegment?.takeIf { uri == getUriForSticker(context, File(it)) }
 
+        /** For Kibo alone: what a sticker was made of is not for others. */
+        internal fun getUriForProject(context: Context, file: File): Uri =
+            uriOf(context, PROJECTS, file.parentFile!!).buildUpon().appendPath(file.name).build()
+
+        internal fun isFrom(context: Context, uri: Uri) = uri.authority == getUriForFile(context, File("")).authority
+
         internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
 
         private fun uriOf(context: Context, kind: String, file: File): Uri =
@@ -45,10 +51,12 @@ class KiboClipboardProvider : ContentProvider() {
         private const val IMAGES = "images"
         private const val STICKERS = "stickers"
         private const val THEMES = "themes"
+        private const val PROJECTS = "projects"
     }
 
     private fun folderOf(context: Context, uri: Uri) = when (uri.pathSegments.firstOrNull()) {
         THEMES -> ThemeFile.folder(context)
+        PROJECTS -> File(StickerProjects.folder(context), uri.pathSegments[1])
         STICKERS -> Stickers.folder(context)
         else -> getImagesDir(context)
     }
@@ -57,7 +65,7 @@ class KiboClipboardProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String = when (uri.pathSegments.firstOrNull()) {
         THEMES -> ThemeFile.MIME
-        STICKERS -> Stickers.typeOf(uri.lastPathSegment.orEmpty())
+        STICKERS, PROJECTS -> Stickers.typeOf(uri.lastPathSegment.orEmpty())
         else -> "image/png"
     }
 

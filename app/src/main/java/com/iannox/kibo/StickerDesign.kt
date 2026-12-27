@@ -51,8 +51,8 @@ internal data class StickerDesign(
     /** Whether a picture comes out as it was. */
     val changesNothing get() = copy(borderColor = PLAIN.borderColor) == PLAIN
 
-    /** Whether what is over it comes and goes as it moves. */
-    val isTimed get() = layers.any { !it.timing.isAlways }
+    /** Whether what is over it changes as it moves. */
+    val layersMove get() = layers.any { !it.timing.isAlways || it.content.moves }
 
     private fun area(width: Int, height: Int) = cut.area(turn.width(width, height), turn.height(width, height))
 

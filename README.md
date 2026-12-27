@@ -92,12 +92,17 @@ one each sentence is in. It can also remember a language for each app.
   own look; draw on it with a marker, a highlighter, a dashed line or neon, and an eraser to fix it; add a border, a
   background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
   backward or back and forth, with layers that come in and go when you want and move by themselves, even over a still
-  photo. A drawing can trace itself, stroke after stroke, in the time you give it. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
+  photo. A drawing can trace itself, stroke after stroke, and a text can type
+  itself, come word by word or roll in like a wave, in the time you give it. Drag any layer from where it starts to where
+  it lands, and it goes there straight, along a curve or bouncing. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
 - **Sticker templates:** save the texts, layers, border, colors and motion of a sticker, and one tap puts them on any other
   photo or video. Each template is shown on the picture you are working on, before you pick it. Share one as a file, with
   or without the photos in it, or keep them all in the backup of your stickers.
 - **Many stickers at once:** pick up to 30 photos, GIFs and videos together, and a template, a shape or a text goes on
   all of them, each on show as it will come out.
+- **Collages:** two to six photos, GIFs and videos in one sticker, in a grid you pick. Drag and zoom each one in its
+  place, swap them, set the space, the edges, the rounded corners and the color between them, then cut, color and
+  write over the whole as on any other sticker.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be

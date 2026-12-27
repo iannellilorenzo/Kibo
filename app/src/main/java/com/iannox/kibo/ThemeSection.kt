@@ -11,7 +11,9 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 import java.io.IOException
@@ -58,7 +60,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(row {
             isBaselineAligned = false
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
-            addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick(REQ_THEME_FILE) }, stretched())
+            addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick(REQ_THEME_FILE, "*/*") }, stretched())
         })
         if (active != null) addEditor(active)
     }
@@ -143,6 +145,13 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"),
                 sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION.of(theme.id), "%")
             )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
+        }
+        if (ThemePhotos.moves(this, theme.photo)) {
+            view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, KiboPrefs.THEME_MOTION))
+            view.addView(sliderRow(
+                R.string.theme_motion_battery, R.string.theme_motion_battery_desc, KiboPrefs.THEME_MOTION_BATTERY_PCT, "%", step = 5,
+                display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }
+            ).apply { setPadding(0, dp(12), 0, 0) })
         }
         view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
     }
@@ -275,20 +284,64 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             .showStyled()
     }
 
-    private fun openPhoto() = pick(REQ_THEME_PHOTO, "image/*")
+    private fun openPhoto() = pick(REQ_THEME_PHOTO, "image/*", "video/*")
 
-    private fun pick(request: Int, type: String = "*/*") {
+    private fun pick(request: Int, vararg types: String) {
         // What comes back is for this theme, even if the phone turns dark meanwhile.
         activity.pickedThemeSlot = activity.shownThemeSlot
-        activity.openFile(request, type)
+        activity.openFile(request, *types)
     }
 
     fun onPhotoPicked(uri: Uri) = with(activity) {
         val theme = OwnThemes.active(this, shownThemeSlot) ?: return@with
-        inBackground({ ThemePhotos.save(this, uri) }) { photo ->
-            if (photo == null) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR)
-            else change(theme) { copy(photo = photo) }
+        if (!Stickers.isVideo(this, uri)) return@with savePhoto(theme) { ThemePhotos.save(this, uri) }
+        inBackground({ durationMs(this, uri, "video/") }) { length ->
+            if (length == null || length == 0) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR) else askClip(theme, uri, length)
         }
+    }
+
+    private fun savePhoto(theme: OwnTheme, save: () -> Long) = with(activity) {
+        inBackground({
+            val photo = save()
+            // Here and not once done: turning the phone meanwhile would lose it.
+            OwnThemes.change(this, theme.id) { copy(photo = photo) }
+            photo
+        }) { photo -> if (photo == null) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR) else rebuild() }
+    }
+
+    /** What the video being chosen from plays in, for the screen to stop it. */
+    var player: ClipPlayer? = null
+        private set
+
+    /** Which part of a [video] goes under the keys. */
+    private fun askClip(theme: OwnTheme, video: Uri, durationMs: Int) = with(activity) {
+        val draft = StickerDraft(this).apply { clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, durationMs), withSound = false) }
+        val preview = VideoFrames(this, video) {}
+        fun play() = draft.clip.let { preview.player.play(it.fromMs, it.sourceLengthMs(it.count(durationMs.toLong())), it.speedPct) }
+        player = preview.player
+        preview.player.setSound(false)
+        draft.onChange = ::play
+        play()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.photo_clip))
+            .setView(ScrollView(this).apply {
+                addView(column {
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                    addView(FrameLayout(context).apply { addView(preview, FrameLayout.LayoutParams(1, 1, Gravity.CENTER)) }, fullWidth(dp(180)))
+                    addView(StickerMotionSection(activity, draft, StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)).view)
+                })
+            })
+            .setPositiveButton(getString(R.string.set)) { _, _ ->
+                showNotice(getString(R.string.photo_clip_working), NoticeTone.INFO)
+                val clip = draft.clip
+                savePhoto(theme) { ThemePhotos.save(this, video, clip) }
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setOnDismissListener {
+                preview.player.release()
+                player = null
+            }
+            .showStyled()
     }
 
     private fun share(theme: OwnTheme) = with(activity) {
@@ -332,7 +385,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         val slot = shownThemeSlot
         inBackground({
             val photo = try {
-                content.photo?.let { ThemePhotos.save(this, it) }
+                content.photo?.let { ThemePhotos.save(this, it, content.motion) }
             } catch (_: Exception) {
                 null
             }
@@ -353,7 +406,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     }
 
     private companion object {
-        /** Far more than a photo and a font as Kibo keeps them. */
-        const val MAX_FILE_BYTES = 12 * 1024 * 1024
+        /** More than a photo that moves and a font as Kibo keeps them. */
+        const val MAX_FILE_BYTES = 20 * 1024 * 1024
     }
 }

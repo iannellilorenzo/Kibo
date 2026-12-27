@@ -32,6 +32,8 @@ class ThemeFileTest {
         assertEquals(theme.copy(id = 0, photo = 0), content.theme)
         assertArrayEquals(byteArrayOf(1, -2, 3), content.photo)
         assertNull(ThemeFile.read(ThemeFile.write(theme, null))!!.photo)
+        assertArrayEquals(byteArrayOf(4, 5), ThemeFile.read(ThemeFile.write(theme, byteArrayOf(1), motion = byteArrayOf(4, 5)))!!.motion)
+        assertNull(content.motion)
     }
 
     @Test

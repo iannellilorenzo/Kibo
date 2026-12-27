@@ -354,7 +354,7 @@ class KeyboardView(
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
 
-        background = palette.backdrop(context)
+        background = palette.backdrop(context, background)
         matchNavigationIcons()
         keyPreview.setLook(palette, font.letters)
 

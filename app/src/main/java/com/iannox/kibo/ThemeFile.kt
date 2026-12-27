@@ -17,9 +17,9 @@ internal object ThemeFile {
     private const val FORMAT = "kibo-theme"
 
     /** What a file holds: a theme with no number, photo nor [KeyFonts.isOwn] font of this phone yet, its picture and its font. */
-    class Content(val theme: OwnTheme, val photo: ByteArray?, val font: FontReader.Family?)
+    class Content(val theme: OwnTheme, val photo: ByteArray?, val font: FontReader.Family?, val motion: ByteArray?)
 
-    fun write(theme: OwnTheme, photo: ByteArray?, font: FontReader.Family? = null): String = JSONObject()
+    fun write(theme: OwnTheme, photo: ByteArray?, font: FontReader.Family? = null, motion: ByteArray? = null): String = JSONObject()
         .put("format", FORMAT)
         .put("version", 1)
         .put("name", theme.name)
@@ -31,6 +31,7 @@ internal object ThemeFile {
         .put("veil", theme.veil)
         .put("photoPosition", theme.photoPosition)
         .put("photo", photo?.let(Base64.getEncoder()::encodeToString))
+        .put("motion", motion?.let(Base64.getEncoder()::encodeToString))
         .put("sound", theme.sound)
         .put("androidFont", theme.font.takeUnless(KeyFonts::isOwn))
         .put("font", font?.let {
@@ -61,12 +62,12 @@ internal object ThemeFile {
             font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL,
             sound = OwnThemes.soundOf(root.optInt("sound"))
         )
-        val photo = try {
-            root.optString("photo").takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode)
+        fun bytes(key: String) = try {
+            root.optString(key).takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode)
         } catch (_: IllegalArgumentException) {
             null
         }
-        return Content(theme, photo, root.optJSONObject("font")?.let(::readFont))
+        return Content(theme, bytes("photo"), root.optJSONObject("font")?.let(::readFont), bytes("motion"))
     }
 
     private fun name(of: JSONObject) = KiboPrefs.cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME)
@@ -91,7 +92,7 @@ internal object ThemeFile {
         val name = theme.name.take(MAX_NAME).map { if (it.isLetterOrDigit() || it in " -_") it else '_' }.joinToString("").trim()
         return File(folder, "${name.ifEmpty { "Kibo" }}.kibo-theme.json").apply {
             val font = KeyFonts.export(context, theme.font)?.takeIf { font -> font.files.files.sumOf { it.size } <= MAX_FONT_BYTES }
-            writeText(write(theme, ThemePhotos.read(context, theme.photo), font))
+            writeText(write(theme, ThemePhotos.read(context, theme.photo), font, ThemePhotos.readMotion(context, theme.photo)))
         }
     }
 

@@ -31,9 +31,11 @@ data class KeyboardPalette(
     /** What a strip over the keyboard is filled with, for the photo to show through. */
     val strip: Int get() = if (photo == null) background else Color.TRANSPARENT
 
-    fun backdrop(context: Context): Drawable {
+    /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
+    fun backdrop(context: Context, current: Drawable?): Drawable {
+        if (photo != null && current is PhotoBackdrop && current.look.number == photo.number) return current.apply { change(photo) }
         val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return ColorDrawable(background)
-        return PhotoBackdrop(picture, photo.veil, photo.position)
+        return PhotoBackdrop(context.applicationContext, picture, photo)
     }
 
     companion object {

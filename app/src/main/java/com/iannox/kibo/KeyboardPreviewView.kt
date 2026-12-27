@@ -84,7 +84,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val theme = themeSlot().pick(context)
         // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
         palette = KeyboardPalette.resolve(context.applicationContext, theme)
-        background = palette.backdrop(context)
+        background = palette.backdrop(context, background)
         font = KeyFonts.of(context, theme)
         hintPaint.typeface = font.text
         rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)

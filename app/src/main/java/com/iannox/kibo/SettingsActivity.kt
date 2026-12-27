@@ -240,6 +240,7 @@ class SettingsActivity : Activity() {
         learnedWordsButton?.text = getString(R.string.manage_words_count, LearnedVocabulary.entries(this).size)
         refreshSetupCard()
         glideTuning?.refresh()
+        themeSection?.player?.resume()
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionaries()
     }
@@ -253,9 +254,15 @@ class SettingsActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        themeSection?.player?.pause()
+    }
+
     override fun onDestroy() {
         KiboPrefs.unregisterChangeListener(this, previewRefresher)
         openCardMenu?.dismiss()
+        themeSection?.player?.release()
         super.onDestroy()
     }
 
@@ -271,7 +278,9 @@ class SettingsActivity : Activity() {
     private fun refreshSetupCard() = refreshSetupCard(setupCard)
 
     /** Any file: managers give the types Kibo reads all sorts of names, and some of them none. */
-    internal fun openFile(request: Int, type: String = "*/*") = pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type), request)
+    internal fun openFile(request: Int, vararg types: String = arrayOf("*/*")) = pickFile(
+        Intent(Intent.ACTION_OPEN_DOCUMENT).setType(types.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_MIME_TYPES, types), request
+    )
 
     internal fun createFile(name: String, type: String, request: Int) =
         pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType(type).putExtra(Intent.EXTRA_TITLE, name), request)

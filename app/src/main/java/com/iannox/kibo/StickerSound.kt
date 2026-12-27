@@ -20,33 +20,40 @@ internal object StickerSound {
     /** Longer ones would make a file few apps take. */
     const val MAX_MS = 15_000
     private const val RATE = 44_100
-    private const val STEP_MS = VideoReader.STEP_MS
 
-    /** [frames] over and over for as long as [sound] lasts. */
-    fun writeVideo(file: File, frames: Frames, sound: EncodedTrack) =
-        writeMp4(file, encodeFrames(frames.width, frames.height, maxOf(frames.pixels.size, stepsOf(sound))) { frames.pixels[it % frames.pixels.size] }, sound)
-
-    /** The sticker in [picture], which goes on moving until [sound] ends. */
-    fun writeVideo(file: File, picture: File, sound: EncodedTrack) {
-        val movie = StickerMovie.open(picture)
-        val steps = maxOf(minOf(movie.durationMs, MAX_MS) / STEP_MS, stepsOf(sound))
-        writeMp4(file, encodeFrames(movie.width, movie.height, steps) { movie.at(it * STEP_MS) }, sound)
+    /** [picture], which goes on moving until [sound] ends. */
+    fun writeVideo(file: File, picture: MovingPicture, sound: EncodedTrack, stepMs: Int = StickerClip.STEP_MS) {
+        val movie = StickerMovie(picture)
+        val soundMs = (sound.samples.last().timeUs / 1000).toInt()
+        val steps = maxOf(minOf(picture.durationMs, MAX_MS), soundMs + stepMs) / stepMs
+        writeMp4(file, encodeFrames(movie.width, movie.height, steps, stepMs) { movie.at(it * stepMs) }, sound)
     }
 
-    private fun stepsOf(sound: EncodedTrack) = ((sound.samples.last().timeUs / 1000 + STEP_MS) / STEP_MS).toInt()
-
-    /** The part of the sound of a song or a video that starts at [fromMs]; null if it has none. */
-    fun read(source: AssetFileDescriptor, fromMs: Int, lengthMs: Int): EncodedTrack? = MediaExtractor().use { extractor ->
+    /** The part of the sound of a song or a video that starts at [fromMs], as fast and in the order [clip] says; null if it has none. */
+    fun read(source: AssetFileDescriptor, fromMs: Int, lengthMs: Int, clip: StickerClip = StickerClip()): EncodedTrack? = MediaExtractor().use { extractor ->
         extractor.setDataSource(source)
         val format = extractor.select("audio/") ?: return null
         extractor.seekTo(fromMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        val (samples, channels) = decode(extractor, format, fromMs * 1000L, lengthMs * 1000L)
+        val (samples, channels) = decode(extractor, format, fromMs * 1000L, lengthMs * 1000L, clip.speedPct)
         if (samples.isEmpty()) return null
-        encodeSamples(samples, channels)
+        encodeSamples(inOrder(samples, channels, clip, lengthMs), channels)
     }
 
-    /** At [RATE], with one or two channels, whose number comes with them. */
-    private fun decode(extractor: MediaExtractor, format: MediaFormat, fromUs: Long, lengthUs: Long): Pair<ShortArray, Int> {
+    /** [samples] of a part of the source that lasts [lengthMs], already as fast as [clip] says. */
+    internal fun inOrder(samples: ShortArray, channels: Int, clip: StickerClip, lengthMs: Int): ShortArray {
+        if (clip.order == StickerClip.Order.FORWARD) return samples
+        fun sizeOf(ms: Long) = (ms * RATE / 1000).toInt() * channels
+        // Where the sound ends before the pictures, backward it starts after them.
+        val whole = samples.copyOf(maxOf(samples.size, sizeOf(lengthMs * 100L / clip.speedPct)))
+        val backward = ShortArray(whole.size) { whole[whole.size - channels - it / channels * channels + it % channels] }
+        if (clip.order == StickerClip.Order.BACKWARD) return backward
+        // Without the pictures at the ends, as in the clip.
+        val step = sizeOf(clip.stepMs.toLong())
+        return if (backward.size <= 2 * step) whole else whole + backward.copyOfRange(step, backward.size - step)
+    }
+
+    /** At [RATE], with one or two channels, whose number comes with them. Faster it is higher too, as from a tape. */
+    private fun decode(extractor: MediaExtractor, format: MediaFormat, fromUs: Long, lengthUs: Long, speedPct: Int): Pair<ShortArray, Int> {
         val read = ArrayList<ShortArray>()
         var rate = 0
         var channels = 0
@@ -86,7 +93,7 @@ internal object StickerSound {
             piece.copyInto(whole, at)
             at += piece.size
         }
-        return resample(whole, channels, rate) to minOf(channels, 2)
+        return resample(whole, channels, rate * speedPct / 100) to minOf(channels, 2)
     }
 
     private fun bytesOf(encoding: Int) = when (encoding) {
@@ -144,11 +151,11 @@ internal object StickerSound {
         }
     }
 
-    private fun encodeFrames(width: Int, height: Int, count: Int, frameAt: (Int) -> IntArray): EncodedTrack {
+    private fun encodeFrames(width: Int, height: Int, count: Int, stepMs: Int, frameAt: (Int) -> IntArray): EncodedTrack {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, (width * height * 5).coerceIn(400_000, 2_000_000))
-            setFloat(MediaFormat.KEY_FRAME_RATE, 1000f / STEP_MS)
+            setFloat(MediaFormat.KEY_FRAME_RATE, 1000f / stepMs)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             // What the sums below turn the colors to.
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_NTSC)
@@ -175,7 +182,7 @@ internal object StickerSound {
                     }
                 }
                 val ended = step == count - 1
-                codec.queueInputBuffer(input, 0, size, step * STEP_MS * 1000L, if (ended) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                codec.queueInputBuffer(input, 0, size, step * stepMs * 1000L, if (ended) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
                 step++
                 !ended
             }

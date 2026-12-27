@@ -46,13 +46,14 @@ internal object StickerArchive {
 
     private fun index(context: Context, names: List<String>): JSONObject {
         val places = StickerFolders.places(context)
+        val captions = StickerCaptions.all(context)
         return JSONObject()
             .put("format", FORMAT)
             .put("version", 1)
             .put("folders", JSONArray(StickerFolders.all(context).map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
             .put("stickers", JSONArray(names.map { name ->
                 JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank)
-                    .put("words", JSONArray(StickerWords.of(context, name)))
+                    .put("words", JSONArray(StickerWords.of(context, name))).put("caption", captions[name])
             }))
     }
 
@@ -115,18 +116,21 @@ internal object StickerArchive {
             val here = StickerFolders.all(context).find { it.emoji == emoji } ?: StickerFolders.add(context, emoji)
             folders[folder.optInt("id")] = here.id
         }
-        StickerFolders.place(context, index.objects("stickers").mapNotNull { sticker ->
-            val name = names[sticker.optString("file")] ?: return@mapNotNull null
+        val stickers = index.objects("stickers").mapNotNull { sticker -> names[sticker.optString("file")]?.let { it to sticker } }
+        StickerFolders.place(context, stickers.associate { (name, sticker) ->
             val rank = sticker.optDouble("rank").takeIf { it.isFinite() }
             name to StickerFolders.Place(folders[sticker.optInt("folder")] ?: StickerFolders.NONE, rank)
-        }.toMap())
-        StickerWords.set(context, index.objects("stickers").mapNotNull { sticker ->
-            val name = names[sticker.optString("file")] ?: return@mapNotNull null
+        })
+        StickerWords.set(context, stickers.mapNotNull { (name, sticker) ->
             val words = sticker.optJSONArray("words") ?: return@mapNotNull null
             // The words it already has here stay.
             if (StickerWords.of(context, name).isNotEmpty()) return@mapNotNull null
             name to StickerWords.parse((0 until words.length()).joinToString(",", transform = words::optString))
         }.toMap())
+        val captions = StickerCaptions.all(context)
+        StickerCaptions.set(context, stickers.filter { (name) -> name !in captions }.associate { (name, sticker) ->
+            name to sticker.optString("caption").take(MAX_CAPTION)
+        })
     }
 
     private fun JSONObject.objects(name: String): List<JSONObject> =
@@ -134,6 +138,7 @@ internal object StickerArchive {
 
     // The longest are families: seven characters joined, most of them two units long.
     private const val MAX_EMOJI = 32
+    private const val MAX_CAPTION = 1500
 }
 
 /** All that is left, or null past [maxBytes]. Read in pieces: Android 12 has no readNBytes, and there may be any amount. */

@@ -47,15 +47,20 @@ class StickerWordsActivity : Activity() {
     }
 }
 
-internal fun Context.stickerWordsField(words: String = "") = EditText(this).apply {
-    hint = getString(R.string.sticker_words_hint)
-    setText(words)
-    setSelection(words.length)
+internal fun Context.stickerWordsField(words: String = "", fill: Int = R.color.key_action_bg) =
+    writingField(R.string.sticker_words_hint, words, fill).apply {
+        inputType = InputType.TYPE_CLASS_TEXT
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+    }
+
+/** A rounded field with [text] in it, to write on. */
+internal fun Context.writingField(hint: Int, text: String, fill: Int) = EditText(this).apply {
+    this.hint = getString(hint)
+    setText(text)
+    setSelection(text.length)
     textSize = 15f
     setTextColor(uiColor(R.color.key_text))
     setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
-    inputType = InputType.TYPE_CLASS_TEXT
-    imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-    background = roundedBox(uiColor(R.color.key_action_bg), 22)
+    background = roundedBox(uiColor(fill), 22)
     setPadding(dp(16), dp(11), dp(16), dp(11))
 }

@@ -16,7 +16,8 @@ class GifWriterTest {
         assertEquals(wanted.stepMs, read.stepMs)
         assertEquals(wanted.pixels.size, read.pixels.size)
         for ((n, pixels) in wanted.pixels.withIndex()) {
-            val off = pixels.indices.sumOf { i ->
+            assertEquals("see-through in frame $n", pixels.map { it ushr 24 >= 128 }, read.pixels[n].map { it != 0 })
+            val off = pixels.indices.filter { pixels[it] ushr 24 >= 128 }.sumOf { i ->
                 listOf(16, 8, 0).sumOf { abs((pixels[i] shr it and 0xFF) - (read.pixels[n][i] shr it and 0xFF)).toLong() }
             } / (3.0 * pixels.size)
             assertTrue("frame $n is off by $off", off <= tolerance)
@@ -47,6 +48,18 @@ class GifWriterTest {
     }
 
     @Test
+    fun whatIsSeeThroughStaysSo() {
+        // It moves over nothing, half of it faded, and is gone for a frame.
+        assertLike(Frames(48, 32, 80, List(12) { n ->
+            IntArray(48 * 32) { i ->
+                val gap = abs(i % 48 - n * 4)
+                if (n == 6 || gap > 8) 0 else if (gap > 5) rgb(230, 30, 40) and 0x60FFFFFF else rgb(230, 30, 40)
+            }
+        }), tolerance = 1)
+        assertLike(Frames(8, 8, 80, listOf(IntArray(64))), tolerance = 0)
+    }
+
+    @Test
     fun whatStandsStillTakesNoRoom() {
         val random = Random(3)
         val picture = IntArray(100 * 100) { random.nextInt() or (0xFF shl 24) }
@@ -73,10 +86,11 @@ class GifWriterTest {
             val frames = ArrayList<IntArray>()
             var transparent = -1
             var delay = 0
+            var clears = false
             while (true) when (val kind = byte()) {
                 0x21 -> if (byte() == 0xF9) {
                     assertEquals(4, byte())
-                    byte()
+                    clears = byte() shr 2 and 7 == 2
                     delay = short()
                     transparent = byte()
                     assertEquals(0, byte())
@@ -90,6 +104,7 @@ class GifWriterTest {
                     assertEquals(screen.size, indices.size)
                     screen = IntArray(screen.size) { if (indices[it] == transparent) screen[it] else palette[indices[it]] }
                     frames += screen
+                    if (clears) screen = IntArray(screen.size)
                 }
                 0x3B -> return Frames(width, height, delay * 10, frames)
                 else -> error("block $kind at $at")

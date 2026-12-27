@@ -60,7 +60,8 @@ internal class Drawing {
                 bottom = maxOf(bottom, stroke.ys[i] + around)
             }
         }
-        return StickerCut.Area((left + right) / 2, (top + bottom) / 2, maxOf(right - left, bottom - top))
+        val side = maxOf(right - left, bottom - top)
+        return StickerCut.Area((left + right) / 2, (top + bottom) / 2, side, side)
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -84,7 +85,7 @@ internal class Drawing {
     /** All of it, as large as fits in [side] pixels. */
     fun toBitmap(side: Int, border: Float): Bitmap {
         val area = area(border)
-        val scale = side / area.side
+        val scale = side / area.width
         return Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { bitmap ->
             draw(Canvas(bitmap).apply {
                 translate(side / 2f, side / 2f)

@@ -3,57 +3,125 @@ package com.iannox.kibo
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** What is made of a picture to have a sticker. */
-internal class StickerDesign(
+/** A picture turned by [quarters] of a circle, clockwise, and then [mirrored]. */
+internal data class StickerTurn(val quarters: Int = 0, val mirrored: Boolean = false) {
+    private val sideways get() = quarters % 2 == 1
+
+    fun width(width: Int, height: Int) = if (sideways) height else width
+    fun height(width: Int, height: Int) = if (sideways) width else height
+
+    /** By another quarter, clockwise as it is seen. */
+    fun rotated() = copy(quarters = (quarters + (if (mirrored) 3 else 1)) % 4)
+    fun flipped() = copy(mirrored = !mirrored)
+
+    /** From a picture of that size to the same one turned. */
+    fun matrix(width: Int, height: Int) = Matrix().apply {
+        postTranslate(-width / 2f, -height / 2f)
+        postRotate(90f * quarters)
+        if (mirrored) postScale(-1f, 1f)
+        postTranslate(width(width, height) / 2f, height(width, height) / 2f)
+    }
+}
+
+/** What is made of a picture, or of each frame of what moves, to have a sticker. */
+internal data class StickerDesign(
+    /** Of the picture once turned. */
     val cut: StickerCut = StickerCut.Whole,
-    /** How wide the white around it is, of the sticker's side. */
-    private val borderPct: Int = 0,
-    private val caption: StickerCaption? = null
+    val turn: StickerTurn = StickerTurn(),
+    val tone: StickerTone = StickerTone(),
+    /** How wide the border around it is, of the sticker's longer side. */
+    val borderPct: Int = 0,
+    val borderColor: Int = 0xFFFFFFFF.toInt(),
+    /** What fills the square around it; 0 to leave it see-through. */
+    val background: Int = 0,
+    val texts: List<StickerText> = emptyList()
 ) {
-    /** How wide what [cut] keeps is in a sticker [side] pixels wide: the border goes around it. */
-    fun cutSide(side: Float) = side - 2 * borderWidth(side)
+    /** Whether a picture comes out as it was. */
+    val changesNothing get() = copy(borderColor = PLAIN.borderColor) == PLAIN
+
+    private fun area(width: Int, height: Int) = cut.area(turn.width(width, height), turn.height(width, height))
 
     private fun borderWidth(side: Float) = side * borderPct / 100
 
-    /** A sticker [side] pixels wide and tall. */
-    fun draw(canvas: Canvas, side: Float, picture: Bitmap) {
-        val border = borderWidth(side)
-        val area = cut.area(picture.width, picture.height)
-        val scale = cutSide(side) / area.side
-        val place = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(side / 2 - area.centerX * scale, side / 2 - area.centerY * scale)
-        }
-        val shape = cut.path(picture.width, picture.height).apply { transform(place) }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(place) }
-        if (border > 0) {
-            // Its own shape in white, moved all around: it also follows a picture with see-through parts.
-            paint.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
-            for (i in 0 until BORDER_STEPS) {
-                val angle = 2 * PI.toFloat() * i / BORDER_STEPS
-                canvas.save()
-                canvas.translate(border * cos(angle), border * sin(angle))
-                canvas.drawPath(shape, paint)
-                canvas.restore()
-            }
-            paint.colorFilter = null
-        }
-        canvas.drawPath(shape, paint)
-        caption?.draw(canvas, side)
+    /** How large a sticker that has the shape of what it shows is, made of a picture of that size: its longer side is [side]. */
+    fun size(width: Int, height: Int, side: Int): Pair<Int, Int> {
+        if (background != 0) return side to side
+        val area = area(width, height)
+        val borders = 2 * borderWidth(side.toFloat())
+        val scale = (side - borders) / maxOf(area.width, area.height)
+        fun length(of: Float) = (of * scale + borders).roundToInt().coerceAtLeast(1)
+        return length(area.width) to length(area.height)
     }
 
-    private companion object {
-        const val BORDER_STEPS = 32
+    /** How large the longer side of a picture of that size has to be to fill a sticker of [side]. */
+    fun sourceSide(width: Int, height: Int, side: Int): Int {
+        val area = area(width, height)
+        return (side * maxOf(width, height) / maxOf(area.width, area.height)).roundToInt()
+    }
+
+    /** From the pixels of a turned picture to a sticker of [width] and [height]. */
+    fun scale(width: Float, height: Float, picture: Bitmap): Float {
+        val area = area(picture.width, picture.height)
+        val borders = 2 * borderWidth(maxOf(width, height))
+        val across = (width - borders) / area.width
+        val down = (height - borders) / area.height
+        // In a sticker of its shape, rounded to whole pixels, it would leave a line of nothing on a side.
+        return if (maxOf(across, down) < minOf(across, down) * 1.02f) maxOf(across, down) else minOf(across, down)
+    }
+
+    fun draw(canvas: Canvas, width: Float, height: Float, picture: Bitmap) {
+        if (background != 0) canvas.drawColor(background)
+        val area = area(picture.width, picture.height)
+        val scale = scale(width, height, picture)
+        val place = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(width / 2 - area.centerX * scale, height / 2 - area.centerY * scale)
+        }
+        val shape = cut.path(turn.width(picture.width, picture.height), turn.height(picture.width, picture.height)).apply { transform(place) }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(turn.matrix(picture.width, picture.height).apply { postConcat(place) })
+        }
+        if (borderPct > 0) drawBorder(canvas, shape, borderWidth(maxOf(width, height)), paint, isSolid = !picture.hasAlpha())
+        paint.colorFilter = tone.colorFilter()
+        canvas.drawPath(shape, paint)
+        for (text in texts) text.draw(canvas, width, height)
+    }
+
+    private fun drawBorder(canvas: Canvas, shape: Path, border: Float, picture: Paint, isSolid: Boolean) {
+        if (isSolid) {
+            canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = borderColor
+                style = Paint.Style.FILL_AND_STROKE
+                strokeWidth = 2 * border
+                strokeJoin = Paint.Join.ROUND
+            })
+            return
+        }
+        // Its own shape in one color, moved all around: it follows a picture with see-through parts.
+        picture.colorFilter = PorterDuffColorFilter(borderColor, PorterDuff.Mode.SRC_IN)
+        for (i in 0 until BORDER_STEPS) {
+            val angle = 2 * PI.toFloat() * i / BORDER_STEPS
+            canvas.save()
+            canvas.translate(border * cos(angle), border * sin(angle))
+            canvas.drawPath(shape, picture)
+            canvas.restore()
+        }
+    }
+
+    companion object {
+        private const val BORDER_STEPS = 32
+        val PLAIN = StickerDesign()
     }
 }

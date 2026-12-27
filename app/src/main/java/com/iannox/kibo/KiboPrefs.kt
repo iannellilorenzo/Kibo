@@ -255,7 +255,7 @@ object KiboPrefs {
     const val STICKERS_LAST_USED = 1
     val STICKER_ORDER = int("sticker_order", STICKERS_MOST_USED, STICKERS_MOST_USED..STICKERS_LAST_USED, SettingsGroup.LAYOUT)
 
-    /** Whether a single picture picked for a sticker opens [StickerMakerActivity], to cut it and write on it. */
+    /** Whether a single picture picked for a sticker opens [StickerMakerActivity], to change it. */
     val STICKER_TEXT = bool("sticker_text", true, SettingsGroup.LAYOUT)
 
     /** Whether other apps can share pictures to Kibo. */
@@ -269,13 +269,19 @@ object KiboPrefs {
 
     // How a sticker is made, picked where it is: no page of settings to reset holds them.
     val STICKER_BORDER_PCT = int("sticker_border_pct", 0, 0..10, group = null)
+    val STICKER_BORDER_COLOR = int("sticker_border_color", 0xFFFFFFFF.toInt(), group = null)
+    /** 0 for none. */
+    val STICKER_BACKGROUND = int("sticker_background", 0, group = null)
     val DRAWING_COLOR = int("drawing_color", 0xFF000000.toInt(), group = null)
     val DRAWING_WIDTH_DP = int("drawing_width_dp", 8, 1..40, group = null)
     val DRAWING_BORDER = bool("drawing_border", true, group = null)
-    val CAPTION_SIZE_PCT = int("caption_size_pct", 100, 50..150, group = null)
+    val CAPTION_SIZE_PCT = int("caption_size_pct", 100, StickerText.SIZES_PCT, group = null)
     val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
+    val CAPTION_STYLE = int("caption_style", 0, StickerText.Style.entries.indices, group = null)
+    /** 0 for the one that stands out the most. */
+    val CAPTION_EDGE_COLOR = int("caption_edge_color", 0, group = null)
     val CAPTION_CAPS = bool("caption_caps", true, group = null)
-    val CAPTION_FONT = int("caption_font", StickerCaption.MEME_FONT, group = null)
+    val CAPTION_FONT = int("caption_font", StickerText.MEME_FONT, group = null)
 
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
     val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.LAYOUT)
@@ -559,6 +565,11 @@ object KiboPrefs {
 
     /** Two themes instead, taking turns as [THEME_TURNS] tells: see [ThemeSlot]. */
     val THEME_FOLLOWS_PHONE = bool("theme_follows_phone", false, SettingsGroup.APPEARANCE)
+
+    /** Whether the photo of a theme that can move does. */
+    val THEME_MOTION = bool("theme_motion", true, SettingsGroup.APPEARANCE)
+    /** Below this charge it stands still, as it does while the phone saves power; 0 for never. */
+    val THEME_MOTION_BATTERY_PCT = int("theme_motion_battery_pct", 20, 0..50, SettingsGroup.APPEARANCE)
 
     /** With the phone's own light and dark, or by one of [ThemeHours]. */
     val THEME_TURNS = int("theme_turns", ThemeHours.AS_PHONE, ThemeHours.AS_PHONE..ThemeHours.BY_SUN, SettingsGroup.APPEARANCE)

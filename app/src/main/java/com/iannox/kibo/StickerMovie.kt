@@ -9,61 +9,62 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import java.io.File
 import java.io.IOException
+import kotlin.math.roundToInt
 
-/** A sticker as a video shows it: on white, at any moment of it. */
-internal class StickerMovie private constructor(wide: Int, tall: Int, val durationMs: Int, private val draw: (Canvas, Int) -> Unit) {
-    // Encoders refuse the smallest sizes.
-    private val scale = minOf(maxOf(1f, 128f / minOf(wide, tall)), Stickers.SIDE_PX / maxOf(wide, tall).toFloat())
-    val width = codecSide(wide * scale)
-    val height = codecSide(tall * scale)
-    private val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    private val canvas = Canvas(bitmap).apply { scale(width / wide.toFloat(), height / tall.toFloat()) }
-    private val pixels = IntArray(width * height)
-
-    /** Good until the next call. */
-    fun at(ms: Int): IntArray {
-        bitmap.eraseColor(Color.WHITE)
-        draw(canvas, if (durationMs > 0) ms % durationMs else 0)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        return pixels
-    }
+/** A picture at any moment of it: the only one, if it lasts nothing. */
+internal class MovingPicture private constructor(
+    val width: Int,
+    val height: Int,
+    val durationMs: Int,
+    /** False if an earlier moment is slow to get to. */
+    val goesBack: Boolean = true,
+    private val drawAt: (Canvas, Int) -> Unit
+) {
+    /** Starts over once it ends. */
+    fun draw(canvas: Canvas, ms: Int) = drawAt(canvas, if (durationMs > 0) ms % durationMs else 0)
 
     companion object {
         private val SMOOTH = Paint(Paint.FILTER_BITMAP_FLAG)
 
-        fun open(file: File): StickerMovie {
-            val bytes = file.readBytes()
+        fun open(bytes: ByteArray): MovingPicture {
             val webp = AnimatedWebp.read(bytes)
             return when {
                 webp != null -> of(webp)
-                Stickers.typeOf(file.name) == Stickers.GIF -> ofGif(bytes)
+                bytes.size > 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "GIF8" -> ofGif(bytes)
                 else -> {
                     val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Not a picture")
-                    StickerMovie(picture.width, picture.height, 0) { canvas, _ -> canvas.drawBitmap(picture, 0f, 0f, SMOOTH) }
+                    MovingPicture(picture.width, picture.height, 0) { canvas, _ -> canvas.drawBitmap(picture, 0f, 0f, SMOOTH) }
                 }
+            }
+        }
+
+        fun of(frames: Frames): MovingPicture {
+            val frame = Bitmap.createBitmap(frames.width, frames.height, Bitmap.Config.ARGB_8888)
+            return MovingPicture(frames.width, frames.height, frames.pixels.size * frames.stepMs) { canvas, ms ->
+                frame.setPixels(frames.pixels[ms / frames.stepMs], 0, frames.width, 0, 0, frames.width, frames.height)
+                canvas.drawBitmap(frame, 0f, 0f, SMOOTH)
             }
         }
 
         // Nothing newer tells what a GIF shows at a given moment.
         @Suppress("DEPRECATION")
-        private fun ofGif(bytes: ByteArray): StickerMovie {
+        private fun ofGif(bytes: ByteArray): MovingPicture {
             val movie = Movie.decodeByteArray(bytes, 0, bytes.size)
             if (movie == null || movie.width() == 0) throw IOException("Not a GIF")
-            return StickerMovie(movie.width(), movie.height(), movie.duration()) { canvas, ms ->
+            return MovingPicture(movie.width(), movie.height(), movie.duration()) { canvas, ms ->
                 movie.setTime(ms)
                 movie.draw(canvas, 0f, 0f, SMOOTH)
             }
         }
 
-        private fun of(webp: AnimatedWebp): StickerMovie {
+        private fun of(webp: AnimatedWebp): MovingPicture {
             val screen = Bitmap.createBitmap(webp.width, webp.height, Bitmap.Config.ARGB_8888)
             val onScreen = Canvas(screen)
             val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
             fun WebpFrame.place() = RectF(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat())
             var shown = -1
-            return StickerMovie(webp.width, webp.height, webp.durationMs) { canvas, ms ->
+            return MovingPicture(webp.width, webp.height, webp.durationMs, goesBack = false) { canvas, ms ->
                 val wanted = webp.frameAt(ms)
                 // Each frame goes over what the ones before it left.
                 if (wanted < shown) shown = -1
@@ -79,6 +80,28 @@ internal class StickerMovie private constructor(wide: Int, tall: Int, val durati
         }
     }
 }
+
+/** A sticker as a video shows it: on white, and of a size encoders take. */
+internal class StickerMovie(private val picture: MovingPicture) {
+    // They refuse the smallest ones.
+    private val scale = minOf(maxOf(1f, 128f / minOf(picture.width, picture.height)), Stickers.SIDE_PX / maxOf(picture.width, picture.height).toFloat())
+    val width = codecSide(picture.width * scale)
+    val height = codecSide(picture.height * scale)
+    private val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(bitmap).apply { scale(width / picture.width.toFloat(), height / picture.height.toFloat()) }
+    private val pixels = IntArray(width * height)
+
+    /** Good until the next call. */
+    fun at(ms: Int): IntArray {
+        bitmap.eraseColor(Color.WHITE)
+        picture.draw(canvas, ms)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        return pixels
+    }
+}
+
+/** Encoders work by squares of 16 pixels. */
+private fun codecSide(px: Float) = (px / 16).roundToInt().coerceAtLeast(1) * 16
 
 /** A frame of an [AnimatedWebp], whose [picture] is a WebP by itself. */
 internal class WebpFrame(

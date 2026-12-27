@@ -37,15 +37,18 @@ internal object GifWriter {
         for ((n, pixels) in frames.pixels.withIndex()) {
             for (i in pixels.indices) {
                 val color = pixels[i]
-                if (n > 0 && isNoise(color, shown[i])) {
+                if (!isSeen(color) || isSeen(shown[i]) && isNoise(color, shown[i])) {
                     indices[i] = TRANSPARENT.toByte()
                 } else {
                     shown[i] = color
                     indices[i] = palette.nearest(color, DITHER[(i / frames.width and 3) * 4 + (i % frames.width and 3)]).toByte()
                 }
             }
-            // Each frame is drawn over the one before.
-            out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, 0x05))
+            // Each frame is drawn over the one before, which goes away first if there is to be nothing in some place.
+            val next = frames.pixels[(n + 1) % frames.pixels.size]
+            val clears = shown.indices.any { isSeen(shown[it]) && !isSeen(next[it]) }
+            if (clears) shown.fill(0)
+            out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, if (clears) 0x09 else 0x05))
             out.writeShort(frames.stepMs / 10)
             out.write(TRANSPARENT)
             out.write(0)
@@ -60,6 +63,8 @@ internal object GifWriter {
         out.write(0x3B)
         return out.toByteArray()
     }
+
+    private fun isSeen(color: Int) = color ushr 24 >= 128
 
     private fun isNoise(a: Int, b: Int): Boolean {
         fun gap(shift: Int) = abs((a shr shift and 0xFF) - (b shr shift and 0xFF))
@@ -109,11 +114,14 @@ internal object GifWriter {
                 val sums = LongArray(3 shl 15)
                 for (pixels in frames) for (i in pixels.indices step 3) {
                     val color = pixels[i]
+                    if (!isSeen(color)) continue
                     val key = (color shr 9 and 0x7C00) or (color shr 6 and 0x3E0) or (color shr 3 and 0x1F)
                     counts[key]++
                     for (channel in 0..2) sums[key * 3 + channel] += (color shr (16 - 8 * channel) and 0xFF).toLong()
                 }
-                val boxes = arrayListOf(Box(counts.indices.filter { counts[it] > 0 }, counts, sums))
+                val used = counts.indices.filter { counts[it] > 0 }
+                if (used.isEmpty()) return Palette(emptyList())
+                val boxes = arrayListOf(Box(used, counts, sums))
                 while (boxes.size < TRANSPARENT) {
                     val widest = boxes.filter { it.colors.size > 1 }.maxByOrNull { it.total * it.width } ?: break
                     boxes.remove(widest)

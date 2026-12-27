@@ -28,6 +28,10 @@ class KiboClipboardProvider : ContentProvider() {
 
         internal fun getUriForSticker(context: Context, file: File): Uri = uriOf(context, STICKERS, file)
 
+        /** The name of the sticker [uri] is of, if [getUriForSticker] made it. */
+        internal fun stickerOf(context: Context, uri: Uri): String? =
+            uri.lastPathSegment?.takeIf { uri == getUriForSticker(context, File(it)) }
+
         internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
 
         private fun uriOf(context: Context, kind: String, file: File): Uri =

@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.content.res.AssetFileDescriptor
+import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.media.Image
 import android.media.MediaCodec
@@ -9,23 +10,21 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.io.IOException
 import kotlin.math.ceil
-
-/** The part of a video a sticker is made of. */
-internal data class VideoClip(val fromMs: Int = 0, val lengthMs: Int = DEFAULT_MS, val square: Boolean = false, val withSound: Boolean = true) {
-    companion object {
-        const val DEFAULT_MS = 5_000
-        const val MAX_MS = 10_000
-        const val MIN_MS = 500
-    }
-}
+import kotlin.math.roundToInt
 
 /** Takes the frames out of a video. */
 internal object VideoReader {
-    /** Twelve and a half a second: times in a GIF go by hundredths. */
-    const val STEP_MS = 80
-
-    /** No side is longer than [maxSidePx]. Not for the main thread. */
-    fun read(video: AssetFileDescriptor, clip: VideoClip, maxSidePx: Int, onProgress: (Float) -> Unit): Frames = MediaExtractor().use { source ->
+    /**
+     * What [make] makes of each frame [clip] takes, the same bitmap every time, in the order they have in the video.
+     * [sideFor] tells how long the longer side of it has to be, for a video of that size. Not for the main thread.
+     */
+    fun read(
+        video: AssetFileDescriptor,
+        clip: StickerClip,
+        sideFor: (width: Int, height: Int) -> Int,
+        onProgress: (Float) -> Unit,
+        make: (Bitmap) -> IntArray
+    ): List<IntArray> = MediaExtractor().use { source ->
         source.setDataSource(video)
         val format = source.select("video/") ?: throw IOException("No video")
         source.seekTo(clip.fromMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
@@ -37,37 +36,33 @@ internal object VideoReader {
         val rotation = format.getInteger(MediaFormat.KEY_ROTATION, 0)
         MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).use { codec ->
             codec.configure(format, null, null, 0)
-            val leftMs = (format.getLong(MediaFormat.KEY_DURATION, Long.MAX_VALUE) / 1000 - clip.fromMs).coerceAtLeast(0)
-            val wanted = (minOf(clip.lengthMs.toLong(), leftMs) / STEP_MS).toInt().coerceAtLeast(1)
-            val pixels = ArrayList<IntArray>(wanted)
-            fun isWantedBefore(timeUs: Long) = pixels.size < wanted && (clip.fromMs + pixels.size * STEP_MS) * 1000L < timeUs
+            val wanted = clip.count(format.getLong(MediaFormat.KEY_DURATION, Long.MAX_VALUE) / 1000)
+            val made = ArrayList<IntArray>(wanted)
+            fun isWantedBefore(timeUs: Long) = made.size < wanted && clip.sourceMs(made.size) * 1000L < timeUs
             lateinit var converter: FrameConverter
             codec.runThrough({ codec.feedFrom(source, it) }) { output, _, nextUs ->
                 // Where nothing moves a video may have no new frame for seconds: each is on show until the next.
                 if (isWantedBefore(nextUs)) {
                     val image = codec.getOutputImage(output) ?: throw IOException("Frame not readable")
-                    if (pixels.isEmpty()) converter = FrameConverter(image, codec.getOutputFormat(output), rotation, clip.square, maxSidePx)
-                    val frame = converter.convert(image)
-                    while (isWantedBefore(nextUs)) pixels += frame
-                    onProgress(pixels.size / wanted.toFloat())
+                    if (made.isEmpty()) converter = FrameConverter(image, codec.getOutputFormat(output), rotation, sideFor)
+                    val frame = make(converter.convert(image))
+                    while (isWantedBefore(nextUs)) made += frame
+                    onProgress(made.size / wanted.toFloat())
                 }
-                pixels.size < wanted
+                made.size < wanted
             }
-            if (pixels.isEmpty()) throw IOException("No frames")
-            Frames(converter.width, converter.height, STEP_MS, pixels)
+            if (made.isEmpty()) throw IOException("No frames")
+            made
         }
     }
 
     private val HDR = listOf(MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG)
 }
 
-/** Sizes a sticker's video can have: encoders work by squares of 16 pixels. */
-internal fun codecSide(px: Float) = (px / 16).toInt().coerceAtLeast(1) * 16
-
 /** Turns the frames a decoder gives, all like the [first], upright, smaller and to plain colors. */
-private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, square: Boolean, maxSidePx: Int) {
-    val width: Int
-    val height: Int
+private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, sideFor: (Int, Int) -> Int) {
+    private val width: Int
+    private val height: Int
     /** So many dots each way are averaged into one: with one only, small things would flicker. */
     private val dots: Int
     /** Where each dot across and down is read, in the frame as the decoder has it. */
@@ -80,21 +75,19 @@ private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, s
     }
     private val isFullRange = format.getInteger(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL
     private val planes = Array(3) { ByteArray(0) }
+    private val pixels: IntArray
+    private val bitmap: Bitmap
 
     init {
         val crop = first.cropRect
         val wide = if (turned) crop.height() else crop.width()
         val tall = if (turned) crop.width() else crop.height()
-        val keptWide = if (square) minOf(wide, tall) else wide
-        val keptTall = if (square) minOf(wide, tall) else tall
-        val scale = minOf(1f, maxSidePx / maxOf(keptWide, keptTall).toFloat())
-        width = codecSide(keptWide * scale)
-        height = codecSide(keptTall * scale)
-        // The most of the middle that has the shape of the result.
-        val step = minOf(keptWide / width.toFloat(), keptTall / height.toFloat())
-        dots = ceil(step).toInt().coerceIn(1, 3)
-        across = IntArray(width * dots) { ((wide - width * step) / 2 + (it + 0.5f) * step / dots).toInt().coerceIn(0, wide - 1) }
-        down = IntArray(height * dots) { ((tall - height * step) / 2 + (it + 0.5f) * step / dots).toInt().coerceIn(0, tall - 1) }
+        val scale = minOf(1f, sideFor(wide, tall) / maxOf(wide, tall).toFloat())
+        width = (wide * scale).roundToInt().coerceAtLeast(1)
+        height = (tall * scale).roundToInt().coerceAtLeast(1)
+        dots = ceil(1 / scale).toInt().coerceIn(1, 3)
+        across = IntArray(width * dots) { ((it + 0.5f) * wide / (width * dots)).toInt().coerceIn(0, wide - 1) }
+        down = IntArray(height * dots) { ((it + 0.5f) * tall / (height * dots)).toInt().coerceIn(0, tall - 1) }
         when (rotation) {
             90 -> across.mirror(wide)
             180 -> {
@@ -103,6 +96,8 @@ private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, s
             }
             270 -> down.mirror(tall)
         }
+        pixels = IntArray(width * height)
+        bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { setHasAlpha(false) }
         for (i in across.indices) across[i] += if (turned) crop.top else crop.left
         for (i in down.indices) down[i] += if (turned) crop.left else crop.top
     }
@@ -111,7 +106,8 @@ private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, s
         for (i in indices) this[i] = side - 1 - this[i]
     }
 
-    fun convert(image: Image): IntArray {
+    /** Good until the next call. */
+    fun convert(image: Image): Bitmap {
         // Of 10 bits in two bytes, the last holds the 8 that count.
         val skip = if (image.format == ImageFormat.YCBCR_P010) 1 else 0
         fun offsets(plane: Image.Plane, half: Int, places: IntArray, alongRow: Boolean) =
@@ -129,7 +125,6 @@ private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, s
         val vAcross = offsets(v, 1, across, !turned)
         val vDown = offsets(v, 1, down, turned)
         val (ys, us, vs) = planes
-        val result = IntArray(width * height)
         val middle = dots / 2
         for (row in 0 until height) for (column in 0 until width) {
             var light = 0
@@ -139,9 +134,10 @@ private class FrameConverter(first: Image, format: MediaFormat, rotation: Int, s
             }
             val blue = us[uDown[row * dots + middle] + uAcross[column * dots + middle] + skip].toInt() and 0xFF
             val red = vs[vDown[row * dots + middle] + vAcross[column * dots + middle] + skip].toInt() and 0xFF
-            result[row * width + column] = colorOf(light / (dots * dots), blue - 128, red - 128)
+            pixels[row * width + column] = colorOf(light / (dots * dots), blue - 128, red - 128)
         }
-        return result
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return bitmap
     }
 
     private fun colorOf(light: Int, blue: Int, red: Int): Int {

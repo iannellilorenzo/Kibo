@@ -1,7 +1,6 @@
 package com.iannox.kibo
 
 import android.content.Context
-import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
@@ -34,9 +33,8 @@ internal object Stickers {
     private const val MOVING_GIF = ".gif"
     /** After the name of a sticker, the video [StickerSound] made of it. */
     const val SOUND = ".mp4"
-    // Tried in turn until the GIF of a video is small enough.
-    private val VIDEO_SIDES_PX = listOf(400, 320, 240)
-    private const val MAX_GIF_BYTES = 5 * 1024 * 1024
+    // Tried in turn until the GIF is small enough.
+    private val MOVING_SIDES_PX = listOf(400, 320, 240, 176)
     /** Drawn to be sent and not kept. */
     private const val DRAWN = ".drawn.webp"
     private const val DRAWN_KEPT_MS = 24 * 60 * 60 * 1000L
@@ -63,80 +61,93 @@ internal object Stickers {
     class Picture(val bitmap: Bitmap, val movesAs: String?)
 
     /** For [StickerPreview], where any part of it may be brought closer. Not for the main thread. */
-    fun preview(context: Context, picture: Uri) = read(context, picture, StickerCut.Whole, PREVIEW_PX)
+    fun preview(context: Context, picture: Uri) = read(context, picture, StickerDesign.PLAIN, PREVIEW_PX)
 
-    /** As large as it takes for the part [cut] keeps to fill [sidePx]. */
-    private fun read(context: Context, picture: Uri, cut: StickerCut, sidePx: Int): Picture {
+    /** What moves, at any moment of it. Not for the main thread. */
+    fun moving(context: Context, picture: Uri) = MovingPicture.open(readAnimated(context, picture))
+
+    /** As large as it takes for the part [design] keeps to fill [sidePx]. */
+    private fun read(context: Context, picture: Uri, design: StickerDesign, sidePx: Int): Picture {
         var movesAs: String? = null
-        val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture), cut, sidePx) { info ->
+        val bitmap = decode(ImageDecoder.createSource(context.contentResolver, picture), design, sidePx) { info ->
             movesAs = movesAs(info)
         }
         return Picture(bitmap, movesAs)
     }
 
     /**
-     * Puts [picture] in one of the [StickerFolders], or in none, made into [design] if it does not move, and offered
-     * by [words]. A video becomes a GIF of its [clip]. False if it had a sound that could not be kept. Not for the main thread.
+     * Makes [picture] into [design] and puts it in one of the [StickerFolders], or in none, offered by [words]. What
+     * moves goes as [wanted] says, and becomes a GIF unless nothing about it changes: without it, only the start of a
+     * video is taken, but all of a picture that moves. False if it had a sound that could not be kept. Not for
+     * the main thread.
      */
     fun add(
         context: Context,
         picture: Uri,
         folder: Int,
-        design: StickerDesign = StickerDesign(),
+        design: StickerDesign = StickerDesign.PLAIN,
         words: List<String> = emptyList(),
-        clip: VideoClip = VideoClip(),
+        wanted: StickerClip? = null,
         onProgress: (Float) -> Unit = {}
     ): Boolean {
-        if (isVideo(context, picture)) return addVideo(context, picture, clip, folder, words, onProgress)
-        val read = read(context, picture, design.cut, SIDE_PX)
-        val (ending, bytes) = when (read.movesAs) {
-            GIF -> MOVING_GIF to readAnimated(context, picture)
-            WEBP -> ANIMATED to readAnimated(context, picture)
-            else -> STILL to still(read.bitmap, design)
+        fun keep(ending: String, bytes: ByteArray): File {
+            val name = addNew(context, ending, bytes, folder, words)
+            // One made of another sticker has its texts in the picture.
+            val before = own(context, picture)?.let { StickerCaptions.of(context, it.name) }.orEmpty()
+            StickerCaptions.set(context, mapOf(name to (listOf(before) + design.texts.map { it.written }).joinToString(" ")))
+            return File(folder(context), name)
         }
-        addNew(context, ending, bytes, folder, words)
-        return true
+        val clip = wanted ?: StickerClip(lengthMs = if (isVideo(context, picture)) StickerClip.DEFAULT_MS else StickerClip.ALL_MS)
+        fun toGif() = MovingGif.of(context, picture, design, clip, MOVING_SIDES_PX, MAX_ANIMATED_BYTES, onProgress)
+        if (isVideo(context, picture)) {
+            val length = clip.sourceLengthMs(clip.count(durationMs(context, picture, "video/").toLong()))
+            // Already open: with the screen closed meanwhile, the right to read it is gone.
+            return (if (clip.withSound) context.openMedia(picture) else null).use { source ->
+                val (frames, gif) = toGif()
+                val sticker = keep(MOVING_GIF, gif)
+                source == null || addSound(context, sticker, MovingPicture.of(frames), frames.stepMs) { StickerSound.read(source, clip.fromMs, length, clip) }
+            }
+        }
+        val read = read(context, picture, design, SIDE_PX)
+        if (read.movesAs == null) return withSoundOf(context, picture, clip, keep(STILL, still(read.bitmap, design)), 0)
+        val bytes = readAnimated(context, picture)
+        val moving = MovingPicture.open(bytes)
+        val sticker = if (design.changesNothing && clip.keepsAll(moving.durationMs)) {
+            keep(if (read.movesAs == GIF) MOVING_GIF else ANIMATED, bytes)
+        } else {
+            keep(MOVING_GIF, toGif().second)
+        }
+        return withSoundOf(context, picture, clip, sticker, moving.durationMs)
     }
 
     fun isVideo(context: Context, source: Uri) = context.contentResolver.getType(source)?.startsWith("video/") == true
 
-    private fun addVideo(context: Context, video: Uri, clip: VideoClip, folder: Int, words: List<String>, onProgress: (Float) -> Unit): Boolean =
-        context.openMedia(video).use { addVideo(context, it, clip, folder, words, onProgress) }
-
-    private fun addVideo(
-        context: Context,
-        video: AssetFileDescriptor,
-        clip: VideoClip,
-        folder: Int,
-        words: List<String>,
-        onProgress: (Float) -> Unit
-    ): Boolean {
-        for (side in VIDEO_SIDES_PX) {
-            val isLast = side == VIDEO_SIDES_PX.last()
-            val frames: Frames
-            val gif: ByteArray
-            try {
-                frames = VideoReader.read(video, clip, side, onProgress)
-                gif = GifWriter.write(frames)
-            } catch (e: OutOfMemoryError) {
-                if (isLast) throw e
-                continue
-            }
-            if (gif.size > MAX_GIF_BYTES && !isLast) continue
-            if (gif.size > MAX_ANIMATED_BYTES) break
-            val sticker = File(folder(context), addNew(context, MOVING_GIF, gif, folder, words))
-            if (!clip.withSound) return true
-            return try {
-                val sound = StickerSound.read(video, clip.fromMs, frames.pixels.size * frames.stepMs) ?: return true
-                putSound(context, sticker) { StickerSound.writeVideo(it, frames, sound) }
-                true
-            } catch (_: Throwable) {
-                // Without its sound it is a sticker all the same, even if it was the memory to end.
-                false
-            }
-        }
-        throw IOException("Too large")
+    /** Whether it now has its sound, or there was none. */
+    private fun addSound(context: Context, sticker: File, moving: MovingPicture, stepMs: Int, read: () -> EncodedTrack?): Boolean = try {
+        read()?.let { sound -> putSound(context, sticker) { StickerSound.writeVideo(it, moving, sound, stepMs) } }
+        true
+    } catch (_: Throwable) {
+        // Without its sound it is a sticker all the same, even if it was the memory to end.
+        false
     }
+
+    /** A sticker made of another one of the user's goes on with the sound of that. */
+    private fun withSoundOf(context: Context, source: Uri, clip: StickerClip, sticker: File, durationMs: Int): Boolean {
+        val sound = own(context, source)?.let(::soundOf)?.takeIf { it.exists() && clip.withSound } ?: return true
+        return addSound(context, sticker, MovingPicture.open(sticker.readBytes()), clip.stepMs) {
+            val uri = Uri.fromFile(sound)
+            val soundMs = durationMs(context, uri, "audio/")
+            // One added later may be longer than what moves, which goes on under it: that is not cut.
+            val isItsOwn = durationMs > 0 && soundMs <= durationMs + 2 * StickerClip.STEP_MS
+            val from = if (isItsOwn) clip.fromMs else 0
+            val length = if (isItsOwn) clip.sourceLengthMs(clip.count(durationMs.toLong())) else minOf(soundMs, clip.sourceLasting(StickerSound.MAX_MS))
+            context.openMedia(uri).use { StickerSound.read(it, from, length, clip) }
+        }
+    }
+
+    /** The user's sticker a picture is, if it is one. */
+    fun own(context: Context, picture: Uri): File? =
+        KiboClipboardProvider.stickerOf(context, picture)?.let { File(folder(context), it) }?.takeIf(File::exists)
 
     /** The video with the sound of a sticker, if it has one. */
     fun soundOf(sticker: File) = File(sticker.parentFile, sticker.name + SOUND)
@@ -148,7 +159,7 @@ internal object Stickers {
     fun setSound(context: Context, sticker: File, source: Uri, fromMs: Int, lengthMs: Int, isWanted: () -> Boolean): Boolean {
         val sound = context.openMedia(source).use { StickerSound.read(it, fromMs, lengthMs) } ?: return false
         putSound(context, sticker) {
-            StickerSound.writeVideo(it, sticker, sound)
+            StickerSound.writeVideo(it, MovingPicture.open(sticker.readBytes()), sound)
             if (!isWanted()) throw IOException("Given up")
         }
         return true
@@ -162,13 +173,13 @@ internal object Stickers {
     }
 
     /** Puts one drawn by the user in [folder]. Not for the main thread. */
-    fun addDrawing(context: Context, picture: Bitmap, folder: Int) = addNew(context, STILL, still(picture, StickerDesign()), folder)
+    fun addDrawing(context: Context, picture: Bitmap, folder: Int) = addNew(context, STILL, still(picture, StickerDesign.PLAIN), folder)
 
     /** Leaves a drawing where an app can be let in to read it, under the name it returns for [toSend]. Not for the main thread. */
     fun prepareDrawing(context: Context, picture: Bitmap): String {
         val old = System.currentTimeMillis() - DRAWN_KEPT_MS
         folder(context).listFiles { file -> DRAWN in file.name && file.lastModified() < old }?.forEach { it.delete() }
-        return keep(context, DRAWN, still(picture, StickerDesign()))
+        return keep(context, DRAWN, still(picture, StickerDesign.PLAIN))
     }
 
     private fun addNew(context: Context, ending: String, bytes: ByteArray, folder: Int, words: List<String> = emptyList()): String {
@@ -191,7 +202,7 @@ internal object Stickers {
             movesAs(found) == WEBP -> keep(context, ANIMATED, picture)
             // As it is: it would lose some quality each time it is saved.
             isSticker -> keep(context, STILL, picture)
-            else -> keep(context, STILL, still(bitmap, StickerDesign()))
+            else -> keep(context, STILL, still(bitmap, StickerDesign.PLAIN))
         }
     } catch (_: IOException) {
         null
@@ -204,11 +215,11 @@ internal object Stickers {
         "${System.nanoTime()}$ending".also { write(context, File(folder(context), it)) { file -> file.writeBytes(bytes) } }
 
     /** The kind of what moves and can be kept so. */
-    private fun movesAs(info: ImageDecoder.ImageInfo) = info.mimeType.takeIf { info.isAnimated && (it == GIF || it == WEBP) }
+    fun movesAs(info: ImageDecoder.ImageInfo) = info.mimeType.takeIf { info.isAnimated && (it == GIF || it == WEBP) }
 
     private fun decode(
         source: ImageDecoder.Source,
-        cut: StickerCut = StickerCut.Whole,
+        design: StickerDesign = StickerDesign.PLAIN,
         sidePx: Int = SIDE_PX,
         onInfo: (ImageDecoder.ImageInfo) -> Unit = {}
     ): Bitmap =
@@ -216,11 +227,12 @@ internal object Stickers {
             onInfo(info)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val size = info.size
-            val scale = minOf(sidePx / cut.area(size.width, size.height).side, MAX_READ_PX / maxOf(size.width, size.height))
+            val longer = maxOf(size.width, size.height)
+            val scale = minOf(design.sourceSide(size.width, size.height, sidePx).toFloat(), MAX_READ_PX) / longer
             decoder.setTargetSize((size.width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
         }
 
-    private fun readAnimated(context: Context, picture: Uri): ByteArray {
+    fun readAnimated(context: Context, picture: Uri): ByteArray {
         val input = context.contentResolver.openInputStream(picture) ?: throw IOException("No longer there")
         return input.use { it.readUpTo(MAX_ANIMATED_BYTES) } ?: throw IOException("Too large")
     }
@@ -245,7 +257,7 @@ internal object Stickers {
 
     private fun still(picture: Bitmap, design: StickerDesign): ByteArray {
         val sticker = Bitmap.createBitmap(SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888)
-        design.draw(Canvas(sticker), SIDE_PX.toFloat(), picture)
+        design.draw(Canvas(sticker), SIDE_PX.toFloat(), SIDE_PX.toFloat(), picture)
         var quality = 90
         while (true) {
             val bytes = sticker.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, quality)
@@ -322,5 +334,6 @@ internal object Stickers {
         }
         StickerFolders.forget(context, names)
         StickerWords.forget(context, names)
+        StickerCaptions.forget(context, names)
     }
 }

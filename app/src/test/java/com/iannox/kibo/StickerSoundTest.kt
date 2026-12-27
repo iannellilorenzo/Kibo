@@ -27,6 +27,26 @@ class StickerSoundTest {
         assertArrayEquals(shortArrayOf(0, 50, 100, 100), StickerSound.resample(shortArrayOf(0, 100), 1, 22_050))
 
     @Test
+    fun backwardEachChannelStaysItself() {
+        val sound = shortArrayOf(1, -1, 2, -2, 3, -3)
+        assertArrayEquals(sound, StickerSound.inOrder(sound, 2, StickerClip(), 0))
+        assertArrayEquals(shortArrayOf(3, -3, 2, -2, 1, -1), StickerSound.inOrder(sound, 2, StickerClip(order = StickerClip.Order.BACKWARD), 0))
+    }
+
+    @Test
+    fun aSoundLastsAsLongAsThePictures() {
+        val second = ShortArray(44_100) { 1 }
+        val clip = StickerClip(order = StickerClip.Order.BACKWARD, stepMs = 100)
+        // It ends half a second before them, so backward it starts after as much.
+        val backward = StickerSound.inOrder(second, 1, clip, 1500)
+        assertEquals(66_150, backward.size)
+        assertEquals(22_050, backward.indexOfFirst { it > 0 })
+        val bothWays = clip.copy(order = StickerClip.Order.BOTH_WAYS)
+        assertEquals(bothWays.moments(1000).size * 4_410, StickerSound.inOrder(second, 1, bothWays, 1000).size)
+        assertEquals(second.size, StickerSound.inOrder(second, 1, clip.copy(speedPct = 200), 2000).size)
+    }
+
+    @Test
     fun samplesOfAnySizeAreReadAsSixteenBits() = with(StickerSound) {
         fun bytes(size: Int, put: ByteBuffer.() -> Unit) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply(put)
         val sample = 0x1234.toShort()

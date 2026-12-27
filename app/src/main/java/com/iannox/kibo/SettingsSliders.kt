@@ -77,6 +77,18 @@ internal fun Context.slider(
     }
 }
 
+/** A number a slider changes that is not a setting. */
+internal class HeldValue(override val min: Int, max: Int, override val default: Int, private val onChange: (Int) -> Unit) : IntValue {
+    override val max = max.coerceAtLeast(min)
+    private var value = default
+
+    override fun get(context: Context) = value
+    override fun set(context: Context, value: Int) {
+        this.value = value
+        onChange(value)
+    }
+}
+
 private fun Context.accentSeekBar() = SeekBar(this).apply {
     val accent = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
     progressTintList = accent

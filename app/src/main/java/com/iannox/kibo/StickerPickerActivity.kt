@@ -36,9 +36,8 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        // Cuts and words are for a single picture that does not move, and a video needs its part chosen.
-        val asItIs = !KiboPrefs.STICKER_TEXT.get(this) || contentResolver.getType(pictures[0]) == Stickers.GIF
-        if (pictures.size > 1 || asItIs && !Stickers.isVideo(this, pictures[0])) {
+        // One at a time can be changed, and a video always needs its part chosen.
+        if (pictures.size > 1 || !KiboPrefs.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])) {
             // Nothing else tells that it is at work.
             if (pictures.any { Stickers.isVideo(this, it) }) {
                 Toast.makeText(this, AppLanguage.localize(this).getString(R.string.stickers_working), Toast.LENGTH_LONG).show()

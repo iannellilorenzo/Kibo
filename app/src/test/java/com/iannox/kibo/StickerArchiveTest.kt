@@ -59,6 +59,7 @@ class StickerArchiveTest {
         StickerFolders.move(this, listOf("1.webp", "2.gif"), pets.id)
         repeat(3) { StickerFolders.recordUse(this, "1.webp", 103 * day) }
         StickerWords.set(this, mapOf("1.webp" to listOf("meow", "good night"), "2.gif" to listOf("woof")))
+        StickerCaptions.set(this, mapOf("3.webp" to "Good morning", "2.gif" to "Woof!"))
         export()
     }
 
@@ -72,6 +73,7 @@ class StickerArchiveTest {
             assertEquals(listOf("😀", "🐱"), StickerFolders.all(this).map { it.emoji })
             assertEquals(listOf("cat", "dog"), contents(StickerFolders.all(this)[1].id))
             assertEquals("cat", File(Stickers.folder(this), Stickers.calledBy(this, "good night").single()).readText())
+            assertEquals("sun", File(Stickers.folder(this), StickerCaptions.all(this).entries.single { it.value == "Good morning" }.key).readText())
         }
     }
 
@@ -126,7 +128,9 @@ class StickerArchiveTest {
             val trips = StickerFolders.add(this, "🌍")
             StickerFolders.move(this, listOf("9.webp"), trips.id)
             StickerWords.set(this, mapOf("9.webp" to listOf("rex")))
+            StickerCaptions.set(this, mapOf("9.webp" to "Rex!"))
             import(zip)
+            assertEquals("Rex!", StickerCaptions.of(this, "9.webp"))
             assertEquals(listOf("dog"), contents(trips.id))
             assertEquals(listOf("rex"), StickerWords.of(this, "9.webp"))
         }

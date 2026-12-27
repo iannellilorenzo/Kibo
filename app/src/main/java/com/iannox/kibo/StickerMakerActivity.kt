@@ -6,44 +6,42 @@ import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputFilter
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: which folder, which part of them and which words. */
+/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: a single one can be changed in every way of a [StickerDraft]. */
 class StickerMakerActivity : Activity() {
     private var pictures: List<Uri> = emptyList()
     private var folder = StickerFolders.NONE
     private lateinit var page: LinearLayout
     private lateinit var scrolled: LinearLayout
     private lateinit var header: View
-    /** What is on show, the first of [pictures]: [preview], or [video] in its place. */
-    private lateinit var shown: View
+    /** The first of [pictures], as [draft] has it. */
+    private lateinit var shown: FrameLayout
     private lateinit var preview: StickerPreview
-    private var video: ClipView? = null
+    private lateinit var draft: StickerDraft
+    /** Plays behind [preview], which draws each of its frames. */
+    private var video: VideoFrames? = null
+    private var played: StickerClip? = null
     private lateinit var folders: LinearLayout
-    /** Empty until the picture is known to be a still one. */
-    private lateinit var designRows: LinearLayout
-    private lateinit var shapeRows: LinearLayout
-    private var cut: StickerCut = StickerCut.Whole
-    private var topText = ""
-    private var bottomText = ""
+    /** Empty until what is on show is read, or if there are more to add. */
+    private lateinit var tabs: LinearLayout
+    private var section: StickerSection? = null
     private lateinit var words: EditText
-    private val styleListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showDesign() }
+    /** The user's sticker that goes away once the new one is there. */
+    private var replaced: String? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -59,11 +57,15 @@ class StickerMakerActivity : Activity() {
             finish()
             return
         }
+        draft = StickerDraft(this).apply {
+            // One of the user's has its border already.
+            if (pictures.size == 1 && Stickers.own(this@StickerMakerActivity, pictures[0]) != null) design = StickerDesign.PLAIN
+            onChange = ::showDraft
+        }
         folder = intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)
         page = createContent()
         placeTop()
         setContentView(page)
-        KiboPrefs.registerChangeListener(this, styleListener)
         readFirst()
     }
 
@@ -80,12 +82,11 @@ class StickerMakerActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        video?.play()
+        play()
     }
 
     override fun onDestroy() {
         video?.player?.release()
-        KiboPrefs.unregisterChangeListener(this, styleListener)
         super.onDestroy()
     }
 
@@ -109,14 +110,24 @@ class StickerMakerActivity : Activity() {
             })
             addView(accentPill(getString(R.string.add)) {}.apply { setOnClickListener { addAll(this) } })
         }
-        preview = StickerPreview(context, ::onCut)
-        if (pictures.size == 1 && Stickers.isVideo(context, pictures[0])) video = ClipView(context, pictures[0])
-        shown = (video ?: preview).apply { layoutParams = fullWidth(dp(PREVIEW_DP)) }
+        preview = StickerPreview(context, draft, ::showText) { section?.refresh() }.apply {
+            // Over the video, which only it is there to show.
+            setBackgroundColor(uiColor(R.color.kb_background))
+            contentDescription = getString(R.string.sticker_preview)
+        }
+        shown = FrameLayout(context).apply {
+            layoutParams = fullWidth(dp(PREVIEW_DP))
+            if (pictures.size == 1 && Stickers.isVideo(context, pictures[0])) {
+                video = VideoFrames(context, pictures[0]) { preview.picture = it }.also { addView(it, FrameLayout.LayoutParams(1, 1)) }
+            }
+            addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
         addView(ScrollView(context).apply {
             scrolled = column {
                 setPadding(dp(16), dp(4), dp(16), dp(16))
-                designRows = column()
-                addView(designRows)
+                tabs = column()
+                addView(tabs)
+                addOriginalRow()
                 addView(titledSection(R.string.sticker_folder, R.string.sticker_folder_desc, topDp = 12))
                 folders = row()
                 addView(HorizontalScrollView(context).apply {
@@ -125,168 +136,108 @@ class StickerMakerActivity : Activity() {
                 })
                 showFolders()
                 addView(titledSection(R.string.sticker_words, R.string.sticker_words_desc, topDp = 14))
-                words = stickerWordsField().apply { background = roundedBox(uiColor(R.color.key_bg), 22) }
+                words = stickerWordsField(fill = R.color.key_bg)
                 addView(words)
             }
             addView(scrolled)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
 
+    private fun LinearLayout.addOriginalRow() {
+        val original = pictures.singleOrNull()?.let { Stickers.own(context, it) }?.name ?: return
+        val keep = materialSwitch(true) { on ->
+            replaced = if (on) null else original
+            if (!on && words.text.isBlank()) words.setText(StickerWords.of(context, original).joinToString(", "))
+        }
+        addView(toggleRow(R.string.sticker_keep_original, R.string.sticker_keep_original_desc, keep).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
     /** In sight while the words are written; on a phone on its side it would leave no room for them above the keyboard. */
     private fun placeTop() {
-        val holder = if (resources.configuration.screenHeightDp >= 600) page else scrolled
+        val holder = if (resources.configuration.screenHeightDp >= 700) page else scrolled
         for ((i, view) in listOf(header, shown).withIndex()) {
             (view.parent as? ViewGroup)?.removeView(view)
             holder.addView(view, i)
         }
     }
 
-    private fun readFirst() = if (video != null) readVideo() else readPicture()
-
-    private fun readVideo() = Thread {
-        val length = durationMs(this, pictures[0], "video/")
-        val hasSound = durationMs(this, pictures[0], "audio/") > 0
-        // With no length there is nothing to choose, and adding it will say so.
-        runOnUiThread { if (!isDestroyed && length > 0) addClipRows(length, hasSound) }
-    }.start()
-
-    private fun addClipRows(durationMs: Int, hasSound: Boolean) = with(designRows) {
-        val video = video ?: return@with
-        val most = minOf(VideoClip.MAX_MS, durationMs)
-        video.clip = video.clip.copy(lengthMs = minOf(VideoClip.DEFAULT_MS, most), withSound = hasSound)
-        val shapes = listOf(false to getString(R.string.sticker_shape_whole), true to getString(R.string.sticker_shape_square))
-        addView(choiceButtons(shapes, false, radiusDp = 20) { video.clip = video.clip.copy(square = it) }.apply { setPadding(0, dp(8), 0, 0) })
-        addView(clipSliders(durationMs, most, video.clip.lengthMs) { fromMs, lengthMs ->
-            video.clip = video.clip.copy(fromMs = fromMs, lengthMs = lengthMs)
-        })
-        if (!hasSound) return@with
-        val sound = materialSwitch(true) { video.clip = video.clip.copy(withSound = it) }
-        addView(withButton(column {
-            addView(rowTitle(getString(R.string.clip_sound)))
-            addView(rowSubtitle(getString(R.string.clip_sound_desc)))
-            layoutParams = stretched()
-        }, sound).apply {
-            setPadding(0, dp(12), 0, 0)
-            setOnClickListener { sound.toggle() }
-        })
-    }
-
-    private fun readPicture() = Thread {
-        val picture = try {
-            Stickers.preview(this, pictures[0])
+    private fun readFirst() = Thread {
+        val source = pictures[0]
+        val isVideo = Stickers.isVideo(this, source)
+        // Adding what can not be read will say so.
+        val length = if (isVideo) durationMs(this, source, "video/") else 0
+        val hasSound = if (isVideo) durationMs(this, source, "audio/") > 0 else Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
+        val still = try {
+            if (isVideo && pictures.size == 1) null else Stickers.preview(this, source)
         } catch (_: Throwable) {
-            // Adding it will say so.
+            null
+        }
+        val moving = try {
+            if (still?.movesAs == null) null else Stickers.moving(this, source)
+        } catch (_: Throwable) {
             null
         }
         runOnUiThread {
-            if (isDestroyed || picture == null) return@runOnUiThread
-            preview.picture = picture.bitmap
-            when {
-                pictures.size > 1 -> Unit
-                picture.movesAs != null -> designRows.addView(rowSubtitle(getString(R.string.sticker_text_still_only)))
-                else -> addDesignRows()
+            if (isDestroyed) return@runOnUiThread
+            if (moving != null && moving.durationMs > 0) {
+                draft.motion = StickerDraft.Motion(moving.durationMs, hasSound, showsOrder = moving.goesBack)
+                draft.clip = StickerClip(lengthMs = StickerClip.ALL_MS)
+                preview.moving = moving
+            } else if (length > 0) {
+                draft.motion = StickerDraft.Motion(length, hasSound, showsOrder = false)
+                draft.clip = StickerClip(lengthMs = minOf(StickerClip.DEFAULT_MS, length), withSound = hasSound)
+            } else {
+                preview.picture = still?.bitmap ?: return@runOnUiThread
             }
+            if (pictures.size == 1) show(Tab.SHAPE)
         }
     }.start()
 
-    private fun addDesignRows() = with(designRows) {
-        shapeRows = column()
-        addView(shapeRows)
-        showShape(Shape.WHOLE)
-        addView(segmentedSelector(KiboPrefs.STICKER_BORDER_PCT, listOf(
-            0 to getString(R.string.sticker_border_none),
-            3 to getString(R.string.sticker_border_thin),
-            6 to getString(R.string.sticker_border_thick)
-        )).apply { layoutParams = fullWidth().apply { topMargin = dp(6) } })
-        addView(captionField(R.string.sticker_text_top, EditorInfo.IME_ACTION_NEXT) { topText = it })
-        addView(captionField(R.string.sticker_text_bottom, EditorInfo.IME_ACTION_DONE) { bottomText = it })
-        addView(segmentedSelector(KiboPrefs.CAPTION_SIZE_PCT, listOf(
-            70 to getString(R.string.sticker_text_small),
-            KiboPrefs.CAPTION_SIZE_PCT.default to getString(R.string.sticker_text_medium),
-            140 to getString(R.string.sticker_text_large)
-        )).apply { layoutParams = fullWidth().apply { topMargin = dp(12) } })
-        addView(colorSwatches(R.string.sticker_text_color, KiboPrefs.CAPTION_COLOR, CAPTION_COLORS).apply { setPadding(0, dp(12), 0, dp(6)) })
-        addView(withButton(rowTitle(getString(R.string.theme_font)).apply { layoutParams = stretched() }, fontButton()))
-        val capitals = materialSwitch(KiboPrefs.CAPTION_CAPS.get(context)) { KiboPrefs.CAPTION_CAPS.set(context, it) }
-        addView(withButton(rowTitle(getString(R.string.sticker_text_caps)).apply { layoutParams = stretched() }, capitals).apply {
-            setPadding(0, dp(6), 0, dp(6))
-            setOnClickListener { capitals.toggle() }
-        })
+    private enum class Tab(val label: Int) {
+        SHAPE(R.string.sticker_tab_shape),
+        TEXT(R.string.sticker_tab_text),
+        TONE(R.string.sticker_tab_tone),
+        MOTION(R.string.sticker_tab_motion)
     }
 
-    private enum class Shape(val label: Int, val hint: Int?) {
-        WHOLE(R.string.sticker_shape_whole, null),
-        SQUARE(R.string.sticker_shape_square, R.string.sticker_shape_drag),
-        ROUND(R.string.sticker_shape_round, R.string.sticker_shape_drag),
-        BY_HAND(R.string.sticker_shape_by_hand, R.string.sticker_shape_draw)
+    private fun show(tab: Tab) {
+        val motion = draft.motion
+        // Only there is it clear what a finger does to the one picked.
+        if (tab != Tab.TEXT) draft.picked = -1
+        if (tab != Tab.SHAPE) draft.drawing = false
+        val section = when (tab) {
+            Tab.SHAPE -> StickerShapeSection(this, draft)
+            Tab.TEXT -> StickerTextSection(this, draft) { onPick -> askEmoji(R.string.sticker_emoji_pick, onPick) }
+            Tab.TONE -> StickerToneSection(this, draft)
+            Tab.MOTION -> StickerMotionSection(this, draft, motion ?: return)
+        }.also { this.section = it }
+        val names = Tab.entries.filter { it != Tab.MOTION || motion != null }.map { it to getString(it.label) }
+        tabs.removeAllViews()
+        tabs.addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show).apply { setPadding(0, dp(8), 0, dp(12)) })
+        tabs.addView(section.view)
     }
 
-    /** Starts over with [shape], also when it is the one already picked. */
-    private fun showShape(shape: Shape) {
-        cut = when (shape) {
-            Shape.WHOLE, Shape.BY_HAND -> StickerCut.Whole
-            Shape.SQUARE, Shape.ROUND -> StickerCut.Frame(round = shape == Shape.ROUND)
-        }
-        setDrawing(shape == Shape.BY_HAND)
-        shapeRows.removeAllViews()
-        shapeRows.addView(evenRows(
-            Shape.entries.map { choiceButton(getString(it.label), it == shape) { showShape(it) } }, perRow = Shape.entries.size
-        ).single().apply { setPadding(0, dp(8), 0, dp(4)) })
-        if (shape.hint != null) shapeRows.addView(rowSubtitle(getString(shape.hint), bottomDp = 4))
-        showDesign()
+    private fun showText(index: Int) {
+        val texts = section as? StickerTextSection
+        if (texts != null) return texts.pick(index)
+        draft.picked = index
+        show(Tab.TEXT)
     }
 
-    private fun onCut(picked: StickerCut) {
-        cut = picked
-        if (preview.drawing) setDrawing(false)
-        showDesign()
+    private fun showDraft() {
+        preview.invalidate()
+        val height = dp(if (draft.drawing) DRAWING_DP else PREVIEW_DP)
+        if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
+        if (draft.clip != played) play()
     }
 
-    private fun setDrawing(drawing: Boolean) {
-        preview.drawing = drawing
-        preview.layoutParams = preview.layoutParams.apply { height = dp(if (drawing) DRAWING_DP else PREVIEW_DP) }
-    }
-
-    private fun captionField(hint: Int, action: Int, onText: (String) -> Unit) = EditText(this).apply {
-        this.hint = getString(hint)
-        textSize = 15f
-        setTextColor(uiColor(R.color.key_text))
-        setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        imeOptions = action or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        filters = arrayOf(InputFilter.LengthFilter(MAX_CAPTION))
-        background = roundedBox(uiColor(R.color.key_bg), 22)
-        setPadding(dp(16), dp(11), dp(16), dp(11))
-        layoutParams = fullWidth().apply { topMargin = dp(8) }
-        onTextChanged {
-            onText(it)
-            showDesign()
-        }
-    }
-
-    private fun fontButton(): Button {
-        val fonts = listOf(StickerCaption.MEME_FONT to getString(R.string.sticker_text_font_meme)) + KeyFonts.all(this)
-        fun picked() = fonts.indexOfFirst { it.first == KiboPrefs.CAPTION_FONT.get(this) }.coerceAtLeast(0)
-        lateinit var button: Button
-        button = smallButton(fonts[picked()].second) {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.theme_font))
-                .setSingleChoiceItems(fonts.map { it.second }.toTypedArray(), picked()) { dialog, i ->
-                    KiboPrefs.CAPTION_FONT.set(this, fonts[i].first)
-                    button.text = fonts[i].second
-                    dialog.dismiss()
-                }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .showStyled()
-        }
-        return button
-    }
-
-    private fun design() = StickerDesign(cut, KiboPrefs.STICKER_BORDER_PCT.get(this), StickerCaption.of(this, topText, bottomText))
-
-    private fun showDesign() {
-        // Nothing in the way of the finger that draws.
-        preview.design = if (preview.drawing) StickerDesign() else design()
+    private fun play() {
+        val player = video?.player ?: return
+        val length = draft.motion?.durationMs ?: return
+        val clip = draft.clip
+        played = clip
+        player.setSound(clip.withSound)
+        player.play(clip.fromMs, clip.sourceLengthMs(clip.count(length.toLong())), clip.speedPct)
     }
 
     private fun showFolders() {
@@ -306,23 +257,27 @@ class StickerMakerActivity : Activity() {
         add(choiceButton(getString(R.string.sticker_folder_new), picked = false, onClick = ::askNewFolder))
     }
 
-    private fun askNewFolder() {
+    private fun askNewFolder() = askEmoji(R.string.sticker_folder_emoji) {
+        folder = StickerFolders.add(this, it).id
+        showFolders()
+    }
+
+    private fun askEmoji(title: Int, onPick: (String) -> Unit) {
         val grid = EmojiGridView(this)
         val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.sticker_folder_emoji))
+            .setTitle(getString(title))
             .setView(ScrollView(this).apply { addView(grid) })
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
         fun pick(emoji: String) {
-            folder = StickerFolders.add(this, emoji).id
-            showFolders()
+            onPick(emoji)
             dialog.dismiss()
         }
         grid.apply {
             setContent(EmojiData.categories(context), uiColor(R.color.key_text), uiColor(R.color.key_action_bg), "")
             tones = KiboPrefs.getEmojiTones(context)
             defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
-            onPick = ::pick
+            this.onPick = ::pick
             onPickForm = { _, form -> pick(form) }
         }
     }
@@ -332,18 +287,14 @@ class StickerMakerActivity : Activity() {
         // Playing it would take a decoder from the work.
         video?.player?.release()
         addStickersAndFinish(
-            pictures, folder, if (pictures.size == 1) design() else StickerDesign(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null,
-            clip = video?.clip ?: VideoClip()
+            pictures, folder, if (pictures.size == 1) draft.finished() else StickerDesign.PLAIN, StickerWords.parse(words.text.toString()),
+            tellIfDone = intent.action != null, clip = draft.clip.takeIf { pictures.size == 1 && draft.motion != null }, replaced = replaced
         ) { done -> button.text = getString(R.string.percent, (done * 100).toInt()) }
     }
 
     companion object {
-        private const val PREVIEW_DP = 200
+        private const val PREVIEW_DP = 230
         private const val DRAWING_DP = 320
-        private const val MAX_CAPTION = 80
-        private val CAPTION_COLORS = intArrayOf(
-            0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFFEB3B.toInt(), 0xFFFF5252.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt()
-        )
 
         /** Puts Kibo among the apps a picture can be shared to, or takes it away. */
         fun syncSharing(context: Context): Unit = context.packageManager.setComponentEnabledSetting(
@@ -363,10 +314,12 @@ class StickerMakerActivity : Activity() {
 internal fun Activity.addStickersAndFinish(
     pictures: List<Uri>,
     folder: Int,
-    design: StickerDesign = StickerDesign(),
+    design: StickerDesign = StickerDesign.PLAIN,
     words: List<String> = emptyList(),
     tellIfDone: Boolean = false,
-    clip: VideoClip = VideoClip(),
+    clip: StickerClip? = null,
+    /** One of the user's stickers, to delete once it is made again. */
+    replaced: String? = null,
     onProgress: (Float) -> Unit = {}
 ) = Thread {
     var silenced = false
@@ -380,6 +333,7 @@ internal fun Activity.addStickersAndFinish(
             true
         }
     }
+    if (refused == 0 && !silenced && replaced != null) Stickers.delete(this, listOf(replaced))
     runOnUiThread {
         val texts = AppLanguage.localize(this).resources
         val message = when {

@@ -7,10 +7,10 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
 
-/** Whether the photos of the themes that can move do. */
+/** Whether what is under the keys may move. */
 internal object ThemeMotion {
-    fun isOn(context: Context): Boolean {
-        if (!KiboPrefs.THEME_MOTION.get(context) || !ValueAnimator.areAnimatorsEnabled()) return false
+    fun canMove(context: Context): Boolean {
+        if (!ValueAnimator.areAnimatorsEnabled()) return false
         val limit = KiboPrefs.THEME_MOTION_BATTERY_PCT.get(context)
         if (limit == 0) return true
         // What was last told about the battery, without waiting for more.

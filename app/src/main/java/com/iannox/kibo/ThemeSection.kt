@@ -148,6 +148,13 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         }
         if (ThemePhotos.moves(this, theme.photo)) {
             view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, KiboPrefs.THEME_MOTION))
+            view.addView(switchRow(R.string.theme_motion_typing, R.string.theme_motion_typing_desc, KiboPrefs.THEME_MOTION_TYPING))
+        }
+        if (hasPhoto) {
+            view.addView(sliderRow(
+                R.string.theme_tilt, R.string.theme_tilt_desc, KiboPrefs.THEME_TILT_PCT, "%", step = 10,
+                display = { if (it == 0) getString(R.string.theme_tilt_off) else getString(R.string.percent, it) }
+            ).apply { setPadding(0, dp(12), 0, 0) })
             view.addView(sliderRow(
                 R.string.theme_motion_battery, R.string.theme_motion_battery_desc, KiboPrefs.THEME_MOTION_BATTERY_PCT, "%", step = 5,
                 display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }

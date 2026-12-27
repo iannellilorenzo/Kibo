@@ -718,6 +718,7 @@ class KeyboardView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        (background as? PhotoBackdrop)?.onTouch()
         if (waitingTouches.isEmpty() && !mustWait()) return route(ev)
         waitingTouches.addLast(MotionEvent.obtain(ev))
         routeWaiting()

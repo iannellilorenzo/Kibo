@@ -3,17 +3,9 @@ package com.iannox.kibo
 import android.app.WallpaperColors
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.ColorFilter
 import android.graphics.ImageDecoder
-import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -114,6 +106,13 @@ internal object ThemePhotos {
         null
     }
 
+    /** The same, for who draws each moment by itself. */
+    fun loadFrames(context: Context, photo: Long): MovingPicture? = try {
+        readMotion(context, photo)?.let(MovingPicture::open)
+    } catch (_: Throwable) {
+        null
+    }
+
     fun exists(context: Context, photo: Long) = photo != 0L && file(context, photo).exists()
 
     @Synchronized
@@ -143,87 +142,4 @@ internal object ThemePhotos {
         val kept = photos.flatMap { listOf(file(context, it), motionFile(context, it)) }
         folder(context).listFiles()?.forEach { if (it !in kept) it.delete() }
     }
-}
-
-/** [still] filling the keyboard, or what moves in its place, under a veil that keeps what is over it readable. */
-internal class PhotoBackdrop(private val context: Context, private val still: Bitmap, look: KeyboardPalette.Photo) : Drawable(), Drawable.Callback {
-    var look = look
-        private set
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private var motion: AnimatedImageDrawable? = null
-    private var isLoading = false
-
-    init {
-        // The view it goes under tells when it is seen: until then there is nothing to load.
-        setVisible(false, false)
-    }
-
-    /** The same photo, seen another way. */
-    fun change(look: KeyboardPalette.Photo) {
-        this.look = look
-        updateMotion()
-        invalidateSelf()
-    }
-
-    /** Starts it or stops it, as the settings and the battery now want. */
-    private fun updateMotion() {
-        val motion = motion
-        when {
-            !isVisible || !ThemeMotion.isOn(context) -> motion?.stop()
-            motion != null -> motion.start()
-            !isLoading && ThemePhotos.moves(context, look.number) -> load()
-        }
-    }
-
-    /** The photo stands still until then. */
-    private fun load() {
-        isLoading = true
-        Thread {
-            val loaded = ThemePhotos.loadMotion(context, look.number) ?: return@Thread
-            Handler(Looper.getMainLooper()).post {
-                loaded.callback = this
-                loaded.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                loaded.setBounds(0, 0, loaded.intrinsicWidth, loaded.intrinsicHeight)
-                motion = loaded
-                updateMotion()
-                invalidateSelf()
-            }
-        }.start()
-    }
-
-    // Told as the keyboard opens and closes.
-    override fun setVisible(visible: Boolean, restart: Boolean) = super.setVisible(visible, restart).also { if (it) updateMotion() }
-
-    override fun draw(canvas: Canvas) {
-        val motion = motion
-        val wide = motion?.intrinsicWidth ?: still.width
-        val tall = motion?.intrinsicHeight ?: still.height
-        val scale = maxOf(bounds.width() / wide.toFloat(), bounds.height() / tall.toFloat())
-        val saved = canvas.save()
-        canvas.clipRect(bounds)
-        // One of its sides is as long as the keyboard's, and does not move.
-        canvas.translate(bounds.left + (bounds.width() - wide * scale) * look.position, bounds.top + (bounds.height() - tall * scale) * look.position)
-        canvas.scale(scale, scale)
-        if (motion != null) {
-            // Where a GIF has nothing to show there is the color of the theme.
-            canvas.drawColor(opaque(look.veil))
-            motion.draw(canvas)
-        } else {
-            canvas.drawBitmap(still, 0f, 0f, paint)
-        }
-        canvas.restoreToCount(saved)
-        paint.color = look.veil
-        canvas.drawRect(bounds, paint)
-        paint.color = Color.BLACK
-    }
-
-    override fun invalidateDrawable(who: Drawable) = invalidateSelf()
-    override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) = scheduleSelf(what, at)
-    override fun unscheduleDrawable(who: Drawable, what: Runnable) = unscheduleSelf(what)
-
-    override fun setAlpha(alpha: Int) = Unit
-    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
-
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity() = PixelFormat.OPAQUE
 }

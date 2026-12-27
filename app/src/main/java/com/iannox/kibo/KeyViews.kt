@@ -106,7 +106,11 @@ internal class KeyViews(
         view.contentDescription = nameOf(spec.code)?.let(context::getString)
         if (spec.code == KrustBridge.KEY_SHIFT) view.stateDescription = shiftName(shiftState)
         if (spec.code == ' '.code && KiboPrefs.isIncognito(context)) view.stateDescription = context.getString(R.string.incognito)
-        view.stateListAnimator = if (bounce > 0f) bounceAnimator() else if (animationsEnabled) pressAnimator() else null
+        view.stateListAnimator = when {
+            bounce > 0f -> bounceAnimator()
+            animationsEnabled -> pressAnimator()
+            else -> null
+        }
         return view
     }
 

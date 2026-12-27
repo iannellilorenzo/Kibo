@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.View
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -75,7 +76,7 @@ internal class KeyEffectShow(private val view: View) {
     private fun drawParticles(canvas: Canvas, press: Press, age: Float, reach: Float) {
         paint.style = Paint.Style.FILL
         for (i in 0 until PARTICLES) {
-            val angle = (i + chance(press.at, i)) / PARTICLES * 2 * Math.PI.toFloat()
+            val angle = (i + chance(press.at, i)) / PARTICLES * 2 * PI.toFloat()
             val distance = reach * spread(age) * (0.5f + chance(press.at, i + PARTICLES) / 2)
             val radius = view.dp(4) * (0.5f + chance(press.at, i + 2 * PARTICLES) / 2) * (1 - age)
             paint.color = withAlpha(colorOf(press.hue + i * 360f / PARTICLES), ((1 - age * age) * 255).toInt())

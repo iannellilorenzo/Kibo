@@ -26,15 +26,19 @@ import android.widget.Toast
 import java.io.File
 import java.io.IOException
 
-/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: a single one can be changed in every way of a [StickerDraft]. */
+/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: all of them in the ways of a [StickerDraft] at once. */
 class StickerMakerActivity : Activity() {
     private var pictures: List<Uri> = emptyList()
     private var folder = StickerFolders.NONE
     private lateinit var page: LinearLayout
     private lateinit var scrolled: LinearLayout
     private lateinit var header: View
-    /** The first of [pictures], as [draft] has it. */
+    /** The one of [pictures] on show. */
+    private lateinit var sample: Uri
+    /** It, as [draft] has it. */
     private lateinit var shown: FrameLayout
+    /** All of them, if there are more. */
+    private var strip: StickerStrip? = null
     private lateinit var addButton: Button
     private lateinit var preview: StickerPreview
     private lateinit var draft: StickerDraft
@@ -48,7 +52,7 @@ class StickerMakerActivity : Activity() {
     private var working: AlertDialog? = null
     private var onScreen = false
     private lateinit var folders: LinearLayout
-    /** Empty until what is on show is read, or if there are more to add. */
+    /** Empty until what is on show is read. */
     private lateinit var tabs: LinearLayout
     private var section: StickerSection? = null
     private lateinit var words: EditText
@@ -83,9 +87,11 @@ class StickerMakerActivity : Activity() {
             project = StickerProjects.read(this, sticker) ?: return@let
             pictures = listOf(KiboClipboardProvider.getUriForProject(this, source))
         }
+        // One that does not move, if there is any: what makes it move does so to the others too.
+        sample = pictures.find { !Stickers.seemsMoving(this, it) } ?: pictures[0]
         draft = StickerDraft(this).apply {
-            // One of the user's has its border already.
-            if (edited != null) design = StickerDesign.PLAIN
+            // One of the user's has its border already, and many are most often added as they are.
+            if (edited != null || pictures.size > 1) design = StickerDesign.PLAIN
             onChange = ::showDraft
         }
         folder = intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)
@@ -152,8 +158,8 @@ class StickerMakerActivity : Activity() {
         }
         shown = FrameLayout(context).apply {
             layoutParams = fullWidth(dp(PREVIEW_DP))
-            if (pictures.size == 1 && Stickers.isVideo(context, pictures[0])) {
-                video = VideoFrames(context, pictures[0]) { preview.picture = it }.also { addView(it, FrameLayout.LayoutParams(1, 1)) }
+            if (Stickers.isVideo(context, sample)) {
+                video = VideoFrames(context, sample) { preview.picture = it }.also { addView(it, FrameLayout.LayoutParams(1, 1)) }
             }
             preview.player = video?.player
             addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -161,6 +167,7 @@ class StickerMakerActivity : Activity() {
         addView(ScrollView(context).apply {
             scrolled = column {
                 setPadding(dp(16), dp(4), dp(16), dp(16))
+                if (pictures.size > 1) addStrip()
                 tabs = column()
                 addView(tabs)
                 addOriginalRow()
@@ -177,6 +184,19 @@ class StickerMakerActivity : Activity() {
             }
             addView(scrolled)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    }
+
+    private fun LinearLayout.addStrip() {
+        val strip = StickerStrip(context, draft).also { strip = it }
+        addView(rowSubtitle(getString(R.string.stickers_together), bottomDp = 8))
+        addView(strip)
+        Thread {
+            for (picture in pictures) {
+                if (isDestroyed) return@Thread
+                val (thumbnail, moves) = Stickers.thumbnail(context, picture) ?: continue
+                runOnUiThread { strip.add(thumbnail, moves) }
+            }
+        }.start()
     }
 
     private fun LinearLayout.addOriginalRow() {
@@ -198,7 +218,7 @@ class StickerMakerActivity : Activity() {
     }
 
     private fun readFirst() = Thread {
-        val source = pictures[0]
+        val source = sample
         val isVideo = Stickers.isVideo(this, source)
         // Adding what can not be read will say so.
         val length = if (isVideo) durationMs(this, source, "video/") else 0
@@ -210,7 +230,7 @@ class StickerMakerActivity : Activity() {
             else -> Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
         }
         val still = try {
-            if (isVideo && pictures.size == 1) null else Stickers.preview(this, source)
+            if (isVideo) null else Stickers.preview(this, source)
         } catch (_: Throwable) {
             null
         }
@@ -235,9 +255,12 @@ class StickerMakerActivity : Activity() {
                 preview.picture = still?.bitmap ?: return@runOnUiThread
                 project?.clip?.let(draft::moveStill)
             }
-            if (pictures.size > 1) return@runOnUiThread
-            // One made before is most often opened again for what is written on it.
-            show(if (draft.design.layers.isEmpty()) Tab.SHAPE else Tab.LAYERS)
+            show(when {
+                // One made before is most often opened again for what is written on it.
+                draft.design.layers.isNotEmpty() -> Tab.LAYERS
+                pictures.size > 1 && StickerTemplates.all(this).isNotEmpty() -> Tab.TEMPLATES
+                else -> Tab.SHAPE
+            })
             waiting?.let(::addLayer)
         }
     }.start()
@@ -261,7 +284,9 @@ class StickerMakerActivity : Activity() {
             Tab.MOTION -> StickerMotionSection(this, draft)
             Tab.TEMPLATES -> StickerTemplatesSection(this, draft) { preview.picture }
         }.also { this.section = it }
-        val names = Tab.entries.map { it to getString(it.label) }
+        // Each of many that move is of its own length, and has a part of its own to choose.
+        val hasMotion = pictures.size == 1 || draft.motion?.isStill != false
+        val names = Tab.entries.filter { it != Tab.MOTION || hasMotion }.map { it to getString(it.label) }
         tabs.removeAllViews()
         tabs.addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show).apply { setPadding(0, dp(8), 0, dp(12)) })
         tabs.addView(section.view)
@@ -276,6 +301,7 @@ class StickerMakerActivity : Activity() {
 
     private fun showDraft() {
         preview.invalidate()
+        strip?.follow()
         val height = dp(if (draft.drawing || draft.inking) DRAWING_DP else PREVIEW_DP)
         if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
         if (draft.clip != played) play()
@@ -457,8 +483,8 @@ class StickerMakerActivity : Activity() {
         // Playing it would take a decoder from the work.
         video?.player?.release()
         addStickersAndFinish(
-            pictures, folder, if (pictures.size == 1) draft.finished() else StickerDesign.PLAIN, StickerWords.parse(words.text.toString()),
-            tellIfDone = intent.action != null, clip = draft.clip.takeIf { pictures.size == 1 && draft.motion != null }, replaced = replaced, edited = edited
+            pictures, folder, draft.finished(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null,
+            clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = edited
         ) { done -> addButton.text = getString(R.string.percent, (done * 100).toInt()) }
     }
 
@@ -490,6 +516,7 @@ internal fun Activity.addStickersAndFinish(
     design: StickerDesign = StickerDesign.PLAIN,
     words: List<String> = emptyList(),
     tellIfDone: Boolean = false,
+    /** Of many, the pace. */
     clip: StickerClip? = null,
     /** One of the user's stickers, to delete once it is made again. */
     replaced: String? = null,
@@ -497,10 +524,14 @@ internal fun Activity.addStickersAndFinish(
     onProgress: (Float) -> Unit = {}
 ) = Thread {
     var silenced = false
-    val refused = pictures.asReversed().count { picture ->
+    // The first one is added last, to come before the others.
+    val refused = pictures.asReversed().withIndex().count { (i, picture) ->
+        fun tell(done: Float) = runOnUiThread { onProgress((i + done) / pictures.size) }
         try {
-            val complete = Stickers.add(this, picture, folder, design, words, clip, edited) { runOnUiThread { onProgress(it) } }
+            val wanted = if (pictures.size == 1 || clip == null) clip else StickerClip.paced(Stickers.clipOf(this, picture), clip)
+            val complete = Stickers.add(this, picture, folder, design, words, wanted, edited, ::tell)
             if (!complete) silenced = true
+            tell(1f)
             false
         } catch (_: Throwable) {
             // Broken, too large even for the memory, or no longer there.

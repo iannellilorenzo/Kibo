@@ -258,11 +258,18 @@ object KiboPrefs {
     /** Whether a single picture picked for a sticker opens [StickerMakerActivity], to change it. */
     val STICKER_TEXT = bool("sticker_text", true, SettingsGroup.LAYOUT)
 
+    /** The same for many picked together, all changed in the same way. */
+    val STICKER_MANY = bool("sticker_many", true, SettingsGroup.LAYOUT)
+
     /** Whether other apps can share pictures to Kibo. */
     val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.LAYOUT) { context, _ -> StickerMakerActivity.syncSharing(context) }
 
     /** Whether [StickerProjects] are kept, to open a sticker again as it was being made. */
     val STICKER_PROJECTS = bool("sticker_projects", true, SettingsGroup.LAYOUT)
+
+    /** Whether the file of all the stickers has the [StickerTemplates] too, and those the photos and videos in them. Picked as it is saved. */
+    val BACKUP_TEMPLATES = bool("backup_templates", true, group = null)
+    val BACKUP_TEMPLATE_PHOTOS = bool("backup_template_photos", true, group = null)
 
     /** Whether a sticker with a sound is sent as the video that has it. */
     val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.LAYOUT)

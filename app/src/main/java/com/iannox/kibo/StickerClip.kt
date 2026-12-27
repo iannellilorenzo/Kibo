@@ -59,5 +59,15 @@ internal data class StickerClip(
         const val MAX_MS = 10_000
         const val MIN_MS = 500
         const val ALL_MS = Int.MAX_VALUE
+
+        /**
+         * How something goes at the [pace] of something else, if it has one. [own] is how it goes by itself: null for
+         * what does not move, which then does only for what is over it.
+         */
+        fun paced(own: StickerClip?, pace: StickerClip?): StickerClip? = when {
+            pace == null -> own
+            own == null -> StickerClip(lengthMs = pace.lengthMs.coerceIn(MIN_MS, MAX_MS), stepMs = pace.stepMs)
+            else -> own.copy(speedPct = pace.speedPct, order = pace.order, stepMs = pace.stepMs).fitted()
+        }
     }
 }

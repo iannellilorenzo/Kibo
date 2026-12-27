@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Size
 import java.io.ByteArrayOutputStream
@@ -24,6 +25,7 @@ internal object Stickers {
     // What WhatsApp asks of a sticker; the other apps take any.
     const val SIDE_PX = 512
     private const val PREVIEW_PX = 1024
+    private const val THUMBNAIL_PX = 256
     // A small part of a picture asks for more of it, up to this.
     private const val MAX_READ_PX = 2048f
     private const val MAX_BYTES = 100_000
@@ -64,6 +66,28 @@ internal object Stickers {
 
     /** For [StickerPreview], where any part of it may be brought closer. Not for the main thread. */
     fun preview(context: Context, picture: Uri, sidePx: Int = PREVIEW_PX) = read(context, picture, StickerDesign.PLAIN, sidePx)
+
+    /** How it goes by itself; null if it does not move. Not for the main thread. */
+    fun clipOf(context: Context, picture: Uri): StickerClip? = when {
+        isVideo(context, picture) -> StickerClip()
+        preview(context, picture, THUMBNAIL_PX).movesAs == null -> null
+        else -> StickerClip(lengthMs = StickerClip.ALL_MS)
+    }
+
+    /** A small one, and whether it moves; null if it can not be read. Not for the main thread. */
+    fun thumbnail(context: Context, picture: Uri): Pair<Bitmap, Boolean>? = try {
+        if (isVideo(context, picture)) {
+            MediaMetadataRetriever().use {
+                it.setDataSource(context, picture)
+                it.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, THUMBNAIL_PX, THUMBNAIL_PX)
+            }?.let { it to true }
+        } else {
+            preview(context, picture, THUMBNAIL_PX).let { it.bitmap to (it.movesAs != null) }
+        }
+    } catch (_: Throwable) {
+        // Adding it will say so.
+        null
+    }
 
     /** What moves, at any moment of it. Not for the main thread. */
     fun moving(context: Context, picture: Uri) = MovingPicture.open(readAnimated(context, picture))
@@ -168,7 +192,13 @@ internal object Stickers {
         }
     }
 
-    fun isVideo(context: Context, source: Uri) = context.contentResolver.getType(source)?.startsWith("video/") == true
+    fun isVideo(context: Context, source: Uri) = kindOf(context, source)?.startsWith("video/") == true
+
+    /** As the app it is from tells. */
+    private fun kindOf(context: Context, source: Uri): String? = context.contentResolver.getType(source)
+
+    /** Whether it moves, as far as that can be told without reading it. */
+    fun seemsMoving(context: Context, source: Uri) = kindOf(context, source)?.let { it == GIF || it.startsWith("video/") } == true
 
     /** Whether it now has its sound, or there was none. */
     private fun addSound(context: Context, sticker: File, moving: MovingPicture, stepMs: Int, read: () -> EncodedTrack?): Boolean = try {

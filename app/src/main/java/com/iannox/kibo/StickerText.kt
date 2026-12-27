@@ -57,7 +57,7 @@ internal data class StickerText(val written: String, val look: Look, val isEmoji
         override val height = layout.height.toFloat()
         override val padding = paint.textSize * 0.18f
 
-        override fun draw(canvas: Canvas, ms: Int) {
+        override fun draw(canvas: Canvas, ms: Int, traced: Float) {
             val edge = if (look.edge != 0) look.edge else readableOn(look.color)
             if (look.style == Style.PLATE) drawAround(canvas, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edge })
             canvas.translate(-layout.width / 2f, -height / 2)
@@ -85,6 +85,7 @@ internal data class StickerText(val written: String, val look: Look, val isEmoji
     companion object {
         /** For [KiboPrefs.CAPTION_FONT]: narrow and heavy, as memes are written. The others are [KeyFonts]. */
         const val MEME_FONT = 0
+        const val MAX_LENGTH = 120
 
         /** The look last picked, which a new one starts with. */
         fun lastLook(context: Context) = Look(

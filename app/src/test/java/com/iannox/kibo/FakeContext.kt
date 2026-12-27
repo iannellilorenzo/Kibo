@@ -14,6 +14,7 @@ internal class FakeContext(private val files: File) : ContextWrapper(null) {
     override fun createDeviceProtectedStorageContext(): Context = this
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = FakePreferences
     override fun getFilesDir(): File = files
+    override fun getCacheDir(): File = File(files, "cache")
 }
 
 /** One for every context: [KiboPrefs] keeps the first it is given for the whole process. */

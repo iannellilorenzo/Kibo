@@ -97,14 +97,15 @@ internal class StickerPreview(
         canvas.clipRect(0f, 0f, stickerWidth, stickerHeight)
         draft.shown.draw(canvas, stickerWidth, stickerHeight, picture, moment)
         if (draft.drawing) return canvas.drawPath(line, linePaint)
-        val picked = draft.design.layers.getOrNull(draft.picked) ?: return
+        val picked = draft.design.layers.getOrNull(draft.picked)
+        if (picked == null || draft.inking) return
         if (moment != null && picked.timing.shownAt(moment) == 0f) {
             // Faint while it is not there, for a finger to find it.
             canvas.saveLayerAlpha(null, 70)
             picked.draw(canvas, stickerWidth, stickerHeight)
             canvas.restore()
         }
-        if (!draft.inking) picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
     }
 
     /** Where what is on show is, of all the sticker will last; null for a still one. */

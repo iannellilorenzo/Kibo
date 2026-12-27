@@ -27,6 +27,21 @@ class StickerLayerTest {
     }
 
     @Test
+    fun itEntersInTheTimeItIsGiven() {
+        // Four seconds long.
+        assertEquals(listOf(0.1f, 0.5f, 1f), Timing(entrance = Entrance.TRACE, entranceMs = 900).at(0, 4, 9))
+        val slow = Timing(entrance = Entrance.TRACE, entranceMs = 10_000)
+        assertEquals("all there for the last quarter", listOf(false, true), slow.at(29, 30).map { it == 1f })
+        assertEquals("or as long as it takes to leave", listOf(false, true, false), slow.copy(leavesToo = true).at(18, 20, 22).map { it == 1f })
+    }
+
+    @Test
+    fun anotherEntranceTakesItsTimeUnlessTheUserPickedOne() {
+        assertEquals(Entrance.TRACE.usualMs, Timing(entrance = Entrance.FADE).entering(Entrance.TRACE).entranceMs)
+        assertEquals(1200, Timing(entrance = Entrance.FADE, entranceMs = 1200).entering(Entrance.TRACE).entranceMs)
+    }
+
+    @Test
     fun whatMovesStartsAsItComesOn() =
         assertEquals(listOf(0, 1900), listOf(10, 29).map { Timing(fromPct = 25, lengthPct = 50).agedAt(Moment(it, 40, stepMs = 100)) })
 

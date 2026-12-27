@@ -61,7 +61,12 @@ internal class StickerDraft(context: Context) {
     var shownWidth = 1f
     var shownHeight = 1f
 
-    val shown get() = if (drawing) StickerDesign(turn = design.turn, tone = design.tone) else design
+    val shown get() = when {
+        drawing -> StickerDesign(turn = design.turn, tone = design.tone)
+        // All the time and all of it: a finger draws on what it sees.
+        inking -> withLayer(picked) { copy(timing = StickerLayer.Timing()) }
+        else -> design
+    }
 
     /** How long the sticker will go on for; null for a still one. */
     val lastsMs get() = motion?.let { clip.lastsMs(clip.count(it.durationMs.toLong())) }
@@ -90,22 +95,35 @@ internal class StickerDraft(context: Context) {
     }
 
     fun changeLayer(index: Int, change: StickerLayer.() -> StickerLayer) {
-        design = design.copy(layers = design.layers.mapIndexed { i, layer -> if (i == index) layer.change() else layer })
+        design = withLayer(index, change)
     }
 
+    private fun withLayer(index: Int, change: StickerLayer.() -> StickerLayer) =
+        design.copy(layers = design.layers.mapIndexed { i, layer -> if (i == index) layer.change() else layer })
+
+    /** As long as the sticker, wherever that starts. */
+    private val wholeClip get() = lastsMs?.let { clip.copy(fromMs = 0, lengthMs = it) }
+
     /** What can be made of other pictures too. */
-    fun template() = StickerProject(finished().template(), lastsMs?.let { clip.copy(fromMs = 0, lengthMs = it) }, caption = "")
+    fun template() = StickerProject(finished().template(), wholeClip, caption = "")
+
+    /** Of the last template used. */
+    private var wornPace: StickerClip? = null
+
+    /** The one of the pictures made together with this. Null to leave each as it is: that this one moves is not a reason for the others to. */
+    fun pace() = if (motion?.isStill == false && !design.layersMove) wornPace else wholeClip
 
     /** Leaves which part of the picture, or of what moves in it, is kept. */
     fun wear(template: StickerProject) {
-        val pace = template.clip
         picked = -1
-        if (motion?.isStill == false) {
-            if (pace != null) clip = clip.copy(speedPct = pace.speedPct, order = pace.order, stepMs = pace.stepMs).fitted()
-        } else if (pace == null) {
-            keepStill()
-        } else {
-            moveStill(StickerClip(lengthMs = pace.lengthMs.coerceIn(StickerClip.MIN_MS, StickerClip.MAX_MS), stepMs = pace.stepMs))
+        // One without leaves the one there was, as on what moves here.
+        wornPace = template.clip ?: wornPace
+        val own = clip.takeIf { motion?.isStill == false }
+        val paced = StickerClip.paced(own, template.clip)
+        when {
+            paced == null -> keepStill()
+            own == null -> moveStill(paced)
+            else -> clip = paced
         }
         design = design.wearing(template.design)
     }
@@ -119,8 +137,8 @@ internal class StickerDraft(context: Context) {
         }
     }.map { it.copy(content = it.content.forAnotherThread()) })
 
-    private companion object {
+    companion object {
         const val MAX_LAYERS = 10
-        const val STILL_MS = 3_000
+        private const val STILL_MS = 3_000
     }
 }

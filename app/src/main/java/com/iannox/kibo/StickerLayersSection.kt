@@ -58,7 +58,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
             change { copy(opacityPct = it) }
         }, step = 5, display = { getString(R.string.percent, it) }).below())
         val lastsMs = draft.lastsMs
-        if (lastsMs != null) addTiming(layer.timing, lastsMs) else view.addView(rowSubtitle(getString(R.string.layer_still)).below())
+        if (lastsMs != null) addTiming(layer, lastsMs) else view.addView(rowSubtitle(getString(R.string.layer_still)).below())
         val order = if (layers.size == 1) emptyList() else listOf(
             choiceButton(getString(R.string.layer_behind), picked = false) { swap(-1) },
             choiceButton(getString(R.string.layer_in_front), picked = false) { swap(1) }
@@ -161,7 +161,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
         maxLines = 3
-        filters = arrayOf(InputFilter.LengthFilter(MAX_LENGTH))
+        filters = arrayOf(InputFilter.LengthFilter(StickerText.MAX_LENGTH))
         layoutParams = fullWidth()
         onTextChanged { changeText { copy(written = it) } }
     }
@@ -256,7 +256,8 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
     }
 
     /** Of a sticker that moves: when the layer comes and goes, and how. */
-    private fun addTiming(timing: StickerLayer.Timing, lastsMs: Int) = with(activity) {
+    private fun addTiming(layer: StickerLayer, lastsMs: Int) = with(activity) {
+        val timing = layer.timing
         fun changeTiming(change: StickerLayer.Timing.() -> StickerLayer.Timing) = change { copy(timing = this.timing.change()) }
         fun seconds(pct: Int) = getString(R.string.seconds, lastsMs * pct / 100_000f)
         view.addView(slider(R.string.layer_from, R.string.layer_from_desc, HeldValue(0, 95, timing.fromPct) {
@@ -268,13 +269,36 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         val leaves = toggleRow(R.string.entrance_leaves, R.string.entrance_leaves_desc, materialSwitch(timing.leavesToo) {
             changeTiming { copy(leavesToo = it) }
         })
-        leaves.isVisible = timing.entrance != StickerLayer.Entrance.NONE
-        view.addView(titledChoice(R.string.entrance, R.string.entrance_desc, choiceButtons(
-            StickerLayer.Entrance.entries.map { it to getString(it.label) }, timing.entrance, radiusDp = 20
-        ) {
-            changeTiming { copy(entrance = it) }
-            leaves.isVisible = it != StickerLayer.Entrance.NONE
-        }).below(16))
+        val length = column()
+        fun showRest() {
+            val now = draft.design.layers[draft.picked].timing
+            leaves.isVisible = now.entrance != StickerLayer.Entrance.NONE
+            length.removeAllViews()
+            if (!leaves.isVisible) return
+            length.addView(slider(
+                R.string.entrance_length, R.string.entrance_length_desc,
+                HeldValue(ENTRANCE_STEP_MS, StickerClip.MAX_MS, now.entranceMs) { changeTiming { copy(entranceMs = it) } },
+                step = ENTRANCE_STEP_MS, display = { getString(R.string.seconds, it / 1000f) }
+            ))
+        }
+        showRest()
+        view.addView(rowTitle(getString(R.string.entrance)).below(16))
+        view.addView(rowSubtitle(getString(R.string.entrance_desc), bottomDp = 8))
+        val entrances = column()
+        fun showEntrances(picked: StickerLayer.Entrance) {
+            entrances.removeAllViews()
+            val some = StickerLayer.Entrance.entries.filter { it != StickerLayer.Entrance.TRACE || layer.content is StickerDrawing }
+            evenRows(some.map {
+                choiceButton(getString(it.label), it == picked) {
+                    changeTiming { entering(it) }
+                    showEntrances(it)
+                    showRest()
+                }
+            }).forEach(entrances::addView)
+        }
+        showEntrances(timing.entrance)
+        view.addView(entrances)
+        view.addView(length.below())
         view.addView(leaves.below())
     }
 
@@ -334,7 +358,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
     }
 
     private companion object {
-        const val MAX_LENGTH = 120
+        const val ENTRANCE_STEP_MS = 200
         val SPEEDS_PCT = listOf(0, 50, 100, 200)
     }
 }

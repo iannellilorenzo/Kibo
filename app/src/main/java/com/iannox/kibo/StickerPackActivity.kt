@@ -14,7 +14,7 @@ import android.widget.ScrollView
 import android.widget.Toast
 import java.io.InputStream
 
-/** Shows a pack of stickers someone shared, a [StickerArchive], and asks whether to add it. */
+/** Shows a pack of stickers or a template someone shared, a [StickerArchive], and asks whether to add it. */
 class StickerPackActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) {
@@ -27,7 +27,11 @@ class StickerPackActivity : Activity() {
         // A path to a file would be opened as Kibo's own.
         val pack = intent.data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT } ?: return finish()
         Thread {
-            val opened = open(pack) { input -> StickerArchive.peek(input, SHOWN)?.let { it to it.pictures.mapNotNull(::thumbnail) } }
+            val opened = open(pack) { input ->
+                StickerArchive.peek(this, input, SHOWN)?.let { contents ->
+                    contents to contents.pictures.mapNotNull(::thumbnail) + contents.designs.map { StickerTemplates.sample(it, picture = null) }
+                }
+            }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 val (contents, pictures) = opened ?: return@runOnUiThread say(getString(R.string.not_a_pack))
@@ -43,15 +47,19 @@ class StickerPackActivity : Activity() {
     }
 
     private fun ask(pack: Uri, contents: StickerArchive.Contents, pictures: List<View>) {
-        val count = resources.getQuantityString(R.plurals.pack_stickers, contents.stickers, contents.stickers)
+        fun count(of: Int, count: Int) = if (count > 0) resources.getQuantityString(of, count, count) else null
+        val stickers = count(R.plurals.pack_stickers, contents.stickers)
+        val templates = count(R.plurals.pack_templates, contents.templates)
+        val parts = listOfNotNull(if (stickers != null && contents.hasSounds) getString(R.string.pack_with_sounds, stickers) else stickers, templates)
+        val isAlone = pictures.size == 1
         val words = materialSwitch(true) {}
         val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.pack_add, contents.emoji).trim())
+            .setTitle(if (stickers == null) getString(R.string.template_add) else getString(R.string.pack_add, contents.emoji).trim())
             .setView(ScrollView(this).apply {
                 addView(column {
                     setPadding(dp(20), dp(4), dp(20), 0)
-                    addView(rowSubtitle(if (contents.hasSounds) getString(R.string.pack_with_sounds, count) else count, bottomDp = 10))
-                    evenRows(pictures, perRow = 4, heightDp = 70).forEach(::addView)
+                    addView(rowSubtitle(if (stickers == null) getString(R.string.template_add_desc) else parts.joinToString("\n"), bottomDp = 10))
+                    evenRows(pictures, perRow = if (isAlone) 1 else 4, heightDp = if (isAlone) 160 else 70).forEach(::addView)
                     if (contents.hasWords) addView(toggleRow(R.string.pack_words, R.string.pack_words_desc, words), fullWidth().apply { topMargin = dp(10) })
                 })
             })
@@ -71,11 +79,7 @@ class StickerPackActivity : Activity() {
                 val result = open(pack) { StickerArchive.read(this, it, isPack = true, withWords) }
                 runOnUiThread {
                     dialog.dismiss()
-                    say(when {
-                        result == null || result.added + result.alreadyHere == 0 -> getString(R.string.not_a_pack)
-                        result.added == 0 -> getString(R.string.stickers_all_here)
-                        else -> resources.getQuantityString(R.plurals.stickers_imported, result.added, result.added)
-                    })
+                    say(if (result == null || result.isEmpty) getString(R.string.not_a_pack) else result.tell(this))
                 }
             }.start()
         }

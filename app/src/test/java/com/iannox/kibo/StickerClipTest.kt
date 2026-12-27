@@ -60,4 +60,15 @@ class StickerClipTest {
             assertFalse("$changed", changed.keepsAll(400))
         }
     }
+
+    @Test
+    fun manyGoAtTheSamePace() {
+        val pace = StickerClip(lengthMs = 3000, speedPct = 50, order = StickerClip.Order.BOTH_WAYS, stepMs = 50)
+        assertEquals("one that does not move only lasts as long", StickerClip(lengthMs = 3000, stepMs = 50), StickerClip.paced(own = null, pace))
+        val own = StickerClip(fromMs = 200, lengthMs = 5000)
+        // Slower and back again, half of ten seconds is two and a half of the source.
+        assertEquals(own.copy(lengthMs = 2500, speedPct = 50, order = pace.order, stepMs = 50), StickerClip.paced(own, pace))
+        assertEquals(own, StickerClip.paced(own, pace = null))
+        assertEquals(null, StickerClip.paced(own = null, pace = null))
+    }
 }

@@ -28,12 +28,16 @@ internal data class StickerDrawing(
             override val height = (area?.height ?: 0f) * scale
             override val padding = 10 * scale
 
-            override fun draw(canvas: Canvas, ms: Int) {
+            override fun draw(canvas: Canvas, ms: Int, traced: Float) {
                 canvas.scale(scale, scale)
                 canvas.translate(-middleX, -middleY)
                 // Or an eraser would go through the sticker too.
                 val saved = if (strokes.any { it.brush == Brush.ERASER }) canvas.saveLayer(null, null) else canvas.save()
-                for (stroke in strokes) stroke.draw(canvas)
+                val parts = if (traced < 1) strokes.partsAt(traced) else null
+                for ((i, stroke) in strokes.withIndex()) {
+                    val part = parts?.get(i) ?: 1f
+                    if (part > 0) stroke.draw(canvas, part)
+                }
                 canvas.restoreToCount(saved)
             }
         }

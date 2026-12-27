@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import java.io.File
 import java.io.IOException
 
 /** Asks what goes with the stickers of a folder, over the app being written in, and shares them as a [StickerArchive]. */
@@ -52,12 +53,7 @@ class StickerShareActivity : Activity() {
                     if (pack == null) {
                         Toast.makeText(this, getString(R.string.sticker_folder_not_shared), Toast.LENGTH_LONG).show()
                     } else {
-                        val uri = KiboClipboardProvider.getUriForPack(this, pack)
-                        val send = Intent(Intent.ACTION_SEND).setType(StickerArchive.MIME).putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        // The chooser passes the permission on only for what is in the clip.
-                        send.clipData = ClipData.newRawUri(null, uri)
-                        startActivity(Intent.createChooser(send, null))
+                        sharePack(pack)
                     }
                     dialog.dismiss()
                 }
@@ -69,4 +65,14 @@ class StickerShareActivity : Activity() {
         /** The number of its [StickerFolder]. */
         const val EXTRA_FOLDER = "folder"
     }
+}
+
+/** Asks which app to send a [StickerArchive] with. */
+internal fun Activity.sharePack(pack: File) {
+    val uri = KiboClipboardProvider.getUriForPack(this, pack)
+    val send = Intent(Intent.ACTION_SEND).setType(StickerArchive.MIME).putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser passes the permission on only for what is in the clip.
+    send.clipData = ClipData.newRawUri(null, uri)
+    startActivity(Intent.createChooser(send, null))
 }

@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /**
  * The [Stickers], their sounds, folders and words as one ZIP to take to another phone, or to open and take the pictures
- * from. Those of a single folder are a pack, for someone else.
+ * from. Those of a single folder are a pack, for someone else; it may also have [StickerTemplates], or only one of them.
  */
 internal object StickerArchive {
     const val MIME = "application/zip"
@@ -39,38 +39,86 @@ internal object StickerArchive {
         }
     }
 
-    class Result(val added: Int, val alreadyHere: Int)
+    class Result(val added: Int, val alreadyHere: Int, val templates: StickerTemplates.Kept) {
+        val isEmpty get() = added + alreadyHere + templates.run { added + alreadyHere + leftOut } == 0
+        val addsNothing get() = added + templates.added == 0
+
+        /** What came of a file that is not empty. */
+        fun tell(context: Context): String = with(context.resources) {
+            listOfNotNull(
+                if (added > 0) getQuantityString(R.plurals.stickers_imported, added, added) else null,
+                if (templates.added > 0) getQuantityString(R.plurals.templates_imported, templates.added, templates.added) else null,
+                if (templates.leftOut > 0) getString(R.string.templates_left_out, StickerTemplates.MAX) else null
+            ).ifEmpty { listOf(getString(if (alreadyHere > 0) R.string.stickers_all_here else R.string.templates_all_here)) }.joinToString(". ")
+        }
+    }
 
     /** What a pack has, for the user to tell whether to add it. */
-    class Contents(val emoji: String, val stickers: Int, val hasSounds: Boolean, val hasWords: Boolean, val pictures: List<ByteArray>)
+    class Contents(
+        val emoji: String,
+        val stickers: Int,
+        val hasSounds: Boolean,
+        val hasWords: Boolean,
+        val pictures: List<ByteArray>,
+        val templates: Int,
+        /** Of some of them. */
+        val designs: List<StickerDesign>
+    )
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "shared_stickers")
 
     /** Leaves the pack of a folder where another app can be let in to read it; null without stickers in it. Not for the main thread. */
     fun prepare(context: Context, folder: StickerFolder, withWords: Boolean, withSounds: Boolean): File? {
         if (Stickers.all(context, folder.id).isEmpty()) return null
-        val pack = File(folder(context).readyToShare(), "Kibo ${folder.emoji}.zip")
+        return prepare(context, folder.emoji) { write(context, it, folder, withWords, withSounds) }
+    }
+
+    /** The same with a single [template], called [name], and no stickers. */
+    fun prepare(context: Context, name: String, template: StickerProject): File? =
+        prepare(context, name) { output ->
+            ZipOutputStream(output).use {
+                it.putIndex(JSONObject())
+                it.putTemplate(0, template)
+            }
+        }
+
+    private fun prepare(context: Context, name: String, write: (OutputStream) -> Unit): File? {
+        val pack = File(folder(context).readyToShare(), "Kibo $name.zip")
         // An app may still be reading the one shared before.
         val unfinished = File(pack.path + ".unfinished")
-        unfinished.outputStream().use { write(context, it, folder, withWords, withSounds) }
+        unfinished.outputStream().use(write)
         return pack.takeIf(unfinished::renameTo)
     }
 
-    /** All of them, or a pack of one [folder]: that does not tell when and how much each is used. */
+    private fun ZipOutputStream.putIndex(index: JSONObject) {
+        putNextEntry(ZipEntry(INDEX))
+        write(index.put("format", FORMAT).put("version", 1).toString().toByteArray())
+        closeEntry()
+        // Pictures are as small as they get.
+        setLevel(0)
+    }
+
+    private fun ZipOutputStream.putTemplate(n: Int, template: StickerProject) = template.write { name, bytes ->
+        putNextEntry(ZipEntry(StickerTemplates.entry(n, name)))
+        write(bytes)
+    }
+
+    /**
+     * All of them, or a pack of one [folder]: that does not tell when and how much each is used. Also the [templates]
+     * the user wants, by their ids, maybe not [withPhotos] of theirs.
+     */
     fun write(
         context: Context,
         output: OutputStream,
         folder: StickerFolder? = null,
         withWords: Boolean = true,
-        withSounds: Boolean = true
+        withSounds: Boolean = true,
+        templates: List<String> = emptyList(),
+        withPhotos: Boolean = true
     ) = ZipOutputStream(output).use { zip ->
         val now = System.currentTimeMillis()
         val files = if (folder == null) Stickers.files(context) else Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
-        zip.putNextEntry(ZipEntry(INDEX))
-        zip.write(index(context, files.map { it.name }, folder, withWords).toString().toByteArray())
-        zip.closeEntry()
-        // Pictures are as small as they get.
-        zip.setLevel(0)
+        zip.putIndex(index(context, files.map { it.name }, folder, withWords))
         for ((i, file) in files.withIndex()) {
             // In a pack only their order is left, a whole second apart as ZIP files count them.
             val usedAt = if (folder == null) file.lastModified() else now - i * 1000L
@@ -83,14 +131,17 @@ internal object StickerArchive {
                 sound.inputStream().use { it.copyTo(zip) }
             }
         }
+        for ((n, id) in templates.withIndex()) {
+            // One made only of photos has nothing left without them.
+            val template = StickerTemplates.kept(context, id, withPhotos)?.takeUnless { it.isEmpty } ?: continue
+            zip.putTemplate(n, template)
+        }
     }
 
     private fun index(context: Context, names: List<String>, only: StickerFolder?, withWords: Boolean): JSONObject {
         val places = StickerFolders.places(context)
         val captions = StickerCaptions.all(context)
         return JSONObject()
-            .put("format", FORMAT)
-            .put("version", 1)
             .put("folders", JSONArray((if (only == null) StickerFolders.all(context) else listOf(only)).map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
             .put("stickers", JSONArray(names.map { name ->
                 JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank.takeIf { only == null })
@@ -109,6 +160,15 @@ internal object StickerArchive {
         isPack: Boolean = false,
         withWords: Boolean = true,
         keep: (ByteArray) -> String? = { Stickers.restore(context, it) }
+    ): Result = StickerTemplates.Received(context).use { read(context, input, isPack, withWords, it, keep) }
+
+    private fun read(
+        context: Context,
+        input: InputStream,
+        isPack: Boolean,
+        withWords: Boolean,
+        templates: StickerTemplates.Received,
+        keep: (ByteArray) -> String?
     ): Result {
         val here = Stickers.files(context).groupByTo(HashMap()) { it.length() }
         val names = HashMap<String, String>()
@@ -120,6 +180,7 @@ internal object StickerArchive {
             (if (isPack) PackStream(input) else ZipInputStream(input, Charsets.ISO_8859_1)).use { zip ->
                 repeat(MAX_ENTRIES) {
                     val entry = zip.nextEntry ?: return@use
+                    if (templates.take(entry.name, zip)) return@repeat
                     val bytes = if (entry.isDirectory) null else zip.readUpTo(Stickers.MAX_ANIMATED_BYTES)
                     val same = bytes?.let { here[it.size.toLong()] }?.find { it.readBytes().contentEquals(bytes) }
                     when {
@@ -148,11 +209,13 @@ internal object StickerArchive {
             // Cut short or broken: what came before is still good.
         }
         index?.let { place(context, it, names, isPack, withWords) }
-        return Result(new.size, alreadyHere)
+        return Result(new.size, alreadyHere, templates.keep(fromSomeoneElse = isPack))
     }
 
-    /** Null if [input] is not a file [write] made. Of its pictures, the first [shown]. */
-    fun peek(input: InputStream, shown: Int): Contents? {
+    /** Null if [input] is not a file [write] made. Of its pictures, and of its templates, the first [shown]. */
+    fun peek(context: Context, input: InputStream, shown: Int): Contents? = StickerTemplates.Received(context).use { peek(input, shown, it) }
+
+    private fun peek(input: InputStream, shown: Int, templates: StickerTemplates.Received): Contents? {
         var index: JSONObject? = null
         var stickers = 0
         var hasSounds = false
@@ -161,6 +224,7 @@ internal object StickerArchive {
             PackStream(input).use { zip ->
                 repeat(MAX_ENTRIES) {
                     val entry = zip.nextEntry ?: return@use
+                    if (index != null && templates.take(entry.name, zip)) return@repeat
                     val bytes = zip.readUpTo(Stickers.MAX_ANIMATED_BYTES) ?: return@repeat
                     when {
                         entry.name == INDEX -> index = parse(bytes)
@@ -177,12 +241,14 @@ internal object StickerArchive {
         } catch (_: IOException) {
             // What came before can still be added.
         }
-        val found = index?.takeIf { stickers > 0 } ?: return null
+        val found = index ?: return null
+        val designs = templates.read().take(shown).map { it.design.readable() }.toList()
+        if (stickers == 0 && designs.isEmpty()) return null
         return Contents(
             emoji = found.objects("folders").singleOrNull()?.let(::emojiOf).orEmpty(),
             stickers, hasSounds,
             hasWords = found.objects("stickers").any { (it.optJSONArray("words")?.length() ?: 0) > 0 },
-            pictures
+            pictures, templates.count, designs
         )
     }
 

@@ -40,8 +40,8 @@ internal data class StickerLayer(
         /** How far from it [drawAround] goes. */
         val padding: Float
 
-        /** As it is [ms] after it came on, with its middle at the origin. */
-        fun draw(canvas: Canvas, ms: Int)
+        /** As it is [ms] after it came on, with its middle at the origin. Of a drawing, only the part already [traced]: 1 for all. */
+        fun draw(canvas: Canvas, ms: Int, traced: Float)
 
         /** The box that holds it, with the same middle. */
         fun drawAround(canvas: Canvas, paint: Paint) {
@@ -54,17 +54,30 @@ internal data class StickerLayer(
     /** One of the [steps] of a sticker that moves, each [stepMs] long. */
     class Moment(val step: Int, val steps: Int, val stepMs: Int)
 
-    enum class Entrance(val label: Int) {
+    /** [usualMs] is how long it takes unless the user says so. */
+    enum class Entrance(val label: Int, val usualMs: Int = 400) {
         NONE(R.string.entrance_none),
         FADE(R.string.entrance_fade),
         GROW(R.string.entrance_grow),
         SLIDE(R.string.entrance_slide),
-        SPIN(R.string.entrance_spin)
+        SPIN(R.string.entrance_spin),
+        /** As if a finger was drawing it: only for a [StickerDrawing]. */
+        TRACE(R.string.entrance_trace, usualMs = 2_000)
     }
 
     /** When it is seen, in hundredths of what the sticker lasts, so that it holds as that changes. */
-    data class Timing(val fromPct: Int = 0, val lengthPct: Int = 100, val entrance: Entrance = Entrance.NONE, val leavesToo: Boolean = false) {
+    data class Timing(
+        val fromPct: Int = 0,
+        val lengthPct: Int = 100,
+        val entrance: Entrance = Entrance.NONE,
+        val leavesToo: Boolean = false,
+        val entranceMs: Int = entrance.usualMs
+    ) {
         val isAlways get() = fromPct == 0 && lengthPct == 100 && entrance == Entrance.NONE
+
+        /** With another one, as long as the user wants them. */
+        fun entering(entrance: Entrance) =
+            copy(entrance = entrance, entranceMs = if (entranceMs == this.entrance.usualMs) entrance.usualMs else entranceMs)
 
         private fun stepAt(pct: Int, moment: Moment) = (moment.steps * pct / 100f).roundToInt()
 
@@ -80,7 +93,9 @@ internal data class StickerLayer(
             val to = stepAt(minOf(fromPct + lengthPct, 100), moment).coerceAtLeast(from + 1)
             if (moment.step !in from until to) return 0f
             if (entrance == Entrance.NONE) return 1f
-            val length = minOf(ENTRANCE_MS / moment.stepMs, (to - from) / 2) + 1f
+            // For the rest of the time it is all there.
+            val longest = if (leavesToo) (to - from - 1) / 2 else (to - from) * 3 / 4
+            val length = minOf(entranceMs / moment.stepMs, longest) + 1f
             val entered = (moment.step - from + 1) / length
             return minOf(entered, if (leavesToo) (to - moment.step) / length else 1f, 1f)
         }
@@ -157,7 +172,7 @@ internal data class StickerLayer(
         val saved = canvas.save()
         canvas.translate(centerX, centerY)
         when (timing.entrance) {
-            Entrance.NONE, Entrance.FADE -> Unit
+            Entrance.NONE, Entrance.FADE, Entrance.TRACE -> Unit
             // A little larger than it is, before it settles.
             Entrance.GROW -> (1 - 2.7f * far + 1.7f * left * left).let { canvas.scale(it, it) }
             // From below the sticker.
@@ -170,7 +185,7 @@ internal data class StickerLayer(
         canvas.rotate(angle)
         val opacity = opacityPct / 100f * (if (timing.entrance == Entrance.FADE) shown else 1f)
         if (opacity < 1) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
-        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment))
+        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment), if (timing.entrance == Entrance.TRACE) shown else 1f)
         canvas.restoreToCount(saved)
     }
 
@@ -186,7 +201,6 @@ internal data class StickerLayer(
 
     companion object {
         val SIZES_PCT = 30..400
-        private const val ENTRANCE_MS = 400
 
         /** What is left free along the edges of a sticker. */
         fun marginOf(width: Float, height: Float) = sqrt(width * height) * 0.03f
@@ -220,7 +234,7 @@ internal data class StickerPhoto(
             override val height = tall.toFloat()
             override val padding = side * 0.04f
 
-            override fun draw(canvas: Canvas, ms: Int) {
+            override fun draw(canvas: Canvas, ms: Int, traced: Float) {
                 canvas.translate(-this.width / 2, -this.height / 2)
                 design.draw(canvas, this.width, this.height, picture.at(ms * speedPct / 100))
             }

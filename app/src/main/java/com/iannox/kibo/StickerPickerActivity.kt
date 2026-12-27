@@ -36,8 +36,10 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        // One at a time can be changed, and a video always needs its part chosen.
-        if (pictures.size > 1 || !KiboPrefs.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])) {
+        val asIs = if (pictures.size > 1) !KiboPrefs.STICKER_MANY.get(this)
+        // The part of a video always needs to be chosen.
+        else !KiboPrefs.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])
+        if (asIs) {
             // Nothing else tells that it is at work.
             if (pictures.any { Stickers.isVideo(this, it) }) {
                 Toast.makeText(this, AppLanguage.localize(this).getString(R.string.stickers_working), Toast.LENGTH_LONG).show()
@@ -45,11 +47,13 @@ class StickerPickerActivity : Activity() {
             addStickersAndFinish(pictures, folder)
             return
         }
-        // It comes back here, which holds the right to read the picture until then.
+        // It comes back here, which holds the right to read the pictures until then.
         startActivityForResult(
             Intent(this, StickerMakerActivity::class.java)
                 .putExtra(EXTRA_FOLDER, folder)
-                .apply { clipData = ClipData.newRawUri(null, pictures[0]) },
+                .apply {
+                    clipData = ClipData.newRawUri(null, pictures[0]).also { for (picture in pictures.drop(1)) it.addItem(ClipData.Item(picture)) }
+                },
             REQ_MAKE
         )
     }

@@ -17,10 +17,27 @@ internal class StickerProject(
     val caption: String
 ) {
     /** Into [folder], with the pictures of its layers. */
-    fun write(folder: File) = File(folder, FILE).writeText(
-        write(design).put("clip", clip?.let(::write)).put("caption", caption)
-            .put("layers", JSONArray(design.layers.mapIndexed { i, layer -> write(layer, folder, "layer$i") })).toString()
-    )
+    fun write(folder: File) = write { name, bytes -> File(folder, name).writeBytes(bytes) }
+
+    /** A file at a time, the one that tells of the others last. */
+    fun write(put: (name: String, bytes: ByteArray) -> Unit) {
+        val layers = design.layers.mapIndexed { i, layer ->
+            val picture = "layer$i"
+            (layer.content as? StickerPhoto)?.let { put(picture, it.picture.file) }
+            write(layer, picture)
+        }
+        put(FILE, write(design).put("clip", clip?.let(::write)).put("caption", caption).put("layers", JSONArray(layers)).toString().toByteArray())
+    }
+
+    /** Whether it makes nothing of a picture. */
+    val isEmpty get() = design.changesNothing && clip == null
+
+    val hasPhotos get() = design.layers.any { it.content is StickerPhoto }
+
+    fun withoutPhotos() = StickerProject(design.copy(layers = design.layers.filterNot { it.content is StickerPhoto }), clip, caption)
+
+    /** Whether all of it is as the editor could leave it: someone else may have written its file, for Kibo to stop at it. */
+    val isSound get() = isSound(design) && design.layers.size <= StickerDraft.MAX_LAYERS && design.layers.all(::isSound) && clip?.let(::isSound) != false
 
     companion object {
         const val FILE = "project.json"
@@ -77,18 +94,16 @@ internal class StickerProject(
             of.getInt("speedPct"), StickerClip.Order.valueOf(of.getString("order")), of.getInt("stepMs")
         )
 
-        private fun write(layer: StickerLayer, folder: File, picture: String) = JSONObject()
+        private fun write(layer: StickerLayer, picture: String) = JSONObject()
             .put("x", layer.x).put("y", layer.y).put("sizePct", layer.sizePct).put("angle", layer.angle).put("opacityPct", layer.opacityPct)
             .put("fromPct", layer.timing.fromPct).put("lengthPct", layer.timing.lengthPct)
-            .put("entrance", layer.timing.entrance.name).put("leavesToo", layer.timing.leavesToo)
+            .put("entrance", layer.timing.entrance.name).put("leavesToo", layer.timing.leavesToo).put("entranceMs", layer.timing.entranceMs)
             .apply {
                 when (val content = layer.content) {
                     is StickerText -> put("written", content.written).put("isEmoji", content.isEmoji).put("font", content.look.font)
                         .put("color", content.look.color).put("style", content.look.style.name).put("edge", content.look.edge).put("caps", content.look.caps)
-                    is StickerPhoto -> {
-                        File(folder, picture).writeBytes(content.picture.file)
+                    is StickerPhoto ->
                         put("picture", picture).put("kind", content.kind.name).put("speedPct", content.speedPct).put("design", write(content.design))
-                    }
                     is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
                 }
             }
@@ -111,13 +126,19 @@ internal class StickerProject(
                 else -> readText(of, typeface)
             },
             x = of.float("x"), y = of.float("y"), sizePct = of.getInt("sizePct"), angle = of.float("angle"), opacityPct = of.getInt("opacityPct"),
-            timing = StickerLayer.Timing(
-                of.getInt("fromPct"), of.getInt("lengthPct"), StickerLayer.Entrance.valueOf(of.getString("entrance")), of.getBoolean("leavesToo")
-            )
+            timing = readTiming(of)
         )
 
+        private fun readTiming(of: JSONObject): StickerLayer.Timing {
+            val entrance = StickerLayer.Entrance.valueOf(of.getString("entrance"))
+            // Until 0.67.0 they all took the same.
+            val entranceMs = of.optInt("entranceMs", entrance.usualMs)
+            return StickerLayer.Timing(of.getInt("fromPct"), of.getInt("lengthPct"), entrance, of.getBoolean("leavesToo"), entranceMs)
+        }
+
+        // Only its name: in a file someone else made, it may be a path to what Kibo keeps elsewhere.
         private fun readPhoto(of: JSONObject, folder: File) = StickerPhoto(
-            LayerPicture(File(folder, of.getString("picture")).readBytes()), readKind(of), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
+            LayerPicture(File(folder, File(of.getString("picture")).name).readBytes()), readKind(of), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
         )
 
         // Until 0.66.0 it only told whether it was a sticker.
@@ -131,6 +152,32 @@ internal class StickerProject(
             )
             return StickerText(of.getString("written"), look, of.getBoolean("isEmoji"))
         }
+
+        private fun isSound(design: StickerDesign) = design.borderPct in 0..10 && design.turn.quarters in 0..3 &&
+            design.tone.run { listOf(brightness, contrast, saturation) }.all { it in -100..100 } && when (val cut = design.cut) {
+                StickerCut.Whole -> true
+                is StickerCut.Frame -> cut.x in 0f..1f && cut.y in 0f..1f && cut.zoom in 1f..StickerCut.MAX_ZOOM
+                is StickerCut.Outline -> cut.xs.size == cut.ys.size && (cut.xs + cut.ys).all { it in 0f..1f } && StickerCut.Outline.of(cut.xs, cut.ys) != null
+            }
+
+        private fun isSound(layer: StickerLayer) = layer.sizePct in StickerLayer.SIZES_PCT && layer.opacityPct in 0..100 &&
+            // A drawing may have its middle past the edges.
+            layer.x in -10f..10f && layer.y in -10f..10f && layer.angle in -360f..360f &&
+            layer.timing.run { fromPct in 0..100 && lengthPct in 1..100 && entranceMs in 1..StickerClip.MAX_MS } &&
+            when (val content = layer.content) {
+                is StickerText -> content.written.length <= StickerText.MAX_LENGTH
+                is StickerPhoto -> content.speedPct in 0..200 && isSound(content.design)
+                is StickerDrawing -> isNear(content.middleX) && isNear(content.middleY) && content.strokes.all(::isSound)
+            }
+
+        private fun isSound(stroke: Stroke) =
+            stroke.xs.size > 0 && stroke.width > 0 && isNear(stroke.width) && (0 until stroke.xs.size).all { isNear(stroke.xs[it]) && isNear(stroke.ys[it]) }
+
+        /** In the units of a drawing: the smallest layer has the furthest points, some thousands off. */
+        private fun isNear(units: Float) = units in -50_000f..50_000f
+
+        private fun isSound(clip: StickerClip) =
+            clip.fromMs >= 0 && clip.lengthMs in 1..2 * StickerClip.MAX_MS && clip.speedPct in 10..400 && clip.stepMs in 20..500
 
         private fun JSONObject.float(name: String) = getDouble(name).toFloat()
 

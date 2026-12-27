@@ -53,25 +53,56 @@ private fun SettingsActivity.createBackupSection() = titledSection(
 private fun SettingsActivity.createStickerBackupSection() = titledSection(
     R.string.sticker_backup, R.string.sticker_backup_desc,
     actionButton(getString(R.string.export_stickers)) {
-        if (Stickers.files(this).isEmpty()) showNotice(getString(R.string.no_stickers_yet), NoticeTone.INFO)
-        else createFile("kibo_stickers.zip", StickerArchive.MIME, REQ_EXPORT_STICKERS)
+        when {
+            StickerTemplates.all(this).isNotEmpty() -> askStickersToExport()
+            Stickers.files(this).isEmpty() -> showNotice(getString(R.string.no_stickers_yet), NoticeTone.INFO)
+            else -> createFile(STICKERS_FILE, StickerArchive.MIME, REQ_EXPORT_STICKERS)
+        }
     },
     actionButton(getString(R.string.import_stickers), accent = false) { openFile(REQ_IMPORT_STICKERS) },
     topDp = 0
 )
 
+private fun SettingsActivity.askStickersToExport() {
+    lateinit var photos: View
+    val withTemplates = materialSwitch(KiboPrefs.BACKUP_TEMPLATES.get(this)) { photos.isVisible = it }
+    val withPhotos = materialSwitch(KiboPrefs.BACKUP_TEMPLATE_PHOTOS.get(this)) {}
+    photos = toggleRow(R.string.backup_template_photos, R.string.backup_template_photos_desc, withPhotos)
+    photos.isVisible = withTemplates.isChecked
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.export_stickers))
+        .setView(column {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(toggleRow(R.string.backup_templates, R.string.backup_templates_desc, withTemplates))
+            addView(photos, fullWidth().apply { topMargin = dp(12) })
+        })
+        .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
+            KiboPrefs.BACKUP_TEMPLATES.set(this, withTemplates.isChecked)
+            KiboPrefs.BACKUP_TEMPLATE_PHOTOS.set(this, withPhotos.isChecked)
+            if (!withTemplates.isChecked && Stickers.files(this).isEmpty()) showNotice(getString(R.string.no_stickers_yet), NoticeTone.INFO)
+            else createFile(STICKERS_FILE, StickerArchive.MIME, REQ_EXPORT_STICKERS)
+        }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
+}
+
 internal fun SettingsActivity.exportStickersTo(uri: Uri) = inBackground({
-    contentResolver.openOutputStream(uri, OVERWRITE)?.use { StickerArchive.write(this, it) }
+    // The last ones made come first, also where they are added one by one.
+    val templates = if (KiboPrefs.BACKUP_TEMPLATES.get(this)) StickerTemplates.all(this).asReversed() else emptyList()
+    contentResolver.openOutputStream(uri, OVERWRITE)?.use {
+        StickerArchive.write(this, it, templates = templates, withPhotos = KiboPrefs.BACKUP_TEMPLATE_PHOTOS.get(this))
+    }
 }) { noticeSaved(it != null, getString(R.string.stickers_exported)) }
+
+private const val STICKERS_FILE = "kibo_stickers.zip"
 
 internal fun SettingsActivity.importStickersFrom(uri: Uri) = inBackground({
     contentResolver.openInputStream(uri)?.use { StickerArchive.read(this, it) }
 }) { result ->
     when {
-        result == null || result.added + result.alreadyHere == 0 ->
+        result == null || result.isEmpty ->
             showNotice(getString(R.string.no_stickers_in_file), NoticeTone.ERROR, title = getString(R.string.import_failed))
-        result.added == 0 -> showNotice(getString(R.string.stickers_all_here), NoticeTone.INFO)
-        else -> showNotice(resources.getQuantityString(R.plurals.stickers_imported, result.added, result.added), NoticeTone.SUCCESS)
+        else -> showNotice(result.tell(this), if (result.addsNothing) NoticeTone.INFO else NoticeTone.SUCCESS)
     }
 }
 

@@ -69,6 +69,29 @@ class StickerDrawingTest {
         assertFalse((drawn.content as StickerDrawing).isBlank)
     }
 
+    private fun line(length: Float, brush: Brush = Brush.PEN) = Stroke(0, 10f, brush).apply {
+        add(0f, 0f)
+        add(length, 0f)
+    }
+
+    @Test
+    fun strokesAreTracedOneAfterTheOther() {
+        // With their width, which even a dot takes: 40, 10 and 50.
+        val strokes = listOf(line(30f), line(0f), line(40f))
+        assertEquals(listOf(0f, 0f, 0f), strokes.partsAt(0f))
+        assertEquals(listOf(0.5f, 0f, 0f), strokes.partsAt(0.2f))
+        assertEquals(listOf(1f, 0.5f, 0f), strokes.partsAt(0.45f))
+        assertEquals(listOf(1f, 1f, 0.5f), strokes.partsAt(0.75f))
+        assertEquals(listOf(1f, 1f, 1f), strokes.partsAt(1f))
+    }
+
+    @Test
+    fun whatAnEraserTookIsNeverTraced() {
+        val strokes = listOf(line(90f), line(500f, Brush.ERASER), line(90f))
+        assertEquals("it takes no time", listOf(1f, 1f, 0f), strokes.partsAt(0.5f))
+        assertEquals(listOf(0.5f, 1f, 0f), strokes.partsAt(0.25f))
+    }
+
     @Test
     fun aFingerGoesOnWithoutTheCopy() {
         val stroke = Stroke(0, 10f).apply { add(1f, 2f) }

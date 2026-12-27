@@ -50,7 +50,7 @@ class StickerProjectTest {
 
     @Test
     fun soDoALayerAndItsPicture() {
-        val timing = StickerLayer.Timing(10, 60, StickerLayer.Entrance.SPIN, leavesToo = true)
+        val timing = StickerLayer.Timing(10, 60, StickerLayer.Entrance.SPIN, leavesToo = true, entranceMs = 1400)
         val photo = StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), StickerPhoto.Kind.VIDEO, StickerDesign(borderPct = 2), speedPct = 50)
         val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing)
         val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
@@ -86,6 +86,37 @@ class StickerProjectTest {
         }
         assertEquals(StickerPhoto.Kind.STICKER, kindIn(new.replace("\"kind\":\"PHOTO\"", "\"isSticker\":true")))
         assertEquals(StickerPhoto.Kind.PHOTO, kindIn(new.replace("\"kind\":\"PHOTO\"", "\"isSticker\":false")))
+    }
+
+    @Test
+    fun anEntranceOfTheFirstProjectsTakesTheUsualTime() {
+        reopened(StickerDesign(layers = listOf(StickerLayer(StickerDrawing(), timing = StickerLayer.Timing(entrance = StickerLayer.Entrance.GROW, entranceMs = 3000)))))
+        val file = File(files.root, StickerProject.FILE)
+        val new = file.readText()
+        file.writeText(new.replace(Regex(",?\"entranceMs\":3000"), ""))
+        assertEquals(StickerLayer.Entrance.GROW.usualMs, read()!!.design.layers.single().timing.entranceMs)
+    }
+
+    @Test
+    fun onlyWhatTheEditorCouldLeaveIsSound() {
+        fun sound(design: StickerDesign, clip: StickerClip? = null) = StickerProject(design, clip, "").isSound
+        fun sound(content: StickerLayer.Content, change: StickerLayer.() -> StickerLayer = { this }) =
+            sound(StickerDesign(layers = listOf(StickerLayer(content).change())))
+        val line = Stroke(0, 10f).apply { add(1f, 1f) }
+        val photo = StickerPhoto(LayerPicture(byteArrayOf(1)), StickerPhoto.Kind.PHOTO)
+        assertEquals(true, sound(StickerDesign(StickerCut.Frame(StickerCut.FrameShape.STAR), borderPct = 10), StickerClip(lengthMs = 80)))
+        assertEquals(true, sound(StickerDrawing(listOf(line))) { copy(sizePct = 400, x = -0.1f) })
+        assertEquals(true, sound(photo))
+        assertEquals("a stroke without points", false, sound(StickerDrawing(listOf(Stroke(0, 10f)))))
+        assertEquals("ink nowhere", false, sound(StickerDrawing(listOf(Stroke(0, 10f).apply { add(Float.NaN, 0f) }))))
+        assertEquals(false, sound(StickerDrawing()) { copy(sizePct = 100_000) })
+        assertEquals(false, sound(StickerDrawing()) { copy(x = Float.NaN) })
+        assertEquals(false, sound(photo.copy(design = StickerDesign(borderPct = 5000))))
+        assertEquals(false, sound(StickerDesign(layers = List(11) { StickerLayer(StickerDrawing()) })))
+        assertEquals(false, sound(StickerDesign(StickerCut.Outline(floatArrayOf(), floatArrayOf()))))
+        val farOutline = StickerCut.Outline(floatArrayOf(0f, 1f, Float.NaN), floatArrayOf(0f, 1e9f, 1f))
+        assertEquals("around nothing in the picture", false, sound(photo.copy(design = StickerDesign(farOutline))))
+        assertEquals("it would never end", false, sound(StickerDesign(), StickerClip(stepMs = 0)))
     }
 
     @Test

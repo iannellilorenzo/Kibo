@@ -94,6 +94,7 @@
     <string name="sticker_folder">Folder</string>
     <string name="sticker_folder_desc">Where to put it, besides all the stickers</string>
     <string name="sticker_folder_none">None</string>
+    <string name="stickers_together">What you do here goes on all of them:</string>
     <string name="sticker_shape_whole">Whole</string>
     <string name="sticker_shape_square">Square</string>
     <string name="sticker_shape_round">Round</string>
@@ -168,7 +169,7 @@
     <string name="ink_color">Color</string>
     <string name="ink_width">Thickness</string>
     <string name="ink_width_desc">Of the next strokes</string>
-    <string name="templates_desc">Texts, layers, border, colors and motion, ready for any picture. Tap one to use it, hold it to delete it</string>
+    <string name="templates_desc">Texts, layers, border, colors and motion, ready for any picture. Tap one to use it, hold it to share or delete it</string>
     <string name="templates_none">None yet: make a sticker as you like it and save it here</string>
     <string name="template_save">Save this one as a template</string>
     <string name="template_saved">Template saved</string>
@@ -181,6 +182,20 @@
     <string name="template_replace_message">It takes the place of the layers there are now</string>
     <string name="template_use">Use it</string>
     <string name="template_delete">Delete this template?</string>
+    <string name="template">template</string>
+    <string name="template_share">Share this template?</string>
+    <string name="template_share_desc">It goes as a file: whoever has Kibo opens it, and finds it among their templates</string>
+    <string name="template_photos">Also the photos in it</string>
+    <string name="template_photos_desc">The photos, videos and stickers laid over it: who receives it will see them</string>
+    <string name="template_only_photos">Without its photos there is nothing left to share</string>
+    <string name="template_add">Add this template?</string>
+    <string name="template_add_desc">It will be in Templates whenever you make a sticker</string>
+    <string name="templates_all_here">Already among your templates</string>
+    <string name="templates_left_out">Kibo keeps up to %1$d templates: delete some to add the others</string>
+    <string name="backup_templates">Also the templates</string>
+    <string name="backup_templates_desc">The ones you saved in the sticker editor</string>
+    <string name="backup_template_photos">Also the photos in them</string>
+    <string name="backup_template_photos_desc">The photos, videos and stickers laid over them. The file gets larger</string>
     <string name="layer_size">Size</string>
     <string name="layer_size_desc">It shrinks by itself if there is no room</string>
     <string name="layer_size_photo_desc">It can also go past the edges</string>
@@ -205,6 +220,9 @@
     <string name="entrance_grow">Pop</string>
     <string name="entrance_slide">Slide</string>
     <string name="entrance_spin">Spin</string>
+    <string name="entrance_trace">Draws itself</string>
+    <string name="entrance_length">How long it takes</string>
+    <string name="entrance_length_desc">At most three quarters of the time the layer is seen, or half if it leaves the same way</string>
     <string name="entrance_leaves">Leaves the same way</string>
     <string name="entrance_leaves_desc">The same animation, backward, before it goes away</string>
     <string name="place_top">Top</string>
@@ -437,12 +455,12 @@
     <string name="not_saved">Not saved</string>
     <string name="not_a_backup">This file is not a Kibo settings backup, so nothing was changed.</string>
     <string name="sticker_backup">Stickers</string>
-    <string name="sticker_backup_desc">Save every sticker and folder to a single ZIP file, and bring them to another phone. What is already there stays</string>
+    <string name="sticker_backup_desc">Save every sticker, folder and template to a single ZIP file, and bring them to another phone. What is already there stays</string>
     <string name="export_stickers">Export stickers</string>
     <string name="import_stickers">Import stickers</string>
     <string name="stickers_exported">Stickers exported</string>
     <string name="no_stickers_yet">There are no stickers to export yet</string>
-    <string name="no_stickers_in_file">There are no pictures in this file. Pick a ZIP exported by Kibo</string>
+    <string name="no_stickers_in_file">There are no stickers in this file. Pick a ZIP exported by Kibo</string>
     <string name="stickers_all_here">All these stickers were already here</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
@@ -762,6 +780,8 @@
     <string name="stickers_last_used">Last used</string>
     <string name="sticker_text">Edit new stickers</string>
     <string name="sticker_text_desc">Picking a single photo, GIF or video lets you cut it, write on it, change its colors and more</string>
+    <string name="sticker_many">Edit many pictures together</string>
+    <string name="sticker_many_desc">Picking more than one opens the editor, and a template, a shape or a text goes on all of them. When off, they become stickers right away</string>
     <string name="sticker_draw">Draw stickers</string>
     <string name="sticker_draw_desc">A pencil among the stickers opens a sheet to draw one with a finger</string>
     <string name="sticker_sound_send">Send stickers with their sound</string>
@@ -944,6 +964,14 @@
     <plurals name="stickers_imported">
         <item quantity="one">One sticker added</item>
         <item quantity="other">%d stickers added</item>
+    </plurals>
+    <plurals name="pack_templates">
+        <item quantity="one">One template</item>
+        <item quantity="other">%d templates</item>
+    </plurals>
+    <plurals name="templates_imported">
+        <item quantity="one">One template added</item>
+        <item quantity="other">%d templates added</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">A picture could not be added</item>

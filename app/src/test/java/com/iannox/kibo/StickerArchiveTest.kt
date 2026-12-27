@@ -103,7 +103,7 @@ class StickerArchiveTest {
 
     @Test
     fun whatAPackHasIsToldBeforeItIsAdded() {
-        val contents = StickerArchive.peek(packed().inputStream(), shown = 1)!!
+        val contents = StickerArchive.peek(phone("new"), packed().inputStream(), shown = 1)!!
         assertEquals("🐱", contents.emoji)
         assertEquals(2, contents.stickers)
         assertEquals(listOf("cat"), contents.pictures.map { it.decodeToString() })
@@ -126,8 +126,8 @@ class StickerArchiveTest {
 
     @Test
     fun anyOtherZipIsNotAPack() {
-        assertEquals(null, StickerArchive.peek(zip("a.webp" to "cat").inputStream(), shown = 1))
-        assertEquals(null, StickerArchive.peek("not a zip".byteInputStream(), shown = 1))
+        assertEquals(null, StickerArchive.peek(phone("new"), zip("a.webp" to "cat").inputStream(), shown = 1))
+        assertEquals(null, StickerArchive.peek(phone("other"), "not a zip".byteInputStream(), shown = 1))
     }
 
     @Test
@@ -200,6 +200,109 @@ class StickerArchiveTest {
             assertEquals("Rex!", StickerCaptions.of(this, "9.webp"))
             assertEquals(listOf("dog"), contents(trips.id))
             assertEquals(listOf("rex"), StickerWords.of(this, "9.webp"))
+        }
+    }
+
+    private fun template(borderPct: Int, vararg layers: StickerLayer) =
+        StickerProject(StickerDesign(borderPct = borderPct, layers = layers.toList()), clip = null, caption = "")
+
+    private val drawn get() = StickerLayer(StickerDrawing(listOf(Stroke(7, 10f).apply { add(1f, 2f) })))
+    private val photo get() = StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), StickerPhoto.Kind.PHOTO))
+
+    private fun FakeContext.borders() = StickerTemplates.all(this).map { StickerTemplates.kept(this, it)!!.design.borderPct }
+
+    private fun FakeContext.exportTemplates(withPhotos: Boolean = true) = ByteArrayOutputStream().also {
+        StickerArchive.write(this, it, templates = StickerTemplates.all(this).asReversed(), withPhotos = withPhotos)
+    }.toByteArray()
+
+    private fun StickerTemplates.Kept.counts() = listOf(added, alreadyHere, leftOut)
+
+    @Test
+    fun templatesGoWithTheStickersAndKeepTheirOrder() {
+        val zip = phone("old").run {
+            sticker("1.webp", "cat", 100 * day)
+            StickerTemplates.add(this, template(1, photo))
+            StickerTemplates.add(this, template(2, drawn))
+            assertEquals("made at once, the last one still comes first", listOf(2, 1), borders())
+            exportTemplates()
+        }
+        with(phone("new")) {
+            StickerTemplates.add(this, template(2, drawn))
+            val result = import(zip)
+            assertEquals("their pictures are no stickers", listOf("cat"), contents())
+            assertEquals(listOf(1, 1, 0), result.templates.counts())
+            assertEquals(setOf(1, 2), borders().toSet())
+            assertEquals("a second time adds nothing", listOf(0, 2, 0), import(zip).templates.counts())
+            assertEquals("nothing is left behind", emptyList<String>(), cacheDir.list().orEmpty().toList())
+        }
+    }
+
+    @Test
+    fun theirPhotosMayStayHere() {
+        val zip = phone("old").run {
+            StickerTemplates.add(this, template(1, photo, drawn))
+            // Nothing is left of it.
+            StickerTemplates.add(this, template(0, photo))
+            exportTemplates(withPhotos = false)
+        }
+        assertTrue("layer0" !in zip.toString(Charsets.ISO_8859_1))
+        with(phone("new")) {
+            import(zip)
+            val layers = StickerTemplates.kept(this, StickerTemplates.all(this).single())!!.design.layers
+            assertTrue(layers.single().content is StickerDrawing)
+        }
+    }
+
+    @Test
+    fun thereIsRoomForSomeTemplatesOnly() {
+        val zip = phone("old").run {
+            for (i in 1..3) StickerTemplates.add(this, template(i))
+            exportTemplates()
+        }
+        with(phone("new")) {
+            repeat(StickerTemplates.MAX - 1) { StickerTemplates.add(this, template(9)) }
+            assertEquals(listOf(1, 0, 2), import(zip).templates.counts())
+            assertEquals(StickerTemplates.MAX, StickerTemplates.all(this).size)
+        }
+    }
+
+    @Test
+    fun aFileWithATemplateOnlyIsAPackToo() = with(phone("new")) {
+        val file = StickerArchive.prepare(this, "template", template(4, drawn))!!.readBytes()
+        val contents = StickerArchive.peek(this, file.inputStream(), shown = 1)!!
+        assertEquals(listOf(0, 1), listOf(contents.stickers, contents.templates))
+        assertEquals(4, contents.designs.single().borderPct)
+        assertEquals(listOf(1, 0, 0), import(file).templates.counts())
+    }
+
+    @Test
+    fun brokenTemplatesAreLeftOut() {
+        val good = phone("old").run {
+            StickerTemplates.add(this, template(3))
+            File(filesDir, "sticker_templates/${StickerTemplates.all(this).single()}/project.json").readText()
+        }
+        val index = "stickers.json" to """{"format":"kibo-stickers"}"""
+        val zip = zip(
+            index, "templates/0/project.json" to "{", "templates/1/project.json" to good.replace("\"borderPct\":3", "\"borderPct\":3000"),
+            "templates/2/layer0" to "a picture alone", "templates/3/../../../stolen" to "not a picture", "templates/4/project.json" to good
+        )
+        with(phone("new")) {
+            assertEquals(listOf(1, 0, 0), import(zip).templates.counts())
+            assertEquals(listOf(3), borders())
+            assertTrue(File(filesDir.parentFile, "stolen").exists().not())
+        }
+    }
+
+    @Test
+    fun aTemplateTakesNoPictureFromElsewhere() {
+        val project = phone("old").run {
+            StickerTemplates.add(this, template(1, photo))
+            File(filesDir, "sticker_templates/${StickerTemplates.all(this).single()}/project.json").readText()
+        }
+        with(phone("new")) {
+            sticker("1.webp", "private", 100 * day)
+            val zip = zip("templates/0/project.json" to project.replace("\"layer0\"", "\"../../../stickers/1.webp\""))
+            assertEquals(listOf(0, 0, 0), import(zip).templates.counts())
         }
     }
 

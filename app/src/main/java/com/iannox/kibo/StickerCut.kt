@@ -146,6 +146,6 @@ internal sealed interface StickerCut {
     }
 
     companion object {
-        private const val MAX_ZOOM = 5f
+        const val MAX_ZOOM = 5f
     }
 }

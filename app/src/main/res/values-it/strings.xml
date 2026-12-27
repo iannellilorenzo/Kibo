@@ -93,6 +93,7 @@
     <string name="sticker_folder">Cartella</string>
     <string name="sticker_folder_desc">Dove metterlo, oltre che tra tutti gli sticker</string>
     <string name="sticker_folder_none">Nessuna</string>
+    <string name="stickers_together">Quello che fai qui va su tutti:</string>
     <string name="sticker_shape_whole">Intera</string>
     <string name="sticker_shape_square">Quadrata</string>
     <string name="sticker_shape_round">Tonda</string>
@@ -167,7 +168,7 @@
     <string name="ink_color">Colore</string>
     <string name="ink_width">Spessore</string>
     <string name="ink_width_desc">Dei prossimi tratti</string>
-    <string name="templates_desc">Scritte, livelli, bordo, colori e movimento, pronti per qualsiasi foto. Tocca un modello per usarlo, tienilo premuto per eliminarlo</string>
+    <string name="templates_desc">Scritte, livelli, bordo, colori e movimento, pronti per qualsiasi foto. Tocca un modello per usarlo, tienilo premuto per condividerlo o eliminarlo</string>
     <string name="templates_none">Non ce ne sono ancora: prepara uno sticker come ti piace e salvalo qui</string>
     <string name="template_save">Salva questo come modello</string>
     <string name="template_saved">Modello salvato</string>
@@ -180,6 +181,20 @@
     <string name="template_replace_message">Prende il posto dei livelli che ci sono adesso</string>
     <string name="template_use">Usa</string>
     <string name="template_delete">Eliminare questo modello?</string>
+    <string name="template">modello</string>
+    <string name="template_share">Condividere questo modello?</string>
+    <string name="template_share_desc">Parte come file: chi ha Kibo lo apre e lo ritrova tra i suoi modelli</string>
+    <string name="template_photos">Anche le foto che contiene</string>
+    <string name="template_photos_desc">Le foto, i video e gli sticker messi sopra: chi lo riceve li vedrà</string>
+    <string name="template_only_photos">Senza le sue foto non resta niente da condividere</string>
+    <string name="template_add">Aggiungere questo modello?</string>
+    <string name="template_add_desc">Lo troverai in Modelli quando prepari uno sticker</string>
+    <string name="templates_all_here">Già tra i tuoi modelli</string>
+    <string name="templates_left_out">Kibo tiene al massimo %1$d modelli: eliminane qualcuno per aggiungere gli altri</string>
+    <string name="backup_templates">Anche i modelli</string>
+    <string name="backup_templates_desc">Quelli che hai salvato nell\'editor degli sticker</string>
+    <string name="backup_template_photos">Anche le foto che contengono</string>
+    <string name="backup_template_photos_desc">Le foto, i video e gli sticker messi sopra. Il file pesa di più</string>
     <string name="layer_size">Grandezza</string>
     <string name="layer_size_desc">Se non c\'è posto si stringe da solo</string>
     <string name="layer_size_photo_desc">Può anche uscire dai bordi</string>
@@ -204,6 +219,9 @@
     <string name="entrance_grow">Cresce</string>
     <string name="entrance_slide">Sale</string>
     <string name="entrance_spin">Gira</string>
+    <string name="entrance_trace">Si disegna</string>
+    <string name="entrance_length">Quanto ci mette</string>
+    <string name="entrance_length_desc">Al massimo tre quarti del tempo in cui il livello si vede, o metà se esce allo stesso modo</string>
     <string name="entrance_leaves">Esce allo stesso modo</string>
     <string name="entrance_leaves_desc">La stessa animazione al contrario, prima di sparire</string>
     <string name="place_top">In alto</string>
@@ -436,12 +454,12 @@
     <string name="not_saved">Non salvato</string>
     <string name="not_a_backup">Questo file non è un backup delle impostazioni di Kibo, quindi non è cambiato nulla.</string>
     <string name="sticker_backup">Sticker</string>
-    <string name="sticker_backup_desc">Salva tutti gli sticker e le cartelle in un unico file ZIP, per portarli su un altro telefono. Quelli che ci sono già restano</string>
+    <string name="sticker_backup_desc">Salva tutti gli sticker, le cartelle e i modelli in un unico file ZIP, per portarli su un altro telefono. Quelli che ci sono già restano</string>
     <string name="export_stickers">Esporta sticker</string>
     <string name="import_stickers">Importa sticker</string>
     <string name="stickers_exported">Sticker esportati</string>
     <string name="no_stickers_yet">Non c\'è ancora nessuno sticker da esportare</string>
-    <string name="no_stickers_in_file">In questo file non ci sono immagini. Scegli uno ZIP esportato da Kibo</string>
+    <string name="no_stickers_in_file">In questo file non ci sono sticker. Scegli uno ZIP esportato da Kibo</string>
     <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
@@ -761,6 +779,8 @@
     <string name="stickers_last_used">Ultimi usati</string>
     <string name="sticker_text">Ritocca i nuovi sticker</string>
     <string name="sticker_text_desc">Scegliendo una sola foto, GIF o video puoi ritagliarla, scriverci sopra, cambiarne i colori e altro</string>
+    <string name="sticker_many">Ritocca più foto insieme</string>
+    <string name="sticker_many_desc">Scegliendone più di una si apre l\'editor: un modello, una forma o una scritta vanno su tutte. Se lo spegni, diventano subito sticker</string>
     <string name="sticker_draw">Disegna sticker</string>
     <string name="sticker_draw_desc">Una matita tra gli sticker apre un foglio per disegnarne uno con il dito</string>
     <string name="sticker_sound_send">Invia gli sticker con il loro audio</string>
@@ -943,6 +963,14 @@
     <plurals name="stickers_imported">
         <item quantity="one">Uno sticker aggiunto</item>
         <item quantity="other">%d sticker aggiunti</item>
+    </plurals>
+    <plurals name="pack_templates">
+        <item quantity="one">Un modello</item>
+        <item quantity="other">%d modelli</item>
+    </plurals>
+    <plurals name="templates_imported">
+        <item quantity="one">Un modello aggiunto</item>
+        <item quantity="other">%d modelli aggiunti</item>
     </plurals>
     <plurals name="stickers_refused">
         <item quantity="one">Una foto non è stata aggiunta</item>

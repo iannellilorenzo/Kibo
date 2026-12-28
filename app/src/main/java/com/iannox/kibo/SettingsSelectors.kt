@@ -98,6 +98,21 @@ internal fun Context.segmentedSelector(
     return bar
 }
 
+/** A titled [segmentedSelector], of values and the strings that name them. */
+internal fun Context.choiceSection(
+    title: Int,
+    subtitle: Int,
+    setting: KiboPrefs.IntSetting,
+    vararg options: Pair<Int, Int>,
+    topDp: Int = 8,
+    onPick: () -> Unit = {}
+) = titledSection(
+    title, subtitle,
+    segmentedSelector(setting, options.map { (value, name) -> value to getString(name) }, onPick),
+    topDp = topDp,
+    bottomDp = 6
+)
+
 /** The [presets] for a color [setting], and a button that opens the full picker. */
 internal fun Context.colorSwatches(
     dialogTitle: Int,

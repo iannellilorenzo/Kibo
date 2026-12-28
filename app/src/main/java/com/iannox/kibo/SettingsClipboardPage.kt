@@ -4,18 +4,31 @@ import android.graphics.Typeface
 import android.view.View
 import android.widget.LinearLayout
 
-internal fun SettingsActivity.createClipboardCard(): View = lockableCard(
-    title = R.string.page_clipboard,
-    icon = R.drawable.ic_tb_clipboard,
-    summary = R.string.page_clipboard_summary,
-    body = column {
+internal fun SettingsActivity.createClipboardCard(): View {
+    val rows = DependentRows()
+    val body = column {
         addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, KiboPrefs.CLIPBOARD_SUGGESTION))
         addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, KiboPrefs.CLIPBOARD_PIECES))
         addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, KiboPrefs.CLIPBOARD_CODES))
         addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, KiboPrefs.CLEAN_LINKS))
         addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, KiboPrefs.CLIP_ACTIONS))
-        addGroup(*createEventRows())
-        addGroup(*createEditRows())
+        addGroup(
+            choiceSection(
+                R.string.clip_events, R.string.clip_events_desc, KiboPrefs.CLIP_EVENTS,
+                KiboPrefs.EVENTS_NEVER to R.string.clip_events_off,
+                KiboPrefs.EVENTS_WHEN_HELD to R.string.clip_events_menu,
+                KiboPrefs.EVENTS_IN_BAR to R.string.clip_events_bar,
+                topDp = 0,
+                onPick = rows::refresh
+            ),
+            rows.add(titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
+                KiboPrefs.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
+            ), bottomDp = 6)) { KiboPrefs.CLIP_EVENTS.get(context) != KiboPrefs.EVENTS_NEVER }
+        )
+        addGroup(
+            switchRow(R.string.clip_edits, R.string.clip_edits_desc, KiboPrefs.CLIP_EDIT) { rows.refresh() },
+            rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, KiboPrefs.CLIP_EDIT_KEEP)) { KiboPrefs.CLIP_EDIT.get(context) }
+        )
         addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
         addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
             listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
@@ -32,33 +45,15 @@ internal fun SettingsActivity.createClipboardCard(): View = lockableCard(
             R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
             KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
         ))
-    },
-    group = KiboPrefs.SettingsGroup.CLIPBOARD
-)
-
-private fun SettingsActivity.createEventRows(): Array<View> {
-    val length = titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
-        KiboPrefs.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
-    ), bottomDp = 6)
-    fun refresh() = length.setTreeEnabled(KiboPrefs.CLIP_EVENTS.get(this) != KiboPrefs.EVENTS_NEVER)
-    val events = titledSection(R.string.clip_events, R.string.clip_events_desc, segmentedSelector(
-        KiboPrefs.CLIP_EVENTS,
-        listOf(
-            KiboPrefs.EVENTS_NEVER to getString(R.string.clip_events_off),
-            KiboPrefs.EVENTS_WHEN_HELD to getString(R.string.clip_events_menu),
-            KiboPrefs.EVENTS_IN_BAR to getString(R.string.clip_events_bar)
-        ),
-        onPick = ::refresh
-    ), topDp = 0, bottomDp = 6)
-    refresh()
-    return arrayOf(events, length)
-}
-
-private fun SettingsActivity.createEditRows(): Array<View> {
-    val keep = switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, KiboPrefs.CLIP_EDIT_KEEP)
-    val edit = switchRow(R.string.clip_edits, R.string.clip_edits_desc, KiboPrefs.CLIP_EDIT) { keep.setTreeEnabled(it) }
-    keep.setTreeEnabled(KiboPrefs.CLIP_EDIT.get(this))
-    return arrayOf(edit, keep)
+    }
+    return lockableCard(
+        title = R.string.page_clipboard,
+        icon = R.drawable.ic_tb_clipboard,
+        summary = R.string.page_clipboard_summary,
+        body = body,
+        group = KiboPrefs.SettingsGroup.CLIPBOARD,
+        refreshRows = rows::refresh
+    )
 }
 
 /** The clipboard panel changes them too, while this page is out of sight. */

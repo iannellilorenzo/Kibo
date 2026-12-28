@@ -12,6 +12,17 @@ import android.widget.PopupWindow
 internal fun SettingsActivity.plainCard(title: Int, icon: Int, summary: Int, body: LinearLayout): View =
     card(title, icon, summary, body, menu = null)
 
+/** The rows of a page that mean something only while other settings say so. */
+internal class DependentRows {
+    private val rules = ArrayList<Pair<View, () -> Boolean>>()
+
+    fun <V : View> add(row: V, applies: () -> Boolean): V = row.also { rules += it to applies }
+
+    fun refresh() {
+        for ((row, applies) in rules) row.setTreeEnabled(applies())
+    }
+}
+
 /**
  * [refreshRows] sets what depends on other settings and on the theme. It runs whenever either may have
  * changed, and may enable rows: a locked page is disabled again after it.

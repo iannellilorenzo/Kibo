@@ -74,17 +74,11 @@ private fun SettingsActivity.askDeleteProjects() {
         .showStyled()
 }
 
-private fun SettingsActivity.createEmojiKeySection() = titledSection(
-    R.string.emoji_key, R.string.emoji_key_desc,
-    segmentedSelector(
-        KiboPrefs.EMOJI_KEY_PLACEMENT,
-        listOf(
-            KiboPrefs.EMOJI_KEY_COMMA to getString(R.string.emoji_key_comma),
-            KiboPrefs.EMOJI_KEY_OWN to getString(R.string.emoji_key_own),
-            KiboPrefs.EMOJI_KEY_NONE to getString(R.string.emoji_key_none)
-        )
-    ),
-    bottomDp = 6
+private fun SettingsActivity.createEmojiKeySection() = choiceSection(
+    R.string.emoji_key, R.string.emoji_key_desc, KiboPrefs.EMOJI_KEY_PLACEMENT,
+    KiboPrefs.EMOJI_KEY_COMMA to R.string.emoji_key_comma,
+    KiboPrefs.EMOJI_KEY_OWN to R.string.emoji_key_own,
+    KiboPrefs.EMOJI_KEY_NONE to R.string.emoji_key_none
 )
 
 private fun SettingsActivity.createSkinToneSection() = titledSection(
@@ -96,16 +90,10 @@ private fun SettingsActivity.createSkinToneSection() = titledSection(
     bottomDp = 6
 )
 
-private fun SettingsActivity.createStickerOrderSection() = titledSection(
-    R.string.sticker_order, R.string.sticker_order_desc,
-    segmentedSelector(
-        KiboPrefs.STICKER_ORDER,
-        listOf(
-            KiboPrefs.STICKERS_MOST_USED to getString(R.string.stickers_most_used),
-            KiboPrefs.STICKERS_LAST_USED to getString(R.string.stickers_last_used)
-        )
-    ),
-    bottomDp = 6
+private fun SettingsActivity.createStickerOrderSection() = choiceSection(
+    R.string.sticker_order, R.string.sticker_order_desc, KiboPrefs.STICKER_ORDER,
+    KiboPrefs.STICKERS_MOST_USED to R.string.stickers_most_used,
+    KiboPrefs.STICKERS_LAST_USED to R.string.stickers_last_used
 )
 
 /** From the top row of the keyboard to the bottom one; [KiboPrefs.ROW_HEIGHT_PCT] counts the other way. */

@@ -77,4 +77,11 @@ class WritingFieldTest {
     fun numbersAskForNoCapitals() {
         assertEquals(0, WritingField.of(InputType.TYPE_CLASS_NUMBER, 0).capsRequest)
     }
+
+    @Test
+    fun fieldsOfNumbersAndDatesAreToldFromText() {
+        assertTrue(WritingField.of(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL, 0).isNumeric)
+        assertTrue(WritingField.of(InputType.TYPE_CLASS_DATETIME, 0).isNumeric)
+        assertFalse(text().isNumeric)
+    }
 }

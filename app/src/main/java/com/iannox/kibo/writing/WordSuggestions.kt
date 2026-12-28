@@ -353,10 +353,10 @@ internal class WordSuggestions(
 
     /**
      * Gboard-style next words once a word is done: after a space, or at the start of the text.
-     * Not in addresses, and not where the app asks for no personal learning.
+     * Not among numbers, not in addresses, and not where the app asks for no personal learning.
      */
     private fun nextWords(before: String): List<String> {
-        if (!field.learningAllowed || field.kind != FieldKind.TEXT) return emptyList()
+        if (!field.learningAllowed || field.kind != FieldKind.TEXT || field.isNumeric) return emptyList()
         if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
         val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
         return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), 3).map {

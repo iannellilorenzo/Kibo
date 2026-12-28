@@ -1060,12 +1060,14 @@ class WordWriterTest {
     }
 
     @Test
-    fun nextWordsFollowShiftAndStayOutOfAddressesAndIncognito() {
+    fun nextWordsFollowShiftAndStayOutOfAddressesNumbersAndIncognito() {
         engine.next[""] = listOf("hello")
         engine.shift = KrustBridge.SHIFT_OFF + 1
         openField()
         assertEquals(listOf("Hello"), bar.shown)
         openField(field = WritingField(kind = FieldKind.URL))
+        assertEquals(emptyList<String>(), bar.shown)
+        openField(field = WritingField(isNumeric = true))
         assertEquals(emptyList<String>(), bar.shown)
         openField(field = WritingField(learningAllowed = false))
         assertEquals(emptyList<String>(), bar.shown)

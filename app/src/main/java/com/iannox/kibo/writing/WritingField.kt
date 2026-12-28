@@ -14,7 +14,9 @@ internal class WritingField(
     /** Caps modes to ask the editor for, from the field's input type; 0 for addresses and passwords. */
     val capsRequest: Int = 0,
     /** The kinds of pictures the app takes from the keyboard. */
-    val pictures: List<String> = emptyList()
+    val pictures: List<String> = emptyList(),
+    /** Of numbers, dates or times: sums are of use there, words are not. */
+    val isNumeric: Boolean = false
 ) {
     /**
      * Only what the keys say is written: a password's dots hide any help given, and the bar would
@@ -25,13 +27,15 @@ internal class WritingField(
     companion object {
         fun of(inputType: Int, imeOptions: Int, incognito: Boolean = false, pictures: List<String> = emptyList()): WritingField {
             val kind = FieldKind.of(inputType)
+            val inputClass = inputType and InputType.TYPE_MASK_CLASS
             return WritingField(
                 kind = kind,
                 learningAllowed = !incognito && kind != FieldKind.PASSWORD &&
                     (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
                 autoCorrectAllowed = kind == FieldKind.TEXT && (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0,
                 capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0,
-                pictures = pictures
+                pictures = pictures,
+                isNumeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_DATETIME
             )
         }
 

@@ -367,22 +367,15 @@ impl KeyboardState {
             return cmd.pack();
         }
 
+        self.press_key(code, event_time_ms, &mut cmd);
+        cmd.pack()
+    }
+
+    /// A key that acts as soon as it is touched.
+    fn press_key(&mut self, code: i32, event_time_ms: i64, cmd: &mut Command) {
         match code {
             KEY_SHIFT => {
-                self.shift_state = match self.shift_state {
-                    SHIFT_OFF => {
-                        self.last_shift_tap_ms = event_time_ms;
-                        SHIFT_ONCE
-                    }
-                    SHIFT_ONCE if event_time_ms - self.last_shift_tap_ms <= DOUBLE_TAP_SHIFT_WINDOW_MS => {
-                        self.last_shift_tap_ms = 0;
-                        SHIFT_CAPS
-                    }
-                    _ => {
-                        self.last_shift_tap_ms = 0;
-                        SHIFT_OFF
-                    }
-                };
+                self.press_shift(event_time_ms);
                 cmd.refresh_shift = true;
             }
             KEY_BACKSPACE => {
@@ -411,7 +404,16 @@ impl KeyboardState {
             }
             _ => {}
         }
-        cmd.pack()
+    }
+
+    /// Off, then for one letter, then off again: unless the second tap comes at once, for caps lock.
+    fn press_shift(&mut self, event_time_ms: i64) {
+        let at_once = event_time_ms - self.last_shift_tap_ms <= DOUBLE_TAP_SHIFT_WINDOW_MS;
+        (self.shift_state, self.last_shift_tap_ms) = match self.shift_state {
+            SHIFT_OFF => (SHIFT_ONCE, event_time_ms),
+            SHIFT_ONCE if at_once => (SHIFT_CAPS, 0),
+            _ => (SHIFT_OFF, 0),
+        };
     }
 
     pub(crate) fn pointer_move(&mut self, pointer_id: i32, x: f32, y: f32) -> i64 {
@@ -419,53 +421,61 @@ impl KeyboardState {
             return Command::NONE.pack();
         }
 
-        if self.gesture_key_code == ' ' as i32 {
-            let dx = x - self.gesture_origin_x;
-            if self.gesture_mode == GESTURE_NONE && dx.abs() > dp_to_px(self.density, 10.0) {
-                self.gesture_mode = GESTURE_TRACKPAD;
-                self.drop_pending(pointer_id);
-                self.gesture_last_step_x = x;
-                return Command::cancelling(ACTION_NONE).pack();
-            }
-            if self.gesture_mode == GESTURE_TRACKPAD {
-                let step_px = dp_to_px(self.density, 9.0);
-                let steps = ((x - self.gesture_last_step_x) / step_px) as i32;
-                if steps != 0 {
-                    self.gesture_last_step_x += (steps as f32) * step_px;
-                    return Command {
-                        payload: steps as u32,
-                        ..Command::cancelling(ACTION_MOVE_CURSOR)
-                    }
-                    .pack();
-                }
-            }
+        let cmd = if self.gesture_key_code == ' ' as i32 {
+            self.move_on_space(pointer_id, x)
         } else if self.gesture_key_code == KEY_BACKSPACE {
-            if !self.backspace_by_word {
-                return Command::NONE.pack();
-            }
-            let dx = x - self.gesture_origin_x;
-            if self.gesture_mode == GESTURE_NONE && dx < -dp_to_px(self.density, 12.0) {
-                self.gesture_mode = GESTURE_BACKSPACE_SWIPE;
-                self.gesture_last_step_x = x;
-                return Command::cancelling(ACTION_DELETE_WORD).pack();
-            }
-            if self.gesture_mode == GESTURE_BACKSPACE_SWIPE {
-                let step_px = dp_to_px(self.density, 16.0);
-                if x - self.gesture_last_step_x < -step_px {
-                    self.gesture_last_step_x -= step_px;
-                    return Command::cancelling(ACTION_DELETE_WORD).pack();
-                }
-            }
-        } else if self.gesture_key_code > 0 {
-            let slop = dp_to_px(self.density, 18.0);
-            let dx = (x - self.gesture_origin_x).abs();
-            let dy = (y - self.gesture_origin_y).abs();
-            if dx > slop || dy > slop {
-                return Command::cancelling(ACTION_NONE).pack();
-            }
-        }
+            self.move_on_backspace(x)
+        } else if self.gesture_key_code > 0 && self.has_left_key(x, y) {
+            Command::cancelling(ACTION_NONE)
+        } else {
+            Command::NONE
+        };
+        cmd.pack()
+    }
 
-        Command::NONE.pack()
+    /// Along the space bar the finger moves the cursor.
+    fn move_on_space(&mut self, pointer_id: i32, x: f32) -> Command {
+        let dx = x - self.gesture_origin_x;
+        if self.gesture_mode == GESTURE_NONE && dx.abs() > dp_to_px(self.density, 10.0) {
+            self.gesture_mode = GESTURE_TRACKPAD;
+            self.drop_pending(pointer_id);
+            self.gesture_last_step_x = x;
+            return Command::cancelling(ACTION_NONE);
+        }
+        if self.gesture_mode != GESTURE_TRACKPAD {
+            return Command::NONE;
+        }
+        let step_px = dp_to_px(self.density, 9.0);
+        let steps = ((x - self.gesture_last_step_x) / step_px) as i32;
+        if steps == 0 {
+            return Command::NONE;
+        }
+        self.gesture_last_step_x += (steps as f32) * step_px;
+        Command { payload: steps as u32, ..Command::cancelling(ACTION_MOVE_CURSOR) }
+    }
+
+    /// Leftwards from Backspace the finger deletes a word at each step.
+    fn move_on_backspace(&mut self, x: f32) -> Command {
+        if !self.backspace_by_word {
+            return Command::NONE;
+        }
+        let dx = x - self.gesture_origin_x;
+        if self.gesture_mode == GESTURE_NONE && dx < -dp_to_px(self.density, 12.0) {
+            self.gesture_mode = GESTURE_BACKSPACE_SWIPE;
+            self.gesture_last_step_x = x;
+            return Command::cancelling(ACTION_DELETE_WORD);
+        }
+        let step_px = dp_to_px(self.density, 16.0);
+        if self.gesture_mode == GESTURE_BACKSPACE_SWIPE && x - self.gesture_last_step_x < -step_px {
+            self.gesture_last_step_x -= step_px;
+            return Command::cancelling(ACTION_DELETE_WORD);
+        }
+        Command::NONE
+    }
+
+    fn has_left_key(&self, x: f32, y: f32) -> bool {
+        let slop = dp_to_px(self.density, 18.0);
+        (x - self.gesture_origin_x).abs() > slop || (y - self.gesture_origin_y).abs() > slop
     }
 
     /// The popup took the touch over: the letter waiting for this finger to lift is dropped.

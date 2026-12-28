@@ -138,81 +138,91 @@ impl<'a> Walker<'a> {
             if self.nodes_seen > MAX_NODES {
                 return Err("AOSP dictionary has too many nodes");
             }
-            let node_pos = self.pos;
-            let flags = self.byte()?;
             let prefix_len = self.word.len();
-
-            let first_cp = self.code_point()?;
-            self.push_char(first_cp)?;
-            if flags & FLAG_MULTIPLE_CHARS != 0 {
-                loop {
-                    let cp = self.code_point()?;
-                    if cp == CHAR_TERMINATOR {
-                        break;
-                    }
-                    self.push_char(cp)?;
-                }
-            }
-
-            let mut word_idx = None;
-            if flags & FLAG_TERMINAL != 0 {
-                let class = self.byte()?;
-                if flags & FLAG_NOT_A_WORD == 0 {
-                    let idx = self.words.len() as u32;
-                    self.words.push((self.word.clone(), class));
-                    self.word_at_node.insert(node_pos, idx);
-                    word_idx = Some(idx);
-                }
-            }
-
-            // Children addresses are unsigned offsets from the address field itself, so every
-            // jump moves forward and the walk always terminates.
-            let address_field = self.pos;
-            let child_offset = match flags & FLAG_CHILDREN_MASK {
-                0x00 => 0,
-                0x40 => self.uint(1)?,
-                0x80 => self.uint(2)?,
-                _ => self.uint(3)?,
-            };
-
-            if flags & FLAG_SHORTCUTS != 0 {
-                let list_start = self.pos;
-                let size = self.uint(2)?;
-                self.pos = list_start + size.max(2);
-            }
-
-            if flags & FLAG_BIGRAMS != 0 {
-                loop {
-                    let attr = self.byte()?;
-                    let base = self.pos;
-                    let offset = match attr & ATTR_ADDRESS_MASK {
-                        0x10 => self.uint(1)?,
-                        0x20 => self.uint(2)?,
-                        0x30 => self.uint(3)?,
-                        _ => return Err("bigram without address in AOSP dictionary"),
-                    };
-                    let target = if attr & ATTR_OFFSET_NEGATIVE != 0 {
-                        base.checked_sub(offset)
-                    } else {
-                        Some(base + offset)
-                    };
-                    if let (Some(prev), Some(target)) = (word_idx, target) {
-                        self.pending_bigrams.push((prev, target, attr & ATTR_FREQ_MASK));
-                    }
-                    if attr & ATTR_HAS_NEXT == 0 {
-                        break;
-                    }
-                }
-            }
-
+            let children = self.node()?;
             let next_node = self.pos;
-            if child_offset != 0 {
-                self.walk_array(address_field + child_offset, depth + 1)?;
+            if let Some(children) = children {
+                self.walk_array(children, depth + 1)?;
                 self.pos = next_node;
             }
             self.word.truncate(prefix_len);
         }
         Ok(())
+    }
+
+    /// Reads a node, whose characters go after those of `word`. Returns where its children are, if any.
+    fn node(&mut self) -> Result<Option<usize>> {
+        let node_pos = self.pos;
+        let flags = self.byte()?;
+        self.characters(flags)?;
+        let word_idx = if flags & FLAG_TERMINAL != 0 { self.word_ending(node_pos, flags)? } else { None };
+
+        // Children addresses are unsigned offsets from the address field itself, so every
+        // jump moves forward and the walk always terminates.
+        let address_field = self.pos;
+        let child_offset = match flags & FLAG_CHILDREN_MASK {
+            0x00 => 0,
+            0x40 => self.uint(1)?,
+            0x80 => self.uint(2)?,
+            _ => self.uint(3)?,
+        };
+        if flags & FLAG_SHORTCUTS != 0 {
+            let list_start = self.pos;
+            let size = self.uint(2)?;
+            self.pos = list_start + size.max(2);
+        }
+        if flags & FLAG_BIGRAMS != 0 {
+            self.next_words(word_idx)?;
+        }
+        Ok((child_offset != 0).then_some(address_field + child_offset))
+    }
+
+    fn characters(&mut self, flags: u8) -> Result<()> {
+        let first = self.code_point()?;
+        self.push_char(first)?;
+        if flags & FLAG_MULTIPLE_CHARS == 0 {
+            return Ok(());
+        }
+        loop {
+            let cp = self.code_point()?;
+            if cp == CHAR_TERMINATOR {
+                return Ok(());
+            }
+            self.push_char(cp)?;
+        }
+    }
+
+    /// Keeps `word`, which ends at the node at `node_pos`: its index, unless it is marked as no word.
+    fn word_ending(&mut self, node_pos: usize, flags: u8) -> Result<Option<u32>> {
+        let class = self.byte()?;
+        if flags & FLAG_NOT_A_WORD != 0 {
+            return Ok(None);
+        }
+        let idx = self.words.len() as u32;
+        self.words.push((self.word.clone(), class));
+        self.word_at_node.insert(node_pos, idx);
+        Ok(Some(idx))
+    }
+
+    /// The words likely after the one at `word_idx`, by the address of their nodes.
+    fn next_words(&mut self, word_idx: Option<u32>) -> Result<()> {
+        loop {
+            let attr = self.byte()?;
+            let base = self.pos;
+            let offset = match attr & ATTR_ADDRESS_MASK {
+                0x10 => self.uint(1)?,
+                0x20 => self.uint(2)?,
+                0x30 => self.uint(3)?,
+                _ => return Err("bigram without address in AOSP dictionary"),
+            };
+            let target = if attr & ATTR_OFFSET_NEGATIVE != 0 { base.checked_sub(offset) } else { Some(base + offset) };
+            if let (Some(prev), Some(target)) = (word_idx, target) {
+                self.pending_bigrams.push((prev, target, attr & ATTR_FREQ_MASK));
+            }
+            if attr & ATTR_HAS_NEXT == 0 {
+                return Ok(());
+            }
+        }
     }
 }
 

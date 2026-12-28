@@ -75,15 +75,7 @@ internal class AltKeysPopup(
         val wide = alts.any { it.codePointCount(0, it.length) > 1 }
         val fontSp = if (wide) 14f else 19f
         // Endings like ".info" get just their text's width, not a fixed wide box.
-        val idealCellW = if (wide) {
-            val measure = Paint().apply {
-                textSize = context.fittingTextPx(fontSp)
-                typeface = font()
-            }
-            alts.maxOf { measure.measureText(it) }.toInt() + context.dp(14)
-        } else {
-            context.dp(34)
-        }
+        val idealCellW = if (wide) widestOf(alts, fontSp) + context.dp(14) else context.dp(34)
         val cellW = ((maxPopupW - containerPad * 2) / colsCount - cellMargin * 2)
             .coerceIn(context.dp(28), idealCellW.coerceAtLeast(context.dp(28)))
         val cellH = context.dp((keyHeightDp * 0.8f).toInt().coerceIn(34, 40))
@@ -98,8 +90,7 @@ internal class AltKeysPopup(
 
         val popupW = containerPad * 2 + colsCount * cellPitch
         val popupH = containerPad * 2 + rowCount * (cellH + cellMargin * 2)
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        val container = context.column {
             setPadding(containerPad, containerPad, containerPad, containerPad)
             elevation = context.dp(4).toFloat()
             background = GradientDrawable().apply {
@@ -118,29 +109,14 @@ internal class AltKeysPopup(
         val popupY = keyboardLoc[1] + anchor.top - popupH - context.dp(4)
         val localLeft = (popupX - keyboardLoc[0]).toFloat()
 
-        var nearest = 0
-        var nearestDist = Float.MAX_VALUE
         for ((r, row) in rows.withIndex()) {
             val rowView = LinearLayout(context)
             for ((c, text) in row.withIndex()) {
-                val view = TextView(context).apply {
-                    this.text = text
-                    maxLines = 1
-                    gravity = Gravity.CENTER
-                    setFittingTextSize(fontSp)
-                    typeface = font()
-                    setTextColor(colors.keyText)
-                    layoutParams = LinearLayout.LayoutParams(cellW, cellH).apply {
-                        setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
-                    }
-                }
-                val centerX = localLeft + containerPad + c * cellPitch + cellPitch / 2f
-                if (r == rows.lastIndex && abs(centerX - anchorCenterX) < nearestDist) {
-                    nearestDist = abs(centerX - anchorCenterX)
-                    nearest = cells.size
-                }
-                cells.add(Cell(view, text, r, centerX))
-                rowView.addView(view)
+                val view = buildCell(text, fontSp)
+                cells.add(Cell(view, text, r, centerX = localLeft + containerPad + c * cellPitch + cellPitch / 2f))
+                rowView.addView(view, LinearLayout.LayoutParams(cellW, cellH).apply {
+                    setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
+                })
             }
             container.addView(rowView)
         }
@@ -150,23 +126,42 @@ internal class AltKeysPopup(
             isClippingEnabled = false
             showAtLocation(keyboard, Gravity.NO_GRAVITY, popupX, popupY)
         }
-        highlight(nearest)
+        highlight(nearestTo(anchorCenterX, row = rows.lastIndex))
+    }
+
+    private fun widestOf(texts: List<String>, fontSp: Float): Int {
+        val measure = Paint().apply {
+            textSize = keyboard.context.fittingTextPx(fontSp)
+            typeface = font()
+        }
+        return texts.maxOf { measure.measureText(it) }.toInt()
+    }
+
+    private fun buildCell(text: String, fontSp: Float) = TextView(keyboard.context).apply {
+        this.text = text
+        maxLines = 1
+        gravity = Gravity.CENTER
+        setFittingTextSize(fontSp)
+        typeface = font()
+        setTextColor(palette().keyText)
+    }
+
+    /** The cell of [row] whose middle is the closest to [x], or -1. */
+    private fun nearestTo(x: Float, row: Int): Int {
+        var nearest = -1
+        for (i in cells.indices) {
+            if (cells[i].row != row) continue
+            if (nearest == -1 || abs(x - cells[i].centerX) < abs(x - cells[nearest].centerX)) nearest = i
+        }
+        return nearest
     }
 
     /** On the upper row once the finger has risen far enough, and there the cell nearest it. */
     override fun select(x: Float, y: Float): Boolean {
         val row = if (rowCount > 1 && anchorCenterY - y > rowSwitchPx) 0 else rowCount - 1
-        var best = -1
-        var bestDist = Float.MAX_VALUE
-        for (i in cells.indices) {
-            val dist = abs(x - cells[i].centerX)
-            if (cells[i].row == row && dist < bestDist) {
-                best = i
-                bestDist = dist
-            }
-        }
-        if (best == -1 || best == selected) return false
-        highlight(best)
+        val nearest = nearestTo(x, row)
+        if (nearest == -1 || nearest == selected) return false
+        highlight(nearest)
         return true
     }
 

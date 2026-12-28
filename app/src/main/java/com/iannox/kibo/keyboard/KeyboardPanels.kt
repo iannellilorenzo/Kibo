@@ -71,12 +71,12 @@ internal class KeyboardPanels(
         return switchTo(panel)
     }
 
-    /** What goes in the place of keys [keysPx] tall and of a bar [barPx] tall, null for the keys themselves. */
-    fun build(keysPx: Int, barPx: Int): View? = when (open) {
-        Panel.CLIPBOARD -> clipboard.build(keysPx)
-        Panel.EMOJI -> emoji.build(keysPx + barPx)
-        Panel.STICKERS -> stickers.build(keysPx + barPx)
-        Panel.SYMBOLS -> symbols.build(keysPx + barPx)
+    /** What goes in the keys' place, null for the keys themselves. */
+    fun build(heightPx: Int): View? = when (open) {
+        Panel.CLIPBOARD -> clipboard.build(heightPx)
+        Panel.EMOJI -> emoji.build(heightPx)
+        Panel.STICKERS -> stickers.build(heightPx)
+        Panel.SYMBOLS -> symbols.build(heightPx)
         else -> null
     }
 

@@ -382,7 +382,7 @@ class KeyboardView(
 
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
         val barPx = if (above.words && !above.shared) dp(SUGGESTION_STRIP_DP) else 0
-        val panel = panels.build(heights.rowsPx.sum(), barPx)
+        val panel = panels.build(heights.rowsPx.sum() + barPx)
         if (panel != null) return addView(panel)
         // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
         val into = if (oneHanded.enabled && !sizes.isSplit && !shape.floating) oneHanded.addTo(this) else this

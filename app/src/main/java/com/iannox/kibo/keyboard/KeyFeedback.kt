@@ -5,7 +5,6 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.themes.ThemePick
 
 /** The vibration and the click of the keys, as the settings and the phone's sound mode allow. */
@@ -28,12 +27,12 @@ internal class KeyFeedback(private val keyboard: View) {
 
     fun reloadPreferences(theme: ThemePick) {
         val context = keyboard.context
-        hapticEnabled = KiboPrefs.HAPTIC_ENABLED.get(context)
-        hapticMuteDnd = KiboPrefs.HAPTIC_MUTE_DND.get(context)
-        hapticMuteVibrate = KiboPrefs.HAPTIC_MUTE_VIBRATE.get(context)
-        hapticMuteSilent = KiboPrefs.HAPTIC_MUTE_SILENT.get(context)
-        soundEnabled = KiboPrefs.KEY_SOUND.get(context)
-        soundVolume = KiboPrefs.KEY_SOUND_VOLUME_PCT.get(context) / 100f
+        hapticEnabled = FeedbackSettings.HAPTIC_ENABLED.get(context)
+        hapticMuteDnd = FeedbackSettings.HAPTIC_MUTE_DND.get(context)
+        hapticMuteVibrate = FeedbackSettings.HAPTIC_MUTE_VIBRATE.get(context)
+        hapticMuteSilent = FeedbackSettings.HAPTIC_MUTE_SILENT.get(context)
+        soundEnabled = FeedbackSettings.KEY_SOUND.get(context)
+        soundVolume = FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(context) / 100f
         // Android's own takes no memory while the sound is off.
         KeySounds.load(context, if (soundEnabled) KeySounds.of(context, theme) else KeySounds.ANDROID)
         soundModeReadAt = 0L

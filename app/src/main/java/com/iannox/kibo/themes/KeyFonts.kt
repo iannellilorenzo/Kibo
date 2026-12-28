@@ -7,7 +7,6 @@ import android.graphics.fonts.FontFamily
 import android.graphics.fonts.FontStyle
 import android.graphics.text.TextRunShaper
 import android.text.TextPaint
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.fonts.FontFiles
 import com.iannox.kibo.fonts.FontReader
@@ -65,9 +64,9 @@ internal object KeyFonts {
 
     /** The font of [theme], or else the one for the whole keyboard. */
     fun of(context: Context, theme: ThemePick): KeyFont {
-        val ofTheme = if (theme.mode == KiboPrefs.THEME_OWN) OwnThemes.find(context, theme.own)?.font else null
+        val ofTheme = if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(context, theme.own)?.font else null
         // A backup from another phone may name one that is not here.
-        return listOf(ofTheme ?: USUAL, KiboPrefs.KEY_FONT.get(context), KIBO).firstNotNullOf { find(context, it) }
+        return listOf(ofTheme ?: USUAL, ThemeSettings.KEY_FONT.get(context), KIBO).firstNotNullOf { find(context, it) }
     }
 
     @Synchronized
@@ -151,7 +150,7 @@ internal object KeyFonts {
     @Synchronized
     fun delete(context: Context, id: Int) {
         for (theme in OwnThemes.all(context)) if (theme.font == id) OwnThemes.change(context, theme.id) { copy(font = USUAL) }
-        if (KiboPrefs.KEY_FONT.get(context) == id) KiboPrefs.KEY_FONT.set(context, KIBO)
+        if (ThemeSettings.KEY_FONT.get(context) == id) ThemeSettings.KEY_FONT.set(context, KIBO)
         loaded.remove(id)
         folder(context, id).deleteRecursively()
     }

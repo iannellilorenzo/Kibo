@@ -6,7 +6,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import com.iannox.kibo.KiboPrefs
 
 data class KeyboardPalette(
     val background: Int,
@@ -43,10 +42,10 @@ data class KeyboardPalette(
         fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {
             val night = theme.night ?: context.isNight()
             return when (theme.mode) {
-                KiboPrefs.THEME_AMOLED -> amoled()
-                KiboPrefs.THEME_LIGHT -> light()
-                KiboPrefs.THEME_DARK -> dark()
-                KiboPrefs.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
+                ThemeSettings.THEME_AMOLED -> amoled()
+                ThemeSettings.THEME_LIGHT -> light()
+                ThemeSettings.THEME_DARK -> dark()
+                ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
         }

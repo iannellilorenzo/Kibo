@@ -1,9 +1,9 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
+import com.iannox.kibo.prefs.KiboPrefs
 
 /** A gesture on a key that types nothing by itself, which the user can give a tool to. [default] is one's id. */
 internal enum class KeyGesture(val id: String, val code: Int, val isHold: Boolean, val title: Int, val default: String?) {

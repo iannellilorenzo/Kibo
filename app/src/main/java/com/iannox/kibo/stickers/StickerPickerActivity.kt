@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
 import com.iannox.kibo.stickers.editor.addStickersAndFinish
@@ -41,9 +40,9 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        val asIs = if (pictures.size > 1) !KiboPrefs.STICKER_MANY.get(this)
+        val asIs = if (pictures.size > 1) !StickerSettings.STICKER_MANY.get(this)
         // The part of a video always needs to be chosen.
-        else !KiboPrefs.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])
+        else !StickerSettings.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])
         if (asIs) {
             // Nothing else tells that it is at work.
             if (pictures.any { Stickers.isVideo(this, it) }) {

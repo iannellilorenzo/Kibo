@@ -6,9 +6,9 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs.IntValue
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp

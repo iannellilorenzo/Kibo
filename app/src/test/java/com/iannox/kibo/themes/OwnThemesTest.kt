@@ -2,8 +2,10 @@ package com.iannox.kibo.themes
 
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.keyboard.FeedbackSettings
 import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.themes.ThemeSlot.ALWAYS
 import com.iannox.kibo.ui.contrast
 import org.junit.Assert.assertEquals
@@ -56,7 +58,7 @@ class OwnThemesTest {
         OwnThemes.add(context, ALWAYS, "One", look)
         OwnThemes.add(context, ALWAYS, "Two", look)
         OwnThemes.delete(context, 2)
-        assertEquals(KiboPrefs.THEME_DYNAMIC, KiboPrefs.THEME_MODE.get(context))
+        assertEquals(ThemeSettings.THEME_DYNAMIC, ThemeSettings.THEME_MODE.get(context))
         assertEquals(listOf("One"), OwnThemes.all(context).map { it.name })
     }
 
@@ -67,8 +69,8 @@ class OwnThemesTest {
         OwnThemes.select(context, ALWAYS, OwnThemes.all(context)[1])
         OwnThemes.delete(context, 2)
         assertEquals("Day", OwnThemes.active(context, ThemeSlot.LIGHT)?.name)
-        assertEquals(KiboPrefs.THEME_DARK, ThemeSlot.DARK.mode.get(context))
-        assertEquals(KiboPrefs.THEME_DYNAMIC, ALWAYS.mode.get(context))
+        assertEquals(ThemeSettings.THEME_DARK, ThemeSlot.DARK.mode.get(context))
+        assertEquals(ThemeSettings.THEME_DYNAMIC, ALWAYS.mode.get(context))
     }
 
     @Test
@@ -76,10 +78,10 @@ class OwnThemesTest {
         OwnThemes.add(context, ALWAYS, "One", look)
         ThemeSlot.startPair(context, now = ThemeSlot.DARK)
         assertEquals("One", OwnThemes.active(context, ThemeSlot.DARK)?.name)
-        assertEquals(KiboPrefs.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
-        ThemeSlot.DARK.mode.set(context, KiboPrefs.THEME_AMOLED)
+        assertEquals(ThemeSettings.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
+        ThemeSlot.DARK.mode.set(context, ThemeSettings.THEME_AMOLED)
         ThemeSlot.startPair(context, now = ThemeSlot.LIGHT)
-        assertEquals("picked once, kept", KiboPrefs.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
+        assertEquals("picked once, kept", ThemeSettings.THEME_LIGHT, ThemeSlot.LIGHT.mode.get(context))
         assertEquals("One", OwnThemes.active(context, ALWAYS)?.name)
     }
 
@@ -127,7 +129,7 @@ class OwnThemesTest {
 
     @Test
     fun themesMadeBeforeFontsHaveTheUsualOne() {
-        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50).joinToString(KiboPrefs.SEP)).apply()
+        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50).joinToString(SEP)).apply()
         assertEquals(KeyFonts.USUAL, OwnThemes.find(context, 1)!!.font)
         OwnThemes.change(context, 1) { copy(font = 2) }
         assertEquals(2, OwnThemes.find(context, 1)!!.font)
@@ -135,12 +137,12 @@ class OwnThemesTest {
 
     @Test
     fun aThemeCanHaveASoundOfItsOwn() {
-        val own = ThemePick(KiboPrefs.THEME_OWN, 1)
-        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50, 2).joinToString(KiboPrefs.SEP)).apply()
-        KiboPrefs.KEY_SOUND_KIND.set(context, 3)
+        val own = ThemePick(ThemeSettings.THEME_OWN, 1)
+        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50, 2).joinToString(SEP)).apply()
+        FeedbackSettings.KEY_SOUND_KIND.set(context, 3)
         assertEquals("made before sounds", 3, KeySounds.of(context, own))
         OwnThemes.change(context, 1) { copy(sound = 4) }
         assertEquals(4, KeySounds.of(context, own))
-        assertEquals(3, KeySounds.of(context, ThemePick(KiboPrefs.THEME_DARK, 0)))
+        assertEquals(3, KeySounds.of(context, ThemePick(ThemeSettings.THEME_DARK, 0)))
     }
 }

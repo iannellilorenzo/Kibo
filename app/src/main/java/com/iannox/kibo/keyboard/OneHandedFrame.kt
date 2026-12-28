@@ -8,7 +8,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.dp
@@ -27,16 +26,16 @@ internal class OneHandedFrame(private val host: PanelHost, private val rebuild: 
         private set
 
     fun reloadPreferences() {
-        enabled = KiboPrefs.ONE_HANDED.get(context)
-        onRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
-        widthPct = KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context)
+        enabled = KeyboardSettings.ONE_HANDED.get(context)
+        onRight = KeyboardSettings.ONE_HANDED_RIGHT.get(context)
+        widthPct = KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context)
     }
 
     fun toggle() = enable(!enabled)
 
     private fun enable(on: Boolean) {
         enabled = on
-        KiboPrefs.ONE_HANDED.set(context, enabled)
+        KeyboardSettings.ONE_HANDED.set(context, enabled)
         rebuild()
     }
 
@@ -56,7 +55,7 @@ internal class OneHandedFrame(private val host: PanelHost, private val rebuild: 
             layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, (100 - widthPct).toFloat())
             addView(button(if (onRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right, R.string.one_handed_switch_side) {
                 onRight = !onRight
-                KiboPrefs.ONE_HANDED_RIGHT.set(context, onRight)
+                KeyboardSettings.ONE_HANDED_RIGHT.set(context, onRight)
                 rebuild()
             })
             addView(button(R.drawable.ic_one_handed_exit, R.string.full_width_keyboard) { enable(false) })

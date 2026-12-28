@@ -1,13 +1,12 @@
 package com.iannox.kibo.writing
 
-import com.iannox.kibo.KiboPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class AutoPairsTest {
     private val pairs = AutoPairs()
-    private val all = KiboPrefs.AUTO_PAIRS
+    private val all = WritingSettings.AUTO_PAIRS
 
     /** Types [chars] the way the service does: past a closer, else as a new pair, else alone. */
     private fun FakeTextField.type(chars: String, enabled: List<String> = all): FakeTextField {

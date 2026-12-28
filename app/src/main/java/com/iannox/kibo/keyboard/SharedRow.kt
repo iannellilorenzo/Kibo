@@ -15,7 +15,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.dp
@@ -49,8 +48,8 @@ internal class SharedRow(
     private var tipAt = 0L
 
     fun reloadPreferences() {
-        animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
-        tipShown = KiboPrefs.SHARED_ROW_TIP_SHOWN.get(context)
+        animationsEnabled = KeyboardSettings.ANIMATIONS.get(context)
+        tipShown = KeyboardSettings.SHARED_ROW_TIP_SHOWN.get(context)
     }
 
     /** The row on show is about to go. */
@@ -139,7 +138,7 @@ internal class SharedRow(
             }
             host.tooltip.flash(toggle, context.getString(R.string.shared_row_tip), TIP_MS)
             tipAt = SystemClock.uptimeMillis()
-            KiboPrefs.SHARED_ROW_TIP_SHOWN.set(context, true)
+            KeyboardSettings.SHARED_ROW_TIP_SHOWN.set(context, true)
         }
     }
 

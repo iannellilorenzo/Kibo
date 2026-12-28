@@ -2,12 +2,12 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.net.Uri
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_FONT
 import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.themes.KeyFonts
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.choiceButton
@@ -32,7 +32,7 @@ internal class FontSection(private val activity: SettingsActivity) {
 
     fun build() = with(activity) {
         view.removeAllViews()
-        val picked = KiboPrefs.KEY_FONT.get(this)
+        val picked = ThemeSettings.KEY_FONT.get(this)
         view.addView(titledSection(R.string.key_font, R.string.key_font_desc, topDp = 0))
         val fonts = KeyFonts.all(this)
         evenRows(fonts.map { (id, name) ->
@@ -51,7 +51,7 @@ internal class FontSection(private val activity: SettingsActivity) {
     }
 
     private fun pick(id: Int) {
-        KiboPrefs.KEY_FONT.set(activity, id)
+        ThemeSettings.KEY_FONT.set(activity, id)
         rebuild()
     }
 

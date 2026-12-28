@@ -6,8 +6,8 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.SeekBar
-import com.iannox.kibo.KiboPrefs.IntValue
 import com.iannox.kibo.R
+import com.iannox.kibo.prefs.IntValue
 
 /** The same, whose value can not be typed unless [onType] asks for it. */
 internal fun Context.slider(

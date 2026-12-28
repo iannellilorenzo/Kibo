@@ -1,6 +1,5 @@
 package com.iannox.kibo.keyboard
 
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.themes.ThemeLooks
 
 /** What a key does under the finger that presses it. */
@@ -27,7 +26,7 @@ internal object KeyEffects : ThemeLooks<KeyEffect>(KeyEffects.KEY, KeyEffect()) 
     val STRENGTH = Field(20..100, KeyEffect::strength) { copy(strength = it) }
     val COLOR = color(KeyEffect::color) { copy(color = it) }
 
-    override val perTheme get() = KiboPrefs.KEY_EFFECT_PER_THEME
+    override val perTheme get() = KeyboardSettings.KEY_EFFECT_PER_THEME
 
     override fun read(fields: List<String>): KeyEffect? {
         val style = fields.getOrNull(1)?.toIntOrNull()?.takeIf { it in OFF..PARTICLES } ?: return null

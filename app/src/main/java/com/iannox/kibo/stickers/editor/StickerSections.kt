@@ -3,7 +3,6 @@ package com.iannox.kibo.stickers.editor
 import android.app.Activity
 import android.view.View
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerCut
@@ -208,14 +207,14 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
                 choiceButton(getString(R.string.sticker_mirror), picked = false) { turn(StickerTurn::flipped, StickerCut::flipped) }
             ), perRow = 2).single())
             shapeRows.addView(border(draft.design) { pct, color ->
-                KiboPrefs.STICKER_BORDER_PCT.set(this, pct)
-                KiboPrefs.STICKER_BORDER_COLOR.set(this, color)
+                MakerSettings.STICKER_BORDER_PCT.set(this, pct)
+                MakerSettings.STICKER_BORDER_COLOR.set(this, color)
                 draft.design = draft.design.copy(borderPct = pct, borderColor = color)
             }.below())
             shapeRows.addView(frame(draft.design) { draft.design = draft.design.copy(frame = it) }.below())
             shapeRows.addView(shade(draft.design.shade) { draft.design = draft.design.copy(shade = it) }.below())
             shapeRows.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
-                KiboPrefs.STICKER_BACKGROUND.set(this, it)
+                MakerSettings.STICKER_BACKGROUND.set(this, it)
                 draft.design = draft.design.copy(background = it)
             }.below())
         }
@@ -242,9 +241,9 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
             choiceButton(getString(R.string.rub_erase_all), picked = false) { mask { plus(StickerMask.everything()) } },
             choiceButton(getString(R.string.rub_restore_all), picked = false) { mask { StickerMask(trims = trims) } }
         )).single().below(8))
-        rubRows.addView(slider(R.string.rub_width, R.string.rub_width_desc, KiboPrefs.RUB_WIDTH_DP, step = 2, display = { "$it" }).below(6))
-        rubRows.addView(slider(R.string.rub_soft, R.string.rub_soft_desc, KiboPrefs.RUB_SOFT_PCT, step = 5, display = { getString(R.string.percent, it) }).below())
-        rubRows.addView(toggleRow(R.string.rub_glass, R.string.rub_glass_desc, materialSwitch(KiboPrefs.RUB_GLASS.get(this)) { KiboPrefs.RUB_GLASS.set(this, it) }).below())
+        rubRows.addView(slider(R.string.rub_width, R.string.rub_width_desc, MakerSettings.RUB_WIDTH_DP, step = 2, display = { "$it" }).below(6))
+        rubRows.addView(slider(R.string.rub_soft, R.string.rub_soft_desc, MakerSettings.RUB_SOFT_PCT, step = 5, display = { getString(R.string.percent, it) }).below())
+        rubRows.addView(toggleRow(R.string.rub_glass, R.string.rub_glass_desc, materialSwitch(MakerSettings.RUB_GLASS.get(this)) { MakerSettings.RUB_GLASS.set(this, it) }).below())
         rubRows.addView(toggleRow(R.string.rub_trim, R.string.rub_trim_desc, materialSwitch(draft.design.mask.trims) { mask { trimming(it) } }).below())
     }
 

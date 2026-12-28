@@ -10,7 +10,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.nextId
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.readableOn
@@ -106,13 +106,13 @@ internal data class QrStyle(val ink: Int = Color.BLACK, val paper: Int = Color.W
 
         /** The one the user made. */
         fun current(context: Context) = QrStyle(
-            KiboPrefs.QR_INK.get(context), KiboPrefs.QR_PAPER.get(context), KiboPrefs.QR_ROUND.get(context), center(context)
+            QrSettings.QR_INK.get(context), QrSettings.QR_PAPER.get(context), QrSettings.QR_ROUND.get(context), center(context)
         )
 
         private fun folder(context: Context) = context.createDeviceProtectedStorageContext().filesDir
 
         private fun center(context: Context): Center? {
-            val center = KiboPrefs.getQrCenter(context)
+            val center = QrSettings.getQrCenter(context)
             return when {
                 center.isEmpty() -> null
                 // Settings that come from another phone name a photo that is not here.
@@ -123,7 +123,7 @@ internal data class QrStyle(val ink: Int = Color.BLACK, val paper: Int = Color.W
 
         /** An [emoji], or nothing. */
         fun setCenter(context: Context, emoji: String) {
-            KiboPrefs.setQrCenter(context, emoji)
+            QrSettings.setQrCenter(context, emoji)
             deletePhotos(context, except = null)
         }
 
@@ -133,9 +133,9 @@ internal data class QrStyle(val ink: Int = Color.BLACK, val paper: Int = Color.W
             val whole = Stickers.preview(context, photo, PHOTO_PX * 2).bitmap
             val side = minOf(whole.width, whole.height)
             val square = Bitmap.createBitmap(whole, (whole.width - side) / 2, (whole.height - side) / 2, side, side)
-            val file = File(folder(context), "$PHOTO_PREFIX${KiboPrefs.nextId()}.webp")
+            val file = File(folder(context), "$PHOTO_PREFIX${nextId()}.webp")
             file.writeBytes(Stickers.webp(Bitmap.createScaledBitmap(square, PHOTO_PX, PHOTO_PX, true)))
-            KiboPrefs.setQrCenter(context, file.name)
+            QrSettings.setQrCenter(context, file.name)
             deletePhotos(context, except = file.name)
         }
 

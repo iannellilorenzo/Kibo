@@ -6,13 +6,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
-import com.iannox.kibo.KiboPrefs
 
 /** Whether what is under the keys may move. */
 internal object ThemeMotion {
     fun canMove(context: Context): Boolean {
         if (!ValueAnimator.areAnimatorsEnabled()) return false
-        val limit = KiboPrefs.THEME_MOTION_BATTERY_PCT.get(context)
+        val limit = ThemeSettings.THEME_MOTION_BATTERY_PCT.get(context)
         if (limit == 0) return true
         // What was last told about the battery, without waiting for more.
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return true

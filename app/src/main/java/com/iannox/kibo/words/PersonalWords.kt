@@ -1,10 +1,11 @@
 package com.iannox.kibo.words
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
-import com.iannox.kibo.KiboPrefs.cleanEntryField
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.prefs.nextId
 
 data class PersonalWord(
     val id: String,
@@ -49,7 +50,7 @@ object PersonalWords {
         val clean = cleanEntryField(rawWord)
         if (clean.isEmpty()) return null
         val entry = PersonalWord(
-            id = KiboPrefs.nextId().toString(),
+            id = nextId().toString(),
             word = clean,
             languages = languages.ifEmpty { Languages.ALL },
             shortcut = cleanEntryField(rawShortcut)
@@ -111,7 +112,7 @@ object PersonalWords {
         if (incoming.isEmpty()) return
         synchronized(KiboPrefs) {
             val known = HashSet<String>()
-            val added = incoming.filter { known.add(it.word.lowercase()) }.map { it.copy(id = KiboPrefs.nextId().toString()) }
+            val added = incoming.filter { known.add(it.word.lowercase()) }.map { it.copy(id = nextId().toString()) }
             save(context, added + list(context).filter { it.word.lowercase() !in known })
         }
     }

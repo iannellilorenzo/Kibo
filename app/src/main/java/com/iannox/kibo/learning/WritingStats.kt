@@ -1,7 +1,9 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.parseCounts
+import com.iannox.kibo.prefs.serializeCounts
 import java.time.LocalDate
 
 /** How much is written and how: numbers for each day, never the words. */
@@ -21,12 +23,12 @@ internal object WritingStats {
     private fun key(period: Any, stat: Stat) = "$period:${stat.name}"
 
     private fun counts(context: Context): LinkedHashMap<String, Int> =
-        cache ?: KiboPrefs.parseCounts(KiboPrefs.prefs(context).getString(KEY, null)).also { cache = it }
+        cache ?: parseCounts(KiboPrefs.prefs(context).getString(KEY, null)).also { cache = it }
 
     /** A negative [by] takes back what was counted. */
     @Synchronized
     fun count(context: Context, stat: Stat, by: Int = 1, day: Int = today()) {
-        if (!KiboPrefs.WRITING_STATS.get(context)) return
+        if (!LearningSettings.WRITING_STATS.get(context)) return
         val counts = counts(context)
         counts.putIfAbsent(SINCE, day)
         for (period in listOf(day, EVER)) {
@@ -35,7 +37,7 @@ internal object WritingStats {
             counts[key] = ((counts[key] ?: 0) + by).coerceAtLeast(0)
         }
         counts.keys.removeAll { it.substringBefore(':').toIntOrNull()?.let { counted -> counted <= day - DAYS_KEPT } == true }
-        KiboPrefs.prefs(context).edit().putString(KEY, KiboPrefs.serializeCounts(counts)).apply()
+        KiboPrefs.prefs(context).edit().putString(KEY, serializeCounts(counts)).apply()
     }
 
     /** The numbers of the last [days] with today, up to [DAYS_KEPT], or of all time for null. */

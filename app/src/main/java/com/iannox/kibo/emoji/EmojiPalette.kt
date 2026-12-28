@@ -11,7 +11,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeProvider
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.ui.SearchQuery
 import com.iannox.kibo.ui.dp
@@ -86,7 +85,7 @@ object EmojiData {
         picked[forms[0]] ?: forms.getOrNull(defaultTone) ?: forms[0]
 
     fun toned(context: Context, emoji: String): String =
-        toned(formsOf(context, emoji), KiboPrefs.getEmojiTones(context), KiboPrefs.EMOJI_DEFAULT_TONE.get(context))
+        toned(formsOf(context, emoji), EmojiSettings.getEmojiTones(context), EmojiSettings.EMOJI_DEFAULT_TONE.get(context))
 
     private val toneModifiers = 0x1F3FB..0x1F3FF
 

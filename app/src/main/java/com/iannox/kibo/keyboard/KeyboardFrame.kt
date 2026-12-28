@@ -14,7 +14,6 @@ import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.WRAP
@@ -96,8 +95,8 @@ internal class KeyboardFrame(
         if (!isFloating) return moveTo(0f, 0f)
         val room = room()
         moveTo(
-            room.left + room.width() * KiboPrefs.FLOATING_X.get(context) / PLACES,
-            room.top + room.height() * KiboPrefs.FLOATING_Y.get(context) / PLACES
+            room.left + room.width() * KeyboardSettings.FLOATING_X.get(context) / PLACES,
+            room.top + room.height() * KeyboardSettings.FLOATING_Y.get(context) / PLACES
         )
     }
 
@@ -154,10 +153,10 @@ internal class KeyboardFrame(
         private fun keepPlace() {
             val room = room()
             if (room.width() > 0) {
-                KiboPrefs.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).roundToInt())
+                KeyboardSettings.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).roundToInt())
             }
             if (room.height() > 0) {
-                KiboPrefs.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).roundToInt())
+                KeyboardSettings.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).roundToInt())
             }
             // Android asks again where touches are taken.
             requestLayout()

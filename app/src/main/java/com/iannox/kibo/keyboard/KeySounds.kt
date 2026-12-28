@@ -4,11 +4,11 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import kotlin.random.Random
 
 /** The sounds the keys can make: Android's own, or one of Kibo's, made by tools/make_key_sounds.py. */
@@ -53,8 +53,8 @@ internal object KeySounds {
 
     /** The sound of [theme], or else the one for the whole keyboard. */
     fun of(context: Context, theme: ThemePick): Int {
-        val ofTheme = if (theme.mode == KiboPrefs.THEME_OWN) OwnThemes.find(context, theme.own)?.sound else null
-        return ofTheme?.takeIf { it != USUAL } ?: KiboPrefs.KEY_SOUND_KIND.get(context)
+        val ofTheme = if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(context, theme.own)?.sound else null
+        return ofTheme?.takeIf { it != USUAL } ?: FeedbackSettings.KEY_SOUND_KIND.get(context)
     }
 
     /** Reads the sounds of [kind], which takes a moment, and lets go of those of the last. */

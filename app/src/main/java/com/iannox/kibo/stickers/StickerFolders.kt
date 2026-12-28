@@ -1,9 +1,9 @@
 package com.iannox.kibo.stickers
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
@@ -60,7 +60,7 @@ internal object StickerFolders {
     fun sorted(context: Context, stickers: Map<String, Long>, folder: Int): List<String> {
         val entries = entries(context)
         val shown = stickers.keys.filter { folder == NONE || entries[it]?.folder == folder }
-        if (KiboPrefs.STICKER_ORDER.get(context) == KiboPrefs.STICKERS_LAST_USED) return shown.sortedByDescending(stickers::getValue)
+        if (StickerSettings.STICKER_ORDER.get(context) == StickerSettings.STICKERS_LAST_USED) return shown.sortedByDescending(stickers::getValue)
         return shown.sortedByDescending { entries[it]?.rank ?: rankAfterUse(null, stickers.getValue(it)) }
     }
 

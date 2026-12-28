@@ -7,11 +7,11 @@ import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.view.View
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.ClipAction
 import com.iannox.kibo.clipboard.ClipOffer
 import com.iannox.kibo.clipboard.ClipPieces
+import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.keyboard.Decorate
 import com.iannox.kibo.keyboard.EditorCommand
@@ -94,7 +94,7 @@ internal class BarOffers(private val pieces: BarPieces) {
     fun offerCopied(next: ClipOffer.Copied?) {
         if (next === copied) return
         copied = next
-        val parts = if (next != null && KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
+        val parts = if (next != null && ClipboardSettings.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
         copiedPieces = parts.take(MAX_PIECES) + listOfNotNull(next?.text)
         copiedMoment = next?.let { ClipAction.timely(context, it.text, it.copiedAtMs, inBar = true) }
         copiedPassed = false
@@ -136,7 +136,7 @@ internal class BarOffers(private val pieces: BarPieces) {
         if (showsCopied) {
             copiedMoment?.let { views += textChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
             copiedPieces.mapTo(views) {
-                textChip(KiboPrefs.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
+                textChip(ClipboardSettings.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
             }
         }
         // The many letters come last: text is also selected to paste over it.

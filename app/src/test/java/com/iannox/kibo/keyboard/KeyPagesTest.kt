@@ -1,9 +1,9 @@
 package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.PageEngine
+import com.iannox.kibo.prefs.KiboPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,7 +77,7 @@ class KeyPagesTest {
 
     @Test
     fun theNumpadCountsTheWayItIsSet() {
-        KiboPrefs.NUMPAD_LAYOUT.set(context, KiboPrefs.NUMPAD_PHONE)
+        KeyboardSettings.NUMPAD_LAYOUT.set(context, KeyboardSettings.NUMPAD_PHONE)
         pages.reloadPreferences()
         pages.numpadHeld = true
         assertEquals('1'.code, codes().first())
@@ -96,8 +96,8 @@ class KeyPagesTest {
     @Test
     fun numberRowsFollowTheirOwnSettings() {
         assertFalse('1'.code in codes())
-        KiboPrefs.NUMBER_ROW.set(context, true)
-        KiboPrefs.SYMBOLS_NUMBER_ROW.set(context, false)
+        KeyboardSettings.NUMBER_ROW.set(context, true)
+        KeyboardSettings.SYMBOLS_NUMBER_ROW.set(context, false)
         pages.reloadPreferences()
         assertEquals('1'.code, codes().first())
         Engine.layout = KrustBridge.LAYOUT_SYMBOLS
@@ -136,7 +136,7 @@ class KeyPagesTest {
     fun emojiOpenFromTheCommaOnlyWithoutAKeyOfTheirOwn() {
         assertEquals(listOf(KeyTouches.EMOJI_OPENER, ";", ":"), pages.alternatesOf(','.code))
         assertFalse(KeySpec.KEY_EMOJI in codes())
-        KiboPrefs.EMOJI_KEY_PLACEMENT.set(context, KiboPrefs.EMOJI_KEY_OWN)
+        KeyboardSettings.EMOJI_KEY_PLACEMENT.set(context, KeyboardSettings.EMOJI_KEY_OWN)
         pages.reloadPreferences()
         assertEquals(listOf(";", ":"), pages.alternatesOf(','.code))
         assertTrue(KeySpec.KEY_EMOJI in codes())
@@ -146,7 +146,7 @@ class KeyPagesTest {
     fun aSwipeUpTypesTheUsersChoiceInTheCaseOfTheLetters() {
         write("IT")
         assertEquals('3', pages.cornerChar('e'.code))
-        KiboPrefs.setSwipeUpChoice(context, 'e', 'è')
+        KeyboardSettings.setSwipeUpChoice(context, 'e', 'è')
         pages.reloadPreferences()
         assertEquals('è', pages.cornerChar('e'.code))
         Engine.shift = KrustBridge.SHIFT_CAPS

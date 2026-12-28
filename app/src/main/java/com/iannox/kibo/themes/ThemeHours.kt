@@ -1,7 +1,6 @@
 package com.iannox.kibo.themes
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import java.time.Instant
 import java.time.LocalDate
@@ -40,17 +39,17 @@ internal object ThemeHours {
     private var known: Pair<String, Place?>? = null
 
     fun of(context: Context, now: ZonedDateTime = ZonedDateTime.now()): DayHours {
-        if (KiboPrefs.THEME_TURNS.get(context) == BY_SUN) {
-            sun(context, now)?.let { return it.shiftedBy(KiboPrefs.THEME_SUN_SHIFT_MIN.get(context)) }
+        if (ThemeSettings.THEME_TURNS.get(context) == BY_SUN) {
+            sun(context, now)?.let { return it.shiftedBy(ThemeSettings.THEME_SUN_SHIFT_MIN.get(context)) }
         }
-        return DayHours(KiboPrefs.THEME_DAY_FROM.get(context), KiboPrefs.THEME_NIGHT_FROM.get(context))
+        return DayHours(ThemeSettings.THEME_DAY_FROM.get(context), ThemeSettings.THEME_NIGHT_FROM.get(context))
     }
 
     fun isNight(context: Context, now: ZonedDateTime = ZonedDateTime.now()) = !of(context, now).isDay(minuteOf(now))
 
     /** Null while no hour matters: one theme only, or the phone's own light and dark. */
     fun msToTurn(context: Context, now: ZonedDateTime = ZonedDateTime.now()): Long? {
-        if (!KiboPrefs.THEME_FOLLOWS_PHONE.get(context) || KiboPrefs.THEME_TURNS.get(context) == AS_PHONE) return null
+        if (!ThemeSettings.THEME_FOLLOWS_PHONE.get(context) || ThemeSettings.THEME_TURNS.get(context) == AS_PHONE) return null
         return of(context, now).minutesToTurn(minuteOf(now)) * 60_000L - now.second * 1000L
     }
 

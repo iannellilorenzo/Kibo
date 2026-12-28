@@ -8,7 +8,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.Brush
 import com.iannox.kibo.stickers.design.Hues
@@ -124,7 +123,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
     private fun addText() {
         // As memes have them: one at the top, the other at the bottom.
         val y = listOf(0f, 1f).find { place -> draft.design.layers.none { it.words != null && it.y == place } } ?: 0.5f
-        add(StickerLayer(StickerText("", StickerText.lastLook(activity)), y = y, sizePct = KiboPrefs.CAPTION_SIZE_PCT.get(activity)))
+        add(StickerLayer(StickerText("", StickerText.lastLook(activity)), y = y, sizePct = MakerSettings.CAPTION_SIZE_PCT.get(activity)))
     }
 
     private fun addDrawing() {
@@ -145,31 +144,31 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         view.addView(inkOrMove())
         val brushes = column()
         fun showBrushes() {
-            val picked = Brush.entries[KiboPrefs.INK_BRUSH.get(this)]
+            val picked = Brush.entries[MakerSettings.INK_BRUSH.get(this)]
             brushes.removeAllViews()
             evenRows(Brush.entries.sortedBy { it == Brush.ERASER }.map { brush ->
                 choiceButton(getString(brush.label), brush == picked) {
-                    KiboPrefs.INK_BRUSH.set(this, brush.ordinal)
+                    MakerSettings.INK_BRUSH.set(this, brush.ordinal)
                     showBrushes()
                 }
             }, perRow = 4).forEach(brushes::addView)
-            if (picked.hasColor) brushes.addView(colorSwatches(R.string.ink_color, KiboPrefs.INK_COLOR, SWATCHES).below(6))
+            if (picked.hasColor) brushes.addView(colorSwatches(R.string.ink_color, MakerSettings.INK_COLOR, SWATCHES).below(6))
             if (picked == Brush.RAINBOW) evenRows(Hues.entries.map { hues ->
-                choiceButton(getString(hues.label), hues.ordinal == KiboPrefs.INK_HUES.get(this)) {
-                    KiboPrefs.INK_HUES.set(this, hues.ordinal)
+                choiceButton(getString(hues.label), hues.ordinal == MakerSettings.INK_HUES.get(this)) {
+                    MakerSettings.INK_HUES.set(this, hues.ordinal)
                     showBrushes()
                 }
             }, perRow = 5).forEach(brushes::addView)
             if (picked == Brush.STAMP) brushes.addView(withButton(
                 rowTitle(getString(R.string.ink_emoji)).apply { layoutParams = stretched() },
-                smallButton(KiboPrefs.getInkEmoji(this)) {
+                smallButton(MakerSettings.getInkEmoji(this)) {
                     ask.forEmoji {
-                        KiboPrefs.setInkEmoji(this, it)
+                        MakerSettings.setInkEmoji(this, it)
                         showBrushes()
                     }
                 }
             ).below(6))
-            if (picked.hasGap) brushes.addView(slider(R.string.ink_gap, R.string.ink_gap_desc, KiboPrefs.INK_GAP_PCT, step = 10, display = {
+            if (picked.hasGap) brushes.addView(slider(R.string.ink_gap, R.string.ink_gap_desc, MakerSettings.INK_GAP_PCT, step = 10, display = {
                 getString(R.string.percent, it)
             }).below())
         }
@@ -179,7 +178,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
             choiceButton(getString(R.string.drawing_undo), picked = false) { changeStrokes { dropLast(1) } },
             choiceButton(getString(R.string.drawing_wipe), picked = false) { changeStrokes { emptyList() } }
         ), perRow = 2).single().below())
-        view.addView(slider(R.string.ink_width, R.string.ink_width_desc, KiboPrefs.INK_WIDTH_DP, step = 1, display = { "$it" }).below())
+        view.addView(slider(R.string.ink_width, R.string.ink_width_desc, MakerSettings.INK_WIDTH_DP, step = 1, display = { "$it" }).below())
     }
 
     private fun changeStrokes(change: List<Stroke>.() -> List<Stroke>) = change {
@@ -232,7 +231,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
     override fun refresh(): Unit = with(activity) {
         val layer = draft.design.layers.getOrNull(draft.picked) ?: return@with
         val isText = layer.words != null
-        if (isText) KiboPrefs.CAPTION_SIZE_PCT.set(this, layer.sizePct)
+        if (isText) MakerSettings.CAPTION_SIZE_PCT.set(this, layer.sizePct)
         showCurve()
         placeRows.removeAllViews()
         val travel = layer.travel.takeIf { draft.motion != null }
@@ -246,7 +245,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         placeRows.addView(slider(
             R.string.layer_size, if (layer.content.staysInside) R.string.layer_size_desc else R.string.layer_size_photo_desc,
             HeldValue(StickerLayer.SIZES_PCT.first, StickerLayer.SIZES_PCT.last, layer.sizePct) {
-                if (isText) KiboPrefs.CAPTION_SIZE_PCT.set(this, it)
+                if (isText) MakerSettings.CAPTION_SIZE_PCT.set(this, it)
                 change { copy(sizePct = it) }
             }, step = 5, display = { getString(R.string.percent, it) }
         ).below())

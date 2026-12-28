@@ -1,13 +1,15 @@
 package com.iannox.kibo.themes
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.keyboard.GlideTrails
 import com.iannox.kibo.keyboard.KeyEffects
 import com.iannox.kibo.keyboard.KeyLights
 import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.IntValue
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.settings.PerApp
 import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
@@ -86,7 +88,7 @@ internal object OwnThemes {
         fun clamp(value: Int?) = (value ?: default).coerceIn(range)
 
         /** The one of the theme numbered [id]. */
-        fun of(id: Int) = object : KiboPrefs.IntValue {
+        fun of(id: Int) = object : IntValue {
             override val min = range.first
             override val max = range.last
             override val default = this@Field.default
@@ -101,18 +103,18 @@ internal object OwnThemes {
     fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
 
     fun active(context: Context, slot: ThemeSlot): OwnTheme? =
-        if (slot.mode.get(context) == KiboPrefs.THEME_OWN) find(context, slot.own.get(context)) else null
+        if (slot.mode.get(context) == ThemeSettings.THEME_OWN) find(context, slot.own.get(context)) else null
 
     fun select(context: Context, slot: ThemeSlot, theme: OwnTheme) {
         slot.own.set(context, theme.id)
-        slot.mode.set(context, KiboPrefs.THEME_OWN)
+        slot.mode.set(context, ThemeSettings.THEME_OWN)
     }
 
     /** A new theme that looks like [palette], turned on in [slot]. */
     fun add(context: Context, slot: ThemeSlot, name: String, palette: KeyboardPalette) {
         add(context, slot, OwnTheme(
             id = 0,
-            name = KiboPrefs.cleanEntryField(name),
+            name = cleanEntryField(name),
             background = palette.background,
             keys = opaque(palette.keyBg),
             text = palette.keyText,
@@ -132,7 +134,7 @@ internal object OwnThemes {
         val themes = all(context)
         val old = themes.find { it.id == id } ?: return
         val new = old.edit()
-        store(context, themes.map { if (it.id == id) new.copy(name = KiboPrefs.cleanEntryField(new.name)) else it })
+        store(context, themes.map { if (it.id == id) new.copy(name = cleanEntryField(new.name)) else it })
         if (new.photo != old.photo) dropUnusedPhotos(context)
     }
 

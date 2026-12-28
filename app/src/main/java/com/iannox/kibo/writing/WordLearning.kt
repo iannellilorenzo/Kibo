@@ -1,11 +1,11 @@
 package com.iannox.kibo.writing
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
+import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
 import com.iannox.kibo.learning.WritingStats
@@ -109,7 +109,7 @@ internal class WordLearning(
         count(Stat.SWIPED)
         if (!allowed) return
         SwipeTrust.onWritten(context, glide)
-        if (trace != null && KiboPrefs.GLIDE_RECORDING.get(context)) {
+        if (trace != null && LearningSettings.GLIDE_RECORDING.get(context)) {
             GlideSampleRecorder.begin(context, if (knows(glide.prevWord)) glide.prevWord else "", glide.word, trace)
         }
     }

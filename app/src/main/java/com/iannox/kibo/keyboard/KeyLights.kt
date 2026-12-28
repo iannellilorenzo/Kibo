@@ -1,6 +1,5 @@
 package com.iannox.kibo.keyboard
 
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.themes.ThemeLooks
 
 /** How the keys light up when one is pressed. */
@@ -32,7 +31,7 @@ internal object KeyLights : ThemeLooks<KeyLight>(KeyLights.KEY, KeyLight()) {
     val REACH = Field(20..100, KeyLight::reach) { copy(reach = it) }
     val COLOR = color(KeyLight::color) { copy(color = it) }
 
-    override val perTheme get() = KiboPrefs.KEY_LIGHT_PER_THEME
+    override val perTheme get() = KeyboardSettings.KEY_LIGHT_PER_THEME
 
     override fun read(fields: List<String>): KeyLight? {
         val style = fields.getOrNull(1)?.toIntOrNull()?.takeIf { it in OFF..CROSS } ?: return null

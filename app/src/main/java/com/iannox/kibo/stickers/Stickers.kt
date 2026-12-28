@@ -7,7 +7,6 @@ import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Size
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.MovingGif
 import com.iannox.kibo.media.durationMs
@@ -284,7 +283,7 @@ internal object Stickers {
 
     /** Null for a sticker without a sound, or if they are to be sent silent. */
     fun soundToSend(context: Context, name: String): File? =
-        StickerSounds.of(File(folder(context), name)).takeIf { KiboPrefs.STICKER_SOUND.get(context) && it.exists() }
+        StickerSounds.of(File(folder(context), name)).takeIf { StickerSettings.STICKER_SOUND.get(context) && it.exists() }
 
     fun recordUse(context: Context, name: String) {
         File(folder(context), name).setLastModified(System.currentTimeMillis())

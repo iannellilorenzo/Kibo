@@ -3,12 +3,13 @@ package com.iannox.kibo.writing
 import android.text.InputType
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
+import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.answers.Dates
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -16,6 +17,8 @@ import com.iannox.kibo.learning.LearnedWords
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
 import com.iannox.kibo.learning.WritingStats
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.words.Languages
@@ -276,12 +279,12 @@ class WordWriterTest {
         shows("68 kg|")
         openField("150 lb|s")
         assertFalse("68 kg" in bar.shown)
-        KiboPrefs.CONVERSIONS.set(context, KiboPrefs.CONVERT_BOTH_WAYS)
+        AnswerSettings.CONVERSIONS.set(context, AnswerSettings.CONVERT_BOTH_WAYS)
         openField()
         type("10 m2")
         pick("108 sq ft")
         shows("108 sq ft|")
-        KiboPrefs.CONVERSIONS.set(context, KiboPrefs.CONVERT_NOTHING)
+        AnswerSettings.CONVERSIONS.set(context, AnswerSettings.CONVERT_NOTHING)
         openField("150 lbs|")
         assertFalse("68 kg" in bar.shown)
     }
@@ -398,16 +401,16 @@ class WordWriterTest {
 
     @Test
     fun incognitoLearnsNothingUntilItIsSwitchedOff() {
-        KiboPrefs.INCOGNITO.set(context, true)
-        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, KiboPrefs.INCOGNITO.get(context)))
+        Incognito.ON.set(context, true)
+        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, Incognito.ON.get(context)))
         type("teh ")
         shows("the |")
-        KiboPrefs.recordRecentEmoji(context, "\uD83C\uDF55")
+        EmojiSettings.recordRecentEmoji(context, "\uD83C\uDF55")
         assertEquals(emptySet<String>(), learned())
-        assertEquals(emptyList<String>(), KiboPrefs.getRecentEmoji(context))
+        assertEquals(emptyList<String>(), EmojiSettings.getRecentEmoji(context))
 
-        KiboPrefs.INCOGNITO.set(context, false)
-        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, KiboPrefs.INCOGNITO.get(context)))
+        Incognito.ON.set(context, false)
+        openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, Incognito.ON.get(context)))
         type("teh ")
         assertEquals(setOf("the"), learned())
     }
@@ -419,20 +422,20 @@ class WordWriterTest {
         assertEquals(setOf("zebra", "runs", "poi"), learned())
         assertFalse(FakePreferences.all.values.any { "purple" in it.toString() })
         val pairs = FakePreferences.all.values.filterIsInstance<String>().joinToString()
-        assertTrue(pairs, "zebra${KiboPrefs.SEP}runs" in pairs)
-        assertTrue(pairs, "e${KiboPrefs.SEP}poi" in pairs)
+        assertTrue(pairs, "zebra${SEP}runs" in pairs)
+        assertTrue(pairs, "e${SEP}poi" in pairs)
     }
 
     @Test
     fun whatWasCopiedInIncognitoStaysOutAfterIt() {
-        assertEquals(0L, KiboPrefs.incognitoUntilMs(context))
+        assertEquals(0L, Incognito.untilMs(context))
         set("incognito", true)
-        assertEquals("the setting alone is enough", Long.MAX_VALUE, KiboPrefs.incognitoUntilMs(context))
-        KiboPrefs.INCOGNITO.set(context, true)
-        assertEquals(Long.MAX_VALUE, KiboPrefs.incognitoUntilMs(context))
+        assertEquals("the setting alone is enough", Long.MAX_VALUE, Incognito.untilMs(context))
+        Incognito.ON.set(context, true)
+        assertEquals(Long.MAX_VALUE, Incognito.untilMs(context))
         val copiedAt = System.currentTimeMillis()
-        KiboPrefs.INCOGNITO.set(context, false)
-        assertTrue(KiboPrefs.incognitoUntilMs(context) in copiedAt..System.currentTimeMillis())
+        Incognito.ON.set(context, false)
+        assertTrue(Incognito.untilMs(context) in copiedAt..System.currentTimeMillis())
     }
 
     @Test
@@ -828,14 +831,14 @@ class WordWriterTest {
 
     @Test
     fun listsAreUpToTheUser() {
-        FakePreferences.edit().putInt("lists", KiboPrefs.LISTS_BULLETS).apply()
+        FakePreferences.edit().putInt("lists", WritingSettings.LISTS_BULLETS).apply()
         openField("1. milk|")
         newLine()
         shows("1. milk\n|")
         openField("- milk|")
         newLine()
         shows("- milk\n- |")
-        FakePreferences.edit().putInt("lists", KiboPrefs.LISTS_NEVER).apply()
+        FakePreferences.edit().putInt("lists", WritingSettings.LISTS_NEVER).apply()
         openField("- milk|")
         newLine()
         shows("- milk\n|")
@@ -848,7 +851,7 @@ class WordWriterTest {
         assertEquals(20 * 60, bar.reminder?.seconds)
         type(" to")
         assertNull(bar.reminder)
-        FakePreferences.edit().putInt("alarms", KiboPrefs.ALARMS_NEVER).apply()
+        FakePreferences.edit().putInt("alarms", AnswerSettings.ALARMS_NEVER).apply()
         openField("back in 20 minute|")
         type("s")
         assertNull(bar.reminder)

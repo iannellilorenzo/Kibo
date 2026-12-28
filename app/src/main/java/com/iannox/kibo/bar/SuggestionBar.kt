@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.keyboard.EditorCommand
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.themes.KeyboardPalette
@@ -176,7 +175,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             slot.showPlain()
         }
         if (willAutoReplace && words[1].isNotEmpty()) {
-            val isAccent = KiboPrefs.SUGGESTION_HIGHLIGHT_MODE.get(context) == KiboPrefs.SUGGESTION_HIGHLIGHT_ACCENT
+            val isAccent = SuggestionSettings.SUGGESTION_HIGHLIGHT_MODE.get(context) == SuggestionSettings.SUGGESTION_HIGHLIGHT_ACCENT
             slots[1].showReplacing(if (isAccent) accentColor else host.palette.keyText)
         }
     }

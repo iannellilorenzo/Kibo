@@ -1,7 +1,7 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.writing.GlidedWord
 
 /**

@@ -9,7 +9,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.KiboPrefs
 import java.util.concurrent.Executors
 
 /**
@@ -32,7 +33,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
 
     // Held in a field: SharedPreferences keeps its listeners only weakly.
     private val ttlListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (KiboPrefs.isClipboardTtlKey(key)) expire()
+        if (ClipboardSettings.isClipboardTtlKey(key)) expire()
     }
 
     // One worker, so two MediaStore scans never race on the last seen id and import a screenshot twice.
@@ -74,7 +75,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             val desc = clip?.description
             // Each keyboard opening syncs again: a clip already seen is not decoded twice.
             if (clip != null && desc != null && clip.itemCount > 0 && desc.timestamp != lastSyncedClipAt &&
-                desc.timestamp > KiboPrefs.incognitoUntilMs(context) &&
+                desc.timestamp > Incognito.untilMs(context) &&
                 desc.extras?.getBoolean(EXTRA_CLIP_IS_SENSITIVE) != true
             ) {
                 lastSyncedClipAt = desc.timestamp

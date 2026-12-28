@@ -8,9 +8,10 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.cardTitle
 import com.iannox.kibo.ui.column
@@ -51,11 +52,11 @@ internal fun SettingsActivity.lockableCard(
     icon: Int,
     summary: Int,
     body: LinearLayout,
-    group: KiboPrefs.SettingsGroup,
+    group: SettingsGroup,
     withPreview: Boolean = false,
     refreshRows: () -> Unit = {}
 ): View {
-    var locked = KiboPrefs.isGroupLocked(this, group)
+    var locked = group.isLocked(this)
     lateinit var menu: CardMenu
     fun refresh() {
         refreshRows()
@@ -74,12 +75,12 @@ internal fun SettingsActivity.lockableCard(
         isLocked = { locked },
         onToggleLock = {
             locked = !locked
-            KiboPrefs.setGroupLocked(this, group, locked)
+            group.setLocked(this, locked)
             renderLockState()
         },
         onReset = {
-            KiboPrefs.resetGroup(this, group)
-            KiboPrefs.syncToRust(this)
+            group.reset(this)
+            EngineSettings.sync(this)
             // Every row on screen was built from the old values.
             recreate()
         }

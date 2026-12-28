@@ -14,11 +14,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.emoji.EmojiGridView
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.KeySpec
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
@@ -46,6 +46,7 @@ import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.withAlpha
+import com.iannox.kibo.words.LanguageSettings
 import java.io.File
 
 /**
@@ -86,7 +87,7 @@ internal class StickersPanel(private val host: PanelHost) {
 
     fun build(totalHeightPx: Int): View {
         // A drawing left halfway is still there.
-        if (mode !is Mode.Drawing || sheet.isEmpty || !KiboPrefs.STICKER_DRAW.get(context)) mode = Mode.Browsing
+        if (mode !is Mode.Drawing || sheet.isEmpty || !StickerSettings.STICKER_DRAW.get(context)) mode = Mode.Browsing
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
         fill()
@@ -157,7 +158,7 @@ internal class StickersPanel(private val host: PanelHost) {
         val found = found
         val stickers = if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)
         stickers.associateWithTo(tiles, ::tile)
-        val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (KiboPrefs.STICKER_DRAW.get(context)) drawTile() else null)
+        val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (StickerSettings.STICKER_DRAW.get(context)) drawTile() else null)
         for (some in (makers + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
@@ -228,7 +229,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun openSearch() {
         search.start()
         // Names of the folders' emoji, read before the first key.
-        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
+        EmojiData.preload(context, LanguageSettings.getActiveLanguage(context))
         host.tapTo(Panel.STICKER_SEARCH)
     }
 
@@ -303,8 +304,8 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun emojiGrid(mode: Mode.PickingEmoji) = EmojiGridView(context).apply {
         setContent(EmojiData.categories(context), palette.barText, palette.keyBg, "")
-        tones = KiboPrefs.getEmojiTones(context)
-        defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
+        tones = EmojiSettings.getEmojiTones(context)
+        defaultTone = EmojiSettings.EMOJI_DEFAULT_TONE.get(context)
         onPick = { pickEmoji(it, mode) }
         // Screen readers offer the skin tones by name.
         onPickForm = { _, form -> pickEmoji(form, mode) }

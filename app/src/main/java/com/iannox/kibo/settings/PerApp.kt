@@ -1,9 +1,12 @@
 package com.iannox.kibo.settings
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
 /** What Kibo does by itself in an app, by the app's package name. */
@@ -35,8 +38,8 @@ internal object PerApp {
         val numbers = stored.split(':').map { it.toIntOrNull() ?: return@readByApp null }
         val theme = ThemePick(mode = numbers[0], own = numbers.getOrElse(1) { 0 })
         val exists = when (theme.mode) {
-            KiboPrefs.THEME_OWN -> OwnThemes.find(context, theme.own) != null
-            else -> theme.mode in KiboPrefs.THEME_DARK..KiboPrefs.THEME_DYNAMIC
+            ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own) != null
+            else -> theme.mode in ThemeSettings.THEME_DARK..ThemeSettings.THEME_DYNAMIC
         }
         theme.takeIf { exists }
     }
@@ -57,7 +60,7 @@ internal object PerApp {
     fun onEntered(context: Context, app: String) {
         front = app
         val on = app in incognitoApps(context)
-        if (on != KiboPrefs.INCOGNITO_IN_APP.get(context)) KiboPrefs.INCOGNITO_IN_APP.set(context, on)
+        if (on != Incognito.ON_IN_APP.get(context)) Incognito.ON_IN_APP.set(context, on)
     }
 
     /** The language last switched to in each app. */
@@ -74,7 +77,7 @@ internal object PerApp {
 
     private fun languageElsewhere(context: Context): String =
         Languages.supported(KiboPrefs.prefs(context).getString(KEY_LANGUAGE_ELSEWHERE, null))
-            ?: KiboPrefs.getActiveLanguage(context).also { setLanguageElsewhere(context, it) }
+            ?: LanguageSettings.getActiveLanguage(context).also { setLanguageElsewhere(context, it) }
 
     fun setLanguageElsewhere(context: Context, language: String) =
         KiboPrefs.prefs(context).edit().putString(KEY_LANGUAGE_ELSEWHERE, language).apply()

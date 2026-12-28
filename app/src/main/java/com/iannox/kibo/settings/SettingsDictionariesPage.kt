@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_DICT
@@ -31,6 +30,7 @@ import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.ImportedDictionary
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
 internal fun SettingsActivity.createDictionariesCard(): View {
@@ -49,7 +49,7 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         icon = R.drawable.ic_set_book,
         summary = R.string.page_dictionaries_summary,
         body = column {
-            addGroup(switchRow(R.string.built_in_dictionary, R.string.built_in_dictionary_desc, KiboPrefs.BASE_DICT_ENABLED) {
+            addGroup(switchRow(R.string.built_in_dictionary, R.string.built_in_dictionary_desc, LanguageSettings.BASE_DICT_ENABLED) {
                 reloadDictionaries()
             })
             addGroup(imported, actionButton(getString(R.string.import_dictionary)) { openFile(REQ_IMPORT_DICT) })

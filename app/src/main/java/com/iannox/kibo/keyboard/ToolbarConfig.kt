@@ -1,8 +1,8 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.settings.PerApp
 
 data class ToolbarTool(

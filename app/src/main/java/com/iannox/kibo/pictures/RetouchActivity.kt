@@ -15,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.stickers.writingField
@@ -132,11 +131,11 @@ class RetouchActivity : Activity() {
         looks.addView(rowSubtitle(getString(hint), bottomDp = 8))
         if (view.tool == Retouch.Tool.CROP) return
         val isCover = view.tool == Retouch.Tool.COVER
-        looks.addView(colorSwatches(R.string.ink_color, if (isCover) KiboPrefs.RETOUCH_COVER else KiboPrefs.RETOUCH_COLOR, SWATCHES))
+        looks.addView(colorSwatches(R.string.ink_color, if (isCover) RetouchSettings.RETOUCH_COVER else RetouchSettings.RETOUCH_COLOR, SWATCHES))
         if (isCover) return
         val sizes = listOf(R.string.retouch_small, R.string.retouch_medium, R.string.retouch_large).mapIndexed { i, name -> i to getString(name) }
-        looks.addView(choiceButtons(sizes, KiboPrefs.RETOUCH_SIZE.get(this), radiusDp = 20) {
-            KiboPrefs.RETOUCH_SIZE.set(this, it)
+        looks.addView(choiceButtons(sizes, RetouchSettings.RETOUCH_SIZE.get(this), radiusDp = 20) {
+            RetouchSettings.RETOUCH_SIZE.set(this, it)
         }, fullWidth().apply { topMargin = dp(8) })
     }
 

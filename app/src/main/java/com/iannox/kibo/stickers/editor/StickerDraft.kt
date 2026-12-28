@@ -1,7 +1,6 @@
 package com.iannox.kibo.stickers.editor
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.stickers.StickerProject
 import com.iannox.kibo.stickers.design.Collage
 import com.iannox.kibo.stickers.design.StickerClip
@@ -31,9 +30,9 @@ internal class StickerDraft(context: Context) {
     var motion: Motion? = null
 
     var design = StickerDesign(
-        borderPct = KiboPrefs.STICKER_BORDER_PCT.get(context),
-        borderColor = KiboPrefs.STICKER_BORDER_COLOR.get(context),
-        background = KiboPrefs.STICKER_BACKGROUND.get(context)
+        borderPct = MakerSettings.STICKER_BORDER_PCT.get(context),
+        borderColor = MakerSettings.STICKER_BORDER_COLOR.get(context),
+        background = MakerSettings.STICKER_BACKGROUND.get(context)
     )
         set(value) {
             field = value

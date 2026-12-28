@@ -2,7 +2,6 @@ package com.iannox.kibo.words
 
 import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -82,7 +81,7 @@ class DictionaryLoadTest {
 
     @Test
     fun dictionariesSwitchedOffAreNotMerged() {
-        KiboPrefs.BASE_DICT_ENABLED.set(context, false)
+        LanguageSettings.BASE_DICT_ENABLED.set(context, false)
         ImportedDictionaries.toggle(context, import("ciao").id)
         import("hello")
         assertEquals(emptySet<String>(), load())
@@ -177,7 +176,7 @@ class DictionaryLoadTest {
         assertEquals(setOf("pairs_it.tsv"), load())
         assertEquals(wordPairs.drop(1), engine.pairs)
 
-        KiboPrefs.BASE_DICT_ENABLED.set(context, false)
+        LanguageSettings.BASE_DICT_ENABLED.set(context, false)
         load()
         assertEquals(emptyList<Pair<String, Int>>(), engine.pairs)
     }

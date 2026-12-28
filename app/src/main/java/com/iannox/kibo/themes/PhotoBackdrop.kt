@@ -15,7 +15,6 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.media.Frames
 import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.stickers.design.MovingPicture
@@ -52,11 +51,11 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     /** Starts it or stops it, as the settings and the battery now want. */
     private fun updateMotion() {
         val canMove = isVisible && ThemeMotion.canMove(context)
-        tiltPct = KiboPrefs.THEME_TILT_PCT.get(context)
+        tiltPct = ThemeSettings.THEME_TILT_PCT.get(context)
         if (canMove && tiltPct > 0) tilt.start() else tilt.stop()
-        val typing = KiboPrefs.THEME_MOTION_TYPING.get(context)
+        val typing = ThemeSettings.THEME_MOTION_TYPING.get(context)
         when {
-            !canMove || !KiboPrefs.THEME_MOTION.get(context) -> motion?.stop()
+            !canMove || !ThemeSettings.THEME_MOTION.get(context) -> motion?.stop()
             isForTyping == typing -> motion?.start()
             ThemePhotos.moves(context, look.number) -> load(typing)
         }

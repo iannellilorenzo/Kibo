@@ -10,12 +10,12 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.showStyled
 
@@ -57,7 +57,7 @@ internal fun SettingsActivity.createAppThemesRow(): View = tapRow(
 )
 
 private fun Context.themeName(theme: ThemePick): String? =
-    if (theme.mode == KiboPrefs.THEME_OWN) OwnThemes.find(this, theme.own)?.name else builtInThemes().toMap()[theme.mode]
+    if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(this, theme.own)?.name else builtInThemes().toMap()[theme.mode]
 
 private fun SettingsActivity.showAppThemes() {
     var themes = PerApp.themes(this)
@@ -74,7 +74,7 @@ private fun SettingsActivity.showAppThemes() {
 
 private fun SettingsActivity.pickAppTheme(app: LaunchedApp, onPicked: () -> Unit) {
     val choices = listOf(null) + builtInThemes().map { ThemePick(it.first) } +
-        OwnThemes.all(this).map { ThemePick(KiboPrefs.THEME_OWN, it.id) }
+        OwnThemes.all(this).map { ThemePick(ThemeSettings.THEME_OWN, it.id) }
     val names = choices.map { if (it == null) getString(R.string.app_theme_none) else themeName(it) }
     AlertDialog.Builder(this)
         .setTitle(app.name)

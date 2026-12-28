@@ -1,7 +1,6 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.themes.ThemeLooks
 
 /** What a swipe leaves behind the finger. */
@@ -26,13 +25,13 @@ internal object GlideTrails : ThemeLooks<GlideTrail>(GlideTrails.KEY, GlideTrail
 
     val COLOR = color(GlideTrail::color) { copy(color = it) }
 
-    override val perTheme get() = KiboPrefs.GLIDE_TRAIL_PER_THEME
+    override val perTheme get() = GlideSettings.GLIDE_TRAIL_PER_THEME
 
-    override fun shared(context: Context) = GlideTrail(KiboPrefs.GLIDE_TRAIL_STYLE.get(context), KiboPrefs.GLIDE_TRAIL_COLOR.get(context))
+    override fun shared(context: Context) = GlideTrail(GlideSettings.GLIDE_TRAIL_STYLE.get(context), GlideSettings.GLIDE_TRAIL_COLOR.get(context))
 
     override fun setShared(context: Context, look: GlideTrail) {
-        KiboPrefs.GLIDE_TRAIL_STYLE.set(context, look.style)
-        KiboPrefs.GLIDE_TRAIL_COLOR.set(context, look.color)
+        GlideSettings.GLIDE_TRAIL_STYLE.set(context, look.style)
+        GlideSettings.GLIDE_TRAIL_COLOR.set(context, look.color)
     }
 
     override fun read(fields: List<String>): GlideTrail? {

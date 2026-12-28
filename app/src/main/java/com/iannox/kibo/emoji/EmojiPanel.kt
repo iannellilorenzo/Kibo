@@ -16,7 +16,6 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.panels.Panel
@@ -37,6 +36,7 @@ import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.textView
+import com.iannox.kibo.words.LanguageSettings
 
 /**
  * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys
@@ -55,13 +55,13 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun commit(emoji: String) {
         if (favorites.takes(emoji)) return
-        if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
+        if (host.perform(CommitText(emoji))) EmojiSettings.recordRecentEmoji(context, emoji)
     }
 
     private fun commitForm(grid: EmojiGridView, forms: List<String>, form: String) {
         commit(form)
-        KiboPrefs.setEmojiTone(context, forms[0], form)
-        grid.tones = KiboPrefs.getEmojiTones(context)
+        EmojiSettings.setEmojiTone(context, forms[0], form)
+        grid.tones = EmojiSettings.getEmojiTones(context)
     }
 
     fun build(totalHeightPx: Int): View = FrameLayout(context).apply {
@@ -89,7 +89,7 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun sections(): List<EmojiData.Category> {
         // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
-        val recent = KiboPrefs.getRecentEmoji(context).map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
+        val recent = EmojiSettings.getRecentEmoji(context).map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
         return listOf(EmojiData.Category(R.string.recent, "\uD83D\uDD58", recent)) + EmojiData.categories(context)
     }
 
@@ -104,9 +104,9 @@ internal class EmojiPanel(private val host: PanelHost) {
             onLongPressEnd = { host.tooltip.hideSoon() }
         }
         val (scroller, tabs) = scrolled(grid, sections)
-        if (KiboPrefs.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
+        if (EmojiSettings.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
         return context.column {
-            if (KiboPrefs.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
+            if (EmojiSettings.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
             addView(scroller, LayoutParams(MATCH, 0, 1f))
             addView(host.panelBar(tabs, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
         }
@@ -147,8 +147,8 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun createGrid(sections: List<EmojiData.Category>) = EmojiGridView(context).apply {
         setContent(sections, palette.barText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
-        tones = KiboPrefs.getEmojiTones(context)
-        defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
+        tones = EmojiSettings.getEmojiTones(context)
+        defaultTone = EmojiSettings.EMOJI_DEFAULT_TONE.get(context)
     }
 
     private fun tab(section: EmojiData.Category) =
@@ -205,7 +205,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             })
         }
         addView(emojiView(form, (height * 0.55f).toInt()), square(height))
-        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), form).orEmpty()
+        val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), form).orEmpty()
         addView(context.textView(name, 13f, color = palette.keyText) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -226,7 +226,7 @@ internal class EmojiPanel(private val host: PanelHost) {
     }
 
     private fun showName(anchor: View, area: Rect, emoji: String) {
-        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: return
+        val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), emoji) ?: return
         host.tooltip.show(anchor, name, area)
     }
 
@@ -241,14 +241,14 @@ internal class EmojiPanel(private val host: PanelHost) {
         favorites.stopWriting()
         search.start()
         // Parsed while the first letters are typed, not on the first keystroke.
-        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
+        EmojiData.preload(context, LanguageSettings.getActiveLanguage(context))
         EmojiData.preload(context, "EN")
         host.tapTo(Panel.EMOJI_SEARCH)
     }
 
     private fun addResults(results: LinearLayout, query: String) {
-        val found = if (query.isBlank()) KiboPrefs.getRecentEmoji(context)
-        else EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query)
+        val found = if (query.isBlank()) EmojiSettings.getRecentEmoji(context)
+        else EmojiData.search(context, LanguageSettings.getActiveLanguage(context), query)
         val toned = found.map { EmojiData.toned(context, it) }
         // Two recent emoji can come out as one in the tone they now take.
         for (emoji in if (query.isBlank()) toned.distinct() else toned) {

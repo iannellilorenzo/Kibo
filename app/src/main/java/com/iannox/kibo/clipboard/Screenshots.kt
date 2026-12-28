@@ -7,7 +7,8 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.os.Build
 import android.provider.MediaStore.Images.Media
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.KiboPrefs
 
 /** Puts new screenshots in the [ClipboardHistory] by themselves, as Gboard does, with no "Copy" to tap. */
 internal object Screenshots {
@@ -28,7 +29,7 @@ internal object Screenshots {
 
     /** Whether it brought any in. Not for the main thread. */
     fun sync(context: Context): Boolean {
-        if (!canRead(context) || KiboPrefs.incognitoUntilMs(context) == Long.MAX_VALUE) return false
+        if (!canRead(context) || Incognito.untilMs(context) == Long.MAX_VALUE) return false
         return try {
             val lastSeen = KiboPrefs.prefs(context).getLong(KEY_LAST_SEEN_ID, -1L).takeIf { it >= 0 }
                 ?: lastBefore(context, System.currentTimeMillis() - FIRST_TIME_MS).also { remember(context, it) }
@@ -48,7 +49,7 @@ internal object Screenshots {
 
     private fun importAfter(context: Context, lastSeen: Long): Boolean {
         // MediaStore counts in whole seconds: the one incognito ended in is left out with it.
-        val since = maxOf((System.currentTimeMillis() - RECENT_MS) / 1000L, KiboPrefs.incognitoUntilMs(context) / 1000L + 1)
+        val since = maxOf((System.currentTimeMillis() - RECENT_MS) / 1000L, Incognito.untilMs(context) / 1000L + 1)
         var importedAny = false
         var seen = lastSeen
         query(

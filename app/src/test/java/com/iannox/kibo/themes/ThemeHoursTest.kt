@@ -1,7 +1,6 @@
 package com.iannox.kibo.themes
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,10 +26,10 @@ class ThemeHoursTest {
     }
 
     private fun turnByClock(day: Int, night: Int) {
-        KiboPrefs.THEME_FOLLOWS_PHONE.set(context, true)
-        KiboPrefs.THEME_TURNS.set(context, ThemeHours.BY_CLOCK)
-        KiboPrefs.THEME_DAY_FROM.set(context, day)
-        KiboPrefs.THEME_NIGHT_FROM.set(context, night)
+        ThemeSettings.THEME_FOLLOWS_PHONE.set(context, true)
+        ThemeSettings.THEME_TURNS.set(context, ThemeHours.BY_CLOCK)
+        ThemeSettings.THEME_DAY_FROM.set(context, day)
+        ThemeSettings.THEME_NIGHT_FROM.set(context, night)
     }
 
     @Test
@@ -56,7 +55,7 @@ class ThemeHoursTest {
         assertEquals(30_000L, ThemeHours.msToTurn(context, at(6, 59, 30)))
         assertEquals(13 * 3_600_000L, ThemeHours.msToTurn(context, at(7, 0)))
         assertEquals(11 * 3_600_000L, ThemeHours.msToTurn(context, at(20, 0)))
-        KiboPrefs.THEME_TURNS.set(context, ThemeHours.AS_PHONE)
+        ThemeSettings.THEME_TURNS.set(context, ThemeHours.AS_PHONE)
         assertNull(ThemeHours.msToTurn(context, at(7, 0)))
     }
 

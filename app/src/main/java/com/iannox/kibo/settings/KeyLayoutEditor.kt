@@ -9,7 +9,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.CustomLayouts
@@ -36,6 +35,7 @@ import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withButton
 import com.iannox.kibo.ui.wrapped
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
 /**
@@ -44,7 +44,7 @@ import com.iannox.kibo.words.Languages
  */
 internal class KeyLayoutEditor(private val activity: SettingsActivity) {
     private var page = SYMBOLS
-    private var language = KiboPrefs.getActiveLanguage(activity)
+    private var language = LanguageSettings.getActiveLanguage(activity)
     private var selectedSlot = NONE
 
     private val inputMethods = activity.getSystemService(InputMethodManager::class.java)

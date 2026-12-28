@@ -2,10 +2,12 @@ package com.iannox.kibo.words
 
 import android.content.Context
 import com.iannox.kibo.DictionaryEngine
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.prefs.nextId
 import java.io.File
 
 data class ImportedDictionary(
@@ -36,7 +38,7 @@ object ImportedDictionaries {
      * word list is taken to be for the keyboard's current language.
      */
     fun languageOf(context: Context, bytes: ByteArray): String =
-        Languages.supported(KrustBridge.safeBinaryDictionaryLocale(bytes)) ?: KiboPrefs.getActiveLanguage(context)
+        Languages.supported(KrustBridge.safeBinaryDictionaryLocale(bytes)) ?: LanguageSettings.getActiveLanguage(context)
 
     fun list(context: Context): MutableList<ImportedDictionary> {
         val sp = KiboPrefs.prefs(context)
@@ -110,10 +112,10 @@ object ImportedDictionaries {
             null
         } else {
             // Unique even for several imports in the same millisecond, as a settings restore does.
-            val id = KiboPrefs.nextId().toString()
+            val id = nextId().toString()
             val entry = ImportedDictionary(
                 id = id,
-                displayName = KiboPrefs.cleanEntryField(displayName).ifEmpty { "Dictionary $id" },
+                displayName = cleanEntryField(displayName).ifEmpty { "Dictionary $id" },
                 fileName = "dict_$id." + if (binary) "dict" else "txt",
                 wordCount = words,
                 enabled = true,

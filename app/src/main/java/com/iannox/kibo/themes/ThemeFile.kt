@@ -1,10 +1,10 @@
 package com.iannox.kibo.themes
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.fonts.FontFace
 import com.iannox.kibo.fonts.FontFiles
 import com.iannox.kibo.fonts.FontReader
+import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.ui.hexOf
 import com.iannox.kibo.ui.opaque
 import java.io.File
@@ -73,7 +73,7 @@ internal object ThemeFile {
         return Content(theme, bytes("photo"), root.optJSONObject("font")?.let(::readFont), bytes("motion"))
     }
 
-    private fun name(of: JSONObject) = KiboPrefs.cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME)
+    private fun name(of: JSONObject) = cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME)
 
     private fun readFont(font: JSONObject): FontReader.Family? = try {
         val files = font.getJSONArray("files")

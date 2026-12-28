@@ -1,13 +1,16 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
-import com.iannox.kibo.mergeOlder
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.mergeOlder
+import com.iannox.kibo.prefs.parseCounts
+import com.iannox.kibo.prefs.serializeCounts
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
 /** A word the user writes: how strongly it is learned and in which languages it was written. */
@@ -79,7 +82,7 @@ object LearnedWords {
             val previous = current.remove(clean)
             val learned = LearnedWord(
                 freq = ((previous?.freq ?: LearnedWord.NEW_FREQ) + boost).coerceAtMost(LearnedWord.MAX_FREQ),
-                languages = previous?.languages.orEmpty() + KiboPrefs.getWritingLanguages(context)
+                languages = previous?.languages.orEmpty() + LanguageSettings.getWritingLanguages(context)
             )
             current[clean] = learned
 
@@ -128,11 +131,11 @@ object LearnedWords {
      */
     private fun history(context: Context): LinkedHashMap<String, Int> {
         historyCache?.let { return it }
-        return KiboPrefs.parseCounts(KiboPrefs.prefs(context).getString(KEY_HISTORY, null)).also { historyCache = it }
+        return parseCounts(KiboPrefs.prefs(context).getString(KEY_HISTORY, null)).also { historyCache = it }
     }
 
     private fun saveHistory(context: Context, history: Map<String, Int>) =
-        KiboPrefs.prefs(context).edit().putString(KEY_HISTORY, KiboPrefs.serializeCounts(history)).apply()
+        KiboPrefs.prefs(context).edit().putString(KEY_HISTORY, serializeCounts(history)).apply()
 
     private class HistoryPair(val language: String?, val prev: String, val word: String)
 
@@ -174,7 +177,7 @@ object LearnedWords {
             // Kept as written: glide decoding looks the pair up by the raw word before the cursor.
             val p = prevWord.trim().lowercase()
             val map = history(context)
-            val languageKey = KiboPrefs.getActiveLanguage(context) + SEP + p + SEP + w
+            val languageKey = LanguageSettings.getActiveLanguage(context) + SEP + p + SEP + w
             val legacyKey = p + SEP + w
             // A rejection must also retract a pair counted before languages were recorded, or it
             // comes back on the next history load.
@@ -191,7 +194,7 @@ object LearnedWords {
 
     /** Adds the word pairs another phone [saved]. The engine takes them in on its next reload. */
     fun mergeHistory(context: Context, saved: String) {
-        val incoming = KiboPrefs.parseCounts(saved).filterValues { it > 0 }
+        val incoming = parseCounts(saved).filterValues { it > 0 }
         synchronized(KiboPrefs) {
             val history = history(context)
             val merged = mergeOlder(history, incoming, MAX_HISTORY_PAIRS) { here, there -> maxOf(here, there) }
@@ -223,7 +226,7 @@ object LearnedWords {
             history.keys.removeAll { key -> parsePair(key).let { it.prev in doomed || it.word in doomed } }
             KiboPrefs.prefs(context).edit()
                 .putString(KEY_WORDS, serializeWords(learned))
-                .putString(KEY_HISTORY, KiboPrefs.serializeCounts(history))
+                .putString(KEY_HISTORY, serializeCounts(history))
                 .apply()
         }
     }

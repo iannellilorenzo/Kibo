@@ -2,9 +2,9 @@ package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.themes.ThemeLooks
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,15 +12,15 @@ import org.junit.Test
 
 class KeyEffectsTest {
     private val context = FakeContext(File("unused"))
-    private val dark = ThemePick(KiboPrefs.THEME_DARK)
-    private val own = ThemePick(KiboPrefs.THEME_OWN, own = 3)
+    private val dark = ThemePick(ThemeSettings.THEME_DARK)
+    private val own = ThemePick(ThemeSettings.THEME_OWN, own = 3)
 
     @Test
     fun eachThemeCanHaveItsOwn() {
         assertEquals(KeyEffect(), KeyEffects.of(context, dark))
         KeyEffects.change(context, dark) { copy(style = KeyEffects.RIPPLE) }
         assertEquals(KeyEffects.RIPPLE, KeyEffects.of(context, own).style)
-        KiboPrefs.KEY_EFFECT_PER_THEME.set(context, true)
+        KeyboardSettings.KEY_EFFECT_PER_THEME.set(context, true)
         KeyEffects.change(context, own) { copy(style = KeyEffects.PARTICLES, color = ThemeLooks.RAINBOW) }
         assertEquals(KeyEffects.RIPPLE, KeyEffects.of(context, dark).style)
         assertEquals(KeyEffect(KeyEffects.PARTICLES, ThemeLooks.RAINBOW), KeyEffects.of(context, own))

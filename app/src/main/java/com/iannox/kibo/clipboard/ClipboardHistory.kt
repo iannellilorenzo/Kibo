@@ -5,10 +5,11 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.pictures.Light
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.nextId
 import com.iannox.kibo.qr.QrReader
 import java.io.File
 import java.io.FileOutputStream
@@ -141,7 +142,7 @@ object ClipboardHistory {
         System.currentTimeMillis(),
         unpinnedTtlMs = ttlMs(context, pinned = false),
         pinnedTtlMs = ttlMs(context, pinned = true),
-        maxItems = KiboPrefs.CLIPBOARD_MAX_ITEMS.get(context),
+        maxItems = ClipboardSettings.CLIPBOARD_MAX_ITEMS.get(context),
         forever = ClipFolders.forever(context)
     )
 
@@ -182,9 +183,9 @@ object ClipboardHistory {
     }
 
     fun ttlMs(context: Context, pinned: Boolean): Long = 60_000L * if (pinned) {
-        KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES.get(context)
+        ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES.get(context)
     } else {
-        KiboPrefs.CLIPBOARD_TTL_MINUTES.get(context)
+        ClipboardSettings.CLIPBOARD_TTL_MINUTES.get(context)
     }
 
     /** Null for one kept forever. */
@@ -242,7 +243,7 @@ object ClipboardHistory {
         current.add(
             0,
             Entry(
-                id = KiboPrefs.nextId(),
+                id = nextId(),
                 text = text,
                 pinned = previous?.pinned == true,
                 createdAtMs = copiedAt,
@@ -280,7 +281,7 @@ object ClipboardHistory {
             val fingerprint = if (isOurs) hexOf(MessageDigest.getInstance("SHA-256").digest(bytes))
             else fingerprintOf(bytes) ?: return Picture.UNREADABLE
             if (isOurs) incoming.writeBytes(bytes) else if (!savePng(bytes, incoming)) return Picture.UNREADABLE
-            val code = if (KiboPrefs.CLIPBOARD_CODES.get(context)) codeIn(bytes) else null
+            val code = if (ClipboardSettings.CLIPBOARD_CODES.get(context)) codeIn(bytes) else null
             val dedupeKey = "IMG:$fingerprint"
             val copiedAt = copiedAt(sourceTimestampMs)
 
@@ -293,7 +294,7 @@ object ClipboardHistory {
                 val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
                 if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return Picture.KNOWN
 
-                val newId = KiboPrefs.nextId()
+                val newId = nextId()
                 val fileName = "clip_$newId.png"
                 if (!incoming.renameTo(File(imagesDir, fileName))) return Picture.UNREADABLE
 

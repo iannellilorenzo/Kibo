@@ -2,8 +2,8 @@ package com.iannox.kibo.settings
 
 import android.view.View
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.divider
 import com.iannox.kibo.ui.dp
@@ -26,7 +26,7 @@ internal fun LinearLayout.addGroup(vararg rows: View) {
 internal fun SettingsActivity.switchRow(
     title: Int,
     subtitle: String,
-    setting: KiboPrefs.BoolSetting,
+    setting: BoolSetting,
     onToggle: (Boolean) -> Unit = {}
 ): LinearLayout {
     val toggle = materialSwitch(setting.get(this)) { checked ->
@@ -50,7 +50,7 @@ internal fun SettingsActivity.switchRow(
 internal fun SettingsActivity.switchRow(
     title: Int,
     subtitle: Int,
-    setting: KiboPrefs.BoolSetting,
+    setting: BoolSetting,
     onToggle: (Boolean) -> Unit = {}
 ) = switchRow(title, getString(subtitle), setting, onToggle)
 

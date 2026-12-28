@@ -1,9 +1,10 @@
 package com.iannox.kibo.stickers
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.cleanEntryField
 
 /** What is written on each of the [Stickers], to search them by. Unlike [StickerWords], it does not offer them. */
 internal object StickerCaptions {
@@ -13,7 +14,7 @@ internal object StickerCaptions {
 
     @Synchronized
     fun set(context: Context, captions: Map<String, String>) =
-        store(context, all(context) + captions.mapValues { (_, caption) -> KiboPrefs.cleanEntryField(caption.replace(SPACES, " ")).trim() })
+        store(context, all(context) + captions.mapValues { (_, caption) -> cleanEntryField(caption.replace(SPACES, " ")).trim() })
 
     @Synchronized
     fun forget(context: Context, stickers: Collection<String>) = store(context, all(context) - stickers.toSet())

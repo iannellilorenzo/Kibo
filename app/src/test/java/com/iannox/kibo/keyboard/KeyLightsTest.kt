@@ -1,8 +1,9 @@
 package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,9 +11,9 @@ import org.junit.Test
 
 class KeyLightsTest {
     private val context = FakeContext(File("unused"))
-    private val dark = ThemePick(KiboPrefs.THEME_DARK)
-    private val light = ThemePick(KiboPrefs.THEME_LIGHT)
-    private val own = ThemePick(KiboPrefs.THEME_OWN, own = 3)
+    private val dark = ThemePick(ThemeSettings.THEME_DARK)
+    private val light = ThemePick(ThemeSettings.THEME_LIGHT)
+    private val own = ThemePick(ThemeSettings.THEME_OWN, own = 3)
 
     private fun level(style: Int, dx: Float, dy: Float, age: Float, width: Int = 100) =
         KeyLightShow.level(style, dx, dy, width, 140, reach = 600f, age = age)
@@ -30,17 +31,17 @@ class KeyLightsTest {
     @Test
     fun eachThemeCanHaveItsOwn() {
         KeyLights.change(context, dark) { copy(style = KeyLights.WAVE) }
-        KiboPrefs.KEY_LIGHT_PER_THEME.set(context, true)
+        KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, true)
         KeyLights.change(context, light) { copy(style = KeyLights.GLOW) }
         KeyLights.change(context, own) { copy(style = KeyLights.OFF) }
         assertEquals(listOf(KeyLights.WAVE, KeyLights.GLOW, KeyLights.OFF), listOf(dark, light, own).map { KeyLights.of(context, it).style })
-        KiboPrefs.KEY_LIGHT_PER_THEME.set(context, false)
+        KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, false)
         assertEquals(KeyLights.WAVE, KeyLights.of(context, light).style)
     }
 
     @Test
     fun theLightOfADeletedThemeIsForgotten() {
-        KiboPrefs.KEY_LIGHT_PER_THEME.set(context, true)
+        KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, true)
         KeyLights.change(context, own) { copy(style = KeyLights.CROSS) }
         KeyLights.forgetOwnTheme(context, own.own)
         assertEquals(KeyLights.OFF, KeyLights.of(context, own).style)

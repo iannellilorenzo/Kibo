@@ -2,7 +2,6 @@ package com.iannox.kibo.keyboard
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.TouchEngine
 import com.iannox.kibo.keyboard.KeySpec.Companion.KEY_EMOJI
@@ -183,17 +182,17 @@ internal class KeyTouches(
 
     fun reloadPreferences(context: Context) {
         gestures = KeyGestures.assigned(context).toList()
-        trackpad.speedPct = KiboPrefs.TRACKPAD_SPEED_PCT.get(context)
+        trackpad.speedPct = FeedbackSettings.TRACKPAD_SPEED_PCT.get(context)
         enterHasGesture = gestures.any { (gesture) -> gesture.code == KrustBridge.KEY_ENTER }
-        previewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
-        swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
-        swipeUpPreviewEnabled = KiboPrefs.SWIPE_UP_PREVIEW.get(context)
-        glideEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context)
-        longPressMs = KiboPrefs.LONG_PRESS_DELAY_MS.get(context).toLong()
-        numpadHoldMs = KiboPrefs.NUMPAD_LONG_PRESS_MS.get(context).toLong()
-        charDeleteMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.get(context).toLong()
-        wordDeleteMs = KiboPrefs.BACKSPACE_WORD_SPEED_MS.get(context).toLong()
-        deleteByWord = KiboPrefs.BACKSPACE_BY_WORD.get(context)
+        previewEnabled = KeyboardSettings.KEY_PREVIEW.get(context)
+        swipeUpEnabled = KeyboardSettings.SWIPE_UP_ALTERNATE.get(context)
+        swipeUpPreviewEnabled = KeyboardSettings.SWIPE_UP_PREVIEW.get(context)
+        glideEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context)
+        longPressMs = FeedbackSettings.LONG_PRESS_DELAY_MS.get(context).toLong()
+        numpadHoldMs = FeedbackSettings.NUMPAD_LONG_PRESS_MS.get(context).toLong()
+        charDeleteMs = FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.get(context).toLong()
+        wordDeleteMs = FeedbackSettings.BACKSPACE_WORD_SPEED_MS.get(context).toLong()
+        deleteByWord = FeedbackSettings.BACKSPACE_BY_WORD.get(context)
     }
 
     private fun startTrackpad() {

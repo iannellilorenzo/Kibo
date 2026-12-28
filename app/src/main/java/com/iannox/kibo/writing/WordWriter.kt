@@ -3,14 +3,16 @@ package com.iannox.kibo.writing
 import android.content.Context
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
 import com.iannox.kibo.answers.Sums
+import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.WritingStats.Stat
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.PersonalWords
 import kotlin.math.abs
 
@@ -126,7 +128,7 @@ internal class WordWriter(
      * tap into the text, a deletion back to a sentence start, or text the keyboard committed.
      */
     private fun updateAutoShift() {
-        if (!KiboPrefs.AUTO_CAPS.get(context)) return
+        if (!WritingSettings.AUTO_CAPS.get(context)) return
         val ic = connection()
         val capitalize = field.capsRequest != 0 &&
             (ic?.let(lists::startsWithCapital) ?: ((ic?.getCursorCapsMode(field.capsRequest) ?: 0) != 0))
@@ -199,7 +201,7 @@ internal class WordWriter(
                 if (justCorrected && Character.isLetterOrDigit(codePoint) && corrections.lastSeparator != " ") {
                     revertLastAutoCorrection(ic, keepSeparator = true)
                 }
-                if (closedPair || !autoPairs.open(ic, text, KiboPrefs.getAutoPairs(context))) ic.commitText(text, 1)
+                if (closedPair || !autoPairs.open(ic, text, WritingSettings.getAutoPairs(context))) ic.commitText(text, 1)
                 // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
                 val hasSuggestions = Character.isLetter(codePoint) || ch in TextScan.APOSTROPHES || Sums.mayEndWith(ch)
                 if (hasSuggestions) suggestions.sync() else suggestions.reset()
@@ -213,7 +215,7 @@ internal class WordWriter(
             suggestions.reset()
             return true
         }
-        if (justCorrected && KiboPrefs.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
+        if (justCorrected && WritingSettings.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
             suggestions.sync()
             return true
         }
@@ -243,9 +245,9 @@ internal class WordWriter(
         val imeAction = engine.getImeAction()
         if (glided == null && !field.literal) endWordAtEnter(newLine = imeAction == 0)
         suggestions.reset()
-        val setting = KiboPrefs.LISTS.get(context)
-        val goesOn = imeAction == 0 && field.kind == FieldKind.TEXT && setting != KiboPrefs.LISTS_NEVER
-        if (goesOn && lists.enter(ic, withNumbers = setting == KiboPrefs.LISTS_NUMBERS_TOO)) return
+        val setting = WritingSettings.LISTS.get(context)
+        val goesOn = imeAction == 0 && field.kind == FieldKind.TEXT && setting != WritingSettings.LISTS_NEVER
+        if (goesOn && lists.enter(ic, withNumbers = setting == WritingSettings.LISTS_NUMBERS_TOO)) return
         if (imeAction != 0) ic.performEditorAction(imeAction) else ic.pressKey(KeyEvent.KEYCODE_ENTER)
     }
 
@@ -267,7 +269,7 @@ internal class WordWriter(
 
     private fun commitSpace(ic: InputConnection) {
         if (softSpaces.confirm(ic)) return
-        if (softSpaces.period(ic, KiboPrefs.DOUBLE_SPACE_PERIOD.get(context))) {
+        if (softSpaces.period(ic, WritingSettings.DOUBLE_SPACE_PERIOD.get(context))) {
             suggestions.reset()
             return
         }
@@ -309,7 +311,7 @@ internal class WordWriter(
         return false
     }
 
-    private fun shortcutFor(token: String) = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context))
+    private fun shortcutFor(token: String) = PersonalWords.matchShortcut(context, token, LanguageSettings.getWritingLanguages(context))
 
     private fun expandShortcut(ic: InputConnection, token: String, word: String, separator: String, prevWord: String) {
         learning.dropUndoneCorrection()
@@ -424,12 +426,12 @@ internal class WordWriter(
         softSpaces.clear()
         val kept = glidedWord.take(ic)
         val before = textBefore(3)
-        val cutShort = TextScan.endsCutShort(before) && "IT" in KiboPrefs.getWritingLanguages(context)
+        val cutShort = TextScan.endsCutShort(before) && "IT" in LanguageSettings.getWritingLanguages(context)
         var ended = false
         if (kept != null) {
             learning.settleDeletedGlide(kept.prevWord, kept.word)
         } else if (cutShort || before.lastOrNull()?.isLetter() == true) {
-            ended = handleWordEndWithAutoCorrect(" ", correct = KiboPrefs.CORRECT_BEFORE_GLIDE.get(context))
+            ended = handleWordEndWithAutoCorrect(" ", correct = WritingSettings.CORRECT_BEFORE_GLIDE.get(context))
         }
         // After a letter the swiped word brings its own space; after an apostrophe it would not.
         if (cutShort && !ended) ic.commitText(" ", 1)
@@ -456,7 +458,7 @@ internal class WordWriter(
      */
     fun onShiftPressed(): Boolean {
         val ic = connection() ?: return false
-        if (field.literal || !KiboPrefs.SUGGESTIONS_ENABLED.get(context) || !KiboPrefs.SHIFT_WORD_CASE.get(context)) return false
+        if (field.literal || !SuggestionSettings.SUGGESTIONS_ENABLED.get(context) || !WritingSettings.SHIFT_WORD_CASE.get(context)) return false
         if (!ic.getSelectedText(0).isNullOrEmpty()) return false
         val (start, rest) = wordAround(ic)
         val word = start + rest
@@ -583,7 +585,7 @@ internal class WordWriter(
         if (word.length >= 2) learning.onWritten(previousWord(typed.length), word, WordLearning.TYPED)
         val removed = if (after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         ic.replaceAround(0, removed, "$rest $emoji ")
-        KiboPrefs.recordRecentEmoji(context, emoji)
+        EmojiSettings.recordRecentEmoji(context, emoji)
         suggestions.reset()
         softSpaces.inserted(emoji)
     }

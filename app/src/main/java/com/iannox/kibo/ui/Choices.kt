@@ -11,9 +11,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity.Companion.PRESET_SWATCH_COLORS
+import com.iannox.kibo.prefs.IntSetting
+import com.iannox.kibo.prefs.IntValue
 
 /** Paints one choice among several: the accent on the picked one, [idle] or nothing on the others. */
 internal fun TextView.paintChoice(picked: Boolean, radiusDp: Int, idle: Int? = R.color.key_action_bg) {
@@ -68,7 +69,7 @@ internal fun Context.choiceButton(name: String, picked: Boolean, font: Typeface?
 
 /** One pill split among the values of [setting]; [onPick] runs once another one is stored. */
 internal fun Context.segmentedSelector(
-    setting: KiboPrefs.IntSetting,
+    setting: IntSetting,
     options: List<Pair<Int, String>>,
     onPick: () -> Unit = {}
 ): LinearLayout {
@@ -104,7 +105,7 @@ internal fun Context.segmentedSelector(
 internal fun Context.choiceSection(
     title: Int,
     subtitle: Int,
-    setting: KiboPrefs.IntSetting,
+    setting: IntSetting,
     vararg options: Pair<Int, Int>,
     topDp: Int = 8,
     onPick: () -> Unit = {}
@@ -118,7 +119,7 @@ internal fun Context.choiceSection(
 /** The [presets] for a color [setting], and a button that opens the full picker. */
 internal fun Context.colorSwatches(
     dialogTitle: Int,
-    setting: KiboPrefs.IntValue,
+    setting: IntValue,
     presets: IntArray = PRESET_SWATCH_COLORS
 ): LinearLayout {
     val swatches = presets.map { View(this) }
@@ -158,13 +159,13 @@ internal fun Context.colorSwatches(
 }
 
 internal fun Context.pickColor(title: Int, current: Int, onPick: (Int) -> Unit) {
-    val picker = ColorPickerView(this, current, KiboPrefs.getRecentColors(this))
+    val picker = ColorPickerView(this, current, ScreenSettings.getRecentColors(this))
     AlertDialog.Builder(this)
         .setTitle(getString(title))
         .setView(ScrollView(this).apply { addView(picker) })
         .setPositiveButton(getString(R.string.apply)) { _, _ ->
             onPick(picker.color)
-            KiboPrefs.addRecentColor(this, picker.color)
+            ScreenSettings.addRecentColor(this, picker.color)
         }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()

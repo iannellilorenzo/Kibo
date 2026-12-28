@@ -1,13 +1,23 @@
 package com.iannox.kibo.settings
 
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.IntSetting
+import com.iannox.kibo.prefs.KiboPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SettingsRegistryTest {
 
-    private val settings = KiboPrefs.allSettings
+    private val settings = KiboPrefs.areas.flatMap { it.settings }
+
+    /** One that is not would be left out of backups and resets, and nothing else would tell. */
+    @Test
+    fun everyAreaIsListed() {
+        val declared = File("src/main/java").walk().filter { it.extension == "kt" }
+            .mapNotNull { Regex("object (\\w+) : SettingsArea\\(").find(it.readText())?.groupValues?.get(1) }.toSet()
+        assertEquals(declared, KiboPrefs.areas.map { it.javaClass.simpleName }.toSet())
+    }
 
     @Test
     fun everyKeyIsDeclaredOnce() {
@@ -17,7 +27,7 @@ class SettingsRegistryTest {
 
     @Test
     fun intDefaultsLieInTheirRange() {
-        for (setting in settings.filterIsInstance<KiboPrefs.IntSetting>()) {
+        for (setting in settings.filterIsInstance<IntSetting>()) {
             assertTrue(setting.key, setting.default in setting.min..setting.max)
         }
     }

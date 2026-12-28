@@ -2,11 +2,14 @@ package com.iannox.kibo.themes
 
 import android.content.Context
 import android.view.View
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.prefs.BoolSetting
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.IntValue
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.colorSwatches
 import com.iannox.kibo.ui.column
@@ -15,7 +18,7 @@ import com.iannox.kibo.ui.titledSection
 
 /** A look every theme can have its own of, or all share, kept in the setting [key]. */
 internal abstract class ThemeLooks<T : Any>(private val key: String, private val default: T) {
-    protected abstract val perTheme: KiboPrefs.BoolSetting
+    protected abstract val perTheme: BoolSetting
 
     /** The look in the fields [write] stored, the first one being whose it is. Null if there is none: it may come from a newer Kibo's backup. */
     protected abstract fun read(fields: List<String>): T?
@@ -34,7 +37,7 @@ internal abstract class ThemeLooks<T : Any>(private val key: String, private val
     }
 
     /** The next theme made may get the number of the one deleted. */
-    fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - ThemePick(KiboPrefs.THEME_OWN, id).storedName)
+    fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - ThemePick(ThemeSettings.THEME_OWN, id).storedName)
 
     private fun all(context: Context): Map<String, T> =
         KiboPrefs.prefs(context).getString(key, null).orEmpty().split(ENTRY_SEP).mapNotNull { entry ->
@@ -53,7 +56,7 @@ internal abstract class ThemeLooks<T : Any>(private val key: String, private val
         /** The one stored [at] a place in the fields. */
         fun readFrom(fields: List<String>, at: Int) = (fields.getOrNull(at)?.toIntOrNull() ?: default).coerceIn(range)
 
-        fun of(theme: ThemePick) = object : KiboPrefs.IntValue {
+        fun of(theme: ThemePick) = object : IntValue {
             override val min = range.first
             override val max = range.last
             override val default = this@Field.default
@@ -74,13 +77,13 @@ internal abstract class ThemeLooks<T : Any>(private val key: String, private val
 }
 
 /** The color of a look: the theme's, all of them, or one of the user's own. */
-internal fun SettingsActivity.lookColors(title: Int, about: Int, color: KiboPrefs.IntValue, onPick: () -> Unit): View = column {
+internal fun SettingsActivity.lookColors(title: Int, about: Int, color: IntValue, onPick: () -> Unit): View = column {
     val current = color.get(context)
     val pickedByHand = current != ThemeLooks.THEME_COLOR && current != ThemeLooks.RAINBOW
     val colors = listOf(
         ThemeLooks.THEME_COLOR to getString(R.string.key_light_theme_color),
         ThemeLooks.RAINBOW to getString(R.string.key_light_rainbow),
-        (if (pickedByHand) current else KiboPrefs.DEFAULT_SUGGESTION_ACCENT_COLOR) to getString(R.string.key_light_one_color)
+        (if (pickedByHand) current else SuggestionSettings.DEFAULT_SUGGESTION_ACCENT_COLOR) to getString(R.string.key_light_one_color)
     )
     addView(titledSection(
         title, subsectionSubtitle(getString(about)),

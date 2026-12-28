@@ -3,9 +3,11 @@ package com.iannox.kibo.words
 import android.content.Context
 import android.util.Log
 import com.iannox.kibo.DictionaryEngine
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.learning.LearnedWords
+import com.iannox.kibo.learning.LearningSettings
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.writing.WritingSettings
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -128,7 +130,7 @@ object KiboDictionaryLoader {
             return true
         }
 
-        val builtIn = KiboPrefs.BASE_DICT_ENABLED.get(context)
+        val builtIn = LanguageSettings.BASE_DICT_ENABLED.get(context)
         if (builtIn && !mergeAssets(BUNDLED_WORDS, engine::safeMergeVocabulary)) return false
         var covered = 0
         val dir = ImportedDictionaries.dir(context)
@@ -163,10 +165,10 @@ object KiboDictionaryLoader {
 
     /** What the engine in use follows at once, dictionaries loaded or not. */
     private fun applySettings(context: Context) = synchronized(KiboPrefs) {
-        KiboPrefs.syncLanguages(context)
+        LanguageSettings.syncLanguages(context)
         KrustBridge.safeSetBlockedWords(LearnedWords.blocked(context))
-        KrustBridge.safeSetSplitWords(KiboPrefs.SPLIT_WORDS.get(context))
-        KrustBridge.safeSetGlideCalibration(KiboPrefs.getGlideCalibration(context))
+        KrustBridge.safeSetSplitWords(WritingSettings.SPLIT_WORDS.get(context))
+        KrustBridge.safeSetGlideCalibration(LearningSettings.getGlideCalibration(context))
     }
 
     private fun mergeUserWords(context: Context) {

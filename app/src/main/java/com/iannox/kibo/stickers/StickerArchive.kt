@@ -1,8 +1,8 @@
 package com.iannox.kibo.stickers
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.stickers.design.StickerDesign
 import com.iannox.kibo.themes.readyToShare
 import java.io.ByteArrayOutputStream
@@ -257,7 +257,7 @@ internal object StickerArchive {
     }
 
     /** Empty if it is anything else: a file someone made may have words there, or a path. */
-    private fun emojiOf(folder: JSONObject) = KiboPrefs.cleanEntryField(folder.optString("emoji")).take(MAX_EMOJI)
+    private fun emojiOf(folder: JSONObject) = cleanEntryField(folder.optString("emoji")).take(MAX_EMOJI)
         .takeIf { emoji -> emoji.none { it == '/' || it.isWhitespace() || it.isLetter() && it != 'ℹ' } }.orEmpty()
 
     private fun parse(bytes: ByteArray): JSONObject? = try {

@@ -33,8 +33,10 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import com.iannox.kibo.bar.InlineAutofill
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipEditActivity
 import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.ClipboardSync
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.emoji.EmojiData
@@ -47,6 +49,7 @@ import com.iannox.kibo.keyboard.EditorTool
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.keyboard.Format
 import com.iannox.kibo.keyboard.KeyboardFrame
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.KeyboardTool
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.keyboard.PasteCopied
@@ -58,6 +61,8 @@ import com.iannox.kibo.keyboard.StopSelecting
 import com.iannox.kibo.keyboard.Tidy
 import com.iannox.kibo.learning.GlideTuner
 import com.iannox.kibo.panels.ComingBack
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.settings.PerApp
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
@@ -66,7 +71,9 @@ import com.iannox.kibo.themes.ThemeHours
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.AppLanguage
 import com.iannox.kibo.ui.HandlerTimer
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.writing.CursorEditor
 import com.iannox.kibo.writing.EditHistory
@@ -80,6 +87,7 @@ import com.iannox.kibo.writing.TextSelection
 import com.iannox.kibo.writing.VoiceTyping
 import com.iannox.kibo.writing.WordWriter
 import com.iannox.kibo.writing.WritingField
+import com.iannox.kibo.writing.WritingSettings
 import com.iannox.kibo.writing.WrittenText
 import com.iannox.kibo.writing.pressKey
 import java.io.File
@@ -100,7 +108,7 @@ class KiboImeService : InputMethodService() {
 
     private var keyboardView: KeyboardView? = null
     private var keyboardFrame: KeyboardFrame? = null
-    private var viewLanguage = KiboPrefs.APP_LANGUAGE_SYSTEM
+    private var viewLanguage = ScreenSettings.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor({ editHistory.selection }) { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) {
         keyboardView?.refreshClipboardPanel()
@@ -111,8 +119,8 @@ class KiboImeService : InputMethodService() {
     // Held in a field: SharedPreferences keeps its listeners only weakly.
     private val privacyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            KiboPrefs.INCOGNITO.key, KiboPrefs.INCOGNITO_IN_APP.key -> onIncognitoChanged()
-            KiboPrefs.TEXT_RECOVERY.key -> forgetWritten()
+            Incognito.ON.key, Incognito.ON_IN_APP.key -> onIncognitoChanged()
+            WritingSettings.TEXT_RECOVERY.key -> forgetWritten()
         }
     }
 
@@ -197,12 +205,12 @@ class KiboImeService : InputMethodService() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
         }
-        KiboPrefs.syncToRust(this)
+        EngineSettings.sync(this)
         KiboDictionaryLoader.ensureLoadedAsync(this)
         // Checking every emoji against the font takes a moment: done before the panel first opens.
         val appCtx = applicationContext
         Thread { EmojiData.categories(appCtx) }.start()
-        EmojiData.preload(appCtx, KiboPrefs.getActiveLanguage(appCtx))
+        EmojiData.preload(appCtx, LanguageSettings.getActiveLanguage(appCtx))
         clipboardSync.start()
         KiboPrefs.registerChangeListener(this, privacyListener)
     }
@@ -229,22 +237,22 @@ class KiboImeService : InputMethodService() {
     private fun syncLanguage(imm: InputMethodManager, writtenIn: String?) {
         val language = languageOf(imm.currentInputMethodSubtype) ?: return
         // Kibo's own switches are in the settings before Android tells of them.
-        val previous = KiboPrefs.getActiveLanguage(this)
+        val previous = LanguageSettings.getActiveLanguage(this)
         if (previous == language) return
         // From a language just turned off it was Android that switched, not the user.
-        if (KiboPrefs.LANGUAGE_PER_APP.get(this) && previous in enabledLanguages(imm)) {
+        if (LanguageSettings.LANGUAGE_PER_APP.get(this) && previous in enabledLanguages(imm)) {
             PerApp.onLanguageSwitched(this, writtenIn, language)
         }
-        KiboPrefs.setActiveLanguage(this, language)
+        LanguageSettings.setActiveLanguage(this, language)
     }
 
     private fun followAppLanguage(imm: InputMethodManager, app: String) {
-        if (!KiboPrefs.LANGUAGE_PER_APP.get(this)) return
+        if (!LanguageSettings.LANGUAGE_PER_APP.get(this)) return
         val enabled = enabledLanguages(imm)
         val language = PerApp.languageFor(this, app, enabled.keys)
-        if (language == KiboPrefs.getActiveLanguage(this)) return
+        if (language == LanguageSettings.getActiveLanguage(this)) return
         val subtype = enabled[language] ?: return
-        KiboPrefs.setActiveLanguage(this, language)
+        LanguageSettings.setActiveLanguage(this, language)
         switchInputMethod(ComponentName(this, javaClass).flattenToShortString(), subtype)
     }
 
@@ -259,7 +267,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         clipboardSync.sync()
-        viewLanguage = KiboPrefs.APP_LANGUAGE.get(this)
+        viewLanguage = ScreenSettings.APP_LANGUAGE.get(this)
         val view = KeyboardView(
             context = AppLanguage.localize(this),
             sendCommand = { action, payload -> write { writer.onKey(action, payload) } },
@@ -294,7 +302,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun setFloating(on: Boolean) {
-        KiboPrefs.FLOATING.set(this, on)
+        KeyboardSettings.FLOATING.set(this, on)
         reloadKeyboard()
         keyboardView?.renderSoon()
     }
@@ -324,11 +332,11 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun onIncognitoChanged() {
-        if (KiboPrefs.isIncognito(this)) forgetWritten()
+        if (Incognito.isOn(this)) forgetWritten()
         if (!isInputViewShown) return
         keyboardView?.renderSoon()
         // Switched off, the field still holds what was written meanwhile: learning waits for the next one.
-        if (!KiboPrefs.isIncognito(this)) return
+        if (!Incognito.isOn(this)) return
         val info = currentInputEditorInfo ?: return
         fieldIsIncognito = true
         writer.startField(WritingField.of(info.inputType, info.imeOptions, incognito = true, picturesTaken()), sameText = true)
@@ -338,7 +346,7 @@ class KiboImeService : InputMethodService() {
     private fun run(tool: KeyboardTool) {
         when (tool) {
             KeyboardTool.VOICE -> startVoiceTyping()
-            KeyboardTool.FLOATING -> setFloating(!KiboPrefs.FLOATING.get(this))
+            KeyboardTool.FLOATING -> setFloating(!KeyboardSettings.FLOATING.get(this))
             KeyboardTool.CHANGE_KEYBOARD -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             KeyboardTool.NEXT_LANGUAGE -> switchToNextLanguage()
             KeyboardTool.HIDE_KEYBOARD -> requestHideSelf(0)
@@ -354,12 +362,12 @@ class KiboImeService : InputMethodService() {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
-        val next = languages[(languages.indexOf(KiboPrefs.getActiveLanguage(this)) + 1) % languages.size]
+        val next = languages[(languages.indexOf(LanguageSettings.getActiveLanguage(this)) + 1) % languages.size]
         switchInputMethod(ComponentName(this, javaClass).flattenToShortString(), enabled.getValue(next))
     }
 
     private fun startVoiceTyping() {
-        val voice = VoiceTyping.find(this, KiboPrefs.getActiveLanguage(this))
+        val voice = VoiceTyping.find(this, LanguageSettings.getActiveLanguage(this))
         if (voice != null) {
             switchInputMethod(voice.imeId, voice.subtype)
             return
@@ -371,7 +379,7 @@ class KiboImeService : InputMethodService() {
     /** Not in a password, whose letters the bar would show. */
     private fun offerCopiedText() {
         val offered = clipboardSync.offered.takeIf {
-            fieldKind != FieldKind.PASSWORD && KiboPrefs.CLIPBOARD_SUGGESTION.get(this)
+            fieldKind != FieldKind.PASSWORD && ClipboardSettings.CLIPBOARD_SUGGESTION.get(this)
         }
         keyboardView?.offerCopiedText(offered)
     }
@@ -381,15 +389,15 @@ class KiboImeService : InputMethodService() {
         val canStyle = fieldKind == FieldKind.TEXT && selected > 0
         val inputClass = (currentInputEditorInfo?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS
         keyboardView?.offerFormatting(
-            marks = canStyle && KiboPrefs.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
+            marks = canStyle && WritingSettings.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
             // A field for numbers drops the signs, and the selection with them.
-            letters = canStyle && KiboPrefs.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT,
+            letters = canStyle && WritingSettings.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT,
             lines = if (canStyle && selected <= TextLines.MAX_CHARS) linesActions() else emptyList()
         )
     }
 
     private fun linesActions(): List<TextLines.Action> {
-        val wanted = KiboPrefs.LINES.filterValues { it.get(this) }.keys
+        val wanted = WritingSettings.LINES.filterValues { it.get(this) }.keys
         if (wanted.isEmpty()) return emptyList()
         return TextLines.actionsFor(connection?.getSelectedText(0)?.toString().orEmpty()).filter { it in wanted }
     }
@@ -492,7 +500,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowShown() {
         super.onWindowShown()
-        KiboPrefs.syncToRust(this)
+        EngineSettings.sync(this)
         reloadKeyboard()
         awaitThemeTurn()
     }
@@ -529,7 +537,7 @@ class KiboImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // The keyboard's texts are looked up as its views are built.
-        if (KiboPrefs.APP_LANGUAGE.get(this) != viewLanguage) {
+        if (ScreenSettings.APP_LANGUAGE.get(this) != viewLanguage) {
             setInputView(onCreateInputView())
             lastFieldType = null
         }
@@ -568,19 +576,19 @@ class KiboImeService : InputMethodService() {
             info?.packageName?.let { followAppLanguage(imm, it) }
         }
         cursorEditor.reset()
-        KiboPrefs.syncToRust(this)
+        EngineSettings.sync(this)
         val pkg = info?.packageName ?: ""
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
         // The screen turned: the page and caps lock stay.
         val turned = turn?.takeIf { unchanged && !it.settled && SystemClock.uptimeMillis() - it.atMs < TURN_SETTLES_MS }
         if (turned == null) KrustBridge.syncEditorInfo(pkg, inputType, imeOptions)
-        fieldIsIncognito = KiboPrefs.isIncognito(this) || restarting && fieldIsIncognito
+        fieldIsIncognito = Incognito.isOn(this) || restarting && fieldIsIncognito
         val field = WritingField.of(inputType, imeOptions, fieldIsIncognito, picturesTaken())
         fieldKind = field.kind
         val followed = recoverable
         recoverable = FieldKey(pkg, info?.fieldId, inputType, info?.hintText?.toString()).takeIf {
-            field.kind == FieldKind.TEXT && field.learningAllowed && KiboPrefs.TEXT_RECOVERY.get(this)
+            field.kind == FieldKind.TEXT && field.learningAllowed && WritingSettings.TEXT_RECOVERY.get(this)
         }
         keyboardView?.setFieldKind(fieldKind)
         if (!restarting) keyboardView?.startField()
@@ -680,7 +688,7 @@ class KiboImeService : InputMethodService() {
             }
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> paste(ic, command.text)
-            is PasteCopied -> paste(ic, KiboPrefs.cleanLinks(this, command.text)).also { onPasted(command.text) }
+            is PasteCopied -> paste(ic, ClipboardSettings.cleanLinks(this, command.text)).also { onPasted(command.text) }
             is Start -> try {
                 startActivity(command.action.intent(this))
                 true
@@ -737,7 +745,7 @@ class KiboImeService : InputMethodService() {
             cursorEditor.stopSelecting()
             clipboardSync.offered?.let { onPasted(it.text) }
             val copied = clipboardSync.currentClipText()
-            val clean = copied?.let { KiboPrefs.cleanLinks(this, it) }
+            val clean = copied?.let { ClipboardSettings.cleanLinks(this, it) }
             // The app pastes what was copied as it is, with its style if it has one.
             if (clean == null || clean == copied) ic.performContextMenuAction(android.R.id.paste) else paste(ic, clean)
         }
@@ -805,7 +813,7 @@ class KiboImeService : InputMethodService() {
 
     /** Written only to find the sticker, the word would be left behind. In a longer text it is part of it. */
     private fun dropCallingWord(ic: InputConnection, sticker: String) {
-        if (!KiboPrefs.STICKER_REPLACES_WORD.get(this)) return
+        if (!SuggestionSettings.STICKER_REPLACES_WORD.get(this)) return
         val before = ic.getTextBeforeCursor(StickerWords.MAX_LENGTH + 2, 0) ?: return
         if (!ic.getTextAfterCursor(1, 0).isNullOrEmpty() || !StickerWords.isOnly(this, sticker, before.toString())) return
         ic.deleteSurroundingText(before.length, 0)
@@ -832,7 +840,7 @@ class KiboImeService : InputMethodService() {
         val accentColor = if (theme.setsAccent) {
             KeyboardPalette.resolve(this, theme).keyEnterBg
         } else {
-            KiboPrefs.SUGGESTION_ACCENT_COLOR.get(this)
+            SuggestionSettings.SUGGESTION_ACCENT_COLOR.get(this)
         }
         val thickness = resources.displayMetrics.density * 2f
         val spannable = SpannableString(replacement)

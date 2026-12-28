@@ -283,7 +283,8 @@ cd krust-engine && cargo test --lib # Rust tests
 | `… writing/`, `words/`, `answers/` | Edits and corrections, dictionaries, sums and dates worked out from text |
 | `… clipboard/`, `emoji/`, `qr/`, `pictures/` | The panels and their screens |
 | `… stickers/`, `media/` | Stickers, their editor, GIFs and videos |
-| `… themes/`, `fonts/`, `settings/`, `ui/` | Looks, settings pages and the parts every screen shares |
+| `… themes/`, `fonts/`, `ui/` | Looks and the parts every screen shares |
+| `… settings/`, `prefs/` | Settings pages, and how settings are stored: each area declares its own |
 | `… learning/` | Learned words, recorded swipes and tuning |
 | `krust-engine/src/` | Touch state machine, word engine and JNI entry points |
 | `app/src/main/assets/` | Built-in words and emoji data |

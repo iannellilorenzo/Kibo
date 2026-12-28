@@ -2,20 +2,22 @@ package com.iannox.kibo.writing
 
 import android.content.Context
 import android.text.format.DateFormat
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
+import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.answers.Conversions
 import com.iannox.kibo.answers.Dates
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.answers.Sums
 import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.TrustStore
 import com.iannox.kibo.stickers.Stickers
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.PersonalWords
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -102,7 +104,7 @@ internal class WordSuggestions(
             return
         }
 
-        val languages = KiboPrefs.getWritingLanguages(context)
+        val languages = LanguageSettings.getWritingLanguages(context)
         // The app may tell only now of the letter typed before Shift.
         if (caseOffer?.before == before) return
         caseOffer = null
@@ -112,7 +114,7 @@ internal class WordSuggestions(
         val glided = glidedWord.ends(before)
         followSentence(languages, if (glided) before else before.dropLast(word.length))
         // Swipes follow the sentence even with no suggestions to show.
-        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+        if (!SuggestionSettings.SUGGESTIONS_ENABLED.get(context)) {
             bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
@@ -159,7 +161,7 @@ internal class WordSuggestions(
             predictions
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
-        val emoji = if (field.kind == FieldKind.TEXT && KiboPrefs.EMOJI_SUGGESTIONS.get(context)) {
+        val emoji = if (field.kind == FieldKind.TEXT && SuggestionSettings.EMOJI_SUGGESTIONS.get(context)) {
             languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) }?.let { EmojiData.toned(context, it) }
         } else {
             null
@@ -175,12 +177,12 @@ internal class WordSuggestions(
     }
 
     private fun reminderEnding(before: String): Reminders.Reminder? {
-        if (field.kind != FieldKind.TEXT || KiboPrefs.ALARMS.get(context) == KiboPrefs.ALARMS_NEVER) return null
+        if (field.kind != FieldKind.TEXT || AnswerSettings.ALARMS.get(context) == AnswerSettings.ALARMS_NEVER) return null
         return Reminders.endOf(before, LocalDateTime.now())
     }
 
     private fun calledStickers(before: String): List<String> {
-        if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !KiboPrefs.STICKER_SUGGESTIONS.get(context)) return emptyList()
+        if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !SuggestionSettings.STICKER_SUGGESTIONS.get(context)) return emptyList()
         // The start of a longer word is not the word.
         if (textAfter().firstOrNull()?.isLetterOrDigit() == true) return emptyList()
         return Stickers.calledBy(context, before).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
@@ -242,7 +244,7 @@ internal class WordSuggestions(
     private fun accentBefore(separator: String, before: String): Correction? {
         val word = TextScan.wordAtEnd(before)
         if (!mayCorrect(word, before) || keepsBare(word) ||
-            !LateAccent.lacksBefore(separator, word, before, KiboPrefs.getWritingLanguages(context))
+            !LateAccent.lacksBefore(separator, word, before, LanguageSettings.getWritingLanguages(context))
         ) return null
         return Correction(word, LateAccent.accented(word)).takeIf(::mayMake)
     }
@@ -250,8 +252,8 @@ internal class WordSuggestions(
     private fun mayCorrect(word: String, before: String): Boolean =
         word.isNotEmpty() &&
             field.autoCorrectAllowed &&
-            KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
-            KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
+            SuggestionSettings.SUGGESTIONS_ENABLED.get(context) &&
+            WritingSettings.AUTO_CORRECT_ENABLED.get(context) &&
             !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() }) &&
             // "60 mph" is no misspelled word.
             measureEnding(before) == null
@@ -274,7 +276,7 @@ internal class WordSuggestions(
 
     /** [written], in place of [word], together with the word before it if it shows that one lacks its accent. */
     private fun withLateAccent(before: String, word: String, written: String): Correction? {
-        val bare = LateAccent.lacking(before, written, KiboPrefs.getWritingLanguages(context)) ?: return null
+        val bare = LateAccent.lacking(before, written, LanguageSettings.getWritingLanguages(context)) ?: return null
         if (keepsBare(bare.trimEnd())) return null
         return Correction(bare + word, LateAccent.accented(bare) + written).takeIf {
             mayMake(it) && !LearnedVocabulary.isRemoved(context, it.text)
@@ -284,7 +286,7 @@ internal class WordSuggestions(
     /** English "i" on its own is always "I", as on Gboard. Beside Italian it may as well be the article. */
     private fun isEnglishPronoun(word: String): Boolean {
         if (word != "i") return false
-        val languages = KiboPrefs.getWritingLanguages(context)
+        val languages = LanguageSettings.getWritingLanguages(context)
         return languages.first() == "EN" && "IT" !in languages
     }
 
@@ -304,31 +306,31 @@ internal class WordSuggestions(
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
     }
 
-    private val commaDecimals: Boolean get() = KiboPrefs.getActiveLanguage(context) != "EN"
+    private val commaDecimals: Boolean get() = LanguageSettings.getActiveLanguage(context) != "EN"
 
     /** The sum [before] the cursor ends with, for the bar to work out. */
     private fun sumEnding(before: String): Sums.Sum? {
-        if (field.kind != FieldKind.TEXT || !KiboPrefs.SUMS.get(context)) return null
+        if (field.kind != FieldKind.TEXT || !AnswerSettings.SUMS.get(context)) return null
         return Sums.endOf(before, commaDecimals)
     }
 
     /** The measure [before] the cursor ends with, for the bar to put in the other system. */
     private fun conversionEnding(before: String): Sums.Sum? {
-        val setting = KiboPrefs.CONVERSIONS.get(context)
-        if (field.kind != FieldKind.TEXT || setting == KiboPrefs.CONVERT_NOTHING) return null
-        return Conversions.endOf(before, commaDecimals, toImperial = setting == KiboPrefs.CONVERT_BOTH_WAYS)
+        val setting = AnswerSettings.CONVERSIONS.get(context)
+        if (field.kind != FieldKind.TEXT || setting == AnswerSettings.CONVERT_NOTHING) return null
+        return Conversions.endOf(before, commaDecimals, toImperial = setting == AnswerSettings.CONVERT_BOTH_WAYS)
     }
 
     /** The day [before] the cursor ends with, for the bar to tell its date. */
     private fun dateEnding(before: String): Sums.Sum? {
-        if (field.kind != FieldKind.TEXT || !KiboPrefs.DATES.get(context)) return null
-        return Dates.endOf(before, LocalDate.now(), KiboPrefs.getWritingLanguages(context), monthFirst = Locale.getDefault().country == "US")
+        if (field.kind != FieldKind.TEXT || !AnswerSettings.DATES.get(context)) return null
+        return Dates.endOf(before, LocalDate.now(), LanguageSettings.getWritingLanguages(context), monthFirst = Locale.getDefault().country == "US")
     }
 
     /** The time somewhere else [before] the cursor ends with, for the bar to tell what it is here. */
     private fun zoneEnding(before: String): Sums.Sum? {
-        if (field.kind != FieldKind.TEXT || !KiboPrefs.TIME_ZONES.get(context)) return null
-        return TimeZones.endOf(before, ZonedDateTime.now(), KiboPrefs.getWritingLanguages(context), DateFormat.is24HourFormat(context))
+        if (field.kind != FieldKind.TEXT || !AnswerSettings.TIME_ZONES.get(context)) return null
+        return TimeZones.endOf(before, ZonedDateTime.now(), LanguageSettings.getWritingLanguages(context), DateFormat.is24HourFormat(context))
     }
 
     private fun measureEnding(before: String): Sums.Sum? = (conversionEnding(before) ?: dateEnding(before) ?: zoneEnding(before))

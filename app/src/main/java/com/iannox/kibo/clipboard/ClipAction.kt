@@ -7,8 +7,8 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
 import android.text.format.DateUtils
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.answers.CalendarEvents
 import com.iannox.kibo.answers.Reminders
 import java.time.Instant
@@ -51,10 +51,10 @@ internal data class ClipAction(val kind: Kind, val target: String, val event: Ca
         Kind.ALARM -> Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, reminder!!.alarm!!.hour)
             .putExtra(AlarmClock.EXTRA_MINUTES, reminder.alarm.minute)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, KiboPrefs.ALARMS_AT_ONCE.get(context))
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, AnswerSettings.ALARMS_AT_ONCE.get(context))
         Kind.TIMER -> Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, reminder!!.seconds)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, KiboPrefs.ALARMS_AT_ONCE.get(context))
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, AnswerSettings.ALARMS_AT_ONCE.get(context))
         Kind.EVENT -> Intent(Intent.ACTION_INSERT, Events.CONTENT_URI).apply {
             val event = event!!
             // Calendars read a whole day here or in Greenwich: at noon it is the same one almost everywhere.
@@ -85,17 +85,17 @@ internal data class ClipAction(val kind: Kind, val target: String, val event: Ca
 
         /** What the user wants to be offered for a clip that says [text], [copiedAtMs]. */
         fun offered(context: Context, text: String, copiedAtMs: Long): List<ClipAction> = listOfNotNull(timely(context, text, copiedAtMs, inBar = false)) +
-            if (KiboPrefs.CLIP_ACTIONS.get(context)) of(KiboPrefs.cleanLinks(context, text)) else emptyList()
+            if (ClipboardSettings.CLIP_ACTIONS.get(context)) of(ClipboardSettings.cleanLinks(context, text)) else emptyList()
 
         /** For the clock, or else for the calendar, when [text] tells of a time: "tomorrow" is the day after it was copied. */
         fun timely(context: Context, text: String, copiedAtMs: Long, inBar: Boolean): ClipAction? {
             val copiedAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(copiedAtMs), ZoneId.systemDefault())
-            if (KiboPrefs.ALARMS.get(context) == KiboPrefs.ALARMS_CLIPS_TOO) Reminders.find(text, copiedAt)?.let {
+            if (AnswerSettings.ALARMS.get(context) == AnswerSettings.ALARMS_CLIPS_TOO) Reminders.find(text, copiedAt)?.let {
                 return it.after(gone = (System.currentTimeMillis() - copiedAtMs) / 1000)?.let(::of)
             }
-            val events = KiboPrefs.CLIP_EVENTS.get(context)
-            if (events == KiboPrefs.EVENTS_NEVER || inBar && events != KiboPrefs.EVENTS_IN_BAR) return null
-            return CalendarEvents.find(text, copiedAt, KiboPrefs.CLIP_EVENT_MINUTES.get(context), monthFirst = Locale.getDefault().country == "US")
+            val events = ClipboardSettings.CLIP_EVENTS.get(context)
+            if (events == ClipboardSettings.EVENTS_NEVER || inBar && events != ClipboardSettings.EVENTS_IN_BAR) return null
+            return CalendarEvents.find(text, copiedAt, ClipboardSettings.CLIP_EVENT_MINUTES.get(context), monthFirst = Locale.getDefault().country == "US")
                 ?.let { ClipAction(Kind.EVENT, text.take(MAX_DESCRIPTION), it) }
         }
 

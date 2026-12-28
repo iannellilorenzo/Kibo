@@ -1,7 +1,6 @@
 package com.iannox.kibo.keyboard
 
 import android.view.inputmethod.EditorInfo
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
@@ -94,16 +93,16 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
     }
 
     /**
-     * [layout] is one of [KiboPrefs.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
+     * [layout] is one of [KeyboardSettings.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
      * where the field takes only numbers and a space stands in its place. [phoneSigns] puts a phone
      * number's signs where the arithmetic ones are.
      */
     fun numpad(
         exitCode: Int?,
         phoneSigns: Boolean = false,
-        layout: Int = KiboPrefs.NUMPAD_COMPUTER
+        layout: Int = KeyboardSettings.NUMPAD_COMPUTER
     ): List<List<KeySpec>> {
-        val phoneOrder = layout == KiboPrefs.NUMPAD_PHONE
+        val phoneOrder = layout == KeyboardSettings.NUMPAD_PHONE
         return listOf(
             charKeys(if (phoneOrder) "123" else "789") + sign(if (phoneSigns) '+' else '-'),
             charKeys("456") + sign(if (phoneSigns) '*' else ','),

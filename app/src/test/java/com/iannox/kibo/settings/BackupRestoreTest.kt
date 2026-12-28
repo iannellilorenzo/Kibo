@@ -3,16 +3,23 @@ package com.iannox.kibo.settings
 import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyboardLayouts
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.ToolbarConfig
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWord
 import com.iannox.kibo.learning.LearnedWords
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
+import com.iannox.kibo.prefs.BoolSetting
+import com.iannox.kibo.prefs.IntSetting
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
@@ -85,10 +92,10 @@ class BackupRestoreTest {
 
     @Test
     fun aBackupBringsEverythingToAnotherPhone() {
-        KiboPrefs.KEY_BORDERS.set(context, true)
-        KiboPrefs.KEY_GAP_DP.set(context, 10)
-        KiboPrefs.setGroupLocked(context, KiboPrefs.SettingsGroup.TYPING, true)
-        KiboPrefs.setSwipeUpChoice(context, 'e', 'è')
+        KeyboardSettings.KEY_BORDERS.set(context, true)
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        SettingsGroup.TYPING.setLocked(context, true)
+        KeyboardSettings.setSwipeUpChoice(context, 'e', 'è')
         CustomLayouts.assignLetter(context, "IT", 0, 'p')
         ToolbarConfig.save(context, ToolbarConfig.items(context).onEach { it.enabled = it.tool.id == "undo" })
         PersonalWords.addOrUpdate(context, "Kibo", setOf("IT"), "kb")
@@ -98,14 +105,14 @@ class BackupRestoreTest {
         val backup = export()
 
         newPhone()
-        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_LIGHT)
+        ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
         assertEquals(SettingsBackup.Result(6, 1, 1, 1), import(backup))
 
-        assertTrue(KiboPrefs.KEY_BORDERS.get(context))
-        assertEquals(10, KiboPrefs.KEY_GAP_DP.get(context))
-        assertEquals("left out of the backup, so reset", KiboPrefs.THEME_DYNAMIC, KiboPrefs.THEME_MODE.get(context))
-        assertTrue(KiboPrefs.isGroupLocked(context, KiboPrefs.SettingsGroup.TYPING))
-        assertEquals(mapOf('e' to 'è'), KiboPrefs.getSwipeUpChoices(context))
+        assertTrue(KeyboardSettings.KEY_BORDERS.get(context))
+        assertEquals(10, KeyboardSettings.KEY_GAP_DP.get(context))
+        assertEquals("left out of the backup, so reset", ThemeSettings.THEME_DYNAMIC, ThemeSettings.THEME_MODE.get(context))
+        assertTrue(SettingsGroup.TYPING.isLocked(context))
+        assertEquals(mapOf('e' to 'è'), KeyboardSettings.getSwipeUpChoices(context))
         assertEquals("pwertyuioq", CustomLayouts.letterRows(context, "IT").first())
         assertEquals(listOf("undo"), ToolbarConfig.visibleTools(context).map { it.id })
         assertEquals("Kibo", PersonalWords.matchShortcut(context, "KB", listOf("EN", "IT"))?.word)
@@ -130,11 +137,11 @@ class BackupRestoreTest {
 
     @Test
     fun everySettingComesBackAsItWas() {
-        val portable = KiboPrefs.allSettings.filter { it.portable }
+        val portable = KiboPrefs.areas.flatMap { it.settings }.filter { it.portable }
         for (setting in portable) {
             when (setting) {
-                is KiboPrefs.BoolSetting -> FakePreferences.edit().putBoolean(setting.key, !setting.default).apply()
-                is KiboPrefs.IntSetting -> {
+                is BoolSetting -> FakePreferences.edit().putBoolean(setting.key, !setting.default).apply()
+                is IntSetting -> {
                     val other = if (setting.default == setting.max) setting.min else setting.max
                     FakePreferences.edit().putInt(setting.key, other).apply()
                 }
@@ -143,7 +150,7 @@ class BackupRestoreTest {
         for ((key, type) in KiboPrefs.portableSettings()) if (type == 's') FakePreferences.edit().putString(key, "x$key").apply()
         // Read as the layout of every QWERTY language and dropped, so no backup has it.
         FakePreferences.edit().remove("custom_letter_chars_v1").apply()
-        for (group in KiboPrefs.SettingsGroup.entries) KiboPrefs.setGroupLocked(context, group, true)
+        for (group in SettingsGroup.entries) group.setLocked(context, true)
         val before = FakePreferences.all
         val backup = export()
 
@@ -161,7 +168,7 @@ class BackupRestoreTest {
         LearnedWords.setBlocked(context, listOf("brutto", "cattivo"), learning)
         LearnedWords.keep(context, listOf("zurbolo"))
         repeat(2) { TrustStore.corrections.onUndone(context, "perché") }
-        repeat(2) { SwipeTrust.store.onUndone(context, "sole" + KiboPrefs.SEP + "sale") }
+        repeat(2) { SwipeTrust.store.onUndone(context, "sole" + SEP + "sale") }
         val before = LearnedVocabulary.storedIn.associateWith { FakePreferences.getString(it, null) }
         assertFalse("each part has something in it", before.values.any { it.isNullOrEmpty() })
         val backup = export()
@@ -250,9 +257,9 @@ class BackupRestoreTest {
             """"dictionaries":["x",{"name":"","data":"$good"},{"name":"no data"},{"name":"broken.txt","data":"%%%"},""" +
             """{"name":"bad.dict","data":"YmFk"},{"name":"good.txt","languages":"IT","data":"$good"}],""" +
             """"learned":{"learned_words_v1":"ciao\u001f900\u001fIT\u001ebroken\u001fmany\u001e7up\u001f900","blocked_words":7}}"""
-        KiboPrefs.THEME_MODE.set(context, KiboPrefs.THEME_LIGHT)
+        ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
         assertEquals(SettingsBackup.Result(1, 1, 1, 1), import(json))
-        assertEquals(KiboPrefs.THEME_LIGHT, KiboPrefs.THEME_MODE.get(context))
+        assertEquals(ThemeSettings.THEME_LIGHT, ThemeSettings.THEME_MODE.get(context))
         assertEquals(listOf("good.txt"), ImportedDictionaries.list(context).map { it.displayName })
         assertEquals(1, ImportedDictionaries.dir(context).list()!!.size)
         assertEquals(setOf("ciao"), LearnedWords.words(context).keys)
@@ -260,7 +267,7 @@ class BackupRestoreTest {
 
     @Test
     fun aFileThatIsNoBackupChangesNothing() {
-        KiboPrefs.KEY_BORDERS.set(context, true)
+        KeyboardSettings.KEY_BORDERS.set(context, true)
         learn("ciao")
         val before = FakePreferences.all
         val cut = export().dropLast(20)
@@ -279,7 +286,7 @@ class BackupRestoreTest {
     @Test
     fun theClipboardAndWhatThisPhoneKeepsForItselfNeverLeave() {
         FakePreferences.edit().putString("clipboard_history_v4", "secret").putInt("glide_misread_words", 42).apply()
-        KiboPrefs.recordRecentEmoji(context, "\uD83C\uDF55")
+        EmojiSettings.recordRecentEmoji(context, "\uD83C\uDF55")
         val backup = export()
         for (private in listOf("clipboard", "secret", "glide_misread_words", "emoji\uD83C")) assertFalse(private, private in backup)
         assertFalse("recent_emoji" in backup)

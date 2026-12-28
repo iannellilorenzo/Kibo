@@ -3,9 +3,9 @@ package com.iannox.kibo.settings
 import android.app.AlertDialog
 import android.graphics.Typeface
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.learning.WritingStats
 import com.iannox.kibo.learning.WritingStats.Stat
 import com.iannox.kibo.ui.actionButton
@@ -85,7 +85,7 @@ internal fun SettingsActivity.createStatsCard(): View {
             },
             since
         )
-        addGroup(switchRow(R.string.writing_stats, R.string.writing_stats_desc, KiboPrefs.WRITING_STATS))
+        addGroup(switchRow(R.string.writing_stats, R.string.writing_stats_desc, LearningSettings.WRITING_STATS))
         addGroup(actionButton(getString(R.string.stats_clear), accent = false, onClick = ::confirmClear))
     })
 }

@@ -14,7 +14,6 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.inline.InlineContentView
 import android.widget.inline.InlinePresentationSpec
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.dp
@@ -30,7 +29,7 @@ internal class InlineAutofill(private val context: Context, private val show: (L
 
     /** Null where the bar cannot take them, which leaves Android's own menu below the field. */
     fun request(): InlineSuggestionsRequest? {
-        if (!KiboPrefs.INLINE_AUTOFILL.get(context) || !KiboPrefs.SUGGESTIONS_ENABLED.get(context)) return null
+        if (!SuggestionSettings.INLINE_AUTOFILL.get(context) || !SuggestionSettings.SUGGESTIONS_ENABLED.get(context)) return null
         val height = context.dp(CHIP_HEIGHT_DP)
         val spec = InlinePresentationSpec.Builder(Size(context.dp(48), height), Size(context.dp(260), height))
             .setStyle(chipStyle(KeyboardPalette.resolve(context)))

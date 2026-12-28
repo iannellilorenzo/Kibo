@@ -15,7 +15,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.column
@@ -62,7 +61,7 @@ internal class KeyboardToolbar(
 
     fun reloadPreferences() {
         tools = ToolbarConfig.visibleTools(context)
-        repeatMs = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.get(context).toLong().coerceAtLeast(35L)
+        repeatMs = FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.get(context).toLong().coerceAtLeast(35L)
     }
 
     private var strip: HorizontalScrollView? = null

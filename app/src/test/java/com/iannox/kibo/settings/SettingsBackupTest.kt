@@ -1,6 +1,6 @@
 package com.iannox.kibo.settings
 
-import com.iannox.kibo.mergeOlder
+import com.iannox.kibo.prefs.mergeOlder
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
 import org.junit.Assert.assertEquals

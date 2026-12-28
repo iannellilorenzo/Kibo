@@ -8,7 +8,6 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.ComingBack
 import com.iannox.kibo.stickers.writingField
@@ -27,7 +26,7 @@ class ClipEditActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val clip = ClipboardHistory.entries(this).find { it.id == intent.getLongExtra(EXTRA_CLIP, -1) && !it.isImage } ?: return finish()
-        val field = writingField(R.string.clip_edit, KiboPrefs.cleanLinks(this, clip.text), R.color.key_action_bg).apply {
+        val field = writingField(R.string.clip_edit, ClipboardSettings.cleanLinks(this, clip.text), R.color.key_action_bg).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
             maxLines = MAX_LINES
@@ -44,7 +43,7 @@ class ClipEditActivity : Activity() {
                 addView(field)
             })
             .setPositiveButton(getString(R.string.tool_paste)) { _, _ ->
-                if (KiboPrefs.CLIP_EDIT_KEEP.get(this)) keep()
+                if (ClipboardSettings.CLIP_EDIT_KEEP.get(this)) keep()
                 ComingBack.with(field.text.toString(), intent.getStringExtra(EXTRA_APP))
             }
             .setNeutralButton(getString(R.string.clip_edit_save)) { _, _ -> keep() }

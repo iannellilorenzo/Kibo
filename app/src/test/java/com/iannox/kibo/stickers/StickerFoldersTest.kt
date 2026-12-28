@@ -1,7 +1,6 @@
 package com.iannox.kibo.stickers
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -45,7 +44,7 @@ class StickerFoldersTest {
     @Test
     fun theOrderCanBeOfTheLastUsed() {
         use("a", 9, today)
-        KiboPrefs.STICKER_ORDER.set(context, KiboPrefs.STICKERS_LAST_USED)
+        StickerSettings.STICKER_ORDER.set(context, StickerSettings.STICKERS_LAST_USED)
         assertEquals(listOf("b", "a"), StickerFolders.sorted(context, mapOf("a" to 1L, "b" to 2L), StickerFolders.NONE))
     }
 

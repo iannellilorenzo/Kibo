@@ -3,7 +3,7 @@ package com.iannox.kibo.settings
 import android.app.AlertDialog
 import android.net.Uri
 import android.view.View
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
@@ -11,11 +11,14 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_SETTINGS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_STICKERS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_STICKERS
+import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.stickers.StickerArchive
+import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -41,7 +44,7 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
     summary = R.string.page_preferences_summary,
     body = column {
         addGroup(createAppLanguageSection())
-        addGroup(switchRow(R.string.incognito, R.string.incognito_desc, KiboPrefs.INCOGNITO))
+        addGroup(switchRow(R.string.incognito, R.string.incognito_desc, Incognito.ON))
         addGroup(createIncognitoAppsRow())
         addGroup(createBackupSection())
         addGroup(createStickerBackupSection())
@@ -51,12 +54,12 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
 private fun SettingsActivity.createAppLanguageSection() = titledSection(
     R.string.app_language, R.string.app_language_desc,
     segmentedSelector(
-        KiboPrefs.APP_LANGUAGE,
+        ScreenSettings.APP_LANGUAGE,
         // Each language under its own name, so it can be found from any other.
         listOf(
-            KiboPrefs.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),
-            KiboPrefs.APP_LANGUAGE_ENGLISH to "English",
-            KiboPrefs.APP_LANGUAGE_ITALIAN to "Italiano"
+            ScreenSettings.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),
+            ScreenSettings.APP_LANGUAGE_ENGLISH to "English",
+            ScreenSettings.APP_LANGUAGE_ITALIAN to "Italiano"
         ),
         onPick = ::recreate
     ),
@@ -85,8 +88,8 @@ private fun SettingsActivity.createStickerBackupSection() = titledSection(
 
 private fun SettingsActivity.askStickersToExport() {
     lateinit var photos: View
-    val withTemplates = materialSwitch(KiboPrefs.BACKUP_TEMPLATES.get(this)) { photos.isVisible = it }
-    val withPhotos = materialSwitch(KiboPrefs.BACKUP_TEMPLATE_PHOTOS.get(this)) {}
+    val withTemplates = materialSwitch(StickerSettings.BACKUP_TEMPLATES.get(this)) { photos.isVisible = it }
+    val withPhotos = materialSwitch(StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(this)) {}
     photos = toggleRow(R.string.backup_template_photos, R.string.backup_template_photos_desc, withPhotos)
     photos.isVisible = withTemplates.isChecked
     AlertDialog.Builder(this)
@@ -97,8 +100,8 @@ private fun SettingsActivity.askStickersToExport() {
             addView(photos, fullWidth().apply { topMargin = dp(12) })
         })
         .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
-            KiboPrefs.BACKUP_TEMPLATES.set(this, withTemplates.isChecked)
-            KiboPrefs.BACKUP_TEMPLATE_PHOTOS.set(this, withPhotos.isChecked)
+            StickerSettings.BACKUP_TEMPLATES.set(this, withTemplates.isChecked)
+            StickerSettings.BACKUP_TEMPLATE_PHOTOS.set(this, withPhotos.isChecked)
             if (!withTemplates.isChecked && Stickers.files(this).isEmpty()) showNotice(getString(R.string.no_stickers_yet), NoticeTone.INFO)
             else createFile(STICKERS_FILE, StickerArchive.MIME, REQ_EXPORT_STICKERS)
         }
@@ -108,9 +111,9 @@ private fun SettingsActivity.askStickersToExport() {
 
 internal fun SettingsActivity.exportStickersTo(uri: Uri) = inBackground({
     // The last ones made come first, also where they are added one by one.
-    val templates = if (KiboPrefs.BACKUP_TEMPLATES.get(this)) StickerTemplates.all(this).asReversed() else emptyList()
+    val templates = if (StickerSettings.BACKUP_TEMPLATES.get(this)) StickerTemplates.all(this).asReversed() else emptyList()
     contentResolver.openOutputStream(uri, OVERWRITE)?.use {
-        StickerArchive.write(this, it, templates = templates, withPhotos = KiboPrefs.BACKUP_TEMPLATE_PHOTOS.get(this))
+        StickerArchive.write(this, it, templates = templates, withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(this))
     }
 }) { noticeSaved(it != null, getString(R.string.stickers_exported)) }
 
@@ -158,7 +161,7 @@ internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
         ?.let { SettingsBackup.import(this, it) }
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
-            KiboPrefs.syncToRust(this)
+            EngineSettings.sync(this)
             OwnThemes.dropUnusedPhotos(this)
             KiboDictionaryLoader.reloadAllAsync(this)
         }

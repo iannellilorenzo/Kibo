@@ -10,11 +10,13 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.keyboard.CustomLayouts
+import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.keyboard.GlideTrails
 import com.iannox.kibo.keyboard.KeyboardLayouts
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.keyboard.SampleBuffer
 import com.iannox.kibo.keyboard.ToolbarConfig
@@ -23,6 +25,7 @@ import com.iannox.kibo.themes.KeyFont
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.words.LanguageSettings
 
 /**
  * A still sketch of the keyboard drawn from the saved settings, so Settings can show a style
@@ -43,7 +46,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private lateinit var palette: KeyboardPalette
     private lateinit var font: KeyFont
-    private var rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
+    private var rowHeightDp = KeyboardSettings.KEY_HEIGHT_DP.default
     private var gapPx = 0f
     private var bottomPadPx = 0f
     private var labelScale = 1f
@@ -100,16 +103,16 @@ class KeyboardPreviewView(context: Context) : View(context) {
         background = palette.backdrop(context, background)
         font = KeyFonts.of(context, theme)
         hintPaint.typeface = font.text
-        rowHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
-        hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
-        cornerChoices = KiboPrefs.getSwipeUpChoices(context)
-        val lang = KiboPrefs.getActiveLanguage(context)
-        suggestionWords = if (KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+        rowHeightDp = KeyboardSettings.KEY_HEIGHT_DP.get(context)
+        hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
+        cornerChoices = KeyboardSettings.getSwipeUpChoices(context)
+        val lang = LanguageSettings.getActiveLanguage(context)
+        suggestionWords = if (SuggestionSettings.SUGGESTIONS_ENABLED.get(context)) {
             listOf(SIDE_WORDS[lang]?.first ?: "the", trailWord, SIDE_WORDS[lang]?.second ?: "thanks")
         } else {
             emptyList()
         }
-        tools = if (KiboPrefs.TOOLBAR_ENABLED.get(context)) {
+        tools = if (KeyboardSettings.TOOLBAR_ENABLED.get(context)) {
             ToolbarConfig.visibleTools(context).map { tool ->
                 val icon = tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
                 Tool(icon, tool.textLabel)
@@ -117,12 +120,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         } else {
             emptyList()
         }
-        toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
-        toolbarMultiRow = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
+        toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KeyboardSettings.TOOLBAR_SHARED_ROW.get(context)
+        toolbarMultiRow = KeyboardSettings.TOOLBAR_MULTI_ROW.get(context)
         // Like the keyboard, a landscape split layout wins over one-handed mode.
         val config = resources.configuration
         val split = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            KiboPrefs.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
+            KeyboardSettings.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
         // KeyboardView.renderLayout's wrap, sized by the screen the keyboard spans, not this card.
         val toolSlotDp = if (config.screenWidthDp < 360) 40f else 44f
         val maxCols = ((config.screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
@@ -131,12 +134,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
             toolbarMultiRow -> (tools.size + maxCols - 1) / maxCols
             else -> 1
         }
-        oneHandedFraction = if (!split && KiboPrefs.ONE_HANDED.get(context)) {
-            KiboPrefs.ONE_HANDED_WIDTH_PCT.get(context) / 100f
+        oneHandedFraction = if (!split && KeyboardSettings.ONE_HANDED.get(context)) {
+            KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context) / 100f
         } else {
             1f
         }
-        oneHandedRight = KiboPrefs.ONE_HANDED_RIGHT.get(context)
+        oneHandedRight = KeyboardSettings.ONE_HANDED_RIGHT.get(context)
         sideIcons = listOfNotNull(
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
@@ -147,16 +150,16 @@ class KeyboardPreviewView(context: Context) : View(context) {
         letterRects.clear()
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
-            dp(rowHeightDp) * KiboPrefs.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
+            dp(rowHeightDp) * KeyboardSettings.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
         }
-        gapPx = dp(KiboPrefs.KEY_GAP_DP.get(context))
-        bottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
-        labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
-        trailEnabled = KiboPrefs.GLIDE_TYPING_ENABLED.get(context) && KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
-        trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context))
+        gapPx = dp(KeyboardSettings.KEY_GAP_DP.get(context))
+        bottomPadPx = dp(KeyboardSettings.KEYBOARD_BOTTOM_PAD_DP.get(context))
+        labelScale = KeyboardSettings.KEY_LABEL_SCALE_PCT.get(context) / 100f
+        trailEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context) && GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
+        trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
 
-        val radius = dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context))
-        val border = if (KiboPrefs.KEY_BORDERS.get(context)) dp(1).toInt() else 0
+        val radius = dp(KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
+        val border = if (KeyboardSettings.KEY_BORDERS.get(context)) dp(1).toInt() else 0
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
@@ -165,7 +168,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     private fun buildRows(): List<List<Key>> {
-        val lang = KiboPrefs.getActiveLanguage(context)
+        val lang = LanguageSettings.getActiveLanguage(context)
         val (top, middle, lower) = CustomLayouts.letterRows(context, lang)
         // Same proportions as KeyboardView.buildRows.
         val width = maxOf(top.length, middle.length)
@@ -175,16 +178,16 @@ class KeyboardPreviewView(context: Context) : View(context) {
             return edge + keys(row, lang, top) + edge
         }
         return buildList {
-            if (KiboPrefs.NUMBER_ROW.get(context)) add(keys("1234567890", lang, top))
+            if (KeyboardSettings.NUMBER_ROW.get(context)) add(keys("1234567890", lang, top))
             add(padded(top))
             add(padded(middle))
             add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang, top) + Key("⌫", action, STYLE_ACTION))
-            val emojiKey = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context) == KiboPrefs.EMOJI_KEY_OWN
+            val emojiKey = KeyboardSettings.EMOJI_KEY_PLACEMENT.get(context) == KeyboardSettings.EMOJI_KEY_OWN
             add(listOfNotNull(
                 Key("?123", 1.5f, STYLE_ACTION),
                 if (emojiKey) Key("☺", 1f, STYLE_ACTION) else null,
                 Key(",", 1f, STYLE_NORMAL),
-                Key(KeyboardLayouts.spaceLabel(KiboPrefs.getWritingLanguages(context)), if (emojiKey) 4f else 5f, STYLE_NORMAL),
+                Key(KeyboardLayouts.spaceLabel(LanguageSettings.getWritingLanguages(context)), if (emojiKey) 4f else 5f, STYLE_NORMAL),
                 Key(".", 1f, STYLE_NORMAL),
                 Key("⏎", 1.5f, STYLE_ENTER)
             ))

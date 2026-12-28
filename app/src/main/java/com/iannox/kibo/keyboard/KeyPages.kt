@@ -1,11 +1,11 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.PageEngine
 import com.iannox.kibo.clipboard.Addresses
 import com.iannox.kibo.keyboard.KeySpec.Companion.KEY_EXIT_NUMPAD_OVERRIDE
+import com.iannox.kibo.words.LanguageSettings
 
 /** Which keys the page on show has, for the user's layout and the field written in, and what holding them offers. */
 internal class KeyPages(private val context: Context, private val engine: PageEngine) {
@@ -22,8 +22,8 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
 
     private var numberRow = false
     private var symbolsNumberRow = true
-    private var numpadLayout = KiboPrefs.NUMPAD_COMPUTER
-    private var emojiKeyPlacement = KiboPrefs.EMOJI_KEY_COMMA
+    private var numpadLayout = KeyboardSettings.NUMPAD_COMPUTER
+    private var emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_COMMA
     private var sym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var sym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
     private var swipeUpChoices: Map<Char, Char> = emptyMap()
@@ -32,13 +32,13 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     private var letterTopRow = ""
 
     fun reloadPreferences() {
-        numberRow = KiboPrefs.NUMBER_ROW.get(context)
-        symbolsNumberRow = KiboPrefs.SYMBOLS_NUMBER_ROW.get(context)
-        numpadLayout = KiboPrefs.NUMPAD_LAYOUT.get(context)
-        emojiKeyPlacement = KiboPrefs.EMOJI_KEY_PLACEMENT.get(context)
+        numberRow = KeyboardSettings.NUMBER_ROW.get(context)
+        symbolsNumberRow = KeyboardSettings.SYMBOLS_NUMBER_ROW.get(context)
+        numpadLayout = KeyboardSettings.NUMPAD_LAYOUT.get(context)
+        emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_PLACEMENT.get(context)
         sym1Chars = CustomLayouts.sym1Chars(context)
         sym2Chars = CustomLayouts.sym2Chars(context)
-        swipeUpChoices = KiboPrefs.getSwipeUpChoices(context)
+        swipeUpChoices = KeyboardSettings.getSwipeUpChoices(context)
     }
 
     /** [splitGap] is the weight of the space between the halves of a split keyboard, 0 for a whole one. */
@@ -57,14 +57,14 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
                 layout = numpadLayout
             )
             else -> {
-                val letters = CustomLayouts.letterRows(context, KiboPrefs.getActiveLanguage(context))
+                val letters = CustomLayouts.letterRows(context, LanguageSettings.getActiveLanguage(context))
                 letterTopRow = letters[0]
                 rows.letters(
                     letters,
                     engine.getShiftState(),
                     numberRow,
                     KeyboardLayouts.commaKey(fieldKind),
-                    emojiKey = emojiKeyPlacement == KiboPrefs.EMOJI_KEY_OWN
+                    emojiKey = emojiKeyPlacement == KeyboardSettings.EMOJI_KEY_OWN
                 )
             }
         }
@@ -72,18 +72,18 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
 
     /** What a long press on [code] offers: accents, domain endings in addresses, or symbols. */
     fun alternatesOf(code: Int): List<String> {
-        val lang = KiboPrefs.getActiveLanguage(context)
+        val lang = LanguageSettings.getActiveLanguage(context)
         val upper = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS && isShifted()
         KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
         if (fieldKind == FieldKind.PHONE) KeyboardLayouts.phoneAlternates(code)?.let { return it }
         val symbols = engine.getAlternates(code).map(Char::toString)
-        val opensEmoji = code == ','.code && emojiKeyPlacement == KiboPrefs.EMOJI_KEY_COMMA
+        val opensEmoji = code == ','.code && emojiKeyPlacement == KeyboardSettings.EMOJI_KEY_COMMA
         return if (opensEmoji) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols
     }
 
     /** What a swipe up on [code] types now. */
-    fun cornerChar(code: Int): Char? = cornerChar(code, KiboPrefs.getActiveLanguage(context), isShifted())
+    fun cornerChar(code: Int): Char? = cornerChar(code, LanguageSettings.getActiveLanguage(context), isShifted())
 
     fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
         KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])

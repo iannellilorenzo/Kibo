@@ -1,9 +1,10 @@
 package com.iannox.kibo.stickers
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
+import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.ui.SearchQuery
 
 /** The words, or short phrases, that offer each of the [Stickers] as they are written. */
@@ -25,7 +26,7 @@ internal object StickerWords {
 
     /** Those in a list the user wrote. */
     fun parse(list: String): List<String> = list.split(',', ';', '\n')
-        .map { KiboPrefs.cleanEntryField(it.replace(SPACES, " ")).take(MAX_LENGTH).trim() }
+        .map { cleanEntryField(it.replace(SPACES, " ")).take(MAX_LENGTH).trim() }
         // An accent by itself folds to nothing, which every text ends with.
         .filter { SearchQuery.fold(it).isNotEmpty() }
         .distinctBy(SearchQuery::fold)

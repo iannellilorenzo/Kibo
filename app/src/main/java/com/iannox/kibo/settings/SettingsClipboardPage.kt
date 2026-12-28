@@ -3,11 +3,12 @@ package com.iannox.kibo.settings
 import android.graphics.Typeface
 import android.view.View
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.clipboard.ClipFolders
+import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.editClipFolder
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.choiceSection
@@ -23,43 +24,43 @@ import com.iannox.kibo.ui.uiColor
 internal fun SettingsActivity.createClipboardCard(): View {
     val rows = DependentRows()
     val body = column {
-        addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, KiboPrefs.CLIPBOARD_SUGGESTION))
-        addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, KiboPrefs.CLIPBOARD_PIECES))
-        addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, KiboPrefs.CLIPBOARD_CODES))
-        addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, KiboPrefs.CLEAN_LINKS))
-        addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, KiboPrefs.CLIP_ACTIONS))
+        addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION))
+        addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, ClipboardSettings.CLIPBOARD_PIECES))
+        addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, ClipboardSettings.CLIPBOARD_CODES))
+        addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, ClipboardSettings.CLEAN_LINKS))
+        addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, ClipboardSettings.CLIP_ACTIONS))
         addGroup(
             choiceSection(
-                R.string.clip_events, R.string.clip_events_desc, KiboPrefs.CLIP_EVENTS,
-                KiboPrefs.EVENTS_NEVER to R.string.clip_events_off,
-                KiboPrefs.EVENTS_WHEN_HELD to R.string.clip_events_menu,
-                KiboPrefs.EVENTS_IN_BAR to R.string.clip_events_bar,
+                R.string.clip_events, R.string.clip_events_desc, ClipboardSettings.CLIP_EVENTS,
+                ClipboardSettings.EVENTS_NEVER to R.string.clip_events_off,
+                ClipboardSettings.EVENTS_WHEN_HELD to R.string.clip_events_menu,
+                ClipboardSettings.EVENTS_IN_BAR to R.string.clip_events_bar,
                 topDp = 0,
                 onPick = rows::refresh
             ),
             rows.add(titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
-                KiboPrefs.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
-            ), bottomDp = 6)) { KiboPrefs.CLIP_EVENTS.get(context) != KiboPrefs.EVENTS_NEVER }
+                ClipboardSettings.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
+            ), bottomDp = 6)) { ClipboardSettings.CLIP_EVENTS.get(context) != ClipboardSettings.EVENTS_NEVER }
         )
         addGroup(
-            switchRow(R.string.clip_edits, R.string.clip_edits_desc, KiboPrefs.CLIP_EDIT) { rows.refresh() },
-            rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, KiboPrefs.CLIP_EDIT_KEEP)) { KiboPrefs.CLIP_EDIT.get(context) }
+            switchRow(R.string.clip_edits, R.string.clip_edits_desc, ClipboardSettings.CLIP_EDIT) { rows.refresh() },
+            rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) }
         )
         addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
         addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
             listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
-            initial = KiboPrefs.CLIPBOARD_JOINT.get(this@createClipboardCard),
+            initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@createClipboardCard),
             radiusDp = 10,
             gapDp = 8
-        ) { KiboPrefs.CLIPBOARD_JOINT.set(this@createClipboardCard, it) }))
+        ) { ClipboardSettings.CLIPBOARD_JOINT.set(this@createClipboardCard, it) }))
         addGroup(sliderRow(
             R.string.clipboard_history_limit, R.string.clipboard_history_limit_desc,
-            KiboPrefs.CLIPBOARD_MAX_ITEMS, getString(R.string.items)
+            ClipboardSettings.CLIPBOARD_MAX_ITEMS, getString(R.string.items)
         ))
-        addGroup(sliderRow(R.string.auto_delete_timer, R.string.auto_delete_timer_desc, KiboPrefs.CLIPBOARD_TTL_MINUTES, "min"))
+        addGroup(sliderRow(R.string.auto_delete_timer, R.string.auto_delete_timer_desc, ClipboardSettings.CLIPBOARD_TTL_MINUTES, "min"))
         addGroup(sliderRow(
             R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
-            KiboPrefs.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
+            ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
         ))
     }
     return lockableCard(
@@ -67,7 +68,7 @@ internal fun SettingsActivity.createClipboardCard(): View {
         icon = R.drawable.ic_tb_clipboard,
         summary = R.string.page_clipboard_summary,
         body = body,
-        group = KiboPrefs.SettingsGroup.CLIPBOARD,
+        group = SettingsGroup.CLIPBOARD,
         refreshRows = rows::refresh
     )
 }

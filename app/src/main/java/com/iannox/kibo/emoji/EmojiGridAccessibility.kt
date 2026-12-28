@@ -7,8 +7,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityNodeProvider
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.keyboard.KeyAccessibility
+import com.iannox.kibo.words.LanguageSettings
 
 /**
  * The emoji a screen reader finds in [grid], which draws them without a view each. Only those on
@@ -95,7 +95,7 @@ internal class EmojiGridAccessibility(private val grid: EmojiGridView) : Accessi
     }
 
     private fun nameOf(emoji: String): String =
-        EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: emoji
+        EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), emoji) ?: emoji
 
     private fun send(id: Int, type: Int) {
         val event = AccessibilityEvent.obtain(type)

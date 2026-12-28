@@ -16,18 +16,19 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
+import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.themes.KeyFont
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.withAlpha
+import com.iannox.kibo.words.LanguageSettings
 
 /** Draws each [KeySpec] in the user's colours, shape and sizes, and says its name to screen readers. */
 internal class KeyViews(
@@ -48,13 +49,13 @@ internal class KeyViews(
     /** [bounce] is how much of [KeyEffects.BOUNCE] the keys have, from 0 to 1. */
     fun reloadPreferences(bounce: Float) {
         this.bounce = bounce
-        cornerRadiusPx = context.dp(KiboPrefs.KEY_CORNER_RADIUS_DP.get(context)).toFloat()
-        borderPx = if (KiboPrefs.KEY_BORDERS.get(context)) context.dp(1) else 0
+        cornerRadiusPx = context.dp(KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context)).toFloat()
+        borderPx = if (KeyboardSettings.KEY_BORDERS.get(context)) context.dp(1) else 0
         // Each key takes half the gap on every side, so neighbours end up the whole gap apart.
-        marginPx = context.dp(KiboPrefs.KEY_GAP_DP.get(context)) / 2
-        labelScale = KiboPrefs.KEY_LABEL_SCALE_PCT.get(context) / 100f
-        hintsEnabled = KiboPrefs.KEY_HINTS.get(context)
-        animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
+        marginPx = context.dp(KeyboardSettings.KEY_GAP_DP.get(context)) / 2
+        labelScale = KeyboardSettings.KEY_LABEL_SCALE_PCT.get(context) / 100f
+        hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
+        animationsEnabled = KeyboardSettings.ANIMATIONS.get(context)
     }
 
     fun background(style: Int): Drawable {
@@ -114,7 +115,7 @@ internal class KeyViews(
         }
         view.contentDescription = nameOf(spec.code)?.let(context::getString)
         if (spec.code == KrustBridge.KEY_SHIFT) view.stateDescription = shiftName(shiftState)
-        if (spec.code == ' '.code && KiboPrefs.isIncognito(context)) view.stateDescription = context.getString(R.string.incognito)
+        if (spec.code == ' '.code && Incognito.isOn(context)) view.stateDescription = context.getString(R.string.incognito)
         view.stateListAnimator = when {
             bounce > 0f -> bounceAnimator()
             animationsEnabled -> pressAnimator()
@@ -125,8 +126,8 @@ internal class KeyViews(
 
     // The toolbar may be hidden or scrolled away: the space bar tells that incognito is still on.
     private fun spaceLabel() = KeyboardLayouts.spaceLabel(
-        KiboPrefs.getWritingLanguages(context),
-        incognito = if (KiboPrefs.isIncognito(context)) context.getString(R.string.incognito) else null
+        LanguageSettings.getWritingLanguages(context),
+        incognito = if (Incognito.isOn(context)) context.getString(R.string.incognito) else null
     )
 
     /** Redraws what Shift changes on a key: the case of a letter, or the look of Shift itself. */

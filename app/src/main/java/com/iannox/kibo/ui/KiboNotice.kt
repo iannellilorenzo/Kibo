@@ -14,7 +14,6 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import kotlin.math.abs
 
@@ -184,7 +183,7 @@ private class NoticeView(
             setPadding(dp(14), dp(12), dp(6), dp(12))
             // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
             // outline: the control grey other themes use would read as plain dark mode there.
-            val amoled = KiboPrefs.SETTINGS_AMOLED.get(context)
+            val amoled = ScreenSettings.SETTINGS_AMOLED.get(context)
             background = context.roundedBox(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg), 20).apply {
                 setStroke(
                     dp(1),

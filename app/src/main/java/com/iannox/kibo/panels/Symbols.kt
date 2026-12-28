@@ -1,8 +1,9 @@
 package com.iannox.kibo.panels
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 
 /** The signs no key has, by what they are for, and those the user keeps at hand. */
 internal object Symbols {
@@ -37,14 +38,14 @@ internal object Symbols {
     )
 
     fun favorites(context: Context): List<String> =
-        KiboPrefs.prefs(context).getString(KEY_FAVORITES, null).orEmpty().split(KiboPrefs.SEP).filter { it.isNotEmpty() }
+        KiboPrefs.prefs(context).getString(KEY_FAVORITES, null).orEmpty().split(SEP).filter { it.isNotEmpty() }
 
     /** Whether [sign] is one of them now. */
     fun toggleFavorite(context: Context, sign: String): Boolean {
         val before = favorites(context)
         val adds = sign !in before
         val after = if (adds) (before + sign).takeLast(MAX_FAVORITES) else before - sign
-        KiboPrefs.prefs(context).edit().putString(KEY_FAVORITES, after.joinToString(KiboPrefs.SEP)).apply()
+        KiboPrefs.prefs(context).edit().putString(KEY_FAVORITES, after.joinToString(SEP)).apply()
         return adds
     }
 }

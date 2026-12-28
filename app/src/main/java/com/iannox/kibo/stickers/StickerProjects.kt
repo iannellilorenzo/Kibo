@@ -3,7 +3,6 @@ package com.iannox.kibo.stickers
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.openMedia
 import com.iannox.kibo.stickers.design.Brush
@@ -364,7 +363,7 @@ internal object StickerProjects {
      */
     fun prepare(context: Context, picture: Uri, movesAs: String?, project: StickerProject, sound: Sound?): File? {
         dropLost(context)
-        if (!KiboPrefs.STICKER_PROJECTS.get(context)) return null
+        if (!StickerSettings.STICKER_PROJECTS.get(context)) return null
         val folder = folder(context, "${System.nanoTime()}")
         return try {
             if (!folder.mkdirs()) throw IOException("No folder")

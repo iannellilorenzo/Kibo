@@ -2,37 +2,38 @@ package com.iannox.kibo.themes
 
 import android.content.Context
 import android.content.res.Configuration
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.IntSetting
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.settings.PerApp
 
 /** Where a choice of theme is kept: one for good, or two that take turns. */
 enum class ThemeSlot(
-    val mode: KiboPrefs.IntSetting,
-    /** Which of [OwnThemes] is on with [KiboPrefs.THEME_OWN]. */
-    val own: KiboPrefs.IntSetting,
+    val mode: IntSetting,
+    /** Which of [OwnThemes] is on with [ThemeSettings.THEME_OWN]. */
+    val own: IntSetting,
     /** Which of the two it is, null for the one kept for good. */
     val night: Boolean?
 ) {
-    ALWAYS(KiboPrefs.THEME_MODE, KiboPrefs.OWN_THEME, night = null),
-    LIGHT(KiboPrefs.LIGHT_THEME_MODE, KiboPrefs.LIGHT_OWN_THEME, night = false),
-    DARK(KiboPrefs.DARK_THEME_MODE, KiboPrefs.DARK_OWN_THEME, night = true);
+    ALWAYS(ThemeSettings.THEME_MODE, ThemeSettings.OWN_THEME, night = null),
+    LIGHT(ThemeSettings.LIGHT_THEME_MODE, ThemeSettings.LIGHT_OWN_THEME, night = false),
+    DARK(ThemeSettings.DARK_THEME_MODE, ThemeSettings.DARK_OWN_THEME, night = true);
 
     fun pick(context: Context) = ThemePick(mode.get(context), own.get(context), night)
 
     companion object {
         /** The one of the moment, in every app without a theme of its own. */
         fun current(context: Context): ThemeSlot = when {
-            !KiboPrefs.THEME_FOLLOWS_PHONE.get(context) -> ALWAYS
+            !ThemeSettings.THEME_FOLLOWS_PHONE.get(context) -> ALWAYS
             isDarkTurn(context) -> DARK
             else -> LIGHT
         }
 
         private fun isDarkTurn(context: Context) =
-            if (KiboPrefs.THEME_TURNS.get(context) != ThemeHours.AS_PHONE) ThemeHours.isNight(context)
+            if (ThemeSettings.THEME_TURNS.get(context) != ThemeHours.AS_PHONE) ThemeHours.isNight(context)
             // The app's own context: Settings may be forced dark by its AMOLED option.
             else context.applicationContext.isNight()
 
-        fun inUse(context: Context) = if (KiboPrefs.THEME_FOLLOWS_PHONE.get(context)) listOf(LIGHT, DARK) else listOf(ALWAYS)
+        fun inUse(context: Context) = if (ThemeSettings.THEME_FOLLOWS_PHONE.get(context)) listOf(LIGHT, DARK) else listOf(ALWAYS)
 
         /** The first time there are two themes, the one for [now] is the one already on. */
         fun startPair(context: Context, now: ThemeSlot) {
@@ -43,7 +44,7 @@ enum class ThemeSlot(
     }
 }
 
-/** A theme to show: [mode] is one of [KiboPrefs]' THEME_ numbers, [own] one of [OwnThemes] with [KiboPrefs.THEME_OWN]. */
+/** A theme to show: [mode] is one of [ThemeSettings]' THEME_ numbers, [own] one of [OwnThemes] with [ThemeSettings.THEME_OWN]. */
 data class ThemePick(
     val mode: Int,
     val own: Int = 0,
@@ -51,10 +52,10 @@ data class ThemePick(
     val night: Boolean? = null
 ) {
     /** The accent then comes from Material You or from the user's theme, and the colors picked by hand rest. */
-    val setsAccent get() = mode == KiboPrefs.THEME_DYNAMIC || mode == KiboPrefs.THEME_OWN
+    val setsAccent get() = mode == ThemeSettings.THEME_DYNAMIC || mode == ThemeSettings.THEME_OWN
 
     /** What a setting kept for each theme calls it. */
-    val storedName get() = if (mode == KiboPrefs.THEME_OWN) "own$own" else "$mode"
+    val storedName get() = if (mode == ThemeSettings.THEME_OWN) "own$own" else "$mode"
 
     companion object {
         /** What the keyboard wears now, in the app it is in. */

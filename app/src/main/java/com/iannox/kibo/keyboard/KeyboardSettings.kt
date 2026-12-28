@@ -1,0 +1,123 @@
+package com.iannox.kibo.keyboard
+
+import android.content.Context
+import com.iannox.kibo.panels.Symbols
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SettingsArea
+import com.iannox.kibo.prefs.SettingsGroup
+
+/** How the keyboard looks, how large it is and what it is made of. */
+internal object KeyboardSettings : SettingsArea() {
+    val KEY_CORNER_RADIUS_DP = int("key_corner_radius_dp", 8, 0..24, SettingsGroup.APPEARANCE)
+    val KEY_GAP_DP = int("key_gap_dp", 6, 0..16, SettingsGroup.APPEARANCE)
+    val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
+    val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)
+    // Capped at 85% so the side column keeps room for its 48dp buttons on a 360dp-wide phone.
+    val ONE_HANDED_WIDTH_PCT = int("one_handed_width_pct", 80, 60..85, SettingsGroup.LAYOUT)
+
+    /** Each row's height relative to "Key row height", bottom-up: space row, then letters, then numbers. */
+    val ROW_HEIGHT_PCT = listOf("space", "lower", "middle", "top", "number").map {
+        int("row_height_${it}_pct", 100, 60..160, SettingsGroup.LAYOUT)
+    }
+
+    private val KEY_SWIPE_UP_CHOICES = kept("swipe_up_choices", SettingsGroup.APPEARANCE)
+
+    val KEY_HINTS = bool("key_hints", false, SettingsGroup.APPEARANCE)
+
+    val SWIPE_UP_ALTERNATE = bool("swipe_up_alternate", true, SettingsGroup.APPEARANCE)
+
+    val SWIPE_UP_PREVIEW = bool("swipe_up_preview", true, SettingsGroup.APPEARANCE)
+
+    /** Letter to the long-press character picked for its corner, stored as "e=è,q=1". */
+    fun getSwipeUpChoices(context: Context): Map<Char, Char> =
+        KiboPrefs.prefs(context).getString(KEY_SWIPE_UP_CHOICES, "").orEmpty().split(',')
+            .filter { it.length == 3 && it[1] == '=' }
+            .associate { it[0] to it[2] }
+
+    /** A null [choice] gives the letter back its default corner character. */
+    fun setSwipeUpChoice(context: Context, letter: Char, choice: Char?) {
+        val choices = getSwipeUpChoices(context).toMutableMap()
+        if (choice == null) choices.remove(letter) else choices[letter] = choice
+        KiboPrefs.prefs(context).edit().putString(KEY_SWIPE_UP_CHOICES, choices.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
+    }
+
+    fun clearSwipeUpChoices(context: Context) {
+        KiboPrefs.prefs(context).edit().remove(KEY_SWIPE_UP_CHOICES).apply()
+    }
+
+    val ANIMATIONS = bool("keyboard_animations", true, SettingsGroup.APPEARANCE)
+
+    // Device state, not a setting: kept out of backups and group resets.
+    val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
+
+    val ONE_HANDED = bool("one_handed", false, SettingsGroup.LAYOUT)
+
+    val ONE_HANDED_RIGHT = bool("one_handed_right", true, SettingsGroup.LAYOUT)
+
+    val FLOATING = bool("floating", false, SettingsGroup.LAYOUT)
+
+    /** Of the screen's shorter side. */
+    val FLOATING_WIDTH_PCT = int("floating_width_pct", 78, 60..95, SettingsGroup.LAYOUT)
+
+    /** Where it floats, in thousandths of the room it has to move in. */
+    val FLOATING_X = int("floating_x", 500, 0..1000, SettingsGroup.LAYOUT)
+    val FLOATING_Y = int("floating_y", 850, 0..1000, SettingsGroup.LAYOUT)
+
+    const val EMOJI_KEY_NONE = 0
+    const val EMOJI_KEY_COMMA = 1
+    const val EMOJI_KEY_OWN = 2
+
+    /**
+     * Which key opens the emoji panel: none, a long press on the comma, or a key of its own. The
+     * toolbar's emoji tool shows by its own switch, whichever is picked.
+     */
+    val EMOJI_KEY_PLACEMENT = int(
+        "emoji_key_placement",
+        EMOJI_KEY_COMMA,
+        EMOJI_KEY_NONE..EMOJI_KEY_OWN,
+        SettingsGroup.LAYOUT
+    )
+
+    const val NUMPAD_COMPUTER = 0
+    const val NUMPAD_PHONE = 1
+
+    /** Which way the numeric pad counts: 7-8-9 on top as on a computer, or 1-2-3 as on a phone. */
+    val NUMPAD_LAYOUT = int("numpad_layout", NUMPAD_COMPUTER, NUMPAD_COMPUTER..NUMPAD_PHONE, SettingsGroup.LAYOUT)
+
+    /** Whether each theme has a [KeyLight] of its own. */
+    val KEY_LIGHT_PER_THEME = bool("key_light_per_theme", false, SettingsGroup.APPEARANCE)
+
+    /** Whether they also light up under a glide. */
+    val KEY_LIGHT_GLIDE = bool("key_light_glide", true, SettingsGroup.APPEARANCE)
+
+    /** Whether each theme has a [KeyEffect] of its own. */
+    val KEY_EFFECT_PER_THEME = bool("key_effect_per_theme", false, SettingsGroup.APPEARANCE)
+
+    val KEY_BORDERS = bool("key_borders", false, SettingsGroup.APPEARANCE)
+
+    val KEY_PREVIEW = bool("key_preview", true, SettingsGroup.APPEARANCE)
+
+    val TOOLBAR_ENABLED = bool("toolbar_enabled", true, SettingsGroup.TOOLBAR)
+
+    val TOOLBAR_MULTI_ROW = bool("toolbar_multi_row", false, SettingsGroup.TOOLBAR)
+
+    /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
+    val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, SettingsGroup.TOOLBAR)
+
+    val NUMBER_ROW = bool("number_row", false, SettingsGroup.LAYOUT)
+
+    val SYMBOLS_NUMBER_ROW = bool("symbols_number_row", true, SettingsGroup.LAYOUT)
+
+    val KEY_HEIGHT_DP = int("key_height_dp", 52, 38..66, SettingsGroup.LAYOUT)
+
+    val SPLIT_LANDSCAPE = bool("split_landscape", true, SettingsGroup.LAYOUT)
+
+    init {
+        CustomLayouts.storedIn.forEach { kept(it, SettingsGroup.LAYOUT) }
+        kept(ToolbarConfig.KEY, SettingsGroup.TOOLBAR)
+        kept(ToolbarConfig.KEY_BY_APP, SettingsGroup.TOOLBAR)
+        kept(KeyLights.KEY, SettingsGroup.APPEARANCE)
+        kept(KeyEffects.KEY, SettingsGroup.APPEARANCE)
+        kept(Symbols.KEY_FAVORITES)
+    }
+}

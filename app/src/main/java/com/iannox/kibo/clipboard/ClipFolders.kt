@@ -1,9 +1,9 @@
 package com.iannox.kibo.clipboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
-import com.iannox.kibo.KiboPrefs.ENTRY_SEP
-import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 
 /** Some of the pinned clips together. Those of a folder that [keepsForever] stay until the user deletes them. */
 internal data class ClipFolder(val id: Int, val name: String, val color: Int, val keepsForever: Boolean = false)

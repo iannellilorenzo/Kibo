@@ -1,8 +1,10 @@
 package com.iannox.kibo.clipboard
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.clipboard.ClipboardHistory.Entry
+import com.iannox.kibo.prefs.ENTRY_SEP
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -37,16 +39,16 @@ class ClipboardHistoryTest {
         val entries = listOf(
             text(1, "hello\nworld", 2, pinned = true), image(2, "abc123", 3),
             text(3, "in a folder", 2, pinned = true).copy(folder = 12), image(4, "def", 3).copy(pinned = true, folder = 3),
-            image(5, "ghi", 3).copy(code = "BEGIN:VCARD\nN:Rossi${KiboPrefs.SEP}")
+            image(5, "ghi", 3).copy(code = "BEGIN:VCARD\nN:Rossi${SEP}")
         )
-        val decoded = ClipboardHistory.encode(entries).split(KiboPrefs.ENTRY_SEP)
+        val decoded = ClipboardHistory.encode(entries).split(ENTRY_SEP)
             .map { ClipboardHistory.decodeEntry(it) { true } }
         assertEquals(entries, decoded)
     }
 
     @Test
     fun decodeDropsMalformedChunksAndMissingImages() {
-        assertNull(ClipboardHistory.decodeEntry("1${KiboPrefs.SEP}0") { true })
+        assertNull(ClipboardHistory.decodeEntry("1${SEP}0") { true })
         assertNull(ClipboardHistory.decodeEntry(ClipboardHistory.encode(listOf(text(1, "x", 0))).replaceFirst("1", "x")) { true })
         assertNull(ClipboardHistory.decodeEntry(ClipboardHistory.encode(listOf(image(2, "f", 0)))) { false })
     }

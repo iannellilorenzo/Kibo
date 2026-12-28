@@ -10,7 +10,6 @@ import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.stickers.design.Brush
 import com.iannox.kibo.stickers.design.Stroke
 import com.iannox.kibo.ui.dp
@@ -196,13 +195,13 @@ internal class RetouchView(
         val (x, y) = toPicture(viewX, viewY)
         val first = isTap
         isTap = false
-        val size = KiboPrefs.RETOUCH_SIZE.get(context)
-        val color = KiboPrefs.RETOUCH_COLOR.get(context)
+        val size = RetouchSettings.RETOUCH_SIZE.get(context)
+        val color = RetouchSettings.RETOUCH_COLOR.get(context)
         when (tool) {
             Retouch.Tool.CROP -> grip?.let {
                 retouch = before.copy(crop = before.crop.dragged(it, x - startX, y - startY, picture.width, picture.height))
             }
-            Retouch.Tool.COVER -> add(Retouch.Cover(startX, startY, x, y, KiboPrefs.RETOUCH_COVER.get(context)))
+            Retouch.Tool.COVER -> add(Retouch.Cover(startX, startY, x, y, RetouchSettings.RETOUCH_COVER.get(context)))
             Retouch.Tool.ARROW -> add(Retouch.Arrow(startX, startY, x, y, color, retouch.lineWidth(tool, size)))
             Retouch.Tool.PEN, Retouch.Tool.HIGHLIGHTER -> {
                 if (first) {
@@ -228,8 +227,8 @@ internal class RetouchView(
     private fun end() {
         finger = -1
         if (isTap && tool == Retouch.Tool.WORDS) {
-            val size = retouch.wordsSize(KiboPrefs.RETOUCH_SIZE.get(context))
-            return askWords(held ?: Retouch.Words("", startX, startY, size, KiboPrefs.RETOUCH_COLOR.get(context)))
+            val size = retouch.wordsSize(RetouchSettings.RETOUCH_SIZE.get(context))
+            return askWords(held ?: Retouch.Words("", startX, startY, size, RetouchSettings.RETOUCH_COLOR.get(context)))
         }
         keep()
     }

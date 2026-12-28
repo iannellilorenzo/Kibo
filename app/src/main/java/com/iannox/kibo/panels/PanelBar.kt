@@ -6,8 +6,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.MATCH
@@ -25,7 +25,7 @@ internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (
     fun dp(value: Int) = context.dp(value)
     return context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
-        val abcColor = KiboPrefs.EMOJI_ABC_COLOR.get(context)
+        val abcColor = EmojiSettings.EMOJI_ABC_COLOR.get(context)
         val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
         addView(context.textView("ABC", 13f, labelFont, abcInk) {
             setFittingTextSize(13f)
@@ -76,7 +76,7 @@ private fun lighten(color: Int): Int = Color.rgb(
 
 /** Behind the tab on show. */
 internal val PanelHost.tabColor: Int
-    get() = if (ThemePick.current(view.context).setsAccent) palette.keyEnterBg else KiboPrefs.EMOJI_TAB_COLOR.get(view.context)
+    get() = if (ThemePick.current(view.context).setsAccent) palette.keyEnterBg else EmojiSettings.EMOJI_TAB_COLOR.get(view.context)
 
 /** One tab per section of a panel, the one on show filled in. [ink] is for signs: emoji bring their own colors. */
 internal class SectionTabs(

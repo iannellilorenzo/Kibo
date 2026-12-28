@@ -12,15 +12,16 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelIcon
+import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.StickersPanel
 import com.iannox.kibo.stickers.design.Drawing
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -37,7 +38,7 @@ internal class DrawingSheet(private val host: PanelHost) {
     private val palette get() = host.palette
     private val drawing = Drawing()
     private var paper: Paper? = null
-    private val border get() = if (KiboPrefs.DRAWING_BORDER.get(context)) dp(BORDER_DP).toFloat() else 0f
+    private val border get() = if (MakerSettings.DRAWING_BORDER.get(context)) dp(BORDER_DP).toFloat() else 0f
 
     val isEmpty get() = drawing.isEmpty
 
@@ -74,12 +75,12 @@ internal class DrawingSheet(private val host: PanelHost) {
         add(R.drawable.ic_sugg_remove, R.string.drawing_wipe, ::clear)
         lateinit var toggle: View
         toggle = add(R.drawable.ic_drawing_border, R.string.drawing_border) {
-            val on = !KiboPrefs.DRAWING_BORDER.get(context)
-            KiboPrefs.DRAWING_BORDER.set(context, on)
+            val on = !MakerSettings.DRAWING_BORDER.get(context)
+            MakerSettings.DRAWING_BORDER.set(context, on)
             toggle.showPicked(on)
             paper?.invalidate()
         }
-        toggle.showPicked(KiboPrefs.DRAWING_BORDER.get(context))
+        toggle.showPicked(MakerSettings.DRAWING_BORDER.get(context))
     }
 
     private fun View.showPicked(picked: Boolean) {
@@ -99,17 +100,17 @@ internal class DrawingSheet(private val host: PanelHost) {
     }
 
     private fun colors() = choices(
-        (COLORS + KiboPrefs.getRecentColors(context).toList()).distinct(), KiboPrefs.DRAWING_COLOR, sizeDp = 26,
+        (COLORS + ScreenSettings.getRecentColors(context).toList()).distinct(), MakerSettings.DRAWING_COLOR, sizeDp = 26,
         nameOf = { context.getString(R.string.drawing_color, hexOf(it)) }
     ) { it }
 
     private fun widths() = choices(
-        WIDTHS_DP, KiboPrefs.DRAWING_WIDTH_DP, sizeDp = null,
+        WIDTHS_DP, MakerSettings.DRAWING_WIDTH_DP, sizeDp = null,
         nameOf = { context.getString(R.string.drawing_width, WIDTHS_DP.indexOf(it) + 1) }
     ) { palette.barText }
 
     /** Round samples of [values], one of them picked; as large as they say with no [sizeDp]. */
-    private fun choices(values: List<Int>, setting: KiboPrefs.IntSetting, sizeDp: Int?, nameOf: (Int) -> String, colorOf: (Int) -> Int) = context.row {
+    private fun choices(values: List<Int>, setting: IntSetting, sizeDp: Int?, nameOf: (Int) -> String, colorOf: (Int) -> Int) = context.row {
         fun showChoice() {
             for ((i, value) in values.withIndex()) getChildAt(i).showPicked(value == setting.get(context))
         }
@@ -152,7 +153,7 @@ internal class DrawingSheet(private val host: PanelHost) {
                 MotionEvent.ACTION_DOWN -> {
                     if (isLocked) return false
                     finger = event.getPointerId(0)
-                    drawing.start(event.x, event.y, KiboPrefs.DRAWING_COLOR.get(context), dp(KiboPrefs.DRAWING_WIDTH_DP.get(context)).toFloat())
+                    drawing.start(event.x, event.y, MakerSettings.DRAWING_COLOR.get(context), dp(MakerSettings.DRAWING_WIDTH_DP.get(context)).toFloat())
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val i = event.findPointerIndex(finger)

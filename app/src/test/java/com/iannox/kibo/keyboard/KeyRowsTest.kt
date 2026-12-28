@@ -1,7 +1,6 @@
 package com.iannox.kibo.keyboard
 
 import android.view.inputmethod.EditorInfo
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.words.Languages
@@ -114,7 +113,7 @@ class KeyRowsTest {
         )
         assertEquals(
             listOf("1 2 3 -", "4 5 6 ,", "7 8 9 ⌫", "ABC 0 . enter"),
-            show(whole.numpad(KrustBridge.KEY_TO_LETTERS, layout = KiboPrefs.NUMPAD_PHONE))
+            show(whole.numpad(KrustBridge.KEY_TO_LETTERS, layout = KeyboardSettings.NUMPAD_PHONE))
         )
         // It is never split: its keys are already few and wide.
         assertEquals(held, show(split.numpad(KrustBridge.KEY_TO_LETTERS)))

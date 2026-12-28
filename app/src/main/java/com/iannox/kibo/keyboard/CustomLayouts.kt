@@ -1,7 +1,7 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.words.Languages
 
 /** The symbols and letters the user moved to other keys. A key taken by another trades places with it. */

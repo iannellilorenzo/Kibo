@@ -3,6 +3,7 @@ package com.iannox.kibo
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import com.iannox.kibo.prefs.KiboPrefs
 import java.io.File
 
 /** A [Context] good for stored preferences and files. A new one starts with none stored. */

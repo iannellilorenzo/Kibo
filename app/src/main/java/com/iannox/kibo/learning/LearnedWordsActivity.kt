@@ -18,7 +18,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.ui.MATCH
@@ -94,7 +93,7 @@ class LearnedWordsActivity : Activity() {
     private var misreads: Map<String, GlideTuner.Misread>? = null
         set(value) {
             field = value
-            if (value != null) KiboPrefs.GLIDE_MISREAD_WORDS.set(this, value.count { it.value.wrong > 0 })
+            if (value != null) LearningSettings.GLIDE_MISREAD_WORDS.set(this, value.count { it.value.wrong > 0 })
         }
     // Percent of the swipes replayed so far, -1 before the check starts.
     private var checkProgress = -1

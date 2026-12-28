@@ -18,13 +18,13 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.bar.SuggestionBar
 import com.iannox.kibo.bar.SuggestionBarHost
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipOffer
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardPanel
@@ -35,6 +35,7 @@ import com.iannox.kibo.panels.KeysTarget
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.SymbolsPanel
+import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.qr.QrMaker
 import com.iannox.kibo.stickers.StickersPanel
 import com.iannox.kibo.themes.KeyFonts
@@ -47,6 +48,7 @@ import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.FindReplace
 import com.iannox.kibo.writing.TextLines
@@ -83,10 +85,10 @@ class KeyboardView(
 
     private var toolbarEnabled = true
     private var toolbarMultiRowEnabled = false
-    private var wantedKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
+    private var wantedKeyHeightDp = KeyboardSettings.KEY_HEIGHT_DP.default
     private var splitLandscapeEnabled = true
     private var floating = false
-    private var floatingWidthPct = KiboPrefs.FLOATING_WIDTH_PCT.default
+    private var floatingWidthPct = KeyboardSettings.FLOATING_WIDTH_PCT.default
 
     /** 0 while the keyboard is as wide as the screen. */
     val floatingWidthPx: Int
@@ -102,9 +104,9 @@ class KeyboardView(
     private val effects = KeyEffectShow(this)
     private var animationsEnabled = true
     private var toolbarInSuggestionRow = false
-    private var rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { 1f }
+    private var rowHeightScales = FloatArray(KeyboardSettings.ROW_HEIGHT_PCT.size) { 1f }
 
-    private var shownKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.default
+    private var shownKeyHeightDp = KeyboardSettings.KEY_HEIGHT_DP.default
     private val tooltip = KeyboardTooltip(this) { palette }
     private var panel = Panel.NONE
     private val panelHost = object : PanelHost {
@@ -366,17 +368,17 @@ class KeyboardView(
         theme = ThemePick.current(context)
         palette = KeyboardPalette.resolve(context, theme)
         font = KeyFonts.of(context, theme)
-        animationsEnabled = KiboPrefs.ANIMATIONS.get(context)
+        animationsEnabled = KeyboardSettings.ANIMATIONS.get(context)
         oneHanded.reloadPreferences()
-        floating = KiboPrefs.FLOATING.get(context)
-        floatingWidthPct = KiboPrefs.FLOATING_WIDTH_PCT.get(context)
+        floating = KeyboardSettings.FLOATING.get(context)
+        floatingWidthPct = KeyboardSettings.FLOATING_WIDTH_PCT.get(context)
 
-        toolbarEnabled = KiboPrefs.TOOLBAR_ENABLED.get(context)
-        toolbarMultiRowEnabled = KiboPrefs.TOOLBAR_MULTI_ROW.get(context)
-        toolbarInSuggestionRow = KiboPrefs.TOOLBAR_SHARED_ROW.get(context)
+        toolbarEnabled = KeyboardSettings.TOOLBAR_ENABLED.get(context)
+        toolbarMultiRowEnabled = KeyboardSettings.TOOLBAR_MULTI_ROW.get(context)
+        toolbarInSuggestionRow = KeyboardSettings.TOOLBAR_SHARED_ROW.get(context)
 
-        wantedKeyHeightDp = KiboPrefs.KEY_HEIGHT_DP.get(context)
-        splitLandscapeEnabled = KiboPrefs.SPLIT_LANDSCAPE.get(context)
+        wantedKeyHeightDp = KeyboardSettings.KEY_HEIGHT_DP.get(context)
+        splitLandscapeEnabled = KeyboardSettings.SPLIT_LANDSCAPE.get(context)
 
         pages.reloadPreferences()
 
@@ -388,19 +390,19 @@ class KeyboardView(
         feedback.reloadPreferences(theme)
         lights.light = KeyLights.of(context, theme)
         lights.themeColor = palette.keyEnterBg
-        lights.followGlides = KiboPrefs.KEY_LIGHT_GLIDE.get(context)
+        lights.followGlides = KeyboardSettings.KEY_LIGHT_GLIDE.get(context)
         toolbar.reloadPreferences()
         sharedRow.reloadPreferences()
         if (panel == Panel.QR_CODE) qrMaker.reloadStyle()
-        extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
-        rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
+        extraBottomPadPx = dp(KeyboardSettings.KEYBOARD_BOTTOM_PAD_DP.get(context))
+        rowHeightScales = FloatArray(KeyboardSettings.ROW_HEIGHT_PCT.size) { KeyboardSettings.ROW_HEIGHT_PCT[it].get(context) / 100f }
 
         background = palette.backdrop(context, background)
         matchNavigationIcons()
         keyPreview.setLook(palette, font.letters)
 
-        glide.trailEnabled = KiboPrefs.GLIDE_TRAIL_ENABLED.get(context)
-        glide.trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, KiboPrefs.GLIDE_TRAIL_WIDTH_PCT.get(context))
+        glide.trailEnabled = GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
+        glide.trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
     }
 
     /** Posted: rebuilding inside a touch or a click would remove the view it is on mid-dispatch. */
@@ -574,7 +576,7 @@ class KeyboardView(
         val sizes = KeyboardSizes(widthDp, window.height() / density, splitLandscapeEnabled && !floating)
         val rows = pages.rows(sizes.splitGap)
 
-        val showSuggestions = KiboPrefs.SUGGESTIONS_ENABLED.get(context)
+        val showSuggestions = SuggestionSettings.SUGGESTIONS_ENABLED.get(context)
         val showToolbar = toolbarEnabled && toolbar.tools.isNotEmpty()
         // A search takes the shared row whole, so the keyboard keeps its height while searching.
         val shareRow = showToolbar && toolbarInSuggestionRow && showSuggestions
@@ -650,7 +652,7 @@ class KeyboardView(
 
     private fun addKeys(rows: List<List<KeySpec>>, heightsPx: IntArray, layoutMode: Int, into: LinearLayout) {
         val shiftState = KrustBridge.getShiftState()
-        val lang = KiboPrefs.getActiveLanguage(context)
+        val lang = LanguageSettings.getActiveLanguage(context)
         for ((row, heightPx) in rows.zip(heightsPx.asIterable())) {
             into.addView(LinearLayout(context).apply {
                 for (spec in row) {
@@ -676,7 +678,7 @@ class KeyboardView(
         KeyboardTool.QR_CODE -> panel == Panel.QR_CODE
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
         KeyboardTool.FLOATING -> floating
-        KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
+        KeyboardTool.INCOGNITO -> Incognito.isOn(context)
         else -> false
     }
 
@@ -701,7 +703,7 @@ class KeyboardView(
                 when (action) {
                     KeyboardTool.ONE_HANDED -> oneHanded.toggle()
                     // The service hears of the change, wherever it is made, and shows it.
-                    KeyboardTool.INCOGNITO -> KiboPrefs.toggleIncognito(context)
+                    KeyboardTool.INCOGNITO -> Incognito.toggle(context)
                     KeyboardTool.SETTINGS -> openSettings()
                     else -> onServiceTool?.invoke(action)
                 }
@@ -720,7 +722,7 @@ class KeyboardView(
 
     override fun updateShiftVisuals() {
         val shiftState = KrustBridge.getShiftState()
-        val lang = KiboPrefs.getActiveLanguage(context)
+        val lang = LanguageSettings.getActiveLanguage(context)
         grid.forEach { view, spec -> keys.updateShift(view, spec, shiftState, lang) }
     }
 
@@ -933,7 +935,7 @@ class KeyboardView(
     }
 
     private fun resolveSuggestionAccentColor(): Int =
-        if (theme.setsAccent) palette.keyEnterBg else KiboPrefs.SUGGESTION_ACCENT_COLOR.get(context)
+        if (theme.setsAccent) palette.keyEnterBg else SuggestionSettings.SUGGESTION_ACCENT_COLOR.get(context)
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
@@ -957,7 +959,7 @@ class KeyboardView(
     var onDismissAutoCorrectRevert: (() -> Unit)? = null
 
     private fun buildSuggestionStrip() =
-        suggestionBar.build(visible = KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys)
+        suggestionBar.build(visible = SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys)
 
     /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
     override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
@@ -984,7 +986,7 @@ class KeyboardView(
      */
     private fun refreshSuggestionRow() {
         val bar = suggestionBar.view ?: return
-        val enabled = KiboPrefs.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys
+        val enabled = SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && !panel.coversKeys
         val showWords = if (sharedRow.isBuilt) {
             sharedRow.show(bar, hasWords = enabled && suggestionBar.hasContent)
         } else {

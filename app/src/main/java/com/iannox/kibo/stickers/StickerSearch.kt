@@ -1,9 +1,9 @@
 package com.iannox.kibo.stickers
 
 import android.content.Context
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.ui.SearchQuery
+import com.iannox.kibo.words.LanguageSettings
 
 /** Finds the [Stickers] by what is written on them, the words that offer them, or the emoji of their folder. */
 internal object StickerSearch {
@@ -13,7 +13,7 @@ internal object StickerSearch {
         if (query.isBlank()) return all
         val captions = StickerCaptions.all(context)
         val places = StickerFolders.places(context)
-        val language = KiboPrefs.getActiveLanguage(context)
+        val language = LanguageSettings.getActiveLanguage(context)
         val folders = StickerFolders.all(context).associate { it.id to EmojiData.nameOf(context, language, it.emoji).orEmpty() }
         return all.filter { name ->
             matches(query, StickerWords.of(context, name) + captions[name].orEmpty() + folders[places[name]?.folder].orEmpty())

@@ -1,7 +1,6 @@
 package com.iannox.kibo.stickers.editor
 
 import android.app.Activity
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.Hues
 import com.iannox.kibo.stickers.design.StickerEffect
@@ -42,7 +41,7 @@ internal class StickerEffectSection(
         evenRows((listOf(null) + StickerEffect.Kind.entries).map { kind ->
             choiceButton(getString(kind?.label ?: R.string.effect_none), kind == effect?.kind) {
                 // Another one keeps how many there are, how large and how fast.
-                if (kind != effect?.kind) set(kind?.let { effect?.copy(kind = it, colors = it.colors) ?: StickerEffect(it, emoji = KiboPrefs.getInkEmoji(this)) })
+                if (kind != effect?.kind) set(kind?.let { effect?.copy(kind = it, colors = it.colors) ?: StickerEffect(it, emoji = MakerSettings.getInkEmoji(this)) })
             }
         }).forEach(view::addView)
         if (effect == null) return@with view.addView(rowSubtitle(getString(R.string.effect_hint)))

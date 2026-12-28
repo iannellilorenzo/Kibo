@@ -9,8 +9,8 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
+import com.iannox.kibo.stickers.editor.MakerSettings
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.ui.readableOn
 import java.text.BreakIterator
@@ -251,7 +251,7 @@ internal data class StickerText(
     }
 
     companion object {
-        /** For [KiboPrefs.CAPTION_FONT]: narrow and heavy, as memes are written. The others are [KeyFonts]. */
+        /** For [MakerSettings.CAPTION_FONT]: narrow and heavy, as memes are written. The others are [KeyFonts]. */
         const val MEME_FONT = 0
         const val MAX_LENGTH = 120
         const val MAX_RINGS = 3
@@ -260,12 +260,12 @@ internal data class StickerText(
 
         /** The look last picked, which a new one starts with. */
         fun lastLook(context: Context) = Look(
-            KiboPrefs.CAPTION_FONT.get(context),
-            typeface(context, KiboPrefs.CAPTION_FONT.get(context)),
-            KiboPrefs.CAPTION_COLOR.get(context),
-            Style.entries[KiboPrefs.CAPTION_STYLE.get(context)],
-            KiboPrefs.CAPTION_EDGE_COLOR.get(context),
-            KiboPrefs.CAPTION_CAPS.get(context)
+            MakerSettings.CAPTION_FONT.get(context),
+            typeface(context, MakerSettings.CAPTION_FONT.get(context)),
+            MakerSettings.CAPTION_COLOR.get(context),
+            Style.entries[MakerSettings.CAPTION_STYLE.get(context)],
+            MakerSettings.CAPTION_EDGE_COLOR.get(context),
+            MakerSettings.CAPTION_CAPS.get(context)
         )
 
         fun typeface(context: Context, font: Int): Typeface =

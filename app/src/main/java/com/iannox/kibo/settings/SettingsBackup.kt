@@ -2,11 +2,12 @@ package com.iannox.kibo.settings
 
 import android.content.Context
 import com.iannox.kibo.DictionaryEngine
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWord
@@ -153,13 +154,13 @@ object SettingsBackup {
         val array = root.optJSONArray("personalWords") ?: return emptyList()
         return (0 until array.length()).mapNotNull { i ->
             val obj = array.optJSONObject(i) ?: return@mapNotNull null
-            val word = KiboPrefs.cleanEntryField(obj.optString("word"))
+            val word = cleanEntryField(obj.optString("word"))
             if (word.isEmpty()) return@mapNotNull null
             PersonalWord(
                 id = "",
                 word = word,
                 languages = Languages.parseSet(obj.optString("languages")),
-                shortcut = KiboPrefs.cleanEntryField(obj.optString("shortcut"))
+                shortcut = cleanEntryField(obj.optString("shortcut"))
             )
         }
     }

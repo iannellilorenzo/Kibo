@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.themes.isNight
 
@@ -27,7 +26,7 @@ object ScreenTheme {
     fun applyTo(activity: Activity, base: Context) {
         // An activity takes one override only, so the app language goes in with the dark mode.
         val language = AppLanguage.override(base)
-        val amoled = KiboPrefs.SETTINGS_AMOLED.get(base)
+        val amoled = ScreenSettings.SETTINGS_AMOLED.get(base)
         if (language == null && !amoled) return
         val override = language ?: Configuration()
         if (amoled) {
@@ -39,7 +38,7 @@ object ScreenTheme {
     }
 
     fun color(context: Context, id: Int): Int {
-        if (KiboPrefs.SETTINGS_AMOLED.get(context)) {
+        if (ScreenSettings.SETTINGS_AMOLED.get(context)) {
             when (id) {
                 R.color.kb_background -> return Color.BLACK
                 R.color.key_bg -> return AMOLED_CARD
@@ -63,7 +62,7 @@ object ScreenTheme {
             isSingleLine = false
             maxLines = MAX_TITLE_LINES
         }
-        if (!KiboPrefs.SETTINGS_AMOLED.get(context)) return
+        if (!ScreenSettings.SETTINGS_AMOLED.get(context)) return
         val density = context.resources.displayMetrics.density
         val shape = GradientDrawable().apply {
             cornerRadius = 28 * density

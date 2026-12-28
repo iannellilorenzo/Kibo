@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.Hues
 import com.iannox.kibo.stickers.design.StickerText
@@ -43,7 +42,7 @@ internal class StickerLookSection(activity: Activity, draft: StickerDraft, priva
             view.addView(edgeRows.below(8))
             view.addView(withButton(rowTitle(getString(R.string.theme_font)).apply { layoutParams = stretched() }, fontButton()).below())
             val capitals = materialSwitch(look.caps) {
-                KiboPrefs.CAPTION_CAPS.set(this, it)
+                MakerSettings.CAPTION_CAPS.set(this, it)
                 change { copy(caps = it) }
             }
             view.addView(withButton(rowTitle(getString(R.string.sticker_text_caps)).apply { layoutParams = stretched() }, capitals).apply {
@@ -94,7 +93,7 @@ internal class StickerLookSection(activity: Activity, draft: StickerDraft, priva
     }
 
     private fun letterColor(title: Int) = swatches(title, look.color) {
-        KiboPrefs.CAPTION_COLOR.set(activity, it)
+        MakerSettings.CAPTION_COLOR.set(activity, it)
         change { copy(color = it) }
     }
 
@@ -146,13 +145,13 @@ internal class StickerLookSection(activity: Activity, draft: StickerDraft, priva
         edgeRows.removeAllViews()
         val look = look
         edgeRows.addView(choiceButtons(StickerText.Style.entries.map { it to getString(it.label) }, look.style, radiusDp = 20) {
-            KiboPrefs.CAPTION_STYLE.set(this, it.ordinal)
+            MakerSettings.CAPTION_STYLE.set(this, it.ordinal)
             change { copy(style = it) }
             showEdge()
         })
         if (look.style != StickerText.Style.PLAIN) {
             edgeRows.addView(colorOr(R.string.color_automatic, R.string.sticker_text_edge, look.edge, 0xFF000000.toInt()) {
-                KiboPrefs.CAPTION_EDGE_COLOR.set(this, it)
+                MakerSettings.CAPTION_EDGE_COLOR.set(this, it)
                 change { copy(edge = it) }
             }.below())
         }
@@ -198,7 +197,7 @@ internal class StickerLookSection(activity: Activity, draft: StickerDraft, priva
                     picked = i
                     val (font, name) = fonts[i]
                     button.text = name
-                    KiboPrefs.CAPTION_FONT.set(this, font)
+                    MakerSettings.CAPTION_FONT.set(this, font)
                     change { copy(font = font, typeface = StickerText.typeface(activity, font)) }
                     dialog.dismiss()
                 }

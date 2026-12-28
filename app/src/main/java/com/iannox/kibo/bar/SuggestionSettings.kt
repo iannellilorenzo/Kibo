@@ -1,0 +1,40 @@
+package com.iannox.kibo.bar
+
+import com.iannox.kibo.prefs.SettingsArea
+import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.stickers.StickerWords
+
+
+/** What the suggestion bar offers, and how it stands out. */
+internal object SuggestionSettings : SettingsArea() {
+    val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
+
+    /** Whether logins and codes from the password manager show in the suggestion bar. */
+    val INLINE_AUTOFILL = bool("inline_autofill", true, SettingsGroup.TYPING)
+
+    /** Whether a word that names an emoji offers it in the suggestion bar. */
+    val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
+
+    /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
+    val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.TYPING)
+
+    /** Whether such a sticker goes in place of its word, when nothing else is written. */
+    val STICKER_REPLACES_WORD = bool("sticker_replaces_word", true, SettingsGroup.TYPING)
+
+    const val SUGGESTION_HIGHLIGHT_BOLD = 0
+    const val SUGGESTION_HIGHLIGHT_ACCENT = 1
+    const val DEFAULT_SUGGESTION_ACCENT_COLOR = 0xFF4F8EF7.toInt()
+
+    val SUGGESTION_HIGHLIGHT_MODE = int(
+        "suggestion_highlight_mode",
+        SUGGESTION_HIGHLIGHT_BOLD,
+        SUGGESTION_HIGHLIGHT_BOLD..SUGGESTION_HIGHLIGHT_ACCENT,
+        SettingsGroup.TYPING
+    )
+
+    val SUGGESTION_ACCENT_COLOR = int(
+        "suggestion_accent_color",
+        DEFAULT_SUGGESTION_ACCENT_COLOR,
+        group = SettingsGroup.TYPING
+    )
+}

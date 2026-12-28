@@ -2,14 +2,16 @@ package com.iannox.kibo.settings
 
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyboardLayouts
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.ToolbarConfig
 import com.iannox.kibo.learning.LearnedWord
 import com.iannox.kibo.learning.LearnedWords
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
+import com.iannox.kibo.writing.WritingSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,17 +45,17 @@ class StoredSettingsTest {
     fun aGroupResetClearsOnlyItsOwnSettings() {
         CustomLayouts.assignSymbol(context, 1, 0, '€')
         CustomLayouts.assignLetter(context, "IT", 0, 'p')
-        KiboPrefs.setSwipeUpChoice(context, 'e', 'è')
-        KiboPrefs.setAutoPairEnabled(context, "()", false)
+        KeyboardSettings.setSwipeUpChoice(context, 'e', 'è')
+        WritingSettings.setAutoPairEnabled(context, "()", false)
         ToolbarConfig.save(context, ToolbarConfig.items(context).onEach { it.enabled = false })
-        KiboPrefs.NUMBER_ROW.set(context, true)
+        KeyboardSettings.NUMBER_ROW.set(context, true)
 
-        KiboPrefs.resetGroup(context, KiboPrefs.SettingsGroup.LAYOUT)
+        SettingsGroup.LAYOUT.reset(context)
         assertEquals(
             setOf("swipe_up_choices", "auto_pairs", "toolbar_items_v1"),
             FakePreferences.all.keys
         )
-        for (group in KiboPrefs.SettingsGroup.entries) KiboPrefs.resetGroup(context, group)
+        for (group in SettingsGroup.entries) group.reset(context)
         assertEquals(emptySet<String>(), FakePreferences.all.keys)
     }
 

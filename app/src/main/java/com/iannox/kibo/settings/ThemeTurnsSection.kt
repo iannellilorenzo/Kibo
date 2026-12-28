@@ -3,11 +3,12 @@ package com.iannox.kibo.settings
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.themes.DayHours
 import com.iannox.kibo.themes.ThemeHours
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
@@ -23,18 +24,18 @@ import java.time.format.DateTimeFormatter
 /** One theme for good, or two and what makes them take turns. */
 internal class ThemeTurnsSection(private val activity: SettingsActivity, private val onChange: () -> Unit) {
     private val clock = activity.column {
-        addView(hourRow(R.string.theme_day_from, KiboPrefs.THEME_DAY_FROM))
-        addView(hourRow(R.string.theme_night_from, KiboPrefs.THEME_NIGHT_FROM))
+        addView(hourRow(R.string.theme_day_from, ThemeSettings.THEME_DAY_FROM))
+        addView(hourRow(R.string.theme_night_from, ThemeSettings.THEME_NIGHT_FROM))
     }
     private val sunHours = activity.rowSubtitle("", bottomDp = 8)
-    private val sunShift = activity.sliderRow(R.string.theme_sun_shift, R.string.theme_sun_shift_desc, KiboPrefs.THEME_SUN_SHIFT_MIN, "min", step = 5)
+    private val sunShift = activity.sliderRow(R.string.theme_sun_shift, R.string.theme_sun_shift_desc, ThemeSettings.THEME_SUN_SHIFT_MIN, "min", step = 5)
     private val turns = activity.column {
         val ways = listOf(
             ThemeHours.AS_PHONE to context.getString(R.string.theme_turns_phone),
             ThemeHours.BY_CLOCK to context.getString(R.string.theme_turns_clock),
             ThemeHours.BY_SUN to context.getString(R.string.theme_turns_sun)
         )
-        addView(activity.segmentedSelector(KiboPrefs.THEME_TURNS, ways, onPick = ::changed).apply {
+        addView(activity.segmentedSelector(ThemeSettings.THEME_TURNS, ways, onPick = ::changed).apply {
             layoutParams = fullWidth().apply { bottomMargin = context.dp(8) }
         })
         addView(sunHours)
@@ -42,7 +43,7 @@ internal class ThemeTurnsSection(private val activity: SettingsActivity, private
         addView(clock)
     }
     val view = activity.column {
-        addView(activity.switchRow(R.string.theme_follows_phone, R.string.theme_follows_phone_desc, KiboPrefs.THEME_FOLLOWS_PHONE) { on ->
+        addView(activity.switchRow(R.string.theme_follows_phone, R.string.theme_follows_phone_desc, ThemeSettings.THEME_FOLLOWS_PHONE) { on ->
             if (on) ThemeSlot.startPair(activity, now = ThemeSlot.current(activity))
             changed()
         })
@@ -60,8 +61,8 @@ internal class ThemeTurnsSection(private val activity: SettingsActivity, private
     }
 
     private fun refresh() {
-        turns.isVisible = KiboPrefs.THEME_FOLLOWS_PHONE.get(activity)
-        val way = KiboPrefs.THEME_TURNS.get(activity)
+        turns.isVisible = ThemeSettings.THEME_FOLLOWS_PHONE.get(activity)
+        val way = ThemeSettings.THEME_TURNS.get(activity)
         val sun = if (way == ThemeHours.BY_SUN) ThemeHours.sun(activity) else null
         sunHours.isVisible = way == ThemeHours.BY_SUN
         sunShift.isVisible = sun != null
@@ -83,7 +84,7 @@ internal class ThemeTurnsSection(private val activity: SettingsActivity, private
         }
     }
 
-    private fun hourRow(title: Int, setting: KiboPrefs.IntSetting): View = activity.tapRow(title, { hour(setting.get(activity)) }) {
+    private fun hourRow(title: Int, setting: IntSetting): View = activity.tapRow(title, { hour(setting.get(activity)) }) {
         val now = setting.get(activity)
         val dialog = TimePickerDialog(activity, { _, hour, minute ->
             setting.set(activity, hour * 60 + minute)

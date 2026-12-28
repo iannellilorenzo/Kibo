@@ -4,12 +4,12 @@ import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.view.View
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.GlideTuner
+import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.isVisible
@@ -40,7 +40,7 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
         activity.switchRow(
             R.string.keep_tuning,
             activity.getString(R.string.keep_tuning_desc, GlideTuner.RETUNE_EVERY),
-            KiboPrefs.GLIDE_AUTO_TUNE
+            LearningSettings.GLIDE_AUTO_TUNE
         )
     )
 
@@ -64,14 +64,14 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
     }
 
     private fun render() {
-        val fit = KiboPrefs.getGlideCalibrationResult(activity)
+        val fit = LearningSettings.getGlideCalibrationResult(activity)
         val running = GlideTuner.isRunning
         tune.isEnabled = !running
         tune.alpha = if (running) 0.5f else 1f
         tune.text = activity.getString(if (running) R.string.glide_tuning else R.string.glide_tune)
         reset.isVisible = !running && fit != null && fit.spec.isNotEmpty()
         // As of the last replay: after a tuning run, or the last visit to the Swipes tab.
-        val misread = KiboPrefs.GLIDE_MISREAD_WORDS.get(activity)
+        val misread = LearningSettings.GLIDE_MISREAD_WORDS.get(activity)
         review.isVisible = !running && misread > 0
         review.text = activity.resources.getQuantityString(R.plurals.review_misread_words, misread, misread)
         status.text = when {
@@ -86,14 +86,14 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
 
     private fun needsSwipes(): String {
         val needed = activity.getString(R.string.glide_needs_swipes, GlideTuner.MIN_SWIPES, recorded)
-        return if (KiboPrefs.GLIDE_RECORDING.get(activity)) needed
+        return if (LearningSettings.GLIDE_RECORDING.get(activity)) needed
         else needed + " " + activity.getString(R.string.glide_turn_on_recording)
     }
 
     private fun describe(fit: KrustBridge.GlideFit): String {
-        val byItself = KiboPrefs.wasGlideTunedAutomatically(activity)
+        val byItself = LearningSettings.wasGlideTunedAutomatically(activity)
         val how = activity.getString(if (byItself) R.string.glide_retuned_by_itself else R.string.glide_last_tuned)
-        val at = KiboPrefs.getGlideTunedAt(activity)
+        val at = LearningSettings.getGlideTunedAt(activity)
         val outcome = when {
             !fit.changed && fit.spec.isNotEmpty() -> activity.getString(R.string.glide_kept_tuning, percent(fit.after))
             !fit.changed -> activity.getString(R.string.glide_kept_default, percent(fit.after))
@@ -120,30 +120,30 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
     }
 
     private fun askForSwipes() {
-        val recording = KiboPrefs.GLIDE_RECORDING.get(activity)
+        val recording = LearningSettings.GLIDE_RECORDING.get(activity)
         val message = if (recording) R.string.glide_too_few_keep_swiping else R.string.glide_too_few_turn_on
         activity.showNotice(
             activity.getString(message, GlideTuner.MIN_SWIPES, recorded),
             title = activity.getString(R.string.glide_too_few_title),
             actionLabel = if (recording) null else activity.getString(R.string.turn_on),
             action = {
-                KiboPrefs.GLIDE_RECORDING.set(activity, true)
+                LearningSettings.GLIDE_RECORDING.set(activity, true)
                 render()
             }
         )
     }
 
     private fun backToDefault() {
-        val previous = KiboPrefs.getGlideCalibrationResult(activity)
-        val previousAt = KiboPrefs.getGlideTunedAt(activity)
-        val previousAuto = KiboPrefs.wasGlideTunedAutomatically(activity)
-        KiboPrefs.setGlideCalibration(activity, null)
+        val previous = LearningSettings.getGlideCalibrationResult(activity)
+        val previousAt = LearningSettings.getGlideTunedAt(activity)
+        val previousAuto = LearningSettings.wasGlideTunedAutomatically(activity)
+        LearningSettings.setGlideCalibration(activity, null)
         render()
         activity.showNotice(
             activity.getString(R.string.glide_reset_done),
             actionLabel = activity.getString(R.string.undo),
             action = {
-                KiboPrefs.setGlideCalibration(activity, previous, previousAuto, previousAt)
+                LearningSettings.setGlideCalibration(activity, previous, previousAuto, previousAt)
                 render()
             }
         )

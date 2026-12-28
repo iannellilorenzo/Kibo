@@ -18,8 +18,10 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import com.iannox.kibo.clipboard.Screenshots
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
 import com.iannox.kibo.settings.FontSection
 import com.iannox.kibo.settings.GlideTuningSection
@@ -107,7 +109,7 @@ class SettingsActivity : Activity() {
 
         internal val DARK_SWATCH_COLORS = intArrayOf(
             0xFF000000.toInt(),
-            KiboPrefs.DEFAULT_EMOJI_ABC_COLOR,
+            EmojiSettings.DEFAULT_EMOJI_ABC_COLOR,
             0xFF2D2F33.toInt(),
             0xFF3C4043.toInt(),
             0xFF5F6368.toInt()
@@ -160,7 +162,7 @@ class SettingsActivity : Activity() {
         savedInstanceState?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
         savedInstanceState?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
-        KiboPrefs.syncToRust(this)
+        EngineSettings.sync(this)
         // A reset or an import, which lead here, may have changed it.
         StickerMakerActivity.syncSharing(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.

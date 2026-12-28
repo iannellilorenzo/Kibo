@@ -13,7 +13,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.EditClip
@@ -31,6 +30,7 @@ import com.iannox.kibo.panels.panelIcon
 import com.iannox.kibo.panels.tapTo
 import com.iannox.kibo.pictures.JoinActivity
 import com.iannox.kibo.pictures.RetouchActivity
+import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.Thumbnails
 import com.iannox.kibo.ui.WRAP
@@ -64,7 +64,7 @@ internal class ClipboardPanel(
     private val context = host.view.context
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
-    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), KiboPrefs.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
+    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), ClipboardSettings.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
     private fun dp(value: Int) = context.dp(value)
 
     val search = PanelSearch(host, Panel.CLIPBOARD, R.string.search_clipboard, R.string.back_to_clipboard, ::addResults)
@@ -377,7 +377,7 @@ internal class ClipboardPanel(
     private fun createEmptyLabel(): View {
         val reason = when {
             folder != ClipFolders.NONE -> R.string.clip_folder_empty
-            KiboPrefs.isIncognito(context) -> R.string.clipboard_incognito
+            Incognito.isOn(context) -> R.string.clipboard_incognito
             else -> R.string.clipboard_empty
         }
         return context.textView(context.getString(reason), 14f, color = palette.barText) {
@@ -390,7 +390,7 @@ internal class ClipboardPanel(
     /** For a picture, those of the code in it and then all it says, which shows nowhere else. */
     private fun piecesOf(entry: ClipboardHistory.Entry): List<String> = pieces.getOrPut(entry.id) {
         val text = if (entry.isImage) entry.code ?: return emptyList() else entry.text
-        val found = if (KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(text) else emptyList()
+        val found = if (ClipboardSettings.CLIPBOARD_PIECES.get(context)) ClipPieces.of(text) else emptyList()
         if (entry.isImage) found + text else found
     }
 
@@ -544,7 +544,7 @@ internal class ClipboardPanel(
         })
         addView(context.row {
             if (entry.imageFileName != null) addView(cardButton(context.getString(R.string.retouch)) { retouch(entry.imageFileName) }, stretched(dp(30)).apply { marginEnd = dp(4) })
-            else if (KiboPrefs.CLIP_EDIT.get(context)) addView(cardButton(context.getString(R.string.clip_edit)) {
+            else if (ClipboardSettings.CLIP_EDIT.get(context)) addView(cardButton(context.getString(R.string.clip_edit)) {
                 if (host.perform(EditClip(entry.id, entry.text))) close()
             }, stretched(dp(30)).apply { marginEnd = dp(4) })
             addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, stretched(dp(30)))
@@ -616,7 +616,7 @@ internal class ClipboardPanel(
     /** Those that expired meanwhile are left out. */
     private fun pasteTogether(picked: List<Long>) {
         val texts = saved().associate { it.id to it.text }
-        pasteText(picked.mapNotNull(texts::get).joinToString(KiboPrefs.CLIPBOARD_JOINTS[KiboPrefs.CLIPBOARD_JOINT.get(context)]))
+        pasteText(picked.mapNotNull(texts::get).joinToString(ClipboardSettings.CLIPBOARD_JOINTS[ClipboardSettings.CLIPBOARD_JOINT.get(context)]))
     }
 
     private fun join(picked: List<Long>) {

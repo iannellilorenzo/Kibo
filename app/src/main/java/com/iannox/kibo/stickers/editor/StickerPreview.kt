@@ -11,7 +11,6 @@ import android.graphics.Path
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.SampleBuffer
 import com.iannox.kibo.media.durationMs
@@ -160,10 +159,10 @@ internal class StickerPreview(
         if (rubSheet == null) return
         val x = stickerX(lastX)
         val y = stickerY(lastY)
-        val reach = context.dp(KiboPrefs.RUB_WIDTH_DP.get(context)) / 2f
+        val reach = context.dp(MakerSettings.RUB_WIDTH_DP.get(context)) / 2f
         linePaint.strokeWidth = context.dp(1).toFloat()
         canvas.drawCircle(x, y, reach, linePaint)
-        if (KiboPrefs.RUB_GLASS.get(context)) {
+        if (MakerSettings.RUB_GLASS.get(context)) {
             val radius = minOf(context.dp(56).toFloat(), stickerWidth / 4, stickerHeight / 4)
             val edge = radius + context.dp(6)
             // In the corner the finger is not in.
@@ -450,9 +449,9 @@ internal class StickerPreview(
                 held = draft.picked
                 val sheet = StickerDrawing.Sheet(layer, stickerWidth, stickerHeight)
                 this.sheet = sheet
-                val width = context.dp(KiboPrefs.INK_WIDTH_DP.get(context)) / sheet.scale
-                val tip = Stroke.Tip(KiboPrefs.INK_GAP_PCT.get(context), Hues.entries[KiboPrefs.INK_HUES.get(context)], KiboPrefs.getInkEmoji(context))
-                val started = Stroke(KiboPrefs.INK_COLOR.get(context), width, Brush.entries[KiboPrefs.INK_BRUSH.get(context)], tip)
+                val width = context.dp(MakerSettings.INK_WIDTH_DP.get(context)) / sheet.scale
+                val tip = Stroke.Tip(MakerSettings.INK_GAP_PCT.get(context), Hues.entries[MakerSettings.INK_HUES.get(context)], MakerSettings.getInkEmoji(context))
+                val started = Stroke(MakerSettings.INK_COLOR.get(context), width, Brush.entries[MakerSettings.INK_BRUSH.get(context)], tip)
                 // The palm, or another finger, leaves no line.
                 inkFinger = event.getPointerId(0)
                 stroke = started
@@ -484,10 +483,10 @@ internal class StickerPreview(
         sheet.postScale(units, units)
         rubSheet = sheet
         inkFinger = event.getPointerId(0)
-        val started = Stroke(0, sheet.mapRadius(context.dp(KiboPrefs.RUB_WIDTH_DP.get(context)).toFloat()))
+        val started = Stroke(0, sheet.mapRadius(context.dp(MakerSettings.RUB_WIDTH_DP.get(context)).toFloat()))
         stroke = started
         addInk(event.x, event.y)
-        val rub = StickerMask.Rub(started, draft.restoring, KiboPrefs.RUB_SOFT_PCT.get(context))
+        val rub = StickerMask.Rub(started, draft.restoring, MakerSettings.RUB_SOFT_PCT.get(context))
         draft.design = draft.design.run { copy(mask = mask + rub) }
     }
 

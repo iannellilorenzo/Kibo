@@ -1,0 +1,70 @@
+package com.iannox.kibo.clipboard
+
+import android.content.Context
+import com.iannox.kibo.answers.CalendarEvents
+import com.iannox.kibo.prefs.SettingsArea
+import com.iannox.kibo.prefs.SettingsGroup
+
+/** What the clipboard keeps, for how long, and what it offers to do with it. */
+internal object ClipboardSettings : SettingsArea() {
+    // Reading the history drops what the new limits no longer allow.
+    private val trimClipboard: (Context, Int) -> Unit = { context, _ -> ClipboardHistory.entries(context) }
+
+    /** Whether the suggestion bar offers a text just copied. */
+    val CLIPBOARD_SUGGESTION = bool("clipboard_suggestion", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
+    val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether copied pictures are looked at for a QR code, to offer what it says. */
+    val CLIPBOARD_CODES = bool("clipboard_codes", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether links are pasted without what [CleanLinks] takes out. */
+    val CLEAN_LINKS = bool("clean_links", true, SettingsGroup.CLIPBOARD)
+    fun cleanLinks(context: Context, text: String): String = if (CLEAN_LINKS.get(context)) CleanLinks.of(text) else text
+
+    /** Whether a held clip can be opened, called, written to or seen on a map, see [ClipAction]. */
+    val CLIP_ACTIONS = bool("clip_actions", true, SettingsGroup.CLIPBOARD)
+
+    const val EVENTS_NEVER = 0
+    const val EVENTS_WHEN_HELD = 1
+    const val EVENTS_IN_BAR = 2
+
+    /** Where a clip that tells of one of [CalendarEvents] offers to put it in the calendar: in the bar, it does so in its menu too. */
+    val CLIP_EVENTS = int("clip_events", EVENTS_IN_BAR, EVENTS_NEVER..EVENTS_IN_BAR, SettingsGroup.CLIPBOARD)
+
+    /** How long an event lasts when nothing tells. */
+    val CLIP_EVENT_MINUTES = int("clip_event_minutes", 60, 30..120, SettingsGroup.CLIPBOARD)
+
+    /** Whether a clip can be edited before it is pasted, see [ClipEditActivity]. */
+    val CLIP_EDIT = bool("clip_edit", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether what was pasted that way becomes a clip as well. */
+    val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
+
+    /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
+    val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)
+    val CLIPBOARD_JOINTS = listOf("\n", " ", ", ")
+
+    val CLIPBOARD_MAX_ITEMS = int("clipboard_max_items", 20, 1..50, SettingsGroup.CLIPBOARD, onChange = trimClipboard)
+
+    val CLIPBOARD_TTL_MINUTES = int(
+        "clipboard_ttl_minutes",
+        10,
+        1..120,
+        SettingsGroup.CLIPBOARD,
+        onChange = trimClipboard
+    )
+
+    /** Whether it tells for how long clips are kept. */
+    fun isClipboardTtlKey(key: String?): Boolean =
+        key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
+
+    val CLIPBOARD_PINNED_TTL_MINUTES = int(
+        "clipboard_pinned_ttl_minutes",
+        120,
+        15..1440,
+        SettingsGroup.CLIPBOARD,
+        onChange = trimClipboard
+    )
+}

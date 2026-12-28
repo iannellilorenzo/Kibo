@@ -1,11 +1,11 @@
 package com.iannox.kibo.settings
 
 import android.view.View
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyLight
 import com.iannox.kibo.keyboard.KeyLights
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeLooks
 import com.iannox.kibo.themes.ThemePick
@@ -21,11 +21,11 @@ import com.iannox.kibo.ui.titledSection
 internal class KeyLightSection(private val activity: SettingsActivity) {
     private val choices = activity.column()
     // Not among what is made anew, as the row below it: they stay bound to the page.
-    private val alongGlides = activity.switchRow(R.string.key_light_glide, R.string.key_light_glide_desc, KiboPrefs.KEY_LIGHT_GLIDE)
+    private val alongGlides = activity.switchRow(R.string.key_light_glide, R.string.key_light_glide_desc, KeyboardSettings.KEY_LIGHT_GLIDE)
     val view = activity.column {
         addView(choices)
         addView(alongGlides)
-        addView(activity.switchRow(R.string.key_light_per_theme, R.string.key_light_per_theme_desc, KiboPrefs.KEY_LIGHT_PER_THEME) { build() })
+        addView(activity.switchRow(R.string.key_light_per_theme, R.string.key_light_per_theme_desc, KeyboardSettings.KEY_LIGHT_PER_THEME) { build() })
     }
 
     init {
@@ -43,7 +43,7 @@ internal class KeyLightSection(private val activity: SettingsActivity) {
             build()
         }
 
-        val about = if (KiboPrefs.KEY_LIGHT_PER_THEME.get(this)) getString(R.string.key_light_of_theme, nameOf(theme)) else getString(R.string.key_light_desc)
+        val about = if (KeyboardSettings.KEY_LIGHT_PER_THEME.get(this)) getString(R.string.key_light_of_theme, nameOf(theme)) else getString(R.string.key_light_desc)
         val styles = listOf(
             KeyLights.OFF to getString(R.string.key_light_off),
             KeyLights.GLOW to getString(R.string.key_light_glow),

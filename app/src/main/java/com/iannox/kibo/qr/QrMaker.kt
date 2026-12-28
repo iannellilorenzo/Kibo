@@ -14,7 +14,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.keyboard.KeySpec
@@ -26,10 +25,12 @@ import com.iannox.kibo.panels.SectionTabs
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelIcon
 import com.iannox.kibo.panels.tabColor
+import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.makeSticker
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.SearchQuery
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.column
@@ -219,18 +220,18 @@ internal class QrMaker(
         post { scrollX = before }
         isHorizontalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
-        val recent = KiboPrefs.getRecentColors(context).toList()
+        val recent = ScreenSettings.getRecentColors(context).toList()
         addView(context.row {
-            for (ink in QrStyle.inks(recent)) addView(swatch(ink, R.string.qr_ink, KiboPrefs.QR_INK, radiusDp = 13))
+            for (ink in QrStyle.inks(recent)) addView(swatch(ink, R.string.qr_ink, QrSettings.QR_INK, radiusDp = 13))
             addView(View(context).apply { setBackgroundColor(withAlpha(palette.barText, 0x55)) }, LayoutParams(dp(1), dp(24)).apply {
                 marginStart = dp(6)
                 marginEnd = dp(6)
             })
-            for (paper in QrStyle.papers(recent)) addView(swatch(paper, R.string.qr_paper, KiboPrefs.QR_PAPER, radiusDp = 6))
+            for (paper in QrStyle.papers(recent)) addView(swatch(paper, R.string.qr_paper, QrSettings.QR_PAPER, radiusDp = 6))
         }, ViewGroup.LayoutParams(WRAP, MATCH))
     }
 
-    private fun swatch(color: Int, name: Int, setting: KiboPrefs.IntSetting, radiusDp: Int) = FrameLayout(context).apply {
+    private fun swatch(color: Int, name: Int, setting: IntSetting, radiusDp: Int) = FrameLayout(context).apply {
         layoutParams = LayoutParams(dp(34), MATCH)
         contentDescription = context.getString(name, hexOf(color))
         isSelected = setting.get(context) == color
@@ -260,7 +261,7 @@ internal class QrMaker(
             }, params.apply { marginEnd = dp(4) }
         )
         fun shape(name: Int, label: String, isRound: Boolean) = add(name, label, style.isRound == isRound, LayoutParams(dp(38), MATCH)) {
-            KiboPrefs.QR_ROUND.set(context, isRound)
+            QrSettings.QR_ROUND.set(context, isRound)
             reloadStyle()
         }
         shape(R.string.qr_square, "■", isRound = false)

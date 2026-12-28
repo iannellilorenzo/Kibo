@@ -12,15 +12,16 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.clipboard.askClip
+import com.iannox.kibo.keyboard.FeedbackSettings
 import com.iannox.kibo.keyboard.KeySounds
 import com.iannox.kibo.media.durationMs
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.editor.ClipPlayer
 import com.iannox.kibo.themes.KeyFonts
@@ -32,6 +33,7 @@ import com.iannox.kibo.themes.ThemeFile
 import com.iannox.kibo.themes.ThemeHours
 import com.iannox.kibo.themes.ThemePhotos
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
@@ -61,12 +63,12 @@ import com.iannox.kibo.ui.withAlpha
 import com.iannox.kibo.ui.withButton
 import java.io.IOException
 
-/** The themes that come with Kibo, by their THEME_ number in [KiboPrefs], with their names. */
+/** The themes that come with Kibo, by their THEME_ number in [ThemeSettings], with their names. */
 internal fun Context.builtInThemes() = listOf(
-    KiboPrefs.THEME_DYNAMIC to getString(R.string.dynamic),
-    KiboPrefs.THEME_DARK to getString(R.string.dark),
-    KiboPrefs.THEME_AMOLED to "AMOLED",
-    KiboPrefs.THEME_LIGHT to getString(R.string.light)
+    ThemeSettings.THEME_DYNAMIC to getString(R.string.dynamic),
+    ThemeSettings.THEME_DARK to getString(R.string.dark),
+    ThemeSettings.THEME_AMOLED to "AMOLED",
+    ThemeSettings.THEME_LIGHT to getString(R.string.light)
 )
 
 /** The themes to choose from, the user's own among them, and what the own one that is on is made of. */
@@ -85,7 +87,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.removeAllViews()
         val slot = shownThemeSlot
         if (slot != ThemeSlot.ALWAYS) {
-            val byPhone = KiboPrefs.THEME_TURNS.get(this) == ThemeHours.AS_PHONE
+            val byPhone = ThemeSettings.THEME_TURNS.get(this) == ThemeHours.AS_PHONE
             val pair = listOf(
                 ThemeSlot.LIGHT to getString(if (byPhone) R.string.phone_light else R.string.theme_of_day),
                 ThemeSlot.DARK to getString(if (byPhone) R.string.phone_dark else R.string.theme_of_night)
@@ -171,8 +173,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         })
         view.addView(choiceRow(R.string.theme_sound, theme.sound, KeySounds.USUAL, KeySounds.all(this)) {
             change(theme) { copy(sound = it) }
-            val sound = KeySounds.of(this, ThemePick(KiboPrefs.THEME_OWN, theme.id))
-            KeySounds.preview(this, sound, KiboPrefs.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
+            val sound = KeySounds.of(this, ThemePick(ThemeSettings.THEME_OWN, theme.id))
+            KeySounds.preview(this, sound, FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
         })
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
@@ -190,16 +192,16 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
         }
         if (ThemePhotos.moves(this, theme.photo)) {
-            view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, KiboPrefs.THEME_MOTION))
-            view.addView(switchRow(R.string.theme_motion_typing, R.string.theme_motion_typing_desc, KiboPrefs.THEME_MOTION_TYPING))
+            view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, ThemeSettings.THEME_MOTION))
+            view.addView(switchRow(R.string.theme_motion_typing, R.string.theme_motion_typing_desc, ThemeSettings.THEME_MOTION_TYPING))
         }
         if (hasPhoto) {
             view.addView(sliderRow(
-                R.string.theme_tilt, R.string.theme_tilt_desc, KiboPrefs.THEME_TILT_PCT, "%", step = 10,
+                R.string.theme_tilt, R.string.theme_tilt_desc, ThemeSettings.THEME_TILT_PCT, "%", step = 10,
                 display = { if (it == 0) getString(R.string.theme_tilt_off) else getString(R.string.percent, it) }
             ).apply { setPadding(0, dp(12), 0, 0) })
             view.addView(sliderRow(
-                R.string.theme_motion_battery, R.string.theme_motion_battery_desc, KiboPrefs.THEME_MOTION_BATTERY_PCT, "%", step = 5,
+                R.string.theme_motion_battery, R.string.theme_motion_battery_desc, ThemeSettings.THEME_MOTION_BATTERY_PCT, "%", step = 5,
                 display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }
             ).apply { setPadding(0, dp(12), 0, 0) })
         }
@@ -392,7 +394,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                     showNotice(getString(R.string.not_a_theme), NoticeTone.ERROR)
                 }
                 asked -> addFrom(content)
-                KiboPrefs.isGroupLocked(this, KiboPrefs.SettingsGroup.APPEARANCE) -> {
+                SettingsGroup.APPEARANCE.isLocked(this) -> {
                     themeToOpen = null
                     showNotice(getString(R.string.theme_locked), NoticeTone.INFO)
                 }

@@ -1,9 +1,9 @@
 package com.iannox.kibo.settings
 
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyEffects
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.themes.lookColors
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
@@ -16,7 +16,7 @@ internal class KeyEffectSection(private val activity: SettingsActivity) {
     private val choices = activity.column()
     val view = activity.column {
         addView(choices)
-        addView(activity.switchRow(R.string.key_effect_per_theme, R.string.key_effect_per_theme_desc, KiboPrefs.KEY_EFFECT_PER_THEME) { build() })
+        addView(activity.switchRow(R.string.key_effect_per_theme, R.string.key_effect_per_theme_desc, KeyboardSettings.KEY_EFFECT_PER_THEME) { build() })
     }
 
     init {
@@ -28,7 +28,7 @@ internal class KeyEffectSection(private val activity: SettingsActivity) {
         choices.removeAllViews()
         val theme = shownThemeSlot.pick(this)
         val effect = KeyEffects.of(this, theme)
-        val about = if (KiboPrefs.KEY_EFFECT_PER_THEME.get(this)) getString(R.string.key_effect_of_theme, nameOf(theme)) else getString(R.string.key_effect_desc)
+        val about = if (KeyboardSettings.KEY_EFFECT_PER_THEME.get(this)) getString(R.string.key_effect_of_theme, nameOf(theme)) else getString(R.string.key_effect_desc)
         val styles = listOf(
             KeyEffects.OFF to getString(R.string.key_effect_none),
             KeyEffects.RIPPLE to getString(R.string.key_effect_ripple),

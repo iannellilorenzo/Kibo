@@ -1,11 +1,12 @@
 package com.iannox.kibo.settings
 
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.keyboard.GlideTrail
 import com.iannox.kibo.keyboard.GlideTrails
 import com.iannox.kibo.themes.ThemeLooks
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
@@ -18,9 +19,9 @@ import com.iannox.kibo.ui.titledSection
 
 /** The trail of a swipe, in every theme or in the one the keyboard wears. */
 internal class GlideTrailSection(private val activity: SettingsActivity) {
-    private val show = activity.switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, KiboPrefs.GLIDE_TRAIL_ENABLED) { refresh() }
+    private val show = activity.switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, GlideSettings.GLIDE_TRAIL_ENABLED) { refresh() }
     private val choices = activity.column()
-    private val perTheme = activity.switchRow(R.string.glide_trail_per_theme, R.string.glide_trail_per_theme_desc, KiboPrefs.GLIDE_TRAIL_PER_THEME) { build() }
+    private val perTheme = activity.switchRow(R.string.glide_trail_per_theme, R.string.glide_trail_per_theme_desc, GlideSettings.GLIDE_TRAIL_PER_THEME) { build() }
     val view = activity.column {
         addView(show)
         addView(choices)
@@ -34,8 +35,8 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
 
     /** What is off has nothing to choose. */
     fun refresh() {
-        val glideOn = KiboPrefs.GLIDE_TYPING_ENABLED.get(activity)
-        val trailOn = glideOn && KiboPrefs.GLIDE_TRAIL_ENABLED.get(activity)
+        val glideOn = GlideSettings.GLIDE_TYPING_ENABLED.get(activity)
+        val trailOn = glideOn && GlideSettings.GLIDE_TRAIL_ENABLED.get(activity)
         show.setTreeEnabled(glideOn)
         choices.setTreeEnabled(trailOn)
         perTheme.setTreeEnabled(trailOn)
@@ -50,7 +51,7 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
             build()
         }
 
-        val isPerTheme = KiboPrefs.GLIDE_TRAIL_PER_THEME.get(this)
+        val isPerTheme = GlideSettings.GLIDE_TRAIL_PER_THEME.get(this)
         val about = if (isPerTheme) getString(R.string.glide_trail_of_theme, nameOf(theme)) else getString(R.string.glide_trail_style_desc)
         val styles = listOf(
             GlideTrails.TAPERED to R.string.tapered,
@@ -64,7 +65,7 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
         ))
 
         val isRainbow = trail.color == ThemeLooks.RAINBOW
-        val setsAccent = if (isPerTheme) theme.setsAccent else KiboPrefs.everyThemeSetsAccent(this)
+        val setsAccent = if (isPerTheme) theme.setsAccent else ThemeSettings.everyThemeSetsAccent(this)
         val plain = if (isRainbow) GlideTrails.DEFAULT_COLOR else trail.color
         val colors = listOf(
             plain to getString(if (setsAccent) R.string.key_light_theme_color else R.string.key_light_one_color),

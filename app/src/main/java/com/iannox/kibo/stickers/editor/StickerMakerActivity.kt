@@ -21,7 +21,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.clipboard.askClip
@@ -32,6 +31,7 @@ import com.iannox.kibo.stickers.StickerMaking
 import com.iannox.kibo.stickers.StickerPickerActivity
 import com.iannox.kibo.stickers.StickerProject
 import com.iannox.kibo.stickers.StickerProjects
+import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.stickers.StickerSounds
 import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.stickers.StickerWords
@@ -728,7 +728,7 @@ class StickerMakerActivity : Activity() {
 
         /** Puts Kibo among the apps a picture can be shared to and a pack of stickers opened with, or takes it away. */
         fun syncSharing(context: Context) {
-            val state = if (KiboPrefs.STICKER_SHARE.get(context)) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            val state = if (StickerSettings.STICKER_SHARE.get(context)) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             // Their names in the manifest, which do not follow the application id.
             for (name in listOf("ShareStickers", "OpenStickers")) context.packageManager.setComponentEnabledSetting(

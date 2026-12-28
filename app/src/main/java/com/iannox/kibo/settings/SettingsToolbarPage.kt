@@ -7,12 +7,13 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.ToolbarConfig
 import com.iannox.kibo.keyboard.ToolbarItem
 import com.iannox.kibo.keyboard.ToolbarTool
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.DragReorder
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.choiceButton
@@ -34,10 +35,10 @@ import com.iannox.kibo.ui.uiColor
 internal fun SettingsActivity.createToolbarCustomizationCard(): View {
     val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
         listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
-        initial = KiboPrefs.TOOLBAR_MULTI_ROW.get(this),
+        initial = KeyboardSettings.TOOLBAR_MULTI_ROW.get(this),
         radiusDp = 10,
         gapDp = 8
-    ) { KiboPrefs.TOOLBAR_MULTI_ROW.set(this, it) })
+    ) { KeyboardSettings.TOOLBAR_MULTI_ROW.set(this, it) })
     val reorderHint = textView(getString(R.string.toolbar_reorder_hint), 13f) {
         alpha = 0.7f
         setPadding(0, 0, 0, dp(10))
@@ -46,17 +47,17 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
 
     lateinit var sharedRow: View
     fun refreshRows() {
-        val toolbarOn = KiboPrefs.TOOLBAR_ENABLED.get(this)
+        val toolbarOn = KeyboardSettings.TOOLBAR_ENABLED.get(this)
         sharedRow.setTreeEnabled(toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
-        overflow.setTreeEnabled(toolbarOn && !KiboPrefs.TOOLBAR_SHARED_ROW.get(this))
+        overflow.setTreeEnabled(toolbarOn && !KeyboardSettings.TOOLBAR_SHARED_ROW.get(this))
         reorderHint.setTreeEnabled(toolbarOn)
         tools.setTreeEnabled(toolbarOn)
     }
-    sharedRow = switchRow(R.string.shared_row, R.string.shared_row_desc, KiboPrefs.TOOLBAR_SHARED_ROW) { refreshRows() }
+    sharedRow = switchRow(R.string.shared_row, R.string.shared_row_desc, KeyboardSettings.TOOLBAR_SHARED_ROW) { refreshRows() }
 
     val body = column {
-        addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KiboPrefs.TOOLBAR_ENABLED) { refreshRows() })
+        addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KeyboardSettings.TOOLBAR_ENABLED) { refreshRows() })
         addGroup(sharedRow)
         addGroup(overflow)
         addGroup(reorderHint, tools)
@@ -66,7 +67,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
         icon = R.drawable.ic_set_toolbar,
         summary = R.string.page_toolbar_summary,
         body = body,
-        group = KiboPrefs.SettingsGroup.TOOLBAR,
+        group = SettingsGroup.TOOLBAR,
         withPreview = true,
         refreshRows = ::refreshRows
     )

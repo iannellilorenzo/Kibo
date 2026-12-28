@@ -1,6 +1,6 @@
 package com.iannox.kibo.learning
 
-import com.iannox.kibo.mergeOlder
+import com.iannox.kibo.prefs.mergeOlder
 
 /**
  * What Kibo may write by itself, learned from what the user undid. A word undone more often than

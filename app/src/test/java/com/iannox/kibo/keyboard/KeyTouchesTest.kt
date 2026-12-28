@@ -3,9 +3,9 @@ package com.iannox.kibo.keyboard
 import android.view.HapticFeedbackConstants
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.TouchEngine
+import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.ui.Timer
 import java.io.File
 import kotlin.math.hypot
@@ -332,7 +332,7 @@ class KeyTouchesTest {
     @Before
     fun setUp() = touches.reloadPreferences(context)
 
-    private fun set(setting: KiboPrefs.BoolSetting, on: Boolean) {
+    private fun set(setting: BoolSetting, on: Boolean) {
         // Not through the setting: some tell the engine at once.
         FakePreferences.edit().putBoolean(setting.key, on).apply()
         touches.reloadPreferences(context)
@@ -538,7 +538,7 @@ class KeyTouchesTest {
     @Test
     fun aLongPressWritesTheAlternateTheFingerSlidesTo() {
         down(at('e'))
-        clock.pass(KiboPrefs.LONG_PRESS_DELAY_MS.default.toLong())
+        clock.pass(FeedbackSettings.LONG_PRESS_DELAY_MS.default.toLong())
         assertEquals(listOf("è", "é"), popup.texts)
         assertEquals(null, keyboard.preview)
         move(60f to 75f)
@@ -611,7 +611,7 @@ class KeyTouchesTest {
     @Test
     fun theSymbolsKeyHeldOpensTheNumpadInstead() {
         down(at(KrustBridge.KEY_TO_SYMBOLS))
-        clock.pass(KiboPrefs.NUMPAD_LONG_PRESS_MS.default.toLong())
+        clock.pass(FeedbackSettings.NUMPAD_LONG_PRESS_MS.default.toLong())
         assertTrue(keyboard.numpadOpen)
         up(50f to 525f)
         assertEquals("lifting changes nothing more", KrustBridge.LAYOUT_LETTERS, engine.layout)
@@ -807,7 +807,7 @@ class KeyTouchesTest {
     @Test
     fun aHeldBackspaceKeepsDeletingUntilItLifts() {
         keyboard.text.append("x".repeat(20))
-        val speed = KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default.toLong()
+        val speed = FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.default.toLong()
         down(at(KrustBridge.KEY_BACKSPACE))
         assertEquals(19, typed().length)
         clock.pass(399)
@@ -821,13 +821,13 @@ class KeyTouchesTest {
 
     @Test
     fun aLongHeldBackspaceMovesOnToWords() {
-        set(KiboPrefs.BACKSPACE_BY_WORD, true)
+        set(FeedbackSettings.BACKSPACE_BY_WORD, true)
         keyboard.text.append("x".repeat(30))
         down(at(KrustBridge.KEY_BACKSPACE))
-        clock.pass(400 + 20L * KiboPrefs.BACKSPACE_CHAR_SPEED_MS.default)
+        clock.pass(400 + 20L * FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.default)
         assertEquals("one at once, then twenty by the letter", 9, typed().length)
         assertEquals(listOf("word deleted"), keyboard.events)
-        clock.pass(KiboPrefs.BACKSPACE_WORD_SPEED_MS.default.toLong())
+        clock.pass(FeedbackSettings.BACKSPACE_WORD_SPEED_MS.default.toLong())
         assertEquals(2, keyboard.events.size)
         up(at(KrustBridge.KEY_BACKSPACE))
         assertNothingHeld()
@@ -943,7 +943,7 @@ class KeyTouchesTest {
 
     @Test
     fun swipingUpCanBeSwitchedOff() {
-        set(KiboPrefs.SWIPE_UP_ALTERNATE, false)
+        set(KeyboardSettings.SWIPE_UP_ALTERNATE, false)
         val key = at('a')
         down(key)
         move(key by (0f to -100f))
@@ -1004,7 +1004,7 @@ class KeyTouchesTest {
         assertEquals(null, strokeFrom(150f to 200f))
         engine.layout = KrustBridge.LAYOUT_LETTERS
         assertEquals(null, strokeFrom(at('\'')))
-        set(KiboPrefs.GLIDE_TYPING_ENABLED, false)
+        set(GlideSettings.GLIDE_TYPING_ENABLED, false)
         assertEquals(null, strokeFrom(at('s')))
     }
 
@@ -1055,7 +1055,7 @@ class KeyTouchesTest {
 
     @Test
     fun withKeyPreviewsOffOnlyTheCornerCharacterShows() {
-        set(KiboPrefs.KEY_PREVIEW, false)
+        set(KeyboardSettings.KEY_PREVIEW, false)
         val key = at('a')
         down(key)
         assertEquals(null, keyboard.preview)

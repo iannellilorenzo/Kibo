@@ -8,12 +8,13 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelIcon
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.roundedBox
@@ -31,7 +32,7 @@ internal object EmojiFavorites {
     private const val MAX = 40
 
     fun all(context: Context): List<String> =
-        KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(KiboPrefs.SEP).filter { it.isNotEmpty() }
+        KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(SEP).filter { it.isNotEmpty() }
 
     /** Puts [new] in the place of [old], or after all the others for a null one. */
     fun put(context: Context, new: String, old: String? = null) {
@@ -51,7 +52,7 @@ internal object EmojiFavorites {
     }
 
     private fun store(context: Context, emojis: List<String>) =
-        KiboPrefs.prefs(context).edit().putString(KEY, emojis.joinToString(KiboPrefs.SEP)).apply()
+        KiboPrefs.prefs(context).edit().putString(KEY, emojis.joinToString(SEP)).apply()
 }
 
 /**

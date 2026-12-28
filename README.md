@@ -78,6 +78,7 @@ one each sentence is in. It can also remember a language for each app.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.
 - **Conversions:** write a measure in miles, pounds or °F and its metric value is a tap away, or the other way
   around if you like.
+- **Dates:** write "next Friday" or "in 3 weeks" and the bar has the date, to put in its place or after it.
 - **Formatting:** select text in WhatsApp, Telegram and similar apps and put it in bold, italic or
   strikethrough with a tap. The same three can stay in the toolbar, for the word at the cursor.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
@@ -90,6 +91,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
+  Hold a clip to open its link, call its number, write to its address or see the place on a map.
+- **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
 - **Retouch:** hold a picture in the clipboard to crop it, cover what is private, and add arrows, lines and words before
   you send it. What is cropped or covered is not in the new picture, and the original stays as it was.
 - **Long screenshots:** pick several and Kibo joins them in one, in a column or side by side. It puts scrolled screens in

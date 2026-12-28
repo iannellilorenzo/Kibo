@@ -32,6 +32,7 @@ class SearchQueryTest {
     fun deleteWordClearsTheQuery() {
         val query = StringBuilder("party popper")
         assertEquals(Edit.CHANGED, edit(query, KrustBridge.ACTION_DELETE_WORD))
+        assertEquals(Edit.IGNORED, edit(query, KrustBridge.ACTION_END_MARK))
         assertEquals("", query.toString())
     }
 

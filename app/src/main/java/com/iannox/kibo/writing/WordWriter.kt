@@ -27,6 +27,8 @@ internal class WordWriter(
     followed: () -> TextSelection? = { null },
     /** Runs an edit once the field can take it: one before may have made the app start it over. */
     private val inTurn: (() -> Unit) -> Unit = { it() },
+    /** Writes back what the last Backspace deleted. */
+    private val putBackDeletion: (InputConnection) -> Unit = {},
     styleCorrection: (String, String) -> CharSequence
 ) {
     private val state = WritingState(context, engine, bar, keys, connection, followed)
@@ -39,6 +41,7 @@ internal class WordWriter(
     private val endings = WordEndings(state, styleCorrection)
     private val picks = SuggestionPicks(state)
     private val autoPairs = AutoPairs()
+    private val marks = WordMarks()
     private val field get() = state.field
 
     // The next move of the cursor is likely its doing.
@@ -55,6 +58,7 @@ internal class WordWriter(
             softSpaces.clear()
         }
         autoPairs.clear()
+        marks.clear()
         lists.clear()
         state.undoArmed = false
         learning.startField(field.learningAllowed)
@@ -99,7 +103,11 @@ internal class WordWriter(
         suggestions.reset()
     }
 
+    /** Whether what is selected are words about to be deleted. */
+    val isMarking get() = marks.isActive
+
     fun onSelectionChanged(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int) {
+        if (isMarking) return
         if (newStart == newEnd) state.updateAutoShift()
         autoPairs.onSelectionChanged(connection())
         val typed = keyPressed && abs(newStart - oldStart) <= 1
@@ -136,6 +144,8 @@ internal class WordWriter(
             }
             KrustBridge.ACTION_BACKSPACE -> deleteBack(ic, glided, justCorrected)
             KrustBridge.ACTION_DELETE_WORD -> deleteWord(ic, glided)
+            KrustBridge.ACTION_MARK_WORDS -> markWords(ic, payload)
+            KrustBridge.ACTION_END_MARK -> marks.end(ic, delete = payload != 0).also { suggestions.sync() }
             KrustBridge.ACTION_MOVE_CURSOR -> cursorEditor.moveBy(ic, payload).also { suggestions.sync() }
             KrustBridge.ACTION_ENTER -> {
                 pressEnter(ic, glided, newLine)
@@ -200,6 +210,16 @@ internal class WordWriter(
         if (glided != null) learning.onGlideDeleted(glided)
         suggestions.sync()
         return deleted
+    }
+
+    private fun markWords(ic: InputConnection, more: Int): Boolean {
+        if (!marks.isActive) {
+            cursorEditor.stopSelecting()
+            // The finger pressed the key only to swipe from it.
+            putBackDeletion(ic)
+            if (!marks.begin(ic, state.cursorIn(ic))) return more > 0 && deleteWord(ic, glided = null)
+        }
+        return marks.move(ic, more)
     }
 
     private fun pressEnter(ic: InputConnection, glided: GlidedWord.Glide?, newLine: Boolean) {

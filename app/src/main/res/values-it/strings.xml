@@ -784,6 +784,10 @@
     <string name="slide_symbols_desc">Senza alzare il dito: il simbolo su cui lo alzi viene scritto e tornano le lettere. Tieni prima premuto ?123 per fare lo stesso con un numero</string>
     <string name="slide_shift">Scivola da Shift a una lettera</string>
     <string name="slide_shift_desc">La scrive maiuscola, con un solo movimento</string>
+    <string name="backspace_swipe">Scorri a sinistra da Backspace</string>
+    <string name="backspace_swipe_desc">Le parole possono evidenziarsi man mano e sparire solo quando alzi il dito: tornando indietro ne salvi qualcuna</string>
+    <string name="backspace_swipe_deletes">Cancella subito</string>
+    <string name="backspace_swipe_marks">Prima evidenzia</string>
     <string name="delete_word">Elimina tutta la parola</string>
     <string name="image">Immagine</string>
     <string name="enter">Invio</string>
@@ -1055,9 +1059,9 @@
     <string name="backspace_char_speed">Velocità di cancellazione (caratteri)</string>
     <string name="backspace_char_speed_desc">Intervallo tra un carattere e l\'altro tenendo premuto Backspace</string>
     <string name="backspace_word_speed">Velocità di cancellazione (parole)</string>
-    <string name="backspace_word_speed_desc">Intervallo tra una parola e l\'altra tenendo premuto o scorrendo</string>
+    <string name="backspace_word_speed_desc">Intervallo tra una parola e l\'altra tenendo premuto Backspace</string>
     <string name="backspace_by_word">Cancella per parole</string>
-    <string name="backspace_by_word_desc">Cancella parole intere se tieni premuto a lungo o scorri verso sinistra</string>
+    <string name="backspace_by_word_desc">Tenuto premuto a lungo, Backspace continua per parole intere</string>
     <string name="glide_trail_style">Stile della scia</string>
     <string name="glide_trail_style_desc">Cosa segue il dito mentre fai uno swipe</string>
     <string name="tapered">Affusolata</string>

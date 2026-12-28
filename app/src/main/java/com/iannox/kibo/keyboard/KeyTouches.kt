@@ -88,8 +88,18 @@ internal class KeyTouches(
         trackpad.start(finger)
     }
 
+    /** Whether Backspace's finger marked words, which go once it lifts. */
+    private var marking = false
+
+    private fun endMarking(delete: Boolean) {
+        if (!marking) return
+        marking = false
+        if (keyboard.perform(KrustBridge.ACTION_END_MARK, if (delete) 1 else 0)) keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     fun down(pointerId: Int, x: Float, y: Float, time: Long) {
         if (trackpad.isActive) return trackpad.toggleSelecting()
+        endMarking(delete = true)
         // A finger landing while another holds a long-press popup releases that one first,
         // as LatinIME does: rolling onto the next key still writes the accent picked.
         if (altKeys.isShowing) writePickedAlternate()
@@ -257,6 +267,7 @@ internal class KeyTouches(
         if (pointerId == longPressPointer) cancelLongPress()
         keyboard.hidePreview()
         if (altKeys.isShowing && pointerId == altKeys.pointerId) writePickedAlternate()
+        if (code == KrustBridge.KEY_BACKSPACE) endMarking(delete = true)
         tools.endHold(pointerId)
         release(pointerId)
         when {
@@ -379,6 +390,7 @@ internal class KeyTouches(
     fun cancel() {
         trackpad.end()
         slide.cancel()
+        endMarking(delete = false)
         keyboard.hidePreview()
         altKeys.dismiss()
         cancelLongPress()
@@ -455,11 +467,13 @@ internal class KeyTouches(
         val payload = command.payload
         if (command.flushesChar && payload > 0) keyboard.perform(KrustBridge.ACTION_COMMIT_CHAR, payload)
         val action = command.action
+        if (action == KrustBridge.ACTION_MARK_WORDS) marking = true
         if (action != KrustBridge.ACTION_NONE && keyboard.perform(action, payload)) {
             when (action) {
                 KrustBridge.ACTION_BACKSPACE -> keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
                 KrustBridge.ACTION_MOVE_CURSOR,
-                KrustBridge.ACTION_DELETE_WORD -> keyboard.haptic(HapticFeedbackConstants.CLOCK_TICK)
+                KrustBridge.ACTION_DELETE_WORD,
+                KrustBridge.ACTION_MARK_WORDS -> keyboard.haptic(HapticFeedbackConstants.CLOCK_TICK)
             }
         }
         if (command.rebuildsPage) keyboard.render() else if (command.changesShift) keyboard.updateShift()

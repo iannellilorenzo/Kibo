@@ -32,6 +32,10 @@ class EditHistory {
     private var adoptNextSelection = false
     private var applying = false
 
+    /** What the last edit took from before the cursor, null if it did anything else. */
+    private var lastDeleted: String? = null
+    private var puttingBack = false
+
     // A batch is recorded as one step. Inside it Chrome answers reads with the text from before
     // the batch, so the text around the cursor is read once at its start and edited along.
     private var batchDepth = 0
@@ -120,6 +124,7 @@ class EditHistory {
         val before = textBefore.takeLast(selStart - from)
         if (after.isNotEmpty()) record(Edit(selEnd, after, "", textBefore.takeLast(CONTEXT).takeIf { selStart == selEnd }))
         if (before.isNotEmpty()) record(Edit(selStart - before.length, before, "", textBefore.dropLast(before.length)))
+        lastDeleted = before.takeIf { batchDepth == 0 && after.isEmpty() && it.isNotEmpty() }
         selStart -= before.length
         selEnd -= before.length
         if (batchDepth == 0) expectSelection()
@@ -134,6 +139,7 @@ class EditHistory {
     }
 
     fun onSetSelection(start: Int, end: Int) {
+        lastDeleted = null
         selStart = start
         selEnd = end
         if (batchDepth == 0) expectSelection()
@@ -168,6 +174,14 @@ class EditHistory {
         redoSteps.removeLast()
         undoSteps.addLast(edit.also { it.sealed = true })
         return true
+    }
+
+    /** Writes back what the last edit deleted before the cursor, as if it never had. */
+    fun putBackDeletion(ic: InputConnection) {
+        val deleted = lastDeleted ?: return
+        puttingBack = true
+        ic.commitText(deleted, 1)
+        puttingBack = false
     }
 
     /** Swaps [current], what [edit] has there now, for [replacement]. It must end at the cursor or be what is selected. */
@@ -229,6 +243,7 @@ class EditHistory {
     }
 
     private fun record(edit: Edit) {
+        lastDeleted = null
         batchText?.let { buffer ->
             val from = edit.start - batchTextStart
             if (from >= 0 && from + edit.removed.length <= buffer.length) {
@@ -250,7 +265,7 @@ class EditHistory {
     private fun push(edit: Edit, sealed: Boolean) {
         isTextOurs = true
         val last = undoSteps.lastOrNull()
-        if (!sealed && last != null && !last.sealed && continues(last, edit)) {
+        if (!sealed && last != null && !last.sealed && (puttingBack || continues(last, edit))) {
             val merged = merged(last, edit)
             if (merged != null) {
                 undoSteps.removeLast()
@@ -295,6 +310,7 @@ class EditHistory {
     }
 
     private fun clearSteps() {
+        lastDeleted = null
         isTextOurs = false
         undoSteps.clear()
         redoSteps.clear()

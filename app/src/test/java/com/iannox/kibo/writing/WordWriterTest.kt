@@ -333,6 +333,41 @@ class WordWriterTest {
         assertFalse("omw" in learned())
     }
 
+    private fun mark(more: Int) = writer.onKey(KrustBridge.ACTION_MARK_WORDS, more)
+    private fun endMark(delete: Boolean) = writer.onKey(KrustBridge.ACTION_END_MARK, if (delete) 1 else 0)
+
+    @Test
+    fun wordsMarkedGoOnlyWhenTheFingerLifts() {
+        openField("one two, three |end")
+        assertTrue(mark(1))
+        shows("one two, [three ]end")
+        assertTrue(writer.isMarking)
+        assertTrue(mark(2))
+        shows("one [two, three ]end")
+        assertTrue(mark(-1))
+        shows("one two[, three ]end")
+        assertTrue(endMark(delete = true))
+        shows("one two|end")
+        assertFalse(writer.isMarking)
+    }
+
+    @Test
+    fun wordsMarkedCanAllBeSaved() {
+        openField("one two|")
+        assertTrue(mark(9))
+        shows("[one two]")
+        assertFalse("there are no more", mark(1))
+        mark(-1)
+        shows("one [two]")
+        assertTrue(mark(-3))
+        shows("one two|")
+        assertFalse(endMark(delete = true))
+        shows("one two|")
+        mark(1)
+        assertFalse("the touch was taken away", endMark(delete = false))
+        shows("one two|")
+    }
+
     @Test
     fun aPickCanLeaveTheSpaceToTheUser() {
         set("space_after_pick", false)

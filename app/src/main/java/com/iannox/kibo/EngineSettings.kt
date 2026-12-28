@@ -10,7 +10,7 @@ internal object EngineSettings {
     fun sync(context: Context) {
         KrustBridge.updateConfig(
             autoCaps = WritingSettings.AUTO_CAPS.get(context),
-            backspaceByWord = FeedbackSettings.BACKSPACE_BY_WORD.get(context),
+            backspaceSwipe = FeedbackSettings.BACKSPACE_SWIPE.get(context),
             density = context.resources.displayMetrics.density
         )
         LanguageSettings.syncLanguages(context)

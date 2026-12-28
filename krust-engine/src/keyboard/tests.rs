@@ -23,7 +23,7 @@ fn keyboard() -> KeyboardState {
     let ids: Vec<i32> = (0..KEYS.len() as i32).collect();
     let bounds: Vec<f32> = (0..KEYS.len()).flat_map(|i| [i as f32 * 40.0, 0.0, i as f32 * 40.0 + 40.0, 40.0]).collect();
     let mut kb = KeyboardState::default();
-    kb.configure(true, true, DENSITY);
+    kb.configure(true, SWIPE_DELETES_WORDS, DENSITY);
     kb.set_keys(&ids, &KEYS, &bounds);
     kb.start_editing("", 1, 0);
     kb
@@ -136,7 +136,7 @@ fn a_capital_meant_for_the_next_letter_does_not_outlast_the_symbols() {
 #[test]
 fn a_capital_is_taken_back_even_without_auto_caps() {
     let mut kb = keyboard();
-    kb.configure(false, true, DENSITY);
+    kb.configure(false, 0, DENSITY);
     tap(&mut kb, KEY_SHIFT, 1_000);
     assert_eq!(kb.shift_state, SHIFT_ONCE);
     assert!(kb.set_auto_shift(false));
@@ -179,9 +179,25 @@ fn backspace_swiped_left_deletes_words_only_when_enabled() {
     assert_eq!(action(kb.pointer_move(0, x - 13.0 - 17.0, 20.0)), ACTION_DELETE_WORD);
     kb.pointer_up(0);
 
-    kb.configure(true, false, DENSITY);
+    kb.configure(true, 0, DENSITY);
     kb.pointer_down(0, x, 20.0, 1_000);
     assert_eq!(action(kb.pointer_move(0, x - 40.0, 20.0)), ACTION_NONE);
+}
+
+#[test]
+fn backspace_swiped_marks_words_and_leaves_them_out_again() {
+    let mut kb = keyboard();
+    kb.configure(true, SWIPE_MARKS_WORDS, DENSITY);
+    let x = key_x(KEY_BACKSPACE);
+    kb.pointer_down(0, x, 20.0, 0);
+    let mut marked = |to: f32| {
+        let cmd = kb.pointer_move(0, to, 20.0);
+        (action(cmd), payload(cmd) as i32)
+    };
+    assert_eq!(marked(x - 13.0), (ACTION_MARK_WORDS, 1));
+    assert_eq!(marked(x - 13.0 - 33.0), (ACTION_MARK_WORDS, 2));
+    assert_eq!(marked(x - 13.0 - 30.0), (ACTION_NONE, 0));
+    assert_eq!(marked(x), (ACTION_MARK_WORDS, -2));
 }
 
 #[test]

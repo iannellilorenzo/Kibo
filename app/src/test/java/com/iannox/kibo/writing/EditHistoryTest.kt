@@ -248,4 +248,27 @@ class EditHistoryTest {
         connection.endBatchEdit()
         assertEquals("say the |", field.toString())
     }
+
+    @Test
+    fun aDeletionPutBackLeavesNoTrace() {
+        val history = EditHistory()
+        val editor = FakeEditor(history)
+        editor.type("one two")
+        editor.deleteSurroundingText(1, 0)
+        history.putBackDeletion(editor)
+        assertEquals("one two", editor.text.toString())
+        history.putBackDeletion(editor)
+        assertEquals("only once", "one two", editor.text.toString())
+        assertTrue(history.undo(editor))
+        assertEquals("one ", editor.text.toString())
+        assertTrue(history.redo(editor))
+
+        // Of several, only the last: the others were meant.
+        editor.deleteSurroundingText(1, 0)
+        editor.deleteSurroundingText(1, 0)
+        history.putBackDeletion(editor)
+        assertEquals("one tw", editor.text.toString())
+        assertTrue(history.undo(editor))
+        assertEquals("one two", editor.text.toString())
+    }
 }

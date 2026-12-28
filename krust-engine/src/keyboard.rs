@@ -26,6 +26,7 @@ const ACTION_BACKSPACE: u64 = 2;
 const ACTION_ENTER: u64 = 3;
 const ACTION_MOVE_CURSOR: u64 = 4;
 const ACTION_DELETE_WORD: u64 = 5;
+const ACTION_MARK_WORDS: u64 = 6;
 
 const FLAG_REFRESH_UI: u64 = 1 << 40;
 const FLAG_CANCEL_LONG_PRESS: u64 = 1 << 41;
@@ -35,6 +36,10 @@ const FLAG_REFRESH_SHIFT: u64 = 1 << 43;
 const GESTURE_NONE: i32 = 0;
 const GESTURE_TRACKPAD: i32 = 1;
 const GESTURE_BACKSPACE_SWIPE: i32 = 2;
+
+/// What a finger going left from Backspace does; FeedbackSettings has the same.
+const SWIPE_DELETES_WORDS: i32 = 1;
+const SWIPE_MARKS_WORDS: i32 = 2;
 
 const DOUBLE_TAP_SHIFT_WINDOW_MS: i64 = 350;
 
@@ -53,7 +58,7 @@ pub(crate) struct KeyboardState {
     pub(crate) shift_state: i32,
     pub(crate) ime_action: i32,
     auto_caps: bool,
-    backspace_by_word: bool,
+    backspace_swipe: i32,
     density: f32,
     is_password: bool,
     last_char: Option<char>,
@@ -82,7 +87,7 @@ impl Default for KeyboardState {
             shift_state: SHIFT_OFF,
             ime_action: 0,
             auto_caps: false,
-            backspace_by_word: false,
+            backspace_swipe: 0,
             density: 2.75,
             is_password: false,
             last_char: None,
@@ -117,7 +122,7 @@ fn dp_to_px(density: f32, dp: f32) -> f32 {
 #[derive(Clone, Copy)]
 struct Command {
     action: u64,
-    /// A Unicode scalar, the flushed codepoint, or a signed cursor step.
+    /// A Unicode scalar, the flushed codepoint, or a signed number of steps.
     payload: u32,
     /// Rebuilds the whole keyboard; it covers what `refresh_shift` would redraw.
     refresh_ui: bool,
@@ -272,9 +277,9 @@ impl KeyboardState {
         (ch, refresh_ui, refresh_shift)
     }
 
-    pub(crate) fn configure(&mut self, auto_caps: bool, backspace_by_word: bool, density: f32) {
+    pub(crate) fn configure(&mut self, auto_caps: bool, backspace_swipe: i32, density: f32) {
         self.auto_caps = auto_caps;
-        self.backspace_by_word = backspace_by_word;
+        self.backspace_swipe = backspace_swipe;
         if density >= 1.0 {
             self.density = density;
         }
@@ -454,23 +459,31 @@ impl KeyboardState {
         Command { payload: steps as u32, ..Command::cancelling(ACTION_MOVE_CURSOR) }
     }
 
-    /// Leftwards from Backspace the finger deletes a word at each step.
+    /// Leftwards from Backspace the finger takes a word at each step. Where it only marks them, going back
+    /// leaves them out again.
     fn move_on_backspace(&mut self, x: f32) -> Command {
-        if !self.backspace_by_word {
-            return Command::NONE;
-        }
-        let dx = x - self.gesture_origin_x;
-        if self.gesture_mode == GESTURE_NONE && dx < -dp_to_px(self.density, 12.0) {
+        let action = match self.backspace_swipe {
+            SWIPE_DELETES_WORDS => ACTION_DELETE_WORD,
+            SWIPE_MARKS_WORDS => ACTION_MARK_WORDS,
+            _ => return Command::NONE,
+        };
+        if self.gesture_mode == GESTURE_NONE && x - self.gesture_origin_x < -dp_to_px(self.density, 12.0) {
             self.gesture_mode = GESTURE_BACKSPACE_SWIPE;
             self.gesture_last_step_x = x;
-            return Command::cancelling(ACTION_DELETE_WORD);
+            return Command { payload: 1, ..Command::cancelling(action) };
+        }
+        if self.gesture_mode != GESTURE_BACKSPACE_SWIPE {
+            return Command::NONE;
         }
         let step_px = dp_to_px(self.density, 16.0);
-        if self.gesture_mode == GESTURE_BACKSPACE_SWIPE && x - self.gesture_last_step_x < -step_px {
-            self.gesture_last_step_x -= step_px;
-            return Command::cancelling(ACTION_DELETE_WORD);
+        let steps = ((self.gesture_last_step_x - x) / step_px) as i32;
+        // What is deleted is gone, and each word goes on its own.
+        let steps = if action == ACTION_DELETE_WORD { steps.clamp(0, 1) } else { steps };
+        if steps == 0 {
+            return Command::NONE;
         }
-        Command::NONE
+        self.gesture_last_step_x -= steps as f32 * step_px;
+        Command { payload: steps as u32, ..Command::cancelling(action) }
     }
 
     fn has_left_key(&self, x: f32, y: f32) -> bool {

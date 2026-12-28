@@ -82,6 +82,12 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     const val ACTION_MOVE_CURSOR = 4
     const val ACTION_DELETE_WORD = 5
 
+    /** As many more words before the cursor as the payload, or as many less, are to be deleted. */
+    const val ACTION_MARK_WORDS = 6
+
+    /** Not the engine's: the finger that marked them lifted, and they go unless the payload is 0. */
+    const val ACTION_END_MARK = 7
+
     const val LANG_MASK_IT = 1
     const val LANG_MASK_EN = 2
     const val LANG_MASK_ES = 4
@@ -96,7 +102,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
         System.loadLibrary("krust")
     }
 
-    external fun updateConfig(autoCaps: Boolean, backspaceByWord: Boolean, density: Float)
+    external fun updateConfig(autoCaps: Boolean, backspaceSwipe: Int, density: Float)
     external fun syncEditorInfo(packageName: String, inputType: Int, imeOptions: Int)
     external fun updateKeyMap(ids: IntArray, codes: IntArray, bounds: FloatArray)
     external override fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long

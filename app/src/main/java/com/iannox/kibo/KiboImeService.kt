@@ -130,7 +130,8 @@ class KiboImeService : InputMethodService() {
     ) { keyboardView?.bar?.offerLostText(it) }
 
     private val writer = WordWriter(
-        this, KrustBridge, cursorEditor, { keyboardView?.bar }, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write
+        this, KrustBridge, cursorEditor, { keyboardView?.bar }, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write,
+        editHistory::putBackDeletion
     ) { replacement, original -> correctedText(this, replacement, original) }
     private val writtenText = FieldText(
         writer, cursorEditor, { connection }, { editHistory.selection }, isReadable = { fieldKind != FieldKind.PASSWORD }, ::write
@@ -287,6 +288,7 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun offerFormatting() {
+        if (writer.isMarking) return
         val selected = editHistory.selection?.let { it.end - it.start } ?: 0
         val canStyle = fieldKind == FieldKind.TEXT && selected > 0
         val inputClass = (currentInputEditorInfo?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS

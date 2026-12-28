@@ -15,9 +15,18 @@ internal object FeedbackSettings : SettingsArea() {
 
     val BACKSPACE_CHAR_SPEED_MS = int("backspace_char_speed_ms", 45, 15..120, SettingsGroup.FEEDBACK)
 
-    val BACKSPACE_BY_WORD = bool(
-        "backspace_by_word",
-        false,
+    val BACKSPACE_BY_WORD = bool("backspace_by_word", false, SettingsGroup.FEEDBACK)
+
+    // As in the engine's keyboard.rs.
+    const val SWIPE_NOTHING = 0
+    const val SWIPE_DELETES_WORDS = 1
+    const val SWIPE_MARKS_WORDS = 2
+
+    /** What a finger going left from Backspace does to the words before the cursor. */
+    val BACKSPACE_SWIPE = int(
+        "backspace_swipe",
+        SWIPE_MARKS_WORDS,
+        SWIPE_NOTHING..SWIPE_MARKS_WORDS,
         SettingsGroup.FEEDBACK,
         onChange = { context, _ -> EngineSettings.sync(context) }
     )

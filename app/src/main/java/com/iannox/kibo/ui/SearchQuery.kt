@@ -29,6 +29,8 @@ internal object SearchQuery {
                 query.setLength(query.offsetByCodePoints(query.length, -1))
             }
             KrustBridge.ACTION_DELETE_WORD -> query.setLength(0)
+            // Too short to choose among its words.
+            KrustBridge.ACTION_MARK_WORDS -> if (payload > 0) query.setLength(0) else return Edit.IGNORED
             KrustBridge.ACTION_ENTER -> return Edit.DONE
             else -> return Edit.IGNORED
         }

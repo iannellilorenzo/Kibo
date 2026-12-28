@@ -11,6 +11,7 @@ import com.iannox.kibo.keyboard.KeySounds
 import com.iannox.kibo.keyboard.ToolbarTool
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
+import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.setTreeEnabled
@@ -51,6 +52,13 @@ internal fun SettingsActivity.createFeedbackCard(): View {
         addGroup(sliderRow(R.string.trackpad_speed, R.string.trackpad_speed_desc, FeedbackSettings.TRACKPAD_SPEED_PCT, "%", step = 10))
         addGroup(sliderRow(R.string.long_press_delay, R.string.long_press_delay_desc, FeedbackSettings.LONG_PRESS_DELAY_MS, "ms"))
         addGroup(sliderRow(R.string.numpad_long_press_delay, R.string.numpad_long_press_delay_desc, FeedbackSettings.NUMPAD_LONG_PRESS_MS, "ms"))
+        addGroup(choiceSection(
+            R.string.backspace_swipe, R.string.backspace_swipe_desc, FeedbackSettings.BACKSPACE_SWIPE,
+            FeedbackSettings.SWIPE_NOTHING to R.string.gesture_nothing,
+            FeedbackSettings.SWIPE_DELETES_WORDS to R.string.backspace_swipe_deletes,
+            FeedbackSettings.SWIPE_MARKS_WORDS to R.string.backspace_swipe_marks,
+            topDp = 0
+        ))
         addGroup(sliderRow(R.string.backspace_char_speed, R.string.backspace_char_speed_desc, FeedbackSettings.BACKSPACE_CHAR_SPEED_MS, "ms"))
         addGroup(switchRow(R.string.backspace_by_word, R.string.backspace_by_word_desc, FeedbackSettings.BACKSPACE_BY_WORD) { refreshRows() })
         addGroup(wordSpeed)

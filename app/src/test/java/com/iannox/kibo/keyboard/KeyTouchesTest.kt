@@ -36,6 +36,7 @@ class KeyTouchesTest {
         var shift = KrustBridge.SHIFT_OFF
         private var pending: Pair<Int, Int>? = null
         private var trackpad = -1
+        private var marker = -1
         private var lastX = 0f
         val fingers = HashSet<Int>()
 
@@ -61,6 +62,7 @@ class KeyTouchesTest {
             }
             pending = if (code > 0) pointerId to code else null
             trackpad = if (code == ' '.code) pointerId else -1
+            if (code == KrustBridge.KEY_BACKSPACE) marker = pointerId
             lastX = x
             var action = 0
             when (code) {
@@ -79,10 +81,11 @@ class KeyTouchesTest {
         }
 
         override fun onPointerMove(pointerId: Int, x: Float, y: Float): Long {
-            if (pointerId != trackpad) return command()
+            if (pointerId != trackpad && pointerId != marker) return command()
             val steps = ((x - lastX) / 30).toInt()
             if (steps == 0) return command()
             lastX = x
+            if (pointerId == marker) return command(KrustBridge.ACTION_MARK_WORDS, -steps, CANCEL_LONG_PRESS)
             pending = null
             return command(KrustBridge.ACTION_MOVE_CURSOR, steps, CANCEL_LONG_PRESS)
         }
@@ -94,6 +97,7 @@ class KeyTouchesTest {
         override fun onPointerUp(pointerId: Int): Long {
             fingers -= pointerId
             if (pointerId == trackpad) trackpad = -1
+            if (pointerId == marker) marker = -1
             val code = pending?.takeIf { it.first == pointerId }?.second ?: return command()
             pending = null
             val (char, refresh) = typed(code)
@@ -103,6 +107,7 @@ class KeyTouchesTest {
         override fun onPointerCancel() {
             fingers.clear()
             trackpad = -1
+            marker = -1
             pending = null
         }
 
@@ -263,6 +268,8 @@ class KeyTouchesTest {
                     onDelete()
                 }
                 KrustBridge.ACTION_DELETE_WORD -> events += "word deleted"
+                KrustBridge.ACTION_MARK_WORDS -> events += "marked $payload"
+                KrustBridge.ACTION_END_MARK -> events += if (payload == 0) "left" else "gone"
                 KrustBridge.ACTION_ENTER -> text.append('\n')
                 KrustBridge.ACTION_MOVE_CURSOR -> events += "cursor $payload"
             }
@@ -643,6 +650,34 @@ class KeyTouchesTest {
         clock.pass(60)
         move(from by (3f to -60f))
         up(from by (3f to -110f))
+    }
+
+    @Test
+    fun wordsMarkedFromBackspaceGoWhenItsFingerLiftsOrAnotherLands() {
+        val backspace = at(KrustBridge.KEY_BACKSPACE)
+        down(backspace)
+        move(backspace by (-60f to 0f))
+        move(backspace by (-30f to 0f))
+        clock.pass(1_000)
+        up(backspace by (-30f to 0f))
+        assertEquals(listOf("marked 2", "marked -1", "gone"), keyboard.events)
+        assertNothingHeld()
+
+        keyboard.events.clear()
+        down(backspace)
+        move(backspace by (-60f to 0f))
+        down(at('a'), 1)
+        up(at('a'), 1)
+        up(backspace)
+        assertEquals(listOf("marked 2", "gone"), keyboard.events)
+        assertEquals("a", typed().takeLast(1))
+
+        keyboard.events.clear()
+        down(backspace)
+        move(backspace by (-60f to 0f))
+        touches.cancel()
+        assertEquals(listOf("marked 2", "left"), keyboard.events)
+        assertNothingHeld()
     }
 
     @Test

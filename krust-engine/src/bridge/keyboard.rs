@@ -11,10 +11,10 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_updateConfig(
     _env: JNIEnv,
     _class: JClass,
     auto_caps: jboolean,
-    backspace_by_word: jboolean,
+    backspace_swipe: jint,
     density: jfloat,
 ) {
-    state().configure(auto_caps == JNI_TRUE, backspace_by_word == JNI_TRUE, density);
+    state().configure(auto_caps == JNI_TRUE, backspace_swipe, density);
 }
 
 #[no_mangle]

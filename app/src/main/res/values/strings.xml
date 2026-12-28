@@ -785,6 +785,10 @@
     <string name="slide_symbols_desc">Without lifting the finger: the symbol you lift it from is written, and the letters come back. Hold ?123 first to do the same with a number</string>
     <string name="slide_shift">Slide from Shift to a letter</string>
     <string name="slide_shift_desc">Writes it as a capital, in a single movement</string>
+    <string name="backspace_swipe">Swipe left from Backspace</string>
+    <string name="backspace_swipe_desc">The words can be highlighted as you go and deleted only when you lift the finger: going back saves some</string>
+    <string name="backspace_swipe_deletes">Deletes at once</string>
+    <string name="backspace_swipe_marks">Highlights first</string>
     <string name="delete_word">Delete the whole word</string>
     <string name="image">Image</string>
     <string name="enter">Enter</string>
@@ -1056,9 +1060,9 @@
     <string name="backspace_char_speed">Backspace char speed</string>
     <string name="backspace_char_speed_desc">Interval between character deletions while holding backspace</string>
     <string name="backspace_word_speed">Backspace word speed</string>
-    <string name="backspace_word_speed_desc">Interval between word deletions when holding or swiping</string>
+    <string name="backspace_word_speed_desc">Interval between word deletions while holding backspace</string>
     <string name="backspace_by_word">Backspace by word</string>
-    <string name="backspace_by_word_desc">Delete whole words on long-press escalation or leftward swipe</string>
+    <string name="backspace_by_word_desc">Held down for a while, Backspace goes on by whole words</string>
     <string name="glide_trail_style">Glide trail style</string>
     <string name="glide_trail_style_desc">What follows your finger as you swipe</string>
     <string name="tapered">Tapered</string>

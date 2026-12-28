@@ -163,18 +163,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private fun renderWords(accentColor: Int) {
         for (divider in dividers) divider.isVisible = true
-        // Top match in the middle, the second on the left and the third on the right.
-        val words = listOf(1, 0, 2).map { candidates.getOrNull(it).orEmpty() }
-        // A date is of several words, whose end tells the most. Single words keep to their places as they are written.
-        val isUneven = words.any { ' ' in it && it.length > EVEN_CHARS }
-        val isSmaller = isUneven && words.sumOf { it.length } > SMALLER_FROM_CHARS
-        for ((slot, word) in slots.zip(words)) {
+        val places = WordPlaces.of(candidates)
+        for ((i, slot) in slots.withIndex()) {
             slot.isVisible = true
-            val weight = if (isUneven) word.length + PADDING_CHARS else 1f
-            if (isSmaller) slot.fill(word, SMALLER_SP, weight) else slot.fill(word, weight = weight)
+            val word = places.words[i]
+            if (places.isSmaller) slot.fill(word, SMALLER_SP, places.weights[i]) else slot.fill(word, weight = places.weights[i])
             slot.showPlain()
         }
-        if (willAutoReplace && words[1].isNotEmpty()) {
+        if (willAutoReplace && places.words[1].isNotEmpty()) {
             val isAccent = SuggestionSettings.SUGGESTION_HIGHLIGHT_MODE.get(context) == SuggestionSettings.SUGGESTION_HIGHLIGHT_ACCENT
             slots[1].showReplacing(if (isAccent) accentColor else host.palette.keyText)
         }
@@ -182,11 +178,5 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private companion object {
         const val SMALLER_SP = 12.5f
-        /** The room around a text takes about as much as these. */
-        const val PADDING_CHARS = 4f
-        /** What fits in a third of the bar. */
-        const val EVEN_CHARS = 13
-        /** Three texts longer than this together are written smaller, to fit whole. */
-        const val SMALLER_FROM_CHARS = 40
     }
 }

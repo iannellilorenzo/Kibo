@@ -2,7 +2,6 @@ package com.iannox.kibo.settings
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
@@ -15,11 +14,13 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import com.iannox.kibo.R
 import com.iannox.kibo.bar.SuggestionSettings
-import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.keyboard.GlideTrails
-import com.iannox.kibo.keyboard.KeyboardLayouts
+import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
+import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
+import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
 import com.iannox.kibo.keyboard.KeyboardSettings
+import com.iannox.kibo.keyboard.KeyboardSizes
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.keyboard.SampleBuffer
 import com.iannox.kibo.keyboard.ToolbarConfig
@@ -37,11 +38,9 @@ import com.iannox.kibo.words.LanguageSettings
  */
 class KeyboardPreviewView(context: Context) : View(context) {
 
-    private class Key(val label: String, val weight: Float, val style: Int, val hint: String? = null)
-
     private class Tool(val icon: Drawable?, val label: String?)
 
-    private var rows: List<List<Key>> = emptyList()
+    private var rows: List<List<PreviewKey>> = emptyList()
     private var rowHeights = FloatArray(0)
 
     // A short swipe over c-i-a-o, to show the trail.
@@ -53,8 +52,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var gapPx = 0f
     private var bottomPadPx = 0f
     private var labelScale = 1f
-    private var hintsEnabled = false
-    private var cornerChoices: Map<Char, Char> = emptyMap()
     // Empty while suggestions are off; the middle one is what the trail spells.
     private var suggestionWords: List<String> = emptyList()
     private var tools: List<Tool> = emptyList()
@@ -106,13 +103,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         background = palette.backdrop(context, background)
         font = KeyFonts.of(context, theme)
         hintPaint.typeface = font.text
-        // Like the keyboard, a landscape split layout wins over one-handed mode.
         val config = resources.configuration
-        val split = config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-            KeyboardSettings.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
+        val sizes = KeyboardSizes(config.screenWidthDp.toFloat(), config.screenHeightDp.toFloat(), splitAllowed = KeyboardSettings.SPLIT_LANDSCAPE.get(context))
         readSuggestions()
-        readToolbar(config.screenWidthDp)
-        readOneHanded(split)
+        readToolbar(sizes)
+        // Like the keyboard, a split layout wins over one-handed mode.
+        readOneHanded(sizes.isSplit)
         readKeys()
         trailEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context) && GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
         trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
@@ -126,7 +122,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         suggestionWords = if (isShown) listOf(beside.first, trailWord, beside.second) else emptyList()
     }
 
-    private fun readToolbar(screenWidthDp: Int) {
+    private fun readToolbar(sizes: KeyboardSizes) {
         tools = if (KeyboardSettings.TOOLBAR_ENABLED.get(context)) {
             ToolbarConfig.visibleTools(context).map { tool ->
                 val icon = tool.iconRes.takeIf { it != 0 }?.let(::tintedForBar)
@@ -137,12 +133,10 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
         toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KeyboardSettings.TOOLBAR_SHARED_ROW.get(context)
         toolbarMultiRow = KeyboardSettings.TOOLBAR_MULTI_ROW.get(context)
-        // KeyboardView.renderLayout's wrap, sized by the screen the keyboard spans, not this card.
-        val toolSlotDp = if (screenWidthDp < 360) 40f else 44f
-        val maxCols = ((screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
         toolbarRows = when {
             tools.isEmpty() || toolbarShared -> 0
-            toolbarMultiRow -> (tools.size + maxCols - 1) / maxCols
+            // For the screen the keyboard spans, and not this card.
+            toolbarMultiRow -> sizes.toolbarRows(tools.size)
             else -> 1
         }
         sharedToggleIcon = tintedForBar(R.drawable.ic_set_toolbar)
@@ -161,9 +155,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     }
 
     private fun readKeys() {
-        hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
-        cornerChoices = KeyboardSettings.getSwipeUpChoices(context)
-        rows = buildRows()
+        rows = PreviewKey.rows(context)
         letterRects.clear()
         rowHeightDp = KeyboardSettings.KEY_HEIGHT_DP.get(context)
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
@@ -179,42 +171,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
-    }
-
-    private fun buildRows(): List<List<Key>> {
-        val lang = LanguageSettings.getActiveLanguage(context)
-        val (top, middle, lower) = CustomLayouts.letterRows(context, lang)
-        // Same proportions as KeyboardView.buildRows.
-        val width = maxOf(top.length, middle.length)
-        val action = ((width - lower.length) / 2f).coerceAtLeast(1f)
-        fun padded(row: String): List<Key> {
-            val edge = if (row.length < width) listOf(Key("", (width - row.length) / 2f, STYLE_SPACER)) else emptyList()
-            return edge + keys(row, lang, top) + edge
-        }
-        return buildList {
-            if (KeyboardSettings.NUMBER_ROW.get(context)) add(keys("1234567890", lang, top))
-            add(padded(top))
-            add(padded(middle))
-            add(listOf(Key("⇧", action, STYLE_ACTION)) + keys(lower, lang, top) + Key("⌫", action, STYLE_ACTION))
-            val emojiKey = KeyboardSettings.EMOJI_KEY_PLACEMENT.get(context) == KeyboardSettings.EMOJI_KEY_OWN
-            add(listOfNotNull(
-                Key("?123", 1.5f, STYLE_ACTION),
-                if (emojiKey) Key("☺", 1f, STYLE_ACTION) else null,
-                Key(",", 1f, STYLE_NORMAL),
-                Key(KeyboardLayouts.spaceLabel(LanguageSettings.getWritingLanguages(context)), if (emojiKey) 4f else 5f, STYLE_NORMAL),
-                Key(".", 1f, STYLE_NORMAL),
-                Key("⏎", 1.5f, STYLE_ENTER)
-            ))
-        }
-    }
-
-    private fun keys(chars: String, lang: String, topRow: String) = chars.map {
-        val hint = if (hintsEnabled) {
-            KeyboardLayouts.letterHint(it.code, lang, false, topRow, cornerChoices[it])?.toString()
-        } else {
-            null
-        }
-        Key(it.toString(), 1f, STYLE_NORMAL, hint)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -238,20 +194,19 @@ class KeyboardPreviewView(context: Context) : View(context) {
         var top = keysTop
         for ((rowIdx, row) in rows.withIndex()) {
             val rowHeight = rowHeights[rowIdx]
-            val unit = usableWidth / row.sumOf { it.weight.toDouble() }.toFloat()
+            val unit = usableWidth / row.sumOf { it.spec.weight.toDouble() }.toFloat()
             var x = left
             for (key in row) {
-                val keyWidth = key.weight * unit
-                if (key.style != STYLE_SPACER) {
+                val keyWidth = key.spec.weight * unit
+                if (!key.spec.isSpacer) {
                     keyRect.set(x + inset, top + inset, x + keyWidth - inset, top + rowHeight - inset)
-                    backgrounds[key.style]?.apply {
+                    backgrounds[key.spec.style]?.apply {
                         setBounds(keyRect.left.toInt(), keyRect.top.toInt(), keyRect.right.toInt(), keyRect.bottom.toInt())
                         draw(canvas)
                     }
-                    val isChar = key.label.length == 1 && key.label[0].isLetterOrDigit()
                     textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
-                    textPaint.typeface = if (key.style == STYLE_NORMAL) font.letters else font.labels
-                    textPaint.color = if (key.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
+                    textPaint.typeface = if (key.spec.style == STYLE_NORMAL) font.letters else font.labels
+                    textPaint.color = if (key.spec.style == STYLE_ENTER) palette.keyEnterText else palette.keyText
                     val baseline = keyRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                     canvas.drawText(key.label, keyRect.centerX(), baseline, textPaint)
                     if (key.hint != null) {
@@ -260,8 +215,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
                         hintPaint.alpha = 140
                         canvas.drawText(key.hint, keyRect.right - dp(5), keyRect.top + dp(5) - hintPaint.ascent(), hintPaint)
                     }
-                    if (isChar) keyCenters[key.label[0]] = PointF(keyRect.centerX(), keyRect.centerY())
-                    if (isChar && key.label[0].isLetter()) letterRects.getOrPut(key.label[0]) { RectF() }.set(keyRect)
+                    if (key.char != null) keyCenters[key.char] = PointF(keyRect.centerX(), keyRect.centerY())
+                    if (key.char?.isLetter() == true) letterRects.getOrPut(key.char) { RectF() }.set(keyRect)
                 }
                 x += keyWidth
             }
@@ -395,10 +350,6 @@ class KeyboardPreviewView(context: Context) : View(context) {
 
     private companion object {
         const val TRAIL_STEPS = 10
-        const val STYLE_NORMAL = 0
-        const val STYLE_ACTION = 1
-        const val STYLE_ENTER = 2
-        const val STYLE_SPACER = -1
         // KeyboardView's portrait toolbar row.
         const val TOOLBAR_ROW_DP = 34
 

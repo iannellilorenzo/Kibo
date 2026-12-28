@@ -93,11 +93,11 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
         val byItself = LearningSettings.wasGlideTunedAutomatically(activity)
         val how = activity.getString(if (byItself) R.string.glide_retuned_by_itself else R.string.glide_last_tuned)
         val at = LearningSettings.getGlideTunedAt(activity)
-        val outcome = when {
-            !fit.changed && fit.spec.isNotEmpty() -> activity.getString(R.string.glide_kept_tuning, percent(fit.after))
-            !fit.changed -> activity.getString(R.string.glide_kept_default, percent(fit.after))
-            fit.spec.isEmpty() -> activity.getString(R.string.glide_back_to_default, percent(fit.current), percent(fit.after))
-            else -> activity.getString(R.string.glide_improved, percent(fit.current), percent(fit.after))
+        val outcome = when (TuningResult.of(fit)) {
+            TuningResult.KEPT_TUNING -> activity.getString(R.string.glide_kept_tuning, percent(fit.after))
+            TuningResult.KEPT_DEFAULT -> activity.getString(R.string.glide_kept_default, percent(fit.after))
+            TuningResult.BACK_TO_DEFAULT -> activity.getString(R.string.glide_back_to_default, percent(fit.current), percent(fit.after))
+            TuningResult.IMPROVED -> activity.getString(R.string.glide_improved, percent(fit.current), percent(fit.after))
         }
         return activity.getString(R.string.glide_tuned_summary, if (at > 0) "$how ${timeAgo(at)}" else how, fit.swipes, outcome)
     }
@@ -156,16 +156,16 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
         is GlideTuner.Outcome.Done -> report(outcome.fit)
     }
 
-    private fun report(fit: KrustBridge.GlideFit) = when {
-        !fit.changed -> activity.showNotice(
+    private fun report(fit: KrustBridge.GlideFit) = when (TuningResult.of(fit)) {
+        TuningResult.KEPT_TUNING, TuningResult.KEPT_DEFAULT -> activity.showNotice(
             activity.getString(R.string.glide_nothing_changed, percent(fit.current)),
             title = activity.getString(R.string.glide_nothing_changed_title)
         )
-        fit.spec.isEmpty() -> activity.showNotice(
+        TuningResult.BACK_TO_DEFAULT -> activity.showNotice(
             activity.getString(R.string.glide_default_better, percent(fit.after), percent(fit.current)),
             title = activity.getString(R.string.glide_back_to_default_title)
         )
-        else -> activity.showNotice(
+        TuningResult.IMPROVED -> activity.showNotice(
             activity.getString(R.string.glide_tuned_result, percent(fit.current), percent(fit.after)),
             NoticeTone.SUCCESS,
             title = activity.getString(R.string.glide_tuned_title)
@@ -176,13 +176,13 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
 
     /** "5 minutes ago" in the app's language: DateUtils would use the phone's. */
     private fun timeAgo(at: Long): String {
-        val minutes = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(1)
-        val (count, unit) = when {
-            minutes < 60 -> minutes to RelativeUnit.MINUTES
-            minutes < 24 * 60 -> minutes / 60 to RelativeUnit.HOURS
-            else -> minutes / (24 * 60) to RelativeUnit.DAYS
+        val ago = Ago.of(System.currentTimeMillis() - at)
+        val unit = when (ago.unit) {
+            Ago.Unit.MINUTES -> RelativeUnit.MINUTES
+            Ago.Unit.HOURS -> RelativeUnit.HOURS
+            Ago.Unit.DAYS -> RelativeUnit.DAYS
         }
         return RelativeDateTimeFormatter.getInstance(activity.resources.configuration.locales[0])
-            .format(count.toDouble(), RelativeDateTimeFormatter.Direction.LAST, unit)
+            .format(ago.count.toDouble(), RelativeDateTimeFormatter.Direction.LAST, unit)
     }
 }

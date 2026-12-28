@@ -8,9 +8,7 @@ import android.text.style.StyleSpan
 import android.view.View
 import android.widget.TextView
 import com.iannox.kibo.R
-import com.iannox.kibo.clipboard.ClipAction
 import com.iannox.kibo.clipboard.ClipOffer
-import com.iannox.kibo.clipboard.ClipPieces
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.keyboard.Decorate
@@ -36,32 +34,12 @@ internal class BarOffers(private val pieces: BarPieces) {
     private val host get() = pieces.host
     private var strip: InlineSuggestionStrip? = null
 
-    /** Views other apps draw for the field, each a tap away from filling it. */
-    private var inline: List<View> = emptyList()
-    // The user typed on past them: words, once there are any, matter more.
-    private var wordsFirst = false
+    private val state = OfferState(pieces.context)
 
-    private var marks = false
-    private var letters = false
-    private var lines = emptyList<TextLines.Action>()
-    private val hasSelectionButtons get() = marks || letters || lines.isNotEmpty()
-
-    private var lost: String? = null
-
-    private var copied: ClipOffer.Copied? = null
-    /** What it was likely copied for, then all of it. */
-    private var copiedPieces: List<String> = emptyList()
-    /** For the calendar or the clock. */
-    private var copiedMoment: ClipAction? = null
-    // Written on without pasting it: not what this field was waiting for.
-    private var copiedPassed = false
-    private val showsCopied get() = copied != null && !copiedPassed
-
-    private val hasOwn get() = hasSelectionButtons || lost != null || showsCopied
-    val hasAny get() = hasOwn || inline.isNotEmpty()
+    val hasAny get() = state.hasAny
 
     /** Whether they take the place of the words, if the bar [hasWords]. */
-    fun replaceWords(hasWords: Boolean) = hasOwn || inline.isNotEmpty() && !(wordsFirst && hasWords)
+    fun replaceWords(hasWords: Boolean) = state.replaceWords(hasWords)
 
     fun build() = InlineSuggestionStrip(context).apply {
         isVisible = false
@@ -75,73 +53,47 @@ internal class BarOffers(private val pieces: BarPieces) {
     }
 
     fun setInline(views: List<View>) {
-        inline = views
-        wordsFirst = false
+        state.setInline(views)
         fill()
     }
 
     /** True when that changes what the bar shows. */
-    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>): Boolean {
-        if (marks == this.marks && letters == this.letters && lines == this.lines) return false
-        this.marks = marks
-        this.letters = letters
-        this.lines = lines
-        fill()
-        return true
-    }
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) =
+        state.setForSelection(marks, letters, lines).also { if (it) fill() }
 
     /** A text just copied, a tap away from being pasted; null takes it away. */
     fun offerCopied(next: ClipOffer.Copied?) {
-        if (next === copied) return
-        copied = next
-        val parts = if (next != null && ClipboardSettings.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
-        copiedPieces = parts.take(MAX_PIECES) + listOfNotNull(next?.text)
-        copiedMoment = next?.let { ClipAction.timely(context, it.text, it.copiedAtMs, inBar = true) }
-        copiedPassed = false
-        fill()
+        if (state.setCopied(next)) fill()
     }
 
     /** What was being written here before the app lost it; null takes it away. True when that changes what the bar shows. */
-    fun offerLost(text: String?): Boolean {
-        if (text == lost) return false
-        lost = text
-        fill()
-        return true
-    }
+    fun offerLost(text: String?) = state.setLost(text).also { if (it) fill() }
 
     /** Another field may be the one the copied text is for. */
     fun startField() {
-        if (!copiedPassed) return
-        copiedPassed = false
-        fill()
+        if (state.startField()) fill()
     }
 
     /** Something was written. */
     fun preferWords() {
-        wordsFirst = true
-        if (!showsCopied && lost == null) return
-        copiedPassed = true
-        lost = null
+        if (!state.passOn()) return
         fill()
         host.refresh()
     }
 
     private fun fill() {
-        val strip = strip ?: return
-        val views = ArrayList<View>()
-        if (marks) TextFormat.Style.entries.mapTo(views, ::markButton)
-        lines.mapTo(views, ::linesButton)
-        lost?.let { views += textChip(it, CommitText(it), R.string.recover_text, R.drawable.ic_sugg_recover) }
-        views += inline
-        if (showsCopied) {
-            copiedMoment?.let { views += textChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
-            copiedPieces.mapTo(views) {
-                textChip(ClipboardSettings.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
-            }
-        }
-        // The many letters come last: text is also selected to paste over it.
-        if (letters) FancyText.Style.entries.mapTo(views, ::lettersButton)
-        strip.setOffers(views)
+        strip?.setOffers(state.all().map(::view))
+    }
+
+    private fun view(offer: BarOffer): View = when (offer) {
+        is BarOffer.Mark -> markButton(offer.style)
+        is BarOffer.Lines -> linesButton(offer.action)
+        is BarOffer.Letters -> lettersButton(offer.style)
+        is BarOffer.Lost -> textChip(offer.text, CommitText(offer.text), R.string.recover_text, R.drawable.ic_sugg_recover)
+        is BarOffer.Inline -> offer.view
+        is BarOffer.Moment -> offer.action.let { textChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
+        is BarOffer.Copied ->
+            textChip(ClipboardSettings.cleanLinks(context, offer.text), PasteCopied(offer.text), R.string.paste_copied, R.drawable.ic_tb_clipboard)
     }
 
     private fun markButton(style: TextFormat.Style): TextView {
@@ -170,9 +122,5 @@ internal class BarOffers(private val pieces: BarPieces) {
         host.run(command)
         // One piece is likely all this field wants: the others wait for the next.
         preferWords()
-    }
-
-    private companion object {
-        const val MAX_PIECES = 3
     }
 }

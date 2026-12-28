@@ -24,11 +24,9 @@ internal class BarExtras(private val pieces: BarPieces) {
     private var row: LinearLayout? = null
 
     private var stickers: List<String> = emptyList()
-    private var reminder: Reminders.Reminder? = null
-    // Handing it to the clock may start the field over, with its text still asking for it.
-    private var handedReminder: Reminders.Reminder? = null
+    private val reminder = ReminderOffer()
 
-    val hasAny get() = stickers.isNotEmpty() || reminder != null
+    val hasAny get() = stickers.isNotEmpty() || reminder.shown != null
 
     fun build() = context.row {
         isVisible = false
@@ -49,27 +47,22 @@ internal class BarExtras(private val pieces: BarPieces) {
     }
 
     /** For the clock: what was just written asks for it. True when that changes what the bar shows. */
-    fun offerReminder(asked: Reminders.Reminder?): Boolean {
-        if (asked == null) handedReminder = null
-        val next = asked.takeIf { it != handedReminder }
-        if (next == reminder) return false
-        reminder = next
-        fill()
-        return true
-    }
+    fun offerReminder(asked: Reminders.Reminder?) = reminder.ask(asked).also { if (it) fill() }
 
     private fun fill() {
         val row = row ?: return
         row.removeAllViews()
-        reminder?.let { row.addView(reminderChip(it)) }
+        reminder.shown?.let { row.addView(reminderChip(it)) }
         for (name in stickers) row.addView(stickerButton(name))
     }
 
     private fun reminderChip(asked: Reminders.Reminder) = ClipAction.of(asked).let { action ->
         pieces.chip(action.moment(context), action.kind.label, action.kind.icon) {
             host.run(Start(action))
-            handedReminder = asked
-            if (offerReminder(asked)) host.refresh()
+            if (reminder.handOver(asked)) {
+                fill()
+                host.refresh()
+            }
         }.apply {
             setPadding(context.dp(10), 0, context.dp(10), 0)
             margins { marginStart = context.dp(4) }

@@ -1,0 +1,185 @@
+package com.iannox.kibo.themes
+
+import android.content.Context
+import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.KiboPrefs.ENTRY_SEP
+import com.iannox.kibo.KiboPrefs.SEP
+import com.iannox.kibo.keyboard.GlideTrails
+import com.iannox.kibo.keyboard.KeyEffects
+import com.iannox.kibo.keyboard.KeyLights
+import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.settings.PerApp
+import com.iannox.kibo.ui.blend
+import com.iannox.kibo.ui.contrast
+import com.iannox.kibo.ui.opaque
+import com.iannox.kibo.ui.readableOn
+import com.iannox.kibo.ui.withAlpha
+
+/** A theme the user made: four opaque colors the others come from, and maybe a photo under the keys. */
+internal data class OwnTheme(
+    val id: Int,
+    val name: String,
+    val background: Int,
+    val keys: Int,
+    val text: Int,
+    val accent: Int,
+    /** Which of [ThemePhotos], 0 for none. */
+    val photo: Long = 0,
+    val keyOpacity: Int = OwnThemes.KEY_OPACITY.default,
+    /** How much of [background] covers the photo. */
+    val veil: Int = OwnThemes.VEIL.default,
+    /** Which part of the photo shows, from its top or left to its other end. */
+    val photoPosition: Int = OwnThemes.PHOTO_POSITION.default,
+    /** One of [KeyFonts]. */
+    val font: Int = KeyFonts.USUAL,
+    /** One of [KeySounds]. */
+    val sound: Int = KeySounds.USUAL
+) {
+    fun palette(hasPhoto: Boolean) = KeyboardPalette(
+        background = background,
+        keyBg = overPhoto(keys, hasPhoto),
+        keyPressed = blend(keys, text, 0.16f),
+        keyActionBg = overPhoto(blend(keys, text, 0.1f), hasPhoto),
+        keyActionPressed = blend(keys, text, 0.24f),
+        keyEnterBg = accent,
+        keyEnterPressed = blend(accent, readableOn(accent), 0.16f),
+        keyText = text,
+        keyEnterText = readableOn(accent),
+        borderColor = blend(keys, text, 0.2f),
+        popupBg = blend(keys, text, 0.06f),
+        // Letters picked for the keys may not show on what is behind them.
+        barText = if (contrast(text, background) >= READABLE) text else readableOn(background),
+        fadesSpace = false,
+        photo = if (hasPhoto) KeyboardPalette.Photo(photo, withAlpha(background, veil * 255 / 100), photoPosition / 100f) else null
+    )
+
+    private fun overPhoto(color: Int, hasPhoto: Boolean) = if (hasPhoto) withAlpha(color, keyOpacity * 255 / 100) else color
+
+    val colors get() = ThemeColors(background, keys, text, accent)
+
+    fun withColors(colors: ThemeColors) =
+        copy(background = colors.background, keys = colors.keys, text = colors.text, accent = colors.accent)
+
+    val isReadable get() = contrast(text, keys) >= READABLE
+
+    companion object {
+        /** The least WCAG asks between large text and what is under it. */
+        private const val READABLE = 3f
+    }
+}
+
+/** The themes the user made. Which one is on is up to a [ThemeSlot]. */
+internal object OwnThemes {
+    const val KEY = "own_themes"
+
+    val KEY_OPACITY = Field(20..100, 80, OwnTheme::keyOpacity) { copy(keyOpacity = it) }
+    val VEIL = Field(0..90, 40, OwnTheme::veil) { copy(veil = it) }
+    val PHOTO_POSITION = Field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
+
+    /** A number every theme has. */
+    class Field(
+        private val range: IntRange,
+        val default: Int,
+        private val read: (OwnTheme) -> Int,
+        private val write: OwnTheme.(Int) -> OwnTheme
+    ) {
+        fun clamp(value: Int?) = (value ?: default).coerceIn(range)
+
+        /** The one of the theme numbered [id]. */
+        fun of(id: Int) = object : KiboPrefs.IntValue {
+            override val min = range.first
+            override val max = range.last
+            override val default = this@Field.default
+            override fun get(context: Context) = find(context, id)?.let(read) ?: default
+            override fun set(context: Context, value: Int) = change(context, id) { write(clamp(value)) }
+        }
+    }
+
+    fun all(context: Context): List<OwnTheme> =
+        KiboPrefs.prefs(context).getString(KEY, null)?.split(ENTRY_SEP)?.mapNotNull(::parse).orEmpty()
+
+    fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
+
+    fun active(context: Context, slot: ThemeSlot): OwnTheme? =
+        if (slot.mode.get(context) == KiboPrefs.THEME_OWN) find(context, slot.own.get(context)) else null
+
+    fun select(context: Context, slot: ThemeSlot, theme: OwnTheme) {
+        slot.own.set(context, theme.id)
+        slot.mode.set(context, KiboPrefs.THEME_OWN)
+    }
+
+    /** A new theme that looks like [palette], turned on in [slot]. */
+    fun add(context: Context, slot: ThemeSlot, name: String, palette: KeyboardPalette) {
+        add(context, slot, OwnTheme(
+            id = 0,
+            name = KiboPrefs.cleanEntryField(name),
+            background = palette.background,
+            keys = opaque(palette.keyBg),
+            text = palette.keyText,
+            accent = palette.keyEnterBg
+        ))
+    }
+
+    /** Adds [theme] under a number of its own, and turns it on in [slot]. */
+    fun add(context: Context, slot: ThemeSlot, theme: OwnTheme) {
+        val themes = all(context)
+        val added = theme.copy(id = (themes.maxOfOrNull { it.id } ?: 0) + 1)
+        store(context, themes + added)
+        select(context, slot, added)
+    }
+
+    fun change(context: Context, id: Int, edit: OwnTheme.() -> OwnTheme) {
+        val themes = all(context)
+        val old = themes.find { it.id == id } ?: return
+        val new = old.edit()
+        store(context, themes.map { if (it.id == id) new.copy(name = KiboPrefs.cleanEntryField(new.name)) else it })
+        if (new.photo != old.photo) dropUnusedPhotos(context)
+    }
+
+    fun delete(context: Context, id: Int) {
+        // Every place it is on, or the next theme to get its number would turn up there.
+        for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
+        PerApp.forgetOwnTheme(context, id)
+        KeyLights.forgetOwnTheme(context, id)
+        KeyEffects.forgetOwnTheme(context, id)
+        GlideTrails.forgetOwnTheme(context, id)
+        store(context, all(context).filter { it.id != id })
+        dropUnusedPhotos(context)
+    }
+
+    /** Also those of themes an imported backup replaced, or picked as Settings closed. */
+    fun dropUnusedPhotos(context: Context) = ThemePhotos.keepOnly(context, all(context).map { it.photo })
+
+    /** A theme may come from a Kibo that has more sounds. */
+    fun soundOf(number: Int?) = number?.takeIf { it in KeySounds.USUAL..KeySounds.LAST } ?: KeySounds.USUAL
+
+    private fun store(context: Context, themes: List<OwnTheme>) =
+        KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()
+
+    private fun serialize(theme: OwnTheme) = theme.run {
+        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound).joinToString(SEP)
+    }
+
+    /** Null for what is not a theme: it may come from a backup edited by hand. */
+    private fun parse(entry: String): OwnTheme? {
+        val fields = entry.split(SEP)
+        // The font came later, and the sound after it.
+        if (fields.size !in 10..12) return null
+        fun number(at: Int) = fields[at].toIntOrNull()
+        fun color(at: Int) = number(at)?.let(::opaque)
+        return OwnTheme(
+            id = number(0) ?: return null,
+            name = fields[1],
+            background = color(2) ?: return null,
+            keys = color(3) ?: return null,
+            text = color(4) ?: return null,
+            accent = color(5) ?: return null,
+            photo = fields[6].toLongOrNull() ?: 0,
+            keyOpacity = KEY_OPACITY.clamp(number(7)),
+            veil = VEIL.clamp(number(8)),
+            photoPosition = PHOTO_POSITION.clamp(number(9)),
+            font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL,
+            sound = soundOf(fields.getOrNull(11)?.toIntOrNull())
+        )
+    }
+}

@@ -6,6 +6,8 @@ import android.util.Log
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
+import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.writing.SpellText
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 

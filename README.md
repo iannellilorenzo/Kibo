@@ -278,8 +278,13 @@ cd krust-engine && cargo test --lib # Rust tests
 
 | Path | Contents |
 | :--- | :--- |
-| `app/src/main/java/com/iannox/kibo/` | Input method, keyboard, panels and settings |
-| `app/src/main/java/com/iannox/kibo/learning/` | Learned words, recorded swipes and tuning |
+| `app/src/main/java/com/iannox/kibo/` | Input method, spell checker, settings screen and the bridge to Rust, with a package for each area: |
+| `… keyboard/`, `bar/`, `panels/` | Keys and touches, suggestion bar, what opens in place of the keys |
+| `… writing/`, `words/`, `answers/` | Edits and corrections, dictionaries, sums and dates worked out from text |
+| `… clipboard/`, `emoji/`, `qr/`, `pictures/` | The panels and their screens |
+| `… stickers/`, `media/` | Stickers, their editor, GIFs and videos |
+| `… themes/`, `fonts/`, `settings/`, `ui/` | Looks, settings pages and the parts every screen shares |
+| `… learning/` | Learned words, recorded swipes and tuning |
 | `krust-engine/src/` | Touch state machine, word engine and JNI entry points |
 | `app/src/main/assets/` | Built-in words and emoji data |
 | `tools/` | Vocabulary and word pair builders, and visual comparison between builds |

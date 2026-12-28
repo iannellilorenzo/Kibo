@@ -18,35 +18,35 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
-import com.iannox.kibo.MATCH
-import com.iannox.kibo.MEDIUM_FONT
 import com.iannox.kibo.R
-import com.iannox.kibo.SettingsTheme
-import com.iannox.kibo.WRAP
-import com.iannox.kibo.accentPill
-import com.iannox.kibo.actionButton
-import com.iannox.kibo.column
-import com.iannox.kibo.dp
-import com.iannox.kibo.errorColor
-import com.iannox.kibo.fullWidth
-import com.iannox.kibo.iconButton
-import com.iannox.kibo.isVisible
-import com.iannox.kibo.margins
-import com.iannox.kibo.padForSystemBarsAndKeyboard
-import com.iannox.kibo.paintChoice
-import com.iannox.kibo.plainPill
-import com.iannox.kibo.roundedBox
-import com.iannox.kibo.row
-import com.iannox.kibo.searchField
-import com.iannox.kibo.setFittingTextSize
-import com.iannox.kibo.showStyled
-import com.iannox.kibo.stretched
-import com.iannox.kibo.textView
-import com.iannox.kibo.uiColor
-import com.iannox.kibo.withButton
+import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.MEDIUM_FONT
+import com.iannox.kibo.ui.ScreenTheme
+import com.iannox.kibo.ui.WRAP
+import com.iannox.kibo.ui.accentPill
+import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.errorColor
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.ui.margins
+import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
+import com.iannox.kibo.ui.paintChoice
+import com.iannox.kibo.ui.plainPill
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.searchField
+import com.iannox.kibo.ui.setFittingTextSize
+import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.ui.withButton
+import com.iannox.kibo.words.KiboDictionaryLoader
 
 /**
  * Lists learned words, words Kibo stopped writing by itself, and words removed from suggestions,
@@ -56,7 +56,7 @@ class LearnedWordsActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
-        SettingsTheme.applyTo(this, newBase)
+        ScreenTheme.applyTo(this, newBase)
     }
 
     /** [typoOf] is the dictionary word this learned one looks like a slip of. */

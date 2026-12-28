@@ -2,9 +2,9 @@ package com.iannox.kibo.learning
 
 import android.content.Context
 import android.os.Process
-import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.words.KiboDictionaryLoader
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 

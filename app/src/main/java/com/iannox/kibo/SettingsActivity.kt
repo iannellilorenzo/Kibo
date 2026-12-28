@@ -17,14 +17,55 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
+import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
+import com.iannox.kibo.settings.FontSection
+import com.iannox.kibo.settings.GlideTuningSection
+import com.iannox.kibo.settings.KeyboardPreviewView
+import com.iannox.kibo.settings.PersonalWordsSection
+import com.iannox.kibo.settings.SettingsPages
+import com.iannox.kibo.settings.ThemeSection
+import com.iannox.kibo.settings.addTitle
+import com.iannox.kibo.settings.createAppearanceCard
+import com.iannox.kibo.settings.createClipboardCard
+import com.iannox.kibo.settings.createCorrectionCard
+import com.iannox.kibo.settings.createDictionariesCard
+import com.iannox.kibo.settings.createFeedbackCard
+import com.iannox.kibo.settings.createGlideCard
+import com.iannox.kibo.settings.createLayoutCard
+import com.iannox.kibo.settings.createPreferencesCard
+import com.iannox.kibo.settings.createStatsCard
+import com.iannox.kibo.settings.createTestFooter
+import com.iannox.kibo.settings.createToolbarCustomizationCard
+import com.iannox.kibo.settings.exportSettingsTo
+import com.iannox.kibo.settings.exportStickersTo
+import com.iannox.kibo.settings.importDictionaryFrom
+import com.iannox.kibo.settings.importPersonalWordsFrom
+import com.iannox.kibo.settings.importSettingsFrom
+import com.iannox.kibo.settings.importStickersFrom
+import com.iannox.kibo.settings.refreshImportedDictionaries
+import com.iannox.kibo.settings.refreshSetupCard
+import com.iannox.kibo.stickers.editor.StickerMakerActivity
+import com.iannox.kibo.stickers.readUpTo
+import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.ScreenTheme
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
+import com.iannox.kibo.ui.showNotice
+import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.words.KiboDictionaryLoader
 
 class SettingsActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
-        SettingsTheme.applyTo(this, newBase)
+        ScreenTheme.applyTo(this, newBase)
     }
 
     companion object {

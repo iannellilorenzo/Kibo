@@ -2,6 +2,59 @@ package com.iannox.kibo
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.iannox.kibo.answers.CalendarEvents
+import com.iannox.kibo.answers.Dates
+import com.iannox.kibo.answers.Reminders
+import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.clipboard.CleanLinks
+import com.iannox.kibo.clipboard.ClipAction
+import com.iannox.kibo.clipboard.ClipEditActivity
+import com.iannox.kibo.clipboard.ClipFolders
+import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.emoji.EmojiFavorites
+import com.iannox.kibo.emoji.EmojiMixer
+import com.iannox.kibo.keyboard.CustomLayouts
+import com.iannox.kibo.keyboard.GlideTrail
+import com.iannox.kibo.keyboard.GlideTrails
+import com.iannox.kibo.keyboard.KeyEffect
+import com.iannox.kibo.keyboard.KeyEffects
+import com.iannox.kibo.keyboard.KeyGestures
+import com.iannox.kibo.keyboard.KeyLight
+import com.iannox.kibo.keyboard.KeyLights
+import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.keyboard.KeysTrackpad
+import com.iannox.kibo.keyboard.ToolbarConfig
+import com.iannox.kibo.learning.WritingStats
+import com.iannox.kibo.panels.Symbols
+import com.iannox.kibo.pictures.Retouch
+import com.iannox.kibo.qr.QrStyle
+import com.iannox.kibo.settings.PerApp
+import com.iannox.kibo.settings.SettingsBackup
+import com.iannox.kibo.stickers.StickerProjects
+import com.iannox.kibo.stickers.StickerTemplates
+import com.iannox.kibo.stickers.StickerWords
+import com.iannox.kibo.stickers.design.Brush
+import com.iannox.kibo.stickers.design.Hues
+import com.iannox.kibo.stickers.design.StickerDesign
+import com.iannox.kibo.stickers.design.StickerLayer
+import com.iannox.kibo.stickers.design.StickerMask
+import com.iannox.kibo.stickers.design.StickerText
+import com.iannox.kibo.stickers.design.Stroke
+import com.iannox.kibo.stickers.editor.DrawingSheet
+import com.iannox.kibo.stickers.editor.StickerMakerActivity
+import com.iannox.kibo.themes.DayHours
+import com.iannox.kibo.themes.KeyFonts
+import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.ThemeHours
+import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.words.ImportedDictionaries
+import com.iannox.kibo.words.Languages
+import com.iannox.kibo.words.PersonalWords
+import com.iannox.kibo.writing.FancyText
+import com.iannox.kibo.writing.ListLines
+import com.iannox.kibo.writing.TextFormat
+import com.iannox.kibo.writing.TextLines
+import com.iannox.kibo.writing.TextRecovery
 
 /**
  * The settings, and the storage that everything else Kibo keeps shares with them. Lists edited from several
@@ -767,7 +820,7 @@ object KiboPrefs {
     const val EVENTS_WHEN_HELD = 1
     const val EVENTS_IN_BAR = 2
 
-    /** Where a clip that tells of one of [ClipEvents] offers to put it in the calendar: in the bar, it does so in its menu too. */
+    /** Where a clip that tells of one of [CalendarEvents] offers to put it in the calendar: in the bar, it does so in its menu too. */
     val CLIP_EVENTS = int("clip_events", EVENTS_IN_BAR, EVENTS_NEVER..EVENTS_IN_BAR, SettingsGroup.CLIPBOARD)
 
     /** How long an event lasts when nothing tells. */

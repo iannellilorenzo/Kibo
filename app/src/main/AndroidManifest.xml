@@ -51,7 +51,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".StickerPickerActivity"
+            android:name=".stickers.StickerPickerActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -59,7 +59,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
-            android:name=".StickerMakerActivity"
+            android:name=".stickers.editor.StickerMakerActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -67,7 +67,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".StickerWordsActivity"
+            android:name=".stickers.StickerWordsActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -75,16 +75,7 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
-            android:name=".ClipFolderActivity"
-            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:directBootAware="true"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Kibo.OverApp" />
-
-        <activity
-            android:name=".ClipEditActivity"
+            android:name=".clipboard.ClipFolderActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -93,7 +84,16 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
-            android:name=".RetouchActivity"
+            android:name=".clipboard.ClipEditActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Kibo.OverApp" />
+
+        <activity
+            android:name=".pictures.RetouchActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -102,7 +102,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".JoinActivity"
+            android:name=".pictures.JoinActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -110,7 +110,7 @@
             android:taskAffinity="" />
 
         <activity
-            android:name=".QrCenterActivity"
+            android:name=".qr.QrCenterActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -119,7 +119,7 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
-            android:name=".StickerSoundActivity"
+            android:name=".stickers.StickerSoundActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -127,7 +127,7 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
-            android:name=".StickerPackActivity"
+            android:name=".stickers.StickerPackActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -135,7 +135,7 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
-            android:name=".StickerShareActivity"
+            android:name=".stickers.StickerShareActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -147,7 +147,7 @@
             android:name=".OpenStickers"
             android:exported="true"
             android:label="@string/stickers"
-            android:targetActivity=".StickerPackActivity">
+            android:targetActivity=".stickers.StickerPackActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -159,7 +159,7 @@
             android:name=".ShareStickers"
             android:exported="true"
             android:label="@string/stickers"
-            android:targetActivity=".StickerMakerActivity">
+            android:targetActivity=".stickers.editor.StickerMakerActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -198,7 +198,7 @@
         </service>
 
         <provider
-            android:name=".KiboClipboardProvider"
+            android:name=".clipboard.KiboClipboardProvider"
             android:authorities="${applicationId}.clipboardprovider"
             android:exported="false"
             android:grantUriPermissions="true" />

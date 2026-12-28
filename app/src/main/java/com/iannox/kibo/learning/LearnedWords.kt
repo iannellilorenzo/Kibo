@@ -1,14 +1,14 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
-import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KiboPrefs
 import com.iannox.kibo.KiboPrefs.ENTRY_SEP
 import com.iannox.kibo.KiboPrefs.SEP
 import com.iannox.kibo.KrustBridge
-import com.iannox.kibo.Languages
 import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.mergeOlder
+import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.Languages
 
 /** A word the user writes: how strongly it is learned and in which languages it was written. */
 data class LearnedWord(val freq: Int, val languages: Set<String>) {

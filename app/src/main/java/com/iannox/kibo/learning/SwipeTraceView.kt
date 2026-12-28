@@ -8,8 +8,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import com.iannox.kibo.R
-import com.iannox.kibo.errorColor
-import com.iannox.kibo.uiColor
+import com.iannox.kibo.ui.errorColor
+import com.iannox.kibo.ui.uiColor
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.abs

@@ -1,0 +1,274 @@
+package com.iannox.kibo.emoji
+
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams
+import android.widget.PopupWindow
+import android.widget.ScrollView
+import android.widget.TextView
+import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.R
+import com.iannox.kibo.keyboard.CommitText
+import com.iannox.kibo.panels.Panel
+import com.iannox.kibo.panels.PanelHost
+import com.iannox.kibo.panels.PanelSearch
+import com.iannox.kibo.panels.SectionTabs
+import com.iannox.kibo.panels.onTap
+import com.iannox.kibo.panels.panelBar
+import com.iannox.kibo.panels.panelIcon
+import com.iannox.kibo.panels.tapTo
+import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.WRAP
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.setFittingTextSize
+import com.iannox.kibo.ui.square
+import com.iannox.kibo.ui.textView
+
+/**
+ * The emoji grid in place of the keys ([Panel.EMOJI]), and the search that borrows the letter keys
+ * ([Panel.EMOJI_SEARCH]).
+ */
+internal class EmojiPanel(private val host: PanelHost) {
+    private val context = host.view.context
+    private val palette get() = host.palette
+    private fun dp(value: Int) = context.dp(value)
+    private var variantPopup: PopupWindow? = null
+    private val mixer = EmojiMixer(host) { switchTo(mixing = false) }
+    private val favorites = EmojiFavoritesRow(host)
+    private var content: FrameLayout? = null
+
+    val search = PanelSearch(host, Panel.EMOJI, R.string.search_emoji, R.string.back_to_emoji, ::addResults)
+
+    private fun commit(emoji: String) {
+        if (favorites.takes(emoji)) return
+        if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
+    }
+
+    private fun commitForm(grid: EmojiGridView, forms: List<String>, form: String) {
+        commit(form)
+        KiboPrefs.setEmojiTone(context, forms[0], form)
+        grid.tones = KiboPrefs.getEmojiTones(context)
+    }
+
+    fun build(totalHeightPx: Int): View = FrameLayout(context).apply {
+        layoutParams = fullWidth(totalHeightPx)
+        addView(createPanel())
+    }.also { content = it }
+
+    /** Later: what asks is among what is replaced, and is still handling its touch. */
+    private fun switchTo(mixing: Boolean) {
+        content?.post {
+            val content = content ?: return@post
+            dismissVariants()
+            content.removeAllViews()
+            if (mixing) mixer.clear()
+            content.addView(if (mixing) createMixer() else createPanel())
+        }
+    }
+
+    private fun createMixer(): View {
+        val sections = sections()
+        val grid = createGrid(sections)
+        val (scroller, tabs) = scrolled(grid, sections)
+        return mixer.build(grid, scroller, tabs)
+    }
+
+    private fun sections(): List<EmojiData.Category> {
+        // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
+        val recent = KiboPrefs.getRecentEmoji(context).map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
+        return listOf(EmojiData.Category(R.string.recent, "\uD83D\uDD58", recent)) + EmojiData.categories(context)
+    }
+
+    private fun createPanel(): View {
+        val sections = sections()
+        val grid = createGrid(sections).apply {
+            onPick = { commit(it) }
+            onPickForm = { forms, form -> commitForm(this, forms, form) }
+            onLongPress = { forms, cell ->
+                if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
+            }
+            onLongPressEnd = { host.tooltip.hideSoon() }
+        }
+        val (scroller, tabs) = scrolled(grid, sections)
+        if (KiboPrefs.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
+        return context.column {
+            if (KiboPrefs.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
+            addView(scroller, LayoutParams(MATCH, 0, 1f))
+            addView(host.panelBar(tabs, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
+        }
+    }
+
+    /** What [grid] scrolls in, and the tabs that go along with it. */
+    private fun scrolled(grid: EmojiGridView, sections: List<EmojiData.Category>): Pair<ScrollView, View> {
+        val scroller = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(FrameLayout(context).apply { addView(grid) })
+        }
+        val tabs = SectionTabs(host, sections.map(::tab)) { section ->
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            scroller.scrollTo(0, grid.sectionTop(section))
+        }
+        scroller.setOnScrollChangeListener { _, _, y, _, _ ->
+            dismissVariants()
+            tabs.highlight(grid.sectionAt(y + 1))
+        }
+        return scroller to tabs.view
+    }
+
+    /** On the line of the first title, which is short, and away with it: the tabs under the grid have no room to spare. */
+    private fun ScrollView.addToHeader(button: View) {
+        (getChildAt(0) as FrameLayout).addView(button, FrameLayout.LayoutParams(WRAP, dp(28), Gravity.TOP or Gravity.END).apply { marginEnd = dp(8) })
+    }
+
+    private fun createMixButton() = context.row {
+        setPadding(dp(8), 0, dp(12), 0)
+        background = context.roundedBox(palette.keyBg, 14)
+        val name = context.getString(R.string.emoji_mix)
+        contentDescription = name
+        addView(context.panelIcon(R.drawable.ic_emoji_mix, R.string.emoji_mix, palette.keyText), LayoutParams(dp(24), MATCH).apply { marginEnd = dp(4) })
+        addView(context.textView(name, 12f, color = palette.keyText) { setFittingTextSize(12f) })
+        onTap(host) { switchTo(mixing = true) }
+    }
+
+    private fun createGrid(sections: List<EmojiData.Category>) = EmojiGridView(context).apply {
+        setContent(sections, palette.barText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
+        tones = KiboPrefs.getEmojiTones(context)
+        defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
+    }
+
+    private fun tab(section: EmojiData.Category) =
+        emojiView(section.icon, dp(16)).apply { contentDescription = context.getString(section.name) }
+
+    /** Emoji bring their own colors, and fill a cell of a fixed size whatever the system's font size. */
+    private fun emojiView(emoji: String, sizePx: Int) = TextView(context).apply {
+        text = emoji
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx.toFloat())
+        gravity = Gravity.CENTER
+    }
+
+    /** The forms of a held emoji, one per row with its name, above it; a tap writes one. */
+    private fun showVariants(grid: EmojiGridView, forms: List<String>, cell: Rect) {
+        dismissVariants()
+        val rowHeight = cell.height().coerceAtMost(dp(44))
+        val list = context.column {
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = rowHeight / 2f + dp(4)
+                setColor(palette.popupBg)
+                setStroke(dp(1), palette.borderColor)
+            }
+            elevation = dp(4).toFloat()
+            for (form in forms) {
+                addView(createVariantRow(form, rowHeight).apply {
+                    setOnClickListener {
+                        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+                        commitForm(grid, forms, form)
+                        dismissVariants()
+                    }
+                }, fullWidth(rowHeight))
+            }
+        }
+        list.measure(
+            View.MeasureSpec.makeMeasureSpec(host.view.width - dp(8), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val at = placeAbove(grid, cell, list.measuredWidth, list.measuredHeight)
+        variantPopup = PopupWindow(list, list.measuredWidth, list.measuredHeight, false).apply {
+            isTouchable = true
+            isOutsideTouchable = true
+            isClippingEnabled = false
+            showAtLocation(host.view, Gravity.NO_GRAVITY, at.x, at.y)
+        }
+    }
+
+    private fun createVariantRow(form: String, height: Int) = context.row {
+        setPadding(0, 0, dp(12), 0)
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
+                cornerRadius = height / 2f
+                setColor(palette.keyBg)
+            })
+        }
+        addView(emojiView(form, (height * 0.55f).toInt()), square(height))
+        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), form).orEmpty()
+        addView(context.textView(name, 13f, color = palette.keyText) {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+    }
+
+    /** Where a popup of this size goes in the window: over the middle of [cell], within the keyboard's sides. */
+    private fun placeAbove(grid: View, cell: Rect, width: Int, height: Int): Point {
+        val keyboard = IntArray(2).also(host.view::getLocationInWindow)
+        val origin = IntArray(2).also(grid::getLocationInWindow)
+        val minX = keyboard[0] + dp(4)
+        val maxX = (keyboard[0] + host.view.width - width - dp(4)).coerceAtLeast(minX)
+        return Point(
+            (origin[0] + cell.centerX() - width / 2).coerceIn(minX, maxX),
+            // Six rows are taller than the space above most cells: they cover the grid, not leave the keyboard.
+            (origin[1] + cell.top - height).coerceAtLeast(keyboard[1])
+        )
+    }
+
+    private fun showName(anchor: View, area: Rect, emoji: String) {
+        val name = EmojiData.nameOf(context, KiboPrefs.getActiveLanguage(context), emoji) ?: return
+        host.tooltip.show(anchor, name, area)
+    }
+
+    fun dismissVariants() {
+        variantPopup?.dismiss()
+        variantPopup = null
+        host.tooltip.hide()
+    }
+
+    private fun openSearch() {
+        dismissVariants()
+        favorites.stopWriting()
+        search.start()
+        // Parsed while the first letters are typed, not on the first keystroke.
+        EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))
+        EmojiData.preload(context, "EN")
+        host.tapTo(Panel.EMOJI_SEARCH)
+    }
+
+    private fun addResults(results: LinearLayout, query: String) {
+        val found = if (query.isBlank()) KiboPrefs.getRecentEmoji(context)
+        else EmojiData.search(context, KiboPrefs.getActiveLanguage(context), query)
+        val toned = found.map { EmojiData.toned(context, it) }
+        // Two recent emoji can come out as one in the tone they now take.
+        for (emoji in if (query.isBlank()) toned.distinct() else toned) {
+            results.addView(createResult(emoji), LayoutParams(dp(42), MATCH))
+        }
+    }
+
+    private fun createResult(emoji: String) = emojiView(emoji, dp(22)).apply {
+        setOnClickListener {
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            commit(emoji)
+        }
+        setOnLongClickListener {
+            host.haptic(HapticFeedbackConstants.LONG_PRESS)
+            showName(it, Rect(0, 0, it.width, it.height), emoji)
+            true
+        }
+        setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
+            false
+        }
+    }
+}

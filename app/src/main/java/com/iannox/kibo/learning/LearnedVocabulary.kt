@@ -1,11 +1,9 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
-import com.iannox.kibo.KiboDictionaryLoader
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
-import com.iannox.kibo.SwipeTrust
-import com.iannox.kibo.TrustStore
+import com.iannox.kibo.words.KiboDictionaryLoader
 
 /**
  * The words Kibo learned from the user: frequency boosts from committed words plus the

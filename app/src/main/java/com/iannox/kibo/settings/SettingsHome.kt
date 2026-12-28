@@ -1,0 +1,193 @@
+package com.iannox.kibo.settings
+
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.LayerDrawable
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import com.iannox.kibo.R
+import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.ui.MEDIUM_FONT
+import com.iannox.kibo.ui.cardTitle
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.oval
+import com.iannox.kibo.ui.rippleBackground
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.searchField
+import com.iannox.kibo.ui.square
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.subsectionSubtitle
+import com.iannox.kibo.ui.subsectionTitle
+import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.ui.withAlpha
+import com.iannox.kibo.ui.wrapped
+
+internal fun SettingsActivity.addTitle(container: LinearLayout) {
+    val accent = uiColor(R.color.key_enter_bg)
+    container.addView(row {
+        setPadding(dp(4), dp(12), dp(4), 0)
+        addView(textView("Kibo", 36f, Typeface.create("sans-serif", Typeface.NORMAL)) { layoutParams = stretched() })
+        addView(textView("v${resolveVersionName()}", 12f, Typeface.DEFAULT_BOLD, accent) {
+            background = roundedBox(withAlpha(accent, 0x26), 12)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        })
+    })
+    container.addView(textView(getString(R.string.tagline), 14f) {
+        alpha = 0.7f
+        setPadding(dp(4), dp(2), dp(4), dp(16))
+    })
+}
+
+private fun SettingsActivity.resolveVersionName(): String =
+    try {
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
+/** The steps that make Kibo the keyboard in use, and a line that says so once they are done. */
+internal fun SettingsActivity.refreshSetupCard(card: LinearLayout) {
+    val imm = getSystemService(InputMethodManager::class.java)
+    val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+    val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        ?.startsWith("$packageName/") == true
+    card.removeAllViews()
+    if (enabled && selected) {
+        val accent = uiColor(R.color.key_enter_bg)
+        card.background = roundedBox(withAlpha(accent, 0x1F), 20)
+        card.setPadding(dp(16), dp(12), dp(16), dp(12))
+        card.addView(textView(getString(R.string.kibo_active), 14f, Typeface.DEFAULT_BOLD, accent))
+        return
+    }
+    card.background = roundedBox(uiColor(R.color.key_bg), 24)
+    card.setPadding(dp(18), dp(16), dp(18), dp(10))
+    card.addView(cardTitle(getString(R.string.get_started)), wrapped().apply { bottomMargin = dp(4) })
+    card.addView(createSetupStep(1, R.string.enable_kibo, R.string.enable_kibo_desc, enabled) {
+        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+    })
+    card.addView(createSetupStep(2, R.string.switch_to_kibo, R.string.switch_to_kibo_desc, selected) {
+        imm.showInputMethodPicker()
+    })
+}
+
+private fun SettingsActivity.createSetupStep(number: Int, title: Int, subtitle: Int, done: Boolean, onClick: () -> Unit) = row {
+    val accent = uiColor(R.color.key_enter_bg)
+    setPadding(dp(8), dp(10), dp(8), dp(10))
+    addView(textView(
+        if (done) "\u2713" else "$number", 14f, Typeface.DEFAULT_BOLD,
+        color = if (done) accent else uiColor(R.color.key_enter_text)
+    ) {
+        gravity = Gravity.CENTER
+        background = oval(if (done) withAlpha(accent, 0x26) else accent)
+        layoutParams = square(dp(30)).apply { marginEnd = dp(14) }
+    })
+    addView(column {
+        layoutParams = stretched()
+        addView(subsectionTitle(getString(title)))
+        addView(subsectionSubtitle(getString(if (done) R.string.done else subtitle)).apply { setPadding(0, dp(2), 0, 0) })
+    })
+    if (done) {
+        alpha = 0.75f
+    } else {
+        addView(textView("\u203A", 22f, color = accent))
+        background = rippleBackground(16)
+        setOnClickListener { onClick() }
+    }
+}
+
+internal fun SettingsActivity.createSettingsSearchBar(onQuery: (String) -> Unit) =
+    searchField(R.string.search_settings, hintAlpha = 0x80, onQuery).apply {
+        layoutParams = fullWidth().apply { bottomMargin = dp(16) }
+    }
+
+/** The home page's list of pages, one rounded group, as in Android's own settings. */
+internal fun SettingsActivity.createCategoryList(sections: List<SettingsSection>, onOpen: (SettingsSection) -> Unit) = column {
+    layoutParams = fullWidth().apply { bottomMargin = dp(16) }
+    for ((i, section) in sections.withIndex()) {
+        addView(createCategoryRow(section).apply {
+            background = rippleBackground(
+                if (i == 0) 26 else 6,
+                uiColor(R.color.key_bg),
+                if (i == sections.lastIndex) 26 else 6
+            )
+            layoutParams = fullWidth().apply { if (i > 0) topMargin = dp(2) }
+            setOnClickListener { onOpen(section) }
+        })
+    }
+}
+
+private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
+    val title = getString(section.title)
+    val summary = getString(section.summary)
+    val accent = uiColor(R.color.key_enter_bg)
+    val ink = uiColor(R.color.key_text)
+    contentDescription = getString(R.string.page_content_description, title, summary)
+    minimumHeight = dp(76)
+    setPadding(dp(16), dp(12), dp(12), dp(12))
+    addView(ImageView(context).apply {
+        setImageResource(section.icon)
+        imageTintList = ColorStateList.valueOf(accent)
+        background = oval(withAlpha(accent, 0x26))
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        layoutParams = square(dp(44)).apply { marginEnd = dp(16) }
+    })
+    addView(column {
+        layoutParams = stretched()
+        addView(textView(title, 16.5f, MEDIUM_FONT))
+        addView(textView(summary, 13.5f, color = withAlpha(ink, 0xB3)) { setPadding(0, dp(2), 0, 0) })
+    })
+    addView(ImageView(context).apply {
+        setImageResource(R.drawable.ic_set_chevron)
+        imageTintList = ColorStateList.valueOf(withAlpha(ink, 0x80))
+    })
+}
+
+/** Always at the bottom: a field to try the keyboard in, and a button that empties it. */
+internal fun SettingsActivity.createTestFooter(): View {
+    val ink = uiColor(R.color.key_text)
+    val input = EditText(this).apply {
+        hint = getString(R.string.test_kibo_here)
+        setTextColor(ink)
+        setHintTextColor(withAlpha(ink, 0x99))
+        textSize = 15f
+        maxLines = 2
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        background = roundedBox(uiColor(R.color.kb_background), 24)
+        setPadding(dp(18), dp(12), dp(18), dp(12))
+        layoutParams = stretched().apply { marginEnd = dp(10) }
+    }
+    val clear = ImageView(this).apply {
+        setImageResource(R.drawable.ic_set_close)
+        imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
+        scaleType = ImageView.ScaleType.CENTER
+        background = rippleBackground(24, uiColor(R.color.key_enter_bg))
+        contentDescription = getString(R.string.clear)
+        layoutParams = square(dp(48))
+        setOnClickListener { input.setText("") }
+    }
+    return row {
+        // A 1dp line above the bar: the surface below shows through the layer's top inset.
+        background = LayerDrawable(arrayOf(
+            roundedBox(withAlpha(ink, 0x1F), 0),
+            roundedBox(uiColor(R.color.key_bg), 0)
+        )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+        elevation = dp(6).toFloat()
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        layoutParams = fullWidth()
+        addView(input)
+        addView(clear)
+    }
+}

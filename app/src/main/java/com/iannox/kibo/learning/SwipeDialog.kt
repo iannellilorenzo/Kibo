@@ -4,25 +4,25 @@ import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
 import android.widget.ScrollView
-import com.iannox.kibo.MEDIUM_FONT
-import com.iannox.kibo.NoticeTone
 import com.iannox.kibo.R
-import com.iannox.kibo.accentPill
-import com.iannox.kibo.column
-import com.iannox.kibo.dp
-import com.iannox.kibo.errorColor
-import com.iannox.kibo.fullWidth
-import com.iannox.kibo.iconButton
-import com.iannox.kibo.isVisible
-import com.iannox.kibo.plainPill
-import com.iannox.kibo.roundedBox
-import com.iannox.kibo.row
-import com.iannox.kibo.showNotice
-import com.iannox.kibo.showStyled
-import com.iannox.kibo.stretched
-import com.iannox.kibo.textView
-import com.iannox.kibo.uiColor
-import com.iannox.kibo.withButton
+import com.iannox.kibo.ui.MEDIUM_FONT
+import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.accentPill
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.errorColor
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.ui.plainPill
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.showNotice
+import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.ui.withButton
 
 /**
  * Steps through the swipes recorded for [word], to delete them or file them under the word Kibo

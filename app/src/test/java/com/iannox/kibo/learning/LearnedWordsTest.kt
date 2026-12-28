@@ -2,14 +2,15 @@ package com.iannox.kibo.learning
 
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
-import com.iannox.kibo.Languages
+import com.iannox.kibo.KiboImeService
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.words.Languages
+import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import java.io.File
-import kotlin.random.Random
 
 class LearnedWordsTest {
 

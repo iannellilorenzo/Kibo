@@ -1,0 +1,179 @@
+package com.iannox.kibo.settings
+
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.R
+import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.keyboard.ToolbarConfig
+import com.iannox.kibo.keyboard.ToolbarItem
+import com.iannox.kibo.keyboard.ToolbarTool
+import com.iannox.kibo.ui.DragReorder
+import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.choiceButton
+import com.iannox.kibo.ui.choiceButtons
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.evenRows
+import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.rowSubtitle
+import com.iannox.kibo.ui.setTreeEnabled
+import com.iannox.kibo.ui.square
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.titledChoice
+import com.iannox.kibo.ui.uiColor
+
+internal fun SettingsActivity.createToolbarCustomizationCard(): View {
+    val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
+        listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
+        initial = KiboPrefs.TOOLBAR_MULTI_ROW.get(this),
+        radiusDp = 10,
+        gapDp = 8
+    ) { KiboPrefs.TOOLBAR_MULTI_ROW.set(this, it) })
+    val reorderHint = textView(getString(R.string.toolbar_reorder_hint), 13f) {
+        alpha = 0.7f
+        setPadding(0, 0, 0, dp(10))
+    }
+    val tools = createToolLists()
+
+    lateinit var sharedRow: View
+    fun refreshRows() {
+        val toolbarOn = KiboPrefs.TOOLBAR_ENABLED.get(this)
+        sharedRow.setTreeEnabled(toolbarOn)
+        // Sharing the suggestion row, the toolbar always scrolls on its one row.
+        overflow.setTreeEnabled(toolbarOn && !KiboPrefs.TOOLBAR_SHARED_ROW.get(this))
+        reorderHint.setTreeEnabled(toolbarOn)
+        tools.setTreeEnabled(toolbarOn)
+    }
+    sharedRow = switchRow(R.string.shared_row, R.string.shared_row_desc, KiboPrefs.TOOLBAR_SHARED_ROW) { refreshRows() }
+
+    val body = column {
+        addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KiboPrefs.TOOLBAR_ENABLED) { refreshRows() })
+        addGroup(sharedRow)
+        addGroup(overflow)
+        addGroup(reorderHint, tools)
+    }
+    return lockableCard(
+        title = R.string.page_toolbar,
+        icon = R.drawable.ic_set_toolbar,
+        summary = R.string.page_toolbar_summary,
+        body = body,
+        group = KiboPrefs.SettingsGroup.TOOLBAR,
+        withPreview = true,
+        refreshRows = ::refreshRows
+    )
+}
+
+/** The tools of all the apps, and of each one that has its own. */
+private fun SettingsActivity.createToolLists(): LinearLayout {
+    val content = column()
+    fun show(app: String?) {
+        val apps = ToolbarConfig.apps(this)
+        content.removeAllViews()
+        evenRows(
+            listOf(choiceButton(getString(R.string.toolbar_everywhere), app == null) { show(null) }) +
+                apps.map { choiceButton(appName(it), it == app) { show(it) } } +
+                choiceButton(getString(R.string.toolbar_add_app), picked = false) {
+                    pickApp(R.string.toolbar_add_app, first = apps) {
+                        // It starts from what it showed until now.
+                        if (it !in ToolbarConfig.apps(this)) ToolbarConfig.save(this, ToolbarConfig.items(this), it)
+                        show(it)
+                    }
+                }
+        ).forEach(content::addView)
+        content.addView(rowSubtitle(
+            if (app == null) getString(R.string.toolbar_everywhere_desc) else getString(R.string.toolbar_app_desc, appName(app)), bottomDp = 10
+        ))
+        content.addView(createToolList(app))
+        if (app != null) content.addView(actionButton(getString(R.string.toolbar_forget_app), accent = false) {
+            ToolbarConfig.forget(this, app)
+            show(null)
+        })
+    }
+    show(null)
+    return content
+}
+
+/** Every tool, to turn on or off and to drag into place. */
+private fun SettingsActivity.createToolList(app: String?): LinearLayout {
+    val items = ToolbarConfig.items(this, app)
+    val list = column()
+    val reorder = DragReorder(
+        list = list,
+        page = pages::scroll,
+        onLifted = { row, lifted ->
+            row.background = toolRowBackground(lifted)
+            row.elevation = if (lifted) dp(4).toFloat() else 0f
+        },
+        onMoved = { from, to ->
+            items.add(to, items.removeAt(from))
+            ToolbarConfig.save(this, items, app)
+        }
+    )
+    for (item in items) list.addView(createToolRow(item, reorder) { ToolbarConfig.save(this, items, app) })
+    reorder.describePlaces()
+    return list
+}
+
+private fun SettingsActivity.toolRowBackground(lifted: Boolean) =
+    roundedBox(uiColor(R.color.key_action_bg), 10).apply {
+        if (lifted) setStroke(dp(2), uiColor(R.color.key_enter_bg))
+    }
+
+private fun SettingsActivity.createToolRow(item: ToolbarItem, reorder: DragReorder, onToggled: () -> Unit) = row {
+    val name = getString(item.tool.title)
+    background = toolRowBackground(lifted = false)
+    setPadding(dp(6), dp(6), dp(10), dp(6))
+    layoutParams = fullWidth().apply { bottomMargin = dp(6) }
+
+    val handle = tintedIcon(R.drawable.ic_drag_handle).apply {
+        alpha = 0.65f
+        contentDescription = getString(R.string.drag_to_reorder, name)
+        layoutParams = square(dp(36))
+    }
+    reorder.attach(handle, this)
+    addView(handle)
+    addView(createToolBadge(item.tool))
+    addView(textView(name, 14f, Typeface.DEFAULT_BOLD) {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = stretched()
+    })
+    addView(CheckBox(context).apply {
+        isChecked = item.enabled
+        contentDescription = name
+        buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
+        setOnCheckedChangeListener { _, isChecked ->
+            item.enabled = isChecked
+            onToggled()
+        }
+    })
+}
+
+/** What the toolbar shows for [tool]: its short label, or its icon. */
+private fun SettingsActivity.createToolBadge(tool: ToolbarTool): View {
+    val label = tool.textLabel
+    val badge = if (label == null) tintedIcon(tool.iconRes)
+    else textView(label, 12f, Typeface.DEFAULT_BOLD) { gravity = Gravity.CENTER }
+    return badge.apply {
+        // The handle and the checkbox both say the tool's name already.
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = square(dp(28)).apply {
+            marginStart = dp(4)
+            marginEnd = dp(10)
+        }
+    }
+}
+
+private fun SettingsActivity.tintedIcon(icon: Int) = ImageView(this).apply {
+    setImageResource(icon)
+    imageTintList = ColorStateList.valueOf(uiColor(R.color.key_text))
+    scaleType = ImageView.ScaleType.CENTER
+}

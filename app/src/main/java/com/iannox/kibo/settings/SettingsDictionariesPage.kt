@@ -1,0 +1,196 @@
+package com.iannox.kibo.settings
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.R
+import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_DICT
+import com.iannox.kibo.learning.LearnedWordsActivity
+import com.iannox.kibo.ui.MEDIUM_FONT
+import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.emptyListLabel
+import com.iannox.kibo.ui.errorColor
+import com.iannox.kibo.ui.groupedRow
+import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.margins
+import com.iannox.kibo.ui.materialSwitch
+import com.iannox.kibo.ui.showNotice
+import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.smallButton
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.subsectionSubtitle
+import com.iannox.kibo.ui.subsectionTitle
+import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.words.ImportedDictionaries
+import com.iannox.kibo.words.ImportedDictionary
+import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.Languages
+
+internal fun SettingsActivity.createDictionariesCard(): View {
+    val imported = column { setPadding(0, dp(4), 0, dp(4)) }
+    importedDictionaries = imported
+    refreshImportedDictionaries()
+    markLeftOutAfterLoad()
+
+    val learned = actionButton(getString(R.string.manage_learned_and_removed_words)) {
+        startActivity(Intent(this, LearnedWordsActivity::class.java))
+    }
+    learnedWordsButton = learned
+
+    return plainCard(
+        title = R.string.page_dictionaries,
+        icon = R.drawable.ic_set_book,
+        summary = R.string.page_dictionaries_summary,
+        body = column {
+            addGroup(switchRow(R.string.built_in_dictionary, R.string.built_in_dictionary_desc, KiboPrefs.BASE_DICT_ENABLED) {
+                reloadDictionaries()
+            })
+            addGroup(imported, actionButton(getString(R.string.import_dictionary)) { openFile(REQ_IMPORT_DICT) })
+            addGroup(*PersonalWordsSection(this@createDictionariesCard).also { personalWords = it }.rows)
+            addGroup(
+                subsectionTitle(getString(R.string.learned_words)),
+                subsectionSubtitle(getString(R.string.learned_words_desc)),
+                learned
+            )
+        }
+    )
+}
+
+internal fun SettingsActivity.reloadDictionaries() {
+    KiboDictionaryLoader.reloadAllAsync(this)
+    markLeftOutAfterLoad()
+}
+
+/** Shows which dictionaries could not be loaded, once that is known. */
+private fun SettingsActivity.markLeftOutAfterLoad() {
+    val shown = KiboDictionaryLoader.leftOut
+    // The rows are only rebuilt for a change: the finger may be on one of their switches.
+    afterLoad { if (KiboDictionaryLoader.leftOut != shown) refreshImportedDictionaries() }
+}
+
+private fun SettingsActivity.afterLoad(block: () -> Unit) = KiboDictionaryLoader.runAfterLoad {
+    runOnUiThread { if (!isDestroyed) block() }
+}
+
+internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
+    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+    // A dictionary tagged with every language mixes them up ("pero" in Italian), so the dialog
+    // starts from the one it is for.
+    Triple(queryFileDisplayName(uri), bytes, ImportedDictionaries.languageOf(this, bytes))
+}) { file ->
+    if (file == null) {
+        showNotice(getString(R.string.dictionary_unreadable), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
+        return@inBackground
+    }
+    val (name, bytes, language) = file
+    showLanguageSelectionDialog(getString(R.string.assign_languages, name), setOf(language)) { langs ->
+        inBackground({
+            ImportedDictionaries.import(this, bytes, name, langs)?.also { reloadDictionaries() }
+        }) { imported ->
+            if (imported == null) {
+                val reason = if (name.endsWith(".dict", ignoreCase = true)) R.string.dictionary_unsupported else R.string.dictionary_unreadable
+                showNotice(getString(reason), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
+                return@inBackground
+            }
+            refreshImportedDictionaries()
+            afterLoad {
+                if (imported.fileName in KiboDictionaryLoader.leftOut) {
+                    showNotice(getString(R.string.dict_not_loaded), NoticeTone.ERROR, title = imported.displayName)
+                } else {
+                    showNotice(
+                        resources.getQuantityString(R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName),
+                        NoticeTone.SUCCESS,
+                        title = getString(R.string.dictionary_imported)
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun SettingsActivity.refreshImportedDictionaries() {
+    val list = importedDictionaries ?: return
+    list.removeAllViews()
+    val dictionaries = ImportedDictionaries.list(this)
+    if (dictionaries.isEmpty()) list.addView(emptyListLabel(getString(R.string.no_imported_dictionaries)))
+    for ((i, dictionary) in dictionaries.withIndex()) {
+        list.addView(createDictionaryRow(dictionary, i, dictionaries.size))
+    }
+}
+
+private fun SettingsActivity.createDictionaryRow(
+    dictionary: ImportedDictionary,
+    position: Int,
+    count: Int
+) = groupedRow(position, count).apply {
+    addView(createDictionarySummary(dictionary))
+    addView(smallButton(getString(R.string.lang)) {
+        showLanguageSelectionDialog(getString(R.string.languages_for, dictionary.displayName), dictionary.languages) { picked ->
+            ImportedDictionaries.setLanguages(context, dictionary.id, picked)
+            refreshImportedDictionaries()
+            reloadDictionaries()
+        }
+    }.margins { marginEnd = dp(6) })
+    addView(materialSwitch(dictionary.enabled) {
+        ImportedDictionaries.toggle(context, dictionary.id)
+        reloadDictionaries()
+    })
+    addView(iconButton(R.drawable.ic_set_close, getString(R.string.delete_item, dictionary.displayName)) {
+        ImportedDictionaries.delete(context, dictionary.id)
+        refreshImportedDictionaries()
+        reloadDictionaries()
+    }.margins { marginStart = dp(4) })
+}
+
+/** Its name, over how many words it holds and for which languages. */
+private fun SettingsActivity.createDictionarySummary(dictionary: ImportedDictionary) = column {
+    val words = resources.getQuantityString(R.plurals.words_count, dictionary.wordCount, dictionary.wordCount)
+    val notLoaded = dictionary.fileName in KiboDictionaryLoader.leftOut ||
+        (dictionary.isBinaryDict && dictionary.wordCount == 0)
+    val size = when {
+        notLoaded -> getString(R.string.dict_not_loaded)
+        !dictionary.isBinaryDict -> words
+        dictionary.wordCount > 0 -> "$words (.dict)"
+        // Not counted yet.
+        else -> getString(R.string.binary_dict)
+    }
+    layoutParams = stretched().apply { marginEnd = dp(8) }
+    addView(textView(dictionary.displayName, 15f, MEDIUM_FONT))
+    addView(textView(
+        "$size • ${dictionary.languages.joinToString(" · ")}", 12f,
+        color = if (notLoaded) errorColor() else uiColor(R.color.key_text)
+    ) { alpha = if (notLoaded) 1f else 0.65f })
+}
+
+internal fun SettingsActivity.showLanguageSelectionDialog(
+    title: String,
+    initialSelected: Set<String>,
+    onConfirm: (Set<String>) -> Unit
+) {
+    val langs = Languages.SUPPORTED.toTypedArray()
+    val checked = BooleanArray(langs.size) { idx -> langs[idx] in initialSelected }
+    lateinit var dialog: AlertDialog
+    // Apply waits for a language instead of failing after the dialog is gone.
+    fun syncApply() {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
+    }
+    dialog = AlertDialog.Builder(this)
+        .setTitle(title)
+        .setMultiChoiceItems(langs, checked) { _, which, isChecked ->
+            checked[which] = isChecked
+            syncApply()
+        }
+        .setPositiveButton(getString(R.string.apply)) { _, _ ->
+            onConfirm(langs.indices.filter { checked[it] }.map { langs[it] }.toSet())
+        }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
+    syncApply()
+}

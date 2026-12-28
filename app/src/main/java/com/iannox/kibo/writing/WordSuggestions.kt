@@ -1,0 +1,364 @@
+package com.iannox.kibo.writing
+
+import android.content.Context
+import android.text.format.DateFormat
+import com.iannox.kibo.KiboPrefs
+import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.WritingEngine
+import com.iannox.kibo.answers.Conversions
+import com.iannox.kibo.answers.Dates
+import com.iannox.kibo.answers.Reminders
+import com.iannox.kibo.answers.Sums
+import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.emoji.EmojiData
+import com.iannox.kibo.keyboard.FieldKind
+import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.learning.TrustStore
+import com.iannox.kibo.stickers.Stickers
+import com.iannox.kibo.words.PersonalWords
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.util.Locale
+
+/** What writing shows above the keys, and asks of them. Host tests, with no views, replace it. */
+interface WritingBar {
+    val lastGlideTrace: GlideSampleRecorder.Trace?
+    fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
+    /** Beside the words, by the names of their files. */
+    fun offerStickers(names: List<String>)
+    /** Beside them, for the phone's clock. */
+    fun offerReminder(reminder: Reminders.Reminder?)
+    fun removeSuggestion(word: String)
+    fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
+    fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
+    fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray>
+    fun clearLetterTaps()
+    fun updateShiftVisuals()
+}
+
+/**
+ * Keeps the suggestion bar in step with the text before the cursor: corrections and completions of
+ * the word there, a shortcut's text, or the words likely to come next.
+ */
+internal class WordSuggestions(
+    private val context: Context,
+    private val engine: WritingEngine,
+    private val bar: () -> WritingBar?,
+    private val glidedWord: GlidedWord,
+    /** Whether the user just took back this correction (second) of the word (first). */
+    private val isDeclined: (String, String) -> Boolean,
+    /** Whether the user keeps this word without the accent it seems to lack. */
+    private val keepsBare: (String) -> Boolean,
+    private val textBefore: () -> String,
+    private val textAfter: () -> String
+) {
+    var field = WritingField()
+
+    private var syncedBefore: String? = null
+    private var syncedLangs = emptyList<String>()
+    private var syncedCorrection: Correction? = null
+    private var followed: Pair<List<String>, String>? = null
+
+    /** What the bar shows of the last glide. */
+    private var glideReadings = emptyList<String>()
+    private var caseOffer: CaseOffer? = null
+
+    /** [text] is the word at the cursor in another case, offered while [before] is what comes before it. */
+    private class CaseOffer(val before: String, val text: String)
+
+    /** [text] takes the place of [original], the end of what is before the cursor. */
+    class Correction(val original: String, val text: String)
+
+    /** Makes the next [sync] recompute the bar. */
+    fun forget() {
+        syncedBefore = null
+        syncedLangs = emptyList()
+        syncedCorrection = null
+        caseOffer = null
+    }
+
+    /** The word is done, or gone: nothing to suggest until the next key. */
+    fun reset() {
+        forget()
+        glidedWord.clear()
+        bar()?.clearLetterTaps()
+        bar()?.offerStickers(emptyList())
+        bar()?.offerReminder(null)
+        bar()?.updateSuggestions(emptyList())
+    }
+
+    fun refresh() {
+        forget()
+        sync()
+    }
+
+    fun sync() {
+        val before = textBefore()
+        offerBeside(before)
+        if (field.literal) {
+            bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
+            return
+        }
+
+        val languages = KiboPrefs.getWritingLanguages(context)
+        // The app may tell only now of the letter typed before Shift.
+        if (caseOffer?.before == before) return
+        caseOffer = null
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        val word = TextScan.wordAtEnd(before)
+        // The bar keeps a glide's alternatives until its word gets its space.
+        val glided = glidedWord.ends(before)
+        followSentence(languages, if (glided) before else before.dropLast(word.length))
+        // Swipes follow the sentence even with no suggestions to show.
+        if (!KiboPrefs.SUGGESTIONS_ENABLED.get(context)) {
+            bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
+            return
+        }
+        if (glided) return
+
+        // Next words depend on the shift state too, and cost little: only typed words are cached.
+        if (word.isNotEmpty() && before == syncedBefore && languages == syncedLangs) return
+        syncedBefore = before
+        syncedLangs = languages
+        syncedCorrection = null
+
+        glidedWord.clear()
+        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
+        when {
+            shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
+            word.isEmpty() -> suggestAfterWord(before)
+            else -> suggestFor(word, before, languages)
+        }
+    }
+
+    private fun suggestAfterWord(before: String) {
+        bar()?.clearLetterTaps()
+        // Not only sums: "10 m2" ends with no word either.
+        val worked = workedOut(before)
+        bar()?.updateSuggestions(if (worked == null) nextWords(before) else listOfNotNull(worked.result.trim(), worked.equation?.trim()))
+    }
+
+    /** For the [word] being typed, at the end of [before]. */
+    private fun suggestFor(word: String, before: String, languages: List<String>) {
+        conversionSlots(word, before)?.let {
+            bar()?.updateSuggestions(it)
+            return
+        }
+
+        val predictions = predict(word, before)
+        val correction = correction(before) { predictions.firstOrNull() }
+        syncedCorrection = correction
+        val top = correction?.text ?: predictions.firstOrNull()
+
+        // As on Gboard: the typed word on the left, the word Space will write in the middle.
+        val finalSlots = if (top != null && !top.equals(word, ignoreCase = true)) {
+            (listOf(top, word) + predictions).distinctBy { it.lowercase() }.take(3)
+        } else {
+            predictions
+        }
+        // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
+        val emoji = if (field.kind == FieldKind.TEXT && KiboPrefs.EMOJI_SUGGESTIONS.get(context)) {
+            languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) }?.let { EmojiData.toned(context, it) }
+        } else {
+            null
+        }
+        val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
+        bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
+    }
+
+    /** What goes beside the words, by what is [before] the cursor. */
+    private fun offerBeside(before: String) {
+        bar()?.offerStickers(calledStickers(before))
+        bar()?.offerReminder(reminderEnding(before))
+    }
+
+    private fun reminderEnding(before: String): Reminders.Reminder? {
+        if (field.kind != FieldKind.TEXT || KiboPrefs.ALARMS.get(context) == KiboPrefs.ALARMS_NEVER) return null
+        return Reminders.endOf(before, LocalDateTime.now())
+    }
+
+    private fun calledStickers(before: String): List<String> {
+        if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !KiboPrefs.STICKER_SUGGESTIONS.get(context)) return emptyList()
+        // The start of a longer word is not the word.
+        if (textAfter().firstOrNull()?.isLetterOrDigit() == true) return emptyList()
+        return Stickers.calledBy(context, before).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
+    }
+
+    /** The words a swipe reads as, the one it wrote first. */
+    fun showGlided(readings: List<String>) {
+        val before = textBefore()
+        offerBeside(before)
+        caseOffer = null
+        glideReadings = readings
+        bar()?.updateSuggestions(conversionSlots(readings.first(), before) ?: readings, willAutoReplace = false)
+    }
+
+    /** The swiped word is now in the case of [like], and so are the others it may be swapped for. */
+    fun recaseGlided(like: String) {
+        glideReadings = glideReadings.map { TextCase.like(like, it) }
+    }
+
+    val offersCase: Boolean get() = caseOffer != null
+
+    fun isCaseOffer(word: String): Boolean = caseOffer?.text == word
+
+    /** Offers [text], the word at the cursor in another case. What Space would correct stays beside it. */
+    fun offerCase(text: String) {
+        val before = textBefore()
+        val correction = if (glidedWord.ends(before)) null else correctionOf(before)?.text
+        caseOffer = CaseOffer(before, text)
+        bar()?.updateSuggestions(listOfNotNull(text, correction).distinct(), willAutoReplace = false)
+    }
+
+    /** Back to what the bar showed before the offer. */
+    fun endCaseOffer() {
+        refresh()
+        if (glidedWord.ends(textBefore())) showGlided(glideReadings)
+    }
+
+    /** Once a word: what the sentence is in only matters with several languages, and changes with its words. */
+    private fun followSentence(languages: List<String>, recent: String) {
+        // The engine forgets the sentence when the languages change, so going back to them starts over.
+        val next = if (languages.size < 2) null else languages to recent
+        if (next == followed) return
+        followed = next
+        if (next != null) engine.safeFollowSentence(recent)
+    }
+
+    /**
+     * What ending the word [before] the cursor writes in its place, if anything. The one place that
+     * decides it: what the bar announced is what Space writes. Another [separator] may tell more.
+     */
+    fun correctionOf(before: String, separator: String = " "): Correction? {
+        val announced =
+            if (before == syncedBefore) syncedCorrection
+            else correction(before) { predict(TextScan.wordAtEnd(before), before).firstOrNull() }
+        return announced ?: accentBefore(separator, before)
+    }
+
+    /** "è li" may go on with "vedo"; "è li." does not. */
+    private fun accentBefore(separator: String, before: String): Correction? {
+        val word = TextScan.wordAtEnd(before)
+        if (!mayCorrect(word, before) || keepsBare(word) ||
+            !LateAccent.lacksBefore(separator, word, before, KiboPrefs.getWritingLanguages(context))
+        ) return null
+        return Correction(word, LateAccent.accented(word)).takeIf(::mayMake)
+    }
+
+    private fun mayCorrect(word: String, before: String): Boolean =
+        word.isNotEmpty() &&
+            field.autoCorrectAllowed &&
+            KiboPrefs.SUGGESTIONS_ENABLED.get(context) &&
+            KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
+            !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() }) &&
+            // "60 mph" is no misspelled word.
+            measureEnding(before) == null
+
+    private fun correction(before: String, best: () -> String?): Correction? {
+        val word = TextScan.wordAtEnd(before)
+        if (!mayCorrect(word, before)) return null
+        val isPronoun = isEnglishPronoun(word)
+        // A letter on its own is too little to correct, but for the accent it lacks ("non e").
+        val isBareE = word.equals("e", ignoreCase = true)
+        if (word.length < 2 && !isPronoun && !isBareE) return null
+        val better = best()?.takeIf {
+            (!isBareE || it.equals("è", ignoreCase = true)) && (isPronoun || AutoCorrections.changes(word, it))
+        }?.let { Correction(word, it) }?.takeIf(::mayMake)
+        return withLateAccent(before.dropLast(word.length), word, better?.text ?: word) ?: better
+    }
+
+    private fun mayMake(correction: Correction) =
+        !isDeclined(correction.original, correction.text) && TrustStore.corrections.mayWrite(context, correction.text)
+
+    /** [written], in place of [word], together with the word before it if it shows that one lacks its accent. */
+    private fun withLateAccent(before: String, word: String, written: String): Correction? {
+        val bare = LateAccent.lacking(before, written, KiboPrefs.getWritingLanguages(context)) ?: return null
+        if (keepsBare(bare.trimEnd())) return null
+        return Correction(bare + word, LateAccent.accented(bare) + written).takeIf {
+            mayMake(it) && !LearnedVocabulary.isRemoved(context, it.text)
+        }
+    }
+
+    /** English "i" on its own is always "I", as on Gboard. Beside Italian it may as well be the article. */
+    private fun isEnglishPronoun(word: String): Boolean {
+        if (word != "i") return false
+        val languages = KiboPrefs.getWritingLanguages(context)
+        return languages.first() == "EN" && "IT" !in languages
+    }
+
+    /** The other readings of what was typed where [rec] now stands. Two words have none. */
+    fun alternativesTo(rec: AutoCorrections.Record): List<String> {
+        if (' ' in rec.original) return emptyList()
+        return engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, 4).filter {
+            it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) && !it.equals(rec.original, ignoreCase = true)
+        }.take(2)
+    }
+
+    /** The readings of [word], which ends [before]. */
+    private fun predict(word: String, before: String): List<String> {
+        val prevWord = TextScan.wordContext(before, word.length)
+        val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
+        val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
+        return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
+    }
+
+    private val commaDecimals: Boolean get() = KiboPrefs.getActiveLanguage(context) != "EN"
+
+    /** The sum [before] the cursor ends with, for the bar to work out. */
+    private fun sumEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.SUMS.get(context)) return null
+        return Sums.endOf(before, commaDecimals)
+    }
+
+    /** The measure [before] the cursor ends with, for the bar to put in the other system. */
+    private fun conversionEnding(before: String): Sums.Sum? {
+        val setting = KiboPrefs.CONVERSIONS.get(context)
+        if (field.kind != FieldKind.TEXT || setting == KiboPrefs.CONVERT_NOTHING) return null
+        return Conversions.endOf(before, commaDecimals, toImperial = setting == KiboPrefs.CONVERT_BOTH_WAYS)
+    }
+
+    /** The day [before] the cursor ends with, for the bar to tell its date. */
+    private fun dateEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.DATES.get(context)) return null
+        return Dates.endOf(before, LocalDate.now(), KiboPrefs.getWritingLanguages(context), monthFirst = Locale.getDefault().country == "US")
+    }
+
+    /** The time somewhere else [before] the cursor ends with, for the bar to tell what it is here. */
+    private fun zoneEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.TIME_ZONES.get(context)) return null
+        return TimeZones.endOf(before, ZonedDateTime.now(), KiboPrefs.getWritingLanguages(context), DateFormat.is24HourFormat(context))
+    }
+
+    private fun measureEnding(before: String): Sums.Sum? = (conversionEnding(before) ?: dateEnding(before) ?: zoneEnding(before))
+        // The rest of "5 pound|s" would stay behind what takes its place.
+        ?.takeUnless { textAfter().firstOrNull()?.isLetter() == true }
+
+    /** The [word] a measure, a day or a time ends with stays first: only a pick converts it. */
+    private fun conversionSlots(word: String, before: String): List<String>? =
+        measureEnding(before)?.let { listOf(word, it.equation.orEmpty().trim(), it.result) }
+
+    /** What the bar worked out from the end of the text, if anything. */
+    fun workedOut(before: String): Sums.Sum? = sumEnding(before) ?: measureEnding(before)
+
+    private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }
+
+    /**
+     * Gboard-style next words once a word is done: after a space, or at the start of the text.
+     * Not in addresses, and not where the app asks for no personal learning.
+     */
+    private fun nextWords(before: String): List<String> {
+        if (!field.learningAllowed || field.kind != FieldKind.TEXT) return emptyList()
+        if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
+        val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
+        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), 3).map {
+            if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
+        }
+    }
+
+    private companion object {
+        /** More would leave the words no room. */
+        const val MAX_STICKERS = 2
+    }
+}

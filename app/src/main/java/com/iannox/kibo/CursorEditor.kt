@@ -166,12 +166,9 @@ internal class CursorEditor(
         val (start, end) = selection(ic) ?: return false
         // An editor that hands over only part of a long selection would lose the rest.
         if (end - start != selected.length) return false
-        ic.beginBatchEdit()
-        try {
+        ic.inBatch {
             ic.commitText(changed, 1)
             ic.setSelection(start, start + changed.length)
-        } finally {
-            ic.endBatchEdit()
         }
         // Selected backwards, it is held by its end, which moves with the length.
         if (anchor == end) anchor = start + changed.length
@@ -187,13 +184,10 @@ internal class CursorEditor(
         val after = ic.getTextAfterCursor(MARKS_WINDOW, 0)?.toString().orEmpty()
         val edit = TextFormat.toggle(before, selected, after, marks, style) ?: return false
         val from = start - edit.outside
-        ic.beginBatchEdit()
-        try {
+        ic.inBatch {
             if (edit.outside > 0) ic.setSelection(from, end + edit.outside)
             ic.commitText(edit.text, 1)
             ic.setSelection(from, from + edit.text.length)
-        } finally {
-            ic.endBatchEdit()
         }
         // The marks may start before the selection and end after it, and what holds it moves with them.
         anchor = when (anchor) {

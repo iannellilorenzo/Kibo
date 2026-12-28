@@ -83,15 +83,7 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
         return true
     }
 
-    private fun replaceSpaceWith(ic: InputConnection, text: String) {
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(1, 0)
-            ic.commitText(text, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
-    }
+    private fun replaceSpaceWith(ic: InputConnection, text: String) = ic.replaceAround(1, 0, text)
 
     private companion object {
         const val TOKEN_WINDOW = 48

@@ -141,13 +141,7 @@ internal class AutoCorrections(
         if (cursor != rec.end + rec.separator.length || ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) {
             return null
         }
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(expected.length, 0)
-            ic.commitText(if (keepSeparator) rec.original + rec.separator else rec.original, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.replaceAround(expected.length, 0, if (keepSeparator) rec.original + rec.separator else rec.original)
         records.removeLast()
         return rec
     }
@@ -173,8 +167,7 @@ internal class AutoCorrections(
         // text, so a cursor tapped mid-word would see a letter and add a space before the comma.
         val nextChar = ic.getTextAfterCursor(afterLen + 1, 0)?.getOrNull(afterLen)
 
-        ic.beginBatchEdit()
-        try {
+        ic.inBatch {
             ic.deleteSurroundingText(beforeLen, afterLen)
             when {
                 nextChar == ' ' -> {
@@ -190,8 +183,6 @@ internal class AutoCorrections(
                     endsWithSpace = false
                 }
             }
-        } finally {
-            ic.endBatchEdit()
         }
 
         records.remove(rec)

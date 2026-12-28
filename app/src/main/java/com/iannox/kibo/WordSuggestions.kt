@@ -113,19 +113,22 @@ internal class WordSuggestions(
 
         glidedWord.clear()
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
-        if (shortcutMatch != null) {
-            bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
-            return
+        when {
+            shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
+            word.isEmpty() -> suggestAfterWord(before)
+            else -> suggestFor(word, before, languages)
         }
+    }
 
-        if (word.isEmpty()) {
-            bar()?.clearLetterTaps()
-            // Not only sums: "10 m2" ends with no word either.
-            val worked = workedOut(before)
-            bar()?.updateSuggestions(if (worked == null) nextWords(before) else listOfNotNull(worked.result.trim(), worked.equation?.trim()))
-            return
-        }
+    private fun suggestAfterWord(before: String) {
+        bar()?.clearLetterTaps()
+        // Not only sums: "10 m2" ends with no word either.
+        val worked = workedOut(before)
+        bar()?.updateSuggestions(if (worked == null) nextWords(before) else listOfNotNull(worked.result.trim(), worked.equation?.trim()))
+    }
 
+    /** For the [word] being typed, at the end of [before]. */
+    private fun suggestFor(word: String, before: String, languages: List<String>) {
         conversionSlots(word, before)?.let {
             bar()?.updateSuggestions(it)
             return

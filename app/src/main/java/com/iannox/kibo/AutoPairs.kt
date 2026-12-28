@@ -51,13 +51,10 @@ internal class AutoPairs {
         }
         if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return false
         if (opener == closer && ic.getTextBeforeCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return false
-        ic.beginBatchEdit()
-        try {
+        ic.inBatch {
             ic.commitText(text, 1)
             // 0 leaves the cursor before the closer.
             ic.commitText(closer.toString(), 0)
-        } finally {
-            ic.endBatchEdit()
         }
         if (open.size >= MAX_TRACKED) open.removeFirst()
         open.addLast(pair)

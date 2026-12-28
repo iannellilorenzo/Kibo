@@ -277,62 +277,57 @@ internal class WordWriter(
      */
     private fun handleWordEndWithAutoCorrect(separator: String, correct: Boolean = true): Boolean {
         val ic = connection() ?: return false
-        val languages = KiboPrefs.getWritingLanguages(context)
         val before = textBefore()
         val (typed, token) = wordAndToken(before)
-        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         val prevWord = if (field.learningAllowed) previousWord(token.length) else ""
-        val blockedWord = learning.insistedWord
-        if (shortcutMatch != null) {
-            learning.dropUndoneCorrection()
-            ic.beginBatchEdit()
-            try {
-                ic.deleteSurroundingText(token.length, 0)
-                ic.commitText(shortcutMatch.word + separator, 1)
-            } finally {
-                ic.endBatchEdit()
-            }
-            learning.onWritten(prevWord, shortcutMatch.word, WordLearning.PICKED)
-            learning.count(Stat.WORDS)
-            suggestions.reset()
+        shortcutFor(token)?.let {
+            expandShortcut(ic, token, it.word, separator, prevWord)
             return true
         }
 
+        val insisted = typed == learning.insistedWord
         // Decided before an undone correction is settled, as the bar did. On a correction made already
         // the bar offers its original instead: the word stays.
         val correction = if (correct && corrections.active == null) suggestions.correctionOf(before, separator) else null
         val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
         if (correction != null) {
-            val cursorBefore = cursorIn(ic) ?: -1
-            val original = correction.original
-            val top = correction.text
-            val styledTop = styleCorrection(top, original)
-            val wordBefore = if (original == typed) prevWord else previousWord(original.length)
-
-            ic.beginBatchEdit()
-            try {
-                ic.deleteSurroundingText(original.length, 0)
-                ic.commitText(styledTop, 1)
-                ic.commitText(separator, 1)
-            } finally {
-                ic.endBatchEdit()
-            }
-
-            if (cursorBefore >= original.length) {
-                corrections.add(original, top, wordBefore, separator, start = cursorBefore - original.length)
-                undoArmed = true
-            }
-
-            learning.settleDeletedGlide(wordBefore, top)
-            learning.onChosenWritten(wordBefore, top, WordLearning.CORRECTED)
-            suggestions.reset()
+            val wordBefore = if (correction.original == typed) prevWord else previousWord(correction.original.length)
+            writeCorrection(ic, correction, separator, wordBefore)
             return true
         }
 
-        if (!insideToken) learnTyped(typed, prevWord, insisted = typed == blockedWord)
+        if (!insideToken) learnTyped(typed, prevWord, insisted)
         suggestions.reset()
         return false
+    }
+
+    private fun shortcutFor(token: String) = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context))
+
+    private fun expandShortcut(ic: InputConnection, token: String, word: String, separator: String, prevWord: String) {
+        learning.dropUndoneCorrection()
+        ic.replaceAround(token.length, 0, word + separator)
+        learning.onWritten(prevWord, word, WordLearning.PICKED)
+        learning.count(Stat.WORDS)
+        suggestions.reset()
+    }
+
+    private fun writeCorrection(ic: InputConnection, correction: WordSuggestions.Correction, separator: String, wordBefore: String) {
+        val original = correction.original
+        val cursorBefore = cursorIn(ic) ?: -1
+        val styled = styleCorrection(correction.text, original)
+        ic.inBatch {
+            ic.deleteSurroundingText(original.length, 0)
+            ic.commitText(styled, 1)
+            ic.commitText(separator, 1)
+        }
+        if (cursorBefore >= original.length) {
+            corrections.add(original, correction.text, wordBefore, separator, start = cursorBefore - original.length)
+            undoArmed = true
+        }
+        learning.settleDeletedGlide(wordBefore, correction.text)
+        learning.onChosenWritten(wordBefore, correction.text, WordLearning.CORRECTED)
+        suggestions.reset()
     }
 
     /** [insisted]: kept after undoing its correction. It is no slip, so one use is enough to know it by. */
@@ -364,7 +359,7 @@ internal class WordWriter(
         val insisted = typed == learning.insistedWord
         val spaceKeepsIt = suggestions.correctionOf(before) == null
         learning.settleUndoneCorrection(typed)
-        val isShortcut = PersonalWords.matchShortcut(context, token, KiboPrefs.getWritingLanguages(context)) != null
+        val isShortcut = shortcutFor(token) != null
         if (insisted || !isShortcut && spaceKeepsIt) {
             learnTyped(typed, previousWord(token.length), insisted)
         } else if (typed.isNotEmpty()) {
@@ -487,13 +482,10 @@ internal class WordWriter(
         if (!(start + rest).equals(recased, ignoreCase = true)) return suggestions.refresh()
         val cursor = cursorIn(ic)
         val glided = rest.isEmpty() && glidedWord.isAtCursor(ic)
-        ic.beginBatchEdit()
-        try {
+        ic.inBatch {
             ic.deleteSurroundingText(start.length, rest.length)
             ic.commitText(recased, 1)
             if (rest.isNotEmpty() && cursor != null) ic.setSelection(cursor, cursor)
-        } finally {
-            ic.endBatchEdit()
         }
         if (glided) {
             glidedWord.onRecased(recased)
@@ -528,14 +520,17 @@ internal class WordWriter(
             glidedWord.swap(ic, chosenWord)?.let { learning.onGlideSwapped(it, chosenWord) }
             return
         }
-        val languages = KiboPrefs.getWritingLanguages(context)
+        writePicked(ic, before, chosenWord)
+    }
+
+    /** [chosenWord], picked from the bar, takes the place of what it was offered for at the end of [before]. */
+    private fun writePicked(ic: InputConnection, before: String, chosenWord: String) {
         val (typed, token) = wordAndToken(before)
-        val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         // The bar may offer to correct the word before too.
         val ofBoth = suggestions.correctionOf(before)?.takeIf { ' ' in it.original }
         if (chosenWord == ofBoth?.text?.substringAfterLast(' ')) learning.keepBare(ofBoth.original.substringBefore(' '))
         val replaced = when (chosenWord) {
-            shortcutMatch?.word -> token.length
+            shortcutFor(token)?.word -> token.length
             ofBoth?.text -> ofBoth.original.length
             else -> typed.length
         }
@@ -548,13 +543,7 @@ internal class WordWriter(
         // The space already there becomes the word's own, so the next key finds the text as after any pick.
         val removed = if (next == ' ') rest + 1 else rest
 
-        ic.beginBatchEdit()
-        try {
-            if (replaced + removed > 0) ic.deleteSurroundingText(replaced, removed)
-            ic.commitText(if (takesSpace) "$chosenWord " else chosenWord, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.replaceAround(replaced, removed, if (takesSpace) "$chosenWord " else chosenWord)
         learning.settleUndoneCorrection(chosenWord)
         learning.settleDeletedGlide(prevWord, chosenWord)
         learning.restoreIfRemoved(chosenWord)
@@ -571,13 +560,7 @@ internal class WordWriter(
     /** Puts the [result] of a sum or a conversion in the place of [written], which ends the text before the cursor. */
     private fun writeOver(written: String, result: String) {
         val ic = connection() ?: return
-        ic.beginBatchEdit()
-        try {
-            if (written.isNotEmpty()) ic.deleteSurroundingText(written.length, 0)
-            ic.commitText(result, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.replaceAround(written.length, 0, result)
         suggestions.reset()
         softSpaces.clear()
     }
@@ -592,13 +575,7 @@ internal class WordWriter(
         if (word.isNotEmpty()) learning.count(Stat.WORDS)
         if (word.length >= 2) learning.onWritten(previousWord(typed.length), word, WordLearning.TYPED)
         val removed = if (after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
-        ic.beginBatchEdit()
-        try {
-            if (removed > 0) ic.deleteSurroundingText(0, removed)
-            ic.commitText("$rest $emoji ", 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.replaceAround(0, removed, "$rest $emoji ")
         KiboPrefs.recordRecentEmoji(context, emoji)
         suggestions.reset()
         softSpaces.inserted(emoji)

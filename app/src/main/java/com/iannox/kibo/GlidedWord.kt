@@ -21,12 +21,7 @@ internal class GlidedWord {
         val before = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
         val needsSpace = before != null && (before.isLetterOrDigit() || before in TextScan.WORD_END_PUNCTUATION)
         // A batch of its own: each glided word is one undo step.
-        ic.beginBatchEdit()
-        try {
-            ic.commitText(if (needsSpace) " $word" else word, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.inBatch { ic.commitText(if (needsSpace) " $word" else word, 1) }
         return Glide(prevWord, word, readings).also { waiting = it }
     }
 
@@ -38,13 +33,7 @@ internal class GlidedWord {
     /** Puts [word] in place of the one at the cursor, which is returned; the new one waits in turn. */
     fun swap(ic: InputConnection, word: String): Glide? {
         val replaced = atCursor(ic) ?: return null
-        ic.beginBatchEdit()
-        try {
-            ic.deleteSurroundingText(replaced.word.length, 0)
-            ic.commitText(word, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
+        ic.replaceAround(replaced.word.length, 0, word)
         waiting = Glide(replaced.prevWord, word, replaced.readings)
         return replaced
     }

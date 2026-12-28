@@ -79,6 +79,7 @@ one each sentence is in. It can also remember a language for each app.
 - **Conversions:** write a measure in miles, pounds or °F and its metric value is a tap away, or the other way
   around if you like.
 - **Dates:** write "next Friday" or "in 3 weeks" and the bar has the date, to put in its place or after it.
+- **Time zones:** write "3 pm in New York" and the bar has the time where you are.
 - **Formatting:** select text in WhatsApp, Telegram and similar apps and put it in bold, italic or
   strikethrough with a tap. The same three can stay in the toolbar, for the word at the cursor.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
@@ -92,6 +93,8 @@ one each sentence is in. It can also remember a language for each app.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
   Hold a clip to open its link, call its number, write to its address or see the place on a map.
+- **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
+- **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
 - **Retouch:** hold a picture in the clipboard to crop it, cover what is private, and add arrows, lines and words before
   you send it. What is cropped or covered is not in the new picture, and the original stays as it was.

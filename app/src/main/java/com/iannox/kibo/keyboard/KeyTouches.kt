@@ -24,7 +24,7 @@ internal class KeyTouches(
     val letterTaps = LetterTaps()
 
     private val held = HeldKeys()
-    val anyFingerDown get() = held.fingers > 0
+    val anyFingerDown get() = held.fingers > 0 || slide.isActive
 
     /**
      * The finger on the bar is on a suggestion. A space or a period held since before belongs after
@@ -48,7 +48,8 @@ internal class KeyTouches(
     private val tools = KeyToolGestures(keyboard, timer, ::onToolHeld)
 
     // Holding ?123 opens the numpad; a quick tap still goes to symbols, on release.
-    private val symbolsHold = PointerHold(timer) { keyboard.openNumpad() }
+    private val symbolsHold = PointerHold(timer, ::openNumpad)
+    private val slide = KeySlide(keyboard) { corner.showPreview(it) }
 
     private var longPressKey = -1
     private var longPressPointer = -1
@@ -60,6 +61,7 @@ internal class KeyTouches(
         tools.reloadPreferences(context)
         corner.reloadPreferences(context)
         backspace.reloadPreferences(context)
+        slide.reloadPreferences(context)
         trackpad.speedPct = FeedbackSettings.TRACKPAD_SPEED_PCT.get(context)
         glideEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context)
         longPressMs = FeedbackSettings.LONG_PRESS_DELAY_MS.get(context).toLong()
@@ -70,6 +72,12 @@ internal class KeyTouches(
         if (tool == KeyboardTool.TRACKPAD) return startTrackpad()
         cancel()
         keyboard.runGesture(tool, held = true)
+    }
+
+    private fun openNumpad() {
+        val finger = held.firstFinger()
+        keyboard.openNumpad()
+        if (slide.fromSymbols && finger != -1) slide.start(finger)
     }
 
     private fun startTrackpad() {
@@ -91,6 +99,7 @@ internal class KeyTouches(
         if (actsOnRelease(touchedCode)) return holdForRelease(pointerId, touched, x, y, time)
         // Shift then stays as it is: it was pressed for the text, not for the next letter.
         if (!anyFingerDown && touchedCode == KrustBridge.KEY_SHIFT && keyboard.changeSelectionCase()) {
+            slide.cancel()
             return press(pointerId, touched, x, y, deletes = false)
         }
 
@@ -106,6 +115,7 @@ internal class KeyTouches(
 
         // Counted only now: a command that rebuilt the page let go of every finger.
         val alone = held.fingers == 1
+        if (alone && code == KrustBridge.KEY_SHIFT) slide.awaitFromShift(pointerId, x, y) else slide.cancel()
         val onLetter = !keyboard.numpadOpen && engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS &&
             code > 0 && code.toChar().isLetter()
         tools.await(pointerId, key, x, y, time, alone)
@@ -131,7 +141,9 @@ internal class KeyTouches(
         keyboard.click(code)
         keyboard.hidePreview()
         tools.await(pointerId, key, x, y, time, alone = held.fingers == 1)
+        slide.cancel()
         if (opensSymbols(code)) {
+            if (held.fingers == 1) slide.awaitFromSymbols(pointerId, x, y)
             // A swipe up on it must not turn into a hold halfway.
             val slopDp = if (tools.awaitsSwipeOf(pointerId)) 10 else 48
             symbolsHold.start(pointerId, x, y, numpadHoldMs, keyboard.px(slopDp))
@@ -175,9 +187,12 @@ internal class KeyTouches(
         val x = finger.x
         val y = finger.y
         if (trackpad.isActive) return trackpad.move(pointerId, x, y)
+        if (slide.follows(pointerId)) return slide.move(x, y)
         tools.move(finger)
         corner.move(finger)
-        if (pointerId == symbolsHold.pointerId) {
+        if (slide.startsAt(pointerId, held[pointerId], x, y) && !tools.maySwipe(finger)) {
+            startSlide(pointerId, finger.time)
+        } else if (pointerId == symbolsHold.pointerId) {
             symbolsHold.move(pointerId, x, y)
         } else if (altKeys.isShowing && pointerId == altKeys.pointerId) {
             if (altKeys.select(x, y)) keyboard.haptic(HapticFeedbackConstants.CLOCK_TICK)
@@ -193,6 +208,33 @@ internal class KeyTouches(
         }
     }
 
+    private fun startSlide(pointerId: Int, time: Long) {
+        val key = held[pointerId]
+        val opensPage = opensSymbols(keyboard.codeOf(key))
+        release(pointerId)
+        // ?123 waited for its finger to lift. Shift acted at once, but one already on it turned off.
+        if (opensPage || engine.getShiftState() == KrustBridge.SHIFT_OFF) {
+            dispatch(EngineCommand(engine.onPointerDown(pointerId, keyboard.keyCenterX(key), keyboard.keyCenterY(key), time)))
+        }
+        slide.start(pointerId)
+    }
+
+    private fun endSlide() {
+        val x = slide.x
+        val y = slide.y
+        val code = keyboard.codeOf(slide.finish())
+        keyboard.hidePreview()
+        if (code > 0) {
+            keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            keyboard.click(code)
+            if (KeyboardLayouts.isLetterKey(code.toChar())) recordTap(x, y)
+            val onLetters = !keyboard.numpadOpen && engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
+            keyboard.numpadOpen = false
+            dispatch(EngineCommand(if (onLetters) engine.onDirectChar(Character.toUpperCase(code)) else engine.onSlidChar(code)))
+        }
+        if (!anyFingerDown) keyboard.allLifted()
+    }
+
     private fun startGlide(pointerId: Int) {
         letterTaps.removeLast()
         keyboard.hidePreview()
@@ -204,6 +246,10 @@ internal class KeyTouches(
 
     fun up(pointerId: Int, x: Float, y: Float, time: Long) {
         if (trackpad.isActive) return trackpad.lift(pointerId)
+        if (slide.follows(pointerId)) {
+            slide.move(x, y)
+            return endSlide()
+        }
         // Read first: writing an alternate may put another page, and another key, in this one's place.
         val key = held[pointerId]
         val code = keyboard.codeOf(key)
@@ -311,6 +357,7 @@ internal class KeyTouches(
      * waits for its release, which was pressed before.
      */
     fun finishPage() {
+        if (slide.isActive) return endSlide()
         val onLetters = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS
         finish { _, code -> actsOnRelease(code) || !onLetters && code > 0 }
     }
@@ -331,6 +378,7 @@ internal class KeyTouches(
     /** Lets go of every finger, writing nothing more. */
     fun cancel() {
         trackpad.end()
+        slide.cancel()
         keyboard.hidePreview()
         altKeys.dismiss()
         cancelLongPress()

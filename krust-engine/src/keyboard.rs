@@ -491,7 +491,7 @@ impl KeyboardState {
 
         let lifted = self.pending.take_if(|p| p.pointer_id == pointer_id);
         match lifted.and_then(|p| char::from_u32(p.code as u32)) {
-            Some(raw_ch) => self.commit_char(raw_ch, true),
+            Some(raw_ch) => self.commit_char(raw_ch, true).pack(),
             None => Command::NONE.pack(),
         }
     }
@@ -505,12 +505,19 @@ impl KeyboardState {
     /// A character typed from outside the keys (an accent from the popup, a swipe-up), as is.
     pub(crate) fn direct_char(&mut self, codepoint: i32) -> i64 {
         match char::from_u32(codepoint as u32) {
-            Some(raw_ch) => self.commit_char(raw_ch, false),
+            Some(raw_ch) => self.commit_char(raw_ch, false).pack(),
             None => Command::NONE.pack(),
         }
     }
 
-    fn commit_char(&mut self, raw_ch: char, apply_case: bool) -> i64 {
+    /// A character of another page a finger slid to from the letters, which come back.
+    pub(crate) fn slid_char(&mut self, codepoint: i32) -> i64 {
+        self.layout_mode = LAYOUT_LETTERS;
+        let cmd = char::from_u32(codepoint as u32).map_or(Command::NONE, |raw_ch| self.commit_char(raw_ch, false));
+        Command { refresh_ui: true, ..cmd }.pack()
+    }
+
+    fn commit_char(&mut self, raw_ch: char, apply_case: bool) -> Command {
         let (ch, refresh_ui, refresh_shift) = self.process_char_commit(raw_ch, apply_case);
         Command {
             payload: ch as u32,
@@ -518,7 +525,6 @@ impl KeyboardState {
             refresh_shift,
             ..Command::new(ACTION_COMMIT_CHAR)
         }
-        .pack()
     }
 
     fn drop_pending(&mut self, pointer_id: i32) {

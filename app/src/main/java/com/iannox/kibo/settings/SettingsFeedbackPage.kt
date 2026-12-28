@@ -44,6 +44,10 @@ internal fun SettingsActivity.createFeedbackCard(): View {
             titledSection(R.string.gestures, R.string.gestures_desc, topDp = 0),
             *KeyGesture.entries.map(::createGestureRow).toTypedArray()
         )
+        addGroup(
+            switchRow(R.string.slide_symbols, R.string.slide_symbols_desc, FeedbackSettings.SLIDE_SYMBOLS),
+            switchRow(R.string.slide_shift, R.string.slide_shift_desc, FeedbackSettings.SLIDE_SHIFT)
+        )
         addGroup(sliderRow(R.string.trackpad_speed, R.string.trackpad_speed_desc, FeedbackSettings.TRACKPAD_SPEED_PCT, "%", step = 10))
         addGroup(sliderRow(R.string.long_press_delay, R.string.long_press_delay_desc, FeedbackSettings.LONG_PRESS_DELAY_MS, "ms"))
         addGroup(sliderRow(R.string.numpad_long_press_delay, R.string.numpad_long_press_delay_desc, FeedbackSettings.NUMPAD_LONG_PRESS_MS, "ms"))

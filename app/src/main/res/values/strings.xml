@@ -781,6 +781,10 @@
     <string name="gesture_swipe_enter">Swipe up on Enter</string>
     <string name="gesture_swipe_symbols">Swipe up on ?123</string>
     <string name="gesture_nothing">Nothing</string>
+    <string name="slide_symbols">Slide from ?123 to a symbol</string>
+    <string name="slide_symbols_desc">Without lifting the finger: the symbol you lift it from is written, and the letters come back. Hold ?123 first to do the same with a number</string>
+    <string name="slide_shift">Slide from Shift to a letter</string>
+    <string name="slide_shift_desc">Writes it as a capital, in a single movement</string>
     <string name="delete_word">Delete the whole word</string>
     <string name="image">Image</string>
     <string name="enter">Enter</string>

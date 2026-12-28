@@ -117,6 +117,15 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onDirectChar(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_onSlidChar(
+    _env: JNIEnv,
+    _class: JClass,
+    codepoint: jint,
+) -> jlong {
+    state().slid_char(codepoint)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getAlternates(
     env: JNIEnv,
     _class: JClass,

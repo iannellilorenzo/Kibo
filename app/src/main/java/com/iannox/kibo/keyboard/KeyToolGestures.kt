@@ -45,6 +45,12 @@ internal class KeyToolGestures(private val keyboard: TouchedKeyboard, timer: Tim
 
     fun awaitsSwipeOf(pointerId: Int) = pointerId == swipe.pointerId
 
+    /** Whether [finger] may still turn out to swipe up. */
+    fun maySwipe(finger: FingerMove) = awaitsSwipeOf(finger.pointerId) && swipe.mayComplete(finger.time, widthOf(swipe.keyIdx))
+
+    // Narrower than the space bar: aside, a finger on it moves the cursor.
+    private fun widthOf(key: Int) = minOf(keyboard.keyWidth(key), keyboard.keyHeight(key))
+
     fun move(finger: FingerMove) {
         hold.move(finger.pointerId, finger.x, finger.y)
         if (awaitsSwipeOf(finger.pointerId)) swipe.track(finger)
@@ -56,9 +62,7 @@ internal class KeyToolGestures(private val keyboard: TouchedKeyboard, timer: Tim
     fun endSwipe(pointerId: Int, key: Int, x: Float, y: Float, time: Long, alone: Boolean): ToolAction? {
         if (!awaitsSwipeOf(pointerId)) return null
         swipe.disarm()
-        // Narrower than the space bar: aside, a finger on it moves the cursor.
-        val width = minOf(keyboard.keyWidth(key), keyboard.keyHeight(key))
-        return swipedTool.takeIf { alone && swipe.completesAt(x, y, time, width, keyboard.keyHeight(key)) }
+        return swipedTool.takeIf { alone && swipe.completesAt(x, y, time, widthOf(key), keyboard.keyHeight(key)) }
     }
 
     fun forgetSwipe() = swipe.disarm()

@@ -245,3 +245,14 @@ fn direct_characters_keep_their_case() {
     let typed = kb.direct_char('à' as i32);
     assert_eq!((action(typed), payload(typed)), (ACTION_COMMIT_CHAR, 'à' as u32));
 }
+
+#[test]
+fn a_character_slid_to_brings_the_letters_back() {
+    let mut kb = keyboard();
+    kb.shift_state = SHIFT_CAPS;
+    tap(&mut kb, KEY_TO_SYMBOLS, 0);
+    let slid = kb.slid_char('#' as i32);
+    assert_eq!((action(slid), payload(slid)), (ACTION_COMMIT_CHAR, '#' as u32));
+    assert!(has(slid, FLAG_REFRESH_UI));
+    assert_eq!((kb.layout_mode, kb.shift_state), (LAYOUT_LETTERS, SHIFT_CAPS));
+}

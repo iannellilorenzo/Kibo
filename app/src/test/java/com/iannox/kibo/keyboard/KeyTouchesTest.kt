@@ -115,6 +115,10 @@ class KeyTouchesTest {
             }
             return command(KrustBridge.ACTION_COMMIT_CHAR, codepoint, refresh)
         }
+        override fun onSlidChar(codepoint: Int): Long {
+            layout = KrustBridge.LAYOUT_LETTERS
+            return command(KrustBridge.ACTION_COMMIT_CHAR, codepoint, REFRESH_UI)
+        }
         override fun getLayoutMode() = layout
         override fun getShiftState() = shift
     }
@@ -639,6 +643,136 @@ class KeyTouchesTest {
         clock.pass(60)
         move(from by (3f to -60f))
         up(from by (3f to -110f))
+    }
+
+    @Test
+    fun aFingerSlidFromSymbolsWritesOneAndTheLettersComeBack() {
+        val (first, second) = at('a') to at('s')
+        down(at(KrustBridge.KEY_TO_SYMBOLS))
+        move(first)
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+        assertTrue(touches.anyFingerDown)
+        move(second)
+        assertEquals("#", keyboard.preview)
+        assertEquals(1, keyboard.pressed.size)
+        up(second)
+        assertEquals("#", typed())
+        assertEquals(KrustBridge.LAYOUT_LETTERS, engine.layout)
+        assertNothingHeld()
+        type("a")
+        assertEquals("#a", typed())
+    }
+
+    @Test
+    fun aFingerSlidToNoCharacterStaysOnTheSymbols() {
+        val symbols = at(KrustBridge.KEY_TO_SYMBOLS)
+        val letter = at('a')
+        for (end in listOf(symbols by (100f to 0f), symbols by (200f to 0f), symbols by (0f to -2_000f))) {
+            engine.layout = KrustBridge.LAYOUT_LETTERS
+            down(symbols)
+            move(letter)
+            move(end)
+            up(end)
+            assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+            assertNothingHeld()
+        }
+        assertEquals("", typed())
+    }
+
+    @Test
+    fun aFingerSlidOnTheNumpadWritesADigit() {
+        val symbols = at(KrustBridge.KEY_TO_SYMBOLS)
+        down(symbols)
+        clock.pass(400)
+        assertTrue(keyboard.numpadOpen)
+        val digit = at('7')
+        move(symbols by (5f to -5f))
+        move(digit)
+        up(digit)
+        assertEquals("7", typed())
+        assertFalse(keyboard.numpadOpen)
+        assertNothingHeld()
+        down(symbols)
+        clock.pass(400)
+        up(symbols by (5f to 5f))
+        assertEquals("only held", "7", typed())
+        assertTrue(keyboard.numpadOpen)
+        assertNothingHeld()
+    }
+
+    @Test
+    fun anotherFingerWritesTheSymbolSlidToFirst() {
+        val (symbol, letter) = at('s') to at('c')
+        down(at(KrustBridge.KEY_TO_SYMBOLS))
+        move(at('a'))
+        move(symbol)
+        touches.finishPage()
+        down(letter, 1)
+        up(symbol)
+        up(letter, 1)
+        assertEquals("#c", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aFingerSlidFromShiftWritesACapital() {
+        for (shift in listOf(KrustBridge.SHIFT_OFF, KrustBridge.SHIFT_ONCE)) {
+            keyboard.text.clear()
+            engine.shift = shift
+            down(at(KrustBridge.KEY_SHIFT))
+            if (shift == KrustBridge.SHIFT_ONCE) engine.shift = KrustBridge.SHIFT_OFF
+            move(at('a'))
+            assertEquals("the keys show it", KrustBridge.SHIFT_ONCE, engine.shift)
+            move(at('s'))
+            up(at('s'))
+            type("i")
+            assertEquals("Si", typed())
+            assertTaps("si", "si".map { at(it) })
+            assertNothingHeld()
+            touches.letterTaps.clear()
+        }
+    }
+
+    @Test
+    fun aHandThatHoldsShiftSlidesNowhere() {
+        down(at(KrustBridge.KEY_SHIFT), 0)
+        down(at('a'), 1)
+        up(at('a'), 1)
+        move(at('s'), finger = 0)
+        up(at('s'), 0)
+        assertEquals("A", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun slidingCanBeTurnedOff() {
+        set(FeedbackSettings.SLIDE_SYMBOLS, false)
+        set(FeedbackSettings.SLIDE_SHIFT, false)
+        down(at(KrustBridge.KEY_SHIFT))
+        move(at('a'))
+        up(at('a'))
+        val symbols = at(KrustBridge.KEY_TO_SYMBOLS)
+        val letter = at('a')
+        down(symbols)
+        move(letter)
+        up(letter)
+        assertEquals("", typed())
+        assertEquals(KrustBridge.LAYOUT_SYMBOLS, engine.layout)
+    }
+
+    @Test
+    fun aSwipeUpOnSymbolsIsStillAToolWhileAFingerGoingAsideSlides() {
+        assign(KeyGesture.SWIPE_SYMBOLS, KeyboardTool.EMOJI)
+        val symbols = at(KrustBridge.KEY_TO_SYMBOLS)
+        swipeUp(symbols)
+        assertEquals(listOf("EMOJI swiped"), keyboard.events)
+        val letter = at('d')
+        down(symbols)
+        clock.pass(60)
+        move(letter)
+        up(letter)
+        assertEquals("#", typed())
+        assertNothingHeld()
     }
 
     @Test

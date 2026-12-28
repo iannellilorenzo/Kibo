@@ -29,6 +29,7 @@ interface TouchEngine {
     fun onPointerUp(pointerId: Int): Long
     fun onPointerCancel()
     fun onDirectChar(codepoint: Int): Long
+    fun onSlidChar(codepoint: Int): Long
     fun getLayoutMode(): Int
     fun getShiftState(): Int
 }
@@ -104,6 +105,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external override fun onPointerUp(pointerId: Int): Long
     external override fun onPointerCancel()
     external override fun onDirectChar(codepoint: Int): Long
+    external override fun onSlidChar(codepoint: Int): Long
     external override fun getAlternates(code: Int): String
     external override fun getLayoutMode(): Int
     external override fun getShiftState(): Int

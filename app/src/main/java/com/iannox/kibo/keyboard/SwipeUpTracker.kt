@@ -48,10 +48,12 @@ internal class SwipeUpTracker {
     /** Whether lifting at ([x], [y]) at [time] completes a swipe up off a [keyWidth] x [keyHeight] key. */
     fun completesAt(x: Float, y: Float, time: Long, keyWidth: Int, keyHeight: Int): Boolean {
         val rise = downY - y
-        return time - downTime <= MAX_MS &&
-            rise >= keyHeight * 0.6f && rise <= keyHeight * 2.5f &&
-            maxOf(maxDx, abs(x - downX)) <= keyWidth * 0.35f
+        track(x)
+        return mayComplete(time, keyWidth) && rise >= keyHeight * 0.6f && rise <= keyHeight * 2.5f
     }
+
+    /** Whether it went straight and quick so far. */
+    fun mayComplete(time: Long, keyWidth: Int) = time - downTime <= MAX_MS && maxDx <= keyWidth * 0.35f
 
     companion object {
         // Longer than this, a swipe up is a slow glide rather than a flick.

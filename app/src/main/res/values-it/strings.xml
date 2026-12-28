@@ -780,6 +780,10 @@
     <string name="gesture_swipe_enter">Swipe verso l\'alto su Invio</string>
     <string name="gesture_swipe_symbols">Swipe verso l\'alto su ?123</string>
     <string name="gesture_nothing">Niente</string>
+    <string name="slide_symbols">Scivola da ?123 a un simbolo</string>
+    <string name="slide_symbols_desc">Senza alzare il dito: il simbolo su cui lo alzi viene scritto e tornano le lettere. Tieni prima premuto ?123 per fare lo stesso con un numero</string>
+    <string name="slide_shift">Scivola da Shift a una lettera</string>
+    <string name="slide_shift_desc">La scrive maiuscola, con un solo movimento</string>
     <string name="delete_word">Elimina tutta la parola</string>
     <string name="image">Immagine</string>
     <string name="enter">Invio</string>

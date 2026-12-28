@@ -27,6 +27,30 @@ class QrCodeTest {
     }
 
     @Test
+    fun codesWithAPictureMendMore() {
+        val full = listOf(
+            7, 14, 24, 34, 44, 58, 64, 84, 98, 119, 137, 155, 177, 194, 220, 250, 280, 310, 338, 382, 403, 439, 461, 511, 535
+        )
+        val all = MessageDigest.getInstance("SHA-256")
+        for ((i, length) in full.withIndex()) {
+            val code = QrCode.of(textOf(length), QrCode.Mending.MOST)!!
+            assertEquals(21 + 4 * i, code.size)
+            all.update(code.rows().joinToString("\n").toByteArray())
+        }
+        assertNull(QrCode.of(textOf(536), QrCode.Mending.MOST))
+        assertEquals("34efa896a6cbb40ce084b881b79c6dd69427a6083f9b780b44b9ec8d49c9a859", all.digest().joinToString("") { "%02x".format(it) })
+    }
+
+    /** Not so much that no reader could mend it, nor so little that nothing would be seen there. */
+    @Test
+    fun aPictureCoversWhatCanBeMended() {
+        for ((length, side) in listOf(7 to 5, 24 to 7, 58 to 13, 98 to 17, 535 to 39)) {
+            assertEquals(side, QrCode.of(textOf(length), QrCode.Mending.MOST)!!.coverable)
+        }
+        assertEquals(3, QrCode.of("ciao")!!.coverable)
+    }
+
+    @Test
     fun aTextTakesTheSmallestThatHoldsIt() {
         assertEquals(21, QrCode.of("ciao")!!.size)
         assertEquals(25, QrCode.of(textOf(15))!!.size)

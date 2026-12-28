@@ -523,6 +523,7 @@ class KiboImeService : InputMethodService() {
         reloadKeyboard()
         keyboardView?.setSelectionModeVisual(false)
         turned?.page?.let { keyboardView?.reopen(it) }
+        ComingBack.take()?.let { keyboardView?.goBackTo(it) }
         if (!silent) turned?.settled = true
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()

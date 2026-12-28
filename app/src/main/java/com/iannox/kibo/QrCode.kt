@@ -1,21 +1,32 @@
 package com.iannox.kibo
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import kotlin.math.abs
 
-/**
- * A text as a QR code (ISO/IEC 18004), as small as it fits in. Always bytes in UTF-8, with the
- * correction level that reads even with 15% of it covered or blurred.
- */
-internal class QrCode private constructor(private val version: Int, codewords: ByteArray) {
+/** A text as a QR code (ISO/IEC 18004), as small as it fits in. Always bytes in UTF-8. */
+internal class QrCode private constructor(private val version: Int, private val mending: Mending, codewords: ByteArray) {
+    /** How much of a code reads even if it is covered or blurred. For each version, from 1: the correction in each block, and the blocks. */
+    enum class Mending(val bits: Int, val perBlock: IntArray, val blocks: IntArray) {
+        /** 15% of it. */
+        SOME(
+            0,
+            intArrayOf(10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28),
+            intArrayOf(1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21)
+        ),
+        /** 30% of it, in about half the room. */
+        MOST(
+            2,
+            intArrayOf(17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30),
+            intArrayOf(1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35)
+        )
+    }
+
     /** How many modules, its little squares, are on a side. */
     val size = 17 + 4 * version
     private val dark = BooleanArray(size * size)
     /** Finders, timing and the like: they are in every code, and no mask changes them. */
     private val fixed = BooleanArray(size * size)
+    /** The codeword each module is a bit of, or -1. */
+    private val codewordAt = IntArray(size * size) { -1 }
 
     init {
         drawPatterns()
@@ -29,16 +40,28 @@ internal class QrCode private constructor(private val version: Int, codewords: B
 
     fun isDark(x: Int, y: Int) = dark[y * size + x]
 
-    /** Black on white and with a white edge, whatever the theme: readers need both. */
-    fun toBitmap(sidePx: Int): Bitmap = Bitmap.createBitmap(sidePx, sidePx, Bitmap.Config.ARGB_8888).also { bitmap ->
-        // Whole pixels for each module, or some would be larger than others.
-        val module = (sidePx / (size + 2 * QUIET)).coerceAtLeast(1)
-        val edge = (sidePx - size * module) / 2
-        bitmap.eraseColor(Color.WHITE)
-        val canvas = Canvas(bitmap).apply { translate(edge.toFloat(), edge.toFloat()) }
-        val black = Paint()
-        for (y in 0 until size) for (x in 0 until size) if (isDark(x, y)) {
-            canvas.drawRect(x * module.toFloat(), y * module.toFloat(), (x + 1) * module.toFloat(), (y + 1) * module.toFloat(), black)
+    /** How many modules a side of what covers its middle can take, for a reader to still have a third of the mending left. */
+    val coverable: Int by lazy(LazyThreadSafetyMode.NONE) {
+        (size / 3 downTo 1).firstOrNull { (size - it) % 2 == 0 && lostUnder(it) * 3 <= mending.perBlock[version - 1] / 2 * 2 } ?: 0
+    }
+
+    /** The codewords that go in the block that loses most of them. */
+    private fun lostUnder(side: Int): Int {
+        val from = (size - side) / 2
+        val lost = HashSet<Int>()
+        for (y in from until from + side) for (x in from until from + side) codewordAt[y * size + x].let { if (it != -1) lost += it }
+        return lost.groupingBy(::blockOf).eachCount().values.maxOrNull() ?: 0
+    }
+
+    /** They are woven together: one of each block in turn. */
+    private fun blockOf(codeword: Int): Int {
+        val blocks = mending.blocks[version - 1]
+        val data = dataCodewords(version, mending)
+        val inAll = data / blocks * blocks
+        return when {
+            codeword < inAll -> codeword % blocks
+            codeword < data -> blocks - data % blocks + codeword - inAll
+            else -> (codeword - data) % blocks
         }
     }
 
@@ -84,8 +107,8 @@ internal class QrCode private constructor(private val version: Int, codewords: B
     }
 
     private fun drawFormat(mask: Int) {
-        // The bits of this correction level are both 0, so what is left is the mask.
-        val bits = (mask shl 10 or remainder(mask, 0x537, 10)) xor 0x5412
+        val format = mending.bits shl 3 or mask
+        val bits = (format shl 10 or remainder(format, 0x537, 10)) xor 0x5412
         for (i in 0 until 15) {
             val isDark = bits shr i and 1 == 1
             when {
@@ -108,6 +131,7 @@ internal class QrCode private constructor(private val version: Int, codewords: B
             for (step in 0 until size) for (x in right downTo right - 1) {
                 val y = if ((right + 1) and 2 == 0) size - 1 - step else step
                 if (fixed[y * size + x] || bit >= codewords.size * 8) continue
+                codewordAt[y * size + x] = bit shr 3
                 dark[y * size + x] = codewords[bit shr 3].toInt() shr (7 - (bit and 7)) and 1 == 1
                 bit++
             }
@@ -160,23 +184,14 @@ internal class QrCode private constructor(private val version: Int, codewords: B
 
     companion object {
         private const val MASKS = 8
-        private const val QUIET = 4
         /** Those after it, up to 40, are too thick for the camera of many phones. */
         private const val MAX_VERSION = 25
 
-        // For each version, from 1.
-        private val CORRECTION_PER_BLOCK = intArrayOf(
-            10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28
-        )
-        private val BLOCKS = intArrayOf(
-            1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21
-        )
-
         /** Null for a [text] too long to be read. */
-        fun of(text: String): QrCode? {
+        fun of(text: String, mending: Mending = Mending.SOME): QrCode? {
             val bytes = text.toByteArray()
-            val version = (1..MAX_VERSION).find { bytes.size <= room(it) } ?: return null
-            return QrCode(version, withCorrection(version, dataOf(bytes, version)))
+            val version = (1..MAX_VERSION).find { bytes.size <= room(it, mending) } ?: return null
+            return QrCode(version, mending, withCorrection(version, mending, dataOf(bytes, version, mending)))
         }
 
         private fun codewords(version: Int): Int {
@@ -189,15 +204,16 @@ internal class QrCode private constructor(private val version: Int, codewords: B
             return modules / 8
         }
 
-        private fun dataCodewords(version: Int) = codewords(version) - CORRECTION_PER_BLOCK[version - 1] * BLOCKS[version - 1]
+        private fun dataCodewords(version: Int, mending: Mending) =
+            codewords(version) - mending.perBlock[version - 1] * mending.blocks[version - 1]
 
         private fun countBits(version: Int) = if (version < 10) 8 else 16
 
         /** How many bytes of text fit. */
-        private fun room(version: Int) = (dataCodewords(version) * 8 - 4 - countBits(version)) / 8
+        private fun room(version: Int, mending: Mending) = (dataCodewords(version, mending) * 8 - 4 - countBits(version)) / 8
 
-        private fun dataOf(text: ByteArray, version: Int): ByteArray {
-            val data = ByteArray(dataCodewords(version))
+        private fun dataOf(text: ByteArray, version: Int, mending: Mending): ByteArray {
+            val data = ByteArray(dataCodewords(version, mending))
             var at = 0
             fun put(value: Int, bits: Int) {
                 for (bit in bits - 1 downTo 0) {
@@ -214,9 +230,9 @@ internal class QrCode private constructor(private val version: Int, codewords: B
         }
 
         /** [data] in blocks, each followed by what mends it, all of them woven together. */
-        private fun withCorrection(version: Int, data: ByteArray): ByteArray {
-            val blocks = BLOCKS[version - 1]
-            val correction = CORRECTION_PER_BLOCK[version - 1]
+        private fun withCorrection(version: Int, mending: Mending, data: ByteArray): ByteArray {
+            val blocks = mending.blocks[version - 1]
+            val correction = mending.perBlock[version - 1]
             val short = data.size / blocks
             // The last ones have a codeword more.
             val longOnes = data.size % blocks

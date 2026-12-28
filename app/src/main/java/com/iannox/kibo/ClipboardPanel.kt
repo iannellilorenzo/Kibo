@@ -493,7 +493,20 @@ internal class ClipboardPanel(
                 contentDescription = context.getString(R.string.dismiss)
             }, square(dp(30)))
         })
-        addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, fullWidth(dp(30)).apply { topMargin = dp(4) })
+        addView(context.row {
+            if (entry.imageFileName != null) addView(cardButton(context.getString(R.string.retouch)) { retouch(entry.imageFileName) }, stretched(dp(30)).apply { marginEnd = dp(4) })
+            addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, stretched(dp(30)))
+        }, fullWidth().apply { topMargin = dp(4) })
+    }
+
+    private fun retouch(picture: String) {
+        // The picture that comes out of it is not this card's.
+        close()
+        context.startActivity(
+            // Without the second one, a picture left there earlier would come back in place of this.
+            Intent(context, RetouchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra(RetouchActivity.EXTRA_PICTURE, picture)
+        )
     }
 
     private fun createFolderChoice(entry: ClipboardHistory.Entry) = context.column {

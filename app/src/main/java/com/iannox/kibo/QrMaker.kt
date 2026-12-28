@@ -1,11 +1,15 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
@@ -14,7 +18,7 @@ import java.io.File
 
 /**
  * Makes a [QrCode] of a text or of a Wi-Fi network, to send as a picture. The keys write in its
- * fields ([Panel.QR_CODE]), and the code changes with them.
+ * fields ([Panel.QR_CODE]), and the code changes with them. It looks as the user's [QrStyle] says.
  */
 internal class QrMaker(
     private val host: PanelHost,
@@ -31,10 +35,15 @@ internal class QrMaker(
     private var active = Field.TEXT
     private val isWifi get() = active != Field.TEXT
     private var code: QrCode? = null
+    private var style = QrStyle()
+    /** The style takes the place of the fields. */
+    private var isStyling = false
+    private var colorsAt = 0
     private var isWorking = false
 
     private var fields = emptyMap<Field, TextView>()
-    private var fieldRows: LinearLayout? = null
+    private var rows: LinearLayout? = null
+    private var tabs: SectionTabs? = null
     private var preview: ImageView? = null
     private var sendButton: View? = null
 
@@ -52,6 +61,7 @@ internal class QrMaker(
     override fun start(text: String) {
         typed.values.forEach { it.setLength(0) }
         active = Field.TEXT
+        isStyling = false
         typed.getValue(Field.TEXT).append(text.ifEmpty { textAtHand() })
     }
 
@@ -63,6 +73,8 @@ internal class QrMaker(
     }
 
     override fun edit(action: Int, payload: Int): Boolean {
+        // What is written is to be seen.
+        if (isStyling) writeIn(active)
         when (SearchQuery.edit(typed.getValue(active), action, payload)) {
             SearchQuery.Edit.CHANGED -> update()
             SearchQuery.Edit.DONE -> if (active == Field.NETWORK) writeIn(Field.PASSWORD) else sendButton?.let(::send)
@@ -75,31 +87,45 @@ internal class QrMaker(
         setBackgroundColor(palette.strip)
         setPadding(dp(6), dp(4), dp(6), dp(4))
         layoutParams = fullWidth(dp(heightDp))
-        addView(ImageView(context).apply {
-            background = context.roundedBox(palette.keyBg, 12)
-            clipToOutline = true
-            preview = this
+        addView(FrameLayout(context).apply {
+            addView(ImageView(context).apply {
+                background = context.roundedBox(palette.keyBg, 12)
+                clipToOutline = true
+                preview = this
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            // Over the empty edge of the code, or just about.
+            addView(context.panelIcon(R.drawable.ic_set_palette, R.string.qr_style, palette.keyEnterText).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = oval(palette.keyEnterBg)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.BOTTOM or Gravity.END))
+            contentDescription = context.getString(R.string.qr_style)
+            onTap(host) {
+                isStyling = !isStyling
+                showRows()
+            }
         }, square(dp(heightDp - 8)).apply { marginEnd = dp(6) })
         addView(context.column {
             addView(bar(), LayoutParams(MATCH, 0, 1f))
-            addView(context.column().also { fieldRows = it }, LayoutParams(MATCH, 0, 2f))
+            addView(context.column().also { rows = it }, LayoutParams(MATCH, 0, 2f))
         }, stretched(MATCH))
-        showFields()
+        reloadStyle()
     }
 
     private fun bar() = context.row {
         fun icon(icon: Int, name: Int, action: View.() -> Unit) =
             context.panelIcon(icon, name, palette.barText).apply { onTap(host) { action() } }
         addView(icon(R.drawable.ic_set_close, R.string.done) { host.switchTo(Panel.NONE) }, LayoutParams(dp(34), MATCH))
-        val kinds = listOf(R.string.qr_text to Field.TEXT, R.string.qr_wifi to Field.NETWORK).map { (name, field) ->
+        val names = listOf(R.string.qr_text, R.string.qr_wifi).map { name ->
             context.textView(context.getString(name), 13f, host.labelFont) {
                 setFittingTextSize(13f)
                 gravity = Gravity.CENTER
                 maxLines = 1
-            } to field
+            }
         }
-        val tabs = SectionTabs(host, kinds.map { it.first }, ink = palette.barText) { writeIn(kinds[it].second) }
-        if (isWifi) tabs.highlight(1)
+        val tabs = SectionTabs(host, names, ink = palette.barText) { writeIn(if (it == 0) Field.TEXT else Field.NETWORK) }
+        this@QrMaker.tabs = tabs
         addView(tabs.view, stretched(MATCH).apply { marginEnd = dp(2) })
         addView(icon(R.drawable.ic_drawing_save, R.string.drawing_save) {
             make(this, Stickers.SIDE_PX, { Stickers.addDrawing(context, it, StickerFolders.NONE) }) {
@@ -115,13 +141,26 @@ internal class QrMaker(
 
     private fun writeIn(field: Field) {
         active = field
-        showFields()
+        isStyling = false
+        showRows()
+    }
+
+    private fun showRows() {
+        tabs?.highlight(if (isWifi) 1 else 0)
+        val rows = rows ?: return
+        rows.removeAllViews()
+        fields = emptyMap()
+        if (isStyling) {
+            rows.addView(colors(), LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+            rows.addView(shapes(), LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+        } else {
+            showFields(rows)
+        }
+        update()
     }
 
     /** One for a text, two for a network. */
-    private fun showFields() {
-        val rows = fieldRows ?: return
-        rows.removeAllViews()
+    private fun showFields(rows: LinearLayout) {
         fields = (if (isWifi) listOf(Field.NETWORK, Field.PASSWORD) else listOf(Field.TEXT)).associateWith { field ->
             context.textView("", 15f, host.keyFont, palette.keyText) {
                 setFittingTextSize(15f)
@@ -132,16 +171,90 @@ internal class QrMaker(
             }
         }
         for (field in fields.values) rows.addView(field, LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
-        update()
+    }
+
+    /** [QrCenterActivity] changes it over the keyboard. */
+    fun reloadStyle() {
+        style = QrStyle.current(context)
+        showRows()
+    }
+
+    /** Of the code, and after them those of its paper. */
+    private fun colors() = HorizontalScrollView(context).apply {
+        // Built again at each choice, it stays where it was.
+        setOnScrollChangeListener { _, x, _, _, _ -> colorsAt = x }
+        val before = colorsAt
+        post { scrollX = before }
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        val recent = KiboPrefs.getRecentColors(context).toList()
+        addView(context.row {
+            for (ink in QrStyle.inks(recent)) addView(swatch(ink, R.string.qr_ink, KiboPrefs.QR_INK, radiusDp = 13))
+            addView(View(context).apply { setBackgroundColor(withAlpha(palette.barText, 0x55)) }, LayoutParams(dp(1), dp(24)).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            })
+            for (paper in QrStyle.papers(recent)) addView(swatch(paper, R.string.qr_paper, KiboPrefs.QR_PAPER, radiusDp = 6))
+        }, ViewGroup.LayoutParams(WRAP, MATCH))
+    }
+
+    private fun swatch(color: Int, name: Int, setting: KiboPrefs.IntSetting, radiusDp: Int) = FrameLayout(context).apply {
+        layoutParams = LayoutParams(dp(34), MATCH)
+        contentDescription = context.getString(name, hexOf(color))
+        isSelected = setting.get(context) == color
+        if (isSelected) background = context.roundedBox(withAlpha(palette.barText, 0x33), 10)
+        addView(View(context).apply {
+            background = context.roundedBox(color, radiusDp).apply { setStroke(dp(1), withAlpha(palette.barText, 0x66)) }
+        }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        onTap(host) {
+            setting.set(context, color)
+            reloadStyle()
+        }
+    }
+
+    private fun shapes() = context.row {
+        fun add(name: Int, label: String, isPicked: Boolean, params: LayoutParams, action: () -> Unit) = addView(
+            context.textView(label, 16f, host.labelFont) {
+                setFittingTextSize(16f)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                contentDescription = context.getString(name)
+                isSelected = isPicked
+                val fill = if (isPicked) host.tabColor else palette.keyBg
+                background = context.roundedBox(fill, 12)
+                setTextColor(if (isPicked) readableOn(fill) else palette.keyText)
+                onTap(host, action)
+            }, params.apply { marginEnd = dp(4) }
+        )
+        fun shape(name: Int, label: String, isRound: Boolean) = add(name, label, style.isRound == isRound, LayoutParams(dp(38), MATCH)) {
+            KiboPrefs.QR_ROUND.set(context, isRound)
+            reloadStyle()
+        }
+        shape(R.string.qr_square, "■", isRound = false)
+        shape(R.string.qr_round, "●", isRound = true)
+        val label = when (val center = style.center) {
+            is QrStyle.Center.Emoji -> center.emoji
+            is QrStyle.Center.Photo -> context.getString(R.string.qr_photo)
+            null -> context.getString(R.string.qr_center_add)
+        }
+        add(R.string.qr_center, label, isPicked = false, stretched(MATCH)) {
+            context.startActivity(Intent(context, QrCenterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        }
+        if (style.center != null) add(R.string.qr_center_remove, "✕", isPicked = false, LayoutParams(dp(38), MATCH)) {
+            QrStyle.setCenter(context, "")
+            reloadStyle()
+        }
     }
 
     private fun update() {
         for ((field, view) in fields) view.show(field)
         val content = query
-        code = if (content.isBlank()) null else QrCode.of(content)
+        // One too long for that has room for a smaller middle.
+        code = if (content.isBlank()) null else style.center?.let { QrCode.of(content, QrCode.Mending.MOST) } ?: QrCode.of(content)
         preview?.apply {
             // Blurred between its modules, it would not look like what is sent.
-            setImageDrawable(code?.toBitmap(PREVIEW_PX)?.let { BitmapDrawable(resources, it).apply { isFilterBitmap = false } })
+            setImageDrawable(code?.let { style.toBitmap(it, PREVIEW_PX) }?.let { BitmapDrawable(resources, it).apply { isFilterBitmap = false } })
             contentDescription = context.getString(if (code == null) R.string.qr_empty else R.string.tool_qr)
         }
     }
@@ -166,7 +279,7 @@ internal class QrMaker(
         if (isWorking) return
         val code = code ?: return host.tooltip.flash(button, context.getString(if (query.isBlank()) R.string.qr_empty else R.string.qr_too_long), 2500L)
         isWorking = true
-        host.makeSticker(button, code.toBitmap(sidePx), make) {
+        host.makeSticker(button, style.toBitmap(code, sidePx), make) {
             isWorking = false
             it?.let(use)
         }

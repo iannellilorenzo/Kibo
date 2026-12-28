@@ -268,6 +268,17 @@ object ClipboardHistory {
         sourceTimestampMs: Long = System.currentTimeMillis()
     ): Picture {
         val bytes = readImageWithRetry(context, sourceUri) ?: return Picture.UNREADABLE
+        return record(context, bytes, ::fingerprintOf, sourceTimestampMs)
+    }
+
+    /**
+     * One made here. Told apart by all of its bytes: a word covered on a screenshot does not show in the small copy
+     * others are compared by, and it would take the place of the screenshot. Not for the main thread.
+     */
+    internal fun addPicture(context: Context, png: ByteArray): Boolean =
+        record(context, png, { hexOf(MessageDigest.getInstance("SHA-256").digest(it)) }, System.currentTimeMillis()) == Picture.SAVED
+
+    private fun record(context: Context, bytes: ByteArray, fingerprintOf: (ByteArray) -> String?, sourceTimestampMs: Long): Picture {
         // Compressing a whole screen takes a while, so it is done before taking the lock, which the
         // panel waits for to open, and outside the images' folder, where files with no entry go.
         val imagesDir = KiboClipboardProvider.getImagesDir(context)
@@ -490,6 +501,8 @@ object ClipboardHistory {
         }
     }
 
+    private fun hexOf(digest: ByteArray) = digest.take(12).joinToString("") { "%02x".format(it) }
+
     private fun computeBitmapFingerprint(bitmap: Bitmap): String {
         val thumb = Bitmap.createScaledBitmap(bitmap, 16, 16, true)
         return try {
@@ -503,7 +516,7 @@ object ClipboardHistory {
                 md.update((p ushr 8).toByte())
                 md.update(p.toByte())
             }
-            md.digest().take(12).joinToString("") { "%02x".format(it) }
+            hexOf(md.digest())
         } finally {
             if (thumb !== bitmap) thumb.recycle()
         }

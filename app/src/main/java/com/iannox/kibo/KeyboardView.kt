@@ -310,6 +310,11 @@ class KeyboardView(
         if (setPanel(page.panel)) search?.start(page.query)
     }
 
+    /** As it was left. */
+    internal fun goBackTo(panel: Panel) {
+        setPanel(panel)
+    }
+
     /** Every panel change goes through here, so leaving a panel always cleans up after it. */
     private fun setPanel(target: Panel): Boolean {
         if (target == panel) return false
@@ -366,6 +371,7 @@ class KeyboardView(
         lights.followGlides = KiboPrefs.KEY_LIGHT_GLIDE.get(context)
         toolbar.reloadPreferences()
         sharedRow.reloadPreferences()
+        if (panel == Panel.QR_CODE) qrMaker.reloadStyle()
         extraBottomPadPx = dp(KiboPrefs.KEYBOARD_BOTTOM_PAD_DP.get(context))
         rowHeightScales = FloatArray(KiboPrefs.ROW_HEIGHT_PCT.size) { KiboPrefs.ROW_HEIGHT_PCT[it].get(context) / 100f }
 

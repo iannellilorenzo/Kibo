@@ -161,6 +161,7 @@ object KiboPrefs {
     val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
 
     private const val KEY_INK_EMOJI = "ink_emoji"
+    private const val KEY_QR_CENTER = "qr_center"
     private const val KEY_INCOGNITO_UNTIL_MS = "incognito_until_ms"
 
     /** While on, Kibo learns no words and keeps no copies or picked emoji. A state, so no backup turns it on. */
@@ -299,6 +300,19 @@ object KiboPrefs {
     val INK_HUES = int("ink_hues", 0, Hues.entries.indices, group = null)
     fun getInkEmoji(context: Context): String = prefs(context).getString(KEY_INK_EMOJI, null) ?: Stroke.USUAL_EMOJI
     fun setInkEmoji(context: Context, emoji: String) = prefs(context).edit().putString(KEY_INK_EMOJI, emoji).apply()
+
+    // Of a [QrStyle].
+    val QR_INK = int("qr_ink", 0xFF000000.toInt(), group = null)
+    val QR_PAPER = int("qr_paper", 0xFFFFFFFF.toInt(), group = null)
+    val QR_ROUND = bool("qr_round", false, group = null)
+    /** An emoji, the name of the photo's file, or nothing. */
+    fun getQrCenter(context: Context): String = prefs(context).getString(KEY_QR_CENTER, null).orEmpty()
+    fun setQrCenter(context: Context, center: String) = prefs(context).edit().putString(KEY_QR_CENTER, center).apply()
+
+    // Of the marks on a [Retouch].
+    val RETOUCH_COLOR = int("retouch_color", 0xFFFF5252.toInt(), group = null)
+    val RETOUCH_COVER = int("retouch_cover", 0xFF000000.toInt(), group = null)
+    val RETOUCH_SIZE = int("retouch_size", 1, Retouch.SIZES.indices, group = null)
     val RUB_WIDTH_DP = int("rub_width_dp", 24, 4..80, group = null)
     val RUB_SOFT_PCT = int("rub_soft_pct", 30, StickerMask.SOFT_PCT, group = null)
     val RUB_GLASS = bool("rub_glass", true, group = null)
@@ -574,7 +588,7 @@ object KiboPrefs {
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
                 ToolbarConfig.KEY, ToolbarConfig.KEY_BY_APP, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, KeyEffects.KEY, GlideTrails.KEY, Symbols.KEY_FAVORITES, EmojiFavorites.KEY,
-                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS, KEY_INK_EMOJI,
+                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS, KEY_INK_EMOJI, KEY_QR_CENTER,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
             )).associateWith { 's' }

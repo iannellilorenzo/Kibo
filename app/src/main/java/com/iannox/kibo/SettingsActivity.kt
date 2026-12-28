@@ -204,8 +204,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun askPhotoAccess(intent: Intent) {
-        if (intent.getBooleanExtra(EXTRA_ASK_PHOTO_ACCESS, false) && !ClipboardHistory.hasScreenshotReadPermission(this)) {
-            requestPermissions(arrayOf(ClipboardHistory.screenshotReadPermission), REQUEST_MEDIA_PERMISSION)
+        if (intent.getBooleanExtra(EXTRA_ASK_PHOTO_ACCESS, false) && !Screenshots.canRead(this)) {
+            requestPermissions(arrayOf(Screenshots.readPermission), REQUEST_MEDIA_PERMISSION)
         }
     }
 
@@ -249,7 +249,7 @@ class SettingsActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_MEDIA_PERMISSION || grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) return
         // Once denied for good, Android answers without a dialog: the keyboard's button would look dead.
-        if (!shouldShowRequestPermissionRationale(ClipboardHistory.screenshotReadPermission)) {
+        if (!shouldShowRequestPermissionRationale(Screenshots.readPermission)) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
     }

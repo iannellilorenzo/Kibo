@@ -285,7 +285,7 @@ internal class ClipboardPanel(
 
     private fun populate(clips: LinearLayout) {
         clips.removeAllViews()
-        if (folder == ClipFolders.NONE && !ClipboardHistory.hasScreenshotReadPermission(context)) clips.addView(createPhotoAccessButton())
+        if (folder == ClipFolders.NONE && !Screenshots.canRead(context)) clips.addView(createPhotoAccessButton())
 
         val entries = saved().filter { (folderOf(it)?.id ?: ClipFolders.NONE) == folder }
         if (entries.isEmpty()) clips.addView(createEmptyLabel())

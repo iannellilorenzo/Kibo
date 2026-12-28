@@ -127,7 +127,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             val clip = copied?.let { ClipboardHistory.recordImage(appContext, it.uri, it.copiedAt) }
             // The app that copied may not let its picture be read: what it wrote next to it is still worth keeping.
             val textInstead = if (clip == ClipboardHistory.Picture.UNREADABLE) join(listOf(copied.text)) else null
-            val savedScreenshot = ClipboardHistory.syncRecentScreenshots(appContext)
+            val savedScreenshot = Screenshots.sync(appContext)
             // expire also times the new entry's expiry, not only the panel refresh.
             if (clip == ClipboardHistory.Picture.SAVED || savedScreenshot || textInstead != null) handler.post {
                 if (textInstead != null) recordText(textInstead, copied!!.copiedAt)

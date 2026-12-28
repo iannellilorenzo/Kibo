@@ -1,15 +1,10 @@
 package com.iannox.kibo
 
-import android.Manifest
-import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import com.iannox.kibo.KiboPrefs.ENTRY_SEP
 import com.iannox.kibo.KiboPrefs.SEP
 import java.io.File
@@ -24,7 +19,6 @@ object ClipboardHistory {
     private const val KEY_HISTORY = "clipboard_history_v4"
     private const val KEY_DELETED_KEYS = "clipboard_deleted_keys_v1"
     private const val KEY_LAST_DELETED_AT_MS = "clipboard_last_deleted_at_ms"
-    private const val KEY_LAST_SEEN_MEDIA_ID = "clipboard_last_seen_media_id"
     private const val INCOMING_IMAGE = "clipboard_incoming.png"
     private const val MAX_IMAGE_PIXELS = 8_000_000L
     private const val FINGERPRINT_SIDE = 1080
@@ -51,16 +45,6 @@ object ClipboardHistory {
         /** Whether [text] is what it holds, written or in a code. */
         fun says(text: String) = text == if (isImage) code else this.text
     }
-
-    val screenshotReadPermission: String
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-    fun hasScreenshotReadPermission(context: Context): Boolean =
-        context.checkSelfPermission(screenshotReadPermission) == PackageManager.PERMISSION_GRANTED
 
     private fun getDeletedKeys(sp: SharedPreferences): MutableSet<String> {
         val raw = sp.getString(KEY_DELETED_KEYS, null) ?: return LinkedHashSet()
@@ -333,98 +317,6 @@ object ClipboardHistory {
             return Picture.UNREADABLE
         } finally {
             incoming.delete()
-        }
-    }
-
-    /**
-     * Automatically detects new screenshots added to Android's MediaStore (just like Gboard),
-     * without requiring the user to tap any system "Copy" button.
-     */
-    fun syncRecentScreenshots(context: Context): Boolean {
-        if (!hasScreenshotReadPermission(context) || KiboPrefs.incognitoUntilMs(context) == Long.MAX_VALUE) return false
-        return try {
-            val sp = KiboPrefs.prefs(context)
-            var lastSeenId = sp.getLong(KEY_LAST_SEEN_MEDIA_ID, -1L)
-
-            // On first run, set baseline to screenshots older than 15 seconds so old history isn't imported
-            if (lastSeenId < 0L) {
-                val baselineCutoffSec = (System.currentTimeMillis() - 15_000L) / 1000L
-                context.contentResolver.query(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    arrayOf(MediaStore.Images.Media._ID),
-                    "${MediaStore.Images.Media.DATE_ADDED} < ?",
-                    arrayOf(baselineCutoffSec.toString()),
-                    "${MediaStore.Images.Media._ID} DESC"
-                )?.use { c ->
-                    lastSeenId = if (c.moveToFirst()) c.getLong(0) else 0L
-                } ?: run { lastSeenId = 0L }
-                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, lastSeenId).apply()
-            }
-
-            // MediaStore counts in whole seconds: the one incognito ended in is left out with it.
-            val recentCutoffSec = maxOf(
-                (System.currentTimeMillis() - 120_000L) / 1000L,
-                KiboPrefs.incognitoUntilMs(context) / 1000L + 1
-            )
-            val projection = arrayOf(
-                MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.RELATIVE_PATH,
-                MediaStore.Images.Media.DISPLAY_NAME,
-                MediaStore.MediaColumns.IS_PENDING
-            )
-
-            val selection = "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
-            val args = arrayOf(lastSeenId.toString(), recentCutoffSec.toString())
-
-            var importedAny = false
-            var highestCompletedId = lastSeenId
-
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                args,
-                "${MediaStore.Images.Media._ID} ASC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                val relPathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
-                val pendingCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
-
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    if (pendingCol != -1 && cursor.getInt(pendingCol) != 0) {
-                        // Still being written by SystemUI; wait for next observer tick
-                        break
-                    }
-                    if (id > highestCompletedId) {
-                        highestCompletedId = id
-                    }
-
-                    val relPath = if (relPathCol != -1) cursor.getString(relPathCol) ?: "" else ""
-                    val displayName = if (nameCol != -1) cursor.getString(nameCol) ?: "" else ""
-
-                    val isScreenshot = relPath.contains("screenshot", ignoreCase = true) ||
-                            displayName.startsWith("Screenshot", ignoreCase = true)
-
-                    if (isScreenshot) {
-                        val uri = ContentUris.withAppendedId(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                            id
-                        )
-                        if (recordImage(context, uri, System.currentTimeMillis()) == Picture.SAVED) {
-                            importedAny = true
-                        }
-                    }
-                }
-            }
-
-            if (highestCompletedId > lastSeenId) {
-                sp.edit().putLong(KEY_LAST_SEEN_MEDIA_ID, highestCompletedId).apply()
-            }
-            importedAny
-        } catch (_: Throwable) {
-            false
         }
     }
 

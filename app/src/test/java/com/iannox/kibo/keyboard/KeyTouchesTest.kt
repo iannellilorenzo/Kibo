@@ -6,7 +6,7 @@ import com.iannox.kibo.FakePreferences
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.TouchEngine
 import com.iannox.kibo.prefs.BoolSetting
-import com.iannox.kibo.ui.Timer
+import com.iannox.kibo.ui.FakeTimer
 import java.io.File
 import kotlin.math.hypot
 import org.junit.Assert.assertArrayEquals
@@ -29,30 +29,6 @@ class KeyTouchesTest {
     private val keyboard = FakeKeyboard()
     private val context = FakeContext(File("unused"))
     private val touches = KeyTouches(keyboard, popup, glide, clock, engine)
-
-    private class FakeTimer : Timer {
-        var now = 1_000L
-        private val due = LinkedHashMap<Runnable, Long>()
-
-        override fun start(task: Runnable, delayMs: Long) {
-            due[task] = now + delayMs
-        }
-
-        override fun cancel(task: Runnable) {
-            due.remove(task)
-        }
-
-        fun pass(ms: Long) {
-            val end = now + ms
-            while (true) {
-                val (task, time) = due.minByOrNull { it.value }?.takeIf { it.value <= end } ?: break
-                due.remove(task)
-                now = time
-                task.run()
-            }
-            now = end
-        }
-    }
 
     /** As much of keyboard.rs as the touches depend on: a letter waits until its finger lifts or another lands. */
     private inner class FakeEngine : TouchEngine {

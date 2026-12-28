@@ -1,9 +1,16 @@
 package com.iannox.kibo.writing
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.inputmethodservice.InputMethodService
+import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.Toast
+import com.iannox.kibo.R
+import com.iannox.kibo.ui.AppLanguage
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
 /**
@@ -34,6 +41,17 @@ internal object VoiceTyping {
             }
         }
         return best(voices, language)
+    }
+
+    /** Leaves [service] for that keyboard or, with none, for where to get one. */
+    fun start(service: InputMethodService) {
+        val voice = find(service, LanguageSettings.getActiveLanguage(service))
+        if (voice != null) {
+            service.switchInputMethod(voice.imeId, voice.subtype)
+            return
+        }
+        Toast.makeText(service, AppLanguage.localize(service).getString(R.string.voice_none), Toast.LENGTH_LONG).show()
+        service.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /**

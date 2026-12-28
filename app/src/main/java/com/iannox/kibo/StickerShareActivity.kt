@@ -29,7 +29,7 @@ class StickerShareActivity : Activity() {
             .setView(column {
                 setPadding(dp(20), dp(4), dp(20), 0)
                 addView(rowSubtitle(getString(R.string.pack_share_desc), bottomDp = 12))
-                if (stickers.any { Stickers.soundOf(Stickers.file(context, it)).exists() }) addView(toggleRow(R.string.pack_sounds, R.string.pack_sounds_desc, sounds))
+                if (stickers.any { StickerSounds.of(Stickers.file(context, it)).exists() }) addView(toggleRow(R.string.pack_sounds, R.string.pack_sounds_desc, sounds))
                 if (stickers.any { StickerWords.of(context, it).isNotEmpty() }) {
                     addView(toggleRow(R.string.pack_words, R.string.pack_words_send_desc, words), fullWidth().apply { topMargin = dp(12) })
                 }

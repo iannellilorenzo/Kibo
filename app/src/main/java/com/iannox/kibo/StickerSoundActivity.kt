@@ -37,7 +37,7 @@ class StickerSoundActivity : Activity() {
             !sticker.isFile -> finish()
             // Made anew after Android closed Kibo behind the picker, it is still waiting for the answer.
             savedInstanceState?.getBoolean(PICKING) == true -> picking = true
-            Stickers.soundOf(sticker).exists() -> showSound()
+            StickerSounds.of(sticker).exists() -> showSound()
             else -> pickSound()
         }
     }
@@ -75,14 +75,14 @@ class StickerSoundActivity : Activity() {
         ask(column {
             setPadding(dp(20), dp(4), dp(20), 0)
             addView(rowSubtitle(getString(R.string.sticker_sound_desc), bottomDp = 12))
-            addView(listenButton(Uri.fromFile(Stickers.soundOf(sticker))))
+            addView(listenButton(Uri.fromFile(StickerSounds.of(sticker))))
         }) {
             setPositiveButton(getString(R.string.change)) { dialog, _ ->
                 (dialog as AlertDialog).setOnDismissListener(null)
                 hear(false)
                 pickSound()
             }
-            setNegativeButton(getString(R.string.remove)) { _, _ -> Stickers.removeSound(this@StickerSoundActivity, sticker) }
+            setNegativeButton(getString(R.string.remove)) { _, _ -> StickerSounds.remove(this@StickerSoundActivity, sticker) }
             setNeutralButton(getString(R.string.cancel), null)
         }
     }
@@ -157,7 +157,7 @@ class StickerSoundActivity : Activity() {
             dialog.setTitle(getString(R.string.sticker_sound_working))
             Thread {
                 val done = try {
-                    Stickers.setSound(this, sticker, sound, fromMs, lengthMs) { !isFinishing }
+                    StickerSounds.set(this, sticker, sound, fromMs, lengthMs) { !isFinishing }
                 } catch (_: Throwable) {
                     // Broken, or of a kind the phone can not read.
                     false

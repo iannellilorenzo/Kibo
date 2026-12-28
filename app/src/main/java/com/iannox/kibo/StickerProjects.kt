@@ -320,7 +320,7 @@ internal object StickerProjects {
         val own = File(folder, SOUND)
         return when {
             // Also the one left out the last time, for the user to want it again.
-            File(folder, SOUND_CHANGED).exists() -> Sound(listOf(Stickers.soundOf(File(Stickers.folder(context), sticker)), own).find(File::exists), isAdded = true)
+            File(folder, SOUND_CHANGED).exists() -> Sound(listOf(StickerSounds.of(File(Stickers.folder(context), sticker)), own).find(File::exists), isAdded = true)
             own.exists() -> Sound(own, isAdded = false)
             else -> null
         }

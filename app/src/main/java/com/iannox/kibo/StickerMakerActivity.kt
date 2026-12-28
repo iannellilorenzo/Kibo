@@ -341,7 +341,7 @@ class StickerMakerActivity : Activity() {
         val hasSound = when {
             sound != null -> sound.file != null
             isVideo -> durationMs(this, source, "audio/") > 0
-            else -> Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
+            else -> Stickers.own(this, source)?.let(StickerSounds::of)?.exists() == true
         }
         val collage = try {
             if (!Collage.isOne(this, source)) null
@@ -712,7 +712,7 @@ internal fun Activity.addStickersAndFinish(
         fun tell(done: Float) = runOnUiThread { onProgress((i + done) / pictures.size) }
         try {
             val wanted = if (pictures.size == 1 || clip == null) clip else StickerClip.paced(Stickers.clipOf(this, picture), clip)
-            val complete = Stickers.add(this, picture, folder, design, words, wanted, edited, ::tell)
+            val complete = StickerMaking(this, picture, folder, design, words, wanted, edited, ::tell).make()
             if (!complete) silenced = true
             tell(1f)
             false

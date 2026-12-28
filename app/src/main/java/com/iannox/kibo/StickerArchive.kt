@@ -124,7 +124,7 @@ internal object StickerArchive {
             val usedAt = if (folder == null) file.lastModified() else now - i * 1000L
             zip.putNextEntry(ZipEntry(file.name).setLastModifiedTime(FileTime.fromMillis(usedAt)))
             file.inputStream().use { it.copyTo(zip) }
-            val sound = Stickers.soundOf(file)
+            val sound = StickerSounds.of(file)
             // Right after its sticker, for the reader to know whose it is.
             if (withSounds && sound.exists()) {
                 zip.putNextEntry(ZipEntry(sound.name))
@@ -186,9 +186,9 @@ internal object StickerArchive {
                     when {
                         bytes == null -> Unit
                         entry.name == INDEX -> index = parse(bytes)
-                        entry.name.endsWith(Stickers.SOUND) ->
-                            names[entry.name.removeSuffix(Stickers.SOUND)]?.let {
-                                if (!isPack) Stickers.restoreSound(context, it, bytes) else if (it in new) Stickers.takeSound(context, it, bytes)
+                        entry.name.endsWith(StickerSounds.ENDING) ->
+                            names[entry.name.removeSuffix(StickerSounds.ENDING)]?.let {
+                                if (!isPack) StickerSounds.restore(context, it, bytes) else if (it in new) StickerSounds.take(context, it, bytes)
                             }
                         same != null -> {
                             alreadyHere++
@@ -230,7 +230,7 @@ internal object StickerArchive {
                         entry.name == INDEX -> index = parse(bytes)
                         // It comes first: this may be any ZIP, of any size.
                         index == null -> return null
-                        entry.name.endsWith(Stickers.SOUND) -> hasSounds = true
+                        entry.name.endsWith(StickerSounds.ENDING) -> hasSounds = true
                         else -> {
                             stickers++
                             if (pictures.size < shown) pictures += bytes

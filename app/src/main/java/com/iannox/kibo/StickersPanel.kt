@@ -221,7 +221,7 @@ internal class StickersPanel(private val host: PanelHost) {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             thumbnails.show(name, this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (Stickers.soundOf(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
+        if (StickerSounds.of(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
     }
 
     private fun View.send(name: String) = host.sendSticker(this, name)

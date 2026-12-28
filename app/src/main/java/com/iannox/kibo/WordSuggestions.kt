@@ -3,6 +3,8 @@ package com.iannox.kibo
 import android.content.Context
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
+import java.time.LocalDate
+import java.util.Locale
 
 /** What writing shows above the keys, and asks of them. Host tests, with no views, replace it. */
 interface WritingBar {
@@ -222,7 +224,7 @@ internal class WordSuggestions(
             KiboPrefs.AUTO_CORRECT_ENABLED.get(context) &&
             !TextScan.isInsideToken(word, before.takeLastWhile { !it.isWhitespace() }) &&
             // "60 mph" is no misspelled word.
-            conversionEnding(before) == null
+            measureEnding(before) == null
 
     private fun correction(before: String, best: () -> String?): Correction? {
         val word = TextScan.wordAtEnd(before)
@@ -285,16 +287,24 @@ internal class WordSuggestions(
         val setting = KiboPrefs.CONVERSIONS.get(context)
         if (field.kind != FieldKind.TEXT || setting == KiboPrefs.CONVERT_NOTHING) return null
         return Conversions.endOf(before, commaDecimals, toImperial = setting == KiboPrefs.CONVERT_BOTH_WAYS)
-            // The rest of "5 pound|s" would stay behind what takes its place.
-            ?.takeUnless { textAfter().firstOrNull()?.isLetter() == true }
     }
 
-    /** The [word] a measure ends with stays first: only a pick converts it. */
+    /** The day [before] the cursor ends with, for the bar to tell its date. */
+    private fun dateEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.DATES.get(context)) return null
+        return Dates.endOf(before, LocalDate.now(), KiboPrefs.getWritingLanguages(context), monthFirst = Locale.getDefault().country == "US")
+    }
+
+    private fun measureEnding(before: String): Sums.Sum? = (conversionEnding(before) ?: dateEnding(before))
+        // The rest of "5 pound|s" would stay behind what takes its place.
+        ?.takeUnless { textAfter().firstOrNull()?.isLetter() == true }
+
+    /** The [word] a measure or a day ends with stays first: only a pick converts it. */
     private fun conversionSlots(word: String, before: String): List<String>? =
-        conversionEnding(before)?.let { listOf(word, it.equation.orEmpty().trim(), it.result) }
+        measureEnding(before)?.let { listOf(word, it.equation.orEmpty().trim(), it.result) }
 
     /** What the bar worked out from the end of the text, if anything. */
-    fun workedOut(before: String): Sums.Sum? = sumEnding(before) ?: conversionEnding(before)
+    fun workedOut(before: String): Sums.Sum? = sumEnding(before) ?: measureEnding(before)
 
     private fun unknownTaps(word: String) = FloatArray(word.length) { -1f }
 

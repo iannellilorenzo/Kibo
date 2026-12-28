@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Handler
@@ -490,6 +491,15 @@ internal class ClipboardPanel(
         button(label, style, 11.5f, 8, onClick).apply { shrinkToFit(maxSp = 12) }
 
     private fun createActions(entry: ClipboardHistory.Entry) = context.column {
+        for (action in ClipAction.of(KiboPrefs.cleanLinks(context, entry.code ?: entry.text))) {
+            lateinit var button: View
+            button = cardButton(context.getString(action.kind.label, action.shown), STYLE_NORMAL) { start(action, button) }.apply {
+                background = context.roundedBox(palette.background, 12)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            addView(button, fullWidth(dp(32)).apply { bottomMargin = dp(4) })
+        }
         addView(context.row {
             // Out of its folder, a clip is among the others again: too much for a button that says nothing of it.
             if (folderOf(entry) == null) addView(cardButton(context.getString(if (entry.pinned) R.string.unpin else R.string.pin), STYLE_ENTER) {
@@ -506,6 +516,16 @@ internal class ClipboardPanel(
             if (entry.imageFileName != null) addView(cardButton(context.getString(R.string.retouch)) { retouch(entry.imageFileName) }, stretched(dp(30)).apply { marginEnd = dp(4) })
             addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, stretched(dp(30)))
         }, fullWidth().apply { topMargin = dp(4) })
+    }
+
+    private fun start(action: ClipAction, button: View) {
+        try {
+            context.startActivity(action.intent())
+            close()
+        } catch (_: ActivityNotFoundException) {
+            host.haptic(HapticFeedbackConstants.REJECT)
+            host.tooltip.flash(button, context.getString(R.string.clip_no_app), 2500L)
+        }
     }
 
     private fun retouch(picture: String) {
@@ -552,7 +572,7 @@ internal class ClipboardPanel(
 
     private fun paste(entry: ClipboardHistory.Entry, card: View) {
         val pasted = host.perform(
-            if (entry.isImage && entry.imageFileName != null) PasteImage(entry.imageFileName) else CommitText(entry.text)
+            if (entry.isImage && entry.imageFileName != null) PasteImage(entry.imageFileName) else PasteCopied(entry.text)
         )
         if (!pasted && entry.isImage) {
             // The panel stays open on the tile, so the user can pick text instead.
@@ -580,7 +600,7 @@ internal class ClipboardPanel(
     }
 
     private fun pasteText(text: String) {
-        host.perform(CommitText(text))
+        host.perform(PasteCopied(text))
         host.tapTo(Panel.NONE)
     }
 

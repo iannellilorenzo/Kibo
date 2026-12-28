@@ -5,6 +5,8 @@ import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
 import java.io.File
+import java.time.LocalDate
+import java.util.Locale
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -761,6 +763,23 @@ class WordWriterTest {
         assertFalse(bar.replaces)
         type(" ")
         shows("s |")
+    }
+
+    @Test
+    fun aDayIsPutInPlaceOfWhatTellsIt() {
+        val date = Dates.endOf("in 3 weeks", LocalDate.now(), listOf("EN"), monthFirst = Locale.getDefault().country == "US")!!
+        openField("see you in 3 week|")
+        type("s")
+        pick(date.result)
+        assertEquals("see you ${date.result}|", text.toString())
+        openField("see you in 3 week|")
+        type("s")
+        pick(date.equation!!.trim())
+        assertEquals("see you in 3 weeks${date.equation}|", text.toString())
+        set("dates", false)
+        openField("see you in 3 week|")
+        type("s")
+        assertFalse(date.result in bar.shown)
     }
 
     @Test

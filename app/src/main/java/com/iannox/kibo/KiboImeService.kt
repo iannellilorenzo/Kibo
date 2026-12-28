@@ -611,13 +611,8 @@ class KiboImeService : InputMethodService() {
                 true
             }
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
-            is CommitText -> {
-                cursorEditor.stopSelecting()
-                ic.commitText(command.text, 1)
-                writer.onPasted()
-                onPasted(command.text)
-                true
-            }
+            is CommitText -> paste(ic, command.text)
+            is PasteCopied -> paste(ic, KiboPrefs.cleanLinks(this, command.text)).also { onPasted(command.text) }
             is Format -> {
                 val marks = TextFormat.marksOf(currentInputEditorInfo?.packageName) ?: return false
                 cursorEditor.format(ic, marks, command.style)
@@ -627,6 +622,13 @@ class KiboImeService : InputMethodService() {
             is SendCode -> send(ic, KiboClipboardProvider.getUriForCode(this, File(command.name)), "QR", "image/png")
             is SendSticker -> sendSticker(ic, command.name).also { if (it && command.byWord) dropCallingWord(ic, command.name) }
         }
+    }
+
+    private fun paste(ic: InputConnection, text: String): Boolean {
+        cursorEditor.stopSelecting()
+        ic.commitText(text, 1)
+        writer.onPasted()
+        return true
     }
 
     private fun perform(ic: InputConnection, tool: EditorTool): Boolean = when (tool) {
@@ -649,7 +651,10 @@ class KiboImeService : InputMethodService() {
         EditorTool.PASTE -> {
             cursorEditor.stopSelecting()
             clipboardSync.offered?.let { onPasted(it.text) }
-            ic.performContextMenuAction(android.R.id.paste)
+            val copied = clipboardSync.currentClipText()
+            val clean = copied?.let { KiboPrefs.cleanLinks(this, it) }
+            // The app pastes what was copied as it is, with its style if it has one.
+            if (clean == null || clean == copied) ic.performContextMenuAction(android.R.id.paste) else paste(ic, clean)
         }
         EditorTool.FORWARD_DELETE -> {
             cursorEditor.stopSelecting()

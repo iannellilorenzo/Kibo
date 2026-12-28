@@ -172,7 +172,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
     private fun textOf(clip: ClipData): String? =
         join((0 until clip.itemCount).map { clip.getItemAt(it).coerceToText(context)?.toString() })
 
-    private fun currentClipText(): String? = try {
+    fun currentClipText(): String? = try {
         manager?.primaryClip?.let(::textOf)
     } catch (_: Throwable) {
         null

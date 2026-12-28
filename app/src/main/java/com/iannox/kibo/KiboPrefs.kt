@@ -391,6 +391,9 @@ object KiboPrefs {
     /** Whether the suggestion bar works out the sum being written. */
     val SUMS = bool("sums", true, SettingsGroup.TYPING)
 
+    /** Whether the suggestion bar tells the date of a day it takes counting to find, see [Dates]. */
+    val DATES = bool("dates", true, SettingsGroup.TYPING)
+
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
     val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
 
@@ -729,6 +732,10 @@ object KiboPrefs {
 
     /** Whether copied pictures are looked at for a QR code, to offer what it says. */
     val CLIPBOARD_CODES = bool("clipboard_codes", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether links are pasted without what [CleanLinks] takes out. */
+    val CLEAN_LINKS = bool("clean_links", true, SettingsGroup.CLIPBOARD)
+    fun cleanLinks(context: Context, text: String): String = if (CLEAN_LINKS.get(context)) CleanLinks.of(text) else text
 
     /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
     val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)

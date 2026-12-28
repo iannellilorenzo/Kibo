@@ -321,6 +321,15 @@
     <string name="join_reverse">Reverse the order</string>
     <string name="join_cut_desc">What shows in more than one screenshot is there once</string>
     <string name="join_no_seam">Kibo found nothing repeated from one to the next</string>
+    <string name="clip_open">Open %1$s</string>
+    <string name="clip_call">Call %1$s</string>
+    <string name="clip_write">Write to %1$s</string>
+    <string name="clip_map">Map: %1$s</string>
+    <string name="clip_no_app">No app can open this</string>
+    <string name="clean_links">Clean links</string>
+    <string name="clean_links_desc">Links are pasted without the codes that tell who shared them and from where, such as utm, fbclid and igsh. They open the same page</string>
+    <string name="dates">Dates</string>
+    <string name="dates_desc">A day that takes some counting has its date in the suggestion bar (in 3 weeks, next Friday), to put in its place or after it</string>
     <string name="collage_working">Making the collage…</string>
     <string name="collage_hint">Touch a picture to move it in its place, with two fingers it gets larger</string>
     <string name="collage_hint_video">Touch a picture to move or zoom it, a video also to choose its part and its sound</string>

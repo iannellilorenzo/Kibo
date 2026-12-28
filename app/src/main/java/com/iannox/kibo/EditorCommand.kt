@@ -44,6 +44,9 @@ data object StopSelecting : EditorCommand
 /** Text that replaces the selection: an emoji, a long-press alternative, a clip. */
 data class CommitText(val text: String) : EditorCommand
 
+/** Pastes [text], a clip or a part of one, with the links in it as [CleanLinks] leaves them if the user likes. */
+data class PasteCopied(val text: String) : EditorCommand
+
 /** Puts the selected text in its next case; nothing happens, and it answers false, with none selected. */
 data object ChangeCase : EditorCommand
 

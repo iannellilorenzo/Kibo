@@ -160,9 +160,9 @@ class KeyboardView(
             touches.finishKeys()
             onSuggestionPicked?.invoke(word)
         }
-        override fun paste(text: String) {
+        override fun paste(command: EditorCommand) {
             touches.finishKeys()
-            onEditorCommand(CommitText(text))
+            onEditorCommand(command)
         }
         override fun send(sticker: String) {
             touches.finishKeys()

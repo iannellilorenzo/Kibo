@@ -320,6 +320,15 @@
     <string name="join_reverse">Inverti l\'ordine</string>
     <string name="join_cut_desc">Quello che si vede in più screenshot compare una volta sola</string>
     <string name="join_no_seam">Kibo non ha trovato parti ripetute tra una e l\'altra</string>
+    <string name="clip_open">Apri %1$s</string>
+    <string name="clip_call">Chiama %1$s</string>
+    <string name="clip_write">Scrivi a %1$s</string>
+    <string name="clip_map">Mappa: %1$s</string>
+    <string name="clip_no_app">Nessuna app può aprirlo</string>
+    <string name="clean_links">Link puliti</string>
+    <string name="clean_links_desc">I link si incollano senza i codici che dicono chi li ha condivisi e da dove, come utm, fbclid e igsh. Aprono la stessa pagina</string>
+    <string name="dates">Date</string>
+    <string name="dates_desc">Un giorno da calcolare ha la sua data nella barra (tra 3 settimane, venerdì prossimo), da mettere al suo posto o dopo</string>
     <string name="collage_working">Preparo il collage…</string>
     <string name="collage_hint">Tocca una foto per spostarla nel suo riquadro, con due dita la ingrandisci</string>
     <string name="collage_hint_video">Tocca una foto per spostarla o ingrandirla, un video anche per sceglierne il pezzo e l\'audio</string>

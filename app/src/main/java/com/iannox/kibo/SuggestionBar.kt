@@ -34,7 +34,7 @@ internal interface SuggestionBarHost {
     val canRemoveWords: Boolean
     fun haptic(constant: Int)
     fun pick(word: String)
-    fun paste(text: String)
+    fun paste(command: EditorCommand)
     fun send(sticker: String)
     fun format(style: TextFormat.Style)
     fun decorate(style: FancyText.Style)
@@ -203,8 +203,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private fun fillOffers() {
         if (view == null) return
         val styles = if (formatting) TextFormat.Style.entries.map(::buildStyleButton) else emptyList()
-        val lost = listOfNotNull(lost).map { buildTextChip(it, R.string.recover_text, R.drawable.ic_sugg_recover) }
-        val copied = if (showsCopied) copiedPieces.map { buildTextChip(it, R.string.paste_copied, R.drawable.ic_tb_clipboard) } else emptyList()
+        val lost = listOfNotNull(lost).map { buildTextChip(it, CommitText(it), R.string.recover_text, R.drawable.ic_sugg_recover) }
+        val copied = if (showsCopied) copiedPieces.map {
+            buildTextChip(KiboPrefs.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
+        } else emptyList()
         val letters = if (decorating) FancyText.Style.entries.map(::buildLettersButton) else emptyList()
         // The many letters come last: text is also selected to paste over it.
         offerStrip.setOffers(styles + lost + offers + copied + letters)
@@ -238,8 +240,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             }
         }
 
-    /** Writes [fullText] at a tap. */
-    private fun buildTextChip(fullText: String, action: Int, icon: Int) = TextView(context).apply {
+    /** Shows the start of [fullText], which [command] writes at a tap. */
+    private fun buildTextChip(fullText: String, command: EditorCommand, action: Int, icon: Int) = TextView(context).apply {
         // Only its start fits, and a copied book must not be laid out to show it.
         val shown = fullText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
@@ -258,7 +260,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            host.paste(fullText)
+            host.paste(command)
             // One piece is likely all this field wants: the others wait for the next.
             preferWords()
         }
@@ -507,7 +509,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setFittingTextSize(if (isPrimary) PRIMARY_SP else 15f)
+        setFittingTextSize(if (isPrimary) PRIMARY_SP else SECONDARY_SP)
         typeface = host.keyFont
         setTextColor(palette.barText)
         setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -647,10 +649,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             candidates.getOrNull(0).orEmpty(),
             candidates.getOrNull(2).orEmpty()
         )
+        val chars = slotOrder.sumOf { it.length }
+        // A date is of several words, whose end tells the most. Single words keep to their places as they are written.
+        val isUneven = slotOrder.any { ' ' in it && it.length > EVEN_CHARS }
         for ((i, slot) in slots.withIndex()) {
             val word = slotOrder[i]
             slot.isVisible = true
-            fill(slot, word)
+            val sizeSp = if (isUneven && chars > SMALLER_FROM_CHARS) 12.5f else sizeOf(i)
+            fill(slot, word, sizeSp, weight = if (isUneven) word.length + PADDING_CHARS else 1f)
             val replaces = i == 1 && word.isNotEmpty() && willAutoReplace
             slot.stateDescription = if (replaces) context.getString(R.string.space_writes_it) else null
             if (replaces) {
@@ -665,8 +671,17 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
     }
 
-    private fun fill(slot: TextView, word: String) {
+    /** The top match, in the middle, is a little larger. */
+    private fun sizeOf(slot: Int) = if (slot == 1) PRIMARY_SP else SECONDARY_SP
+
+    private fun fill(slot: TextView, word: String, sizeSp: Float, weight: Float = 1f) {
         slot.text = word
+        slot.setFittingTextSize(sizeSp)
+        val params = slot.layoutParams as LinearLayout.LayoutParams
+        if (params.weight != weight) {
+            params.weight = weight
+            slot.requestLayout()
+        }
         slot.isClickable = word.isNotEmpty()
         // An empty slot is a button without a name to a screen reader.
         slot.importantForAccessibility =
@@ -714,7 +729,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for ((i, slot) in slots.withIndex()) {
             val alternative = if (i == 0) null else alternatives.getOrNull(i - 1)
             slot.isVisible = alternative != null
-            fill(slot, alternative.orEmpty())
+            fill(slot, alternative.orEmpty(), sizeOf(i))
             slot.stateDescription = null
             slot.typeface = host.keyFont
             slot.setTextColor(palette.barText)
@@ -744,6 +759,13 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         const val MAX_PIECES = 3
         /** The size of the top suggestion, for whatever takes its place to be as easy to read. */
         const val PRIMARY_SP = 16f
+        const val SECONDARY_SP = 15f
+        /** The room around a text takes about as much as these. */
+        const val PADDING_CHARS = 4f
+        /** What fits in a third of the bar. */
+        const val EVEN_CHARS = 13
+        /** Three texts longer than this together are written smaller, to fit whole. */
+        const val SMALLER_FROM_CHARS = 40
         /** Leaves the alternatives beside the undo pill room to be read. */
         const val REVERT_BESIDE_OTHERS_DP = 150
         val LINE_BREAKS = Regex("\\s+")

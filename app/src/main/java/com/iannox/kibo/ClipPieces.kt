@@ -8,7 +8,10 @@ internal object ClipPieces {
     private const val MAX_PIECES = 6
     private const val MAX_CHARS_READ = 4_000
 
-    private val LINK = Regex("(?:https?://|www\\.)\\S+", RegexOption.IGNORE_CASE)
+    enum class Kind { LINK, EMAIL, PHONE, OTHER }
+    class Piece(val kind: Kind, val text: String)
+
+    internal val LINK = Regex("(?:https?://|www\\.)\\S+", RegexOption.IGNORE_CASE)
     private val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
     private val IBAN = Regex("\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]){11,30}\\b")
     private val DATE = Regex("\\b\\d{1,4}([./-])\\d{1,2}\\1\\d{1,4}\\b")
@@ -33,22 +36,28 @@ internal object ClipPieces {
     /** The pieces of [text], none when it is nothing more than one of them. */
     fun of(text: String): List<String> {
         val whole = text.trim()
-        if (whole.startsWith(WIFI)) return ofWifi(whole)
+        return find(whole).map { it.text }.distinct().filter { it != whole }.take(MAX_PIECES)
+    }
+
+    /** All that [text] has in it, even if it is nothing more than that. */
+    fun find(text: String): List<Piece> {
+        val whole = text.trim()
+        if (whole.startsWith(WIFI)) return ofWifi(whole).map { Piece(Kind.OTHER, it) }
         val left = StringBuilder(whole.take(MAX_CHARS_READ))
-        val found = ArrayList<Pair<Int, String>>()
+        val found = ArrayList<Pair<Int, Piece>>()
 
         /** Takes what [shape] matches out of the text, so that no part of it is found again as something else. */
-        fun take(shape: Regex, keep: (String) -> String?) {
+        fun take(shape: Regex, kind: Kind = Kind.OTHER, keep: (String) -> String?) {
             for (match in shape.findAll(left.toString()).toList()) {
                 val piece = keep(match.value) ?: continue
-                if (piece.isNotEmpty()) found += match.range.first to piece
+                if (piece.isNotEmpty()) found += match.range.first to Piece(kind, piece)
                 for (i in match.range) left[i] = '\n'
             }
         }
 
-        take(LINK, ::withoutSentenceEnd)
-        take(EMAIL) { it }
-        take(IBAN, ::validIban)
+        take(LINK, Kind.LINK, ::withoutSentenceEnd)
+        take(EMAIL, Kind.EMAIL) { it }
+        take(IBAN, keep = ::validIban)
         take(DATE) { "" }
         take(TIME) { "" }
         take(PRICE) { it }
@@ -60,10 +69,10 @@ internal object ClipPieces {
                 ""
             }
         }
-        take(PHONE) { it.trim() }
+        take(PHONE, Kind.PHONE) { it.trim() }
         take(LONG_CODE) { it }
 
-        return (codes + found.sortedBy { it.first }.map { it.second }).distinct().filter { it != whole }.take(MAX_PIECES)
+        return codes.map { Piece(Kind.OTHER, it) } + found.sortedBy { it.first }.map { it.second }
     }
 
     /** The password and the name in the code of a network, see [QrCode.wifi]. */
@@ -72,7 +81,7 @@ internal object ClipPieces {
         return listOfNotNull(fields["P"], fields["S"]).map { it.replace(Regex("\\\\(.)"), "$1") }.filter { it.isNotBlank() }
     }
 
-    private fun withoutSentenceEnd(link: String): String {
+    internal fun withoutSentenceEnd(link: String): String {
         val bare = link.trimEnd('.', ',', ';', ':', '!', '?', '"', '\'', '»', '”', '>', ']')
         return if ('(' in bare) bare else bare.trimEnd(')')
     }

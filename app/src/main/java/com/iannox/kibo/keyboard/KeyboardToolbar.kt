@@ -29,13 +29,14 @@ import com.iannox.kibo.ui.wrapped
 internal class KeyboardToolbar(
     private val host: PanelHost,
     private val isActive: (ToolAction) -> Boolean,
-    private val onTap: (ToolAction) -> Unit
+    private val run: (tool: ToolAction, haptic: Int) -> Unit
 ) {
     private val context = host.view.context
     private val handler = Handler(Looper.getMainLooper())
 
     var tools: List<ToolbarTool> = emptyList()
         private set
+    private var heldTools: Map<String, ToolbarTool> = emptyMap()
     private var repeatMs = 0L
 
     /** Whether the selection tool shows as switched on. */
@@ -61,6 +62,7 @@ internal class KeyboardToolbar(
 
     fun reloadPreferences() {
         tools = ToolbarConfig.visibleTools(context)
+        heldTools = ToolbarConfig.heldTools(context)
         repeatMs = FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.get(context).toLong().coerceAtLeast(35L)
     }
 
@@ -142,7 +144,6 @@ internal class KeyboardToolbar(
         button.isSelected = active
     }
 
-
     private fun button(tool: ToolbarTool, params: LayoutParams): View {
         val action = tool.action
         val button = if (tool.textLabel != null) labelButton(tool.textLabel) else iconButton(tool.iconRes)
@@ -155,8 +156,9 @@ internal class KeyboardToolbar(
             paint(button, isActive(action))
         }
         // On a tool that repeats this only serves screen readers, whose taps are no touches.
-        button.setOnClickListener { onTap(action) }
-        if (action is EditorTool && action.repeats) repeatWhileHeld(button, action) else nameWhileHeld(button)
+        button.setOnClickListener { run(action, HapticFeedbackConstants.KEYBOARD_TAP) }
+        val held = heldTools[tool.id]
+        if (held == null && action is EditorTool && action.repeats) repeatWhileHeld(button, action) else actWhenHeld(button, held)
         return button
     }
 
@@ -193,10 +195,12 @@ internal class KeyboardToolbar(
         true
     }
 
-    private fun nameWhileHeld(button: View) {
+    /** Runs [tool], or shows the name of the [button] without one. */
+    private fun actWhenHeld(button: View, tool: ToolbarTool?) {
         button.setOnLongClickListener {
-            host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            host.tooltip.show(it, it.contentDescription.toString())
+            // Its name tells what was done; one of the keyboard's own tools shows it, and may take the button away.
+            if (tool?.action !is KeyboardTool) host.tooltip.show(it, tool?.let { held -> context.getString(held.title) } ?: it.contentDescription.toString())
+            if (tool == null) host.haptic(HapticFeedbackConstants.LONG_PRESS) else run(tool.action, HapticFeedbackConstants.LONG_PRESS)
             true
         }
         button.setOnTouchListener { _, ev ->

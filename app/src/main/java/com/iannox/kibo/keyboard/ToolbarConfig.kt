@@ -24,6 +24,7 @@ data class ToolbarItem(
 object ToolbarConfig {
     internal const val KEY = "toolbar_items_v1"
     internal const val KEY_BY_APP = "toolbar_items_by_app"
+    internal const val KEY_HELD = "toolbar_held_tools"
 
     val ALL_TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("emoji", KeyboardTool.EMOJI, R.string.emoji, R.drawable.ic_key_emoji),
@@ -100,6 +101,21 @@ object ToolbarConfig {
 
     /** [app] goes back to the tools of all the others. */
     fun forget(context: Context, app: String) = PerApp.write(context, KEY_BY_APP, byApp(context) - app)
+
+    private val held = GivenTools(
+        KEY_HELD,
+        mapOf(
+            "copy" to "cut", "cut" to "copy", "clipboard" to "paste", "paste" to "clipboard", "undo" to "redo", "redo" to "undo",
+            "word_left" to "line_start", "word_right" to "line_end", "select_word" to "select_all"
+        )
+    )
+
+    /** What each button does when held, by its id, in every app. Those left out show their name, or go on if they repeat. */
+    fun heldTools(context: Context): Map<String, ToolbarTool> =
+        if (KeyboardSettings.TOOLBAR_HOLD.get(context)) held.all(context) else emptyMap()
+
+    /** Null for nothing of its own. */
+    fun hold(context: Context, button: ToolbarTool, tool: ToolbarTool?) = held.give(context, button.id, tool)
 
     private const val APP_SEP = ";"
 }

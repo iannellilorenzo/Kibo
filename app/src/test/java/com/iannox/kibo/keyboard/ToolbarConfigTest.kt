@@ -1,6 +1,7 @@
 package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.FakeContext
+import com.iannox.kibo.FakePreferences
 import com.iannox.kibo.prefs.PerApp
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -32,5 +33,20 @@ class ToolbarConfigTest {
         PerApp.onEntered(context, "com.chat")
         assertEquals(everywhere, visible())
         assertEquals(setOf("com.notes"), ToolbarConfig.apps(context))
+    }
+
+    private fun tool(id: String) = ToolbarConfig.ALL_TOOLS.first { it.id == id }
+    private fun held(id: String) = ToolbarConfig.heldTools(context)[id]?.id
+
+    @Test
+    fun aButtonHasAToolForWhenItIsHeld() {
+        assertEquals("cut", held("copy"))
+        assertEquals("it repeats", null, held("cursor_left"))
+        ToolbarConfig.hold(context, tool("copy"), tool("bold"))
+        ToolbarConfig.hold(context, tool("undo"), null)
+        ToolbarConfig.hold(context, tool("cursor_left"), tool("line_start"))
+        assertEquals(listOf("bold", null, "line_start", "undo"), listOf("copy", "undo", "cursor_left", "redo").map(::held))
+        FakePreferences.edit().putBoolean(KeyboardSettings.TOOLBAR_HOLD.key, false).apply()
+        assertTrue(ToolbarConfig.heldTools(context).isEmpty())
     }
 }

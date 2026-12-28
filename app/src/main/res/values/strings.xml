@@ -1169,7 +1169,12 @@
     <string name="toolbar_overflow_desc">Swipe horizontally on 1 row or wrap tools evenly onto multiple rows</string>
     <string name="toolbar_scrollable">Scrollable (1 row)</string>
     <string name="toolbar_multi_row">Multi-row wrap</string>
-    <string name="toolbar_reorder_hint">Drag ⋮⋮ on the left to reorder • Check items to show in toolbar</string>
+    <string name="toolbar_reorder_hint">Drag ⋮⋮ on the left to reorder • Check items to show in toolbar • Tap one for what holding it does</string>
+    <string name="toolbar_hold">Second tool on a held button</string>
+    <string name="toolbar_hold_desc">Hold Copy to cut, Undo to redo, and so on. Tap a tool below to choose what holding it does. If off, holding a button shows its name</string>
+    <string name="toolbar_held">Held: %1$s</string>
+    <string name="toolbar_held_name">Shows its name</string>
+    <string name="toolbar_held_repeats">Goes on</string>
     <string name="show_toolbar">Show command toolbar</string>
     <string name="show_toolbar_desc">Pin customizable action bar above keyboard</string>
     <string name="shared_row">Share the suggestion row</string>

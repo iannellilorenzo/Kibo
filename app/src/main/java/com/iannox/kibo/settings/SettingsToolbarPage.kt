@@ -9,6 +9,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.keyboard.EditorTool
+import com.iannox.kibo.keyboard.KeyGestures
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.ToolbarConfig
 import com.iannox.kibo.keyboard.ToolbarItem
@@ -22,6 +24,7 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
@@ -46,20 +49,24 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
     val tools = createToolLists()
 
     lateinit var sharedRow: View
+    lateinit var holdRow: View
     fun refreshRows() {
         val toolbarOn = KeyboardSettings.TOOLBAR_ENABLED.get(this)
         sharedRow.setTreeEnabled(toolbarOn)
+        holdRow.setTreeEnabled(toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
         overflow.setTreeEnabled(toolbarOn && !KeyboardSettings.TOOLBAR_SHARED_ROW.get(this))
         reorderHint.setTreeEnabled(toolbarOn)
         tools.setTreeEnabled(toolbarOn)
     }
     sharedRow = switchRow(R.string.shared_row, R.string.shared_row_desc, KeyboardSettings.TOOLBAR_SHARED_ROW) { refreshRows() }
+    holdRow = switchRow(R.string.toolbar_hold, R.string.toolbar_hold_desc, KeyboardSettings.TOOLBAR_HOLD)
 
     val body = column {
         addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KeyboardSettings.TOOLBAR_ENABLED) { refreshRows() })
         addGroup(sharedRow)
         addGroup(overflow)
+        addGroup(holdRow)
         addGroup(reorderHint, tools)
     }
     return lockableCard(
@@ -76,9 +83,11 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
 /** The tools of all the apps, and of each one that has its own. */
 private fun SettingsActivity.createToolLists(): LinearLayout {
     val content = column()
+    val held = ArrayList<() -> Unit>()
     fun show(app: String?) {
         val apps = ToolbarConfig.apps(this)
         content.removeAllViews()
+        held.clear()
         evenRows(
             listOf(choiceButton(getString(R.string.toolbar_everywhere), app == null) { show(null) }) +
                 apps.map { choiceButton(appName(it), it == app) { show(it) } } +
@@ -93,18 +102,19 @@ private fun SettingsActivity.createToolLists(): LinearLayout {
         content.addView(rowSubtitle(
             if (app == null) getString(R.string.toolbar_everywhere_desc) else getString(R.string.toolbar_app_desc, appName(app)), bottomDp = 10
         ))
-        content.addView(createToolList(app))
+        content.addView(createToolList(app, held))
         if (app != null) content.addView(actionButton(getString(R.string.toolbar_forget_app), accent = false) {
             ToolbarConfig.forget(this, app)
             show(null)
         })
     }
     show(null)
+    settingRowRefreshers += { held.forEach { refresh -> refresh() } }
     return content
 }
 
-/** Every tool, to turn on or off and to drag into place. */
-private fun SettingsActivity.createToolList(app: String?): LinearLayout {
+/** Every tool, to turn on or off and to drag into place. [held] gets what tells again what holding each one does. */
+private fun SettingsActivity.createToolList(app: String?, held: MutableList<() -> Unit>): LinearLayout {
     val items = ToolbarConfig.items(this, app)
     val list = column()
     val reorder = DragReorder(
@@ -119,7 +129,7 @@ private fun SettingsActivity.createToolList(app: String?): LinearLayout {
             ToolbarConfig.save(this, items, app)
         }
     )
-    for (item in items) list.addView(createToolRow(item, reorder) { ToolbarConfig.save(this, items, app) })
+    for (item in items) list.addView(createToolRow(item, reorder, held) { ToolbarConfig.save(this, items, app) })
     reorder.describePlaces()
     return list
 }
@@ -129,7 +139,12 @@ private fun SettingsActivity.toolRowBackground(lifted: Boolean) =
         if (lifted) setStroke(dp(2), uiColor(R.color.key_enter_bg))
     }
 
-private fun SettingsActivity.createToolRow(item: ToolbarItem, reorder: DragReorder, onToggled: () -> Unit) = row {
+private fun SettingsActivity.createToolRow(
+    item: ToolbarItem,
+    reorder: DragReorder,
+    held: MutableList<() -> Unit>,
+    onToggled: () -> Unit
+) = row {
     val name = getString(item.tool.title)
     background = toolRowBackground(lifted = false)
     setPadding(dp(6), dp(6), dp(10), dp(6))
@@ -143,10 +158,7 @@ private fun SettingsActivity.createToolRow(item: ToolbarItem, reorder: DragReord
     reorder.attach(handle, this)
     addView(handle)
     addView(createToolBadge(item.tool))
-    addView(textView(name, 14f, Typeface.DEFAULT_BOLD) {
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layoutParams = stretched()
-    })
+    addView(createToolName(item.tool, held))
     addView(CheckBox(context).apply {
         isChecked = item.enabled
         contentDescription = name
@@ -156,6 +168,31 @@ private fun SettingsActivity.createToolRow(item: ToolbarItem, reorder: DragReord
             onToggled()
         }
     })
+}
+
+/** The name of [tool] over what holding its button does, to tap for another. */
+private fun SettingsActivity.createToolName(tool: ToolbarTool, refreshers: MutableList<() -> Unit>): View {
+    val name = getString(tool.title)
+    val ownHold = getString(if ((tool.action as? EditorTool)?.repeats == true) R.string.toolbar_held_repeats else R.string.toolbar_held_name)
+    val held = rowSubtitle("")
+    fun refresh() {
+        held.text = getString(R.string.toolbar_held, ToolbarConfig.heldTools(this)[tool.id]?.let { getString(it.title) } ?: ownHold)
+        held.visibility = if (KeyboardSettings.TOOLBAR_HOLD.get(this)) View.VISIBLE else View.GONE
+    }
+    refresh()
+    refreshers += ::refresh
+    return column {
+        layoutParams = stretched()
+        background = rippleBackground(10)
+        addView(textView(name, 14f, Typeface.DEFAULT_BOLD))
+        addView(held)
+        setOnClickListener {
+            if (!KeyboardSettings.TOOLBAR_HOLD.get(context)) return@setOnClickListener
+            pickTool(getString(R.string.toolbar_held, name), ownHold, KeyGestures.TOOLS_AT_ONCE - tool, ToolbarConfig.heldTools(context)[tool.id]) {
+                ToolbarConfig.hold(context, tool, it)
+            }
+        }
+    }
 }
 
 /** What the toolbar shows for [tool]: its short label, or its icon. */

@@ -104,6 +104,9 @@ internal object KeyboardSettings : SettingsArea() {
     /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
     val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, SettingsGroup.TOOLBAR)
 
+    /** Whether holding a button of the toolbar runs the tool it has for that, see [ToolbarConfig.heldTools]. */
+    val TOOLBAR_HOLD = bool("toolbar_hold", true, SettingsGroup.TOOLBAR)
+
     val NUMBER_ROW = bool("number_row", false, SettingsGroup.LAYOUT)
 
     val SYMBOLS_NUMBER_ROW = bool("symbols_number_row", true, SettingsGroup.LAYOUT)
@@ -116,6 +119,7 @@ internal object KeyboardSettings : SettingsArea() {
         CustomLayouts.storedIn.forEach { kept(it, SettingsGroup.LAYOUT) }
         kept(ToolbarConfig.KEY, SettingsGroup.TOOLBAR)
         kept(ToolbarConfig.KEY_BY_APP, SettingsGroup.TOOLBAR)
+        kept(ToolbarConfig.KEY_HELD, SettingsGroup.TOOLBAR)
         kept(KeyLights.KEY, SettingsGroup.APPEARANCE)
         kept(KeyEffects.KEY, SettingsGroup.APPEARANCE)
         kept(Symbols.KEY_FAVORITES)

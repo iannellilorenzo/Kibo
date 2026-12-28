@@ -1168,7 +1168,12 @@
     <string name="toolbar_overflow_desc">Scorri su una riga sola o distribuiscili su più righe</string>
     <string name="toolbar_scrollable">Scorrevole (1 riga)</string>
     <string name="toolbar_multi_row">Su più righe</string>
-    <string name="toolbar_reorder_hint">Trascina ⋮⋮ a sinistra per riordinare • Spunta gli strumenti da mostrare</string>
+    <string name="toolbar_reorder_hint">Trascina ⋮⋮ a sinistra per riordinare • Spunta gli strumenti da mostrare • Toccane uno per scegliere cosa fa tenuto premuto</string>
+    <string name="toolbar_hold">Secondo strumento tenendo premuto</string>
+    <string name="toolbar_hold_desc">Tieni premuto Copia per tagliare, Annulla per ripetere e così via. Tocca uno strumento qui sotto per scegliere cosa fa tenuto premuto. Se disattivato, compare il suo nome</string>
+    <string name="toolbar_held">Tenuto premuto: %1$s</string>
+    <string name="toolbar_held_name">Mostra il suo nome</string>
+    <string name="toolbar_held_repeats">Si ripete</string>
     <string name="show_toolbar">Mostra la barra degli strumenti</string>
     <string name="show_toolbar_desc">Tieni sopra la tastiera una barra di azioni personalizzabile</string>
     <string name="shared_row">Condividi la riga dei suggerimenti</string>

@@ -86,7 +86,7 @@ class KeyboardView(
         ClipboardPanel(panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard),
         clipboardProvider
     )
-    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive) { runTool(it) }
+    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
         KeyboardBar(panelHost, toolbar, coversKeys = { panels.open.coversKeys }, finishKeys = { touches.finishKeys() })
     private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)

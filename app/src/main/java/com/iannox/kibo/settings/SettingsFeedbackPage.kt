@@ -82,17 +82,27 @@ private fun SettingsActivity.createSoundButtons(): View {
 private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {
     val nothing = getString(R.string.gesture_nothing)
     return tapRow(gesture.title, { KeyGestures.toolOf(this, gesture)?.let { getString(it.title) } ?: nothing }) {
-        val tools = listOf<ToolbarTool?>(null) + KeyGestures.toolsFor(gesture)
-        AlertDialog.Builder(this)
-            .setTitle(getString(gesture.title))
-            .setSingleChoiceItems(
-                tools.map { it?.let { tool -> getString(tool.title) } ?: nothing }.toTypedArray(),
-                tools.indexOf(KeyGestures.toolOf(this, gesture))
-            ) { dialog, which ->
-                KeyGestures.assign(this, gesture, tools[which])
-                dialog.dismiss()
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showStyled()
+        pickTool(getString(gesture.title), nothing, KeyGestures.toolsFor(gesture), KeyGestures.toolOf(this, gesture)) {
+            KeyGestures.assign(this, gesture, it)
+        }
     }
+}
+
+/** Asks which of the [tools] to use, or none of them, which reads [nothing]. */
+internal fun SettingsActivity.pickTool(
+    title: String,
+    nothing: String,
+    tools: List<ToolbarTool>,
+    current: ToolbarTool?,
+    onPick: (ToolbarTool?) -> Unit
+) {
+    val choices = listOf<ToolbarTool?>(null) + tools
+    AlertDialog.Builder(this)
+        .setTitle(title)
+        .setSingleChoiceItems(choices.map { it?.let { tool -> getString(tool.title) } ?: nothing }.toTypedArray(), choices.indexOf(current)) { dialog, which ->
+            onPick(choices[which])
+            dialog.dismiss()
+        }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
 }

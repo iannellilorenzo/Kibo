@@ -3,7 +3,6 @@ package com.iannox.kibo.keyboard
 import android.content.Context
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
-import com.iannox.kibo.prefs.KiboPrefs
 
 /** A gesture on a key that types nothing by itself, which the user can give a tool to. [default] is one's id. */
 internal enum class KeyGesture(val id: String, val code: Int, val isHold: Boolean, val title: Int, val default: String?) {
@@ -17,7 +16,6 @@ internal enum class KeyGesture(val id: String, val code: Int, val isHold: Boolea
 /** Which tool each [KeyGesture] runs. */
 internal object KeyGestures {
     const val KEY = "key_gestures"
-    private const val NOTHING = "none"
 
     /** Everything a gesture can do: what the toolbar has, and what only makes sense without a button. */
     val TOOLS: List<ToolbarTool> = listOf(
@@ -28,29 +26,22 @@ internal object KeyGestures {
         ToolbarTool("hide_keyboard", KeyboardTool.HIDE_KEYBOARD, R.string.tool_hide_keyboard)
     ) + ToolbarConfig.ALL_TOOLS
 
+    /** Those that need no key to be held on. */
+    val TOOLS_AT_ONCE = TOOLS.filter { it.action != KeyboardTool.TRACKPAD }
+
     /** Of the [TOOLS]: the trackpad lasts as long as the key is held. */
-    fun toolsFor(gesture: KeyGesture) = if (gesture.isHold) TOOLS else TOOLS.filter { it.action != KeyboardTool.TRACKPAD }
+    fun toolsFor(gesture: KeyGesture) = if (gesture.isHold) TOOLS else TOOLS_AT_ONCE
 
-    private fun stored(context: Context): Map<String, String> =
-        KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(',').map { it.split(':') }
-            .filter { it.size == 2 }.associate { (gesture, tool) -> gesture to tool }
+    private val given = GivenTools(KEY, KeyGesture.entries.mapNotNull { gesture -> gesture.default?.let { gesture.id to it } }.toMap())
 
-    fun toolOf(context: Context, gesture: KeyGesture): ToolbarTool? = toolOf(stored(context), gesture)
-
-    private fun toolOf(stored: Map<String, String>, gesture: KeyGesture): ToolbarTool? {
-        val id = stored[gesture.id] ?: gesture.default
-        return TOOLS.find { it.id == id }
-    }
+    fun toolOf(context: Context, gesture: KeyGesture): ToolbarTool? = given.all(context)[gesture.id]
 
     /** Only the gestures that do something. */
     fun assigned(context: Context): Map<KeyGesture, ToolbarTool> {
-        val stored = stored(context)
-        return KeyGesture.entries.mapNotNull { gesture -> toolOf(stored, gesture)?.let { gesture to it } }.toMap()
+        val tools = given.all(context)
+        return KeyGesture.entries.mapNotNull { gesture -> tools[gesture.id]?.let { gesture to it } }.toMap()
     }
 
     /** A null [tool] leaves the gesture without any. */
-    fun assign(context: Context, gesture: KeyGesture, tool: ToolbarTool?) {
-        val all = stored(context) + (gesture.id to (tool?.id ?: NOTHING))
-        KiboPrefs.prefs(context).edit().putString(KEY, all.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
-    }
+    fun assign(context: Context, gesture: KeyGesture, tool: ToolbarTool?) = given.give(context, gesture.id, tool)
 }

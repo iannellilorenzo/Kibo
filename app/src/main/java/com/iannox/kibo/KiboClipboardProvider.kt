@@ -11,7 +11,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Lets other apps read the clipboard's images, the stickers, and the theme or the pack of stickers being shared, one file at a time. */
+/** Lets other apps read the clipboard's images, the stickers, the QR codes, and the theme or the pack of stickers being shared, one file at a time. */
 class KiboClipboardProvider : ContentProvider() {
 
     companion object {
@@ -38,6 +38,8 @@ class KiboClipboardProvider : ContentProvider() {
 
         internal fun isFrom(context: Context, uri: Uri) = uri.authority == getUriForFile(context, File("")).authority
 
+        internal fun getUriForCode(context: Context, file: File): Uri = uriOf(context, CODES, file)
+
         internal fun getUriForPack(context: Context, file: File): Uri = uriOf(context, PACKS, file)
 
         internal fun getUriForTheme(context: Context, file: File): Uri = uriOf(context, THEMES, file)
@@ -54,12 +56,14 @@ class KiboClipboardProvider : ContentProvider() {
         private const val STICKERS = "stickers"
         private const val THEMES = "themes"
         private const val PACKS = "packs"
+        private const val CODES = "codes"
         private const val PROJECTS = "projects"
     }
 
     private fun folderOf(context: Context, uri: Uri) = when (uri.pathSegments.firstOrNull()) {
         THEMES -> ThemeFile.folder(context)
         PACKS -> StickerArchive.folder(context)
+        CODES -> QrPictures.folder(context)
         PROJECTS -> File(StickerProjects.folder(context), uri.pathSegments[1])
         STICKERS -> Stickers.folder(context)
         else -> getImagesDir(context)

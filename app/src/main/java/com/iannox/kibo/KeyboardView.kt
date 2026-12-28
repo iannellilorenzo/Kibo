@@ -102,14 +102,16 @@ class KeyboardView(
     private val stickersPanel = StickersPanel(panelHost)
     private val symbolsPanel = SymbolsPanel(panelHost)
 
-    /** What is written in the field, for [finder]; set by the service. */
+    /** What is written in the field, for [finder] and [qrMaker]; set by the service. */
     internal var writtenText: WrittenText? = null
     private val finder = FindReplace(panelHost) { writtenText }
+    private val qrMaker = QrMaker(panelHost, { writtenText }, clipboardProvider)
 
     /** What the keys write in instead of the app, if anything. */
     private val search: KeysTarget?
         get() = when (panel) {
             Panel.FIND_REPLACE -> finder
+            Panel.QR_CODE -> qrMaker
             Panel.EMOJI_SEARCH -> emojiPanel.search
             Panel.CLIPBOARD_SEARCH -> clipboardPanel.search
             Panel.STICKER_SEARCH -> stickersPanel.search
@@ -490,6 +492,7 @@ class KeyboardView(
         panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
         panel == Panel.STICKER_SEARCH -> R.string.search_stickers
         panel == Panel.FIND_REPLACE -> R.string.tool_find_replace
+        panel == Panel.QR_CODE -> R.string.tool_qr
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
         layoutMode == KrustBridge.LAYOUT_SYMBOLS_ALT -> R.string.more_symbols
         layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
@@ -644,6 +647,7 @@ class KeyboardView(
         KeyboardTool.STICKERS -> panel == Panel.STICKERS
         KeyboardTool.SYMBOLS -> panel == Panel.SYMBOLS
         KeyboardTool.FIND_REPLACE -> panel == Panel.FIND_REPLACE
+        KeyboardTool.QR_CODE -> panel == Panel.QR_CODE
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
         KeyboardTool.FLOATING -> floating
         KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
@@ -660,6 +664,10 @@ class KeyboardView(
             KeyboardTool.FIND_REPLACE -> {
                 if (panel != Panel.FIND_REPLACE) finder.start()
                 togglePanel(Panel.FIND_REPLACE, haptic)
+            }
+            KeyboardTool.QR_CODE -> {
+                if (panel != Panel.QR_CODE) qrMaker.start()
+                togglePanel(Panel.QR_CODE, haptic)
             }
             is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
             is KeyboardTool -> {

@@ -22,10 +22,13 @@ internal enum class Panel {
     STICKER_SEARCH,
 
     /** The same, for what is written in the app. */
-    FIND_REPLACE;
+    FIND_REPLACE,
+
+    /** The same, for what a code is made of. */
+    QR_CODE;
 
     val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS
-    val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE
+    val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE || this == QR_CODE
 }
 
 /** What the panels and the toolbar may ask of the keyboard that shows them. */

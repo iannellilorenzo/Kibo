@@ -623,6 +623,7 @@ class KiboImeService : InputMethodService() {
             }
             is Decorate -> cursorEditor.decorate(ic, command.style)
             is PasteImage -> pasteImage(ic, command.fileName)
+            is SendCode -> send(ic, KiboClipboardProvider.getUriForCode(this, File(command.name)), "QR", "image/png")
             is SendSticker -> sendSticker(ic, command.name).also { if (it && command.byWord) dropCallingWord(ic, command.name) }
         }
     }

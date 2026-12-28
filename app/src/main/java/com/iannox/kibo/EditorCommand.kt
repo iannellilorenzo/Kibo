@@ -6,7 +6,7 @@ sealed interface ToolAction
 /** Tools the keyboard carries out itself, without touching the text field. */
 enum class KeyboardTool : ToolAction {
     CLIPBOARD, EMOJI, STICKERS, SYMBOLS, VOICE, ONE_HANDED, FLOATING, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
-    FIND_REPLACE,
+    FIND_REPLACE, QR_CODE,
     /** Only while a key is held: see [KeysTrackpad]. */
     TRACKPAD
 }
@@ -52,6 +52,9 @@ internal data class Format(val style: TextFormat.Style) : EditorCommand
 
 /** A clipboard image, by its file name in [KiboClipboardProvider.getImagesDir]. */
 data class PasteImage(val fileName: String) : EditorCommand
+
+/** One of [QrPictures], by the name of its file. */
+internal data class SendCode(val name: String) : EditorCommand
 
 /** One of [Stickers], by the name of its file; [byWord] if one of its [StickerWords] offered it. */
 data class SendSticker(val name: String, val byWord: Boolean = false) : EditorCommand

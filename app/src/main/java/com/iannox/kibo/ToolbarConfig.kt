@@ -49,6 +49,7 @@ object ToolbarConfig {
         ToolbarTool("line_start", EditorTool.LINE_START, R.string.tool_line_start, R.drawable.ic_tb_line_start),
         ToolbarTool("line_end", EditorTool.LINE_END, R.string.tool_line_end, R.drawable.ic_tb_line_end),
         ToolbarTool("find_replace", KeyboardTool.FIND_REPLACE, R.string.tool_find_replace, R.drawable.ic_tb_find),
+        ToolbarTool("qr_code", KeyboardTool.QR_CODE, R.string.tool_qr, R.drawable.ic_tb_qr),
         ToolbarTool("bold", EditorTool.BOLD, R.string.format_bold, R.drawable.ic_tb_bold, startsOn = false),
         ToolbarTool("italic", EditorTool.ITALIC, R.string.format_italic, R.drawable.ic_tb_italic, startsOn = false),
         ToolbarTool("strikethrough", EditorTool.STRIKETHROUGH, R.string.format_strikethrough, R.drawable.ic_tb_strikethrough, startsOn = false),

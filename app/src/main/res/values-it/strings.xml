@@ -278,6 +278,15 @@
     <string name="shade_strength">Intensità</string>
     <string name="shade_strength_desc">Quanto si vede</string>
     <string name="shade_color">Colore della profondità</string>
+    <string name="tool_qr">Codice QR</string>
+    <string name="qr_text">Testo</string>
+    <string name="qr_wifi">Wi-Fi</string>
+    <string name="qr_text_hint">Scrivi un testo o un link</string>
+    <string name="qr_network_hint">Nome della rete</string>
+    <string name="qr_password_hint">Password, se ce l\'ha</string>
+    <string name="qr_send">Invia il codice QR</string>
+    <string name="qr_empty">Prima scrivi qualcosa</string>
+    <string name="qr_too_long">Troppo lungo per un codice che un telefono possa leggere</string>
     <string name="collage_working">Preparo il collage…</string>
     <string name="collage_hint">Tocca una foto per spostarla nel suo riquadro, con due dita la ingrandisci</string>
     <string name="collage_hint_video">Tocca una foto per spostarla o ingrandirla, un video anche per sceglierne il pezzo e l\'audio</string>

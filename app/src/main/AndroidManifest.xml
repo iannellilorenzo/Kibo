@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Never asked for by itself. Without it, access to a few photos looks like access to all, and no new screenshot would come. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- To hand an alarm or a timer to the phone's clock. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Android 12 reads screenshots through this; it has no READ_MEDIA_IMAGES. -->
@@ -29,7 +32,8 @@
             android:name=".SettingsActivity"
             android:directBootAware="true"
             android:enableOnBackInvokedCallback="true"
-            android:exported="true">
+            android:exported="true"
+            tools:targetApi="33">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -48,7 +52,8 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:label="@string/learned_words_screen"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            tools:targetApi="33" />
 
         <activity
             android:name=".stickers.StickerPickerActivity"

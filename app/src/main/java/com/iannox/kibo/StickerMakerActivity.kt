@@ -9,9 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -497,28 +495,8 @@ class StickerMakerActivity : Activity() {
         showFolders()
     }
 
-    private fun askEmoji(title: Int, onPick: (String) -> Unit) {
-        val grid = EmojiGridView(this)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(title))
-            .setView(ScrollView(this).apply { addView(grid) })
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showStyled()
-        fun pick(emoji: String) {
-            onPick(emoji)
-            dialog.dismiss()
-        }
-        grid.apply {
-            setContent(EmojiData.categories(context), uiColor(R.color.key_text), uiColor(R.color.key_action_bg), "")
-            tones = KiboPrefs.getEmojiTones(context)
-            defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
-            this.onPick = ::pick
-            onPickForm = { _, form -> pick(form) }
-        }
-    }
-
     private val ask = object : StickerLayersSection.Ask {
-        override fun forEmoji(onPick: (String) -> Unit) = askEmoji(R.string.sticker_emoji_pick, onPick)
+        override fun forEmoji(onPick: (String) -> Unit) = askEmoji(R.string.sticker_emoji_pick, onPick = onPick)
 
         override fun forPicture(kind: StickerPhoto.Kind) {
             if (kind == StickerPhoto.Kind.STICKER) return askSticker { addLayer(Uri.fromFile(File(Stickers.folder(this@StickerMakerActivity), it)), kind) }
@@ -527,12 +505,6 @@ class StickerMakerActivity : Activity() {
         }
 
         override fun forTextPhoto() = pickMedia("image/*", REQ_TEXT_PHOTO)
-    }
-
-    private fun pickMedia(type: String, request: Int) {
-        val picker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Intent(MediaStore.ACTION_PICK_IMAGES)
-        else Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
-        startActivityForResult(picker.setType(type), request)
     }
 
     @Deprecated("Deprecated in Java")

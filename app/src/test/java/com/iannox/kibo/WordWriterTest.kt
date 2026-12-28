@@ -62,6 +62,7 @@ class WordWriterTest {
         var shown = emptyList<String>()
         var replaces = false
         var stickers = emptyList<String>()
+        var reminder: Reminders.Reminder? = null
         var original: String? = null
         var others = emptyList<String>()
         var held: LearnedVocabulary.Held? = null
@@ -74,6 +75,9 @@ class WordWriterTest {
         }
         override fun offerStickers(names: List<String>) {
             stickers = names
+        }
+        override fun offerReminder(reminder: Reminders.Reminder?) {
+            this.reminder = reminder
         }
         override fun removeSuggestion(word: String) {
             shown = shown - word
@@ -781,6 +785,56 @@ class WordWriterTest {
         openField("see you in 3 week|")
         type("s")
         assertFalse(date.result in bar.shown)
+    }
+
+    /** Enter, and the new line the app starts for it. */
+    private fun newLine() {
+        enter()
+        edit { text.commitText("\n", 1) }
+    }
+
+    @Test
+    fun aListGoesOnAtEnter() {
+        openField("1. milk|")
+        newLine()
+        shows("1. milk\n2. |")
+        backspace()
+        shows("1. milk\n|")
+        openField("- milk\n- |")
+        enter()
+        shows("- milk\n|")
+        openField("- milk|")
+        engine.action = 4
+        enter()
+        shows("- milk|")
+    }
+
+    @Test
+    fun listsAreUpToTheUser() {
+        FakePreferences.edit().putInt("lists", KiboPrefs.LISTS_BULLETS).apply()
+        openField("1. milk|")
+        newLine()
+        shows("1. milk\n|")
+        openField("- milk|")
+        newLine()
+        shows("- milk\n- |")
+        FakePreferences.edit().putInt("lists", KiboPrefs.LISTS_NEVER).apply()
+        openField("- milk|")
+        newLine()
+        shows("- milk\n|")
+    }
+
+    @Test
+    fun theClockIsOfferedForWhatIsWritten() {
+        openField("back in 20 minute|")
+        type("s")
+        assertEquals(20 * 60, bar.reminder?.seconds)
+        type(" to")
+        assertNull(bar.reminder)
+        FakePreferences.edit().putInt("alarms", KiboPrefs.ALARMS_NEVER).apply()
+        openField("back in 20 minute|")
+        type("s")
+        assertNull(bar.reminder)
     }
 
     @Test

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- To hand an alarm or a timer to the phone's clock. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Android 12 reads screenshots through this; it has no READ_MEDIA_IMAGES. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"

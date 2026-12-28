@@ -328,13 +328,21 @@ class KiboImeService : InputMethodService() {
     }
 
     private fun offerFormatting() {
-        val canStyle = fieldKind == FieldKind.TEXT && editHistory.selection?.let { it.start != it.end } == true
+        val selected = editHistory.selection?.let { it.end - it.start } ?: 0
+        val canStyle = fieldKind == FieldKind.TEXT && selected > 0
         val inputClass = (currentInputEditorInfo?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS
         keyboardView?.offerFormatting(
             marks = canStyle && KiboPrefs.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
             // A field for numbers drops the signs, and the selection with them.
-            letters = canStyle && KiboPrefs.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT
+            letters = canStyle && KiboPrefs.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT,
+            lines = if (canStyle && selected <= TextLines.MAX_CHARS) linesActions() else emptyList()
         )
+    }
+
+    private fun linesActions(): List<TextLines.Action> {
+        val wanted = KiboPrefs.LINES.filterValues { it.get(this) }.keys
+        if (wanted.isEmpty()) return emptyList()
+        return TextLines.actionsFor(connection?.getSelectedText(0)?.toString().orEmpty()).filter { it in wanted }
     }
 
     private fun onPasted(text: String) {
@@ -625,7 +633,7 @@ class KiboImeService : InputMethodService() {
             is CommitText -> paste(ic, command.text)
             is PasteCopied -> paste(ic, KiboPrefs.cleanLinks(this, command.text)).also { onPasted(command.text) }
             is Start -> try {
-                startActivity(command.action.intent())
+                startActivity(command.action.intent(this))
                 true
             } catch (_: ActivityNotFoundException) {
                 false
@@ -645,6 +653,7 @@ class KiboImeService : InputMethodService() {
                 cursorEditor.format(ic, marks, command.style)
             }
             is Decorate -> cursorEditor.decorate(ic, command.style)
+            is Tidy -> cursorEditor.tidy(ic, command.action)
             is PasteImage -> pasteImage(ic, command.fileName)
             is SendCode -> send(ic, KiboClipboardProvider.getUriForCode(this, File(command.name)), "QR", "image/png")
             is SendSticker -> sendSticker(ic, command.name).also { if (it && command.byWord) dropCallingWord(ic, command.name) }

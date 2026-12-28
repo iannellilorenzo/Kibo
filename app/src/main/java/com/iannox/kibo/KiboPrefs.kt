@@ -397,6 +397,26 @@ object KiboPrefs {
     /** Whether the suggestion bar tells what time it is here when it is another somewhere else, see [TimeZones]. */
     val TIME_ZONES = bool("time_zones", true, SettingsGroup.TYPING)
 
+    const val LISTS_NEVER = 0
+    const val LISTS_BULLETS = 1
+    const val LISTS_NUMBERS_TOO = 2
+
+    /** Which lists Enter goes on with, see [ListLines]. */
+    val LISTS = int("lists", LISTS_NUMBERS_TOO, LISTS_NEVER..LISTS_NUMBERS_TOO, SettingsGroup.TYPING)
+
+    /** Which buttons of [TextLines] selected lines get. */
+    val LINES = TextLines.Action.entries.associateWith { bool("lines_${it.name.lowercase()}", true, SettingsGroup.TYPING) }
+
+    const val ALARMS_NEVER = 0
+    const val ALARMS_AS_WRITTEN = 1
+    const val ALARMS_CLIPS_TOO = 2
+
+    /** Where [Reminders] are looked for, to set them in the phone's clock. */
+    val ALARMS = int("alarms", ALARMS_CLIPS_TOO, ALARMS_NEVER..ALARMS_CLIPS_TOO, SettingsGroup.TYPING)
+
+    /** Whether the clock sets them without coming up. */
+    val ALARMS_AT_ONCE = bool("alarms_at_once", true, SettingsGroup.TYPING)
+
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
     val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
 

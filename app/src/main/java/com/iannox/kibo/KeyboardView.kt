@@ -172,6 +172,10 @@ class KeyboardView(
             touches.finishKeys()
             onEditorCommand(Decorate(style))
         }
+        override fun tidy(action: TextLines.Action) {
+            touches.finishKeys()
+            onEditorCommand(Tidy(action))
+        }
         override fun format(style: TextFormat.Style) {
             touches.finishKeys()
             onEditorCommand(Format(style))
@@ -901,9 +905,9 @@ class KeyboardView(
         if (suggestionBar.offerLost(text)) refreshSuggestionRow()
     }
 
-    /** What there is for selected text: the [marks] for bold and the like if the app reads them, and the [letters] of [FancyText]. */
-    fun offerFormatting(marks: Boolean, letters: Boolean) {
-        if (suggestionBar.offerFormatting(marks, letters)) refreshSuggestionRow()
+    /** What there is for selected text: the [marks] for bold and the like if the app reads them, the [letters] of [FancyText] and what to do with its [lines]. */
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) {
+        if (suggestionBar.offerFormatting(marks, letters, lines)) refreshSuggestionRow()
     }
 
     /** Another field than the last is being written in. */
@@ -952,6 +956,10 @@ class KeyboardView(
 
     override fun offerStickers(names: List<String>) {
         if (suggestionBar.offerStickers(names)) refreshSuggestionRow()
+    }
+
+    override fun offerReminder(reminder: Reminders.Reminder?) {
+        if (suggestionBar.offerReminder(reminder)) refreshSuggestionRow()
     }
 
     /**

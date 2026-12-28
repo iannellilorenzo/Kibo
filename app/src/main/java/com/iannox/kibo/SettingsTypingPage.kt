@@ -23,6 +23,18 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     val stickerSuggestions = switchRow(R.string.sticker_suggestions, R.string.sticker_suggestions_desc, KiboPrefs.STICKER_SUGGESTIONS) {
         stickerReplaces.setTreeEnabled(it)
     }
+    val lines = createLinesSection()
+    val alarmsAtOnce = switchRow(R.string.alarms_at_once, R.string.alarms_at_once_desc, KiboPrefs.ALARMS_AT_ONCE)
+    fun refreshAlarms() = alarmsAtOnce.setTreeEnabled(KiboPrefs.ALARMS.get(this) != KiboPrefs.ALARMS_NEVER)
+    val alarms = titledSection(R.string.alarms, R.string.alarms_desc, segmentedSelector(
+        KiboPrefs.ALARMS,
+        listOf(
+            KiboPrefs.ALARMS_NEVER to getString(R.string.alarms_off),
+            KiboPrefs.ALARMS_AS_WRITTEN to getString(R.string.alarms_writing),
+            KiboPrefs.ALARMS_CLIPS_TOO to getString(R.string.alarms_clips)
+        ),
+        onPick = ::refreshAlarms
+    ), bottomDp = 6)
     val quickFormat = switchRow(R.string.quick_format, R.string.quick_format_desc, KiboPrefs.QUICK_FORMAT)
     val fancyText = switchRow(R.string.fancy_text, R.string.fancy_text_desc, KiboPrefs.FANCY_TEXT)
     val accentHint = subsectionSubtitle()
@@ -49,6 +61,8 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         conversions.setTreeEnabled(hasBar)
         dates.setTreeEnabled(hasBar)
         timeZones.setTreeEnabled(hasBar)
+        lines.setTreeEnabled(hasBar)
+        refreshAlarms()
         quickFormat.setTreeEnabled(hasBar)
         fancyText.setTreeEnabled(hasBar)
         refreshAccent()
@@ -74,6 +88,16 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         addGroup(conversions)
         addGroup(dates)
         addGroup(timeZones)
+        addGroup(alarms, alarmsAtOnce)
+        addGroup(titledSection(R.string.lists, R.string.lists_desc, segmentedSelector(
+            KiboPrefs.LISTS,
+            listOf(
+                KiboPrefs.LISTS_NEVER to getString(R.string.lists_off),
+                KiboPrefs.LISTS_BULLETS to getString(R.string.lists_bullets),
+                KiboPrefs.LISTS_NUMBERS_TOO to getString(R.string.lists_numbers)
+            )
+        ), bottomDp = 6))
+        addGroup(lines)
         addGroup(shiftWordCase)
         addGroup(quickFormat)
         addGroup(fancyText)
@@ -153,6 +177,20 @@ private fun SettingsActivity.createLanguagesTogetherSection(): View {
 }
 
 /** One chip per pair, each turned on or off by itself. */
+private fun SettingsActivity.createLinesSection(): View {
+    val chips = KiboPrefs.LINES.map { (action, setting) ->
+        ToggleChip(
+            this,
+            label = getString(action.label),
+            description = getString(action.description),
+            isOn = { setting.get(this) },
+            toggle = { setting.set(this, !setting.get(this)) }
+        )
+    }
+    val rows = chips.chunked(2) { chipRow(it, perRow = 2) }
+    return titledSection(R.string.lines, R.string.lines_desc, *rows.toTypedArray(), bottomDp = 8)
+}
+
 private fun SettingsActivity.createAutoPairSection(): View {
     val chips = KiboPrefs.AUTO_PAIRS.map { pair ->
         ToggleChip(

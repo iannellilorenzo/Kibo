@@ -26,6 +26,13 @@ class ClipActionTest {
     }
 
     @Test
+    fun aTimerSaysHowLongItIs() {
+        assertEquals("20 min", ClipAction.lengthOf(20 * 60))
+        assertEquals("1 h 30 min", ClipAction.lengthOf(90 * 60))
+        assertEquals("2 h 5 s", ClipAction.lengthOf(2 * 3600 + 5))
+    }
+
+    @Test
     fun findsAddresses() {
         fun finds(address: String, text: String = address) = assertEquals(text, address, Addresses.find(text))
         finds("Via Roma 12", "ci vediamo in Via Roma 12 alle 8")

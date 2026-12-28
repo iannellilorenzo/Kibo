@@ -157,6 +157,9 @@ internal class CursorEditor(
     fun decorate(ic: InputConnection, style: FancyText.Style): Boolean =
         changeSelection(ic) { selected -> FancyText.toggle(selected, style).takeIf { it != selected } }
 
+    /** Tidies the selected lines, and leaves them selected. */
+    fun tidy(ic: InputConnection, action: TextLines.Action): Boolean = changeSelection(ic) { TextLines.apply(it, action) }
+
     private fun changeSelection(ic: InputConnection, change: (String) -> String?): Boolean {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         val changed = change(selected) ?: return false

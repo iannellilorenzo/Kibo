@@ -38,6 +38,7 @@ internal interface SuggestionBarHost {
     fun send(sticker: String)
     fun format(style: TextFormat.Style)
     fun decorate(style: FancyText.Style)
+    fun tidy(action: TextLines.Action)
     fun remove(word: String)
     fun undoRemove(word: String)
     fun revertAutoCorrect(word: String)
@@ -71,12 +72,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     private var formatting = false
     private var decorating = false
+    private var lines = emptyList<TextLines.Action>()
+    private val hasSelectionButtons get() = formatting || decorating || lines.isNotEmpty()
 
     private var copied: ClipOffer.Copied? = null
     /** What it was likely copied for, then all of it. */
     private var copiedPieces: List<String> = emptyList()
-    /** What it tells of, for the calendar. */
-    private var copiedEvent: ClipAction? = null
+    /** For the calendar or the clock. */
+    private var copiedMoment: ClipAction? = null
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
 
@@ -84,6 +87,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** What the last word offers besides words. */
     private var stickers: List<String> = emptyList()
+    private var reminder: Reminders.Reminder? = null
+    // Handing it to the clock may start the field over, with its text still asking for it.
+    private var handedReminder: Reminders.Reminder? = null
+    private val hasBeside get() = stickers.isNotEmpty() || reminder != null
     private lateinit var stickerRow: LinearLayout
     private val thumbnails = Thumbnails(Stickers.folder(context), kept = 8)
 
@@ -118,14 +125,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice != null || !revertWord.isNullOrEmpty() || formatting || decorating || offers.isNotEmpty() || lost != null || showsCopied || hasWords || stickers.isNotEmpty()
+        get() = notice != null || !revertWord.isNullOrEmpty() || hasSelectionButtons || offers.isNotEmpty() || lost != null || showsCopied || hasWords || hasBeside
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }
 
     private val showsOffers: Boolean
         get() = notice == null && revertWord.isNullOrEmpty() &&
-            (formatting || decorating || lost != null || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
+            (hasSelectionButtons || lost != null || showsCopied || offers.isNotEmpty() && !(wordsFirst && hasWords))
 
     private val showsCopied: Boolean
         get() = copied != null && !copiedPassed
@@ -138,8 +145,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     /** True when that changes what the bar shows. */
-    fun offerFormatting(marks: Boolean, letters: Boolean): Boolean {
-        if (marks == formatting && letters == decorating) return false
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>): Boolean {
+        if (marks == formatting && letters == decorating && lines == this.lines) return false
+        this.lines = lines
         formatting = marks
         decorating = letters
         fillOffers()
@@ -152,8 +160,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         copied = next
         val pieces = if (next != null && KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
         copiedPieces = pieces.take(MAX_PIECES) + listOfNotNull(next?.text)
-        copiedEvent = next?.takeIf { KiboPrefs.CLIP_EVENTS.get(context) == KiboPrefs.EVENTS_IN_BAR }
-            ?.let { ClipAction.event(context, it.text, it.copiedAtMs) }
+        copiedMoment = next?.let { ClipAction.timely(context, it.text, it.copiedAtMs, inBar = true) }
         copiedPassed = false
         fillOffers()
     }
@@ -174,9 +181,27 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         return true
     }
 
+    /** For the clock: what was just written asks for it. True when that changes what the bar shows. */
+    fun offerReminder(asked: Reminders.Reminder?): Boolean {
+        if (asked == null) handedReminder = null
+        val next = asked.takeIf { it != handedReminder }
+        if (next == reminder) return false
+        reminder = next
+        fillStickers()
+        return true
+    }
+
     private fun fillStickers() {
         if (view == null) return
         stickerRow.removeAllViews()
+        reminder?.let { asked ->
+            val action = ClipAction.of(asked)
+            stickerRow.addView(buildChip(action.moment(context), action.kind.label, action.kind.icon) {
+                host.paste(Start(action))
+                handedReminder = asked
+                if (offerReminder(asked)) host.refresh()
+            }.apply { setPadding(dp(10), 0, dp(10), 0) }, wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP)).apply { marginStart = dp(4) })
+        }
         for (name in stickers) stickerRow.addView(ImageView(context).apply {
             contentDescription = context.getString(R.string.sticker)
             thumbnails.show(name, this)
@@ -211,12 +236,11 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val copied = if (showsCopied) copiedPieces.map {
             buildTextChip(KiboPrefs.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
         } else emptyList()
-        val event = listOfNotNull(copiedEvent.takeIf { showsCopied }).map {
-            buildTextChip(it.moment(context), Start(it), R.string.clip_event, R.drawable.ic_clip_event)
-        }
+        val moment = listOfNotNull(copiedMoment.takeIf { showsCopied }).map { buildTextChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
+        val tidying = lines.map(::buildLinesButton)
         val letters = if (decorating) FancyText.Style.entries.map(::buildLettersButton) else emptyList()
         // The many letters come last: text is also selected to paste over it.
-        offerStrip.setOffers(styles + lost + offers + event + copied + letters)
+        offerStrip.setOffers(styles + tidying + lost + offers + moment + copied + letters)
     }
 
     private fun buildStyleButton(style: TextFormat.Style): TextView {
@@ -233,6 +257,13 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private fun buildLettersButton(style: FancyText.Style) =
         buildSelectionButton(FancyText.toggle("Aa", style), style.label) { host.decorate(style) }
 
+    private fun buildLinesButton(action: TextLines.Action) =
+        buildSelectionButton(context.getString(action.label), action.description) { host.tidy(action) }.apply {
+            minWidth = dp(56)
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
+        }
+
     private fun buildSelectionButton(shown: CharSequence, name: Int, onPick: () -> Unit) =
         context.textView("", PRIMARY_SP, Typeface.DEFAULT, palette.keyText) {
             text = shown
@@ -248,7 +279,13 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         }
 
     /** Shows the start of [fullText], which [command] writes at a tap. */
-    private fun buildTextChip(fullText: String, command: EditorCommand, action: Int, icon: Int) = TextView(context).apply {
+    private fun buildTextChip(fullText: String, command: EditorCommand, action: Int, icon: Int) = buildChip(fullText, action, icon) {
+        host.paste(command)
+        // One piece is likely all this field wants: the others wait for the next.
+        preferWords()
+    }
+
+    private fun buildChip(fullText: String, action: Int, icon: Int, onPick: () -> Unit) = TextView(context).apply {
         // Only its start fits, and a copied book must not be laid out to show it.
         val shown = fullText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         text = shown
@@ -267,9 +304,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         layoutParams = wrapped(dp(InlineAutofill.CHIP_HEIGHT_DP))
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-            host.paste(command)
-            // One piece is likely all this field wants: the others wait for the next.
-            preferWords()
+            onPick()
         }
     }
 
@@ -629,7 +664,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val accentColor = host.accentColor
         val notice = notice
         offerStrip.isVisible = showsOffers
-        stickerRow.isVisible = stickers.isNotEmpty() && notice == null && revertWord.isNullOrEmpty() && !showsOffers
+        stickerRow.isVisible = hasBeside && notice == null && revertWord.isNullOrEmpty() && !showsOffers
         if (notice != null) {
             renderNotice(bar, notice, accentColor)
             return

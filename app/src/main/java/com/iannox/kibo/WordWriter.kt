@@ -30,6 +30,7 @@ internal class WordWriter(
     private val glidedWord = GlidedWord()
     private val softSpaces = SoftSpaces()
     private val autoPairs = AutoPairs()
+    private val lists = ListLines()
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
         context, engine, bar, glidedWord,
@@ -56,6 +57,7 @@ internal class WordWriter(
             softSpaces.clear()
         }
         autoPairs.clear()
+        lists.clear()
         undoArmed = false
         learning.startField(field.learningAllowed)
     }
@@ -86,6 +88,7 @@ internal class WordWriter(
     /** A tool or a paste is about to act: what the last key left pending no longer applies. */
     fun interrupt() {
         softSpaces.clear()
+        lists.clear()
         undoArmed = false
         glidedWord.clear()
     }
@@ -97,6 +100,7 @@ internal class WordWriter(
     fun onHistoryEdit() {
         corrections.leave()
         autoPairs.clear()
+        lists.clear()
         suggestions.reset()
     }
 
@@ -106,6 +110,8 @@ internal class WordWriter(
         val typed = keyPressed && abs(newStart - oldStart) <= 1
         keyPressed = false
         if (corrections.onSelectionChanged(connection(), oldStart, oldEnd, newStart, newEnd, typed)) suggestions.sync()
+        // Told of the new line: the next move of the cursor is that of the mark.
+        connection()?.let(lists::follow)
     }
 
     /**
@@ -114,8 +120,9 @@ internal class WordWriter(
      */
     private fun updateAutoShift() {
         if (!KiboPrefs.AUTO_CAPS.get(context)) return
+        val ic = connection()
         val capitalize = field.capsRequest != 0 &&
-            (connection()?.getCursorCapsMode(field.capsRequest) ?: 0) != 0
+            (ic?.let(lists::startsWithCapital) ?: ((ic?.getCursorCapsMode(field.capsRequest) ?: 0) != 0))
         if (engine.setAutoShift(capitalize)) bar()?.updateShiftVisuals()
     }
 
@@ -143,6 +150,7 @@ internal class WordWriter(
     fun onKey(action: Int, payload: Int): Boolean {
         val ic = connection() ?: return false
         softSpaces.keyPressed()
+        lists.keyPressed(ic)
         keyPressed = action != KrustBridge.ACTION_MOVE_CURSOR
         val justCorrected = undoArmed
         undoArmed = false
@@ -194,6 +202,10 @@ internal class WordWriter(
 
     private fun deleteBack(ic: InputConnection, glided: GlidedWord.Glide?, justCorrected: Boolean): Boolean {
         cursorEditor.stopSelecting()
+        if (lists.takeBack(ic)) {
+            suggestions.reset()
+            return true
+        }
         if (justCorrected && KiboPrefs.UNDO_AUTOCORRECT.get(context) && revertLastAutoCorrection(ic, keepSeparator = false)) {
             suggestions.sync()
             return true
@@ -224,6 +236,9 @@ internal class WordWriter(
         val imeAction = engine.getImeAction()
         if (glided == null && !field.literal) endWordAtEnter(newLine = imeAction == 0)
         suggestions.reset()
+        val setting = KiboPrefs.LISTS.get(context)
+        val goesOn = imeAction == 0 && field.kind == FieldKind.TEXT && setting != KiboPrefs.LISTS_NEVER
+        if (goesOn && lists.enter(ic, withNumbers = setting == KiboPrefs.LISTS_NUMBERS_TOO)) return
         if (imeAction != 0) ic.performEditorAction(imeAction) else ic.pressKey(KeyEvent.KEYCODE_ENTER)
     }
 
@@ -376,6 +391,7 @@ internal class WordWriter(
         shiftState: Int,
         isFinal: Boolean
     ) {
+        connection()?.let(lists::keyPressed)
         val candidates = SwipeTrust.bestFirst(context, decoded)
         val shiftedWords = candidates.map { applyShiftToWord(it, shiftState) }
         if (!isFinal) {

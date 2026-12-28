@@ -47,6 +47,9 @@ data class CommitText(val text: String) : EditorCommand
 /** Pastes [text], a clip or a part of one, with the links in it as [CleanLinks] leaves them if the user likes. */
 data class PasteCopied(val text: String) : EditorCommand
 
+/** Tidies the selected lines. */
+internal data class Tidy(val action: TextLines.Action) : EditorCommand
+
 /** Leaves the app for the one [action] needs; it answers false if there is none. */
 internal data class Start(val action: ClipAction) : EditorCommand
 

@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Locale
 
@@ -14,6 +15,8 @@ interface WritingBar {
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
     /** Beside the words, by the names of their files. */
     fun offerStickers(names: List<String>)
+    /** Beside them, for the phone's clock. */
+    fun offerReminder(reminder: Reminders.Reminder?)
     fun removeSuggestion(word: String)
     fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
@@ -69,6 +72,7 @@ internal class WordSuggestions(
         glidedWord.clear()
         bar()?.clearLetterTaps()
         bar()?.offerStickers(emptyList())
+        bar()?.offerReminder(null)
         bar()?.updateSuggestions(emptyList())
     }
 
@@ -78,14 +82,14 @@ internal class WordSuggestions(
     }
 
     fun sync() {
-        offerStickers()
+        val before = textBefore()
+        offerBeside(before)
         if (field.literal) {
             bar()?.updateSuggestions(emptyList(), willAutoReplace = false)
             return
         }
 
         val languages = KiboPrefs.getWritingLanguages(context)
-        val before = textBefore()
         // The app may tell only now of the letter typed before Shift.
         if (caseOffer?.before == before) return
         caseOffer = null
@@ -148,23 +152,31 @@ internal class WordSuggestions(
         bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
     }
 
-    private fun offerStickers() {
-        bar()?.offerStickers(calledStickers())
+    /** What goes beside the words, by what is [before] the cursor. */
+    private fun offerBeside(before: String) {
+        bar()?.offerStickers(calledStickers(before))
+        bar()?.offerReminder(reminderEnding(before))
     }
 
-    private fun calledStickers(): List<String> {
+    private fun reminderEnding(before: String): Reminders.Reminder? {
+        if (field.kind != FieldKind.TEXT || KiboPrefs.ALARMS.get(context) == KiboPrefs.ALARMS_NEVER) return null
+        return Reminders.endOf(before, LocalDateTime.now())
+    }
+
+    private fun calledStickers(before: String): List<String> {
         if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !KiboPrefs.STICKER_SUGGESTIONS.get(context)) return emptyList()
         // The start of a longer word is not the word.
         if (textAfter().firstOrNull()?.isLetterOrDigit() == true) return emptyList()
-        return Stickers.calledBy(context, textBefore()).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
+        return Stickers.calledBy(context, before).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
     }
 
     /** The words a swipe reads as, the one it wrote first. */
     fun showGlided(readings: List<String>) {
-        offerStickers()
+        val before = textBefore()
+        offerBeside(before)
         caseOffer = null
         glideReadings = readings
-        bar()?.updateSuggestions(conversionSlots(readings.first(), textBefore()) ?: readings, willAutoReplace = false)
+        bar()?.updateSuggestions(conversionSlots(readings.first(), before) ?: readings, willAutoReplace = false)
     }
 
     /** The swiped word is now in the case of [like], and so are the others it may be swapped for. */

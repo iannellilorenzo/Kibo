@@ -45,7 +45,7 @@ internal object ClipEvents {
     )
 
     private val LATE = shape("(?<!\\p{L})(?:sera|stasera|serata|cena|aperitivo|pomeriggio|tonight|evening|dinner|afternoon)(?!\\p{L})")
-    private val EARLY = shape("(?<!\\p{L})(?:mattina|mattino|domattina|stamattina|morning|colazione|breakfast)(?!\\p{L})")
+    private val EARLY = shape("(?<!\\p{L})(?:mattina|mattino|domattina|stamattina|morning|colazione|breakfast|sveglia\\p{L}*|alarm|wake)(?!\\p{L})")
 
     private const val TAKEN_OUT = '\u0000'
     private const val PLACE = '\u0001'
@@ -98,11 +98,12 @@ internal object ClipEvents {
         val title = titleOf(read, listOfNotNull(day?.range, time?.range), place?.range)
         val where = place?.let { Addresses.tidy(it.value) }
         if (time == null) return Event(title, day!!.date, null, null, where)
-        val isLate = time.isOpen && LATE.containsMatchIn(read) && !EARLY.containsMatchIn(read)
+        val isEarly = EARLY.containsMatchIn(read)
+        val isLate = time.isOpen && !isEarly && LATE.containsMatchIn(read)
         val said = if (isLate) time.later() else time
         val date = day?.date ?: today
         fun isGone(time: ClockTimes.Time) = date.atTime(time.start) <= copiedAt
-        val meant = if (said.isOpen && isGone(said) && !isGone(said.later())) said.later() else said
+        val meant = if (said.isOpen && !isEarly && isGone(said) && !isGone(said.later())) said.later() else said
         val start = date.plusDays(if (day == null && isGone(meant)) 1 else 0).atTime(meant.start)
         val end = meant.end?.let { start.with(it) }?.let { if (it <= start) it.plusDays(1) else it } ?: start.plusMinutes(minutes.toLong())
         return Event(title, start.toLocalDate(), start.toLocalTime(), end, where)

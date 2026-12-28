@@ -5,7 +5,6 @@ import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsArea
 import com.iannox.kibo.prefs.SettingsGroup
-import com.iannox.kibo.settings.PerApp
 
 /** Which languages are written in, and with which words. */
 internal object LanguageSettings : SettingsArea() {
@@ -32,7 +31,7 @@ internal object LanguageSettings : SettingsArea() {
 
     /** Whether switching language in an app keeps it for that app alone. */
     val LANGUAGE_PER_APP = bool("language_per_app", false, SettingsGroup.TYPING) { context, on ->
-        if (on) PerApp.setLanguageElsewhere(context, getActiveLanguage(context))
+        if (on) AppLanguages.setElsewhere(context, getActiveLanguage(context))
     }
 
     /** The language of the keyboard, then those written together with it. */

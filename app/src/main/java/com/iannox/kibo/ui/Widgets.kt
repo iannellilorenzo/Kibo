@@ -11,9 +11,11 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import com.iannox.kibo.R
-import com.iannox.kibo.SettingsActivity.Companion.DIVIDER_TAG
 
 // What Kibo's screens are made of: sections with a title, rows, and the controls inside.
+
+/** By which a search of the settings knows a [divider]. */
+internal const val DIVIDER_TAG = "divider"
 
 internal fun Context.divider() = View(this).apply {
     tag = DIVIDER_TAG

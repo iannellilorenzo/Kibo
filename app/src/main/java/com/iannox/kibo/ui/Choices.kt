@@ -12,7 +12,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.R
-import com.iannox.kibo.SettingsActivity.Companion.PRESET_SWATCH_COLORS
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.IntValue
 
@@ -114,6 +113,16 @@ internal fun Context.choiceSection(
     segmentedSelector(setting, options.map { (value, name) -> value to getString(name) }, onPick),
     topDp = topDp,
     bottomDp = 6
+)
+
+private val PRESET_SWATCH_COLORS = intArrayOf(
+    0xFF4F8EF7.toInt(), // Cobalt Blue
+    0xFF10B981.toInt(), // Emerald
+    0xFFF59E0B.toInt(), // Amber
+    0xFFEF4444.toInt(), // Coral Red
+    0xFFA855F7.toInt(), // Violet
+    0xFFEC4899.toInt(), // Rose
+    0xFF06B6D4.toInt()  // Cyan
 )
 
 /** The [presets] for a color [setting], and a button that opens the full picker. */

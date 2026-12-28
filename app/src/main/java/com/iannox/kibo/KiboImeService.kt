@@ -33,7 +33,7 @@ import com.iannox.kibo.panels.ComingBack
 import com.iannox.kibo.pictures.PictureSender
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.KiboPrefs
-import com.iannox.kibo.settings.PerApp
+import com.iannox.kibo.prefs.PerApp
 import com.iannox.kibo.themes.ThemeHours
 import com.iannox.kibo.ui.AppLanguage
 import com.iannox.kibo.ui.HandlerTimer

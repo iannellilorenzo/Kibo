@@ -3,7 +3,6 @@ package com.iannox.kibo.themes
 import android.content.Context
 import com.iannox.kibo.prefs.SettingsArea
 import com.iannox.kibo.prefs.SettingsGroup
-import com.iannox.kibo.settings.PerApp
 
 /** Which theme the keyboard has, and when. */
 internal object ThemeSettings : SettingsArea() {
@@ -46,10 +45,10 @@ internal object ThemeSettings : SettingsArea() {
 
     /** Whether the accents picked by hand never show. */
     fun everyThemeSetsAccent(context: Context): Boolean =
-        (ThemeSlot.inUse(context).map { it.pick(context) } + PerApp.themes(context).values).all { it.setsAccent }
+        (ThemeSlot.inUse(context).map { it.pick(context) } + AppThemes.all(context).values).all { it.setsAccent }
 
     init {
         kept(OwnThemes.KEY)
-        kept(PerApp.KEY_THEMES, SettingsGroup.APPEARANCE)
+        kept(AppThemes.KEY, SettingsGroup.APPEARANCE)
     }
 }

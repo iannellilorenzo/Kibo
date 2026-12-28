@@ -3,7 +3,7 @@ package com.iannox.kibo.keyboard
 import android.content.Context
 import com.iannox.kibo.R
 import com.iannox.kibo.prefs.KiboPrefs
-import com.iannox.kibo.settings.PerApp
+import com.iannox.kibo.prefs.PerApp
 
 data class ToolbarTool(
     val id: String,
@@ -62,7 +62,7 @@ object ToolbarConfig {
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLS.associateBy { it.id }
 
     /** What is stored for each app with tools of its own. */
-    private fun byApp(context: Context): Map<String, String> = PerApp.readByApp(context, KEY_BY_APP) { it.ifEmpty { null } }
+    private fun byApp(context: Context): Map<String, String> = PerApp.read(context, KEY_BY_APP) { it.ifEmpty { null } }
 
     fun apps(context: Context): Set<String> = byApp(context).keys
 
@@ -95,11 +95,11 @@ object ToolbarConfig {
     fun save(context: Context, items: List<ToolbarItem>, app: String? = null) {
         val serialized = items.map { "${it.tool.id}:${if (it.enabled) "1" else "0"}" }
         if (app == null) KiboPrefs.prefs(context).edit().putString(KEY, serialized.joinToString(",")).apply()
-        else PerApp.writeByApp(context, KEY_BY_APP, byApp(context) + (app to serialized.joinToString(APP_SEP)))
+        else PerApp.write(context, KEY_BY_APP, byApp(context) + (app to serialized.joinToString(APP_SEP)))
     }
 
     /** [app] goes back to the tools of all the others. */
-    fun forget(context: Context, app: String) = PerApp.writeByApp(context, KEY_BY_APP, byApp(context) - app)
+    fun forget(context: Context, app: String) = PerApp.write(context, KEY_BY_APP, byApp(context) - app)
 
     private const val APP_SEP = ";"
 }

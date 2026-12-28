@@ -1,5 +1,6 @@
 package com.iannox.kibo.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -56,6 +57,7 @@ object ScreenTheme {
     fun styleDialog(dialog: Dialog) {
         val context = dialog.context
         // The platform cuts a title at two lines, which large fonts go past.
+        @SuppressLint("DiscouragedApi") // There is no other name for it.
         val titleId = Resources.getSystem().getIdentifier("alertTitle", "id", "android")
         dialog.findViewById<TextView>(titleId)?.apply {
             // It sets those two itself when it finds its single line too short.

@@ -1,5 +1,6 @@
 package com.iannox.kibo.bar
 
+import android.annotation.SuppressLint
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
@@ -63,6 +64,7 @@ internal class RevertPill(private val pieces: BarPieces) {
         pill.isVisible = false
     }
 
+    @SuppressLint("SetTextI18n") // The user's own word, in any language.
     fun render(accentColor: Int) {
         val word = original ?: return
         pill.apply {

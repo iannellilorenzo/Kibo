@@ -18,6 +18,7 @@ import android.os.SystemClock
 import com.iannox.kibo.media.Frames
 import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.stickers.design.MovingPicture
+import com.iannox.kibo.ui.offMainThread
 import com.iannox.kibo.ui.opaque
 
 /** [still] filling the keyboard, or what moves in its place, under a veil that keeps what is over it readable. */
@@ -66,20 +67,19 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
         motion?.stop()
         motion = null
         isForTyping = typing
-        Thread {
-            val loaded = if (typing) {
+        offMainThread<Motion>({
+            if (typing) {
                 ThemePhotos.loadFrames(context, look.number)?.let { TypingMotion(it, ::invalidateSelf) }
             } else {
                 ThemePhotos.loadMotion(context, look.number)?.let { SteadyMotion(it, this) }
             }
-            if (loaded != null) Handler(Looper.getMainLooper()).post {
-                // The setting may have changed again.
-                if (isForTyping != typing) return@post
-                motion = loaded
-                updateMotion()
-                invalidateSelf()
-            }
-        }.start()
+        }) { loaded ->
+            // The setting may have changed again.
+            if (loaded == null || isForTyping != typing) return@offMainThread
+            motion = loaded
+            updateMotion()
+            invalidateSelf()
+        }
     }
 
     // Told as the keyboard opens and closes.

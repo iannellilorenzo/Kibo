@@ -1,10 +1,12 @@
 package com.iannox.kibo.settings
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
@@ -73,7 +75,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyRect = RectF()
-    private val keyCenters = HashMap<Char, Pair<Float, Float>>()
+    private val keyCenters = HashMap<Char, PointF>()
     // Where the last frame drew each letter and the toolbar (its rows, or the shared row's toggle).
     private val letterRects = HashMap<Char, RectF>()
     private val toolbarArea = RectF()
@@ -221,6 +223,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         setMeasuredDimension(width, height.toInt())
     }
 
+    // Drawn once at each change of a setting.
+    @SuppressLint("DrawAllocation")
     override fun onDraw(canvas: Canvas) {
         val charTextPx = sp((rowHeightDp * 0.40f).coerceIn(15f, 23f) * labelScale)
         val actionTextPx = sp((rowHeightDp * 0.28f).coerceIn(11f, 16f) * labelScale)
@@ -256,7 +260,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
                         hintPaint.alpha = 140
                         canvas.drawText(key.hint, keyRect.right - dp(5), keyRect.top + dp(5) - hintPaint.ascent(), hintPaint)
                     }
-                    if (isChar) keyCenters[key.label[0]] = keyRect.centerX() to keyRect.centerY()
+                    if (isChar) keyCenters[key.label[0]] = PointF(keyRect.centerX(), keyRect.centerY())
                     if (isChar && key.label[0].isLetter()) letterRects.getOrPut(key.label[0]) { RectF() }.set(keyRect)
                 }
                 x += keyWidth
@@ -372,12 +376,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         trailYs.clear()
         val points = trailWord.mapNotNull { keyCenters[it] }
         for ((from, to) in points.zipWithNext()) for (i in 0 until TRAIL_STEPS) {
-            trailXs.add(from.first + (to.first - from.first) * i / TRAIL_STEPS)
-            trailYs.add(from.second + (to.second - from.second) * i / TRAIL_STEPS)
+            trailXs.add(from.x + (to.x - from.x) * i / TRAIL_STEPS)
+            trailYs.add(from.y + (to.y - from.y) * i / TRAIL_STEPS)
         }
-        points.lastOrNull()?.let { (x, y) ->
-            trailXs.add(x)
-            trailYs.add(y)
+        points.lastOrNull()?.let {
+            trailXs.add(it.x)
+            trailYs.add(it.y)
         }
         trail.draw(canvas, trailXs, trailYs, from = 0, strength = 1f)
     }

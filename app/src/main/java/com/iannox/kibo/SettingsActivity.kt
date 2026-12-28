@@ -88,7 +88,6 @@ class SettingsActivity : Activity() {
         /** Plain "w" may leave the end of a longer file in place. */
         internal const val OVERWRITE = "wt"
 
-        internal const val DIVIDER_TAG = "divider"
         private const val STATE_PAGE = "page"
         private const val STATE_NOTICE = "notice"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
@@ -107,16 +106,6 @@ class SettingsActivity : Activity() {
             if (askPhotoAccess) intent.putExtra(EXTRA_ASK_PHOTO_ACCESS, true)
             context.startActivity(intent)
         }
-
-        internal val PRESET_SWATCH_COLORS = intArrayOf(
-            0xFF4F8EF7.toInt(), // Cobalt Blue
-            0xFF10B981.toInt(), // Emerald
-            0xFFF59E0B.toInt(), // Amber
-            0xFFEF4444.toInt(), // Coral Red
-            0xFFA855F7.toInt(), // Violet
-            0xFFEC4899.toInt(), // Rose
-            0xFF06B6D4.toInt()  // Cyan
-        )
 
         internal val DARK_SWATCH_COLORS = intArrayOf(
             0xFF000000.toInt(),

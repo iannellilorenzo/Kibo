@@ -1,7 +1,7 @@
 package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.FakeContext
-import com.iannox.kibo.settings.PerApp
+import com.iannox.kibo.prefs.PerApp
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

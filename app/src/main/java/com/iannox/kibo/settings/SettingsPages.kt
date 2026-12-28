@@ -12,9 +12,9 @@ import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.SettingsActivity
-import com.iannox.kibo.SettingsActivity.Companion.DIVIDER_TAG
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.learning.FuzzyMatcher
+import com.iannox.kibo.ui.DIVIDER_TAG
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.words.Languages
 import java.util.Locale

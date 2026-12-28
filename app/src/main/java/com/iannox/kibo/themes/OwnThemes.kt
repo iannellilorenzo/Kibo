@@ -10,7 +10,6 @@ import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.cleanEntryField
-import com.iannox.kibo.settings.PerApp
 import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.opaque
@@ -141,7 +140,7 @@ internal object OwnThemes {
     fun delete(context: Context, id: Int) {
         // Every place it is on, or the next theme to get its number would turn up there.
         for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
-        PerApp.forgetOwnTheme(context, id)
+        AppThemes.forgetOwn(context, id)
         KeyLights.forgetOwnTheme(context, id)
         KeyEffects.forgetOwnTheme(context, id)
         GlideTrails.forgetOwnTheme(context, id)

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.KiboPrefs
-import com.iannox.kibo.settings.PerApp
 
 /** Where a choice of theme is kept: one for good, or two that take turns. */
 enum class ThemeSlot(
@@ -59,7 +58,7 @@ data class ThemePick(
 
     companion object {
         /** What the keyboard wears now, in the app it is in. */
-        fun current(context: Context): ThemePick = PerApp.theme(context) ?: ThemeSlot.current(context).pick(context)
+        fun current(context: Context): ThemePick = AppThemes.current(context) ?: ThemeSlot.current(context).pick(context)
     }
 }
 

@@ -13,12 +13,15 @@ import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardLayouts
+import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.themes.AppThemes
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.words.AppLanguages
 
 private class LaunchedApp(val id: String, val name: String, val icon: Drawable)
 
@@ -32,7 +35,7 @@ internal fun Context.appName(app: String): String = try {
 internal fun SettingsActivity.createIncognitoAppsRow(): View = tapRow(
     title = R.string.incognito_apps,
     subtitle = {
-        PerApp.incognitoApps(this).map(::appName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
+        Incognito.apps(this).map(::appName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
             .ifEmpty { getString(R.string.incognito_apps_desc) }
     },
     onClick = ::showIncognitoApps
@@ -40,18 +43,18 @@ internal fun SettingsActivity.createIncognitoAppsRow(): View = tapRow(
 
 /** A tap turns incognito on or off in an app at once. */
 private fun SettingsActivity.showIncognitoApps() {
-    val chosen = PerApp.incognitoApps(this)
+    val chosen = Incognito.apps(this)
     showApps(R.string.incognito_apps, android.R.layout.simple_list_item_multiple_choice, first = chosen) { list, apps ->
         list.choiceMode = ListView.CHOICE_MODE_MULTIPLE
         apps.forEachIndexed { i, app -> list.setItemChecked(i, app.id in chosen) }
-        list.setOnItemClickListener { _, _, i, _ -> PerApp.setIncognito(this, apps[i].id, list.isItemChecked(i)) }
+        list.setOnItemClickListener { _, _, i, _ -> Incognito.setInApp(this, apps[i].id, list.isItemChecked(i)) }
     }
 }
 
 internal fun SettingsActivity.createAppThemesRow(): View = tapRow(
     title = R.string.app_themes,
     subtitle = {
-        PerApp.themes(this).map { (app, theme) -> "${appName(app)}: ${themeName(theme)}" }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        AppThemes.all(this).map { (app, theme) -> "${appName(app)}: ${themeName(theme)}" }.sortedWith(String.CASE_INSENSITIVE_ORDER)
             .joinToString().ifEmpty { getString(R.string.app_themes_desc) }
     },
     onClick = ::showAppThemes
@@ -61,12 +64,12 @@ private fun Context.themeName(theme: ThemePick): String? =
     if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(this, theme.own)?.name else builtInThemes().toMap()[theme.mode]
 
 private fun SettingsActivity.showAppThemes() {
-    var themes = PerApp.themes(this)
+    var themes = AppThemes.all(this)
     fun label(app: LaunchedApp) = themes[app.id]?.let { "${app.name}: ${themeName(it)}" } ?: app.name
     showApps(R.string.app_themes, android.R.layout.simple_list_item_1, first = themes.keys, ::label) { list, apps ->
         list.setOnItemClickListener { _, _, i, _ ->
             pickAppTheme(apps[i]) {
-                themes = PerApp.themes(this)
+                themes = AppThemes.all(this)
                 list.invalidateViews()
             }
         }
@@ -79,8 +82,8 @@ private fun SettingsActivity.pickAppTheme(app: LaunchedApp, onPicked: () -> Unit
     val names = choices.map { if (it == null) getString(R.string.app_theme_none) else themeName(it) }
     AlertDialog.Builder(this)
         .setTitle(app.name)
-        .setSingleChoiceItems(names.toTypedArray(), choices.indexOf(PerApp.themes(this)[app.id])) { dialog, i ->
-            PerApp.setTheme(this, app.id, choices[i])
+        .setSingleChoiceItems(names.toTypedArray(), choices.indexOf(AppThemes.all(this)[app.id])) { dialog, i ->
+            AppThemes.set(this, app.id, choices[i])
             themeDependentRefreshers.forEach { it() }
             onPicked()
             dialog.dismiss()
@@ -155,13 +158,13 @@ internal fun SettingsActivity.createRememberedLanguagesRow(): View = tapRow(
         if (remembered.isNotEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle(getString(R.string.forget_language_title))
-                .setItems(remembered.map { it.second }.toTypedArray()) { _, i -> PerApp.forgetLanguage(this, remembered[i].first) }
+                .setItems(remembered.map { it.second }.toTypedArray()) { _, i -> AppLanguages.forget(this, remembered[i].first) }
                 .setNegativeButton(getString(R.string.cancel), null)
                 .showStyled()
         }
     }
 )
 
-private fun Context.rememberedLanguages(): List<Pair<String, String>> = PerApp.languages(this)
+private fun Context.rememberedLanguages(): List<Pair<String, String>> = AppLanguages.all(this)
     .map { (app, language) -> app to "${appName(app)}: ${KeyboardLayouts.spaceLabel(language)}" }
     .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })

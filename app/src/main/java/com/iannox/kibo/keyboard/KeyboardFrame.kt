@@ -88,6 +88,8 @@ internal class KeyboardFrame(
         super.onMeasure(widthMeasureSpec, if (width > 0) wholeScreen else heightMeasureSpec)
     }
 
+    // A keyboard is laid out as it opens or changes size, not at every frame.
+    @SuppressLint("DrawAllocation")
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         // Android keeps its back gesture off a keyboard along the bottom by itself, but not off this one.

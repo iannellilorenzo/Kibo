@@ -6,7 +6,6 @@ import android.inputmethodservice.InputMethodService
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
-import com.iannox.kibo.settings.PerApp
 
 /** Kibo's languages as Android has them: which are turned on in its settings, and the one in use. */
 internal class AndroidLanguages(private val service: InputMethodService) {
@@ -33,7 +32,7 @@ internal class AndroidLanguages(private val service: InputMethodService) {
         if (previous == language) return
         // From a language just turned off it was Android that switched, not the user.
         if (LanguageSettings.LANGUAGE_PER_APP.get(service) && previous in enabled()) {
-            PerApp.onLanguageSwitched(service, writtenIn, language)
+            AppLanguages.onSwitched(service, writtenIn, language)
         }
         LanguageSettings.setActiveLanguage(service, language)
     }
@@ -42,7 +41,7 @@ internal class AndroidLanguages(private val service: InputMethodService) {
     fun follow(app: String) {
         if (!LanguageSettings.LANGUAGE_PER_APP.get(service)) return
         val enabled = enabled()
-        val language = PerApp.languageFor(service, app, enabled.keys)
+        val language = AppLanguages.languageFor(service, app, enabled.keys)
         if (language == LanguageSettings.getActiveLanguage(service)) return
         val subtype = enabled[language] ?: return
         LanguageSettings.setActiveLanguage(service, language)

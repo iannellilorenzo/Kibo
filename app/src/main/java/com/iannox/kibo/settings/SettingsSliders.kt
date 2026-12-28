@@ -1,5 +1,6 @@
 package com.iannox.kibo.settings
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.text.InputType
 import android.view.WindowManager
@@ -45,6 +46,7 @@ private class NumberPrompt(
         hint = "$min\u2013$max"
     }
 
+    @SuppressLint("SetTextI18n") // To be read back as a number.
     fun show(title: String, current: Int) {
         input.setText(current.toString())
         input.selectAll()

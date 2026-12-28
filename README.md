@@ -87,7 +87,8 @@ one each sentence is in. It can also remember a language for each app.
   send them in chats like any other. Sort them into folders; the ones you use most come first, and a search finds the
   others by what is written on them. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
-- **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger; lay
+- **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger, or rub
+  out the background with an eraser as soft as you like, under a magnifying glass, and put back what you took by mistake; lay
   texts, emoji, photos, videos and other stickers over it, dragged, resized and turned with two fingers, each with its
   own look; draw on it with a marker, a highlighter, a dashed line, neon, a rainbow or a trail of emoji, as thick and as far apart as
   you like, and an eraser to fix it; add a border as
@@ -98,6 +99,9 @@ one each sentence is in. It can also remember a language for each app.
   photo. A drawing can trace itself, stroke after stroke, and a text can type
   itself, come word by word or roll in like a wave, in the time you give it. Drag any layer from where it starts to where
   it lands, and it goes there straight, along a curve or bouncing. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
+- **Effects on any sticker:** snow, confetti, hearts, sparkles or any emoji move over it, even over a still photo. Choose how
+  many, how fast, how large and in which colors, and whether they pass over the texts or stay inside the picture. They
+  start over without a jump.
 - **Sticker templates:** save the texts, layers, border, colors and motion of a sticker, and one tap puts them on any other
   photo or video. Each template is shown on the picture you are working on, before you pick it. Share one as a file, with
   or without the photos in it, or keep them all in the backup of your stickers.
@@ -113,7 +117,8 @@ one each sentence is in. It can also remember a language for each app.
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
   given a sound later, from a song or a video.
-- **Emoji:** the full set, searchable by name in your language, with a skin tone for each.
+- **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
+  over or behind the other, as large and as turned as you like, and send the result as a sticker.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 

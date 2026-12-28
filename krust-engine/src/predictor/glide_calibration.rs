@@ -293,9 +293,7 @@ mod tests {
 
     #[test]
     fn calibration_specs_round_trip_and_ignore_junk() {
-        let mut params = GlideParams::default();
-        params.hit_w = 2.4;
-        params.stop_w = 3.2;
+        let params = GlideParams { hit_w: 2.4, stop_w: 3.2, ..Default::default() };
         let (read, offset) = parse_spec(&format_spec(&params, (0.2, -0.1)));
         assert!((read.hit_w - 2.4).abs() < 1e-3 && (read.stop_w - 3.2).abs() < 1e-3, "{read:?}");
         assert!((offset.0 - 0.2).abs() < 1e-3 && (offset.1 + 0.1).abs() < 1e-3, "{offset:?}");

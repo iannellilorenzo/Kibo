@@ -17,6 +17,38 @@ env:
   NDK_VERSION: "30.0.16248370"
 
 jobs:
+  # Apart from the build: a new version of these tools may find more to say, which is no reason to hold back a release.
+  checks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: krust-engine
+
+      - name: Check the Rust engine
+        working-directory: krust-engine
+        run: cargo clippy --lib --tests -- -D warnings
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Lint reads no native code: the engine is left out.
+      - name: Check the app
+        run: ./gradlew lintDebug -PskipRustBuild
+
   build:
     runs-on: ubuntu-latest
     permissions:

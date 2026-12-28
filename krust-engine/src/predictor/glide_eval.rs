@@ -143,7 +143,7 @@ pub(super) fn read_dict(var: &str) -> Option<EvalDict> {
         .filter(|(_, next)| next.chars().count() >= 2 && next.chars().all(|c| PredictorEngine::letter_index(&NO_KEYS, c).is_some()))
         .collect();
     let mut words = dict.words;
-    words.sort_by(|a, b| b.1.cmp(&a.1));
+    words.sort_by_key(|word| std::cmp::Reverse(word.1));
     let text = words
         .iter()
         .map(|(w, class)| format!("{w} {}\n", dictionary::aosp_class_count(*class)))

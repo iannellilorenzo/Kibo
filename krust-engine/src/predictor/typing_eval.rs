@@ -279,8 +279,8 @@ fn typing_eval() {
                     pct(t.wrong - t.fixed + t.broken, t.words),
                 );
                 let show = |name: &str, list: &[String]| {
-                    if examples > 0 {
-                        let step = (list.len() / examples).max(1);
+                    if let Some(step) = list.len().checked_div(examples) {
+                        let step = step.max(1);
                         println!("  {name}: {}", list.iter().step_by(step).take(examples).cloned().collect::<Vec<_>>().join(" | "));
                     }
                 };

@@ -113,6 +113,25 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    lint {
+        warningsAsErrors = true
+        // News of the tools and libraries, which would fail a build that has not changed.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
+        // Views are made in code and read the fingers themselves; no layout is inflated.
+        disable += setOf("ViewConstructor", "ClickableViewAccessibility")
+        // Italian asks for "many" from a million on; the other counts are never one, or not of the word after them.
+        disable += setOf("MissingQuantity", "PluralsCandidate")
+        // The "1-0" row is no range.
+        disable += "TypographyDashes"
+        // It takes Kotlin's trim() for Java's, which strips the zeros of a tar header too.
+        disable += "TrimLambda"
+        // Kibo is published as an APK, with all its languages in it.
+        disable += "AppBundleLocaleChanges"
+        // Kibo has no icon of its own yet, only the one Android Studio starts a project with.
+        disable += "MissingApplicationIcon"
+        // Moving to a new phone by cable is left to Android, as it is without rules.
+        disable += "DataExtractionRules"
+    }
     // Host tests run code that logs or takes a Context, and android.jar's stubs would throw.
     testOptions.unitTests.isReturnDefaultValues = true
 }

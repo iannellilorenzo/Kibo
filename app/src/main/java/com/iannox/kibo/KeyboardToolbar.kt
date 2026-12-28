@@ -38,9 +38,13 @@ internal class KeyboardToolbar(
     private var selectButton: View? = null
 
     private var repeatingTool: EditorTool? = null
+    private var repeated = false
     private val repeater = object : Runnable {
         override fun run() {
             val tool = repeatingTool ?: return
+            repeated = true
+            // The finger stays on the tool from now on, instead of scrolling the bar.
+            strip?.requestDisallowInterceptTouchEvent(true)
             perform(tool)
             handler.postDelayed(this, repeatMs)
         }
@@ -166,12 +170,13 @@ internal class KeyboardToolbar(
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.isPressed = true
-                        perform(action)
                         startRepeat(action)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.isPressed = false
                         stopRepeat()
+                        // Not at the first touch: it may be the start of a scroll.
+                        if (ev.actionMasked == MotionEvent.ACTION_UP && !repeated) perform(action)
                     }
                 }
                 true
@@ -196,6 +201,7 @@ internal class KeyboardToolbar(
 
     private fun startRepeat(tool: EditorTool) {
         repeatingTool = tool
+        repeated = false
         handler.removeCallbacks(repeater)
         handler.postDelayed(repeater, 380L)
     }

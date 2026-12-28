@@ -92,6 +92,10 @@ one each sentence is in. It can also remember a language for each app.
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
 - **Retouch:** hold a picture in the clipboard to crop it, cover what is private, and add arrows, lines and words before
   you send it. What is cropped or covered is not in the new picture, and the original stays as it was.
+- **Long screenshots:** pick several and Kibo joins them in one, in a column or side by side. It puts scrolled screens in
+  order by itself and leaves out what they repeat, bars included.
+- **Codes in pictures:** copy a picture or take a screenshot with a QR code in it, and the link, text or Wi-Fi password it
+  holds is ready to paste. Kibo reads it on the phone.
 - **Symbols:** arrows, fractions, superscripts, math, currencies and kaomoji in a panel, with your favorites on
   top.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and

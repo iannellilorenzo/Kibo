@@ -5,8 +5,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -17,7 +15,6 @@ import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
 import java.io.File
-import java.io.IOException
 
 /**
  * The user's [Stickers] in place of the keys, with a tab for each of the [StickerFolders]. A tap sends one;
@@ -41,7 +38,6 @@ internal class StickersPanel(private val host: PanelHost) {
     private var bar: FrameLayout? = null
     private var mode: Mode = Mode.Browsing
     private val sheet = DrawingSheet(host)
-    private val mainThread = Handler(Looper.getMainLooper())
 
     /** Those on show, by the file name of their sticker. */
     private val tiles = LinkedHashMap<String, FrameLayout>()
@@ -181,23 +177,13 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun <T : Any> makeSticker(button: View, make: (Bitmap) -> T, use: (T) -> Boolean) {
         if (sheet.isLocked || sheet.isEmpty) return
         sheet.isLocked = true
-        val picture = sheet.toBitmap()
-        Thread {
-            val made = try {
-                make(picture)
-            } catch (_: IOException) {
-                null
+        host.makeSticker(button, sheet.toBitmap(), make) { made ->
+            sheet.isLocked = false
+            if (made != null && use(made)) {
+                sheet.clear()
+                if (content != null) switchTo(Mode.Browsing)
             }
-            mainThread.post {
-                sheet.isLocked = false
-                if (made == null) {
-                    if (button.isAttachedToWindow) host.tooltip.flash(button, context.getString(R.string.drawing_not_saved), 2500L)
-                } else if (use(made)) {
-                    sheet.clear()
-                    if (content != null) switchTo(Mode.Browsing)
-                }
-            }
-        }.start()
+        }
     }
 
     private fun open(screen: Intent) = try {
@@ -238,10 +224,7 @@ internal class StickersPanel(private val host: PanelHost) {
         if (Stickers.soundOf(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
     }
 
-    /** False, and why, when the app refused it. */
-    private fun View.send(name: String): Boolean = host.perform(SendSticker(name)).also {
-        if (!it) host.tooltip.flash(this, context.getString(R.string.images_not_accepted), 2500L)
-    }
+    private fun View.send(name: String) = host.sendSticker(this, name)
 
     private fun tile(name: String) = picture(name).apply {
         onTap {

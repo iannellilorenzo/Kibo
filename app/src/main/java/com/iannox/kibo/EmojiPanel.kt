@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.PopupWindow
@@ -25,6 +26,8 @@ internal class EmojiPanel(private val host: PanelHost) {
     private val palette get() = host.palette
     private fun dp(value: Int) = context.dp(value)
     private var variantPopup: PopupWindow? = null
+    private val mixer = EmojiMixer(host) { switchTo(mixing = false) }
+    private var content: FrameLayout? = null
 
     val search = PanelSearch(host, Panel.EMOJI, R.string.search_emoji, R.string.back_to_emoji, ::addResults)
 
@@ -38,15 +41,59 @@ internal class EmojiPanel(private val host: PanelHost) {
         grid.tones = KiboPrefs.getEmojiTones(context)
     }
 
-    fun build(totalHeightPx: Int): View {
+    fun build(totalHeightPx: Int): View = FrameLayout(context).apply {
+        layoutParams = fullWidth(totalHeightPx)
+        addView(createPanel())
+    }.also { content = it }
+
+    /** Later: what asks is among what is replaced, and is still handling its touch. */
+    private fun switchTo(mixing: Boolean) {
+        content?.post {
+            val content = content ?: return@post
+            dismissVariants()
+            content.removeAllViews()
+            if (mixing) mixer.clear()
+            content.addView(if (mixing) createMixer() else createPanel())
+        }
+    }
+
+    private fun createMixer(): View {
+        val sections = sections()
+        val grid = createGrid(sections)
+        val (scroller, tabs) = scrolled(grid, sections)
+        return mixer.build(grid, scroller, tabs)
+    }
+
+    private fun sections(): List<EmojiData.Category> {
         // Recent emoji follow the tone picked for them, or the default one, like the rest of the grid.
         val recent = KiboPrefs.getRecentEmoji(context).map { EmojiData.formsOf(context, it) }.distinctBy { it[0] }
-        val sections = listOf(EmojiData.Category(R.string.recent, "\uD83D\uDD58", recent)) + EmojiData.categories(context)
-        val grid = createGrid(sections)
+        return listOf(EmojiData.Category(R.string.recent, "\uD83D\uDD58", recent)) + EmojiData.categories(context)
+    }
+
+    private fun createPanel(): View {
+        val sections = sections()
+        val grid = createGrid(sections).apply {
+            onPick = { commit(it) }
+            onPickForm = { forms, form -> commitForm(this, forms, form) }
+            onLongPress = { forms, cell ->
+                if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
+            }
+            onLongPressEnd = { host.tooltip.hideSoon() }
+        }
+        val (scroller, tabs) = scrolled(grid, sections)
+        if (KiboPrefs.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
+        return context.column {
+            addView(scroller, LayoutParams(MATCH, 0, 1f))
+            addView(host.panelBar(tabs, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
+        }
+    }
+
+    /** What [grid] scrolls in, and the tabs that go along with it. */
+    private fun scrolled(grid: EmojiGridView, sections: List<EmojiData.Category>): Pair<ScrollView, View> {
         val scroller = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(grid)
+            addView(FrameLayout(context).apply { addView(grid) })
         }
         val tabs = SectionTabs(host, sections.map(::tab)) { section ->
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -56,23 +103,28 @@ internal class EmojiPanel(private val host: PanelHost) {
             dismissVariants()
             tabs.highlight(grid.sectionAt(y + 1))
         }
-        return context.column {
-            layoutParams = fullWidth(totalHeightPx)
-            addView(scroller, LayoutParams(MATCH, 0, 1f))
-            addView(host.panelBar(tabs.view, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
-        }
+        return scroller to tabs.view
+    }
+
+    /** On the line of the first title, which is short, and away with it: the tabs under the grid have no room to spare. */
+    private fun ScrollView.addToHeader(button: View) {
+        (getChildAt(0) as FrameLayout).addView(button, FrameLayout.LayoutParams(WRAP, dp(28), Gravity.TOP or Gravity.END).apply { marginEnd = dp(8) })
+    }
+
+    private fun createMixButton() = context.row {
+        setPadding(dp(8), 0, dp(12), 0)
+        background = context.roundedBox(palette.keyBg, 14)
+        val name = context.getString(R.string.emoji_mix)
+        contentDescription = name
+        addView(context.panelIcon(R.drawable.ic_emoji_mix, R.string.emoji_mix, palette.keyText), LayoutParams(dp(24), MATCH).apply { marginEnd = dp(4) })
+        addView(context.textView(name, 12f, color = palette.keyText) { setFittingTextSize(12f) })
+        onTap(host) { switchTo(mixing = true) }
     }
 
     private fun createGrid(sections: List<EmojiData.Category>) = EmojiGridView(context).apply {
         setContent(sections, palette.barText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
         tones = KiboPrefs.getEmojiTones(context)
         defaultTone = KiboPrefs.EMOJI_DEFAULT_TONE.get(context)
-        onPick = { commit(it) }
-        onPickForm = { forms, form -> commitForm(this, forms, form) }
-        onLongPress = { forms, cell ->
-            if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
-        }
-        onLongPressEnd = { host.tooltip.hideSoon() }
     }
 
     private fun tab(section: EmojiData.Category) =

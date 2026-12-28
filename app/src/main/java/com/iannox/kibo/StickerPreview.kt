@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
@@ -86,6 +87,8 @@ internal class StickerPreview(
     /** What it draws on, until all the fingers are lifted. */
     private var sheet: StickerDrawing.Sheet? = null
     private var inkFinger = -1
+    /** From the view to the units of a [StickerMask], while a finger rubs. */
+    private var rubSheet: Matrix? = null
     /** The layer the fingers move; -1 for the picture. */
     private var held = -1
 
@@ -111,6 +114,7 @@ internal class StickerPreview(
         card.setBounds(0, 0, stickerWidth.toInt(), stickerHeight.toInt())
         card.draw(canvas)
         canvas.clipRect(0f, 0f, stickerWidth, stickerHeight)
+        if (draft.rubbing) return drawRubbed(canvas, picture)
         draft.shown.draw(canvas, stickerWidth, stickerHeight, picture, moment)
         if (draft.drawing) return canvas.drawPath(line, linePaint)
         if (draft.arranging) return drawCell(canvas, picture)
@@ -122,6 +126,43 @@ internal class StickerPreview(
             picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
         }
         drawHandle(canvas, picked)
+    }
+
+    /** With what was taken away still there to be found, and a glass over what is under the finger. */
+    private fun drawRubbed(canvas: Canvas, picture: Bitmap) {
+        val design = draft.shown
+        fun drawAll() {
+            canvas.saveLayerAlpha(null, 60)
+            design.copy(mask = StickerMask()).draw(canvas, stickerWidth, stickerHeight, picture)
+            canvas.restore()
+            design.draw(canvas, stickerWidth, stickerHeight, picture)
+        }
+        drawAll()
+        if (rubSheet == null) return
+        val x = stickerX(lastX)
+        val y = stickerY(lastY)
+        val reach = context.dp(KiboPrefs.RUB_WIDTH_DP.get(context)) / 2f
+        linePaint.strokeWidth = context.dp(1).toFloat()
+        canvas.drawCircle(x, y, reach, linePaint)
+        if (KiboPrefs.RUB_GLASS.get(context)) {
+            val radius = minOf(context.dp(56).toFloat(), stickerWidth / 4, stickerHeight / 4)
+            val edge = radius + context.dp(6)
+            // In the corner the finger is not in.
+            val glassX = if (x < stickerWidth / 2 && y < stickerHeight / 2) stickerWidth - edge else edge
+            canvas.save()
+            canvas.clipPath(Path().apply { addCircle(glassX, edge, radius, Path.Direction.CW) })
+            canvas.drawColor(context.uiColor(R.color.key_action_bg))
+            canvas.translate(glassX, edge)
+            canvas.scale(GLASS, GLASS)
+            canvas.translate(-x, -y)
+            drawAll()
+            linePaint.strokeWidth /= GLASS
+            canvas.drawCircle(x, y, reach, linePaint)
+            canvas.restore()
+            linePaint.strokeWidth = context.dp(3).toFloat()
+            canvas.drawCircle(glassX, edge, radius, linePaint)
+        }
+        linePaint.strokeWidth = context.dp(3).toFloat()
     }
 
     /** What a finger bends a text by; null for what has no curve. */
@@ -216,7 +257,7 @@ internal class StickerPreview(
         picture.eraseColor(0)
         val canvas = Canvas(picture).apply { scale(movingScale, movingScale) }
         if (moving.durationMs == 0) return moving.draw(canvas, 0)
-        shownMs = if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.layersMove) {
+        shownMs = if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.overMoves) {
             (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
         } else if (moving.goesBack) {
             val moments = moments?.takeIf { it.first == clip } ?: (clip to clip.moments(moving.durationMs)).also { moments = it }
@@ -248,7 +289,7 @@ internal class StickerPreview(
                 parent.requestDisallowInterceptTouchEvent(true)
                 return true
             }
-            val draws = draft.drawing || draft.inking || draft.arranging
+            val draws = draft.drawing || draft.rubbing || draft.inking || draft.arranging
             held = if (draws) -1 else layerUnder(event)
             if (!draws && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
             // The page would scroll under it.
@@ -263,7 +304,7 @@ internal class StickerPreview(
         }
         when {
             // Another finger may have chosen to move the drawing: this one would make it jump.
-            draft.inking || sheet != null -> ink(event)
+            draft.inking || draft.rubbing || sheet != null || rubSheet != null -> ink(event)
             draft.drawing -> draw(event)
             else -> drag(event)
         }
@@ -382,7 +423,9 @@ internal class StickerPreview(
 
     private fun ink(event: MotionEvent) {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
+            MotionEvent.ACTION_DOWN -> if (draft.rubbing) {
+                startRub(event)
+            } else {
                 val layer = draft.design.layers.getOrNull(draft.picked) ?: return
                 val drawing = layer.content as? StickerDrawing ?: return
                 held = draft.picked
@@ -398,7 +441,7 @@ internal class StickerPreview(
                 draft.changeLayer(held) { copy(content = drawing.copy(strokes = drawing.strokes + started)) }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!draft.inking) endStroke()
+                if (!draft.inking && !draft.rubbing) endStroke()
                 val i = event.findPointerIndex(inkFinger)
                 if (i == -1) return
                 for (h in 0 until event.historySize) addInk(event.getHistoricalX(i, h), event.getHistoricalY(i, h))
@@ -413,13 +456,40 @@ internal class StickerPreview(
         invalidate()
     }
 
+    private fun startRub(event: MotionEvent) {
+        val picture = picture ?: return
+        val units = 1000f / maxOf(picture.width, picture.height)
+        val sheet = Matrix()
+        if (!draft.shown.placement(stickerWidth, stickerHeight, picture).invert(sheet)) return
+        sheet.preTranslate(-(width - stickerWidth) / 2, -(height - stickerHeight) / 2)
+        sheet.postScale(units, units)
+        rubSheet = sheet
+        inkFinger = event.getPointerId(0)
+        val started = Stroke(0, sheet.mapRadius(context.dp(KiboPrefs.RUB_WIDTH_DP.get(context)).toFloat()))
+        stroke = started
+        addInk(event.x, event.y)
+        val rub = StickerMask.Rub(started, draft.restoring, KiboPrefs.RUB_SOFT_PCT.get(context))
+        draft.design = draft.design.run { copy(mask = mask + rub) }
+    }
+
     private fun addInk(viewX: Float, viewY: Float) {
+        rubSheet?.let {
+            lastX = viewX
+            lastY = viewY
+            val point = floatArrayOf(viewX, viewY).also(it::mapPoints)
+            stroke?.add(point[0], point[1])
+            return
+        }
         stroke?.let { sheet?.add(it, stickerX(viewX), stickerY(viewY)) }
     }
 
     private fun endStroke() {
         val ended = stroke ?: return
         stroke = null
+        if (rubSheet != null) {
+            rubSheet = null
+            return onSettled()
+        }
         draft.changeLayer(held) {
             // Another finger may have undone it, or changed the layers, before this one was lifted.
             val strokes = (content as? StickerDrawing)?.strokes.orEmpty()
@@ -482,5 +552,7 @@ internal class StickerPreview(
     private companion object {
         const val MAX_MOVING_PX = 1024f
         const val WAY_POINTS = 120
+        /** How many times larger what is under the finger is seen. */
+        const val GLASS = 2.5f
     }
 }

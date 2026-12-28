@@ -17,7 +17,7 @@ internal class FrameMaker(private val design: StickerDesign, private val clip: S
     fun add(picture: Bitmap, isNew: Boolean) {
         val n = made.size
         val step = if (clip.order == StickerClip.Order.BACKWARD) count - 1 - n else n
-        made += if (isNew || design.layersMove) draw(picture, step) else made.last()
+        made += if (isNew || design.overMoves) draw(picture, step) else made.last()
         if (returning !== made) returning += draw(picture, clip.steps(count) - n)
     }
 
@@ -35,6 +35,6 @@ internal class FrameMaker(private val design: StickerDesign, private val clip: S
 
     companion object {
         /** Whether each picture takes two frames. */
-        fun goesTwice(design: StickerDesign, clip: StickerClip) = design.layersMove && clip.order == StickerClip.Order.BOTH_WAYS
+        fun goesTwice(design: StickerDesign, clip: StickerClip) = design.overMoves && clip.order == StickerClip.Order.BOTH_WAYS
     }
 }

@@ -87,6 +87,20 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
+    /** Whether the finger takes away parts of the picture: nothing else is then on show. */
+    var rubbing = false
+        set(value) {
+            field = value
+            restoring = false
+        }
+
+    /** Whether it puts back what was taken away, instead. */
+    var restoring = false
+        set(value) {
+            field = value
+            onChange()
+        }
+
     /** Whether the finger draws on the layer picked, a [StickerDrawing]. */
     var inking = false
         set(value) {
@@ -116,6 +130,8 @@ internal class StickerDraft(context: Context) {
 
     val shown get() = when {
         drawing -> StickerDesign(turn = design.turn, tone = design.tone)
+        // All that can be touched, and still under the finger.
+        rubbing -> StickerDesign(cut = design.cut, turn = design.turn, tone = design.tone, mask = design.mask.trimming(false))
         arranging -> StickerDesign(tone = design.tone)
         // All the time and all of it: a finger draws on what it sees.
         inking -> withLayer(picked) { copy(timing = StickerLayer.Timing(), travel = null) }
@@ -136,6 +152,13 @@ internal class StickerDraft(context: Context) {
     fun keepStill() {
         motion = null
         clip = StickerClip()
+    }
+
+    /** A still picture moves for as long as there is something to see move. */
+    fun setEffect(effect: StickerEffect?) {
+        design = design.copy(effect = effect)
+        if (effect != null && motion == null) moveStill()
+        else if (motion?.isStill == true && !design.overMoves) keepStill()
     }
 
     /** Over the others, and picked. */
@@ -172,7 +195,7 @@ internal class StickerDraft(context: Context) {
     private var wornPace: StickerClip? = null
 
     /** The one of the pictures made together with this. Null to leave each as it is: that this one moves is not a reason for the others to. */
-    fun pace() = if (motion?.isStill == false && !design.layersMove) wornPace else wholeClip
+    fun pace() = if (motion?.isStill == false && !design.overMoves) wornPace else wholeClip
 
     /** Leaves which part of the picture, or of what moves in it, is kept. */
     fun wear(template: StickerProject) {
@@ -190,7 +213,7 @@ internal class StickerDraft(context: Context) {
     }
 
     /** The design to make the sticker with, which nothing on the screen draws with at the same time. */
-    fun finished() = design.copy(layers = design.layers.filterNot { layer ->
+    fun finished() = design.copy(mask = design.mask.copy(), layers = design.layers.filterNot { layer ->
         when (val content = layer.content) {
             is StickerText -> content.written.isBlank()
             is StickerDrawing -> content.isBlank

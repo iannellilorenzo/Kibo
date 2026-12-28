@@ -56,13 +56,34 @@ internal class StickerProject(
             null
         }
 
-        private fun write(design: StickerDesign) = JSONObject()
+        private fun write(design: StickerDesign): JSONObject = JSONObject()
             .put("cut", write(design.cut))
             .put("quarters", design.turn.quarters).put("mirrored", design.turn.mirrored)
             .put("filter", design.tone.filter.name).put("brightness", design.tone.brightness)
             .put("contrast", design.tone.contrast).put("saturation", design.tone.saturation)
             .put("borderPct", design.borderPct).put("borderColor", design.borderColor).put("background", design.background)
             .put("frameKind", design.frame?.kind?.name).put("frameColor", design.frame?.color).put("framePct", design.frame?.sizePct)
+            .put("mask", if (design.mask.isEmpty) null else write(design.mask)).put("effect", design.effect?.let(::write))
+
+        private fun write(mask: StickerMask) = JSONObject().put("trims", mask.trims).put("rubs", JSONArray(mask.rubs.map {
+            JSONObject().put("stroke", write(it.stroke)).put("restores", it.restores).put("softPct", it.softPct)
+        }))
+
+        private fun readMask(of: JSONObject): StickerMask {
+            val rubs = of.getJSONArray("rubs")
+            return StickerMask(List(rubs.length()) {
+                rubs.getJSONObject(it).run { StickerMask.Rub(readStroke(getJSONObject("stroke")), getBoolean("restores"), getInt("softPct")) }
+            }, of.getBoolean("trims"))
+        }
+
+        private fun write(effect: StickerEffect) = JSONObject()
+            .put("kind", effect.kind.name).put("colors", JSONArray(effect.colors)).put("amount", effect.amount).put("speedPct", effect.speedPct)
+            .put("sizePct", effect.sizePct).put("emoji", effect.emoji).put("overLayers", effect.overLayers).put("inside", effect.inside)
+
+        private fun readEffect(of: JSONObject) = StickerEffect(
+            StickerEffect.Kind.valueOf(of.getString("kind")), of.ints("colors"), of.getInt("amount"), of.getInt("speedPct"),
+            of.getInt("sizePct"), of.getString("emoji"), of.getBoolean("overLayers"), of.getBoolean("inside")
+        )
 
         private fun readDesign(of: JSONObject) = StickerDesign(
             cut = readCut(of.getJSONObject("cut")),
@@ -73,7 +94,10 @@ internal class StickerProject(
             borderPct = of.getInt("borderPct"),
             borderColor = of.getInt("borderColor"),
             background = of.getInt("background"),
-            frame = if (of.has("frameKind")) StickerFrame(StickerFrame.Kind.valueOf(of.getString("frameKind")), of.getInt("frameColor"), of.getInt("framePct")) else null
+            frame = if (of.has("frameKind")) StickerFrame(StickerFrame.Kind.valueOf(of.getString("frameKind")), of.getInt("frameColor"), of.getInt("framePct")) else null,
+            // Neither was there until 0.71.0.
+            mask = of.optJSONObject("mask")?.let(::readMask) ?: StickerMask(),
+            effect = of.optJSONObject("effect")?.let(::readEffect)
         )
 
         private fun write(cut: StickerCut) = when (cut) {
@@ -122,7 +146,7 @@ internal class StickerProject(
         }
 
         private fun readFill(of: JSONObject, folder: File) = when {
-            of.has("colors") -> TextFill.Gradient(of.getJSONArray("colors").let { colors -> List(colors.length(), colors::getInt) }, of.getInt("angle"))
+            of.has("colors") -> TextFill.Gradient(of.ints("colors"), of.getInt("angle"))
             of.has("pattern") -> TextFill.Pattern(TextFill.Pattern.Kind.valueOf(of.getString("pattern")), of.getInt("ink"), of.getInt("sizePct"))
             else -> TextFill.Photo(readPicture(of.getString("photo"), folder), of.float("x"), of.float("y"), of.float("zoom"))
         }
@@ -194,13 +218,17 @@ internal class StickerProject(
             return StickerText(of.getString("written"), look, of.getBoolean("isEmoji"), curve, of.optInt("bendPct", 50))
         }
 
-        private fun isSound(design: StickerDesign) = design.borderPct in StickerDesign.BORDERS_PCT &&
-            design.frame?.let { it.sizePct in StickerFrame.SIZES_PCT } != false && design.turn.quarters in 0..3 &&
+        private fun isSound(design: StickerDesign): Boolean = design.borderPct in StickerDesign.BORDERS_PCT &&
+            design.frame?.let { it.sizePct in StickerFrame.SIZES_PCT } != false && design.effect?.let(::isSound) != false &&
+            design.mask.rubs.all { it.softPct in StickerMask.SOFT_PCT && isSound(it.stroke) } && design.turn.quarters in 0..3 &&
             design.tone.run { listOf(brightness, contrast, saturation) }.all { it in -100..100 } && when (val cut = design.cut) {
                 StickerCut.Whole -> true
                 is StickerCut.Frame -> cut.x in 0f..1f && cut.y in 0f..1f && cut.zoom in 1f..StickerCut.MAX_ZOOM
                 is StickerCut.Outline -> cut.xs.size == cut.ys.size && (cut.xs + cut.ys).all { it in 0f..1f } && StickerCut.Outline.of(cut.xs, cut.ys) != null
             }
+
+        private fun isSound(effect: StickerEffect) = effect.colors.size in StickerEffect.COLORS && effect.amount in StickerEffect.AMOUNTS &&
+            effect.speedPct in StickerEffect.SPEEDS_PCT && effect.sizePct in StickerEffect.SIZES_PCT && effect.emoji.length <= Stroke.MAX_EMOJI_LENGTH
 
         private fun isSound(layer: StickerLayer) = layer.sizePct in StickerLayer.SIZES_PCT && layer.opacityPct in 0..100 &&
             // A drawing may have its middle past the edges.
@@ -232,6 +260,8 @@ internal class StickerProject(
             clip.fromMs >= 0 && clip.lengthMs in 1..2 * StickerClip.MAX_MS && clip.speedPct in 10..400 && clip.stepMs in 20..500
 
         private fun JSONObject.float(name: String) = getDouble(name).toFloat()
+
+        private fun JSONObject.ints(name: String) = getJSONArray(name).let { array -> List(array.length(), array::getInt) }
 
         private fun JSONObject.floats(name: String) = getJSONArray(name).let { array -> FloatArray(array.length()) { array.getDouble(it).toFloat() } }
     }

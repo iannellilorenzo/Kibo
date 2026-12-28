@@ -404,6 +404,7 @@ class StickerMakerActivity : Activity() {
         SHAPE(R.string.sticker_tab_shape),
         LAYERS(R.string.sticker_tab_layers),
         TONE(R.string.sticker_tab_tone),
+        EFFECT(R.string.sticker_tab_effect),
         MOTION(R.string.sticker_tab_motion),
         TEMPLATES(R.string.sticker_tab_templates)
     }
@@ -411,13 +412,17 @@ class StickerMakerActivity : Activity() {
     private fun show(tab: Tab) {
         // Only there is it clear what a finger does to the one picked.
         if (tab != Tab.LAYERS) draft.picked = -1
-        if (tab != Tab.SHAPE) draft.drawing = false
+        if (tab != Tab.SHAPE) {
+            draft.drawing = false
+            draft.rubbing = false
+        }
         draft.arranging = tab == Tab.COLLAGE
         val section = when (tab) {
             Tab.COLLAGE -> StickerCollageSection(this, draft, ::askCellPart)
             Tab.SHAPE -> StickerShapeSection(this, draft)
             Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
+            Tab.EFFECT -> StickerEffectSection(this, draft, ask::forEmoji)
             Tab.MOTION -> StickerMotionSection(this, draft)
             Tab.TEMPLATES -> StickerTemplatesSection(this, draft) { preview.picture }
         }.also { this.section = it }
@@ -433,8 +438,8 @@ class StickerMakerActivity : Activity() {
         tabs.removeAllViews()
         tabs.addView(column {
             setPadding(0, dp(8), 0, dp(12))
-            // In a single row, the longest names of six would be too small to read.
-            if (names.size > 5) evenRows(names.map { (one, name) -> choiceButton(name, one == tab) { show(one) } }).forEach(::addView)
+            // In a single row, the longest names of so many would be too small to read.
+            if (names.size > 5) evenRows(names.map { (one, name) -> choiceButton(name, one == tab) { show(one) } }, perRow = if (names.size > 6) 4 else 3).forEach(::addView)
             else addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show))
         })
         tabs.addView(section.view)
@@ -454,7 +459,7 @@ class StickerMakerActivity : Activity() {
         }
         preview.invalidate()
         strip?.follow()
-        val height = dp(if (draft.drawing || draft.inking || draft.arranging) DRAWING_DP else PREVIEW_DP)
+        val height = dp(if (draft.drawing || draft.rubbing || draft.inking || draft.arranging) DRAWING_DP else PREVIEW_DP)
         if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
         if (draft.clip != played) play()
     }

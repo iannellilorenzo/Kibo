@@ -25,6 +25,15 @@ class StickerTemplateTest {
     }
 
     @Test
+    fun whatWasRubbedOutIsOfOnePictureAndAnEffectOfAny() {
+        val mask = StickerMask() + StickerMask.everything()
+        val effect = StickerEffect(StickerEffect.Kind.HEARTS)
+        val template = StickerDesign(mask = mask, effect = effect).template()
+        assertEquals(StickerDesign(effect = effect), template)
+        assertEquals(StickerDesign(mask = mask, effect = effect), StickerDesign(mask = mask).wearing(template))
+    }
+
+    @Test
     fun aFrameGoesFromEdgeToEdge() {
         val frame = StickerCut.Frame(StickerCut.FrameShape.SQUARE)
         // Of a picture twice as wide as tall, a square is half of it across and all of it down.

@@ -64,6 +64,36 @@ class StickerProjectTest {
     }
 
     @Test
+    fun soDoWhatWasRubbedOutAndTheEffect() {
+        val stroke = Stroke(0, 40f).apply {
+            add(100f, 200.5f)
+            add(300f, 250f)
+        }
+        val effect = StickerEffect(StickerEffect.Kind.EMOJI, listOf(1, 2), 30, 150, 80, "🎉", overLayers = false, inside = true)
+        val design = StickerDesign(mask = StickerMask(trims = false) + StickerMask.everything() + StickerMask.Rub(stroke, restores = true, softPct = 45), effect = effect)
+        val again = reopened(design).design
+        assertEquals(effect, again.effect)
+        assertEquals(false, again.mask.trims)
+        assertEquals(listOf(false to 0, true to 45), again.mask.rubs.map { it.restores to it.softPct })
+        val line = again.mask.rubs[1].stroke
+        assertEquals(stroke.width, line.width)
+        assertArrayEquals(stroke.xs.toFloatArray(), line.xs.toFloatArray(), 0f)
+        assertArrayEquals(stroke.ys.toFloatArray(), line.ys.toFloatArray(), 0f)
+        assertEquals(true, reopened(StickerDesign.PLAIN).design.mask.isEmpty)
+    }
+
+    @Test
+    fun aMaskOrAnEffectOutOfReachIsNotSound() {
+        fun sound(design: StickerDesign) = StickerProject(design, null, "").isSound
+        val snow = StickerEffect(StickerEffect.Kind.SNOW)
+        assertEquals(true, sound(StickerDesign(mask = StickerMask() + StickerMask.everything(), effect = snow)))
+        assertEquals(false, sound(StickerDesign(mask = StickerMask(listOf(StickerMask.Rub(Stroke(0, 5f), false, 0))))))
+        assertEquals("millions of them", false, sound(StickerDesign(effect = snow.copy(amount = 5_000_000))))
+        assertEquals("of no color", false, sound(StickerDesign(effect = snow.copy(colors = emptyList()))))
+        assertEquals(false, sound(StickerDesign(effect = snow.copy(speedPct = 0))))
+    }
+
+    @Test
     fun soDoesADrawing() {
         val stroke = Stroke(0xFF00FF00.toInt(), 12.5f, Brush.STAMP, Stroke.Tip(140, Hues.SEA, "🎉")).apply {
             add(-20.5f, 30f)

@@ -131,29 +131,65 @@ internal enum class StickerShape(val label: Int, val frame: StickerCut.FrameShap
 /** The part of the picture to keep, and what is around it. */
 internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : StickerSection(activity, draft) {
     private val cutRows = activity.column()
+    private val shapeRows = activity.column()
+    private val rubRows = activity.column()
 
     init {
         refresh()
         with(activity) {
-            view.addView(cutRows)
-            view.addView(evenRows(listOf(
+            view.addView(choiceButtons(listOf(false to getString(R.string.rub_shape), true to getString(R.string.rub)), draft.rubbing, radiusDp = 20) {
+                if (it) draft.drawing = false
+                draft.rubbing = it
+                refresh()
+            })
+            view.addView(shapeRows.below())
+            view.addView(rubRows.below())
+            shapeRows.addView(cutRows)
+            shapeRows.addView(evenRows(listOf(
                 choiceButton(getString(R.string.sticker_rotate), picked = false) { turn(StickerTurn::rotated, StickerCut::rotated) },
                 choiceButton(getString(R.string.sticker_mirror), picked = false) { turn(StickerTurn::flipped, StickerCut::flipped) }
             ), perRow = 2).single())
-            view.addView(border(draft.design) { pct, color ->
+            shapeRows.addView(border(draft.design) { pct, color ->
                 KiboPrefs.STICKER_BORDER_PCT.set(this, pct)
                 KiboPrefs.STICKER_BORDER_COLOR.set(this, color)
                 draft.design = draft.design.copy(borderPct = pct, borderColor = color)
             }.below())
-            view.addView(frame(draft.design) { draft.design = draft.design.copy(frame = it) }.below())
-            view.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
+            shapeRows.addView(frame(draft.design) { draft.design = draft.design.copy(frame = it) }.below())
+            shapeRows.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
                 KiboPrefs.STICKER_BACKGROUND.set(this, it)
                 draft.design = draft.design.copy(background = it)
             }.below())
         }
     }
 
-    override fun refresh(): Unit = with(activity) {
+    override fun refresh() {
+        shapeRows.isVisible = !draft.rubbing
+        rubRows.isVisible = draft.rubbing
+        if (draft.rubbing) showRub() else showCut()
+    }
+
+    private fun showRub() = with(activity) {
+        // Made anew as a finger is lifted from the picture, they would close what else it may be on.
+        if (rubRows.childCount > 0) return@with
+        rubRows.addView(choiceButtons(listOf(false to getString(R.string.rub_erase), true to getString(R.string.rub_restore)), draft.restoring, radiusDp = 20) {
+            draft.restoring = it
+        })
+        rubRows.addView(rowSubtitle(getString(R.string.rub_desc)).below(8))
+        fun mask(change: StickerMask.() -> StickerMask) {
+            draft.design = draft.design.run { copy(mask = mask.change()) }
+        }
+        rubRows.addView(evenRows(listOf(
+            choiceButton(getString(R.string.rub_undo), picked = false) { mask { undone() } },
+            choiceButton(getString(R.string.rub_erase_all), picked = false) { mask { plus(StickerMask.everything()) } },
+            choiceButton(getString(R.string.rub_restore_all), picked = false) { mask { StickerMask(trims = trims) } }
+        )).single().below(8))
+        rubRows.addView(slider(R.string.rub_width, R.string.rub_width_desc, KiboPrefs.RUB_WIDTH_DP, step = 2, display = { "$it" }).below(6))
+        rubRows.addView(slider(R.string.rub_soft, R.string.rub_soft_desc, KiboPrefs.RUB_SOFT_PCT, step = 5, display = { getString(R.string.percent, it) }).below())
+        rubRows.addView(toggleRow(R.string.rub_glass, R.string.rub_glass_desc, materialSwitch(KiboPrefs.RUB_GLASS.get(this)) { KiboPrefs.RUB_GLASS.set(this, it) }).below())
+        rubRows.addView(toggleRow(R.string.rub_trim, R.string.rub_trim_desc, materialSwitch(draft.design.mask.trims) { mask { trimming(it) } }).below())
+    }
+
+    private fun showCut() = with(activity) {
         val cut = draft.design.cut
         val shown = if (draft.drawing) StickerShape.BY_HAND else StickerShape.of(cut)
         cutRows.removeAllViews()

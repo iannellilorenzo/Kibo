@@ -152,6 +152,9 @@ internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush
         if (brush == Brush.NEON) line(canvas, path, Color.WHITE, width * 0.45f)
     }
 
+    /** Only the way it goes, as [paint] has it. */
+    fun drawWith(canvas: Canvas, paint: Paint) = canvas.drawPath(path(), paint)
+
     /** What shows all around it, [border] wide, once it is drawn over this. */
     fun drawBorder(canvas: Canvas, color: Int, border: Float) = line(canvas, path(), color, width + 2 * border)
 

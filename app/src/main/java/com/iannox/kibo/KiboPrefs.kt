@@ -278,6 +278,9 @@ object KiboPrefs {
     /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
     val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.LAYOUT)
 
+    /** Whether two emoji can be put together into a sticker, on an [EmojiMixer]. */
+    val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.LAYOUT)
+
     // How a sticker is made, picked where it is: no page of settings to reset holds them.
     val STICKER_BORDER_PCT = int("sticker_border_pct", 0, StickerDesign.BORDERS_PCT, group = null)
     val STICKER_BORDER_COLOR = int("sticker_border_color", 0xFFFFFFFF.toInt(), group = null)
@@ -293,6 +296,9 @@ object KiboPrefs {
     val INK_HUES = int("ink_hues", 0, Hues.entries.indices, group = null)
     fun getInkEmoji(context: Context): String = prefs(context).getString(KEY_INK_EMOJI, null) ?: Stroke.USUAL_EMOJI
     fun setInkEmoji(context: Context, emoji: String) = prefs(context).edit().putString(KEY_INK_EMOJI, emoji).apply()
+    val RUB_WIDTH_DP = int("rub_width_dp", 24, 4..80, group = null)
+    val RUB_SOFT_PCT = int("rub_soft_pct", 30, StickerMask.SOFT_PCT, group = null)
+    val RUB_GLASS = bool("rub_glass", true, group = null)
     val CAPTION_SIZE_PCT = int("caption_size_pct", 100, StickerLayer.SIZES_PCT, group = null)
     val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
     val CAPTION_STYLE = int("caption_style", 0, StickerText.Style.entries.indices, group = null)

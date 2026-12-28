@@ -3,6 +3,7 @@ package com.iannox.kibo.stickers
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import android.util.Log
 import com.iannox.kibo.media.EncodedTrack
 import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.media.openMedia
@@ -10,6 +11,7 @@ import com.iannox.kibo.media.writeMp4
 import com.iannox.kibo.stickers.design.Collage
 import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerClip
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.IOException
 
@@ -58,21 +60,20 @@ internal object StickerSounds {
         try {
             received.writeBytes(video)
             set(context, Stickers.file(context, name), Uri.fromFile(received), 0, StickerSound.MAX_MS) { true }
-        } catch (_: Throwable) {
+        } catch (failure: Throwable) {
             // Of a kind the phone can not read: the sticker does without it.
+            Log.w("Kibo", "No sound", failure)
         } finally {
             received.delete()
         }
     }
 
     /** Gives a new [sticker], which looks as [moving], what [read] finds. Whether it now has its sound, or there was none. */
-    fun give(context: Context, sticker: File, moving: MovingPicture, stepMs: Int, read: () -> EncodedTrack?): Boolean = try {
+    fun give(context: Context, sticker: File, moving: MovingPicture, stepMs: Int, read: () -> EncodedTrack?): Boolean = orNull {
+        // Without its sound it is a sticker all the same, even if it was the memory to end.
         read()?.let { sound -> put(context, sticker) { StickerSound.writeVideo(it, moving, sound, stepMs) } }
         true
-    } catch (_: Throwable) {
-        // Without its sound it is a sticker all the same, even if it was the memory to end.
-        false
-    }
+    } ?: false
 
     /** A [sticker] made of another one of the user's, which lasted [durationMs], goes on with the [sound] of that. */
     fun carryOver(context: Context, sound: StickerProjects.Sound?, clip: StickerClip, sticker: File, durationMs: Int): Boolean {
@@ -104,8 +105,9 @@ internal object StickerSounds {
                 sound to cell.lastsMs
             }))
             true
-        } catch (_: Throwable) {
+        } catch (failure: Throwable) {
             // Of a kind the phone can not read, or it was the memory to end: the sticker does without it.
+            Log.w("Kibo", "No sound", failure)
             false
         } finally {
             opened.forEach(AssetFileDescriptor::close)

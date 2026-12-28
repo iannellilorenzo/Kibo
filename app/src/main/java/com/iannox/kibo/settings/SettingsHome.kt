@@ -20,6 +20,7 @@ import com.iannox.kibo.ui.cardTitle
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
@@ -51,11 +52,9 @@ internal fun SettingsActivity.addTitle(container: LinearLayout) {
 }
 
 private fun SettingsActivity.resolveVersionName(): String =
-    try {
+    orNull {
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-    } catch (_: Exception) {
-        ""
-    }
+    }.orEmpty()
 
 /** The steps that make Kibo the keyboard in use, and a line that says so once they are done. */
 internal fun SettingsActivity.refreshSetupCard(card: LinearLayout) {

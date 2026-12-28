@@ -2,6 +2,7 @@ package com.iannox.kibo.stickers.design
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import com.iannox.kibo.ui.orNull
 
 /** What a [StickerPhoto] shows, read from the bytes of a [file] once it is needed. */
 internal class LayerPicture(val file: ByteArray) {
@@ -19,13 +20,7 @@ internal class LayerPicture(val file: ByteArray) {
     private fun scaled(px: Int) = (px * scale).toInt().coerceAtLeast(1)
 
     /** Whether there is something to show, which it is slow to find out. Not for the main thread. */
-    fun canBeRead() = try {
-        at(0)
-        true
-    } catch (_: Throwable) {
-        // Broken, or too large even for the memory.
-        false
-    }
+    fun canBeRead() = orNull { at(0) } != null
 
     /** Good until the next call. */
     fun at(ms: Int): Bitmap {

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import android.util.Size
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.MovingGif
@@ -17,6 +18,7 @@ import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerDesign
 import com.iannox.kibo.stickers.editor.StickerPreview
+import com.iannox.kibo.ui.orNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -83,7 +85,8 @@ internal object Stickers {
     }
 
     /** A small one, and whether it moves; null if it can not be read. Not for the main thread. */
-    fun thumbnail(context: Context, picture: Uri): Pair<Bitmap, Boolean>? = try {
+    fun thumbnail(context: Context, picture: Uri): Pair<Bitmap, Boolean>? = orNull {
+        // If it fails, adding it will say so.
         if (isVideo(context, picture)) {
             MediaMetadataRetriever().use {
                 it.setDataSource(context, picture)
@@ -92,9 +95,6 @@ internal object Stickers {
         } else {
             preview(context, picture, THUMBNAIL_PX).let { it.bitmap to (it.movesAs != null) }
         }
-    } catch (_: Throwable) {
-        // Adding it will say so.
-        null
     }
 
     /** What moves, at any moment of it. Not for the main thread. */
@@ -129,8 +129,9 @@ internal object Stickers {
             val sound = context.openMedia(video).use { StickerSound.read(it, clip.fromMs, length, clip) } ?: return null
             writeMp4(file, sound)
             file.readBytes()
-        } catch (_: Throwable) {
+        } catch (failure: Throwable) {
             // Of a kind the phone can not read: the pictures do without it.
+            Log.w("Kibo", "No sound", failure)
             null
         } finally {
             file.delete()

@@ -3,6 +3,7 @@ package com.iannox.kibo.stickers
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.util.Log
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.openMedia
 import com.iannox.kibo.stickers.design.Brush
@@ -27,6 +28,7 @@ import com.iannox.kibo.stickers.design.TextBend
 import com.iannox.kibo.stickers.design.TextFill
 import com.iannox.kibo.stickers.design.Travel
 import com.iannox.kibo.stickers.editor.StickerDraft
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
@@ -68,7 +70,7 @@ internal class StickerProject(
         const val FILE = "project.json"
 
         /** What [write] left in [folder]; null if it is not all there. */
-        fun read(folder: File, typeface: (font: Int) -> Typeface): StickerProject? = try {
+        fun read(folder: File, typeface: (font: Int) -> Typeface): StickerProject? = orNull {
             val root = JSONObject(File(folder, FILE).readText())
             val layers = root.getJSONArray("layers")
             StickerProject(
@@ -76,8 +78,6 @@ internal class StickerProject(
                 root.optJSONObject("clip")?.let(::readClip),
                 root.optString("caption")
             )
-        } catch (_: Exception) {
-            null
         }
 
         private fun write(design: StickerDesign): JSONObject = JSONObject()
@@ -372,8 +372,9 @@ internal object StickerProjects {
             sound?.file?.copyTo(File(folder, SOUND))
             project.write(folder)
             folder
-        } catch (_: Throwable) {
+        } catch (failure: Throwable) {
             // The sticker can do without it, even if it was the memory to end.
+            Log.w("Kibo", "Project not kept", failure)
             folder.deleteRecursively()
             null
         }

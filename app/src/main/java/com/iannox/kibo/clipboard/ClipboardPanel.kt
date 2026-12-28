@@ -26,6 +26,7 @@ import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.stretched
@@ -234,11 +235,7 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun saved() = try {
-        entries()
-    } catch (_: Exception) {
-        emptyList()
-    }
+    private fun saved() = orNull(entries).orEmpty()
 
     private fun addResults(results: LinearLayout, query: String) {
         val found = ClipSearch.find(saved(), query)

@@ -43,6 +43,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.pickColor
 import com.iannox.kibo.ui.rippleBackground
@@ -62,7 +63,6 @@ import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
 import com.iannox.kibo.ui.withButton
-import java.io.IOException
 
 /** The themes that come with Kibo, by their THEME_ number in [ThemeSettings], with their names. */
 internal fun Context.builtInThemes() = listOf(
@@ -414,15 +414,11 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         val name = content.theme.name.ifEmpty { newName() }
         val slot = shownThemeSlot
         inBackground({
-            val photo = try {
+            val photo = orNull {
                 content.photo?.let { ThemePhotos.save(this, it, content.motion) }
-            } catch (_: Exception) {
-                null
             }
-            val font = try {
+            val font = orNull {
                 content.font?.let { KeyFonts.add(this, it) }
-            } catch (_: IOException) {
-                null
             }
             // Here and not once done: turning the phone meanwhile would lose the theme.
             OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0, font = font ?: content.theme.font))

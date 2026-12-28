@@ -8,6 +8,7 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.prefs.nextId
+import com.iannox.kibo.ui.orNull
 import java.io.File
 
 data class ImportedDictionary(
@@ -100,7 +101,7 @@ object ImportedDictionaries {
         displayName: String,
         languages: Set<String>,
         engine: DictionaryEngine = KrustBridge
-    ): ImportedDictionary? = try {
+    ): ImportedDictionary? = orNull {
         val binary = isBinaryLatinImeDict(displayName, rawBytes)
         val (content, words) = if (binary) {
             rawBytes to engine.safeCountBinaryDictionary(rawBytes)
@@ -125,8 +126,6 @@ object ImportedDictionaries {
             synchronized(KiboPrefs) { save(context, list(context) + entry) }
             entry
         }
-    } catch (_: Throwable) {
-        null
     }
 
     fun setLanguages(context: Context, id: String, languages: Set<String>) =

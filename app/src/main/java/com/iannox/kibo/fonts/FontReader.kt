@@ -1,5 +1,6 @@
 package com.iannox.kibo.fonts
 
+import com.iannox.kibo.ui.orNull
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -90,12 +91,8 @@ internal class FontReader(private val brotliDictionary: () -> ByteArray) {
     }
 
     private fun add(file: ByteArray) {
-        val faces = try {
-            FontFace.read(file, brotliDictionary)
-        } catch (_: Exception) {
-            // Broken in any way a file can be: another one may not.
-            return
-        }
+        // Broken in any way a file can be: another one may not.
+        val faces = orNull { FontFace.read(file, brotliDictionary) } ?: return
         val held = (families.values.flatMap { listOf(it.letters, it.labels) } + faces).flatMapTo(HashSet()) { it.held }
         if (sizeOf(held) > MAX_HELD) return
         for (face in faces) {

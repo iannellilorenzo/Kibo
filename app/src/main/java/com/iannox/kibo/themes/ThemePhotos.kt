@@ -11,6 +11,7 @@ import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerDesign
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -104,18 +105,14 @@ internal object ThemePhotos {
     fun moves(context: Context, photo: Long) = photo != 0L && motionFile(context, photo).exists()
 
     /** Null if it does not move. Not for the main thread. */
-    fun loadMotion(context: Context, photo: Long): AnimatedImageDrawable? = try {
-        if (moves(context, photo)) ImageDecoder.decodeDrawable(ImageDecoder.createSource(motionFile(context, photo))) as? AnimatedImageDrawable else null
-    } catch (_: Throwable) {
+    fun loadMotion(context: Context, photo: Long): AnimatedImageDrawable? = orNull {
         // Even without memory for it: the keyboard has to open, and would try again each time.
-        null
+        if (moves(context, photo)) ImageDecoder.decodeDrawable(ImageDecoder.createSource(motionFile(context, photo))) as? AnimatedImageDrawable else null
     }
 
     /** The same, for who draws each moment by itself. */
-    fun loadFrames(context: Context, photo: Long): MovingPicture? = try {
+    fun loadFrames(context: Context, photo: Long): MovingPicture? = orNull {
         readMotion(context, photo)?.let(MovingPicture::open)
-    } catch (_: Throwable) {
-        null
     }
 
     fun exists(context: Context, photo: Long) = photo != 0L && file(context, photo).exists()
@@ -123,10 +120,8 @@ internal object ThemePhotos {
     @Synchronized
     fun load(context: Context, photo: Long): Bitmap? {
         loaded?.let { (number, bitmap) -> if (number == photo) return bitmap }
-        return try {
+        return orNull {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(file(context, photo))).also { loaded = photo to it }
-        } catch (_: Exception) {
-            null
         }
     }
 

@@ -17,6 +17,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.materialSwitch
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
@@ -61,10 +62,8 @@ internal class StickerTemplatesSection(
 
     private class Tile(val sample: Bitmap, val hasPhotos: Boolean)
 
-    private fun tile(id: String, design: StickerDesign, picture: Bitmap?): Tile? = try {
+    private fun tile(id: String, design: StickerDesign, picture: Bitmap?): Tile? = orNull {
         StickerTemplates.read(activity, id)?.let { Tile(StickerTemplates.sample(design.wearing(it.design), picture), it.hasPhotos) }
-    } catch (_: Throwable) {
-        null
     }
 
     private fun show(templates: List<Pair<String, Tile?>>) = with(activity) {

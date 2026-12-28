@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.ui.orNull
 import java.util.concurrent.Executors
 
 /**
@@ -61,16 +62,15 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         KiboPrefs.unregisterChangeListener(context, ttlListener)
         handler.removeCallbacksAndMessages(null)
         worker.shutdown()
-        try {
+        orNull {
             context.contentResolver.unregisterContentObserver(screenshotObserver)
-        } catch (_: Throwable) {
         }
     }
 
     /** Records the system clip, then looks for screenshots taken while the observer was not running. */
     fun sync() {
         var picture: CopiedPicture? = null
-        try {
+        orNull {
             val clip = manager?.primaryClip
             val desc = clip?.description
             // Each keyboard opening syncs again: a clip already seen is not decoded twice.
@@ -87,7 +87,6 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                     textOf(clip)?.let { recordText(it, desc.timestamp) }
                 }
             }
-        } catch (_: Throwable) {
         }
         expire()
         importImages(picture)
@@ -150,7 +149,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         val entries = ClipboardHistory.entries(context)
         val now = System.currentTimeMillis()
         var next = ClipboardHistory.expiryAt(context, entries)
-        try {
+        orNull {
             val clip = manager?.primaryClip
             val copiedAt = clip?.description?.timestamp ?: 0L
             if (clip != null && copiedAt > 0) {
@@ -164,7 +163,6 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                     if (entries.none { !it.isImage && it.text == text }) clearSystemClip()
                 }
             }
-        } catch (_: Throwable) {
         }
         offered = offer.current(entries, now)?.also { next = minOf(next ?: Long.MAX_VALUE, offer.endsAt(it)) }
         onChanged()
@@ -174,22 +172,17 @@ internal class ClipboardSync(private val context: Context, private val onChanged
     private fun textOf(clip: ClipData): String? =
         join((0 until clip.itemCount).map { clip.getItemAt(it).coerceToText(context)?.toString() })
 
-    fun currentClipText(): String? = try {
+    fun currentClipText(): String? = orNull {
         manager?.primaryClip?.let(::textOf)
-    } catch (_: Throwable) {
-        null
     }
 
-    private fun currentClipTimestamp(): Long? = try {
+    private fun currentClipTimestamp(): Long? = orNull {
         manager?.primaryClipDescription?.timestamp
-    } catch (_: Throwable) {
-        null
     }
 
     private fun clearSystemClip() {
-        try {
+        orNull {
             manager?.clearPrimaryClip()
-        } catch (_: Throwable) {
         }
     }
 

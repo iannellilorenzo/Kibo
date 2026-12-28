@@ -1,6 +1,7 @@
 package com.iannox.kibo.learning
 
 import android.content.Context
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.OutputStream
 import java.util.Locale
@@ -62,10 +63,9 @@ object GlideSampleRecorder {
         val line = format(sample)
         val file = file(context)
         io.execute {
-            try {
+            orNull {
                 file.appendText(line)
                 trimIfNeeded(file)
-            } catch (_: Exception) {
             }
         }
     }
@@ -117,7 +117,7 @@ object GlideSampleRecorder {
     private fun rewrite(context: Context, changes: List<Pair<String, String?>>) {
         val file = file(context)
         io.execute {
-            try {
+            orNull {
                 if (!file.exists()) return@execute
                 val pending = changes.groupByTo(HashMap(), { it.first }, { it.second })
                 val lines = file.readLines().filter { it.isNotBlank() }.mapNotNull { line ->
@@ -125,7 +125,6 @@ object GlideSampleRecorder {
                     if (replacements.isNullOrEmpty()) line else replacements.removeAt(0)
                 }
                 file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
-            } catch (_: Exception) {
             }
         }
     }
@@ -145,7 +144,7 @@ object GlideSampleRecorder {
 
     // An unreadable file reads as empty, like the appends that swallow their errors.
     private fun <T> onRecorderThread(fallback: T, read: () -> T): T =
-        try { io.submit<T>(read).get() } catch (_: Exception) { fallback }
+        orNull { io.submit<T>(read).get() } ?: fallback
 
     /** Drops the swipes kept for [words], as when one was labelled with a word the user did not mean. */
     fun deleteWords(context: Context, words: Collection<String>) {
@@ -153,11 +152,10 @@ object GlideSampleRecorder {
         if (pending?.word?.lowercase(Locale.ROOT) in drop) pending = null
         val file = file(context)
         io.execute {
-            try {
+            orNull {
                 if (!file.exists()) return@execute
                 val kept = file.readLines().filter { it.isNotBlank() && it.substringBefore('\t') !in drop }
                 file.writeText(if (kept.isEmpty()) "" else kept.joinToString("\n", postfix = "\n"))
-            } catch (_: Exception) {
             }
         }
     }

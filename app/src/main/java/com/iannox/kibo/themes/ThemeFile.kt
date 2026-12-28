@@ -7,6 +7,7 @@ import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.ui.hexOf
 import com.iannox.kibo.ui.opaque
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.util.Base64
 import org.json.JSONArray
@@ -75,14 +76,12 @@ internal object ThemeFile {
 
     private fun name(of: JSONObject) = cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME)
 
-    private fun readFont(font: JSONObject): FontReader.Family? = try {
+    private fun readFont(font: JSONObject): FontReader.Family? = orNull {
+        // Broken in any way a file can be: the theme does without it.
         val files = font.getJSONArray("files")
         // A font takes no more than two: any others would only fill the memory.
         val faces = List(minOf(files.length(), 2)) { FontFace.read(Base64.getDecoder().decode(files.getString(it))).single() }
         FontReader.Family(name(font).ifEmpty { faces[0].fullName }, FontFiles(faces.map { it.toFile() }, faces[0].isVariable))
-    } catch (_: Exception) {
-        // Broken in any way a file can be: the theme does without it.
-        null
     }
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "shared_themes")

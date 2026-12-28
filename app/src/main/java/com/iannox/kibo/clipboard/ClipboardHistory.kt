@@ -5,14 +5,17 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import com.iannox.kibo.pictures.Light
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.nextId
 import com.iannox.kibo.qr.QrReader
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 
 /**
@@ -283,7 +286,8 @@ object ClipboardHistory {
             if (isOurs) incoming.writeBytes(bytes) else if (!savePng(bytes, incoming)) return Picture.UNREADABLE
             val code = if (ClipboardSettings.CLIPBOARD_CODES.get(context)) codeIn(bytes) else null
             return addFile(context, incoming, imagesDir, fingerprint, code, sourceTimestampMs)
-        } catch (_: Throwable) {
+        } catch (failure: Throwable) {
+            Log.w("Kibo", "Picture not kept", failure)
             return Picture.UNREADABLE
         } finally {
             incoming.delete()
@@ -342,25 +346,12 @@ object ClipboardHistory {
         return null
     }
 
-    private fun openImageBytes(context: Context, uri: Uri): ByteArray? {
-        try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                val bytes = stream.readBytes()
-                if (bytes.isNotEmpty()) return bytes
-            }
-        } catch (_: Throwable) {
-        }
-        try {
-            context.contentResolver.openTypedAssetFileDescriptor(uri, "image/*", null)?.use { afd ->
-                afd.createInputStream().use { stream ->
-                    val bytes = stream.readBytes()
-                    if (bytes.isNotEmpty()) return bytes
-                }
-            }
-        } catch (_: Throwable) {
-        }
-        return null
-    }
+    private fun openImageBytes(context: Context, uri: Uri): ByteArray? =
+        readAll { context.contentResolver.openInputStream(uri) }
+            ?: readAll { context.contentResolver.openTypedAssetFileDescriptor(uri, "image/*", null)?.createInputStream() }
+
+    private fun readAll(open: () -> InputStream?): ByteArray? =
+        orNull { open()?.use { it.readBytes() } }?.takeIf { it.isNotEmpty() }
 
     private fun boundsOf(bytes: ByteArray) = BitmapFactory.Options().apply {
         inJustDecodeBounds = true

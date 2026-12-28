@@ -36,7 +36,8 @@ internal class Thumbnails(private val folder: File, kept: Int, private val forWi
     private fun decode(fileName: String): Bitmap? {
         val file = File(folder, fileName)
         if (!file.exists()) return null
-        return try {
+        return orNull {
+            // A huge picture may be too much for the memory.
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, size)
             var sample = 1
@@ -46,9 +47,6 @@ internal class Thumbnails(private val folder: File, kept: Int, private val forWi
             val whole = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
             if (whole == null || !isTall || whole.height <= whole.width) return whole
             Bitmap.createBitmap(whole, 0, (whole.height - whole.width) / 2, whole.width, whole.width).also { whole.recycle() }
-        } catch (_: Throwable) {
-            // Running out of memory on a huge image included.
-            null
         }
     }
 

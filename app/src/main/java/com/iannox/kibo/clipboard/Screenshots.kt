@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.MediaStore.Images.Media
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.ui.orNull
 
 /** Puts new screenshots in the [ClipboardHistory] by themselves, as Gboard does, with no "Copy" to tap. */
 internal object Screenshots {
@@ -30,13 +31,11 @@ internal object Screenshots {
     /** Whether it brought any in. Not for the main thread. */
     fun sync(context: Context): Boolean {
         if (!canRead(context) || Incognito.untilMs(context) == Long.MAX_VALUE) return false
-        return try {
+        return orNull {
             val lastSeen = KiboPrefs.prefs(context).getLong(KEY_LAST_SEEN_ID, -1L).takeIf { it >= 0 }
                 ?: lastBefore(context, System.currentTimeMillis() - FIRST_TIME_MS).also { remember(context, it) }
             importAfter(context, lastSeen)
-        } catch (_: Throwable) {
-            false
-        }
+        } ?: false
     }
 
     private fun remember(context: Context, id: Long) = KiboPrefs.prefs(context).edit().putLong(KEY_LAST_SEEN_ID, id).apply()

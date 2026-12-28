@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.SystemClock
+import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -48,16 +49,14 @@ internal fun MediaExtractor.select(kind: String): MediaFormat? {
 }
 
 /** How long the track of a [kind] in [source] lasts, 0 without one or if it can not be read. */
-internal fun durationMs(context: Context, source: Uri, kind: String): Int = try {
+internal fun durationMs(context: Context, source: Uri, kind: String): Int = orNull {
     context.openMedia(source).use { file ->
         MediaExtractor().use {
             it.setDataSource(file)
             ((it.select(kind)?.getLong(MediaFormat.KEY_DURATION, 0) ?: 0) / 1000).toInt()
         }
     }
-} catch (_: Exception) {
-    0
-}
+} ?: 0
 
 /**
  * Runs a configured codec until its last output, or until [take] has enough and returns false. [feed] queues the

@@ -80,6 +80,11 @@ one each sentence is in. It can also remember a language for each app.
   around if you like.
 - **Dates:** write "next Friday" or "in 3 weeks" and the bar has the date, to put in its place or after it.
 - **Time zones:** write "3 pm in New York" and the bar has the time where you are.
+- **Alarms and timers:** write or copy "wake me up at 7" or "in 20 minutes" and one tap sets it in your phone's
+  clock, without leaving the app you are in.
+- **Lists:** a new line goes on with the bullet, the number or the checkbox of the one before. Enter on an empty item
+  ends the list.
+- **Lines:** select a few lines to sort them, remove the duplicates, join them into one or turn them into a list.
 - **Formatting:** select text in WhatsApp, Telegram and similar apps and put it in bold, italic or
   strikethrough with a tap. The same three can stay in the toolbar, for the word at the cursor.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
@@ -177,7 +182,8 @@ interface is in English and Italian.
 ## Privacy
 
 - **No network access.** The manifest requests no internet permission. The only thing Kibo asks to
-  read is your images, so that new screenshots can appear in the clipboard.
+  read is your images, so that new screenshots can appear in the clipboard. It can also hand an alarm
+  or a timer to your clock app, when you tap it.
 - **Sensitive fields are left alone.** Nothing is learned in password fields, or where an app asks
   the keyboard not to. Clips marked as sensitive are never saved.
 - **Incognito.** One tap stops learning and clipboard history. You can have it come on by itself in

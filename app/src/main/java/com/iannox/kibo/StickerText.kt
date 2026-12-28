@@ -31,10 +31,40 @@ internal data class StickerText(
         PLAIN(R.string.text_style_plain)
     }
 
-    /** [edge] is the color of the outline, the shadow or the plate: 0 for the one that stands out the most. */
-    data class Look(val font: Int, val typeface: Typeface, val color: Int, val style: Style, val edge: Int, val caps: Boolean)
+    /** Another outline, around those before it: [pct] is how thick it is, in hundredths of the size of the letters. */
+    data class Ring(val color: Int, val pct: Int = USUAL_RING_PCT)
+
+    data class Look(
+        val font: Int,
+        val typeface: Typeface,
+        val color: Int,
+        val style: Style,
+        /** The color of the outline, the shadow or the plate: 0 for the one that stands out the most. */
+        val edge: Int,
+        val caps: Boolean,
+        val fill: TextFill = TextFill.Plain,
+        /** As that of a [Ring], if it is an outline. */
+        val edgePct: Int = USUAL_RING_PCT,
+        /** From the inside, only around an outline. */
+        val rings: List<Ring> = emptyList()
+    ) {
+        val shownEdge get() = if (edge != 0) edge else readableOn(fill.likeness(color))
+
+        /** How far all the outlines go. */
+        val outlinePct get() = edgePct + rings.sumOf { it.pct }
+
+        /** How much more room they take than what is always left around a text. */
+        fun swell(textSize: Float) = if (style == Style.OUTLINE) textSize * (outlinePct - USUAL_RING_PCT).coerceAtLeast(0) / 100 else 0f
+    }
 
     override val staysInside get() = true
+    override val picture get() = (look.fill as? TextFill.Photo)?.picture
+    override fun withoutPicture() = if (picture == null) this else copy(look = look.copy(fill = TextFill.Plain))
+
+    override fun forAnotherThread(): StickerText {
+        val photo = look.fill as? TextFill.Photo ?: return this
+        return copy(look = look.copy(fill = photo.copy(picture = photo.picture.copy())))
+    }
 
     /** Which way a ring goes is not for its size to change. */
     fun bent(pct: Float) = copy(
@@ -54,15 +84,16 @@ internal data class StickerText(
     /** Smaller than asked, if it takes that not to hide the picture nor to break a word. */
     private fun fit(text: String, paint: TextPaint, width: Float, height: Float, sizePct: Int): Layout {
         val side = sqrt(width * height)
-        val room = (width - 2 * StickerLayer.marginOf(width, height)).toInt().coerceAtLeast(1)
         val tallest = height * (0.4f * maxOf(sizePct, 100) / 100).coerceAtMost(0.94f)
         paint.textSize = side * 0.15f * sizePct / 100
         while (true) {
+            val swell = look.swell(paint.textSize)
+            val room = (width - 2 * StickerLayer.marginOf(width, height) - 2 * swell).toInt().coerceAtLeast(1)
             val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, room)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setIncludePad(false)
                 .build()
-            val fits = layout.height <= tallest && unbreakable(text).all { paint.measureText(it) <= room }
+            val fits = layout.height + 2 * swell <= tallest && unbreakable(text).all { paint.measureText(it) <= room }
             if (fits || paint.textSize < side * 0.03f) return layout
             paint.textSize *= 0.92f
         }
@@ -71,11 +102,11 @@ internal data class StickerText(
     /** Each line as long as it is written, and smaller than asked if it takes that to stay on the sticker. */
     private fun bend(text: String, paint: TextPaint, width: Float, height: Float, sizePct: Int): Laid {
         val side = sqrt(width * height)
-        val margin = StickerLayer.marginOf(width, height)
         paint.textSize = side * 0.15f * sizePct / 100
         // Letters joined into one could not go apart.
         paint.fontFeatureSettings = "'liga' 0"
         while (true) {
+            val margin = StickerLayer.marginOf(width, height) + look.swell(paint.textSize)
             val long = Layout.getDesiredWidth(text, paint)
             val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, ceil(long).toInt() + 1)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -90,12 +121,19 @@ internal data class StickerText(
     }
 
     private inner class Laid(private val paint: TextPaint, private val layout: Layout, private val bend: TextBend? = null) : StickerLayer.Laid {
-        override val width = bend?.box?.width ?: (0 until layout.lineCount).maxOf(layout::getLineWidth)
-        override val height = bend?.box?.height ?: layout.height.toFloat()
+        /** What the text takes up, where it is drawn. */
+        private val area = bend?.box ?: (0 until layout.lineCount).maxOf(layout::getLineWidth).let {
+            TextBend.Box((layout.width - it) / 2, 0f, (layout.width + it) / 2, layout.height.toFloat())
+        }
+        private val swell = look.swell(paint.textSize)
+        override val width = area.width + 2 * swell
+        override val height = area.height + 2 * swell
         override val padding = paint.textSize * 0.18f
+        private val filling = look.fill.paint(look.color, bend?.lettersBox ?: area, paint.textSize)
+        private val edge = look.shownEdge
         private val letters = if (bend != null) TextPieces.letters(layout.text.toString()) else emptyList()
 
-        override fun has(x: Float, y: Float, slack: Float) = super.has(x, y, slack) && bend?.has(x, y, slack + padding) != false
+        override fun has(x: Float, y: Float, slack: Float) = super.has(x, y, slack) && bend?.has(x, y, slack + padding + swell) != false
 
         override fun draw(canvas: Canvas, ms: Int, entrance: StickerLayer.Entrance, shown: Float) {
             val pieces = if (shown < 1) TextPieces.of(layout.text.toString(), entrance) else null
@@ -107,18 +145,27 @@ internal data class StickerText(
                     else -> layout.draw(canvas)
                 }
             }
-            val edge = if (look.edge != 0) look.edge else readableOn(look.color)
-            if (bend != null) canvas.translate(-bend.box.centerX, -bend.box.centerY)
+            if (bend != null) canvas.translate(-area.centerX, -area.centerY)
             if (look.style == Style.PLATE) drawPlate(canvas, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edge })
-            if (bend == null) canvas.translate(-layout.width / 2f, -height / 2)
+            if (bend == null) canvas.translate(-area.centerX, -area.centerY)
             if (look.style == Style.OUTLINE) {
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = paint.textSize * 0.16f
+                // The furthest first: each covers the inside of the one around it.
+                var reach = look.outlinePct
+                for (ring in look.rings.asReversed()) {
+                    paint.strokeWidth = paint.textSize * 2 * reach / 100
+                    drawText(ring.color)
+                    reach -= ring.pct
+                }
+                paint.strokeWidth = paint.textSize * 2 * reach / 100
                 drawText(edge)
             }
             if (look.style == Style.SHADOW) paint.setShadowLayer(paint.textSize * 0.12f, paint.textSize * 0.05f, paint.textSize * 0.07f, edge)
             paint.style = Paint.Style.FILL
-            drawText(look.color)
+            paint.shader = filling?.shader
+            // Of what fills the letters, their color would only take away.
+            drawText(if (filling == null) look.color else Color.BLACK)
+            paint.shader = null
             paint.clearShadowLayer()
         }
 
@@ -184,7 +231,9 @@ internal data class StickerText(
             val place = bend.at(leftOf(letter.first, end, line, isRtl) + half - layout.width / 2f, layout.getLineBaseline(line) - layout.height / 2f)
             canvas.save()
             canvas.translate(place.x, place.y)
-            canvas.rotate(place.angle * 180 / PI.toFloat())
+            val degrees = place.angle * 180 / PI.toFloat()
+            canvas.rotate(degrees)
+            if (paint.shader != null) filling?.follow(place.x, place.y, degrees)
             canvas.drawTextRun(layout.text, letter.first, end, layout.getLineStart(line), layout.getLineEnd(line), -half, below, isRtl, paint)
             canvas.restore()
         }
@@ -201,6 +250,9 @@ internal data class StickerText(
         /** For [KiboPrefs.CAPTION_FONT]: narrow and heavy, as memes are written. The others are [KeyFonts]. */
         const val MEME_FONT = 0
         const val MAX_LENGTH = 120
+        const val MAX_RINGS = 3
+        const val USUAL_RING_PCT = 8
+        val RINGS_PCT = 2..30
 
         /** The look last picked, which a new one starts with. */
         fun lastLook(context: Context) = Look(

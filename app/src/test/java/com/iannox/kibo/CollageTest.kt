@@ -62,10 +62,10 @@ class CollageTest {
     @Test
     fun onlyOneIsHeard() {
         val collage = collage(3).with(0) { copy(sound = byteArrayOf(1)) }.with(2) { copy(sound = byteArrayOf(2)) }
-        assertEquals(null, collage.heard)
-        assertArrayEquals(byteArrayOf(2), collage.hearing(0).hearing(2).heard)
-        assertEquals(null, collage.hearing(2).hearing(-1).heard)
-        assertArrayEquals("it goes with its picture", byteArrayOf(2), collage.hearing(2).swapped(0, 2).heard)
+        assertEquals(emptyList<Cell>(), collage.heard)
+        assertArrayEquals(byteArrayOf(2), collage.hearing(0).hearing(2).heard.single().sound)
+        assertEquals(emptyList<Cell>(), collage.hearing(2).hearing(-1).heard)
+        assertArrayEquals("it goes with its picture", byteArrayOf(2), collage.hearing(2).swapped(0, 2).heard.single().sound)
     }
 
     @Test
@@ -110,5 +110,41 @@ class CollageTest {
         assertArrayEquals(byteArrayOf(4, 1), read.cells[1].picture.file)
         assertEquals(List(2) { Cell(read.cells[it].picture, 0.5f, 0.25f, 2f) }, read.cells)
         assertEquals(Collage(read.cells, Grid(listOf(1, 1), areColumns = true), Format.WIDE, 3, 1, 10, 7), read)
+    }
+
+    private fun scenes(vararg lastsMs: Int) =
+        collage(lastsMs.size).run { copy(inTurn = true, cells = cells.mapIndexed { i, cell -> cell.copy(lastsMs = lastsMs[i]) }) }
+
+    @Test
+    fun scenesFollowEachOther() {
+        val scenes = scenes(1000, 500, 2000)
+        assertEquals(3500, scenes.durationMs)
+        assertEquals(listOf(0, 0, 1, 1, 2, 2), listOf(0, 999, 1000, 1499, 1500, 3499).map(scenes::sceneAt))
+        assertEquals("each has all the place", 1, scenes.places.toSet().size)
+        assertEquals("what the others leave", 7500, scenes.longestMs(0))
+    }
+
+    @Test
+    fun aPassageEndsWithItsScene() {
+        val cell = scenes(1000).cells.single().copy(passage = Collage.Passage.FADE, passageMs = 400)
+        assertEquals(0f, cell.passedAt(1000), 0f)
+        assertEquals(0f, cell.passedAt(400), 0f)
+        assertEquals(0.5f, cell.passedAt(200), 0.001f)
+        assertEquals("never longer than its scene", 0.5f, cell.copy(lastsMs = 300).passedAt(150), 0.001f)
+        assertEquals(0f, cell.copy(passage = Collage.Passage.CUT).passedAt(1), 0f)
+    }
+
+    @Test
+    fun allTheScenesOfVideosAreHeard() {
+        val collage = collage(3).with(1) { copy(sound = byteArrayOf(1)) }.with(2) { copy(sound = byteArrayOf(2)) }
+        assertEquals(listOf(1, 2).map { collage.cells[it].sound }, collage.shown(inTurn = true).heard.map { it.sound })
+        assertEquals("side by side they would cover each other", 1, collage.shown(inTurn = true).shown(inTurn = false).heard.size)
+    }
+
+    @Test
+    fun aFileHasTheScenes() {
+        val scenes = scenes(1000, 700).with(0) { copy(passage = Collage.Passage.ZOOM, passageMs = 900) }
+        val read = Collage.read(ByteArrayInputStream(ByteArrayOutputStream().also(scenes::write).toByteArray()))
+        assertEquals(scenes, read.copy(cells = read.cells.zip(scenes.cells) { after, before -> after.copy(picture = before.picture) }))
     }
 }

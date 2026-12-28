@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import kotlin.math.ceil
 import kotlin.math.hypot
 
 /** What a finger draws with. */
@@ -17,11 +18,22 @@ internal enum class Brush(val label: Int) {
     HIGHLIGHTER(R.string.brush_highlighter),
     DASHED(R.string.brush_dashed),
     NEON(R.string.brush_neon),
-    ERASER(R.string.brush_eraser)
+    ERASER(R.string.brush_eraser),
+    /** In all of its [Hues], one after the other. */
+    RAINBOW(R.string.brush_rainbow),
+    /** An emoji again and again. */
+    STAMP(R.string.brush_stamp);
+
+    /** Whether there is something along the line, closer or further apart. */
+    val hasGap get() = this == DASHED || this == RAINBOW || this == STAMP
+    val hasColor get() = this != ERASER && this != RAINBOW && this != STAMP
 }
 
 /** A line a finger drew, in the units of its sheet. */
-internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush.PEN) {
+internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush.PEN, val tip: Tip = Tip()) {
+    /** What only some brushes have: [gapPct] is how far apart what is along the line is, next to the usual. */
+    data class Tip(val gapPct: Int = 100, val hues: Hues = Hues.RAINBOW, val emoji: String = USUAL_EMOJI)
+
     val xs = SampleBuffer(64)
     val ys = SampleBuffer(64)
     private val path by lazy(LazyThreadSafetyMode.NONE) { Path() }
@@ -31,14 +43,25 @@ internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            if (brush == Brush.DASHED) pathEffect = DashPathEffect(floatArrayOf(width * 1.2f, width * 2.2f), 0f)
+            if (brush == Brush.DASHED) pathEffect = DashPathEffect(floatArrayOf(width * 1.2f, width * (1 + 1.2f * tip.gapPct / 100)), 0f)
             if (brush == Brush.ERASER) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         }
     }
     private val glow by lazy(LazyThreadSafetyMode.NONE) { BlurMaskFilter(width * 0.7f, BlurMaskFilter.Blur.NORMAL) }
 
     /** How far from the line its ink goes. */
-    val reach get() = if (brush == Brush.NEON) width * 1.5f else width / 2
+    val reach get() = when (brush) {
+        Brush.NEON -> width * 1.5f
+        // The corners of the widest emoji included.
+        Brush.STAMP -> stampSize * 0.65f
+        else -> width / 2
+    }
+
+    private val stampSize get() = width * STAMP_WIDTHS
+    /** Points along [path], [step] apart: where each is, across and then down. */
+    private var marks = FloatArray(0)
+    private var step = 0f
+    private var marked = 0
 
     /** How much ink it takes; an eraser has none. */
     fun length(): Float {
@@ -55,7 +78,7 @@ internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush
     }
 
     /** The same one, for another thread to draw: a finger may go on with this one meanwhile. */
-    fun copy() = Stroke(color, width, brush).also { for (i in 0 until xs.size) it.add(xs[i], ys[i]) }
+    fun copy() = Stroke(color, width, brush, tip).also { for (i in 0 until xs.size) it.add(xs[i], ys[i]) }
 
     private fun path(): Path {
         if (drawn == xs.size) return path
@@ -75,8 +98,50 @@ internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush
         return Path().also { measure.getSegment(0f, measure.length * part, it, true) }
     }
 
+    private fun marks(): FloatArray {
+        val path = path()
+        if (marked == xs.size) return marks
+        marked = xs.size
+        val measure = PathMeasure(path, false)
+        // Colors change so little at a time that they look like shades.
+        val wanted = if (brush == Brush.STAMP) stampSize * 1.15f * tip.gapPct / 100 else width / 6
+        // Someone else's drawing may be of a line without end.
+        step = maxOf(wanted, measure.length / MAX_MARKS)
+        val at = FloatArray(2)
+        // A color goes up to the end of the line, but no emoji is drawn halfway.
+        val count = (measure.length / step).let { if (brush == Brush.STAMP) it.toInt() else ceil(it).toInt() } + 1
+        marks = FloatArray(count * 2)
+        for (i in 0 until count) {
+            measure.getPosTan(minOf(i * step, measure.length), at, null)
+            at.copyInto(marks, i * 2)
+        }
+        return marks
+    }
+
+    private fun drawStamps(canvas: Canvas, part: Float) {
+        val marks = marks()
+        val stamp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            textSize = stampSize
+            textAlign = Paint.Align.CENTER
+        }
+        val below = -(stamp.ascent() + stamp.descent()) / 2
+        for (i in 0 until ceil(marks.size / 2 * part).toInt()) canvas.drawText(tip.emoji, marks[i * 2], marks[i * 2 + 1] + below, stamp)
+    }
+
+    private fun drawRainbow(canvas: Canvas, part: Float) {
+        val marks = marks()
+        paint.strokeWidth = width
+        val turn = width * RAINBOW_WIDTHS * tip.gapPct / 100
+        for (i in 0 until ceil((marks.size / 2 - 1) * part).toInt()) {
+            paint.color = tip.hues.at(i * step / turn)
+            canvas.drawLine(marks[i * 2], marks[i * 2 + 1], marks[i * 2 + 2], marks[i * 2 + 3], paint)
+        }
+    }
+
     /** Only the first [part] of it, up to 1. An eraser wipes all that is on [canvas], which has to be a layer of its own. */
     fun draw(canvas: Canvas, part: Float = 1f) {
+        if (brush == Brush.STAMP) return drawStamps(canvas, part)
+        if (brush == Brush.RAINBOW) return drawRainbow(canvas, part)
         val path = path(part)
         if (brush == Brush.NEON) {
             paint.maskFilter = glow
@@ -94,6 +159,18 @@ internal class Stroke(val color: Int, val width: Float, val brush: Brush = Brush
         paint.color = color
         paint.strokeWidth = width
         canvas.drawPath(path, paint)
+    }
+
+    companion object {
+        val GAPS_PCT = 40..300
+        const val USUAL_EMOJI = "❤️"
+        /** Of the longest emoji, made of others joined into one. */
+        const val MAX_EMOJI_LENGTH = 40
+        /** How large an emoji is, in widths of the line. */
+        private const val STAMP_WIDTHS = 4
+        /** In how many it goes through all of its colors. */
+        private const val RAINBOW_WIDTHS = 14
+        private const val MAX_MARKS = 2_000
     }
 }
 

@@ -1,13 +1,11 @@
 package com.iannox.kibo
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.text.InputFilter
 import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import kotlin.math.abs
@@ -19,6 +17,8 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         fun forEmoji(onPick: (String) -> Unit)
         /** It gets there later, when this may no longer be on show. */
         fun forPicture(kind: StickerPhoto.Kind)
+        /** For the letters of the text picked. */
+        fun forTextPhoto()
     }
 
     /** Where the picked one is and how large: a finger on the preview changes it too. */
@@ -56,7 +56,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         refresh()
         if (words != null) {
             view.addView(curveRows)
-            addLook(words.look)
+            view.addView(StickerLookSection(activity, draft, ask::forTextPhoto).view.below())
         }
         (layer.content as? StickerPhoto)?.let { addPhotoRows(it) }
         view.addView(slider(R.string.layer_opacity, R.string.layer_opacity_desc, HeldValue(10, 100, layer.opacityPct) {
@@ -110,17 +110,36 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         view.addView(inkOrMove())
         val brushes = column()
         fun showBrushes() {
+            val picked = Brush.entries[KiboPrefs.INK_BRUSH.get(this)]
             brushes.removeAllViews()
-            evenRows(Brush.entries.map { brush ->
-                choiceButton(getString(brush.label), brush.ordinal == KiboPrefs.INK_BRUSH.get(this)) {
+            evenRows(Brush.entries.sortedBy { it == Brush.ERASER }.map { brush ->
+                choiceButton(getString(brush.label), brush == picked) {
                     KiboPrefs.INK_BRUSH.set(this, brush.ordinal)
                     showBrushes()
                 }
-            }).forEach(brushes::addView)
+            }, perRow = 4).forEach(brushes::addView)
+            if (picked.hasColor) brushes.addView(colorSwatches(R.string.ink_color, KiboPrefs.INK_COLOR, SWATCHES).below(6))
+            if (picked == Brush.RAINBOW) evenRows(Hues.entries.map { hues ->
+                choiceButton(getString(hues.label), hues.ordinal == KiboPrefs.INK_HUES.get(this)) {
+                    KiboPrefs.INK_HUES.set(this, hues.ordinal)
+                    showBrushes()
+                }
+            }, perRow = 5).forEach(brushes::addView)
+            if (picked == Brush.STAMP) brushes.addView(withButton(
+                rowTitle(getString(R.string.ink_emoji)).apply { layoutParams = stretched() },
+                smallButton(KiboPrefs.getInkEmoji(this)) {
+                    ask.forEmoji {
+                        KiboPrefs.setInkEmoji(this, it)
+                        showBrushes()
+                    }
+                }
+            ).below(6))
+            if (picked.hasGap) brushes.addView(slider(R.string.ink_gap, R.string.ink_gap_desc, KiboPrefs.INK_GAP_PCT, step = 10, display = {
+                getString(R.string.percent, it)
+            }).below())
         }
         showBrushes()
         view.addView(brushes.below())
-        view.addView(colorSwatches(R.string.ink_color, KiboPrefs.INK_COLOR, SWATCHES).below(6))
         view.addView(evenRows(listOf(
             choiceButton(getString(R.string.drawing_undo), picked = false) { changeStrokes { dropLast(1) } },
             choiceButton(getString(R.string.drawing_wipe), picked = false) { changeStrokes { emptyList() } }
@@ -157,8 +176,6 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
 
     private fun change(change: StickerLayer.() -> StickerLayer) = draft.changeLayer(draft.picked, change)
 
-    private fun changeText(change: StickerText.() -> StickerText) = change { copy(content = (content as StickerText).change()) }
-
     private fun changePhoto(change: StickerDesign.() -> StickerDesign) =
         change { copy(content = (content as StickerPhoto).run { copy(design = design.change()) }) }
 
@@ -168,7 +185,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         maxLines = 3
         filters = arrayOf(InputFilter.LengthFilter(StickerText.MAX_LENGTH))
         layoutParams = fullWidth()
-        onTextChanged { changeText { copy(written = it) } }
+        onTextChanged { draft.changeText { copy(written = it) } }
     }
 
     /** With the keyboard open, once it is on the screen. */
@@ -232,14 +249,14 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         if (text.curve == TextBend.Curve.RING) {
             val ends = listOf(true to getString(R.string.place_top), false to getString(R.string.place_bottom))
             curveRows.addView(choiceButtons(ends, text.bendPct > 0, radiusDp = 20) { onTop ->
-                changeText { copy(bendPct = abs(bendPct) * (if (onTop) 1 else -1)) }
+                draft.changeText { copy(bendPct = abs(bendPct) * (if (onTop) 1 else -1)) }
             }.below(8))
             curveRows.addView(slider(R.string.curve_ring_size, R.string.curve_ring_size_desc, HeldValue(TextBend.MIN_RING_PCT, 100, abs(text.bendPct)) {
-                changeText { bent(it.toFloat()) }
+                draft.changeText { bent(it.toFloat()) }
             }, step = 5, display = ::percent).below())
         } else if (isBent) {
             curveRows.addView(slider(R.string.travel_bend, R.string.travel_bend_desc, HeldValue(-100, 100, text.bendPct) {
-                changeText { bent(it.toFloat()) }
+                draft.changeText { bent(it.toFloat()) }
             }, step = 5, display = ::percent).below())
         }
     }
@@ -386,61 +403,6 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         }
         showRows()
         view.addView(rows.below(16))
-    }
-
-    private fun addLook(look: StickerText.Look) = with(activity) {
-        fun changeLook(change: StickerText.Look.() -> StickerText.Look) = changeText { copy(look = this.look.change()) }
-        view.addView(rowTitle(getString(R.string.sticker_text_color)).below())
-        view.addView(colorSwatches(R.string.sticker_text_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, look.color) {
-            KiboPrefs.CAPTION_COLOR.set(this, it)
-            changeLook { copy(color = it) }
-        }, SWATCHES).below(8))
-        view.addView(rowTitle(getString(R.string.sticker_text_style)).below())
-        val edge = colorOr(R.string.color_automatic, R.string.sticker_text_edge, look.edge, 0xFF000000.toInt()) {
-            KiboPrefs.CAPTION_EDGE_COLOR.set(this, it)
-            changeLook { copy(edge = it) }
-        }
-        fun showEdge(style: StickerText.Style) {
-            edge.isVisible = style != StickerText.Style.PLAIN
-        }
-        showEdge(look.style)
-        view.addView(choiceButtons(StickerText.Style.entries.map { it to getString(it.label) }, look.style, radiusDp = 20) {
-            KiboPrefs.CAPTION_STYLE.set(this, it.ordinal)
-            changeLook { copy(style = it) }
-            showEdge(it)
-        }.below(8))
-        view.addView(edge.below())
-        view.addView(withButton(rowTitle(getString(R.string.theme_font)).apply { layoutParams = stretched() }, fontButton(look.font) {
-            KiboPrefs.CAPTION_FONT.set(this, it)
-            changeLook { copy(font = it, typeface = StickerText.typeface(activity, it)) }
-        }).below())
-        val capitals = materialSwitch(look.caps) {
-            KiboPrefs.CAPTION_CAPS.set(this, it)
-            changeLook { copy(caps = it) }
-        }
-        view.addView(withButton(rowTitle(getString(R.string.sticker_text_caps)).apply { layoutParams = stretched() }, capitals).apply {
-            setPadding(0, dp(6), 0, dp(6))
-            setOnClickListener { capitals.toggle() }
-        }.below(6))
-    }
-
-    private fun fontButton(current: Int, onPick: (Int) -> Unit): Button = with(activity) {
-        val fonts = listOf(StickerText.MEME_FONT to getString(R.string.sticker_text_font_meme)) + KeyFonts.all(this)
-        var picked = fonts.indexOfFirst { it.first == current }.coerceAtLeast(0)
-        lateinit var button: Button
-        button = smallButton(fonts[picked].second) {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.theme_font))
-                .setSingleChoiceItems(fonts.map { it.second }.toTypedArray(), picked) { dialog, i ->
-                    picked = i
-                    button.text = fonts[i].second
-                    onPick(fonts[i].first)
-                    dialog.dismiss()
-                }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .showStyled()
-        }
-        button
     }
 
     private companion object {

@@ -59,13 +59,18 @@ internal class TextBend(private val curve: Curve, bendPct: Int, private val widt
         }
     }
 
+    /** What the letters take up. */
+    val lettersBox: Box by lazy {
+        val edge = (0..STEPS).flatMap { i -> listOf(-height / 2, height / 2).map { at(width * (i / STEPS.toFloat() - 0.5f), it) } }
+        Box(edge.minOf { it.x }, edge.minOf { it.y }, edge.maxOf { it.x }, edge.maxOf { it.y })
+    }
+
     /** What holds all of it: of a ring, the whole of that. */
     val box: Box = if (curve == Curve.RING) {
         val reach = abs(radius) + height / 2
         Box(-reach, -reach, reach, reach)
     } else {
-        val edge = (0..STEPS).flatMap { i -> listOf(-height / 2, height / 2).map { at(width * (i / STEPS.toFloat() - 0.5f), it) } }
-        Box(edge.minOf { it.x }, edge.minOf { it.y }, edge.maxOf { it.x }, edge.maxOf { it.y })
+        lettersBox
     }
 
     /** Whether a point, from the middle of [box], is on it or [slack] off. */

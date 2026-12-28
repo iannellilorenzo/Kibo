@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.net.Uri
 import java.io.DataInputStream
@@ -15,13 +17,14 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A few pictures side by side, that a sticker is made of as if they were one. It has a file of its own, to be changed later. */
+/** A few pictures side by side, or one after the other, that a sticker is made of as if they were one. It has a file of its own, to be changed later. */
 internal data class Collage(
     val cells: List<Cell>,
-    val grid: Grid = Grid.of(cells.size).first(),
+    val grid: Grid = Grid.of(cells.size).firstOrNull() ?: Grid(listOf(cells.size)),
     val format: Format = Format.SQUARE,
     /** Between a picture and the next, around them all and of their corners: hundredths of the longer side, but for the last. */
     val gapPct: Int = 2,
@@ -34,8 +37,18 @@ internal data class Collage(
     val shape: StickerCut.FrameShape? = null,
     /** Around each, of the shorter side of its place. */
     val borderPct: Int = 0,
-    val borderColor: Int = 0xFFFFFFFF.toInt()
+    val borderColor: Int = 0xFFFFFFFF.toInt(),
+    /** Whether each has the whole place to itself, for its [Cell.lastsMs], and no [grid]. */
+    val inTurn: Boolean = false
 ) {
+    /** How a picture gives its place to the next one. */
+    enum class Passage(val label: Int) {
+        CUT(R.string.passage_cut),
+        FADE(R.string.passage_fade),
+        SLIDE(R.string.passage_slide),
+        ZOOM(R.string.passage_zoom)
+    }
+
     enum class Format(val label: Int, val width: Int, val height: Int) {
         SQUARE(R.string.collage_square, SIDE_PX, SIDE_PX),
         TALL(R.string.collage_tall, SIDE_PX * 3 / 4, SIDE_PX),
@@ -94,8 +107,18 @@ internal data class Collage(
         val sound: ByteArray? = null,
         val isHeard: Boolean = false,
         /** Null once it can no longer be read, and another part of it taken. */
-        val source: Source? = null
+        val source: Source? = null,
+        /** How long it is there if they are shown in turn, with the [passage] to the next one that ends it. */
+        val lastsMs: Int = STILL_MS,
+        val passage: Passage = Passage.FADE,
+        val passageMs: Int = 400
     ) {
+        /** How far the [passage] is, [leftMs] before the next one is alone: from 0, not begun, to 1. */
+        fun passedAt(leftMs: Int): Float {
+            val length = minOf(passageMs, lastsMs)
+            return if (passage == Passage.CUT || leftMs >= length) 0f else 1 - leftMs / length.toFloat()
+        }
+
         class Source(val video: Uri, val clip: StickerClip)
 
         fun scale(place: Place, width: Int, height: Int) = maxOf(place.width / width, place.height / height) * zoom
@@ -115,15 +138,33 @@ internal data class Collage(
     val width get() = format.width
     val height get() = format.height
 
-    /** The others start over until the longest one ends; 0 if none moves. */
-    val durationMs get() = cells.maxOf { it.picture.durationMs }
+    /** Side by side, the others start over until the longest one ends; 0 if none moves. */
+    val durationMs get() = if (inTurn) ends.last() else cells.maxOf { it.picture.durationMs }
 
-    /** That of the only one that is heard, if any. */
-    val heard get() = cells.find { it.isHeard }?.sound
+    /** When each is over, if they are shown in turn. */
+    private val ends by lazy { cells.runningFold(0) { end, cell -> end + cell.lastsMs }.drop(1) }
+
+    fun sceneAt(ms: Int) = ends.indexOfFirst { ms < it }.let { if (it < 0) cells.lastIndex else it }
+
+    /** The most the [i]th can last for all of them to fit in a sticker. */
+    fun longestMs(i: Int) = (StickerClip.MAX_MS - ends.last() + cells[i].lastsMs).coerceAtLeast(MIN_SCENE_MS)
+
+    /** Those that are heard: one at most, unless they are shown in turn. */
+    val heard get() = cells.filter { it.isHeard && it.sound != null }
 
     fun hearing(i: Int) = copy(cells = cells.mapIndexed { at, cell -> cell.copy(isHeard = at == i) })
 
-    private val slots by lazy { grid.places(width.toFloat(), height.toFloat(), SIDE_PX * edgePct / 100f, SIDE_PX * gapPct / 100f) }
+    /** The same pictures the other way: as many of them are heard as can be. */
+    fun shown(inTurn: Boolean): Collage {
+        val shown = copy(inTurn = inTurn)
+        return if (inTurn) shown.copy(cells = cells.map { it.copy(isHeard = true) }) else shown.hearing(cells.indexOfFirst { it.sound != null })
+    }
+
+    private val slots by lazy {
+        val edge = SIDE_PX * edgePct / 100f
+        if (inTurn) List(cells.size) { Place(edge, edge, width - 2 * edge, height - 2 * edge) }
+        else grid.places(width.toFloat(), height.toFloat(), edge, SIDE_PX * gapPct / 100f)
+    }
 
     /** What the pictures fill, inside their borders. */
     val places by lazy {
@@ -141,7 +182,7 @@ internal data class Collage(
 
     private fun borderIn(slot: Place) = minOf(slot.width, slot.height) * borderPct / 100
 
-    /** Which picture is there; -1 for none. */
+    /** Which picture is there, of those side by side; -1 for none. */
     fun cellAt(x: Float, y: Float) = slots.indexOfFirst { it.has(x, y) }
 
     fun moved(i: Int, dx: Float, dy: Float, scale: Float) =
@@ -157,32 +198,79 @@ internal data class Collage(
         }
     })
 
-    fun draw(canvas: Canvas, ms: Int) {
+    /** Only the picture of number [alone], if there is one. */
+    fun draw(canvas: Canvas, ms: Int, alone: Int = -1) {
         if (color != 0) canvas.drawColor(color)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        for ((i, cell) in cells.withIndex()) {
-            val place = places[i]
-            val outline = outline(place)
-            if (borderPct > 0) canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = borderColor
-                style = Paint.Style.FILL_AND_STROKE
-                strokeWidth = 2 * borderIn(slots[i])
-                // Square corners stay so, but the points of a star would go far.
-                strokeJoin = if (hasCorners) Paint.Join.MITER else Paint.Join.ROUND
-            })
-            val picture = cell.picture.at(ms)
-            val scale = cell.scale(place, picture.width, picture.height)
-            paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                setLocalMatrix(Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(
-                        place.left + (place.width - picture.width * scale) * cell.x,
-                        place.top + (place.height - picture.height * scale) * cell.y
-                    )
-                })
-            }
-            canvas.drawPath(outline, paint)
+        when {
+            alone >= 0 -> drawCell(canvas, alone, ms)
+            inTurn -> drawScene(canvas, ms)
+            else -> for (i in cells.indices) drawCell(canvas, i, ms)
         }
+    }
+
+    private fun drawScene(canvas: Canvas, ms: Int) {
+        val i = sceneAt(ms)
+        val cell = cells[i]
+        val leftMs = ends[i] - ms
+        val passed = cell.passedAt(leftMs)
+        fun drawThis() = drawCell(canvas, i, cell.lastsMs - leftMs)
+        // Slow at both ends.
+        val gone = passed * passed * (3 - 2 * passed)
+        fun drawNext() = drawCell(canvas, (i + 1) % cells.size, 0)
+        when {
+            passed == 0f -> drawThis()
+            cell.passage == Passage.SLIDE -> {
+                canvas.save()
+                canvas.translate(-gone * width, 0f)
+                drawThis()
+                canvas.translate(width.toFloat(), 0f)
+                drawNext()
+                canvas.restore()
+            }
+            else -> {
+                // The two add up to a whole one: each over the other, what is behind would show through halfway.
+                val whole = canvas.saveLayer(null, null)
+                canvas.saveLayerAlpha(null, ((1 - gone) * 255).roundToInt())
+                if (cell.passage == Passage.ZOOM) canvas.zoom(1 + 0.4f * gone)
+                drawThis()
+                canvas.restore()
+                canvas.saveLayer(null, Paint().apply {
+                    alpha = (gone * 255).roundToInt()
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+                })
+                if (cell.passage == Passage.ZOOM) canvas.zoom(0.6f + 0.4f * gone)
+                drawNext()
+                canvas.restoreToCount(whole)
+            }
+        }
+    }
+
+    private fun Canvas.zoom(scale: Float) = scale(scale, scale, this@Collage.width / 2f, this@Collage.height / 2f)
+
+    private fun drawCell(canvas: Canvas, i: Int, ms: Int) {
+        val cell = cells[i]
+        val place = places[i]
+        val outline = outline(place)
+        if (borderPct > 0) canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderColor
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = 2 * borderIn(slots[i])
+            // Square corners stay so, but the points of a star would go far.
+            strokeJoin = if (hasCorners) Paint.Join.MITER else Paint.Join.ROUND
+        })
+        val picture = cell.picture.at(ms)
+        val scale = cell.scale(place, picture.width, picture.height)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(
+                    place.left + (place.width - picture.width * scale) * cell.x,
+                    place.top + (place.height - picture.height * scale) * cell.y
+                )
+            })
+        }
+        canvas.drawPath(outline, paint)
     }
 
     private fun outline(place: Place): Path {
@@ -198,7 +286,7 @@ internal data class Collage(
 
     /** As one picture. Not for the main thread. */
     fun picture(): MovingPicture {
-        if (durationMs > 0) return MovingPicture.of(width, height, durationMs, ::draw)
+        if (durationMs > 0) return MovingPicture.of(width, height, durationMs) { canvas, ms -> draw(canvas, ms) }
         return MovingPicture.of(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), 0) })
     }
 
@@ -206,9 +294,10 @@ internal data class Collage(
         val looks = JSONObject()
             .put("counts", JSONArray(grid.counts)).put("areColumns", grid.areColumns).put("format", format.name)
             .put("gapPct", gapPct).put("edgePct", edgePct).put("roundPct", roundPct).put("color", color)
-            .put("shape", shape?.name).put("borderPct", borderPct).put("borderColor", borderColor)
+            .put("shape", shape?.name).put("borderPct", borderPct).put("borderColor", borderColor).put("inTurn", inTurn)
             .put("cells", JSONArray(cells.map {
                 JSONObject().put("x", it.x).put("y", it.y).put("zoom", it.zoom).put("hasSound", it.sound != null).put("isHeard", it.isHeard)
+                    .put("lastsMs", it.lastsMs).put("passage", it.passage.name).put("passageMs", it.passageMs)
             }))
         DataOutputStream(to).run {
             writeUTF(looks.toString())
@@ -239,6 +328,24 @@ internal data class Collage(
         private const val KEPT_MS = 60 * 60 * 1000L
         /** How many pictures it can be of. */
         val SIZES = 2..6
+        /** The same, shown in turn. */
+        val SCENES = 2..10
+        const val MIN_SCENE_MS = 300
+        val PASSAGES_MS = 100..2_000
+        /** How long a picture that does not move is there. */
+        private const val STILL_MS = 1_500
+
+        /** Each for as long as it lasts, or all shorter for them to fit in a sticker. The last one just ends, for the sticker to stop there when it does not start over. */
+        fun timed(cells: List<Cell>): List<Cell> {
+            val wanted = cells.map { if (it.picture.durationMs > 0) minOf(it.picture.durationMs, StickerClip.MAX_MS) else STILL_MS }
+            val share = minOf(1f, StickerClip.MAX_MS / wanted.sum().toFloat())
+            return cells.mapIndexed { i, cell ->
+                cell.copy(
+                    lastsMs = ((wanted[i] * share).toInt() / 100 * 100).coerceAtLeast(MIN_SCENE_MS),
+                    passage = if (i == cells.lastIndex) Passage.CUT else Passage.FADE
+                )
+            }
+        }
 
         fun read(from: InputStream): Collage = DataInputStream(from).run {
             val looks = JSONObject(readUTF())
@@ -252,13 +359,16 @@ internal data class Collage(
                         LayerPicture(readFile()),
                         cell.getDouble("x").toFloat(), cell.getDouble("y").toFloat(), cell.getDouble("zoom").toFloat(),
                         // Neither these nor the shapes were there in 0.69.0.
-                        if (cell.optBoolean("hasSound")) readFile() else null, cell.optBoolean("isHeard")
+                        if (cell.optBoolean("hasSound")) readFile() else null, cell.optBoolean("isHeard"),
+                        // Until 0.70.0 they were never shown in turn.
+                        lastsMs = cell.optInt("lastsMs", STILL_MS), passage = Passage.valueOf(cell.optString("passage", Passage.FADE.name)),
+                        passageMs = cell.optInt("passageMs", 400)
                     )
                 },
                 Grid(List(counts.length(), counts::getInt), looks.getBoolean("areColumns")), Format.valueOf(looks.getString("format")),
                 looks.getInt("gapPct"), looks.getInt("edgePct"), looks.getInt("roundPct"), looks.getInt("color"),
                 if (looks.has("shape")) StickerCut.FrameShape.valueOf(looks.getString("shape")) else null,
-                looks.optInt("borderPct"), looks.optInt("borderColor", 0xFFFFFFFF.toInt())
+                looks.optInt("borderPct"), looks.optInt("borderColor", 0xFFFFFFFF.toInt()), looks.optBoolean("inTurn")
             )
         }
 

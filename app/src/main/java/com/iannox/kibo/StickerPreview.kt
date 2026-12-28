@@ -50,6 +50,8 @@ internal class StickerPreview(
     private var movingScale = 1f
     /** What [picture] has, of a collage. */
     private var drawn: Collage? = null
+    /** The moment of [moving] on show. */
+    private var shownMs = 0
 
     /** What [picture] comes from, if it is a video. */
     var player: ClipPlayer? = null
@@ -158,6 +160,8 @@ internal class StickerPreview(
 
     /** The picture of a collage a finger is on; -1 for none. */
     private fun cellUnder(event: MotionEvent, picture: Bitmap): Int {
+        // The one being changed has the place to itself.
+        draft.collage?.let { if (it.inTurn) return if (draft.cell >= 0) draft.cell else it.sceneAt(shownMs) }
         val scale = draft.shown.scale(stickerWidth, stickerHeight, picture)
         return draft.collage?.cellAt(
             (stickerX(event.x) - stickerWidth / 2) / scale + picture.width / 2, (stickerY(event.y) - stickerHeight / 2) / scale + picture.height / 2
@@ -212,14 +216,15 @@ internal class StickerPreview(
         picture.eraseColor(0)
         val canvas = Canvas(picture).apply { scale(movingScale, movingScale) }
         if (moving.durationMs == 0) return moving.draw(canvas, 0)
-        moving.draw(canvas, if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.layersMove) {
+        shownMs = if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.layersMove) {
             (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
         } else if (moving.goesBack) {
             val moments = moments?.takeIf { it.first == clip } ?: (clip to clip.moments(moving.durationMs)).also { moments = it }
             moments.second[moment.step]
         } else {
             clip.sourceMs(moment.step % clip.count(moving.durationMs.toLong()))
-        })
+        }
+        moving.draw(canvas, shownMs)
         postInvalidateDelayed(minOf(clip.stepMs, StickerClip.STEP_MS).toLong())
     }
 
@@ -384,7 +389,8 @@ internal class StickerPreview(
                 val sheet = StickerDrawing.Sheet(layer, stickerWidth, stickerHeight)
                 this.sheet = sheet
                 val width = context.dp(KiboPrefs.INK_WIDTH_DP.get(context)) / sheet.scale
-                val started = Stroke(KiboPrefs.INK_COLOR.get(context), width, Brush.entries[KiboPrefs.INK_BRUSH.get(context)])
+                val tip = Stroke.Tip(KiboPrefs.INK_GAP_PCT.get(context), Hues.entries[KiboPrefs.INK_HUES.get(context)], KiboPrefs.getInkEmoji(context))
+                val started = Stroke(KiboPrefs.INK_COLOR.get(context), width, Brush.entries[KiboPrefs.INK_BRUSH.get(context)], tip)
                 // The palm, or another finger, leaves no line.
                 inkFinger = event.getPointerId(0)
                 stroke = started

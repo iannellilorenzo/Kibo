@@ -20,6 +20,7 @@ internal object StickerSound {
     /** Longer ones would make a file few apps take. */
     const val MAX_MS = 15_000
     private const val RATE = 44_100
+    private const val FADE_SAMPLES = RATE * 0.02f
 
     /** [picture], which goes on moving until [sound] ends. */
     fun writeVideo(file: File, picture: MovingPicture, sound: EncodedTrack, stepMs: Int = StickerClip.STEP_MS) {
@@ -27,6 +28,34 @@ internal object StickerSound {
         val soundMs = (sound.samples.last().timeUs / 1000).toInt()
         val steps = maxOf(minOf(picture.durationMs, MAX_MS), soundMs + stepMs) / stepMs
         writeMp4(file, encodeFrames(movie.width, movie.height, steps, stepMs) { movie.at(it * stepMs) }, sound)
+    }
+
+    /** One after the other, each for as many milliseconds as come with it: silent without a source, or once that ends. */
+    fun readInTurn(sources: List<Pair<AssetFileDescriptor?, Int>>): EncodedTrack = encodeSamples(join(sources.map { (source, lengthMs) ->
+        val sound = if (source == null) null else MediaExtractor().use { extractor ->
+            extractor.setDataSource(source)
+            extractor.select("audio/")?.let { decode(extractor, it, 0, lengthMs * 1000L, speedPct = 100) }
+        }
+        Turn(sound?.first ?: ShortArray(0), sound?.second ?: 1, lengthMs)
+    }), channels = 2)
+
+    internal class Turn(val samples: ShortArray, val channels: Int, val lengthMs: Int)
+
+    /** With two channels. */
+    internal fun join(turns: List<Turn>): ShortArray {
+        val whole = ShortArray((turns.sumOf { it.lengthMs.toLong() } * RATE / 1000).toInt() * 2)
+        var fromMs = 0L
+        for (turn in turns) {
+            val start = (fromMs * RATE / 1000).toInt()
+            fromMs += turn.lengthMs
+            val count = minOf(turn.samples.size / turn.channels, (fromMs * RATE / 1000).toInt() - start)
+            for (i in 0 until count) {
+                // Cut in the middle of a sound, it would click.
+                val fade = minOf(1f, (count - i) / FADE_SAMPLES)
+                for (channel in 0..1) whole[(start + i) * 2 + channel] = (turn.samples[i * turn.channels + channel % turn.channels] * fade).toInt().toShort()
+            }
+        }
+        return whole
     }
 
     /** The part of the sound of a song or a video that starts at [fromMs], as fast and in the order [clip] says; null if it has none. */

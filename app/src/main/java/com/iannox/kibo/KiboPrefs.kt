@@ -160,6 +160,7 @@ object KiboPrefs {
     // Device state, not a setting: kept out of backups and group resets.
     val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
 
+    private const val KEY_INK_EMOJI = "ink_emoji"
     private const val KEY_INCOGNITO_UNTIL_MS = "incognito_until_ms"
 
     /** While on, Kibo learns no words and keeps no copies or picked emoji. A state, so no backup turns it on. */
@@ -288,6 +289,10 @@ object KiboPrefs {
     val INK_COLOR = int("ink_color", 0xFFFF5252.toInt(), group = null)
     val INK_WIDTH_DP = int("ink_width_dp", 8, 2..40, group = null)
     val INK_BRUSH = int("ink_brush", 0, Brush.entries.indices, group = null)
+    val INK_GAP_PCT = int("ink_gap_pct", 100, Stroke.GAPS_PCT, group = null)
+    val INK_HUES = int("ink_hues", 0, Hues.entries.indices, group = null)
+    fun getInkEmoji(context: Context): String = prefs(context).getString(KEY_INK_EMOJI, null) ?: Stroke.USUAL_EMOJI
+    fun setInkEmoji(context: Context, emoji: String) = prefs(context).edit().putString(KEY_INK_EMOJI, emoji).apply()
     val CAPTION_SIZE_PCT = int("caption_size_pct", 100, StickerLayer.SIZES_PCT, group = null)
     val CAPTION_COLOR = int("caption_color", 0xFFFFFFFF.toInt(), group = null)
     val CAPTION_STYLE = int("caption_style", 0, StickerText.Style.entries.indices, group = null)
@@ -560,7 +565,7 @@ object KiboPrefs {
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
                 ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, KeyEffects.KEY, GlideTrails.KEY, Symbols.KEY_FAVORITES,
-                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS,
+                KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS, KEY_INK_EMOJI,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
             )).associateWith { 's' }

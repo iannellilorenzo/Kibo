@@ -1,6 +1,7 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
@@ -129,6 +130,33 @@ internal object Stickers {
         }
     }
 
+    /** The sounds of the pictures of [collage], each in its turn. False if one can not be read. */
+    private fun writeInTurn(context: Context, collage: Collage, file: File): Boolean {
+        val parts = ArrayList<File>()
+        val opened = ArrayList<AssetFileDescriptor>()
+        return try {
+            writeMp4(file, StickerSound.readInTurn(collage.cells.map { cell ->
+                val sound = cell.sound?.takeIf { cell.isHeard }?.let { bytes ->
+                    val part = File.createTempFile("part", null, context.cacheDir).also(parts::add)
+                    part.writeBytes(bytes)
+                    context.openMedia(Uri.fromFile(part)).also(opened::add)
+                }
+                sound to cell.lastsMs
+            }))
+            true
+        } catch (_: Throwable) {
+            // Of a kind the phone can not read, or it was the memory to end: the sticker does without it.
+            false
+        } finally {
+            opened.forEach(AssetFileDescriptor::close)
+            parts.forEach(File::delete)
+        }
+    }
+
+    /** What the letters of a text are filled with: it does not move. Not for the main thread. */
+    fun fillPicture(context: Context, picture: Uri) =
+        LayerPicture(webp(preview(context, picture, LayerPicture.MAX_PX.toInt()).bitmap)).also { it.at(0) }
+
     fun webp(picture: Bitmap) = picture.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, 90)
 
     /** As large as it takes for the part [design] keeps to fill [sidePx]. */
@@ -193,10 +221,11 @@ internal object Stickers {
                 prepareProject(movesAs = null, kept = added)
                 val sticker = if (wanted == null && moving.still != null) keep(STILL, still(moving.still, design)) else keep(MOVING_GIF, toGif(moving))
                 if (added != null) return withSound(context, added, clip, sticker, moving.durationMs)
-                val heard = collage.heard ?: return true
+                if (collage.heard.isEmpty()) return true
                 val file = File.createTempFile("heard", null, context.cacheDir)
                 try {
-                    file.writeBytes(heard)
+                    if (collage.inTurn && !writeInTurn(context, collage, file)) return false
+                    if (!collage.inTurn) file.writeBytes(collage.heard.first().sound!!)
                     return withSound(context, StickerProjects.Sound(file, isAdded = false), clip, sticker, moving.durationMs)
                 } finally {
                     file.delete()

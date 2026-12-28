@@ -1,6 +1,8 @@
 package com.iannox.kibo
 
+import android.graphics.Typeface
 import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,7 +65,7 @@ class StickerProjectTest {
 
     @Test
     fun soDoesADrawing() {
-        val stroke = Stroke(0xFF00FF00.toInt(), 12.5f, Brush.NEON).apply {
+        val stroke = Stroke(0xFF00FF00.toInt(), 12.5f, Brush.STAMP, Stroke.Tip(140, Hues.SEA, "🎉")).apply {
             add(-20.5f, 30f)
             add(40f, 1.25f)
         }
@@ -71,7 +73,7 @@ class StickerProjectTest {
         val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
         val drawing = again.content as StickerDrawing
         val line = drawing.strokes.single()
-        assertEquals(listOf(stroke.color, stroke.width, stroke.brush), listOf(line.color, line.width, line.brush))
+        assertEquals(listOf(stroke.color, stroke.width, stroke.brush, stroke.tip), listOf(line.color, line.width, line.brush, line.tip))
         assertArrayEquals(stroke.xs.toFloatArray(), line.xs.toFloatArray(), 0f)
         assertArrayEquals(stroke.ys.toFloatArray(), line.ys.toFloatArray(), 0f)
         assertEquals(layer, again.copy(content = drawing.copy(strokes = listOf(stroke))))
@@ -130,5 +132,59 @@ class StickerProjectTest {
         reopened(StickerDesign(layers = listOf(StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1)), StickerPhoto.Kind.PHOTO)))))
         File(files.root, "layer0").delete()
         assertNull(read())
+    }
+
+    /** The Android that tests run on has none ready, and this one is not even equal to itself: texts are compared as they are written. */
+    private val typeface = Typeface::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+
+    private fun text(change: StickerText.Look.() -> StickerText.Look = { this }) =
+        StickerText("hello", StickerText.Look(0, typeface, 1, StickerText.Style.OUTLINE, 0, caps = true).change())
+
+    private fun reopenedText(text: StickerText): StickerText {
+        StickerProject(StickerDesign(layers = listOf(StickerLayer(text))), null, "").write(files.root)
+        return StickerProject.read(files.root) { typeface }!!.design.layers.single().content as StickerText
+    }
+
+    @Test
+    fun soDoWhatFillsATextAndItsOutlines() {
+        val rings = listOf(StickerText.Ring(5, 10), StickerText.Ring(6, 20))
+        for (fill in listOf(TextFill.Plain, TextFill.Gradient(listOf(1, 2, 3), 45), TextFill.Pattern(TextFill.Pattern.Kind.STARS, 9, 150))) {
+            val text = text { copy(fill = fill, edgePct = 12, rings = rings) }
+            assertEquals(text.toString(), reopenedText(text).toString())
+        }
+        val photo = TextFill.Photo(LayerPicture(byteArrayOf(4, 5)), 0.2f, 0.9f, 3f)
+        val again = reopenedText(text { copy(fill = photo) }).look.fill as TextFill.Photo
+        assertArrayEquals(photo.picture.file, again.picture.file)
+        assertEquals(photo, again.copy(picture = photo.picture))
+    }
+
+    @Test
+    fun aTextStaysWithoutItsPhoto() {
+        val project = StickerProject(StickerDesign(layers = listOf(
+            StickerLayer(text { copy(fill = TextFill.Photo(LayerPicture(byteArrayOf(1)))) }), StickerLayer(StickerPhoto(LayerPicture(byteArrayOf(1)), StickerPhoto.Kind.PHOTO))
+        )), null, "")
+        assertEquals(true, project.hasPhotos)
+        assertEquals(listOf(text().toString()), project.withoutPhotos().design.layers.map { it.content.toString() })
+    }
+
+    @Test
+    fun aTextOfBeforeFillsIsStillRead() {
+        reopenedText(text())
+        val file = File(files.root, StickerProject.FILE)
+        val root = JSONObject(file.readText())
+        root.getJSONArray("layers").getJSONObject(0).run { for (name in listOf("fill", "edgePct", "rings")) remove(name) }
+        file.writeText(root.toString())
+        assertEquals(text().toString(), StickerProject.read(files.root) { typeface }!!.design.layers.single().content.toString())
+    }
+
+    @Test
+    fun neitherFillsNorOutlinesNorTipsAreOutOfReach() {
+        fun sound(content: StickerLayer.Content) = StickerProject(StickerDesign(layers = listOf(StickerLayer(content))), null, "").isSound
+        assertEquals(true, sound(text { copy(fill = TextFill.Gradient(Hues.RAINBOW.colors)) }))
+        assertEquals("Android asks for two", false, sound(text { copy(fill = TextFill.Gradient(listOf(1))) }))
+        assertEquals(false, sound(text { copy(fill = TextFill.Pattern(TextFill.Pattern.Kind.DOTS, 0, 0)) }))
+        assertEquals(false, sound(text { copy(rings = List(4) { StickerText.Ring(0) }) }))
+        assertEquals(false, sound(text { copy(edgePct = 5000) }))
+        assertEquals(false, sound(StickerDrawing(listOf(Stroke(0, 10f, Brush.STAMP, Stroke.Tip(gapPct = 0)).apply { add(1f, 1f) }))))
     }
 }

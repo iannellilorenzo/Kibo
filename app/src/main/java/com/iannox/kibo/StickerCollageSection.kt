@@ -16,22 +16,26 @@ internal class StickerCollageSection(
     /** Asks for another part of the video that is the picture of that number. */
     private val askPart: (cell: Int) -> Unit
 ) : StickerSection(activity, draft) {
+    /** How long all the scenes last. */
+    private val total = activity.rowSubtitle("")
     private val cellRows = activity.column()
     private val grids = activity.column()
 
     init {
         val collage = draft.collage!!
+        fun percent(pct: Int) = activity.getString(R.string.percent, pct)
         with(activity) {
             view.addView(cellRows)
-            view.addView(rowTitle(getString(R.string.collage_grid)).below())
-            view.addView(grids.below(8))
+            if (!collage.inTurn) {
+                view.addView(rowTitle(getString(R.string.collage_grid)).below())
+                view.addView(grids.below(8))
+            }
             view.addView(titledChoice(R.string.collage_format, R.string.collage_format_desc, choiceButtons(
                 Collage.Format.entries.map { it to getString(it.label) }, collage.format, radiusDp = 20
             ) {
                 change { copy(format = it) }
-            }).below(6))
-            fun percent(pct: Int) = getString(R.string.percent, pct)
-            view.addView(slider(R.string.collage_gap, R.string.collage_gap_desc, HeldValue(0, 10, collage.gapPct) {
+            }).below(if (collage.inTurn) 16 else 6))
+            if (!collage.inTurn) view.addView(slider(R.string.collage_gap, R.string.collage_gap_desc, HeldValue(0, 10, collage.gapPct) {
                 change { copy(gapPct = it) }
             }, step = 1, display = ::percent).below())
             view.addView(slider(R.string.collage_edge, R.string.collage_edge_desc, HeldValue(0, 10, collage.edgePct) {
@@ -57,9 +61,11 @@ internal class StickerCollageSection(
                 change { copy(color = it) }
             }.below())
         }
-        showGrids()
+        if (!collage.inTurn) showGrids()
         refresh()
     }
+
+    private fun changeCell(change: Collage.Cell.() -> Collage.Cell) = change { with(draft.cell, change) }
 
     private fun change(change: Collage.() -> Collage) {
         draft.collage = draft.collage?.change()
@@ -93,30 +99,96 @@ internal class StickerCollageSection(
     }
 
     override fun refresh(): Unit = with(activity) {
-        val cell = draft.collage?.cells?.getOrNull(draft.cell)
+        val collage = draft.collage ?: return
+        val cell = collage.cells.getOrNull(draft.cell)
         cellRows.removeAllViews()
+        if (collage.inTurn) addScenes(collage)
         val hint = when {
             draft.swapping -> R.string.collage_swap_hint
             cell != null -> R.string.collage_cell_hint
-            draft.collage?.cells?.any { it.source != null } == true -> R.string.collage_hint_video
+            collage.inTurn -> R.string.scenes_hint
+            collage.cells.any { it.source != null } -> R.string.collage_hint_video
             else -> R.string.collage_hint
         }
         cellRows.addView(rowSubtitle(getString(hint), bottomDp = 8))
         if (cell == null) return
         val zoomPct = HeldValue(100, (Collage.MAX_ZOOM * 100).roundToInt(), (cell.zoom * 100).roundToInt()) {
-            change { with(draft.cell) { copy(zoom = it / 100f) } }
+            changeCell { copy(zoom = it / 100f) }
         }
         cellRows.addView(slider(R.string.collage_zoom, R.string.collage_zoom_desc, zoomPct, step = 10, display = { getString(R.string.percent, it) }))
+        if (collage.inTurn) addTiming(cell, collage.longestMs(draft.cell))
         if (cell.sound != null && !draft.soundAdded) {
-            val heard = materialSwitch(cell.isHeard) { change { hearing(if (it) draft.cell else -1) } }
-            cellRows.addView(toggleRow(R.string.collage_heard, R.string.collage_heard_desc, heard).below())
+            val heard = materialSwitch(cell.isHeard) { on ->
+                if (collage.inTurn) changeCell { copy(isHeard = on) } else change { hearing(if (on) draft.cell else -1) }
+            }
+            cellRows.addView(toggleRow(R.string.collage_heard, if (collage.inTurn) R.string.scene_heard_desc else R.string.collage_heard_desc, heard).below())
         }
-        val swap: View = choiceButton(getString(R.string.collage_swap), draft.swapping) {
-            draft.swapping = !draft.swapping
+        val order = if (collage.inTurn) listOf(moveButton(R.string.scene_earlier, -1), moveButton(R.string.scene_later, 1)) else listOf(
+            choiceButton(getString(R.string.collage_swap), draft.swapping) {
+                draft.swapping = !draft.swapping
+                refresh()
+            }
+        )
+        val part: View? = if (cell.source == null) null else choiceButton(getString(R.string.collage_part), picked = false) { askPart(draft.cell) }
+        val buttons = listOfNotNull(part) + order
+        cellRows.addView(evenRows(buttons, perRow = buttons.size).single().below())
+    }
+
+    /** A button for each, to change it: a finger only finds the one on show. */
+    private fun addScenes(collage: Collage) = with(activity) {
+        evenRows(collage.cells.indices.map { i ->
+            choiceButton("${i + 1}", i == draft.cell) {
+                draft.cell = if (i == draft.cell) -1 else i
+                refresh()
+            }.apply { contentDescription = getString(R.string.scene_number, i + 1) }
+        }, perRow = 5).forEach(cellRows::addView)
+        showTotal(collage)
+        cellRows.addView(total)
+    }
+
+    private fun showTotal(collage: Collage) {
+        total.text = activity.getString(R.string.scenes_last, collage.durationMs / 1000f)
+    }
+
+    private fun addTiming(cell: Collage.Cell, longestMs: Int) = with(activity) {
+        fun seconds(ms: Int) = getString(R.string.seconds, ms / 1000f)
+        cellRows.addView(slider(R.string.scene_length, R.string.scene_length_desc, HeldValue(Collage.MIN_SCENE_MS, longestMs, cell.lastsMs) {
+            changeCell { copy(lastsMs = it) }
+            showTotal(draft.collage!!)
+        }, step = 100, display = ::seconds).below())
+        cellRows.addView(titledChoice(
+            R.string.passage, if (draft.cell == draft.collage?.cells?.lastIndex) R.string.passage_last_desc else R.string.passage_desc,
+            choiceButtons(Collage.Passage.entries.map { it to getString(it.label) }, cell.passage, radiusDp = 20) {
+                changeCell { copy(passage = it) }
+                refresh()
+            }
+        ).below())
+        if (cell.passage != Collage.Passage.CUT) {
+            val lengths = Collage.PASSAGES_MS
+            cellRows.addView(slider(R.string.passage_length, R.string.passage_length_desc, HeldValue(lengths.first, lengths.last, cell.passageMs) {
+                changeCell { copy(passageMs = it) }
+            }, step = 100, display = ::seconds).below())
+        }
+        cellRows.addView(evenRows(listOf(choiceButton(getString(R.string.passage_all), picked = false) {
+            // The way back to the first one is another matter.
+            change {
+                val picked = cells[draft.cell]
+                copy(cells = cells.mapIndexed { i, one ->
+                    if (i == cells.lastIndex) one else one.copy(passage = picked.passage, passageMs = picked.passageMs)
+                })
+            }
+            refresh()
+        }), perRow = 1).single().below())
+    }
+
+    /** With the one [by] places after it. */
+    private fun moveButton(name: Int, by: Int): View = activity.choiceButton(activity.getString(name), picked = false) {
+        val from = draft.cell
+        val to = from + by
+        if (to in draft.collage!!.cells.indices) {
+            change { swapped(from, to) }
+            draft.cell = to
             refresh()
         }
-        val part = if (cell.source == null) null else choiceButton(getString(R.string.collage_part), picked = false) { askPart(draft.cell) }
-        val buttons = listOfNotNull(part, swap)
-        cellRows.addView(evenRows(buttons, perRow = buttons.size).single().below())
     }
 }

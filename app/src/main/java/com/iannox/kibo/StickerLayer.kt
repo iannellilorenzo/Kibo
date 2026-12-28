@@ -29,6 +29,12 @@ internal data class StickerLayer(
         /** Whether it is not the same all the time. */
         val moves: Boolean get() = false
 
+        /** The one it is made with, if any. */
+        val picture: LayerPicture? get() = null
+
+        /** What is left of it without its [picture]; null for nothing. */
+        fun withoutPicture(): Content? = this
+
         /** The same one, for something else to draw it at the same time. */
         fun forAnotherThread(): Content = this
 
@@ -271,7 +277,7 @@ internal data class StickerLayer(
 
 /** A picture over a sticker, a video or another sticker: [design] has its shape, its border and how it is turned. */
 internal data class StickerPhoto(
-    val picture: LayerPicture,
+    override val picture: LayerPicture,
     val kind: Kind,
     val design: StickerDesign = StickerDesign.PLAIN,
     /** 0 to keep one that moves still. */
@@ -284,6 +290,7 @@ internal data class StickerPhoto(
     }
 
     override val staysInside get() = false
+    override fun withoutPicture() = null
     override val moves get() = speedPct > 0 && picture.durationMs > 0
 
     override fun forAnotherThread() = copy(picture = picture.copy())

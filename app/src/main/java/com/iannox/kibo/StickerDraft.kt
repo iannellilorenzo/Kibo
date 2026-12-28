@@ -49,7 +49,7 @@ internal class StickerDraft(context: Context) {
     /** Its videos may now last more or less, or be silent. */
     private fun follow(collage: Collage) {
         val before = motion?.takeIf { !it.isStill } ?: return
-        motion = Motion(collage.durationMs, soundAdded || collage.heard != null, before.showsOrder)
+        motion = Motion(collage.durationMs, soundAdded || collage.heard.isNotEmpty(), before.showsOrder)
         if (clip.fromMs >= collage.durationMs) clip = clip.copy(fromMs = 0)
     }
 
@@ -151,6 +151,9 @@ internal class StickerDraft(context: Context) {
     fun changeLayer(index: Int, change: StickerLayer.() -> StickerLayer) {
         design = withLayer(index, change)
     }
+
+    /** Of the layer picked, if it is one. */
+    fun changeText(change: StickerText.() -> StickerText) = changeLayer(picked) { copy(content = (content as? StickerText)?.change() ?: content) }
 
     /** For what moves it: maybe only where it arrives. */
     fun changePlace(index: Int, change: StickerLayer.() -> StickerLayer) =

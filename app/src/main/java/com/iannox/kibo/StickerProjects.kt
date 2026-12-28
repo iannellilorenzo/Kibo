@@ -24,7 +24,7 @@ internal class StickerProject(
     fun write(put: (name: String, bytes: ByteArray) -> Unit) {
         val layers = design.layers.mapIndexed { i, layer ->
             val picture = "layer$i"
-            (layer.content as? StickerPhoto)?.let { put(picture, it.picture.file) }
+            layer.content.picture?.let { put(picture, it.file) }
             write(layer, picture)
         }
         put(FILE, write(design).put("clip", clip?.let(::write)).put("caption", caption).put("layers", JSONArray(layers)).toString().toByteArray())
@@ -33,9 +33,9 @@ internal class StickerProject(
     /** Whether it makes nothing of a picture. */
     val isEmpty get() = design.changesNothing && clip == null
 
-    val hasPhotos get() = design.layers.any { it.content is StickerPhoto }
+    val hasPhotos get() = design.layers.any { it.content.picture != null }
 
-    fun withoutPhotos() = StickerProject(design.copy(layers = design.layers.filterNot { it.content is StickerPhoto }), clip, caption)
+    fun withoutPhotos() = StickerProject(design.withoutPictures(), clip, caption)
 
     /** Whether all of it is as the editor could leave it: someone else may have written its file, for Kibo to stop at it. */
     val isSound get() = isSound(design) && design.layers.size <= StickerDraft.MAX_LAYERS && design.layers.all(::isSound) && clip?.let(::isSound) != false
@@ -106,12 +106,26 @@ internal class StickerProject(
                 when (val content = layer.content) {
                     is StickerText -> put("written", content.written).put("isEmoji", content.isEmoji).put("font", content.look.font)
                         .put("color", content.look.color).put("style", content.look.style.name).put("edge", content.look.edge).put("caps", content.look.caps)
-                        .put("curve", content.curve.name).put("bendPct", content.bendPct)
+                        .put("curve", content.curve.name).put("bendPct", content.bendPct).put("fill", write(content.look.fill, picture))
+                        .put("edgePct", content.look.edgePct).put("rings", JSONArray(content.look.rings.map { JSONObject().put("color", it.color).put("pct", it.pct) }))
                     is StickerPhoto ->
                         put("picture", picture).put("kind", content.kind.name).put("speedPct", content.speedPct).put("design", write(content.design))
                     is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
                 }
             }
+
+        private fun write(fill: TextFill, picture: String) = when (fill) {
+            TextFill.Plain -> null
+            is TextFill.Gradient -> JSONObject().put("colors", JSONArray(fill.colors)).put("angle", fill.angle)
+            is TextFill.Pattern -> JSONObject().put("pattern", fill.kind.name).put("ink", fill.ink).put("sizePct", fill.sizePct)
+            is TextFill.Photo -> JSONObject().put("photo", picture).put("x", fill.x).put("y", fill.y).put("zoom", fill.zoom)
+        }
+
+        private fun readFill(of: JSONObject, folder: File) = when {
+            of.has("colors") -> TextFill.Gradient(of.getJSONArray("colors").let { colors -> List(colors.length(), colors::getInt) }, of.getInt("angle"))
+            of.has("pattern") -> TextFill.Pattern(TextFill.Pattern.Kind.valueOf(of.getString("pattern")), of.getInt("ink"), of.getInt("sizePct"))
+            else -> TextFill.Photo(readPicture(of.getString("photo"), folder), of.float("x"), of.float("y"), of.float("zoom"))
+        }
 
         private fun write(travel: Travel) = JSONObject()
             .put("x", travel.x).put("y", travel.y).put("way", travel.way.name).put("bendPct", travel.bendPct)
@@ -123,9 +137,14 @@ internal class StickerProject(
         )
 
         private fun write(stroke: Stroke) = JSONObject().put("color", stroke.color).put("width", stroke.width).put("brush", stroke.brush.name)
+            .put("gapPct", stroke.tip.gapPct).put("hues", stroke.tip.hues.name).put("emoji", stroke.tip.emoji)
             .put("xs", JSONArray(stroke.xs.toFloatArray().toList())).put("ys", JSONArray(stroke.ys.toFloatArray().toList()))
 
-        private fun readStroke(of: JSONObject) = Stroke(of.getInt("color"), of.float("width"), Brush.valueOf(of.getString("brush"))).apply {
+        // Until 0.70.0 no brush had a tip to choose.
+        private fun readTip(of: JSONObject) = if (!of.has("gapPct")) Stroke.Tip()
+        else Stroke.Tip(of.getInt("gapPct"), Hues.valueOf(of.getString("hues")), of.getString("emoji"))
+
+        private fun readStroke(of: JSONObject) = Stroke(of.getInt("color"), of.float("width"), Brush.valueOf(of.getString("brush")), readTip(of)).apply {
             of.floats("xs").zip(of.floats("ys")) { x, y -> add(x, y) }
         }
 
@@ -137,7 +156,7 @@ internal class StickerProject(
             content = when {
                 of.has("picture") -> readPhoto(of, folder)
                 of.has("strokes") -> readDrawing(of)
-                else -> readText(of, typeface)
+                else -> readText(of, folder, typeface)
             },
             x = of.float("x"), y = of.float("y"), sizePct = of.getInt("sizePct"), angle = of.float("angle"), opacityPct = of.getInt("opacityPct"),
             timing = readTiming(of), travel = of.optJSONObject("travel")?.let(::readTravel)
@@ -151,18 +170,24 @@ internal class StickerProject(
         }
 
         // Only its name: in a file someone else made, it may be a path to what Kibo keeps elsewhere.
+        private fun readPicture(name: String, folder: File) = LayerPicture(File(folder, File(name).name).readBytes())
+
         private fun readPhoto(of: JSONObject, folder: File) = StickerPhoto(
-            LayerPicture(File(folder, File(of.getString("picture")).name).readBytes()), readKind(of), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
+            readPicture(of.getString("picture"), folder), readKind(of), readDesign(of.getJSONObject("design")), of.getInt("speedPct")
         )
 
         // Until 0.66.0 it only told whether it was a sticker.
         private fun readKind(of: JSONObject) =
             if (of.optBoolean("isSticker")) StickerPhoto.Kind.STICKER else StickerPhoto.Kind.valueOf(of.optString("kind", StickerPhoto.Kind.PHOTO.name))
 
-        private fun readText(of: JSONObject, typeface: (font: Int) -> Typeface): StickerText {
+        private fun readText(of: JSONObject, folder: File, typeface: (font: Int) -> Typeface): StickerText {
             val font = of.getInt("font")
+            // Until 0.70.0 they were of a single color, with an outline at most.
+            val rings = of.optJSONArray("rings") ?: JSONArray()
             val look = StickerText.Look(
-                font, typeface(font), of.getInt("color"), StickerText.Style.valueOf(of.getString("style")), of.getInt("edge"), of.getBoolean("caps")
+                font, typeface(font), of.getInt("color"), StickerText.Style.valueOf(of.getString("style")), of.getInt("edge"), of.getBoolean("caps"),
+                of.optJSONObject("fill")?.let { readFill(it, folder) } ?: TextFill.Plain, of.optInt("edgePct", StickerText.USUAL_RING_PCT),
+                List(rings.length()) { rings.getJSONObject(it).run { StickerText.Ring(getInt("color"), getInt("pct")) } }
             )
             // Until 0.69.0 they were all straight.
             val curve = TextBend.Curve.valueOf(of.optString("curve", TextBend.Curve.NONE.name))
@@ -184,12 +209,20 @@ internal class StickerProject(
             layer.travel?.run { x in -10f..10f && y in -10f..10f && bendPct in -100..100 && bounces in Travel.BOUNCES && takesPct in 1..100 } != false &&
             when (val content = layer.content) {
                 is StickerText -> content.written.length <= StickerText.MAX_LENGTH && content.bendPct in -100..100 &&
-                    (content.curve != TextBend.Curve.RING || abs(content.bendPct) >= TextBend.MIN_RING_PCT)
+                    (content.curve != TextBend.Curve.RING || abs(content.bendPct) >= TextBend.MIN_RING_PCT) && isSound(content.look)
                 is StickerPhoto -> content.speedPct in 0..200 && isSound(content.design)
                 is StickerDrawing -> isNear(content.middleX) && isNear(content.middleY) && content.strokes.all(::isSound)
             }
 
-        private fun isSound(stroke: Stroke) =
+        private fun isSound(look: StickerText.Look) = look.edgePct in StickerText.RINGS_PCT &&
+            look.rings.size <= StickerText.MAX_RINGS && look.rings.all { it.pct in StickerText.RINGS_PCT } && when (val fill = look.fill) {
+                TextFill.Plain -> true
+                is TextFill.Gradient -> fill.colors.size in TextFill.Gradient.COLORS
+                is TextFill.Pattern -> fill.sizePct in TextFill.Pattern.SIZES_PCT
+                is TextFill.Photo -> fill.x in 0f..1f && fill.y in 0f..1f && fill.zoom in 1f..TextFill.Photo.MAX_ZOOM
+            }
+
+        private fun isSound(stroke: Stroke) = stroke.tip.gapPct in Stroke.GAPS_PCT && stroke.tip.emoji.length <= Stroke.MAX_EMOJI_LENGTH &&
             stroke.xs.size > 0 && stroke.width > 0 && isNear(stroke.width) && (0 until stroke.xs.size).all { isNear(stroke.xs[it]) && isNear(stroke.ys[it]) }
 
         /** In the units of a drawing: the smallest layer has the furthest points, some thousands off. */

@@ -94,4 +94,17 @@ class StickerSoundTest {
         assertNull(AnimatedWebp.read(webp(chunk("VP8L", ByteArray(20)))))
         assertNull(AnimatedWebp.read(webp(canvas, frame(100, 0, ByteArray(9))).copyOf(60)))
     }
+
+    @Test
+    fun eachSceneIsHeardInItsTurn() {
+        val one = StickerSound.Turn(ShortArray(44_100) { 100 }, channels = 1, lengthMs = 500)
+        val silent = StickerSound.Turn(ShortArray(0), channels = 1, lengthMs = 1000)
+        val other = StickerSound.Turn(ShortArray(2 * 4410) { if (it % 2 == 0) 7 else -7 }, channels = 2, lengthMs = 500)
+        val whole = StickerSound.join(listOf(one, silent, other))
+        assertEquals(2 * 2 * 44_100, whole.size)
+        assertEquals("on both sides", listOf<Short>(100, 100), whole.slice(0..1))
+        assertEquals("cut where it ends, and nothing after it", setOf<Short>(0), whole.slice(44_100 until 3 * 44_100).toSet())
+        assertEquals(listOf<Short>(7, -7), whole.slice(3 * 44_100..3 * 44_100 + 1))
+        assertEquals("shorter than its scene", 0.toShort(), whole.last())
+    }
 }

@@ -57,8 +57,13 @@ internal data class StickerDesign(
     /** Whether what is over it changes as it moves. */
     val layersMove get() = layers.any { !it.timing.isAlways || it.content.moves || it.travel != null }
 
-    /** Without the layers whose pictures are broken, which it is slow to find out. Not for the main thread. */
-    fun readable() = copy(layers = layers.filter { (it.content as? StickerPhoto)?.picture?.canBeRead() != false })
+    /** Without the pictures in its layers that are broken, which it is slow to find out. Not for the main thread. */
+    fun readable() = withoutPictures { !it.canBeRead() }
+
+    /** Only those that [go]. */
+    fun withoutPictures(go: (LayerPicture) -> Boolean = { true }) = copy(layers = layers.mapNotNull { layer ->
+        if (layer.content.picture?.let(go) != true) layer else layer.content.withoutPicture()?.let { layer.copy(content = it) }
+    })
 
     /** What of it can be made of any other picture: not which part of this one is kept. */
     fun template() = copy(cut = (cut as? StickerCut.Frame)?.let { StickerCut.Frame(it.shape) } ?: StickerCut.Whole, turn = StickerTurn())

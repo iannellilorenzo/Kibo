@@ -1247,6 +1247,10 @@
     <string name="auto_capitalization_desc">Maiuscola alla prima parola e dopo la fine di una frase</string>
     <string name="double_space_period">Punto con doppio spazio</string>
     <string name="double_space_period_desc">Due tocchi veloci su Spazio dopo una parola chiudono la frase</string>
+    <string name="space_after_pick">Spazio dopo un suggerimento</string>
+    <string name="space_after_pick_desc">Una parola o un\'emoji scelta dalla barra porta con sé lo spazio. Se disattivato, lo scrivi tu</string>
+    <string name="space_around_glide">Spazio attorno alle parole a swipe</string>
+    <string name="space_around_glide_desc">Una parola scritta a swipe si stacca da sola da quella prima e dalla prossima. Se disattivato, va dov\'è il cursore, anche per continuare una parola</string>
     <string name="auto_pairs">Chiudi parentesi e virgolette</string>
     <string name="auto_pairs_desc">Quando ne apri una, Kibo scrive anche la chiusura e mette il cursore in mezzo, o racchiude il testo selezionato. Se digiti la chiusura la supera, e Backspace su una coppia vuota le toglie entrambe</string>
     <string name="autocorrect_diagnostics">Diagnostica della correzione</string>

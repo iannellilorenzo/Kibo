@@ -221,13 +221,13 @@ internal class WordWriter(
 
     /**
      * What follows a glided word, Gboard's way: a letter or digit starts the next word after a
-     * space, Space writes just the space (the glide already picked the word: nothing to correct),
+     * space, unless the user writes those, Space writes just the space (the glide already picked the word: nothing to correct),
      * and punctuation sticks to the word.
      */
     private fun commitAfterGlidedWord(ic: InputConnection, glided: GlidedWord.Glide, text: String) {
-        val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0))
+        val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0)) && WritingSettings.SPACE_AROUND_GLIDE.get(context)
         ic.commitText(if (startsNextWord) " $text" else text, 1)
-        if (startsNextWord) {
+        if (Character.isLetterOrDigit(text.codePointAt(0))) {
             suggestions.refresh()
         } else {
             suggestions.reset()
@@ -290,7 +290,7 @@ internal class WordWriter(
 
     private fun writeGlide(top: String, candidates: List<String>, shiftedWords: List<String>) {
         val ic = connection() ?: return
-        val glide = glidedWord.write(ic, top, state.previousWord(0), candidates)
+        val glide = glidedWord.write(ic, top, state.previousWord(0), candidates, parted = WritingSettings.SPACE_AROUND_GLIDE.get(context))
         learning.onGlided(glide, keys()?.lastGlideTrace)
         keys()?.clearLetterTaps()
         suggestions.showGlided(shiftedWords)

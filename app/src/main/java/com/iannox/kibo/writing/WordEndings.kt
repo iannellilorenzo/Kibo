@@ -43,7 +43,7 @@ internal class WordEndings(private val state: WritingState, private val styleCor
             return true
         }
 
-        if (!insideToken) learnTyped(typed, prevWord, insisted)
+        if (!insideToken && typed != suggestions.picked) learnTyped(typed, prevWord, insisted)
         suggestions.reset()
         return false
     }
@@ -119,6 +119,8 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         val ic = state.connection() ?: return
         softSpaces.clear()
         val kept = glidedWord.take(ic)
+        // The word goes on with the swiped one.
+        if (!WritingSettings.SPACE_AROUND_GLIDE.get(context)) return
         val before = state.textBefore(3)
         val cutShort = TextScan.endsCutShort(before) && "IT" in LanguageSettings.getWritingLanguages(context)
         var ended = false

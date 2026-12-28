@@ -56,9 +56,9 @@ internal class SuggestionPicks(private val state: WritingState) {
         // Inside a word it stands for all of it, unless picked to part what is before the cursor from the rest.
         val rest = if (typed.isEmpty() || chosenWord.equals(typed, ignoreCase = true)) 0 else TextScan.restOfWord(after)
         val next = after.getOrNull(rest)
-        val takesSpace = next == null || next !in TextScan.WORD_END_PUNCTUATION
+        val takesSpace = bringsSpace && (next == null || next !in TextScan.WORD_END_PUNCTUATION)
         // The space already there becomes the word's own, so the next key finds the text as after any pick.
-        val removed = if (next == ' ') rest + 1 else rest
+        val removed = if (takesSpace && next == ' ') rest + 1 else rest
 
         ic.replaceAround(replaced, removed, if (takesSpace) "$chosenWord " else chosenWord)
         learning.settleUndoneCorrection(chosenWord)
@@ -69,10 +69,13 @@ internal class SuggestionPicks(private val state: WritingState) {
             suggestions.reset()
             softSpaces.inserted(chosenWord)
         } else {
+            suggestions.picked = TextScan.wordAtEnd(chosenWord)
             suggestions.refresh()
             softSpaces.clear()
         }
     }
+
+    private val bringsSpace get() = WritingSettings.SPACE_AFTER_PICK.get(context)
 
     /** Puts the [result] of a sum or a conversion in the place of [written], which ends the text before the cursor. */
     private fun writeOver(written: String, result: String) {
@@ -91,11 +94,11 @@ internal class SuggestionPicks(private val state: WritingState) {
         val word = typed + rest
         if (word.isNotEmpty()) learning.count(Stat.WORDS)
         if (word.length >= 2) learning.onWritten(state.previousWord(typed.length), word, WordLearning.TYPED)
-        val removed = if (after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
-        ic.replaceAround(0, removed, "$rest $emoji ")
+        val removed = if (bringsSpace && after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
+        ic.replaceAround(0, removed, if (bringsSpace) "$rest $emoji " else "$rest $emoji")
         EmojiSettings.recordRecentEmoji(context, emoji)
         suggestions.reset()
-        softSpaces.inserted(emoji)
+        if (bringsSpace) softSpaces.inserted(emoji) else softSpaces.clear()
     }
 
     /**

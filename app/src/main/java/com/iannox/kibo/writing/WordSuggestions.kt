@@ -68,6 +68,9 @@ internal class WordSuggestions(
     private var syncedCorrection: Correction? = null
     private var followed: Pair<List<String>, String>? = null
 
+    /** The word before the cursor, if it was picked from the bar without a space: it is written and learned already. */
+    var picked: String? = null
+
     /** What the bar shows of the last glide. */
     private var glideReadings = emptyList<String>()
     private var caseOffer: CaseOffer? = null
@@ -89,6 +92,7 @@ internal class WordSuggestions(
     /** The word is done, or gone: nothing to suggest until the next key. */
     fun reset() {
         forget()
+        picked = null
         glidedWord.clear()
         keys()?.clearLetterTaps()
         bar()?.offerStickers(emptyList())
@@ -255,7 +259,7 @@ internal class WordSuggestions(
     }
 
     private fun mayCorrect(word: String, before: String): Boolean =
-        word.isNotEmpty() &&
+        word.isNotEmpty() && word != picked &&
             field.autoCorrectAllowed &&
             SuggestionSettings.SUGGESTIONS_ENABLED.get(context) &&
             WritingSettings.AUTO_CORRECT_ENABLED.get(context) &&

@@ -66,6 +66,12 @@ internal object WritingSettings : SettingsArea() {
         onChange = { _, enabled -> KrustBridge.safeSetSplitWords(enabled) }
     )
 
+    /** Whether what is picked from the suggestion bar brings the space after it. */
+    val SPACE_AFTER_PICK = bool("space_after_pick", true, SettingsGroup.TYPING)
+
+    /** Whether a swiped word is parted by itself from the words beside it. */
+    val SPACE_AROUND_GLIDE = bool("space_around_glide", true, SettingsGroup.TYPING)
+
     val DOUBLE_SPACE_PERIOD = bool("double_space_period", true, SettingsGroup.TYPING)
 
     val AUTO_CAPS = bool("auto_caps", false, SettingsGroup.TYPING, onChange = { context, _ -> EngineSettings.sync(context) })

@@ -334,6 +334,49 @@ class WordWriterTest {
     }
 
     @Test
+    fun aPickCanLeaveTheSpaceToTheUser() {
+        set("space_after_pick", false)
+        engine.readings["ten"] = listOf("then")
+        type("teh")
+        pick("ten")
+        shows("ten|")
+        assertFalse("picked, it stays as it is", bar.replaces)
+        type(" ")
+        shows("ten |")
+        assertEquals("written once", listOf(1, 0, 1, 0, 0), counted())
+        type("teh")
+        pick("\uD83D\uDE42")
+        shows("ten teh \uD83D\uDE42|")
+        openField("teh| cat")
+        pick("the")
+        shows("the| cat")
+    }
+
+    @Test
+    fun aWordPickedWithoutItsSpaceIsCorrectedOnceItGoesOn() {
+        set("space_after_pick", false)
+        engine.readings["tenn"] = listOf("then")
+        type("teh")
+        pick("ten")
+        type("n ")
+        shows("then |")
+    }
+
+    @Test
+    fun aSwipeCanGoOnWithTheWordThere() {
+        set("space_around_glide", false)
+        type("teh")
+        glide("home")
+        shows("tehhome|")
+        glide("work")
+        shows("tehhomework|")
+        type("s,")
+        shows("tehhomeworks,|")
+        glide("so")
+        shows("tehhomeworks,so|")
+    }
+
+    @Test
     fun aNewLineCanBeStartedWhereEnterSends() {
         engine.action = 4
         type("- teh")

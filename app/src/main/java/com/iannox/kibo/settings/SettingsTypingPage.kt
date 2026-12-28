@@ -131,6 +131,10 @@ private fun SettingsActivity.addWritingRows(page: LinearLayout, rows: TypingRows
     addGroup(rows.ofBar(switchRow(R.string.quick_format, R.string.quick_format_desc, WritingSettings.QUICK_FORMAT)))
     addGroup(rows.ofBar(switchRow(R.string.fancy_text, R.string.fancy_text_desc, WritingSettings.FANCY_TEXT)))
     addGroup(switchRow(R.string.auto_capitalization, R.string.auto_capitalization_desc, WritingSettings.AUTO_CAPS))
+    addGroup(
+        rows.ofBar(switchRow(R.string.space_after_pick, R.string.space_after_pick_desc, WritingSettings.SPACE_AFTER_PICK)),
+        switchRow(R.string.space_around_glide, R.string.space_around_glide_desc, WritingSettings.SPACE_AROUND_GLIDE)
+    )
     addGroup(switchRow(R.string.double_space_period, R.string.double_space_period_desc, WritingSettings.DOUBLE_SPACE_PERIOD))
     addGroup(createAutoPairSection())
 }

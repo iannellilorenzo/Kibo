@@ -1248,6 +1248,10 @@
     <string name="auto_capitalization_desc">Capitalize first word and after sentence punctuation</string>
     <string name="double_space_period">Double-space period</string>
     <string name="double_space_period_desc">Tap Space twice quickly after a word to end the sentence</string>
+    <string name="space_after_pick">Space after a suggestion</string>
+    <string name="space_after_pick_desc">A word or an emoji picked from the bar is followed by its space. If off, you write it</string>
+    <string name="space_around_glide">Space around swiped words</string>
+    <string name="space_around_glide_desc">A swiped word is parted by itself from the one before and the next. If off, it is written right where the cursor is, to go on with a word too</string>
     <string name="auto_pairs">Close brackets and quotes</string>
     <string name="auto_pairs_desc">Typing an opening one writes its pair with the cursor in between, or wraps the selected text. Typing the closing one steps over it, and Backspace on an empty pair removes both</string>
     <string name="autocorrect_diagnostics">Autocorrect diagnostics</string>

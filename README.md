@@ -89,8 +89,9 @@ one each sentence is in. It can also remember a language for each app.
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger; lay
   texts, emoji, photos, videos and other stickers over it, dragged, resized and turned with two fingers, each with its
-  own look; draw on it with a marker, a highlighter, a dashed line or neon, and an eraser to fix it; add a border, a
-  background or a filter. A GIF or a video can also be trimmed, sped up, slowed down, played
+  own look; draw on it with a marker, a highlighter, a dashed line or neon, and an eraser to fix it; add a border as
+  thick as you like, a background, a filter, or a frame: a polaroid, a film strip, tape, a speech bubble or a stamp. Texts
+  can follow an arc, a wave or the edge of a round sticker, bent with a finger. A GIF or a video can also be trimmed, sped up, slowed down, played
   backward or back and forth, with layers that come in and go when you want and move by themselves, even over a still
   photo. A drawing can trace itself, stroke after stroke, and a text can type
   itself, come word by word or roll in like a wave, in the time you give it. Drag any layer from where it starts to where
@@ -101,7 +102,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Many stickers at once:** pick up to 30 photos, GIFs and videos together, and a template, a shape or a text goes on
   all of them, each on show as it will come out.
 - **Collages:** two to six photos, GIFs and videos in one sticker, in a grid you pick. Drag and zoom each one in its
-  place, swap them, set the space, the edges, the rounded corners and the color between them, then cut, color and
+  place, swap them, cut them all as hearts, stars or circles, and set the space, the borders and the color between them.
+  Of a video, choose which part to show, how fast it goes and whether its sound is the one to keep. Then cut, color and
   write over the whole as on any other sticker.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that

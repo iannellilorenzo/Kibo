@@ -12,6 +12,8 @@ import com.iannox.kibo.learning.GlideTuner
 import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.ifStillOpen
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.subsectionSubtitle
@@ -52,15 +54,12 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
     fun refresh() {
         val context = activity.applicationContext
         // The recordings file runs to megabytes: counting it on the main thread would stall the screen.
-        Thread {
-            val count = GlideSampleRecorder.count(context)
-            activity.runOnUiThread {
-                if (activity.isDestroyed) return@runOnUiThread
-                recorded = count
-                swipesRecorded.text = activity.resources.getQuantityString(R.plurals.swipes_recorded, count, count)
-                render()
-            }
-        }.start()
+        activity.inBackground({ GlideSampleRecorder.count(context) }) { count ->
+            if (count == null) return@inBackground
+            recorded = count
+            swipesRecorded.text = activity.resources.getQuantityString(R.plurals.swipes_recorded, count, count)
+            render()
+        }
     }
 
     private fun render() {
@@ -109,8 +108,7 @@ internal class GlideTuningSection(private val activity: SettingsActivity, privat
             return
         }
         GlideTuner.tune(activity) { outcome ->
-            activity.runOnUiThread {
-                if (activity.isDestroyed) return@runOnUiThread
+            activity.ifStillOpen {
                 refresh()
                 render()
                 report(outcome)

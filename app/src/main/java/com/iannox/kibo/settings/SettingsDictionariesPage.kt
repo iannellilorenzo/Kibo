@@ -17,6 +17,8 @@ import com.iannox.kibo.ui.emptyListLabel
 import com.iannox.kibo.ui.errorColor
 import com.iannox.kibo.ui.groupedRow
 import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.ifStillOpen
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.showNotice
@@ -76,7 +78,7 @@ private fun SettingsActivity.markLeftOutAfterLoad() {
 }
 
 private fun SettingsActivity.afterLoad(block: () -> Unit) = KiboDictionaryLoader.runAfterLoad {
-    runOnUiThread { if (!isDestroyed) block() }
+    ifStillOpen(block)
 }
 
 internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({

@@ -31,6 +31,8 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.errorColor
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.ifStillOpen
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
@@ -241,8 +243,8 @@ class LearnedWordsActivity : Activity() {
         KiboDictionaryLoader.ensureLoadedAsync(this)
         KiboDictionaryLoader.runAfterLoad {
             val found = KrustBridge.safeLikelyTypos(words)
-            runOnUiThread {
-                if (isDestroyed || found.isEmpty()) return@runOnUiThread
+            ifStillOpen {
+                if (found.isEmpty()) return@ifStillOpen
                 typos = found
                 if (tab == Tab.LEARNED) reload()
             }
@@ -278,8 +280,7 @@ class LearnedWordsActivity : Activity() {
                         if (!isDestroyed && tab == Tab.SWIPES) renderBar()
                     }
                 } ?: return@Thread
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
+                ifStillOpen {
                     misreads = result
                     checkProgress = 100
                     if (tab == Tab.SWIPES) reload()
@@ -421,25 +422,24 @@ class LearnedWordsActivity : Activity() {
         if (loadingSwipes) return
         loadingSwipes = true
         val appCtx = applicationContext
-        Thread {
-            val counts = GlideSampleRecorder.wordCounts(appCtx).map { (word, n) -> LearnedVocabulary.Entry(word, n) }
-            runOnUiThread {
-                loadingSwipes = false
-                if (isDestroyed) return@runOnUiThread
-                swipeCounts = counts
-                if (counts.isNotEmpty()) checkMisreads()
-                if (tab == Tab.SWIPES) reload()
-            }
-        }.start()
+        inBackground({ GlideSampleRecorder.wordCounts(appCtx).map { (word, n) -> LearnedVocabulary.Entry(word, n) } }) { counts ->
+            loadingSwipes = false
+            if (counts == null) return@inBackground
+            swipeCounts = counts
+            if (counts.isNotEmpty()) checkMisreads()
+            if (tab == Tab.SWIPES) reload()
+        }
     }
 
     private fun showSwipes(word: String) {
         val appCtx = applicationContext
-        Thread {
-            val samples = GlideSampleRecorder.samples(appCtx, word).toMutableList()
-            val reads = KrustBridge.safeReadRecordedSwipes(samples.map { it.line }).toMutableList()
-            runOnUiThread { if (!isDestroyed && samples.isNotEmpty()) SwipeDialog(this, word, samples, reads).show() }
-        }.start()
+        inBackground({
+            val samples = GlideSampleRecorder.samples(appCtx, word)
+            samples to KrustBridge.safeReadRecordedSwipes(samples.map { it.line })
+        }) { found ->
+            val (samples, reads) = found ?: return@inBackground
+            if (samples.isNotEmpty()) SwipeDialog(this, word, samples.toMutableList(), reads.toMutableList()).show()
+        }
     }
 
     /**

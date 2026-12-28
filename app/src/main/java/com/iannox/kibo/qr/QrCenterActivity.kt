@@ -10,6 +10,7 @@ import com.iannox.kibo.emoji.askEmoji
 import com.iannox.kibo.panels.ComingBack
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.ui.ScreenTheme
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.pickMedia
 
 /** Asks what goes in the middle of the QR codes, an emoji or a photo, over the app being written in. */
@@ -46,18 +47,10 @@ class QrCenterActivity : Activity() {
         ComingBack.to(Panel.QR_CODE)
         if (resultCode != RESULT_OK || photo == null) return finish()
         // The right to read the photo goes with this screen.
-        Thread {
-            val isRead = try {
-                QrStyle.setCenter(this, photo)
-                true
-            } catch (_: Throwable) {
-                false
-            }
-            runOnUiThread {
-                if (!isRead) Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
-                finish()
-            }
-        }.start()
+        inBackground({ QrStyle.setCenter(this, photo) }, evenIfGone = true) { done ->
+            if (done == null) Toast.makeText(this, getString(R.string.photo_not_read), Toast.LENGTH_LONG).show()
+            finish()
+        }
     }
 
     private companion object {

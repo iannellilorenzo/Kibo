@@ -20,6 +20,7 @@ import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.uiColor
 import java.io.File
@@ -54,19 +55,17 @@ class JoinActivity : Activity() {
         setContentView(column { setBackgroundColor(uiColor(R.color.kb_background)) })
         val folder = KiboClipboardProvider.getImagesDir(this)
         val files = intent.getStringArrayExtra(EXTRA_PICTURES).orEmpty().map { File(folder, it) }
-        Thread {
+        inBackground({
             val pictures = files.mapNotNull(::read)
-            val orders = if (pictures.size < 2) null else listOf(Order(pictures), Order(pictures.reversed()))
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                if (orders == null) return@runOnUiThread giveUpPicture()
-                // The clips have the last screenshot first, and they may well be tapped like that.
-                val (likely, other) = orders.sortedByDescending { it.found }
-                order = likely
-                reversed = other
-                showContent()
-            }
-        }.start()
+            if (pictures.size < 2) null else listOf(Order(pictures), Order(pictures.reversed()))
+        }) { orders ->
+            if (orders == null) return@inBackground giveUpPicture()
+            // The clips have the last screenshot first, and they may well be tapped like that.
+            val (likely, other) = orders.sortedByDescending { it.found }
+            order = likely
+            reversed = other
+            showContent()
+        }
     }
 
     private fun decode(file: File): Bitmap? = try {

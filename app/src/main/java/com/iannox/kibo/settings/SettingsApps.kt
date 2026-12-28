@@ -17,6 +17,7 @@ import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.showStyled
 
 private class LaunchedApp(val id: String, val name: String, val icon: Drawable)

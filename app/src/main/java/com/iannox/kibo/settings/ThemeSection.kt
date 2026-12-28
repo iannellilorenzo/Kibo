@@ -41,6 +41,7 @@ import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.pickColor

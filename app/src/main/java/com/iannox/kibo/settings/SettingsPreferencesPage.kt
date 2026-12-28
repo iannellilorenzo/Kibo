@@ -23,6 +23,7 @@ import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.segmentedSelector
@@ -31,6 +32,7 @@ import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.toggleRow
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.writing.isEmpty
 
 /**
  * Whether a backup carries the personal words, the imported dictionaries and the learned words.

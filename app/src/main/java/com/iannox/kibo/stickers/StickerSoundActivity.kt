@@ -18,6 +18,7 @@ import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
@@ -128,16 +129,9 @@ class StickerSoundActivity : Activity() {
         picking = false
         val sound = data?.data
         if (resultCode != RESULT_OK || sound == null) return finish()
-        Thread {
-            val durationMs = durationMs(this, sound, "audio/")
-            runOnUiThread {
-                when {
-                    isDestroyed -> Unit
-                    durationMs == 0 -> refuse()
-                    else -> showClip(sound, durationMs)
-                }
-            }
-        }.start()
+        inBackground({ durationMs(this, sound, "audio/") }) { durationMs ->
+            if (durationMs == null || durationMs == 0) refuse() else showClip(sound, durationMs)
+        }
     }
 
     private fun refuse() {
@@ -166,15 +160,9 @@ class StickerSoundActivity : Activity() {
             button.isEnabled = false
             hear(false)
             dialog.setTitle(getString(R.string.sticker_sound_working))
-            Thread {
-                val done = try {
-                    StickerSounds.set(this, sticker, sound, fromMs, lengthMs) { !isFinishing }
-                } catch (_: Throwable) {
-                    // Broken, or of a kind the phone can not read.
-                    false
-                }
-                runOnUiThread { if (done) finish() else if (!isFinishing) refuse() }
-            }.start()
+            inBackground({ StickerSounds.set(this, sticker, sound, fromMs, lengthMs) { !isFinishing } }, evenIfGone = true) { done ->
+                if (done == true) finish() else if (!isFinishing) refuse()
+            }
         }
     }
 

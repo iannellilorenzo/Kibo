@@ -15,6 +15,7 @@ import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.rowSubtitle
@@ -44,17 +45,6 @@ internal class StickerTemplatesSection(
     /** What a finger changes on the preview is no part of a template. */
     override fun refresh() = Unit
 
-    /** Off the main thread, and told on it unless the screen is gone: null if [work] could not be done. */
-    private fun <T> inBackground(work: () -> T?, use: (T?) -> Unit) = Thread {
-        val done = try {
-            work()
-        } catch (_: Throwable) {
-            // The memory may end too.
-            null
-        }
-        activity.runOnUiThread { if (!activity.isDestroyed) use(done) }
-    }.start()
-
     private fun load() {
         // A video goes on writing its frames in the one on show.
         val picture = try {
@@ -63,7 +53,7 @@ internal class StickerTemplatesSection(
             null
         }
         val design = draft.design
-        inBackground({
+        activity.inBackground({
             // Also those that can not be read any more: they are there, and the user may delete them.
             StickerTemplates.all(activity).map { it to tile(it, design, picture) }
         }) { show(it.orEmpty()) }
@@ -106,7 +96,7 @@ internal class StickerTemplatesSection(
             .showStyled()
     }
 
-    private fun wear(id: String) = inBackground({ StickerTemplates.read(activity, id) }) { template ->
+    private fun wear(id: String) = activity.inBackground({ StickerTemplates.read(activity, id) }) { template ->
         // On another page by now, its layers would change under the finger.
         if (!view.isAttachedToWindow) return@inBackground
         if (template == null) return@inBackground tell(R.string.template_not_read)
@@ -120,7 +110,7 @@ internal class StickerTemplatesSection(
             template.isEmpty -> tell(R.string.template_nothing)
             StickerTemplates.all(activity).size >= StickerTemplates.MAX ->
                 tell(activity.getString(R.string.templates_full, StickerTemplates.MAX))
-            else -> inBackground({ StickerTemplates.add(activity, template) }) {
+            else -> activity.inBackground({ StickerTemplates.add(activity, template) }) {
                 tell(if (it == null) R.string.template_not_saved else R.string.template_saved)
                 load()
             }
@@ -142,7 +132,7 @@ internal class StickerTemplatesSection(
             .showStyled()
     }
 
-    private fun share(id: String, withPhotos: Boolean) = inBackground({
+    private fun share(id: String, withPhotos: Boolean) = activity.inBackground({
         StickerTemplates.kept(activity, id, withPhotos)?.let { it to StickerArchive.prepare(activity, activity.getString(R.string.template), it) }
     }) { prepared ->
         val (template, file) = prepared ?: return@inBackground tell(R.string.template_not_read)
@@ -153,7 +143,7 @@ internal class StickerTemplatesSection(
         }
     }
 
-    private fun delete(id: String) = inBackground({ StickerTemplates.delete(activity, id) }) { load() }
+    private fun delete(id: String) = activity.inBackground({ StickerTemplates.delete(activity, id) }) { load() }
 
     private fun askToDelete(id: String): Unit = with(activity) {
         AlertDialog.Builder(this)

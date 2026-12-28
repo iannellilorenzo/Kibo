@@ -49,7 +49,7 @@ import com.iannox.kibo.settings.importSettingsFrom
 import com.iannox.kibo.settings.importStickersFrom
 import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshSetupCard
-import com.iannox.kibo.stickers.editor.StickerMakerActivity
+import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.MATCH
@@ -58,6 +58,7 @@ import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.uiColor
@@ -173,7 +174,7 @@ class SettingsActivity : Activity() {
 
         EngineSettings.sync(this)
         // A reset or an import, which lead here, may have changed it.
-        StickerMakerActivity.syncSharing(this)
+        StickerSharing.sync(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
         KiboDictionaryLoader.ensureLoadedAsync(this)
 
@@ -362,19 +363,6 @@ class SettingsActivity : Activity() {
             REQ_IMPORT_PERSONAL -> importPersonalWordsFrom(uri)
         }
     }
-
-    /** Files can run to megabytes or come from a slow cloud: [work] runs off the main thread, and [done] gets null if it failed. */
-    internal fun <T> inBackground(work: () -> T?, done: (T?) -> Unit) = Thread {
-        val result = try {
-            work()
-        } catch (_: Exception) {
-            null
-        } catch (_: StackOverflowError) {
-            // Android's JSON parser on a file of nothing but brackets.
-            null
-        }
-        runOnUiThread { if (!isDestroyed) done(result) }
-    }.start()
 
     /** The text at [uri], null past [maxBytes]: what another app sends may be any size. */
     internal fun readText(uri: Uri, maxBytes: Int): String? =

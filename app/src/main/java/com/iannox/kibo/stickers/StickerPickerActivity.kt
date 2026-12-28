@@ -10,7 +10,6 @@ import android.provider.MediaStore
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
-import com.iannox.kibo.stickers.editor.addStickersAndFinish
 import com.iannox.kibo.ui.AppLanguage
 
 /** Asks for the pictures and videos to make stickers of, over the app being written in: a keyboard can not ask by itself. */

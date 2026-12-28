@@ -17,6 +17,7 @@ import com.iannox.kibo.ui.accentPill
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.stretched
@@ -65,24 +66,17 @@ internal fun Activity.savePill(onClick: () -> Unit): TextView = accentPill(getSt
 }
 
 /** Puts the picture that [make] makes, null if it can not, among the clips, and goes back to them. */
-internal fun Activity.keepPicture(make: () -> Bitmap?) {
-    Thread {
-        val isKept = try {
-            val picture = make()
-            picture != null && ByteArrayOutputStream().let {
-                picture.compress(Bitmap.CompressFormat.PNG, 100, it)
-                picture.recycle()
-                ClipboardHistory.addPicture(this, it.toByteArray())
-            }
-        } catch (_: OutOfMemoryError) {
-            false
-        }
-        runOnUiThread {
-            if (!isKept) return@runOnUiThread giveUpPicture()
-            ComingBack.to(Panel.CLIPBOARD)
-            finish()
-        }
-    }.start()
+internal fun Activity.keepPicture(make: () -> Bitmap?) = inBackground({
+    val picture = make()
+    picture != null && ByteArrayOutputStream().let {
+        picture.compress(Bitmap.CompressFormat.PNG, 100, it)
+        picture.recycle()
+        ClipboardHistory.addPicture(this, it.toByteArray())
+    }
+}, evenIfGone = true) { isKept ->
+    if (isKept != true) return@inBackground giveUpPicture()
+    ComingBack.to(Panel.CLIPBOARD)
+    finish()
 }
 
 internal fun Activity.giveUpPicture() {

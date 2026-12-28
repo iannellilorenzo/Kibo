@@ -14,6 +14,7 @@ import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled

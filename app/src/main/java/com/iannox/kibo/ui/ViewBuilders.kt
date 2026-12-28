@@ -136,3 +136,6 @@ internal fun Context.rippleBackground(
     roundedBox(fill, radiusDp, bottomRadiusDp),
     roundedBox(Color.WHITE, radiusDp, bottomRadiusDp)
 )
+
+/** Out of where it is, to go elsewhere. */
+internal fun <T : View> T.detached(): T = apply { (parent as? ViewGroup)?.removeView(this) }

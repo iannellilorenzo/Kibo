@@ -13,12 +13,12 @@ import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.toggleRow
 import java.io.File
-import java.io.IOException
 
 /** Asks what goes with the stickers of a folder, over the app being written in, and shares them as a [StickerArchive]. */
 class StickerShareActivity : Activity() {
@@ -52,22 +52,15 @@ class StickerShareActivity : Activity() {
             button.isEnabled = false
             val withSounds = sounds.isChecked
             val withWords = words.isChecked
-            Thread {
-                val pack = try {
-                    StickerArchive.prepare(this, folder, withWords, withSounds)
-                } catch (_: IOException) {
-                    null
+            inBackground({ StickerArchive.prepare(this, folder, withWords, withSounds) }, evenIfGone = true) { pack ->
+                if (isFinishing) return@inBackground
+                if (pack == null) {
+                    Toast.makeText(this, getString(R.string.sticker_folder_not_shared), Toast.LENGTH_LONG).show()
+                } else {
+                    sharePack(pack)
                 }
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    if (pack == null) {
-                        Toast.makeText(this, getString(R.string.sticker_folder_not_shared), Toast.LENGTH_LONG).show()
-                    } else {
-                        sharePack(pack)
-                    }
-                    dialog.dismiss()
-                }
-            }.start()
+                dialog.dismiss()
+            }
         }
     }
 

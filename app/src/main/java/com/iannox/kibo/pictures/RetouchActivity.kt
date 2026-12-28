@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
@@ -23,10 +22,12 @@ import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.colorSwatches
 import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.detached
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.iconButton
+import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
@@ -50,19 +51,11 @@ class RetouchActivity : Activity() {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
         val file = File(KiboClipboardProvider.getImagesDir(this), intent.getStringExtra(EXTRA_PICTURE).orEmpty())
-        Thread {
-            val picture = try {
-                BitmapFactory.decodeFile(file.path)
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                if (picture == null) return@runOnUiThread giveUpPicture()
-                view = RetouchView(this, picture, ::askWords, ::showChanges).apply { contentDescription = getString(R.string.image) }
-                showContent()
-            }
-        }.start()
+        inBackground({ BitmapFactory.decodeFile(file.path) }) { picture ->
+            if (picture == null) return@inBackground giveUpPicture()
+            view = RetouchView(this, picture, ::askWords, ::showChanges).apply { contentDescription = getString(R.string.image) }
+            showContent()
+        }
     }
 
     // The manifest keeps the screen, and what was done on it, as the phone turns or its theme changes.
@@ -72,7 +65,7 @@ class RetouchActivity : Activity() {
     }
 
     private fun showContent() {
-        (view.parent as? ViewGroup)?.removeView(view)
+        view.detached()
         setContentView(createContent())
         showTools()
         showChanges()

@@ -23,6 +23,7 @@ internal data class StickerFrame(val kind: Kind, val color: Int = kind.color, va
         val down get() = top + bottom
 
         fun plus(all: Float) = Insets(left + all, top + all, right + all, bottom + all)
+        fun plus(other: Insets) = Insets(left + other.left, top + other.top, right + other.right, bottom + other.bottom)
     }
 
     private fun unit(side: Float) = side * sizePct / 100

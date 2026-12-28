@@ -55,7 +55,9 @@ internal data class StickerDesign(
     /** What moves all over it, if anything. */
     val effect: StickerEffect? = null,
     /** The last ones over the others. */
-    val layers: List<StickerLayer> = emptyList()
+    val layers: List<StickerLayer> = emptyList(),
+    /** Of the picture with its border and its frame. */
+    val shade: StickerShade? = null
 ) {
     /** Whether a picture comes out as it was. */
     val changesNothing get() = copy(borderColor = PLAIN.borderColor) == PLAIN
@@ -90,6 +92,9 @@ internal data class StickerDesign(
 
     /** What there is around the picture, on a sticker whose longer side is [side]. */
     private fun around(side: Float) = (frame?.insets(side) ?: StickerFrame.NO_INSETS).plus(borderWidth(side))
+        .plus(shade?.insets(shadeUnit(side)) ?: StickerFrame.NO_INSETS)
+
+    private fun shadeUnit(side: Float) = side / 2
 
     /** How large a sticker that has the shape of what it shows is, made of a picture of that size: its longer side is [side]. */
     fun size(width: Int, height: Int, side: Int): Pair<Int, Int> {
@@ -147,17 +152,25 @@ internal data class StickerDesign(
         val inside = RectF(centerX, centerY, centerX, centerY).apply {
             inset(-area.width * scale / 2 - borderWidth(side), -area.height * scale / 2 - borderWidth(side))
         }
-        frame?.drawBehind(canvas, inside, side)
         val shape = cut.path(turn.width(picture.width, picture.height), turn.height(picture.width, picture.height)).apply { transform(place(width, height, picture)) }
         val placement = placement(width, height, picture)
         val pixels = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(placement) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = if (mask.isEmpty) pixels
         else ComposeShader(pixels, mask.shader(picture.width, picture.height, placement), PorterDuff.Mode.DST_IN)
-        if (borderPct > 0) drawBorder(canvas, shape, borderWidth(side), paint, isSolid = !picture.hasAlpha() && mask.isEmpty)
-        paint.colorFilter = tone.colorFilter()
-        canvas.drawPath(shape, paint)
-        frame?.drawOver(canvas, inside, side)
+        fun drawPicture(canvas: Canvas) {
+            frame?.drawBehind(canvas, inside, side)
+            if (borderPct > 0) drawBorder(canvas, shape, borderWidth(side), paint, isSolid = !picture.hasAlpha() && mask.isEmpty)
+            paint.colorFilter = tone.colorFilter()
+            canvas.drawPath(shape, paint)
+            frame?.drawOver(canvas, inside, side)
+        }
+        if (shade == null) drawPicture(canvas) else {
+            val framed = (frame?.insets(side) ?: StickerFrame.NO_INSETS).run {
+                RectF(inside.left - left, inside.top - top, inside.right + right, inside.bottom + bottom)
+            }
+            shade.draw(canvas, framed, shadeUnit(side), draw = ::drawPicture)
+        }
         val effect = effect ?: return drawLayers(canvas, width, height, moment)
         if (effect.overLayers) drawLayers(canvas, width, height, moment)
         if (effect.inside) {

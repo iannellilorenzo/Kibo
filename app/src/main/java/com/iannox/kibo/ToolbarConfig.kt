@@ -7,7 +7,9 @@ data class ToolbarTool(
     val action: ToolAction,
     val title: Int,
     val iconRes: Int = 0,
-    val textLabel: String? = null
+    val textLabel: String? = null,
+    /** Whether the toolbar shows it before the user says so. */
+    val startsOn: Boolean = true
 )
 
 data class ToolbarItem(
@@ -15,9 +17,10 @@ data class ToolbarItem(
     var enabled: Boolean
 )
 
-/** The toolbar's tools: which ones show, and in what order. */
+/** The toolbar's tools: which ones show, and in what order. An app can have a toolbar of its own. */
 object ToolbarConfig {
     internal const val KEY = "toolbar_items_v1"
+    internal const val KEY_BY_APP = "toolbar_items_by_app"
 
     val ALL_TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("emoji", KeyboardTool.EMOJI, R.string.emoji, R.drawable.ic_key_emoji),
@@ -32,6 +35,8 @@ object ToolbarConfig {
         ToolbarTool("symbols", KeyboardTool.SYMBOLS, R.string.tool_symbols, R.drawable.ic_tb_symbols),
         ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, R.string.tool_cursor_left, R.drawable.ic_tb_left),
         ToolbarTool("cursor_right", EditorTool.CURSOR_RIGHT, R.string.tool_cursor_right, R.drawable.ic_tb_right),
+        ToolbarTool("line_up", EditorTool.LINE_UP, R.string.tool_line_up, R.drawable.ic_tb_up, startsOn = false),
+        ToolbarTool("line_down", EditorTool.LINE_DOWN, R.string.tool_line_down, R.drawable.ic_tb_down, startsOn = false),
         ToolbarTool("select_mode", EditorTool.TOGGLE_SELECT, R.string.tool_select_mode, R.drawable.ic_tb_select_mode),
         ToolbarTool("select_word", EditorTool.SELECT_WORD, R.string.tool_select_word, R.drawable.ic_tb_select_word),
         ToolbarTool("select_all", EditorTool.SELECT_ALL, R.string.tool_select_all, R.drawable.ic_tb_select_all),
@@ -43,32 +48,54 @@ object ToolbarConfig {
         ToolbarTool("word_right", EditorTool.WORD_RIGHT, R.string.tool_word_right, R.drawable.ic_tb_word_right),
         ToolbarTool("line_start", EditorTool.LINE_START, R.string.tool_line_start, R.drawable.ic_tb_line_start),
         ToolbarTool("line_end", EditorTool.LINE_END, R.string.tool_line_end, R.drawable.ic_tb_line_end),
+        ToolbarTool("find_replace", KeyboardTool.FIND_REPLACE, R.string.tool_find_replace, R.drawable.ic_tb_find),
+        ToolbarTool("bold", EditorTool.BOLD, R.string.format_bold, R.drawable.ic_tb_bold, startsOn = false),
+        ToolbarTool("italic", EditorTool.ITALIC, R.string.format_italic, R.drawable.ic_tb_italic, startsOn = false),
+        ToolbarTool("strikethrough", EditorTool.STRIKETHROUGH, R.string.format_strikethrough, R.drawable.ic_tb_strikethrough, startsOn = false),
         ToolbarTool("settings", KeyboardTool.SETTINGS, R.string.tool_settings, R.drawable.ic_tb_settings)
     )
 
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLS.associateBy { it.id }
 
-    /** Every tool in the user's order; those an update added come last, switched on. */
-    fun items(context: Context): MutableList<ToolbarItem> {
+    /** What is stored for each app with tools of its own. */
+    private fun byApp(context: Context): Map<String, String> = PerApp.readByApp(context, KEY_BY_APP) { it.ifEmpty { null } }
+
+    fun apps(context: Context): Set<String> = byApp(context).keys
+
+    /**
+     * Every tool in the user's order, for [app] if it has its own; those an update added come last,
+     * on if they start so.
+     */
+    fun items(context: Context, app: String? = null): MutableList<ToolbarItem> {
+        // An app's are apart by a sign that does not end what is stored for it.
+        val stored = app?.let { byApp(context)[it] }?.split(APP_SEP)
+            ?: KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(',')
         val result = ArrayList<ToolbarItem>(ALL_TOOLS.size)
         val seenIds = HashSet<String>(ALL_TOOLS.size)
-        for (token in KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(',')) {
+        for (token in stored) {
             val parts = token.split(':')
             if (parts.size != 2) continue
             val tool = TOOL_BY_ID[parts[0]] ?: continue
             if (seenIds.add(tool.id)) result.add(ToolbarItem(tool, parts[1] == "1"))
         }
         for (tool in ALL_TOOLS) {
-            if (seenIds.add(tool.id)) result.add(ToolbarItem(tool, true))
+            if (seenIds.add(tool.id)) result.add(ToolbarItem(tool, tool.startsOn))
         }
         return result
     }
 
-    /** The tools the toolbar shows, in the user's order. */
-    fun visibleTools(context: Context): List<ToolbarTool> = items(context).filter { it.enabled }.map { it.tool }
+    /** The tools the toolbar shows in the app in front, in the user's order. */
+    fun visibleTools(context: Context): List<ToolbarTool> = items(context, PerApp.front).filter { it.enabled }.map { it.tool }
 
-    fun save(context: Context, items: List<ToolbarItem>) {
-        val serialized = items.joinToString(",") { "${it.tool.id}:${if (it.enabled) "1" else "0"}" }
-        KiboPrefs.prefs(context).edit().putString(KEY, serialized).apply()
+    /** For [app] alone, or for all those without tools of their own. */
+    fun save(context: Context, items: List<ToolbarItem>, app: String? = null) {
+        val serialized = items.map { "${it.tool.id}:${if (it.enabled) "1" else "0"}" }
+        if (app == null) KiboPrefs.prefs(context).edit().putString(KEY, serialized.joinToString(",")).apply()
+        else PerApp.writeByApp(context, KEY_BY_APP, byApp(context) + (app to serialized.joinToString(APP_SEP)))
     }
+
+    /** [app] goes back to the tools of all the others. */
+    fun forget(context: Context, app: String) = PerApp.writeByApp(context, KEY_BY_APP, byApp(context) - app)
+
+    private const val APP_SEP = ";"
 }

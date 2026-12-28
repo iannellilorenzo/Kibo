@@ -87,11 +87,11 @@ internal object PerApp {
     }
 
     /** What [writeByApp] stored, without the apps whose value [parse] makes nothing of. */
-    private fun <T : Any> readByApp(context: Context, key: String, parse: (String) -> T?): Map<String, T> =
+    fun <T : Any> readByApp(context: Context, key: String, parse: (String) -> T?): Map<String, T> =
         KiboPrefs.prefs(context).getString(key, null).orEmpty().split(',').mapNotNull { entry ->
             parse(entry.substringAfter('=', ""))?.let { entry.substringBefore('=') to it }
         }.toMap()
 
-    private fun writeByApp(context: Context, key: String, values: Map<String, String>) =
+    fun writeByApp(context: Context, key: String, values: Map<String, String>) =
         KiboPrefs.prefs(context).edit().putString(key, values.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
 }

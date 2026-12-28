@@ -70,6 +70,46 @@ internal abstract class StickerSection(protected val activity: Activity, protect
         }
     }
 
+    /** What gives it depth, if anything. */
+    protected fun shade(first: StickerShade?, onChange: (StickerShade?) -> Unit): View = with(activity) {
+        val rows = column()
+        fun show(shade: StickerShade?) {
+            rows.removeAllViews()
+            for (some in evenRows((listOf(null) + StickerShade.Kind.entries).map { kind ->
+                choiceButton(getString(kind?.label ?: R.string.frame_none), kind == shade?.kind) {
+                    if (kind != shade?.kind) {
+                        val picked = kind?.let { StickerShade(it) }
+                        onChange(picked)
+                        show(picked)
+                    }
+                }
+            }, perRow = 4)) rows.addView(some)
+            var now = shade ?: return
+            fun add(title: Int, subtitle: Int, range: IntRange, value: Int, step: Int, display: (Int) -> String, write: StickerShade.(Int) -> StickerShade) =
+                rows.addView(slider(title, subtitle, HeldValue(range.first, range.last, value) {
+                    now = now.write(it)
+                    onChange(now)
+                }, step = step, display = display).below(6))
+            if (now.kind != StickerShade.Kind.GLOW) {
+                add(R.string.shade_direction, R.string.shade_direction_desc, 0..345, now.degrees, 15, { "$it°" }) { copy(degrees = it) }
+                add(R.string.shade_distance, R.string.shade_distance_desc, StickerShade.DISTANCES_PCT, now.distancePct, 1, { "$it" }) { copy(distancePct = it) }
+            }
+            add(R.string.shade_soft, R.string.shade_soft_desc, StickerShade.SOFT_PCT, now.softPct, 1, { "$it" }) { copy(softPct = it) }
+            add(R.string.shade_strength, R.string.shade_strength_desc, StickerShade.STRENGTHS_PCT, now.strengthPct, 5, { getString(R.string.percent, it) }) {
+                copy(strengthPct = it)
+            }
+            rows.addView(colorSwatches(R.string.shade_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, now.color) {
+                now = now.copy(color = it)
+                onChange(now)
+            }, SWATCHES).below(8))
+        }
+        show(first)
+        column {
+            addView(rowTitle(getString(R.string.shade)))
+            addView(rows.below(8))
+        }
+    }
+
     /** What the picture of [design] is put in, if anything. */
     protected fun frame(design: StickerDesign, onChange: (StickerFrame?) -> Unit): View = with(activity) {
         column {
@@ -155,6 +195,7 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
                 draft.design = draft.design.copy(borderPct = pct, borderColor = color)
             }.below())
             shapeRows.addView(frame(draft.design) { draft.design = draft.design.copy(frame = it) }.below())
+            shapeRows.addView(shade(draft.design.shade) { draft.design = draft.design.copy(shade = it) }.below())
             shapeRows.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
                 KiboPrefs.STICKER_BACKGROUND.set(this, it)
                 draft.design = draft.design.copy(background = it)

@@ -14,7 +14,7 @@ import android.widget.TextView
 private class LaunchedApp(val id: String, val name: String, val icon: Drawable)
 
 /** The app's name, or its package name once it is uninstalled. */
-private fun Context.appName(app: String): String = try {
+internal fun Context.appName(app: String): String = try {
     packageManager.getApplicationInfo(app, 0).loadLabel(packageManager).toString()
 } catch (_: PackageManager.NameNotFoundException) {
     app
@@ -80,6 +80,17 @@ private fun SettingsActivity.pickAppTheme(app: LaunchedApp, onPicked: () -> Unit
         .showStyled()
 }
 
+/** Asks for one app, by its package name; those [first] are on top. */
+internal fun SettingsActivity.pickApp(title: Int, first: Set<String>, onPick: (String) -> Unit) {
+    lateinit var dialog: AlertDialog
+    dialog = showApps(title, android.R.layout.simple_list_item_1, first) { list, apps ->
+        list.setOnItemClickListener { _, _, i, _ ->
+            dialog.dismiss()
+            onPick(apps[i].id)
+        }
+    }
+}
+
 /** Lists every app with an icon to open it from, the [first] ones on top, and leaves the rest to [onListed]. */
 private fun SettingsActivity.showApps(
     title: Int,
@@ -87,12 +98,12 @@ private fun SettingsActivity.showApps(
     first: Set<String>,
     label: (LaunchedApp) -> String = LaunchedApp::name,
     onListed: (ListView, List<LaunchedApp>) -> Unit
-) {
+): AlertDialog {
     val list = ListView(this).apply {
         divider = null
         isFastScrollEnabled = true
     }
-    AlertDialog.Builder(this)
+    val dialog = AlertDialog.Builder(this)
         .setTitle(getString(title))
         .setView(list)
         .setPositiveButton(getString(R.string.done), null)
@@ -113,6 +124,7 @@ private fun SettingsActivity.showApps(
         }
         onListed(list, apps)
     }
+    return dialog
 }
 
 private fun Context.launchedApps(first: Set<String>): List<LaunchedApp> {

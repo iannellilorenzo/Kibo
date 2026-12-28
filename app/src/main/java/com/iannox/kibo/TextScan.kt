@@ -108,6 +108,16 @@ internal object TextScan {
     fun characterForward(after: String): Int =
         if (after.isEmpty()) 0 else BreakIterator.getCharacterInstance().apply { setText(after) }.next()
 
+    /** [text] in the characters the user sees. */
+    fun characters(text: String): List<String> = buildList {
+        var from = 0
+        while (from < text.length) {
+            val length = characterForward(text.substring(from))
+            add(text.substring(from, from + length))
+            from += length
+        }
+    }
+
     /** Chars in the last character of [before] as the user sees it. */
     fun characterBack(before: String): Int =
         if (before.isEmpty()) 0

@@ -283,6 +283,8 @@ class KeyTouchesTest {
             return true
         }
         override fun commitText(text: String) { this.text.append(text) }
+        override fun edit(command: EditorCommand) = events.add("$command")
+        override fun showTrackpad(on: Boolean) { events += "trackpad ${if (on) "on" else "off"}" }
         override fun changeSelectionCase(): Boolean {
             if (textSelected) events += "case"
             return textSelected
@@ -636,6 +638,7 @@ class KeyTouchesTest {
 
     @Test
     fun aHeldSpaceDoesItsOwnThingAndTypesNothing() {
+        assign(KeyGesture.HOLD_SPACE, KeyboardTool.CHANGE_KEYBOARD)
         down(at(' '))
         clock.pass(420)
         assertEquals(listOf("CHANGE_KEYBOARD held"), keyboard.events)
@@ -728,6 +731,48 @@ class KeyTouchesTest {
         up(at(' '))
         assertEquals(" ", typed())
         assertEquals(emptyList<String>(), keyboard.events)
+    }
+
+    @Test
+    fun aHeldSpaceMakesATrackpadOfAllTheKeys() {
+        val space = at(' ')
+        down(space)
+        clock.pass(1_000)
+        move(space)
+        move(space by (-20f to 0f))
+        move(space by (-20f to -50f))
+        assertEquals(listOf("trackpad on", "cursor -2", "LINE_UP", "LINE_UP"), keyboard.events)
+        keyboard.events.clear()
+        down(at('a'), 1)
+        up(at('a'), 1)
+        move(space by (-10f to -50f))
+        up(space)
+        assertEquals(listOf("TOGGLE_SELECT", "cursor 1", "trackpad off", "$StopSelecting"), keyboard.events)
+        assertEquals("", typed())
+        assertNothingHeld()
+        tap(at('a'))
+        assertEquals("a", typed())
+    }
+
+    @Test
+    fun aFingerAlongALineStaysOnIt() {
+        val space = at(' ')
+        down(space)
+        clock.pass(1_000)
+        for (x in 0..300 step 5) move(space by (x.toFloat() to x * 0.4f))
+        assertTrue(keyboard.events.none { "LINE" in it })
+        assertEquals(33, keyboard.events.count { it == "cursor 1" })
+        up(space)
+    }
+
+    @Test
+    fun aSearchHasNoTrackpad() {
+        keyboard.searching = true
+        down(at(' '))
+        clock.pass(1_000)
+        up(at(' '))
+        assertEquals(emptyList<String>(), keyboard.events)
+        assertEquals(" ", typed())
     }
 
     @Test

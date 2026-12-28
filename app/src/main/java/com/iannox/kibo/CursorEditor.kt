@@ -112,6 +112,22 @@ internal class CursorEditor(
         return moveFocusTo(ic, if (toEnd) focus + delta else (focus - delta).coerceAtLeast(0))
     }
 
+    /**
+     * To the line above or below as they are on screen, which only the editor can tell: it gets an arrow key.
+     * Not at either end of the text, where the arrow would leave the field for what is next to it.
+     */
+    fun moveByLine(ic: InputConnection, down: Boolean): Boolean {
+        val (start, end) = selection(ic) ?: return false
+        if (textBesideFocus(ic, start, end, down, 1).isNullOrEmpty()) return false
+        val arrow = if (down) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+        if (!selecting) return ic.pressKey(arrow)
+        if (anchor < 0) anchor = start
+        // With Shift the arrow moves the second end the editor was given, which may be the anchor.
+        val focus = focus(start, end, down)
+        if (focus < anchor) ic.setSelection(anchor, focus)
+        return ic.pressKey(arrow, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+    }
+
     fun deleteCharBefore(ic: InputConnection): Boolean {
         if (deleteSelection(ic)) return true
         // Long enough for the longest emoji sequences (a family with skin tones).
@@ -183,6 +199,16 @@ internal class CursorEditor(
             else -> anchor
         }
         return true
+    }
+
+    /** The same for the word the cursor is on when nothing is selected, after which the cursor goes. */
+    fun formatWord(ic: InputConnection, marks: TextFormat.Marks, style: TextFormat.Style): Boolean {
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return format(ic, marks, style)
+        if (!selectWord(ic)) return false
+        val done = format(ic, marks, style)
+        stopSelecting()
+        selection(ic)?.let { ic.setSelection(it.end, it.end) }
+        return done
     }
 
     fun deleteWordBefore(ic: InputConnection): Boolean {

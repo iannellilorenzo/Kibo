@@ -8,6 +8,21 @@ import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
 
+/** What the keys write in while it takes the suggestion bar's place. */
+internal interface KeysTarget {
+    val query: String
+
+    /** How tall its strip is, null for as tall as the bar it takes the place of. */
+    val stripDp: Int?
+
+    /** Starts over with [text]. */
+    fun start(text: String = "")
+
+    /** False for a key it has no use for. */
+    fun edit(action: Int, payload: Int): Boolean
+    fun buildStrip(heightDp: Int): View
+}
+
 /**
  * The search of a [panel], which borrows the letter keys: while it runs, the keyboard routes them
  * into [edit], and a strip in the suggestion bar's place shows the query and what [addResults]
@@ -19,11 +34,11 @@ internal class PanelSearch(
     private val hint: Int,
     private val wayBack: Int,
     private val addResults: (LinearLayout, String) -> Unit,
-    /** How tall its strip is, for results that take more room than text. */
-    val stripDp: Int? = null,
+    /** For results that take more room than text. */
+    override val stripDp: Int? = null,
     /** What Enter does with the query. */
     private val onDone: (String) -> Unit = { host.switchTo(Panel.NONE) }
-) {
+) : KeysTarget {
     private val context = host.view.context
     private val palette get() = host.palette
     private fun dp(value: Int) = context.dp(value)
@@ -32,15 +47,14 @@ internal class PanelSearch(
     private var label: TextView? = null
     private var results: LinearLayout? = null
 
-    val query: String get() = typed.toString()
+    override val query: String get() = typed.toString()
 
-    /** Starts the query over with [text]. */
-    fun start(text: String = "") {
+    override fun start(text: String) {
         typed.setLength(0)
         typed.append(text)
     }
 
-    fun edit(action: Int, payload: Int): Boolean = when (SearchQuery.edit(typed, action, payload)) {
+    override fun edit(action: Int, payload: Int): Boolean = when (SearchQuery.edit(typed, action, payload)) {
         SearchQuery.Edit.CHANGED -> {
             update()
             true
@@ -52,7 +66,7 @@ internal class PanelSearch(
         SearchQuery.Edit.IGNORED -> false
     }
 
-    fun buildStrip(heightDp: Int): View {
+    override fun buildStrip(heightDp: Int): View {
         val label = context.textView("", 15f, host.keyFont, palette.keyText) {
             setFittingTextSize(15f)
             gravity = Gravity.CENTER_VERTICAL

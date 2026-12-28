@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -18,8 +19,9 @@ import com.iannox.kibo.KeySpec.Companion.STYLE_NORMAL
 
 /**
  * The clipboard history in place of the keys: tap a clip to paste it, swipe it away to delete it,
- * hold it for pin and delete buttons. The list follows clips as they arrive and expire. Its search
- * ([Panel.CLIPBOARD_SEARCH]) goes over the texts only.
+ * hold it for what else can be done with it. The list follows clips as they arrive and expire, and
+ * each of the [ClipFolders] has one of its own. Its search ([Panel.CLIPBOARD_SEARCH]) goes over the
+ * texts of all of them.
  */
 internal class ClipboardPanel(
     private val host: PanelHost,
@@ -39,8 +41,20 @@ internal class ClipboardPanel(
     /** Kept while the panel is open: the list is built again every few seconds. */
     private val pieces = HashMap<Long, List<String>>()
 
+    /** What the open card asks. */
+    private enum class Asking { WHAT, WHICH_FOLDER, TO_DELETE }
+
     private var expandedId: Long? = null
+    private var asking = Asking.WHAT
     private var list: LinearLayout? = null
+
+    /** The bar and the folders, over the [list]. */
+    private var top: LinearLayout? = null
+    private var folder = ClipFolders.NONE
+    private var folders = emptyList<ClipFolder>()
+
+    /** The texts to paste together, in the order they were tapped; null while a tap pastes one. */
+    private var picked: MutableList<Long>? = null
 
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
@@ -60,14 +74,22 @@ internal class ClipboardPanel(
 
     /** Off screen: the next opening starts with every card collapsed. */
     fun onClosed() {
-        expandedId = null
+        close()
+        folder = ClipFolders.NONE
+        picked = null
         pieces.clear()
+    }
+
+    private fun close() {
+        expandedId = null
+        asking = Asking.WHAT
     }
 
     /** The keyboard is about to drop its views: forget the list they held. */
     fun detach() {
         stopTicker()
         list = null
+        top = null
     }
 
     /** The panel's flat bold buttons; Enter-styled ones take the Enter key's text color. */
@@ -83,38 +105,126 @@ internal class ClipboardPanel(
 
     fun build(totalHeightPx: Int): View {
         val clips = context.column()
+        val top = context.column()
         list = clips
+        this.top = top
+        folders = ClipFolders.all(context)
+        showTop()
         populate(clips)
         stopTicker()
         handler.postDelayed(expiryTicker, TICK_MS)
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(createTopBar(), fullWidth(dp(36)).apply { bottomMargin = dp(6) })
+            addView(top)
             addView(ScrollView(context).apply { addView(clips) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         }
     }
 
+    private fun showTop() {
+        val top = top ?: return
+        top.removeAllViews()
+        top.addView(picked?.let(::createPickingBar) ?: createTopBar(), fullWidth(dp(36)).apply { bottomMargin = dp(6) })
+        if (folders.isNotEmpty()) top.addView(createFolderTabs(), fullWidth(dp(32)).apply { bottomMargin = dp(6) })
+    }
+
+    private fun title(text: String) = boldText(text, 11f).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        shrinkToFit(maxSp = 11, lines = 2)
+        setTextColor(palette.barText)
+        letterSpacing = 0.05f
+        alpha = 0.7f
+    }
+
+    private fun barIcon(icon: Int, name: Int, onClick: () -> Unit) =
+        context.panelIcon(icon, name, palette.barText).apply { onTap(host, onClick) }
+
     private fun createTopBar() = context.row {
-        addView(boldText(context.getString(R.string.clipboard_header), 11f).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            shrinkToFit(maxSp = 11, lines = 2)
-            setTextColor(palette.barText)
-            letterSpacing = 0.05f
-            alpha = 0.7f
-        }, stretched(MATCH).apply { marginEnd = dp(6) })
-        addView(context.panelIcon(R.drawable.ic_key_enter_search, R.string.search_clipboard, palette.barText).apply {
-            setOnClickListener {
-                search.start()
-                host.tapTo(Panel.CLIPBOARD_SEARCH)
-            }
+        addView(title(context.getString(R.string.clipboard_header)), stretched(MATCH).apply { marginEnd = dp(6) })
+        addView(barIcon(R.drawable.ic_key_enter_search, R.string.search_clipboard) {
+            search.start()
+            host.switchTo(Panel.CLIPBOARD_SEARCH)
+        }, square(dp(32)).apply { marginEnd = dp(2) })
+        addView(barIcon(R.drawable.ic_clip_several, R.string.clip_paste_several) {
+            close()
+            pickAmong(ArrayList())
         }, square(dp(32)).apply { marginEnd = dp(6) })
-        addView(button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10) {
+        // What it clears is not on show in a folder.
+        if (folder == ClipFolders.NONE) addView(button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10) {
             changeClips(onClear)
+        }, wrapped(dp(32)).apply { marginEnd = dp(6) })
+        else addView(button(context.getString(R.string.clip_folder_change), STYLE_ACTION, 12f, 10) {
+            askFolder(folder)
         }, wrapped(dp(32)).apply { marginEnd = dp(6) })
         addView(button("ABC", STYLE_ENTER, 12f, 12) {
             host.tapTo(Panel.NONE)
         }.apply { contentDescription = context.getString(R.string.letters) }, wrapped(dp(32)))
+    }
+
+    private fun createPickingBar(picked: List<Long>) = context.row {
+        addView(barIcon(R.drawable.ic_set_close, R.string.cancel) { pickAmong(null) }, square(dp(32)).apply { marginEnd = dp(6) })
+        val count = picked.size
+        addView(title(
+            if (count == 0) context.getString(R.string.clip_paste_several_desc)
+            else context.resources.getQuantityString(R.plurals.clips_picked, count, count)
+        ), stretched(MATCH).apply { marginEnd = dp(6) })
+        if (count > 0) addView(button(context.getString(R.string.tool_paste), STYLE_ENTER, 12f, 14) { pasteTogether(picked) }, wrapped(dp(32)))
+    }
+
+    private fun pickAmong(clips: MutableList<Long>?) {
+        picked = clips
+        showTop()
+        refresh()
+    }
+
+    private fun createFolderTabs() = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(context.row {
+            fun add(tab: View) = addView(tab, wrapped(MATCH).apply { marginEnd = dp(6) })
+            add(folderTab(ClipFolders.NONE, context.getString(R.string.recent), dot = null))
+            for (one in folders) add(folderTab(one.id, one.name, one.color).apply {
+                setOnLongClickListener {
+                    host.haptic(HapticFeedbackConstants.LONG_PRESS)
+                    askFolder(one.id)
+                    true
+                }
+            })
+            addView(barIcon(R.drawable.ic_folder_add, R.string.clip_folder_new) { askFolder(ClipFolders.NONE) }, LinearLayout.LayoutParams(dp(40), MATCH))
+        })
+    }
+
+    private fun folderTab(id: Int, name: String, dot: Int?) = createFolderName(name, dot).apply {
+        isSelected = id == folder
+        background = context.roundedBox(if (isSelected) palette.keyActionBg else palette.keyBg, 16).apply {
+            if (isSelected) setStroke(dp(2), dot ?: palette.keyEnterBg)
+        }
+        onTap(host) {
+            close()
+            folder = id
+            showTop()
+            refresh()
+        }
+    }
+
+    private fun createFolderName(name: String, dot: Int?) = context.textView(name, 13f, color = palette.keyText) {
+        setFittingTextSize(13f)
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(12), 0, dp(12), 0)
+        if (dot == null) return@textView
+        setCompoundDrawablesRelative(oval(dot).apply { setBounds(0, 0, dp(10), dp(10)) }, null, null, null)
+        compoundDrawablePadding = dp(6)
+    }
+
+    /** Asks what [folder] is like, or a new one that [clip] goes in. */
+    private fun askFolder(folder: Int, clip: Long? = null) {
+        context.startActivity(
+            Intent(context, ClipFolderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(ClipFolderActivity.EXTRA_FOLDER, folder)
+                .apply { if (clip != null) putExtra(ClipFolderActivity.EXTRA_CLIP, clip) }
+        )
     }
 
     fun refresh() {
@@ -123,7 +233,14 @@ internal class ClipboardPanel(
             refreshDeferred = true
             return
         }
-        list?.let { populate(it) }
+        val list = list ?: return
+        val now = ClipFolders.all(context)
+        if (now != folders) {
+            folders = now
+            if (now.none { it.id == folder }) folder = ClipFolders.NONE
+            showTop()
+        }
+        populate(list)
     }
 
     /** Lets the list change again, and drops what waited for it: a refresh follows anyway. */
@@ -141,22 +258,34 @@ internal class ClipboardPanel(
 
     /** For the buttons that change the clips: the open card closes, and the list shows the change. */
     private fun changeClips(change: () -> Unit) {
-        expandedId = null
+        close()
         change()
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
         refresh()
     }
 
     private fun toggleActions(entry: ClipboardHistory.Entry) {
-        expandedId = if (expandedId == entry.id) null else entry.id
+        val opens = expandedId != entry.id
+        close()
+        if (opens) expandedId = entry.id
         refresh()
     }
 
+    private fun ask(entry: ClipboardHistory.Entry, what: Asking) {
+        expandedId = entry.id
+        asking = what
+        refresh()
+    }
+
+    private fun isKeptForever(entry: ClipboardHistory.Entry) = folderOf(entry)?.keepsForever == true
+
+    private fun folderOf(entry: ClipboardHistory.Entry) = folders.find { it.id == entry.folder }
+
     private fun populate(clips: LinearLayout) {
         clips.removeAllViews()
-        if (!ClipboardHistory.hasScreenshotReadPermission(context)) clips.addView(createPhotoAccessButton())
+        if (folder == ClipFolders.NONE && !ClipboardHistory.hasScreenshotReadPermission(context)) clips.addView(createPhotoAccessButton())
 
-        val entries = saved()
+        val entries = saved().filter { (folderOf(it)?.id ?: ClipFolders.NONE) == folder }
         if (entries.isEmpty()) clips.addView(createEmptyLabel())
         for (pair in entries.chunked(2)) {
             clips.addView(LinearLayout(context).apply {
@@ -213,7 +342,11 @@ internal class ClipboardPanel(
     }
 
     private fun createEmptyLabel(): View {
-        val reason = if (KiboPrefs.isIncognito(context)) R.string.clipboard_incognito else R.string.clipboard_empty
+        val reason = when {
+            folder != ClipFolders.NONE -> R.string.clip_folder_empty
+            KiboPrefs.isIncognito(context) -> R.string.clipboard_incognito
+            else -> R.string.clipboard_empty
+        }
         return context.textView(context.getString(reason), 14f, color = palette.barText) {
             gravity = Gravity.CENTER
             alpha = 0.6f
@@ -228,6 +361,7 @@ internal class ClipboardPanel(
 
     private fun createCard(entry: ClipboardHistory.Entry): View {
         val expanded = expandedId == entry.id
+        val place = picked?.indexOf(entry.id) ?: -1
         val card = context.column {
             background = host.keyBackground(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
             setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -244,10 +378,38 @@ internal class ClipboardPanel(
                 }
                 addView(createTextFooter(entry), fullWidth().apply { topMargin = dp(4) })
             }
-            if (expanded) addView(createActions(entry), fullWidth().apply { topMargin = dp(8) })
+            if (expanded) addView(when (asking) {
+                Asking.WHAT -> createActions(entry)
+                Asking.WHICH_FOLDER -> createFolderChoice(entry)
+                Asking.TO_DELETE -> createDeleteQuestion(entry)
+            }, fullWidth().apply { topMargin = dp(8) })
         }
-        followFinger(card, entry, card) { paste(entry, card) }
+        if (picked == null) followFinger(card, entry, card) { paste(entry, card) }
+        else letPick(card, entry, place)
         return card
+    }
+
+    /** A tap puts it after those already picked, or takes it out. */
+    private fun letPick(card: LinearLayout, entry: ClipboardHistory.Entry, place: Int) {
+        // Apps take pictures one at a time.
+        if (entry.isImage) {
+            card.alpha = 0.35f
+            return
+        }
+        if (place != -1) {
+            card.addView(boldText("${place + 1}", 13f).apply {
+                gravity = Gravity.CENTER
+                setTextColor(palette.keyEnterText)
+                background = context.roundedBox(palette.keyEnterBg, 12)
+            }, 0, LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(4) })
+        }
+        card.isSelected = place != -1
+        card.onTap(host) {
+            picked?.let {
+                if (!it.remove(entry.id)) it.add(entry.id)
+                pickAmong(it)
+            }
+        }
     }
 
     /** Whatever part of its [card] a finger lands on, a clip is held and thrown away as one; a tap is for [touched] alone. */
@@ -270,9 +432,14 @@ internal class ClipboardPanel(
                 toggleActions(entry)
             }
             // The list stays frozen until the card is out of sight.
-            override fun onThrown() = host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            override fun onThrown(): Boolean {
+                val goes = !isKeptForever(entry)
+                host.haptic(if (goes) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.REJECT)
+                if (!goes) handler.post { ask(entry, Asking.TO_DELETE) }
+                return goes
+            }
             override fun onGone() {
-                if (expandedId == entry.id) expandedId = null
+                if (expandedId == entry.id) close()
                 unfreeze()
                 onDelete(entry.id)
                 refresh()
@@ -304,26 +471,55 @@ internal class ClipboardPanel(
         }
 
     private fun createTextFooter(entry: ClipboardHistory.Entry) = context.row {
-        addView(boldText(if (entry.pinned) context.getString(R.string.pinned) else "", 10.5f).apply { alpha = 0.75f }, stretched())
+        // In its folder the name would only be repeated.
+        val pinned = entry.pinned && folderOf(entry) == null
+        addView(boldText(if (pinned) context.getString(R.string.pinned) else "", 10.5f).apply { alpha = 0.75f }, stretched())
         addView(boldText(timeLeft(entry), 10.5f).apply { alpha = 0.55f })
     }
 
-    private fun createActions(entry: ClipboardHistory.Entry) = context.row {
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        addView(button(context.getString(if (entry.pinned) R.string.unpin else R.string.pin), STYLE_ENTER, 11.5f, 8) {
-            changeClips { onPin(entry.id) }
-        }.apply { shrinkToFit(maxSp = 12) }, stretched(dp(30)).apply { marginEnd = dp(4) })
-        addView(button(context.getString(R.string.del), STYLE_ACTION, 11.5f, 8) {
-            changeClips { onDelete(entry.id) }
-        }.apply { shrinkToFit(maxSp = 12) }, stretched(dp(30)).apply { marginEnd = dp(4) })
-        addView(button("✕", STYLE_ACTION, 11.5f, 8) { toggleActions(entry) }.apply {
-            contentDescription = context.getString(R.string.dismiss)
-        }, square(dp(30)))
+    private fun cardButton(label: String, style: Int = STYLE_ACTION, onClick: () -> Unit) =
+        button(label, style, 11.5f, 8, onClick).apply { shrinkToFit(maxSp = 12) }
+
+    private fun createActions(entry: ClipboardHistory.Entry) = context.column {
+        addView(context.row {
+            // Out of its folder, a clip is among the others again: too much for a button that says nothing of it.
+            if (folderOf(entry) == null) addView(cardButton(context.getString(if (entry.pinned) R.string.unpin else R.string.pin), STYLE_ENTER) {
+                changeClips { onPin(entry.id) }
+            }, stretched(dp(30)).apply { marginEnd = dp(4) })
+            addView(cardButton(context.getString(R.string.del)) {
+                if (isKeptForever(entry)) ask(entry, Asking.TO_DELETE) else changeClips { onDelete(entry.id) }
+            }, stretched(dp(30)).apply { marginEnd = dp(4) })
+            addView(button("✕", STYLE_ACTION, 11.5f, 8) { toggleActions(entry) }.apply {
+                contentDescription = context.getString(R.string.dismiss)
+            }, square(dp(30)))
+        })
+        addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, fullWidth(dp(30)).apply { topMargin = dp(4) })
+    }
+
+    private fun createFolderChoice(entry: ClipboardHistory.Entry) = context.column {
+        fun add(choice: View) = addView(choice, fullWidth(dp(32)).apply { topMargin = dp(4) })
+        for (one in folders) if (one.id != entry.folder) add(createFolderName(one.name, one.color).apply {
+            background = host.keyBackground(STYLE_NORMAL)
+            setOnClickListener { changeClips { ClipboardHistory.move(context, entry.id, one.id) } }
+        })
+        if (folderOf(entry) != null) add(cardButton(context.getString(R.string.clip_folder_leave)) {
+            changeClips { ClipboardHistory.move(context, entry.id, ClipFolders.NONE) }
+        })
+        add(cardButton(context.getString(R.string.clip_folder_new), STYLE_ENTER) { askFolder(ClipFolders.NONE, entry.id) })
+        add(cardButton(context.getString(R.string.cancel)) { ask(entry, Asking.WHAT) })
+    }
+
+    private fun createDeleteQuestion(entry: ClipboardHistory.Entry) = context.column {
+        addView(boldText(context.getString(R.string.clip_forever_delete), 12f))
+        addView(context.row {
+            addView(cardButton(context.getString(R.string.del), STYLE_ENTER) { changeClips { onDelete(entry.id) } }, stretched(dp(30)).apply { marginEnd = dp(4) })
+            addView(cardButton(context.getString(R.string.cancel)) { toggleActions(entry) }, stretched(dp(30)))
+        }, fullWidth().apply { topMargin = dp(6) })
     }
 
     /** Rounded up to the minute, so a clip still there never says zero. */
     private fun timeLeft(entry: ClipboardHistory.Entry): String {
-        val ms = ClipboardHistory.expiresAt(context, entry) - System.currentTimeMillis()
+        val ms = (ClipboardHistory.expiresAt(context, entry) ?: return context.getString(R.string.clip_forever)) - System.currentTimeMillis()
         val minutes = (ms.coerceAtLeast(0L) + 59_999L) / 60_000L
         return when {
             minutes < 60 -> "${minutes}m"
@@ -344,6 +540,12 @@ internal class ClipboardPanel(
         }
         if (pasted) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
         host.switchTo(Panel.NONE)
+    }
+
+    /** Those that expired meanwhile are left out. */
+    private fun pasteTogether(picked: List<Long>) {
+        val texts = saved().associate { it.id to it.text }
+        pasteText(picked.mapNotNull(texts::get).joinToString(KiboPrefs.CLIPBOARD_JOINTS[KiboPrefs.CLIPBOARD_JOINT.get(context)]))
     }
 
     private fun pasteText(text: String) {

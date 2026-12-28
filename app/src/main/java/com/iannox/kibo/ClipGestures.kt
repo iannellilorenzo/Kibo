@@ -22,7 +22,8 @@ internal class ClipGestures(private val view: View, private val listener: Listen
         fun onReleased()
         fun onTap()
         fun onHold()
-        fun onThrown()
+        /** False to have it come back. */
+        fun onThrown(): Boolean
         /** The thrown clip is out of sight. */
         fun onGone()
     }
@@ -88,8 +89,7 @@ internal class ClipGestures(private val view: View, private val listener: Listen
 
     private fun lift(dx: Float) {
         if (gesture == Gesture.SWIPE && abs(dx) >= view.width.coerceAtLeast(1) * 0.35f) {
-            throwAway(toRight = dx > 0)
-            return
+            if (listener.onThrown()) return throwAway(toRight = dx > 0)
         }
         listener.onReleased()
         when (gesture) {
@@ -105,7 +105,6 @@ internal class ClipGestures(private val view: View, private val listener: Listen
     }
 
     private fun throwAway(toRight: Boolean) {
-        listener.onThrown()
         view.animate()
             .translationX(if (toRight) view.width.toFloat() else -view.width.toFloat())
             .alpha(0f)

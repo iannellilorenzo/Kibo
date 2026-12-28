@@ -39,6 +39,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
         addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, KiboPrefs.STICKER_TEXT))
         addGroup(switchRow(R.string.sticker_many, R.string.sticker_many_desc, KiboPrefs.STICKER_MANY))
         addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, KiboPrefs.STICKER_DRAW))
+        addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, KiboPrefs.EMOJI_FAVORITES_ROW))
         addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, KiboPrefs.EMOJI_MIX))
         addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, KiboPrefs.STICKER_SOUND))
         addGroup(

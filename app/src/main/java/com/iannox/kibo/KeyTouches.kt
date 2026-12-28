@@ -49,6 +49,12 @@ internal interface TouchedKeyboard {
     fun perform(action: Int, payload: Int): Boolean
     fun commitText(text: String)
 
+    /** False when it changed nothing. */
+    fun edit(command: EditorCommand): Boolean
+
+    /** The keys move the cursor, and type nothing, while [on]. */
+    fun showTrackpad(on: Boolean)
+
     /** False when no text is selected. */
     fun changeSelectionCase(): Boolean
 
@@ -140,9 +146,11 @@ internal class KeyTouches(
     private var heldTool: ToolAction? = null
     private var swipedTool: ToolAction? = null
     private val gestureHold = PointerHold(timer) {
+        if (heldTool == KeyboardTool.TRACKPAD) return@PointerHold startTrackpad()
         cancel()
         heldTool?.let { keyboard.runGesture(it, held = true) }
     }
+    private val trackpad = KeysTrackpad(keyboard)
     private val gestureSwipe = SwipeUpTracker()
 
     // Holding ?123 opens the numpad; a quick tap still goes to symbols, on release.
@@ -170,6 +178,7 @@ internal class KeyTouches(
 
     fun reloadPreferences(context: Context) {
         gestures = KeyGestures.assigned(context).toList()
+        trackpad.speedPct = KiboPrefs.TRACKPAD_SPEED_PCT.get(context)
         enterHasGesture = gestures.any { (gesture) -> gesture.code == KrustBridge.KEY_ENTER }
         previewEnabled = KiboPrefs.KEY_PREVIEW.get(context)
         swipeUpEnabled = KiboPrefs.SWIPE_UP_ALTERNATE.get(context)
@@ -182,7 +191,16 @@ internal class KeyTouches(
         deleteByWord = KiboPrefs.BACKSPACE_BY_WORD.get(context)
     }
 
+    private fun startTrackpad() {
+        // A search has no lines to go through, and with another finger down since, this is typing.
+        if (keyboard.searching || fingersDown != 1) return
+        val finger = heldKeys.indexOfFirst { it != -1 }
+        cancel()
+        trackpad.start(finger)
+    }
+
     fun down(pointerId: Int, x: Float, y: Float, time: Long) {
+        if (trackpad.isActive) return trackpad.toggleSelecting()
         // A finger landing while another holds a long-press popup releases that one first,
         // as LatinIME does: rolling onto the next key still writes the accent picked.
         if (altKeys.isShowing) writePickedAlternate()
@@ -317,6 +335,7 @@ internal class KeyTouches(
         val pointerId = finger.pointerId
         val x = finger.x
         val y = finger.y
+        if (trackpad.isActive) return trackpad.move(pointerId, x, y)
         gestureHold.move(pointerId, x, y)
         if (pointerId == gestureSwipe.pointerId) {
             for (h in 0 until finger.historySize) gestureSwipe.track(finger.historicalX(h))
@@ -355,6 +374,7 @@ internal class KeyTouches(
     }
 
     fun up(pointerId: Int, x: Float, y: Float, time: Long) {
+        if (trackpad.isActive) return trackpad.lift(pointerId)
         // Read first: writing an alternate may put another page, and another key, in this one's place.
         val key = heldKeys[pointerId]
         val code = keyboard.codeOf(key)
@@ -485,6 +505,7 @@ internal class KeyTouches(
 
     /** Lets go of every finger, writing nothing more. */
     fun cancel() {
+        trackpad.end()
         keyboard.hidePreview()
         altKeys.dismiss()
         cancelLongPress()

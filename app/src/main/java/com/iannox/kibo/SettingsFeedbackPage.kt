@@ -30,6 +30,7 @@ internal fun SettingsActivity.createFeedbackCard(): View {
             titledSection(R.string.gestures, R.string.gestures_desc, topDp = 0),
             *KeyGesture.entries.map(::createGestureRow).toTypedArray()
         )
+        addGroup(sliderRow(R.string.trackpad_speed, R.string.trackpad_speed_desc, KiboPrefs.TRACKPAD_SPEED_PCT, "%", step = 10))
         addGroup(sliderRow(R.string.long_press_delay, R.string.long_press_delay_desc, KiboPrefs.LONG_PRESS_DELAY_MS, "ms"))
         addGroup(sliderRow(R.string.numpad_long_press_delay, R.string.numpad_long_press_delay_desc, KiboPrefs.NUMPAD_LONG_PRESS_MS, "ms"))
         addGroup(sliderRow(R.string.backspace_char_speed, R.string.backspace_char_speed_desc, KiboPrefs.BACKSPACE_CHAR_SPEED_MS, "ms"))
@@ -67,7 +68,7 @@ private fun SettingsActivity.createSoundButtons(): View {
 private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {
     val nothing = getString(R.string.gesture_nothing)
     return tapRow(gesture.title, { KeyGestures.toolOf(this, gesture)?.let { getString(it.title) } ?: nothing }) {
-        val tools = listOf<ToolbarTool?>(null) + KeyGestures.TOOLS
+        val tools = listOf<ToolbarTool?>(null) + KeyGestures.toolsFor(gesture)
         AlertDialog.Builder(this)
             .setTitle(getString(gesture.title))
             .setSingleChoiceItems(

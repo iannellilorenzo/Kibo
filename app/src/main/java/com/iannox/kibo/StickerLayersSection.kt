@@ -59,6 +59,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
             view.addView(StickerLookSection(activity, draft, ask::forTextPhoto).view.below())
         }
         (layer.content as? StickerPhoto)?.let { addPhotoRows(it) }
+        view.addView(shade(layer.shade) { change { copy(shade = it) } }.below())
         view.addView(slider(R.string.layer_opacity, R.string.layer_opacity_desc, HeldValue(10, 100, layer.opacityPct) {
             change { copy(opacityPct = it) }
         }, step = 5, display = { getString(R.string.percent, it) }).below())

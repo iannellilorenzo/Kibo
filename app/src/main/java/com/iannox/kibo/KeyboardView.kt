@@ -34,6 +34,8 @@ class KeyboardView(
     companion object {
         const val SUGGESTION_STRIP_DP = 38
         private const val EARLY_GLIDE_MAX_WAIT_MS = 2_000L
+        /** Faint, as they type nothing meanwhile. */
+        private const val TRACKPAD_ALPHA = 0.35f
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -100,9 +102,14 @@ class KeyboardView(
     private val stickersPanel = StickersPanel(panelHost)
     private val symbolsPanel = SymbolsPanel(panelHost)
 
-    /** The search the keys write in, if one is open. */
-    private val search: PanelSearch?
+    /** What is written in the field, for [finder]; set by the service. */
+    internal var writtenText: WrittenText? = null
+    private val finder = FindReplace(panelHost) { writtenText }
+
+    /** What the keys write in instead of the app, if anything. */
+    private val search: KeysTarget?
         get() = when (panel) {
+            Panel.FIND_REPLACE -> finder
             Panel.EMOJI_SEARCH -> emojiPanel.search
             Panel.CLIPBOARD_SEARCH -> clipboardPanel.search
             Panel.STICKER_SEARCH -> stickersPanel.search
@@ -214,6 +221,8 @@ class KeyboardView(
         override fun click(code: Int) = feedback.click(code)
         override fun perform(action: Int, payload: Int) = onCommand(action, payload)
         override fun commitText(text: String) { onEditorCommand(CommitText(text)) }
+        override fun edit(command: EditorCommand) = onEditorCommand(command)
+        override fun showTrackpad(on: Boolean) = grid.forEach { key, _ -> if (on) key.alpha *= TRACKPAD_ALPHA else key.alpha /= TRACKPAD_ALPHA }
         // Not in a password, whose dots would not show the change.
         override fun changeSelectionCase() =
             !panel.isSearch && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
@@ -310,6 +319,8 @@ class KeyboardView(
     }
 
     private fun switchPanel(target: Panel) {
+        // Not when the field is another one, where the place found would be anywhere.
+        if (panel == Panel.FIND_REPLACE && target != panel) finder.finish()
         if (setPanel(target)) renderSoon()
     }
 
@@ -478,6 +489,7 @@ class KeyboardView(
         panel == Panel.EMOJI_SEARCH -> R.string.search_emoji
         panel == Panel.CLIPBOARD_SEARCH -> R.string.search_clipboard
         panel == Panel.STICKER_SEARCH -> R.string.search_stickers
+        panel == Panel.FIND_REPLACE -> R.string.tool_find_replace
         layoutMode == KrustBridge.LAYOUT_SYMBOLS -> R.string.symbols
         layoutMode == KrustBridge.LAYOUT_SYMBOLS_ALT -> R.string.more_symbols
         layoutMode == KrustBridge.LAYOUT_NUMPAD -> R.string.numpad
@@ -501,6 +513,8 @@ class KeyboardView(
 
     private fun toolsOn(code: Int, held: Boolean) =
         KeyGestures.assigned(context).filterKeys { it.code == code && it.isHold == held }.values
+            // Nothing a screen reader could hold.
+            .filter { it.action != KeyboardTool.TRACKPAD }
 
     /** Two quick taps lock Shift, after one more where a capital was already due: too fast to ask of a screen reader. */
     private fun lockShift(key: View) = repeat(3) {
@@ -629,6 +643,7 @@ class KeyboardView(
         KeyboardTool.EMOJI -> panel == Panel.EMOJI
         KeyboardTool.STICKERS -> panel == Panel.STICKERS
         KeyboardTool.SYMBOLS -> panel == Panel.SYMBOLS
+        KeyboardTool.FIND_REPLACE -> panel == Panel.FIND_REPLACE
         KeyboardTool.ONE_HANDED -> oneHanded.enabled
         KeyboardTool.FLOATING -> floating
         KeyboardTool.INCOGNITO -> KiboPrefs.isIncognito(context)
@@ -642,6 +657,10 @@ class KeyboardView(
             KeyboardTool.STICKERS -> togglePanel(Panel.STICKERS, haptic)
             KeyboardTool.SYMBOLS -> togglePanel(Panel.SYMBOLS, haptic)
             KeyboardTool.CLIPBOARD -> togglePanel(Panel.CLIPBOARD, haptic)
+            KeyboardTool.FIND_REPLACE -> {
+                if (panel != Panel.FIND_REPLACE) finder.start()
+                togglePanel(Panel.FIND_REPLACE, haptic)
+            }
             is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
             is KeyboardTool -> {
                 triggerHaptic(haptic)

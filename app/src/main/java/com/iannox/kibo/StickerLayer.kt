@@ -2,6 +2,7 @@ package com.iannox.kibo
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -20,7 +21,8 @@ internal data class StickerLayer(
     val opacityPct: Int = 100,
     val timing: Timing = Timing(),
     /** Null if it stays where it is. */
-    val travel: Travel? = null
+    val travel: Travel? = null,
+    val shade: StickerShade? = null
 ) {
     sealed interface Content {
         /** Whether no part of it goes past the edges of the sticker: 0 and 1 are then against them. */
@@ -253,7 +255,13 @@ internal data class StickerLayer(
         canvas.rotate(angle)
         val opacity = opacityPct / 100f * (if (timing.entrance == Entrance.FADE) shown else 1f)
         if (opacity < 1) canvas.saveLayerAlpha(null, (opacity * 255).roundToInt())
-        laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment), timing.entrance, shown)
+        fun drawContent(canvas: Canvas) = laid.draw(canvas, if (moment == null) 0 else timing.agedAt(moment), timing.entrance, shown)
+        if (shade == null) drawContent(canvas) else {
+            // Letters on their way in go past the box that holds them.
+            val right = laid.width / 2 + laid.padding * 2
+            val bottom = laid.height / 2 + laid.padding * 2
+            shade.draw(canvas, RectF(-right, -bottom, right, bottom), sqrt(width * height) * 0.3f, angle, ::drawContent)
+        }
         canvas.restoreToCount(saved)
     }
 

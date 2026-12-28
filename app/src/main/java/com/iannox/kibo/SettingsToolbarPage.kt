@@ -19,7 +19,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
         alpha = 0.7f
         setPadding(0, 0, 0, dp(10))
     }
-    val tools = createToolList()
+    val tools = createToolLists()
 
     lateinit var sharedRow: View
     fun refreshRows() {
@@ -49,9 +49,39 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
     )
 }
 
+/** The tools of all the apps, and of each one that has its own. */
+private fun SettingsActivity.createToolLists(): LinearLayout {
+    val content = column()
+    fun show(app: String?) {
+        val apps = ToolbarConfig.apps(this)
+        content.removeAllViews()
+        evenRows(
+            listOf(choiceButton(getString(R.string.toolbar_everywhere), app == null) { show(null) }) +
+                apps.map { choiceButton(appName(it), it == app) { show(it) } } +
+                choiceButton(getString(R.string.toolbar_add_app), picked = false) {
+                    pickApp(R.string.toolbar_add_app, first = apps) {
+                        // It starts from what it showed until now.
+                        if (it !in ToolbarConfig.apps(this)) ToolbarConfig.save(this, ToolbarConfig.items(this), it)
+                        show(it)
+                    }
+                }
+        ).forEach(content::addView)
+        content.addView(rowSubtitle(
+            if (app == null) getString(R.string.toolbar_everywhere_desc) else getString(R.string.toolbar_app_desc, appName(app)), bottomDp = 10
+        ))
+        content.addView(createToolList(app))
+        if (app != null) content.addView(actionButton(getString(R.string.toolbar_forget_app), accent = false) {
+            ToolbarConfig.forget(this, app)
+            show(null)
+        })
+    }
+    show(null)
+    return content
+}
+
 /** Every tool, to turn on or off and to drag into place. */
-private fun SettingsActivity.createToolList(): LinearLayout {
-    val items = ToolbarConfig.items(this)
+private fun SettingsActivity.createToolList(app: String?): LinearLayout {
+    val items = ToolbarConfig.items(this, app)
     val list = column()
     val reorder = DragReorder(
         list = list,
@@ -62,10 +92,10 @@ private fun SettingsActivity.createToolList(): LinearLayout {
         },
         onMoved = { from, to ->
             items.add(to, items.removeAt(from))
-            ToolbarConfig.save(this, items)
+            ToolbarConfig.save(this, items, app)
         }
     )
-    for (item in items) list.addView(createToolRow(item, items, reorder))
+    for (item in items) list.addView(createToolRow(item, reorder) { ToolbarConfig.save(this, items, app) })
     reorder.describePlaces()
     return list
 }
@@ -75,7 +105,7 @@ private fun SettingsActivity.toolRowBackground(lifted: Boolean) =
         if (lifted) setStroke(dp(2), uiColor(R.color.key_enter_bg))
     }
 
-private fun SettingsActivity.createToolRow(item: ToolbarItem, items: List<ToolbarItem>, reorder: DragReorder) = row {
+private fun SettingsActivity.createToolRow(item: ToolbarItem, reorder: DragReorder, onToggled: () -> Unit) = row {
     val name = getString(item.tool.title)
     background = toolRowBackground(lifted = false)
     setPadding(dp(6), dp(6), dp(10), dp(6))
@@ -99,7 +129,7 @@ private fun SettingsActivity.createToolRow(item: ToolbarItem, items: List<Toolba
         buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
         setOnCheckedChangeListener { _, isChecked ->
             item.enabled = isChecked
-            ToolbarConfig.save(context, items)
+            onToggled()
         }
     })
 }

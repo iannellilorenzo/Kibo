@@ -123,7 +123,8 @@ class KiboImeService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        editHistory.onSelectionUpdate(newSelStart, newSelEnd)
+        // Selected backwards with the arrows, its ends come across.
+        editHistory.onSelectionUpdate(minOf(newSelStart, newSelEnd), maxOf(newSelStart, newSelEnd))
         offerFormatting()
         followWrittenSoon(now = newSelStart == 0 && newSelEnd == 0)
         // A silent field reads as an empty one, and the word being written would be forgotten.
@@ -225,6 +226,7 @@ class KiboImeService : InputMethodService() {
         view.glideContextProvider = { initialCharCommitted -> writer.previousWord(if (initialCharCommitted) 1 else 0) }
 
         view.onServiceTool = ::run
+        view.writtenText = writtenText
         view.setFieldKind(fieldKind)
         view.onRevertAutoCorrect = { writer.revertCorrection() }
         view.onDismissAutoCorrectRevert = writer::dismissCorrection
@@ -358,6 +360,34 @@ class KiboImeService : InputMethodService() {
             // Emptied by the user, who has Undo for it.
             editHistory.isTextOurs -> textRecovery.forget(field)
             !offeringLost -> textRecovery.onEmptied(field)
+        }
+    }
+
+    private val writtenText = object : WrittenText {
+        override fun read(): WrittenText.Part? {
+            val ic = connection?.takeIf { fieldKind != FieldKind.PASSWORD } ?: return null
+            val selection = TextSelection.of(ic, editHistory.selection) ?: return null
+            val before = ic.getTextBeforeCursor(MAX_READ, 0) ?: return null
+            val after = ic.getTextAfterCursor(MAX_READ, 0) ?: return null
+            val selected = ic.getSelectedText(0) ?: ""
+            // An editor that hands over only part of a long selection would have the rest in the wrong place.
+            if (selected.length != selection.end - selection.start) return null
+            return WrittenText.Part("$before$selected$after", selection.start - before.length, selection)
+        }
+
+        override fun select(start: Int, end: Int) {
+            connection?.setSelection(start, end)
+        }
+
+        override fun replace(start: Int, current: String, text: String): Boolean = write {
+            val ic = connection ?: return@write false
+            writer.interrupt()
+            cursorEditor.stopSelecting()
+            ic.setSelection(start, start + current.length)
+            if (ic.getSelectedText(0)?.toString() != current) return@write false
+            ic.commitText(text, 1)
+            writer.onPasted()
+            true
         }
     }
 
@@ -558,8 +588,8 @@ class KiboImeService : InputMethodService() {
     }
 
     /**
-     * What a hardware keyboard sends for undo (Ctrl+Z) and redo (Ctrl+Shift+Z): Chrome, WebViews
-     * and Android's text fields all take it, once Kibo's own history has nothing left.
+     * What a hardware keyboard sends, as for undo (Ctrl+Z) and redo (Ctrl+Shift+Z): Chrome, WebViews
+     * and Android's text fields all take those, once Kibo's own history has nothing left.
      */
     private fun sendCtrlShortcut(ic: InputConnection, keyCode: Int, shift: Boolean): Boolean {
         val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
@@ -575,6 +605,10 @@ class KiboImeService : InputMethodService() {
         return when (command) {
             ChangeCase -> false
             is EditorTool -> perform(ic, command)
+            StopSelecting -> {
+                cursorEditor.stopSelecting()
+                true
+            }
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> {
                 cursorEditor.stopSelecting()
@@ -602,6 +636,8 @@ class KiboImeService : InputMethodService() {
         EditorTool.WORD_RIGHT -> cursorEditor.moveByWord(ic, forward = true)
         EditorTool.LINE_START -> cursorEditor.moveToLineEdge(ic, toEnd = false)
         EditorTool.LINE_END -> cursorEditor.moveToLineEdge(ic, toEnd = true)
+        EditorTool.LINE_UP -> takesLines() && cursorEditor.moveByLine(ic, down = false)
+        EditorTool.LINE_DOWN -> takesLines() && cursorEditor.moveByLine(ic, down = true)
         EditorTool.TOGGLE_SELECT -> cursorEditor.toggleSelecting(ic)
         EditorTool.SELECT_WORD -> cursorEditor.selectWord(ic)
         EditorTool.SELECT_ALL -> cursorEditor.selectAll(ic)
@@ -617,6 +653,21 @@ class KiboImeService : InputMethodService() {
             cursorEditor.stopSelecting()
             cursorEditor.deleteCharAfter(ic)
         }
+        EditorTool.BOLD -> format(ic, TextFormat.Style.BOLD, KeyEvent.KEYCODE_B)
+        EditorTool.ITALIC -> format(ic, TextFormat.Style.ITALIC, KeyEvent.KEYCODE_I)
+        EditorTool.STRIKETHROUGH -> format(ic, TextFormat.Style.STRIKETHROUGH, KeyEvent.KEYCODE_X, shift = true)
+    }
+
+    /** In a field of one line an arrow goes elsewhere, as to the addresses a browser suggests. */
+    private fun takesLines(): Boolean {
+        val lines = EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE or EditorInfo.TYPE_TEXT_FLAG_IME_MULTI_LINE
+        return (currentInputEditorInfo?.inputType ?: 0) and lines != 0
+    }
+
+    /** With the marks the app reads, or else with the [shortcut] a hardware keyboard has for it. */
+    private fun format(ic: InputConnection, style: TextFormat.Style, shortcut: Int, shift: Boolean = false): Boolean {
+        val marks = TextFormat.marksOf(currentInputEditorInfo?.packageName) ?: return sendCtrlShortcut(ic, shortcut, shift)
+        return cursorEditor.formatWord(ic, marks, style)
     }
 
     /** False when the app takes no images: the clipboard panel says so on the tile that was tapped. */

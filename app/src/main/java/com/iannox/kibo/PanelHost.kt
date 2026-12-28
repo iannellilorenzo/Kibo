@@ -19,10 +19,13 @@ internal enum class Panel {
     /** The letter keys stay, typing into the search instead of the app. */
     EMOJI_SEARCH,
     CLIPBOARD_SEARCH,
-    STICKER_SEARCH;
+    STICKER_SEARCH,
+
+    /** The same, for what is written in the app. */
+    FIND_REPLACE;
 
     val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS
-    val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH
+    val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE
 }
 
 /** What the panels and the toolbar may ask of the keyboard that shows them. */

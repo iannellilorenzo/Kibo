@@ -28,7 +28,8 @@ class StickerProjectTest {
             turn = StickerTurn(3, mirrored = true),
             tone = StickerTone(StickerTone.Filter.SEPIA, 10, -20, 30),
             borderPct = 4, borderColor = 0xFF112233.toInt(), background = 0xFFFFFFFF.toInt(),
-            frame = StickerFrame(StickerFrame.Kind.STAMP, 0xFF445566.toInt(), 8)
+            frame = StickerFrame(StickerFrame.Kind.STAMP, 0xFF445566.toInt(), 8),
+            shade = StickerShade(StickerShade.Kind.RELIEF, 0xFF778899.toInt(), 300, 12, 0, 45)
         )
         val project = reopened(design)
         assertEquals(design, project.design)
@@ -56,7 +57,7 @@ class StickerProjectTest {
         val timing = StickerLayer.Timing(10, 60, StickerLayer.Entrance.SPIN, leavesToo = true, entranceMs = 1400)
         val photo = StickerPhoto(LayerPicture(byteArrayOf(1, 2, 3)), StickerPhoto.Kind.VIDEO, StickerDesign(borderPct = 2), speedPct = 50)
         val travel = Travel(0.7f, 0.1f, Travel.Way.BOUNCING, bendPct = -20, bounces = 5, takesPct = 60, returns = true)
-        val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing, travel)
+        val layer = StickerLayer(photo, 0.2f, 0.8f, 170, -30f, 55, timing, travel, StickerShade(StickerShade.Kind.GLOW))
         val again = reopened(StickerDesign(layers = listOf(layer))).design.layers.single()
         val content = again.content as StickerPhoto
         assertArrayEquals(photo.picture.file, content.picture.file)
@@ -91,6 +92,7 @@ class StickerProjectTest {
         assertEquals("millions of them", false, sound(StickerDesign(effect = snow.copy(amount = 5_000_000))))
         assertEquals("of no color", false, sound(StickerDesign(effect = snow.copy(colors = emptyList()))))
         assertEquals(false, sound(StickerDesign(effect = snow.copy(speedPct = 0))))
+        assertEquals(false, sound(StickerDesign(shade = StickerShade(StickerShade.Kind.SHADOW, softPct = 4_000))))
     }
 
     @Test

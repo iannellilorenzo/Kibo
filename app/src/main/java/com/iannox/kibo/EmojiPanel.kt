@@ -27,11 +27,13 @@ internal class EmojiPanel(private val host: PanelHost) {
     private fun dp(value: Int) = context.dp(value)
     private var variantPopup: PopupWindow? = null
     private val mixer = EmojiMixer(host) { switchTo(mixing = false) }
+    private val favorites = EmojiFavoritesRow(host)
     private var content: FrameLayout? = null
 
     val search = PanelSearch(host, Panel.EMOJI, R.string.search_emoji, R.string.back_to_emoji, ::addResults)
 
     private fun commit(emoji: String) {
+        if (favorites.takes(emoji)) return
         if (host.perform(CommitText(emoji))) KiboPrefs.recordRecentEmoji(context, emoji)
     }
 
@@ -83,6 +85,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val (scroller, tabs) = scrolled(grid, sections)
         if (KiboPrefs.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
         return context.column {
+            if (KiboPrefs.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
             addView(scroller, LayoutParams(MATCH, 0, 1f))
             addView(host.panelBar(tabs, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
         }
@@ -214,6 +217,7 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun openSearch() {
         dismissVariants()
+        favorites.stopWriting()
         search.start()
         // Parsed while the first letters are typed, not on the first keystroke.
         EmojiData.preload(context, KiboPrefs.getActiveLanguage(context))

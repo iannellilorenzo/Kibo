@@ -5,7 +5,10 @@ sealed interface ToolAction
 
 /** Tools the keyboard carries out itself, without touching the text field. */
 enum class KeyboardTool : ToolAction {
-    CLIPBOARD, EMOJI, STICKERS, SYMBOLS, VOICE, ONE_HANDED, FLOATING, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD
+    CLIPBOARD, EMOJI, STICKERS, SYMBOLS, VOICE, ONE_HANDED, FLOATING, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
+    FIND_REPLACE,
+    /** Only while a key is held: see [KeysTrackpad]. */
+    TRACKPAD
 }
 
 /** What the keyboard asks KiboImeService to do to the text field. */
@@ -21,14 +24,22 @@ enum class EditorTool(val repeats: Boolean = false) : EditorCommand, ToolAction 
     WORD_RIGHT,
     LINE_START,
     LINE_END,
+    LINE_UP(repeats = true),
+    LINE_DOWN(repeats = true),
     TOGGLE_SELECT,
     SELECT_WORD,
     SELECT_ALL,
     CUT,
     COPY,
     PASTE,
-    FORWARD_DELETE(repeats = true)
+    FORWARD_DELETE(repeats = true),
+    BOLD,
+    ITALIC,
+    STRIKETHROUGH
 }
+
+/** The next moves of the cursor select no more; what is selected stays so. */
+data object StopSelecting : EditorCommand
 
 /** Text that replaces the selection: an emoji, a long-press alternative, a clip. */
 data class CommitText(val text: String) : EditorCommand

@@ -278,6 +278,9 @@ object KiboPrefs {
     /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
     val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.LAYOUT)
 
+    /** Whether the [EmojiFavorites] are over the emoji grid. */
+    val EMOJI_FAVORITES_ROW = bool("emoji_favorites_row", true, SettingsGroup.LAYOUT)
+
     /** Whether two emoji can be put together into a sticker, on an [EmojiMixer]. */
     val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.LAYOUT)
 
@@ -570,7 +573,7 @@ object KiboPrefs {
         settings.filter { it.portable }.associate { it.key to it.type } +
             SettingsGroup.entries.associate { it.lockKey to 'b' } +
             (CustomLayouts.storedIn + listOf(
-                ToolbarConfig.KEY, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, KeyEffects.KEY, GlideTrails.KEY, Symbols.KEY_FAVORITES,
+                ToolbarConfig.KEY, ToolbarConfig.KEY_BY_APP, KeyGestures.KEY, OwnThemes.KEY, KeyLights.KEY, KeyEffects.KEY, GlideTrails.KEY, Symbols.KEY_FAVORITES, EmojiFavorites.KEY,
                 KEY_SWIPE_UP_CHOICES, KEY_AUTO_PAIRS, KEY_RECENT_COLORS, KEY_INK_EMOJI,
                 KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT,
                 PerApp.KEY_INCOGNITO_APPS, PerApp.KEY_THEMES
@@ -658,6 +661,9 @@ object KiboPrefs {
 
     val BACKSPACE_WORD_SPEED_MS = int("backspace_word_speed_ms", 90, 40..250, SettingsGroup.FEEDBACK)
 
+    /** How far the cursor goes for a finger on the [KeysTrackpad]. */
+    val TRACKPAD_SPEED_PCT = int("trackpad_speed_pct", 100, 50..250, SettingsGroup.FEEDBACK)
+
     val LONG_PRESS_DELAY_MS = int("long_press_delay_ms", 220, 50..300, SettingsGroup.FEEDBACK)
 
     val NUMPAD_LONG_PRESS_MS = int("numpad_long_press_ms", 280, 100..600, SettingsGroup.FEEDBACK)
@@ -685,7 +691,7 @@ object KiboPrefs {
         settings.filter { it.group == group }.map { it.key } + when (group) {
             SettingsGroup.APPEARANCE -> listOf(KEY_SWIPE_UP_CHOICES, KeyLights.KEY, KeyEffects.KEY, PerApp.KEY_THEMES)
             SettingsGroup.LAYOUT -> CustomLayouts.storedIn
-            SettingsGroup.TOOLBAR -> listOf(ToolbarConfig.KEY)
+            SettingsGroup.TOOLBAR -> listOf(ToolbarConfig.KEY, ToolbarConfig.KEY_BY_APP)
             SettingsGroup.TYPING -> listOf(KEY_AUTO_PAIRS)
             SettingsGroup.GLIDE -> listOf(
                 GlideTrails.KEY, KEY_GLIDE_CALIBRATION, KEY_GLIDE_CALIBRATION_RESULT, KEY_GLIDE_TUNED_AT, KEY_GLIDE_TUNED_AUTO
@@ -707,6 +713,10 @@ object KiboPrefs {
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
     val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
 
+    /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
+    val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)
+    val CLIPBOARD_JOINTS = listOf("\n", " ", ", ")
+
     val CLIPBOARD_MAX_ITEMS = int("clipboard_max_items", 20, 1..50, SettingsGroup.CLIPBOARD, onChange = trimClipboard)
 
     val CLIPBOARD_TTL_MINUTES = int(
@@ -717,8 +727,9 @@ object KiboPrefs {
         onChange = trimClipboard
     )
 
+    /** Whether it tells for how long clips are kept. */
     fun isClipboardTtlKey(key: String?): Boolean =
-        key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key
+        key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
 
     val CLIPBOARD_PINNED_TTL_MINUTES = int(
         "clipboard_pinned_ttl_minutes",

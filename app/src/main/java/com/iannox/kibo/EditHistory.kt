@@ -392,14 +392,17 @@ class RecordingInputConnection(
     }
 
     override fun setSelection(start: Int, end: Int): Boolean {
-        history.onSetSelection(start, end)
+        // Given across when the first end is the one to move.
+        history.onSetSelection(minOf(start, end), maxOf(start, end))
         release()
         return super.setSelection(start, end)
     }
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         release()
-        if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(event.keyCode)) {
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN) history.onSelectionUnknown()
+        } else if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(event.keyCode)) {
             // A plain Enter in a multi-line field is a new line; what other keys do is the editor's to tell.
             when (event.keyCode.takeIf { event.hasNoModifiers() }) {
                 KeyEvent.KEYCODE_ENTER -> history.onCommit(target, "\n", 1)

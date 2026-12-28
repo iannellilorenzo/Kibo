@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.view.KeyEvent
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -114,5 +115,49 @@ class CursorEditorTest {
         val bold = field.toString()
         editor.moveByWord(field, forward = false)
         assertEquals("$bold then a word left", "[one *two*]", field.toString())
+    }
+
+    /** Counts the keys pressed, and keeps the ends of the selection as they were given. */
+    private class Pressed(private val field: FakeTextField) : InputConnection by field {
+        var keys = 0
+        val selections = ArrayList<Pair<Int, Int>>()
+
+        override fun sendKeyEvent(event: KeyEvent?): Boolean {
+            keys++
+            return true
+        }
+
+        override fun setSelection(start: Int, end: Int): Boolean {
+            selections += start to end
+            return field.setSelection(minOf(start, end), maxOf(start, end))
+        }
+    }
+
+    @Test
+    fun anArrowNeverLeavesTheField() {
+        val atEnd = Pressed(FakeTextField("one\ntwo|").apply { extracts = true })
+        assertFalse(editor.moveByLine(atEnd, down = true))
+        assertEquals(0, atEnd.keys)
+        assertTrue(editor.moveByLine(atEnd, down = false))
+        assertEquals("pressed and let go", 2, atEnd.keys)
+    }
+
+    @Test
+    fun aSelectionMadeBackwardsGoesOnToOtherLines() {
+        val field = Pressed(FakeTextField("one\ntwo|").apply { extracts = true })
+        editor.toggleSelecting(field)
+        editor.moveBy(field, -2)
+        field.selections.clear()
+        assertTrue(editor.moveByLine(field, down = false))
+        assertEquals("the end that moves comes second", listOf(7 to 5), field.selections)
+    }
+
+    @Test
+    fun theWordAtTheCursorIsFormattedWithNoneSelected() {
+        val field = FakeTextField("one tw|o three").apply { extracts = true }
+        assertTrue(editor.formatWord(field, TextFormat.Marks("*", "_", "~"), TextFormat.Style.BOLD))
+        assertEquals("one *two*| three", field.toString())
+        assertFalse(editor.selecting)
+        assertFalse(editor.formatWord(FakeTextField("|"), TextFormat.Marks("*", "_", "~"), TextFormat.Style.BOLD))
     }
 }

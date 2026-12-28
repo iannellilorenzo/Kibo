@@ -33,6 +33,7 @@ class ClipActionTest {
         finds("Piazza del Duomo, Milano", "Piazza del Duomo, Milano.".dropLast(1))
         finds("Corso Vittorio Emanuele II 5, Torino", "Sede: Corso Vittorio Emanuele II 5, Torino")
         finds("viale dell'Industria 40")
+        finds("Via Roma 12, S. Donato Milanese", "Via Roma 12, S. Donato Milanese. Vieni")
         finds("Via 25 Aprile 7")
         finds("Via Roma 1 00100 Roma", "Via Roma 1\n00100 Roma")
         finds("10 Downing Street, London", "Come to 10 Downing Street, London")

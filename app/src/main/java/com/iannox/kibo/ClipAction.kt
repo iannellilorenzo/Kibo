@@ -45,7 +45,9 @@ internal data class ClipAction(val kind: Kind, val target: String) {
 internal object Addresses {
     private const val MAX_CHARS_READ = 4_000
     private const val NAME = "\\p{Lu}[\\p{L}'’.]*"
-    private const val CITY = "$NAME(?:[ ]$NAME){0,2}(?: \\([A-Z]{2}\\))?"
+    // "S. Donato", but not the start of the next sentence.
+    private const val CITY_NAME = "\\p{Lu}(?:[\\p{L}'’]+|\\.)"
+    private const val CITY = "$CITY_NAME(?: $CITY_NAME){0,2}(?: \\([A-Z]{2}\\))?"
     private const val LINKING = "(?:(?:di|da|de|dei|del|della|delle|degli|dello|e) |d['’]|dell['’])*"
 
     // "Via Mario" may be how something was sent: a number, a postal code or a city makes it a place.

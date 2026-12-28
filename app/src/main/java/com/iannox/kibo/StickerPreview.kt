@@ -11,8 +11,11 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * The sticker [draft] will be. A finger moves the layer it is on, or else the picture under a frame; two of them
@@ -38,6 +41,7 @@ internal class StickerPreview(
         set(value) {
             field = value
             drawn = null
+            moments = null
             movingScale = if (value == null) 1f else minOf(1f, MAX_MOVING_PX / maxOf(value.width, value.height))
             picture = value?.let {
                 Bitmap.createBitmap((it.width * movingScale).toInt().coerceAtLeast(1), (it.height * movingScale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -62,6 +66,9 @@ internal class StickerPreview(
         strokeWidth = context.dp(3).toFloat()
         color = context.uiColor(R.color.key_enter_bg)
     }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.uiColor(R.color.key_enter_text) }
+    /** How much the text picked is, while a finger bends it; null while none does. */
+    private var bent: Float? = null
     private val dots = DashPathEffect(floatArrayOf(1f, context.dp(8).toFloat()), 0f)
     private val xs = SampleBuffer(256)
     private val ys = SampleBuffer(256)
@@ -107,9 +114,37 @@ internal class StickerPreview(
         if (draft.arranging) return drawCell(canvas, picture)
         val picked = draft.design.layers.getOrNull(draft.picked)
         if (picked == null || draft.inking) return
-        if (moment != null && picked.travel != null) return drawTravel(canvas, picked)
-        if (moment != null && picked.timing.shownAt(moment) == 0f) drawFaint(canvas, picked)
-        picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+        if (moment != null && picked.travel != null) drawTravel(canvas, picked)
+        else {
+            if (moment != null && picked.timing.shownAt(moment) == 0f) drawFaint(canvas, picked)
+            picked.drawFrame(canvas, stickerWidth, stickerHeight, linePaint)
+        }
+        drawHandle(canvas, picked)
+    }
+
+    /** What a finger bends a text by; null for what has no curve. */
+    private fun handleOf(layer: StickerLayer): Pair<Float, Float>? {
+        val curve = (layer.content as? StickerText)?.curve
+        if (curve == null || curve == TextBend.Curve.NONE) return null
+        return layer.handle(stickerWidth, stickerHeight, middleOf(layer))
+    }
+
+    private fun middleOf(layer: StickerLayer) =
+        if (draft.arriving && draft.motion != null) layer.arrival(stickerWidth, stickerHeight) else layer.center(stickerWidth, stickerHeight)
+
+    private fun isOnHandle(event: MotionEvent, layer: StickerLayer): Boolean {
+        val (x, y) = handleOf(layer) ?: return false
+        val (middleX, middleY) = middleOf(layer)
+        // A small text has to be left some room to be dragged by.
+        val reach = (hypot(x - middleX, y - middleY) / 2).coerceIn(context.dp(12).toFloat(), context.dp(24).toFloat())
+        return hypot(stickerX(event.x) - x, stickerY(event.y) - y) < reach
+    }
+
+    private fun drawHandle(canvas: Canvas, layer: StickerLayer) {
+        val (x, y) = handleOf(layer) ?: return
+        val radius = context.dp(9).toFloat()
+        canvas.drawCircle(x, y, radius, handlePaint)
+        canvas.drawCircle(x, y, radius, linePaint)
     }
 
     /** A line around the picture of a collage being changed. */
@@ -199,6 +234,15 @@ internal class StickerPreview(
                 if (cell < 0) return super.onTouchEvent(event)
                 draft.touchCell(cell)
             }
+            val picked = draft.design.layers.getOrNull(draft.picked)?.takeIf { !draft.inking }
+            if (picked != null && isOnHandle(event, picked)) {
+                val text = picked.content as StickerText
+                bent = if (text.curve == TextBend.Curve.RING) abs(text.bendPct).toFloat() else text.bendPct.toFloat()
+                lastX = event.x
+                lastY = event.y
+                parent.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
             val draws = draft.drawing || draft.inking || draft.arranging
             held = if (draws) -1 else layerUnder(event)
             if (!draws && held < 0 && draft.picked < 0 && draft.design.cut !is StickerCut.Frame) return super.onTouchEvent(event)
@@ -207,6 +251,10 @@ internal class StickerPreview(
             if (held >= 0 && held != draft.picked) onPick(held)
             // Of its two ends, the one already chosen if they are both there.
             else if (held >= 0 && !isAt(event, draft.arriving) && isAt(event, !draft.arriving)) draft.arriving = !draft.arriving
+        }
+        if (bent != null) {
+            bend(event)
+            return true
         }
         when {
             // Another finger may have chosen to move the drawing: this one would make it jump.
@@ -242,6 +290,25 @@ internal class StickerPreview(
         val layer = draft.design.layers.getOrNull(draft.picked) ?: return false
         val place = if (arrival && draft.motion != null) layer.arrival(stickerWidth, stickerHeight) else layer.center(stickerWidth, stickerHeight)
         return layer.isUnder(stickerX(event.x), stickerY(event.y), stickerWidth, stickerHeight, context.dp(10).toFloat(), place)
+    }
+
+    /** Up bends it up, as the text itself has it if it is turned. */
+    private fun bend(event: MotionEvent) {
+        val layer = draft.design.layers.getOrNull(draft.picked)
+        if (layer != null && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            val turned = layer.angle * PI.toFloat() / 180
+            val up = (event.x - lastX) * sin(turned) - (event.y - lastY) * cos(turned)
+            val now = (bent!! + up / stickerHeight * 200).coerceIn(-100f, 100f)
+            bent = now
+            draft.changeLayer(draft.picked) { copy(content = (content as? StickerText)?.bent(now) ?: content) }
+        } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            bent = null
+            onSettled()
+        }
+        // The finger that stays is not where the other one was.
+        val finger = if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex == 0) 1 else 0
+        lastX = event.getX(finger)
+        lastY = event.getY(finger)
     }
 
     private fun drag(event: MotionEvent) {

@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -61,6 +62,7 @@ internal class StickerProject(
             .put("filter", design.tone.filter.name).put("brightness", design.tone.brightness)
             .put("contrast", design.tone.contrast).put("saturation", design.tone.saturation)
             .put("borderPct", design.borderPct).put("borderColor", design.borderColor).put("background", design.background)
+            .put("frameKind", design.frame?.kind?.name).put("frameColor", design.frame?.color).put("framePct", design.frame?.sizePct)
 
         private fun readDesign(of: JSONObject) = StickerDesign(
             cut = readCut(of.getJSONObject("cut")),
@@ -70,7 +72,8 @@ internal class StickerProject(
             ),
             borderPct = of.getInt("borderPct"),
             borderColor = of.getInt("borderColor"),
-            background = of.getInt("background")
+            background = of.getInt("background"),
+            frame = if (of.has("frameKind")) StickerFrame(StickerFrame.Kind.valueOf(of.getString("frameKind")), of.getInt("frameColor"), of.getInt("framePct")) else null
         )
 
         private fun write(cut: StickerCut) = when (cut) {
@@ -103,6 +106,7 @@ internal class StickerProject(
                 when (val content = layer.content) {
                     is StickerText -> put("written", content.written).put("isEmoji", content.isEmoji).put("font", content.look.font)
                         .put("color", content.look.color).put("style", content.look.style.name).put("edge", content.look.edge).put("caps", content.look.caps)
+                        .put("curve", content.curve.name).put("bendPct", content.bendPct)
                     is StickerPhoto ->
                         put("picture", picture).put("kind", content.kind.name).put("speedPct", content.speedPct).put("design", write(content.design))
                     is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
@@ -160,10 +164,13 @@ internal class StickerProject(
             val look = StickerText.Look(
                 font, typeface(font), of.getInt("color"), StickerText.Style.valueOf(of.getString("style")), of.getInt("edge"), of.getBoolean("caps")
             )
-            return StickerText(of.getString("written"), look, of.getBoolean("isEmoji"))
+            // Until 0.69.0 they were all straight.
+            val curve = TextBend.Curve.valueOf(of.optString("curve", TextBend.Curve.NONE.name))
+            return StickerText(of.getString("written"), look, of.getBoolean("isEmoji"), curve, of.optInt("bendPct", 50))
         }
 
-        private fun isSound(design: StickerDesign) = design.borderPct in 0..10 && design.turn.quarters in 0..3 &&
+        private fun isSound(design: StickerDesign) = design.borderPct in StickerDesign.BORDERS_PCT &&
+            design.frame?.let { it.sizePct in StickerFrame.SIZES_PCT } != false && design.turn.quarters in 0..3 &&
             design.tone.run { listOf(brightness, contrast, saturation) }.all { it in -100..100 } && when (val cut = design.cut) {
                 StickerCut.Whole -> true
                 is StickerCut.Frame -> cut.x in 0f..1f && cut.y in 0f..1f && cut.zoom in 1f..StickerCut.MAX_ZOOM
@@ -176,7 +183,8 @@ internal class StickerProject(
             layer.timing.run { fromPct in 0..100 && lengthPct in 1..100 && entranceMs in 1..StickerClip.MAX_MS } &&
             layer.travel?.run { x in -10f..10f && y in -10f..10f && bendPct in -100..100 && bounces in Travel.BOUNCES && takesPct in 1..100 } != false &&
             when (val content = layer.content) {
-                is StickerText -> content.written.length <= StickerText.MAX_LENGTH
+                is StickerText -> content.written.length <= StickerText.MAX_LENGTH && content.bendPct in -100..100 &&
+                    (content.curve != TextBend.Curve.RING || abs(content.bendPct) >= TextBend.MIN_RING_PCT)
                 is StickerPhoto -> content.speedPct in 0..200 && isSound(content.design)
                 is StickerDrawing -> isNear(content.middleX) && isNear(content.middleY) && content.strokes.all(::isSound)
             }

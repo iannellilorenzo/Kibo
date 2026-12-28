@@ -278,7 +278,7 @@ object KiboPrefs {
     val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.LAYOUT)
 
     // How a sticker is made, picked where it is: no page of settings to reset holds them.
-    val STICKER_BORDER_PCT = int("sticker_border_pct", 0, 0..10, group = null)
+    val STICKER_BORDER_PCT = int("sticker_border_pct", 0, StickerDesign.BORDERS_PCT, group = null)
     val STICKER_BORDER_COLOR = int("sticker_border_color", 0xFFFFFFFF.toInt(), group = null)
     /** 0 for none. */
     val STICKER_BACKGROUND = int("sticker_background", 0, group = null)

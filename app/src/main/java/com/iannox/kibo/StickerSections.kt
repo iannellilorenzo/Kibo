@@ -49,21 +49,56 @@ internal abstract class StickerSection(protected val activity: Activity, protect
     }
 
     /** How wide the border of [design] is, and its color once there is one. */
-    protected fun border(design: StickerDesign, onChange: (pct: Int, color: Int) -> Unit): View = with(activity) {
-        var pct = design.borderPct
-        var color = design.borderColor
+    protected fun border(design: StickerDesign, onChange: (pct: Int, color: Int) -> Unit) =
+        border(R.string.sticker_border, R.string.sticker_border_desc, design.borderPct, design.borderColor, onChange)
+
+    protected fun border(title: Int, subtitle: Int, firstPct: Int, firstColor: Int, onChange: (pct: Int, color: Int) -> Unit): View = with(activity) {
+        var pct = firstPct
+        var color = firstColor
         val swatches = colorSwatches(R.string.sticker_border_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, color) {
             color = it
             onChange(pct, color)
         }, SWATCHES)
         swatches.isVisible = pct > 0
         column {
-            addView(slider(R.string.sticker_border, R.string.sticker_border_desc, HeldValue(0, 10, pct) {
+            addView(slider(title, subtitle, HeldValue(StickerDesign.BORDERS_PCT.first, StickerDesign.BORDERS_PCT.last, pct) {
                 pct = it
                 swatches.isVisible = pct > 0
                 onChange(pct, color)
             }, step = 1, display = { if (it == 0) getString(R.string.filter_none) else "$it" }))
             addView(swatches.below(8))
+        }
+    }
+
+    /** What the picture of [design] is put in, if anything. */
+    protected fun frame(design: StickerDesign, onChange: (StickerFrame?) -> Unit): View = with(activity) {
+        column {
+            val rows = column()
+            fun show(frame: StickerFrame?) {
+                rows.removeAllViews()
+                evenRows((listOf(null) + StickerFrame.Kind.entries).map { kind ->
+                    choiceButton(getString(kind?.label ?: R.string.frame_none), kind == frame?.kind) {
+                        if (kind != frame?.kind) {
+                            val picked = kind?.let { StickerFrame(it) }
+                            onChange(picked)
+                            show(picked)
+                        }
+                    }
+                }).forEach(rows::addView)
+                var now = frame ?: return
+                val sizes = StickerFrame.SIZES_PCT
+                rows.addView(slider(R.string.frame_size, R.string.frame_size_desc, HeldValue(sizes.first, sizes.last, now.sizePct) {
+                    now = now.copy(sizePct = it)
+                    onChange(now)
+                }, step = 1, display = { "$it" }).below(6))
+                rows.addView(colorSwatches(R.string.frame_color, HeldValue(Int.MIN_VALUE, Int.MAX_VALUE, now.color) {
+                    now = now.copy(color = it)
+                    onChange(now)
+                }, SWATCHES).below(8))
+            }
+            show(design.frame)
+            addView(rowTitle(getString(R.string.frame)))
+            addView(rows.below(8))
         }
     }
 
@@ -110,6 +145,7 @@ internal class StickerShapeSection(activity: Activity, draft: StickerDraft) : St
                 KiboPrefs.STICKER_BORDER_COLOR.set(this, color)
                 draft.design = draft.design.copy(borderPct = pct, borderColor = color)
             }.below())
+            view.addView(frame(draft.design) { draft.design = draft.design.copy(frame = it) }.below())
             view.addView(colorOr(R.string.sticker_background_none, R.string.sticker_background, draft.design.background, 0xFFFFFFFF.toInt()) {
                 KiboPrefs.STICKER_BACKGROUND.set(this, it)
                 draft.design = draft.design.copy(background = it)

@@ -35,7 +35,7 @@ internal class TextPieces private constructor(
         }
 
         /** As they are read: an accent is of its letter. Spaces take no time. */
-        private fun letters(text: String): List<IntRange> {
+        fun letters(text: String): List<IntRange> {
             val ends = BreakIterator.getCharacterInstance().apply { setText(text) }
             return generateSequence(0) { ends.next().takeIf { end -> end != BreakIterator.DONE } }
                 .zipWithNext { start, end -> start until end }.filter { text.substring(it).isNotBlank() }.toList()

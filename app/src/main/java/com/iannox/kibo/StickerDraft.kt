@@ -39,8 +39,19 @@ internal class StickerDraft(context: Context) {
     var collage: Collage? = null
         set(value) {
             field = value
+            if (value != null) follow(value)
             onChange()
         }
+
+    /** Whether the sticker has a sound that is of nothing in it, which goes on under it. */
+    var soundAdded = false
+
+    /** Its videos may now last more or less, or be silent. */
+    private fun follow(collage: Collage) {
+        val before = motion?.takeIf { !it.isStill } ?: return
+        motion = Motion(collage.durationMs, soundAdded || collage.heard != null, before.showsOrder)
+        if (clip.fromMs >= collage.durationMs) clip = clip.copy(fromMs = 0)
+    }
 
     /** Whether the finger moves the pictures of [collage]: nothing else is then on show. */
     var arranging = false

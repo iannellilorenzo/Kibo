@@ -234,14 +234,13 @@ class StickerMakerActivity : Activity() {
         val dialog = startWorking(R.string.collage_working) { showWays() }
         Thread {
             val made = try {
-                Collage(separate.mapIndexed { i, picture ->
+                val cells = separate.mapIndexed { i, picture ->
                     fun tell(done: Float) = tellWorking(dialog, (i + done) / separate.size)
                     tell(0f)
-                    Collage.Cell(
-                        if (Stickers.isVideo(this, picture)) Stickers.layerVideo(this, picture, StickerClip(), ::tell)
-                        else Stickers.layerPicture(this, picture)
-                    )
-                }).keep(this)
+                    if (Stickers.isVideo(this, picture)) cellOf(Collage.Cell.Source(picture, StickerClip()), ::tell)
+                    else Collage.Cell(Stickers.layerPicture(this, picture))
+                }
+                Collage(cells).hearing(cells.indexOfFirst { it.sound != null }).let { it to it.keep(this) }
             } catch (_: Throwable) {
                 null
             }
@@ -252,10 +251,42 @@ class StickerMakerActivity : Activity() {
                     showWays()
                     return@runOnUiThread tellNotRead()
                 }
-                collage = made
-                startWith(listOf(made))
+                val (whole, file) = made
+                collage = file
+                arranged = whole
+                startWith(listOf(file))
             }
         }.start()
+    }
+
+    /** Of a part of a video. Not for the main thread. */
+    private fun cellOf(source: Collage.Cell.Source, onProgress: (Float) -> Unit) = Collage.Cell(
+        Stickers.layerVideo(this, source.video, source.clip, onProgress), sound = Stickers.layerSound(this, source.video, source.clip), source = source
+    )
+
+    private fun askCellPart(cell: Int) {
+        val draft = draft
+        val source = draft.collage?.cells?.getOrNull(cell)?.source ?: return
+        askPart(source.video, R.string.collage_part, source.clip) { clip ->
+            val dialog = startWorking(R.string.collage_part_working)
+            Thread {
+                val made = try {
+                    cellOf(Collage.Cell.Source(source.video, clip)) { tellWorking(dialog, it) }
+                } catch (_: Throwable) {
+                    null
+                }
+                runOnUiThread {
+                    if (isDestroyed || working !== dialog) return@runOnUiThread
+                    stopWorking()
+                    if (made == null) return@runOnUiThread tellNotRead()
+                    // Its place may be another one, if it was swapped before the question came up.
+                    draft.collage = draft.collage?.run {
+                        with(cells.indexOfFirst { it.source === source }) { copy(picture = made.picture, sound = made.sound, source = made.source) }
+                    }
+                    section?.refresh()
+                }
+            }.start()
+        }
     }
 
     private fun LinearLayout.addStrip() {
@@ -303,7 +334,9 @@ class StickerMakerActivity : Activity() {
             else -> Stickers.own(this, source)?.let(Stickers::soundOf)?.exists() == true
         }
         val collage = try {
-            if (Collage.isOne(this, source)) arranged ?: Collage.open(this, source) else null
+            if (!Collage.isOne(this, source)) null
+            // A sound taken away from the sticker is no longer heard.
+            else arranged ?: Collage.open(this, source)?.run { if (sound != null && sound.file == null) hearing(-1) else this }
         } catch (_: Throwable) {
             null
         }
@@ -321,11 +354,12 @@ class StickerMakerActivity : Activity() {
             // The user may have gone from many stickers to one meanwhile.
             if (isDestroyed || draft !== this.draft) return@runOnUiThread
             addButton.isEnabled = true
+            draft.soundAdded = sound?.isAdded == true && sound.file != null
             draft.collage = collage
             design?.let { draft.design = it }
             soundAdded = sound?.isAdded == true
             if (moving != null && moving.durationMs > 0) {
-                draft.motion = StickerDraft.Motion(moving.durationMs, hasSound, showsOrder = moving.goesBack)
+                draft.motion = StickerDraft.Motion(moving.durationMs, hasSound || collage?.heard != null, showsOrder = moving.goesBack)
                 draft.clip = project?.clip ?: StickerClip(lengthMs = StickerClip.ALL_MS)
                 preview.moving = moving
             } else if (length > 0) {
@@ -366,7 +400,7 @@ class StickerMakerActivity : Activity() {
         if (tab != Tab.SHAPE) draft.drawing = false
         draft.arranging = tab == Tab.COLLAGE
         val section = when (tab) {
-            Tab.COLLAGE -> StickerCollageSection(this, draft)
+            Tab.COLLAGE -> StickerCollageSection(this, draft, ::askCellPart)
             Tab.SHAPE -> StickerShapeSection(this, draft)
             Tab.LAYERS -> StickerLayersSection(this, draft, ask)
             Tab.TONE -> StickerToneSection(this, draft)
@@ -401,7 +435,9 @@ class StickerMakerActivity : Activity() {
 
     private fun showDraft() {
         val collage = draft.collage
-        if (collage != null && preview.moving?.run { width == collage.width && height == collage.height } == false) preview.moving = shown(collage, draft)
+        if (collage != null && preview.moving?.run { width == collage.width && height == collage.height && durationMs == collage.durationMs } == false) {
+            preview.moving = shown(collage, draft)
+        }
         preview.invalidate()
         strip?.follow()
         val height = dp(if (draft.drawing || draft.inking || draft.arranging) DRAWING_DP else PREVIEW_DP)
@@ -485,17 +521,23 @@ class StickerMakerActivity : Activity() {
         }
     }
 
-    private fun askVideoLayer(video: Uri) = Thread {
+    private fun askVideoLayer(video: Uri) {
+        val lasts = draft.lastsMs.takeIf { draft.motion?.isStill == false }
+        askPart(video, R.string.layer_video_part, StickerClip(lengthMs = lasts ?: StickerClip.DEFAULT_MS, withSound = false)) { addVideoLayer(video, it) }
+    }
+
+    /** At first as in [first]. */
+    private fun askPart(video: Uri, title: Int, first: StickerClip, onPick: (StickerClip) -> Unit) = Thread {
         val length = durationMs(this, video, "video/")
         runOnUiThread {
-            if (isDestroyed) return@runOnUiThread
+            // Its button may be touched twice before the question comes up.
+            if (isDestroyed || asked != null) return@runOnUiThread
             if (length <= 0) return@runOnUiThread tellNotRead()
             this.video?.player?.pause()
-            val lasts = draft.lastsMs.takeIf { draft.motion?.isStill == false }
-            val player = askClip(video, length, R.string.layer_video_part, lasts ?: StickerClip.DEFAULT_MS, onClose = {
+            val player = askClip(video, length, title, first, onClose = {
                 asked = null
                 play()
-            }) { addVideoLayer(video, it) }
+            }, onPick)
             asked = player
             if (!onScreen) player.pause()
         }

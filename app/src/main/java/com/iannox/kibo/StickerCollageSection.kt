@@ -10,7 +10,12 @@ import android.view.View
 import kotlin.math.roundToInt
 
 /** How the pictures of a [Collage] are put together. */
-internal class StickerCollageSection(activity: Activity, draft: StickerDraft) : StickerSection(activity, draft) {
+internal class StickerCollageSection(
+    activity: Activity,
+    draft: StickerDraft,
+    /** Asks for another part of the video that is the picture of that number. */
+    private val askPart: (cell: Int) -> Unit
+) : StickerSection(activity, draft) {
     private val cellRows = activity.column()
     private val grids = activity.column()
 
@@ -32,9 +37,22 @@ internal class StickerCollageSection(activity: Activity, draft: StickerDraft) : 
             view.addView(slider(R.string.collage_edge, R.string.collage_edge_desc, HeldValue(0, 10, collage.edgePct) {
                 change { copy(edgePct = it) }
             }, step = 1, display = ::percent).below())
-            view.addView(slider(R.string.collage_round, R.string.collage_round_desc, HeldValue(0, 50, collage.roundPct) {
+            val round = slider(R.string.collage_round, R.string.collage_round_desc, HeldValue(0, 50, collage.roundPct) {
                 change { copy(roundPct = it) }
-            }, step = 5, display = ::percent).below())
+            }, step = 5, display = ::percent).below()
+            round.isVisible = collage.hasCorners
+            // The slider makes the corners round, as much as it takes.
+            val shapes = StickerShape.entries.filter { it != StickerShape.BY_HAND && it != StickerShape.ROUNDED }
+            view.addView(titledChoice(R.string.collage_shape, R.string.collage_shape_desc, choiceButtons(
+                shapes.map { it.frame to getString(it.label) }, collage.shape, radiusDp = 20
+            ) {
+                change { copy(shape = it) }
+                round.isVisible = draft.collage?.hasCorners == true
+            }).below())
+            view.addView(round)
+            view.addView(border(R.string.collage_border, R.string.collage_border_desc, collage.borderPct, collage.borderColor) { pct, color ->
+                change { copy(borderPct = pct, borderColor = color) }
+            }.below())
             view.addView(colorOr(R.string.sticker_background_none, R.string.collage_color, collage.color, 0xFFFFFFFF.toInt()) {
                 change { copy(color = it) }
             }.below())
@@ -80,6 +98,7 @@ internal class StickerCollageSection(activity: Activity, draft: StickerDraft) : 
         val hint = when {
             draft.swapping -> R.string.collage_swap_hint
             cell != null -> R.string.collage_cell_hint
+            draft.collage?.cells?.any { it.source != null } == true -> R.string.collage_hint_video
             else -> R.string.collage_hint
         }
         cellRows.addView(rowSubtitle(getString(hint), bottomDp = 8))
@@ -88,10 +107,16 @@ internal class StickerCollageSection(activity: Activity, draft: StickerDraft) : 
             change { with(draft.cell) { copy(zoom = it / 100f) } }
         }
         cellRows.addView(slider(R.string.collage_zoom, R.string.collage_zoom_desc, zoomPct, step = 10, display = { getString(R.string.percent, it) }))
+        if (cell.sound != null && !draft.soundAdded) {
+            val heard = materialSwitch(cell.isHeard) { change { hearing(if (it) draft.cell else -1) } }
+            cellRows.addView(toggleRow(R.string.collage_heard, R.string.collage_heard_desc, heard).below())
+        }
         val swap: View = choiceButton(getString(R.string.collage_swap), draft.swapping) {
             draft.swapping = !draft.swapping
             refresh()
         }
-        cellRows.addView(evenRows(listOf(swap), perRow = 1).single().below(8))
+        val part = if (cell.source == null) null else choiceButton(getString(R.string.collage_part), picked = false) { askPart(draft.cell) }
+        val buttons = listOfNotNull(part, swap)
+        cellRows.addView(evenRows(buttons, perRow = buttons.size).single().below())
     }
 }

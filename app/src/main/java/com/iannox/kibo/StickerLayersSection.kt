@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What is over a sticker: which layers, and how the picked one looks. [ask] lets the user pick what a new one shows. */
@@ -22,6 +23,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
 
     /** Where the picked one is and how large: a finger on the preview changes it too. */
     private val placeRows = activity.column()
+    private val curveRows = activity.column()
 
     init {
         show()
@@ -52,7 +54,10 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         if (words != null) view.addView(textField(words).also { if (words.written.isEmpty()) it.write() })
         view.addView(placeRows)
         refresh()
-        if (words != null) addLook(words.look)
+        if (words != null) {
+            view.addView(curveRows)
+            addLook(words.look)
+        }
         (layer.content as? StickerPhoto)?.let { addPhotoRows(it) }
         view.addView(slider(R.string.layer_opacity, R.string.layer_opacity_desc, HeldValue(10, 100, layer.opacityPct) {
             change { copy(opacityPct = it) }
@@ -176,6 +181,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         val layer = draft.design.layers.getOrNull(draft.picked) ?: return@with
         val isText = layer.words != null
         if (isText) KiboPrefs.CAPTION_SIZE_PCT.set(this, layer.sizePct)
+        showCurve()
         placeRows.removeAllViews()
         val travel = layer.travel.takeIf { draft.motion != null }
         if (travel != null) {
@@ -207,6 +213,37 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
         }).single().below())
     }
 
+    private fun showCurve(): Unit = with(activity) {
+        val text = draft.design.layers.getOrNull(draft.picked)?.words ?: return
+        curveRows.removeAllViews()
+        val isBent = text.curve != TextBend.Curve.NONE
+        curveRows.addView(titledChoice(
+            R.string.curve, if (isBent) R.string.curve_desc_drag else R.string.curve_desc,
+            choiceButtons(TextBend.Curve.entries.map { it to getString(it.label) }, text.curve, radiusDp = 20) { curve ->
+                change {
+                    val bent = copy(content = (content as StickerText).copy(curve = curve, bendPct = if (curve == TextBend.Curve.RING) 100 else 50))
+                    // Around the middle of the sticker, or it would be along none of its edges.
+                    if (curve == TextBend.Curve.RING) bent.copy(x = 0.5f, y = 0.5f) else bent
+                }
+                refresh()
+            }
+        ).below(16))
+        fun percent(pct: Int) = getString(R.string.percent, pct)
+        if (text.curve == TextBend.Curve.RING) {
+            val ends = listOf(true to getString(R.string.place_top), false to getString(R.string.place_bottom))
+            curveRows.addView(choiceButtons(ends, text.bendPct > 0, radiusDp = 20) { onTop ->
+                changeText { copy(bendPct = abs(bendPct) * (if (onTop) 1 else -1)) }
+            }.below(8))
+            curveRows.addView(slider(R.string.curve_ring_size, R.string.curve_ring_size_desc, HeldValue(TextBend.MIN_RING_PCT, 100, abs(text.bendPct)) {
+                changeText { bent(it.toFloat()) }
+            }, step = 5, display = ::percent).below())
+        } else if (isBent) {
+            curveRows.addView(slider(R.string.travel_bend, R.string.travel_bend_desc, HeldValue(-100, 100, text.bendPct) {
+                changeText { bent(it.toFloat()) }
+            }, step = 5, display = ::percent).below())
+        }
+    }
+
     private fun addPhotoRows(photo: StickerPhoto) = with(activity) {
         if (draft.motion != null && photo.picture.durationMs > 0) {
             val speeds = SPEEDS_PCT.map { it to if (it == 0) getString(R.string.layer_speed_still) else times(it) }
@@ -236,6 +273,7 @@ internal class StickerLayersSection(activity: Activity, draft: StickerDraft, pri
             showShapes()
         }), perRow = 1).single())
         view.addView(border(design) { pct, color -> changePhoto { copy(borderPct = pct, borderColor = color) } }.below())
+        view.addView(frame(design) { changePhoto { copy(frame = it) } }.below())
     }
 
     /** Which part of [picture] is in its shape: on the preview, fingers move the whole layer. */

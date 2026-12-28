@@ -6,6 +6,7 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.net.Uri
 import java.io.DataInputStream
@@ -28,7 +29,12 @@ internal data class Collage(
     /** Of the shorter side of each: at 50 a square one is round. */
     val roundPct: Int = 0,
     /** What is seen between them; 0 for nothing. */
-    val color: Int = 0xFFFFFFFF.toInt()
+    val color: Int = 0xFFFFFFFF.toInt(),
+    /** Of each picture; null for one as large as its place. */
+    val shape: StickerCut.FrameShape? = null,
+    /** Around each, of the shorter side of its place. */
+    val borderPct: Int = 0,
+    val borderColor: Int = 0xFFFFFFFF.toInt()
 ) {
     enum class Format(val label: Int, val width: Int, val height: Int) {
         SQUARE(R.string.collage_square, SIDE_PX, SIDE_PX),
@@ -79,7 +85,19 @@ internal data class Collage(
     }
 
     /** What is seen of [picture], which fills its place: [zoom] times larger than it takes, from one edge, 0, to the other, 1. */
-    data class Cell(val picture: LayerPicture, val x: Float = 0.5f, val y: Float = 0.5f, val zoom: Float = 1f) {
+    data class Cell(
+        val picture: LayerPicture,
+        val x: Float = 0.5f,
+        val y: Float = 0.5f,
+        val zoom: Float = 1f,
+        /** A file with that of the part of a video [picture] is, if it has one. */
+        val sound: ByteArray? = null,
+        val isHeard: Boolean = false,
+        /** Null once it can no longer be read, and another part of it taken. */
+        val source: Source? = null
+    ) {
+        class Source(val video: Uri, val clip: StickerClip)
+
         fun scale(place: Place, width: Int, height: Int) = maxOf(place.width / width, place.height / height) * zoom
 
         /** Dragged by [dx] and [dy], and made [scale] times larger, in a [place] for a picture of that size. */
@@ -100,10 +118,31 @@ internal data class Collage(
     /** The others start over until the longest one ends; 0 if none moves. */
     val durationMs get() = cells.maxOf { it.picture.durationMs }
 
-    val places by lazy { grid.places(width.toFloat(), height.toFloat(), SIDE_PX * edgePct / 100f, SIDE_PX * gapPct / 100f) }
+    /** That of the only one that is heard, if any. */
+    val heard get() = cells.find { it.isHeard }?.sound
+
+    fun hearing(i: Int) = copy(cells = cells.mapIndexed { at, cell -> cell.copy(isHeard = at == i) })
+
+    private val slots by lazy { grid.places(width.toFloat(), height.toFloat(), SIDE_PX * edgePct / 100f, SIDE_PX * gapPct / 100f) }
+
+    /** What the pictures fill, inside their borders. */
+    val places by lazy {
+        slots.map { slot ->
+            val border = borderIn(slot)
+            val side = minOf(slot.width, slot.height)
+            val wide = if (shape == null) slot.width else side
+            val tall = if (shape == null) slot.height else side
+            Place(slot.left + (slot.width - wide) / 2 + border, slot.top + (slot.height - tall) / 2 + border, wide - 2 * border, tall - 2 * border)
+        }
+    }
+
+    /** Whether [roundPct] is of any use. */
+    val hasCorners get() = shape == null || shape == StickerCut.FrameShape.SQUARE
+
+    private fun borderIn(slot: Place) = minOf(slot.width, slot.height) * borderPct / 100
 
     /** Which picture is there; -1 for none. */
-    fun cellAt(x: Float, y: Float) = places.indexOfFirst { it.has(x, y) }
+    fun cellAt(x: Float, y: Float) = slots.indexOfFirst { it.has(x, y) }
 
     fun moved(i: Int, dx: Float, dy: Float, scale: Float) =
         with(i) { moved(places[i], picture.width, picture.height, dx, dy, scale) }
@@ -121,7 +160,16 @@ internal data class Collage(
     fun draw(canvas: Canvas, ms: Int) {
         if (color != 0) canvas.drawColor(color)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        for ((place, cell) in places zip cells) {
+        for ((i, cell) in cells.withIndex()) {
+            val place = places[i]
+            val outline = outline(place)
+            if (borderPct > 0) canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = borderColor
+                style = Paint.Style.FILL_AND_STROKE
+                strokeWidth = 2 * borderIn(slots[i])
+                // Square corners stay so, but the points of a star would go far.
+                strokeJoin = if (hasCorners) Paint.Join.MITER else Paint.Join.ROUND
+            })
             val picture = cell.picture.at(ms)
             val scale = cell.scale(place, picture.width, picture.height)
             paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
@@ -133,8 +181,18 @@ internal data class Collage(
                     )
                 })
             }
-            val round = minOf(place.width, place.height) * roundPct / 100
-            canvas.drawRoundRect(place.left, place.top, place.left + place.width, place.top + place.height, round, round, paint)
+            canvas.drawPath(outline, paint)
+        }
+    }
+
+    private fun outline(place: Place): Path {
+        if (shape != null && !hasCorners) {
+            val side = place.width.toInt().coerceAtLeast(1)
+            return StickerCut.Frame(shape).path(side, side).apply { offset(place.left, place.top) }
+        }
+        val round = minOf(place.width, place.height) * roundPct / 100
+        return Path().apply {
+            addRoundRect(place.left, place.top, place.left + place.width, place.top + place.height, round, round, Path.Direction.CW)
         }
     }
 
@@ -148,12 +206,15 @@ internal data class Collage(
         val looks = JSONObject()
             .put("counts", JSONArray(grid.counts)).put("areColumns", grid.areColumns).put("format", format.name)
             .put("gapPct", gapPct).put("edgePct", edgePct).put("roundPct", roundPct).put("color", color)
-            .put("cells", JSONArray(cells.map { JSONObject().put("x", it.x).put("y", it.y).put("zoom", it.zoom) }))
+            .put("shape", shape?.name).put("borderPct", borderPct).put("borderColor", borderColor)
+            .put("cells", JSONArray(cells.map {
+                JSONObject().put("x", it.x).put("y", it.y).put("zoom", it.zoom).put("hasSound", it.sound != null).put("isHeard", it.isHeard)
+            }))
         DataOutputStream(to).run {
             writeUTF(looks.toString())
-            for (cell in cells) {
-                writeInt(cell.picture.file.size)
-                write(cell.picture.file)
+            for (cell in cells) for (file in listOfNotNull(cell.picture.file, cell.sound)) {
+                writeInt(file.size)
+                write(file)
             }
             flush()
         }
@@ -183,16 +244,21 @@ internal data class Collage(
             val looks = JSONObject(readUTF())
             val cells = looks.getJSONArray("cells")
             val counts = looks.getJSONArray("counts")
+            fun readFile() = ByteArray(readInt()).also(::readFully)
             Collage(
                 List(cells.length()) {
                     val cell = cells.getJSONObject(it)
                     Cell(
-                        LayerPicture(ByteArray(readInt()).also(::readFully)),
-                        cell.getDouble("x").toFloat(), cell.getDouble("y").toFloat(), cell.getDouble("zoom").toFloat()
+                        LayerPicture(readFile()),
+                        cell.getDouble("x").toFloat(), cell.getDouble("y").toFloat(), cell.getDouble("zoom").toFloat(),
+                        // Neither these nor the shapes were there in 0.69.0.
+                        if (cell.optBoolean("hasSound")) readFile() else null, cell.optBoolean("isHeard")
                     )
                 },
                 Grid(List(counts.length(), counts::getInt), looks.getBoolean("areColumns")), Format.valueOf(looks.getString("format")),
-                looks.getInt("gapPct"), looks.getInt("edgePct"), looks.getInt("roundPct"), looks.getInt("color")
+                looks.getInt("gapPct"), looks.getInt("edgePct"), looks.getInt("roundPct"), looks.getInt("color"),
+                if (looks.has("shape")) StickerCut.FrameShape.valueOf(looks.getString("shape")) else null,
+                looks.optInt("borderPct"), looks.optInt("borderColor", 0xFFFFFFFF.toInt())
             )
         }
 

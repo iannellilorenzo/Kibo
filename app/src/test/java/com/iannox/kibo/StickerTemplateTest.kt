@@ -9,8 +9,8 @@ class StickerTemplateTest {
 
     @Test
     fun itHasNothingOfWhichPartWasKept() {
-        val design = StickerDesign(heart, StickerTurn(1, mirrored = true), StickerTone(brightness = 20), 5, 7, 9, layers)
-        assertEquals(StickerDesign(StickerCut.Frame(heart.shape), StickerTurn(), StickerTone(brightness = 20), 5, 7, 9, layers), design.template())
+        val design = StickerDesign(heart, StickerTurn(1, mirrored = true), StickerTone(brightness = 20), 5, 7, 9, layers = layers)
+        assertEquals(StickerDesign(StickerCut.Frame(heart.shape), StickerTurn(), StickerTone(brightness = 20), 5, 7, 9, layers = layers), design.template())
         assertEquals(StickerCut.Whole, StickerDesign(cut = StickerCut.Outline(floatArrayOf(0f, 1f, 0f), floatArrayOf(0f, 0f, 1f))).template().cut)
     }
 

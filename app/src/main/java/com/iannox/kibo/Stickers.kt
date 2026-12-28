@@ -113,6 +113,22 @@ internal object Stickers {
     fun layerVideo(context: Context, video: Uri, clip: StickerClip, onProgress: (Float) -> Unit) =
         LayerPicture(MovingGif.of(context, video, StickerDesign.PLAIN, clip, MOVING_SIDES_PX, onProgress = onProgress).second).also { it.at(0) }
 
+    /** A file with the sound of the same part of it, if it has one. Not for the main thread. */
+    fun layerSound(context: Context, video: Uri, clip: StickerClip): ByteArray? {
+        val file = File.createTempFile("sound", null, context.cacheDir)
+        return try {
+            val length = clip.sourceLengthMs(clip.count(durationMs(context, video, "video/").toLong()))
+            val sound = context.openMedia(video).use { StickerSound.read(it, clip.fromMs, length, clip) } ?: return null
+            writeMp4(file, sound)
+            file.readBytes()
+        } catch (_: Throwable) {
+            // Of a kind the phone can not read: the pictures do without it.
+            null
+        } finally {
+            file.delete()
+        }
+    }
+
     fun webp(picture: Bitmap) = picture.toBytes(Bitmap.CompressFormat.WEBP_LOSSY, 90)
 
     /** As large as it takes for the part [design] keeps to fill [sidePx]. */
@@ -147,8 +163,8 @@ internal object Stickers {
         val sound = edited?.let { StickerProjects.sound(context, it) }
             ?: source?.let(::soundOf)?.takeIf(File::exists)?.let { StickerProjects.Sound(it, isAdded = false) }
         var project: File? = null
-        fun prepareProject(movesAs: String?) {
-            project = StickerProjects.prepare(context, picture, movesAs, StickerProject(design, wanted, before), sound)
+        fun prepareProject(movesAs: String?, kept: StickerProjects.Sound? = sound) {
+            project = StickerProjects.prepare(context, picture, movesAs, StickerProject(design, wanted, before), kept)
         }
         fun keep(ending: String, bytes: ByteArray): File {
             val name = addNew(context, ending, bytes, folder, words)
@@ -170,10 +186,21 @@ internal object Stickers {
                 }
             }
             fun toGif(moving: MovingPicture) = MovingGif.of(moving, design, clip, MOVING_SIDES_PX, MAX_ANIMATED_BYTES, onProgress).second
-            Collage.open(context, picture)?.picture()?.let { collage ->
-                prepareProject(movesAs = null)
-                val sticker = if (wanted == null && collage.still != null) keep(STILL, still(collage.still, design)) else keep(MOVING_GIF, toGif(collage))
-                return withSound(context, sound, clip, sticker, collage.durationMs)
+            Collage.open(context, picture)?.let { collage ->
+                val moving = collage.picture()
+                // That of one of its videos is in its own file.
+                val added = sound?.takeIf { it.isAdded && it.file != null }
+                prepareProject(movesAs = null, kept = added)
+                val sticker = if (wanted == null && moving.still != null) keep(STILL, still(moving.still, design)) else keep(MOVING_GIF, toGif(moving))
+                if (added != null) return withSound(context, added, clip, sticker, moving.durationMs)
+                val heard = collage.heard ?: return true
+                val file = File.createTempFile("heard", null, context.cacheDir)
+                try {
+                    file.writeBytes(heard)
+                    return withSound(context, StickerProjects.Sound(file, isAdded = false), clip, sticker, moving.durationMs)
+                } finally {
+                    file.delete()
+                }
             }
             val read = read(context, picture, design, SIDE_PX)
             if (read.movesAs == null) {

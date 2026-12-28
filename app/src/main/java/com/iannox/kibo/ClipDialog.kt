@@ -8,20 +8,20 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 
 /**
- * Asks which part of a [video] to take and how it goes, without its sound: at first [lengthMs] of it. What it plays in is
+ * Asks which part of a [video] to take and how it goes, without its sound: at first as in [first]. What it plays in is
  * for the screen to pause, until [onClose].
  */
 internal fun Activity.askClip(
     video: Uri,
     durationMs: Int,
     title: Int,
-    lengthMs: Int = StickerClip.DEFAULT_MS,
+    first: StickerClip = StickerClip(withSound = false),
     onClose: () -> Unit = {},
     onPick: (StickerClip) -> Unit
 ): ClipPlayer {
     val draft = StickerDraft(this).apply {
         motion = StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)
-        clip = StickerClip(lengthMs = minOf(lengthMs, durationMs), withSound = false)
+        clip = first.copy(lengthMs = minOf(first.lengthMs, durationMs))
     }
     val preview = VideoFrames(this, video) {}
     fun play() = draft.clip.let { preview.player.play(it.fromMs, it.sourceLengthMs(it.count(durationMs.toLong())), it.speedPct) }

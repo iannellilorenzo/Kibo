@@ -25,7 +25,8 @@ class StickerProjectTest {
             cut = StickerCut.Frame(StickerCut.FrameShape.HEART, 0.3f, 0.7f, 2.5f),
             turn = StickerTurn(3, mirrored = true),
             tone = StickerTone(StickerTone.Filter.SEPIA, 10, -20, 30),
-            borderPct = 4, borderColor = 0xFF112233.toInt(), background = 0xFFFFFFFF.toInt()
+            borderPct = 4, borderColor = 0xFF112233.toInt(), background = 0xFFFFFFFF.toInt(),
+            frame = StickerFrame(StickerFrame.Kind.STAMP, 0xFF445566.toInt(), 8)
         )
         val project = reopened(design)
         assertEquals(design, project.design)
@@ -115,6 +116,7 @@ class StickerProjectTest {
         assertEquals(false, sound(StickerDrawing()) { copy(travel = Travel(0f, 0f, takesPct = 0)) })
         assertEquals(false, sound(StickerDrawing()) { copy(travel = Travel(0f, 0f, bounces = 1_000_000)) })
         assertEquals(false, sound(photo.copy(design = StickerDesign(borderPct = 5000))))
+        assertEquals(false, sound(photo.copy(design = StickerDesign(frame = StickerFrame(StickerFrame.Kind.FILM, sizePct = 0)))))
         assertEquals(false, sound(StickerDesign(layers = List(11) { StickerLayer(StickerDrawing()) })))
         assertEquals(false, sound(StickerDesign(StickerCut.Outline(floatArrayOf(), floatArrayOf()))))
         val farOutline = StickerCut.Outline(floatArrayOf(0f, 1f, Float.NaN), floatArrayOf(0f, 1e9f, 1f))

@@ -48,6 +48,9 @@ internal data class StickerLayer(
          */
         fun draw(canvas: Canvas, ms: Int, entrance: Entrance, shown: Float)
 
+        /** Whether a point, from its middle, is on it or [slack] off. */
+        fun has(x: Float, y: Float, slack: Float) = abs(x) <= width / 2 + slack && abs(y) <= height / 2 + slack
+
         /** The box that holds it, with the same middle. */
         fun drawAround(canvas: Canvas, paint: Paint) {
             val right = width / 2 + padding
@@ -203,8 +206,20 @@ internal data class StickerLayer(
         val turned = -angle * PI.toFloat() / 180
         val dx = touchX - centerX
         val dy = touchY - centerY
-        return abs(dx * cos(turned) - dy * sin(turned)) <= laid.width / 2 + slack &&
-            abs(dx * sin(turned) + dy * cos(turned)) <= laid.height / 2 + slack
+        return laid.has(dx * cos(turned) - dy * sin(turned), dx * sin(turned) + dy * cos(turned), slack)
+    }
+
+    /** Where a finger bends it, when it is at [center]: over it, or under it where there is no room. */
+    fun handle(width: Float, height: Float, center: Pair<Float, Float>): Pair<Float, Float> {
+        val laid = lay(width, height)
+        val margin = marginOf(width, height)
+        val reach = laid.height / 2 + laid.padding / 2
+        val turned = angle * PI.toFloat() / 180
+        val (centerX, centerY) = center
+        val side = if (centerY - cos(turned) * reach < margin) -1 else 1
+        // A sticker may be too thin for its margins.
+        fun within(at: Float, length: Float) = at.coerceIn(minOf(margin, length / 2), maxOf(length - margin, length / 2))
+        return within(centerX + side * sin(turned) * reach, width) to within(centerY - side * cos(turned) * reach, height)
     }
 
     /** As it is at a [moment] of a sticker that moves; whole without one. */

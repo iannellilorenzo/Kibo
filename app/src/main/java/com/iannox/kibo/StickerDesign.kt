@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.cos
@@ -45,6 +46,8 @@ internal data class StickerDesign(
     val borderColor: Int = 0xFFFFFFFF.toInt(),
     /** What fills the square around it; 0 to leave it see-through. */
     val background: Int = 0,
+    /** Around the border, if there is one too. */
+    val frame: StickerFrame? = null,
     /** The last ones over the others. */
     val layers: List<StickerLayer> = emptyList()
 ) {
@@ -68,14 +71,17 @@ internal data class StickerDesign(
 
     private fun borderWidth(side: Float) = side * borderPct / 100
 
+    /** What there is around the picture, on a sticker whose longer side is [side]. */
+    private fun around(side: Float) = (frame?.insets(side) ?: StickerFrame.NO_INSETS).plus(borderWidth(side))
+
     /** How large a sticker that has the shape of what it shows is, made of a picture of that size: its longer side is [side]. */
     fun size(width: Int, height: Int, side: Int): Pair<Int, Int> {
         if (background != 0) return side to side
         val area = area(width, height)
-        val borders = 2 * borderWidth(side.toFloat())
-        val scale = (side - borders) / maxOf(area.width, area.height)
-        fun length(of: Float) = (of * scale + borders).roundToInt().coerceAtLeast(1)
-        return length(area.width) to length(area.height)
+        val around = around(side.toFloat())
+        val scale = minOf((side - around.across) / area.width, (side - around.down) / area.height)
+        fun length(of: Float, around: Float) = (of * scale + around).roundToInt().coerceAtLeast(1)
+        return length(area.width, around.across) to length(area.height, around.down)
     }
 
     /** How large the longer side of a picture of that size has to be to fill a sticker of [side]. */
@@ -87,9 +93,9 @@ internal data class StickerDesign(
     /** From the pixels of a turned picture to a sticker of [width] and [height]. */
     fun scale(width: Float, height: Float, picture: Bitmap): Float {
         val area = area(picture.width, picture.height)
-        val borders = 2 * borderWidth(maxOf(width, height))
-        val across = (width - borders) / area.width
-        val down = (height - borders) / area.height
+        val around = around(maxOf(width, height))
+        val across = (width - around.across) / area.width
+        val down = (height - around.down) / area.height
         // In a sticker of its shape, rounded to whole pixels, it would leave a line of nothing on a side.
         return if (maxOf(across, down) < minOf(across, down) * 1.02f) maxOf(across, down) else minOf(across, down)
     }
@@ -99,18 +105,28 @@ internal data class StickerDesign(
         if (background != 0) canvas.drawColor(background)
         val area = area(picture.width, picture.height)
         val scale = scale(width, height, picture)
+        val side = maxOf(width, height)
+        val around = around(side)
+        // A frame may be thicker on one side.
+        val centerX = (width + around.left - around.right) / 2
+        val centerY = (height + around.top - around.bottom) / 2
         val place = Matrix().apply {
             setScale(scale, scale)
-            postTranslate(width / 2 - area.centerX * scale, height / 2 - area.centerY * scale)
+            postTranslate(centerX - area.centerX * scale, centerY - area.centerY * scale)
         }
+        val inside = RectF(centerX, centerY, centerX, centerY).apply {
+            inset(-area.width * scale / 2 - borderWidth(side), -area.height * scale / 2 - borderWidth(side))
+        }
+        frame?.drawBehind(canvas, inside, side)
         val shape = cut.path(turn.width(picture.width, picture.height), turn.height(picture.width, picture.height)).apply { transform(place) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(turn.matrix(picture.width, picture.height).apply { postConcat(place) })
         }
-        if (borderPct > 0) drawBorder(canvas, shape, borderWidth(maxOf(width, height)), paint, isSolid = !picture.hasAlpha())
+        if (borderPct > 0) drawBorder(canvas, shape, borderWidth(side), paint, isSolid = !picture.hasAlpha())
         paint.colorFilter = tone.colorFilter()
         canvas.drawPath(shape, paint)
+        frame?.drawOver(canvas, inside, side)
         for (layer in layers) layer.draw(canvas, width, height, moment)
     }
 
@@ -137,6 +153,7 @@ internal data class StickerDesign(
 
     companion object {
         private const val BORDER_STEPS = 32
+        val BORDERS_PCT = 0..20
         val PLAIN = StickerDesign()
     }
 }

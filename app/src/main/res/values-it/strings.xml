@@ -234,6 +234,7 @@
         <item quantity="other">%d scelti</item>
     </plurals>
     <string name="tool_trackpad">Muovi il cursore su tutti i tasti</string>
+    <string name="tool_new_line">A capo, anche dove Invio manda</string>
     <string name="trackpad_speed">Velocità del cursore</string>
     <string name="trackpad_speed_desc">Tenendo premuto il tasto che muove il cursore, di solito la barra spaziatrice, tutta la tastiera è un trackpad: vai in ogni direzione, e tocca con un secondo dito per selezionare</string>
     <string name="tool_line_up">Riga sopra</string>

@@ -629,7 +629,7 @@ class KeyTouchesTest {
         assertNothingHeld()
     }
 
-    private fun assign(gesture: KeyGesture, tool: KeyboardTool?) {
+    private fun assign(gesture: KeyGesture, tool: ToolAction?) {
         KeyGestures.assign(context, gesture, KeyGestures.TOOLS.find { it.action == tool })
         touches.reloadPreferences(context)
     }
@@ -689,7 +689,19 @@ class KeyTouchesTest {
     }
 
     @Test
+    fun aHeldEnterAsksForANewLineUnlessToldOtherwise() {
+        val enter = at(KrustBridge.KEY_ENTER)
+        down(enter)
+        clock.pass(420)
+        up(enter)
+        assertEquals(listOf("NEW_LINE held"), keyboard.events)
+        assertEquals("", typed())
+        assertNothingHeld()
+    }
+
+    @Test
     fun enterWaitsForItsReleaseOnlyWithAGesture() {
+        assign(KeyGesture.HOLD_ENTER, null)
         down(at(KrustBridge.KEY_ENTER))
         assertEquals("\n", typed())
         up(at(KrustBridge.KEY_ENTER))

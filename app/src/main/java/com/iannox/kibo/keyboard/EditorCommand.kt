@@ -50,6 +50,8 @@ enum class EditorTool(val repeats: Boolean = false) : EditorCommand, ToolAction 
     COPY,
     PASTE,
     FORWARD_DELETE(repeats = true),
+    /** Where Enter would send too. */
+    NEW_LINE,
     BOLD,
     ITALIC,
     STRIKETHROUGH

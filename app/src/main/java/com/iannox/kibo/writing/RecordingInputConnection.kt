@@ -89,8 +89,9 @@ class RecordingInputConnection(
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (event.action == KeyEvent.ACTION_DOWN) history.onSelectionUnknown()
         } else if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(event.keyCode)) {
-            // A plain Enter in a multi-line field is a new line; what other keys do is the editor's to tell.
-            when (event.keyCode.takeIf { event.hasNoModifiers() }) {
+            // Enter in a multi-line field is a new line, with Shift too; what other keys do is the editor's to tell.
+            val plain = event.hasNoModifiers() || event.keyCode == KeyEvent.KEYCODE_ENTER && event.hasModifiers(KeyEvent.META_SHIFT_ON)
+            when (event.keyCode.takeIf { plain }) {
                 KeyEvent.KEYCODE_ENTER -> history.onCommit(target, "\n", 1)
                 KeyEvent.KEYCODE_FORWARD_DEL -> history.onForwardDelete(target)
                 else -> history.unknownEdit()

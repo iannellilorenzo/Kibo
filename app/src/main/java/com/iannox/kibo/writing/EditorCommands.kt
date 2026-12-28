@@ -42,7 +42,8 @@ internal class EditorCommands(
     fun perform(ic: InputConnection, command: EditorCommand): Boolean {
         // Every press of Shift asks for it: with nothing selected the last word must not notice.
         if (command is ChangeCase) return cursorEditor.changeCase(ic).also { if (it) writer.interrupt() }
-        writer.interrupt()
+        // A new line ends the word at the cursor, as Enter does: it needs what the last key left.
+        if (command != EditorTool.NEW_LINE) writer.interrupt()
         return when (command) {
             ChangeCase -> false
             is EditorTool -> run(ic, command)
@@ -116,6 +117,7 @@ internal class EditorCommands(
             cursorEditor.stopSelecting()
             cursorEditor.deleteCharAfter(ic)
         }
+        EditorTool.NEW_LINE -> writer.startLine()
         EditorTool.BOLD -> format(ic, TextFormat.Style.BOLD, KeyEvent.KEYCODE_B)
         EditorTool.ITALIC -> format(ic, TextFormat.Style.ITALIC, KeyEvent.KEYCODE_I)
         EditorTool.STRIKETHROUGH -> format(ic, TextFormat.Style.STRIKETHROUGH, KeyEvent.KEYCODE_X, shift = true)

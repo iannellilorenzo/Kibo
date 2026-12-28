@@ -82,9 +82,14 @@ class FakeTextField(initial: String = "|") : InputConnection {
     override fun finishComposingText() = true
     override fun commitCompletion(text: CompletionInfo?) = false
     override fun commitCorrection(correctionInfo: CorrectionInfo?) = false
-    override fun performEditorAction(editorAction: Int) = false
+    val actions = ArrayList<Int>()
+    override fun performEditorAction(editorAction: Int) = actions.add(editorAction)
     override fun performContextMenuAction(id: Int) = false
-    override fun sendKeyEvent(event: KeyEvent?) = false
+    var keysSent = 0
+    override fun sendKeyEvent(event: KeyEvent?): Boolean {
+        keysSent++
+        return true
+    }
     override fun clearMetaKeyStates(states: Int) = false
     override fun reportFullscreenMode(enabled: Boolean) = false
     override fun performPrivateCommand(action: String?, data: Bundle?) = false

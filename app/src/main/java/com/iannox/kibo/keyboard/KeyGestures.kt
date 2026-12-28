@@ -9,7 +9,7 @@ import com.iannox.kibo.prefs.KiboPrefs
 internal enum class KeyGesture(val id: String, val code: Int, val isHold: Boolean, val title: Int, val default: String?) {
     HOLD_SPACE("hold_space", ' '.code, true, R.string.gesture_hold_space, "trackpad"),
     SWIPE_SPACE("swipe_space", ' '.code, false, R.string.gesture_swipe_space, null),
-    HOLD_ENTER("hold_enter", KrustBridge.KEY_ENTER, true, R.string.gesture_hold_enter, null),
+    HOLD_ENTER("hold_enter", KrustBridge.KEY_ENTER, true, R.string.gesture_hold_enter, "new_line"),
     SWIPE_ENTER("swipe_enter", KrustBridge.KEY_ENTER, false, R.string.gesture_swipe_enter, null),
     SWIPE_SYMBOLS("swipe_symbols", KrustBridge.KEY_TO_SYMBOLS, false, R.string.gesture_swipe_symbols, null)
 }
@@ -22,6 +22,7 @@ internal object KeyGestures {
     /** Everything a gesture can do: what the toolbar has, and what only makes sense without a button. */
     val TOOLS: List<ToolbarTool> = listOf(
         ToolbarTool("trackpad", KeyboardTool.TRACKPAD, R.string.tool_trackpad),
+        ToolbarTool("new_line", EditorTool.NEW_LINE, R.string.tool_new_line),
         ToolbarTool("change_keyboard", KeyboardTool.CHANGE_KEYBOARD, R.string.change_keyboard),
         ToolbarTool("next_language", KeyboardTool.NEXT_LANGUAGE, R.string.tool_next_language),
         ToolbarTool("hide_keyboard", KeyboardTool.HIDE_KEYBOARD, R.string.tool_hide_keyboard)

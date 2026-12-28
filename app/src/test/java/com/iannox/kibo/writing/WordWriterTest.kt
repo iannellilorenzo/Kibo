@@ -334,6 +334,34 @@ class WordWriterTest {
     }
 
     @Test
+    fun aNewLineCanBeStartedWhereEnterSends() {
+        engine.action = 4
+        type("- teh")
+        edit { writer.startLine() }
+        shows("- the\n- |")
+        assertEquals(emptyList<Int>(), text.actions)
+        enter()
+        assertEquals(listOf(4), text.actions)
+    }
+
+    @Test
+    fun aNewLineIsStillEnterWhereThereAreNoLines() {
+        engine.action = 3
+        type("teh")
+        edit { writer.startLine() }
+        shows("teh|")
+        assertEquals("the search starts", listOf(3), text.actions)
+    }
+
+    @Test
+    fun aNewLineInAPageIsPressedWithShift() {
+        openField(field = WritingField(isWebPage = true))
+        edit { writer.startLine() }
+        shows("|")
+        assertEquals("a chat there sends with Enter alone", 2, text.keysSent)
+    }
+
+    @Test
     fun enterLearnsNothingFromAUserNameOrInIncognito() {
         engine.action = 4
         for (field in listOf(WritingField(autoCorrectAllowed = false), WritingField(learningAllowed = false))) {

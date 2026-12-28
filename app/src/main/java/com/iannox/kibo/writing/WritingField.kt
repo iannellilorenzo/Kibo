@@ -16,7 +16,9 @@ internal class WritingField(
     /** The kinds of pictures the app takes from the keyboard. */
     val pictures: List<String> = emptyList(),
     /** Of numbers, dates or times: sums are of use there, words are not. */
-    val isNumeric: Boolean = false
+    val isNumeric: Boolean = false,
+    /** Whether a browser shows it. */
+    val isWebPage: Boolean = false
 ) {
     /**
      * Only what the keys say is written: a password's dots hide any help given, and the bar would
@@ -35,7 +37,9 @@ internal class WritingField(
                 autoCorrectAllowed = kind == FieldKind.TEXT && (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0,
                 capsRequest = if (kind == FieldKind.TEXT) capsRequest(inputType) else 0,
                 pictures = pictures,
-                isNumeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_DATETIME
+                isNumeric = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_DATETIME,
+                isWebPage = inputClass == InputType.TYPE_CLASS_TEXT &&
+                    (inputType and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
             )
         }
 

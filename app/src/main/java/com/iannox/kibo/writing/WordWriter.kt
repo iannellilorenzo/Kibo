@@ -2,6 +2,7 @@ package com.iannox.kibo.writing
 
 import android.content.Context
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
@@ -112,7 +113,12 @@ internal class WordWriter(
     fun previousWord(skip: Int): String = state.previousWord(skip)
 
     /** Carries out what the engine made of a key; false when nothing changed. */
-    fun onKey(action: Int, payload: Int): Boolean {
+    fun onKey(action: Int, payload: Int): Boolean = press(action, payload, newLine = false)
+
+    /** Enter was asked for a new line, whatever it does here. A field that is looked up or left with it has no lines. */
+    fun startLine(): Boolean = press(KrustBridge.ACTION_ENTER, 0, newLine = engine.getImeAction() in WITH_LINES)
+
+    private fun press(action: Int, payload: Int, newLine: Boolean): Boolean {
         val ic = connection() ?: return false
         softSpaces.keyPressed()
         lists.keyPressed(ic)
@@ -132,7 +138,7 @@ internal class WordWriter(
             KrustBridge.ACTION_DELETE_WORD -> deleteWord(ic, glided)
             KrustBridge.ACTION_MOVE_CURSOR -> cursorEditor.moveBy(ic, payload).also { suggestions.sync() }
             KrustBridge.ACTION_ENTER -> {
-                pressEnter(ic, glided)
+                pressEnter(ic, glided, newLine)
                 true
             }
             else -> false
@@ -196,15 +202,21 @@ internal class WordWriter(
         return deleted
     }
 
-    private fun pressEnter(ic: InputConnection, glided: GlidedWord.Glide?) {
+    private fun pressEnter(ic: InputConnection, glided: GlidedWord.Glide?, newLine: Boolean) {
         cursorEditor.stopSelecting()
-        val imeAction = engine.getImeAction()
+        val imeAction = if (newLine) 0 else engine.getImeAction()
         if (glided == null && !field.literal) endings.endAtEnter(newLine = imeAction == 0)
         suggestions.reset()
         val setting = WritingSettings.LISTS.get(context)
         val goesOn = imeAction == 0 && field.kind == FieldKind.TEXT && setting != WritingSettings.LISTS_NEVER
         if (goesOn && lists.enter(ic, withNumbers = setting == WritingSettings.LISTS_NUMBERS_TOO)) return
-        if (imeAction != 0) ic.performEditorAction(imeAction) else ic.pressKey(KeyEvent.KEYCODE_ENTER)
+        when {
+            imeAction != 0 -> ic.performEditorAction(imeAction)
+            !newLine -> ic.pressKey(KeyEvent.KEYCODE_ENTER)
+            // Web chats send with Enter as well, and browsers press it for a "\n" written.
+            field.isWebPage -> ic.pressKey(KeyEvent.KEYCODE_ENTER, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+            else -> ic.commitText("\n", 1)
+        }
     }
 
     /**
@@ -334,5 +346,10 @@ internal class WordWriter(
         learning.onCorrectionReplaced(rec, word, reverting)
         suggestions.refresh()
         if (endsWithSpace) softSpaces.inserted(word) else softSpaces.clear()
+    }
+
+    private companion object {
+        /** What Enter does in fields that may have more than one line. */
+        val WITH_LINES = setOf(0, EditorInfo.IME_ACTION_SEND)
     }
 }

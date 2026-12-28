@@ -154,8 +154,11 @@ class KeyboardView(
         override fun updateShift() = updateShiftVisuals()
         override fun openNumpad() = this@KeyboardView.openNumpad()
         override fun toggleEmoji() = togglePanel(Panel.EMOJI)
-        override fun runGesture(tool: ToolAction, held: Boolean) =
-            runTool(tool, if (held) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.KEYBOARD_TAP)
+        override fun runGesture(tool: ToolAction, held: Boolean) {
+            // A search has no lines: Enter ends it, however long it is held.
+            if (tool == EditorTool.NEW_LINE && searching) onCommand(KrustBridge.ACTION_ENTER, 0)
+            else runTool(tool, if (held) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.KEYBOARD_TAP)
+        }
         override fun wordBeforeGlide(initialCharCommitted: Boolean) =
             glideContextProvider?.invoke(initialCharCommitted).orEmpty()
         override fun glided(stroke: GlideTracker.Stroke) = earlyGlide.onGlided(stroke)

@@ -59,16 +59,35 @@ internal object CalendarEvents {
         val read = text.take(MAX_CHARS_READ)
         val today = copiedAt.toLocalDate()
         val left = StringBuilder(read)
-        fun takeOut(range: IntRange) = range.forEach { left[it] = '\n' }
-
-        ClipPieces.LINK.findAll(read).forEach { takeOut(it.range) }
+        ClipPieces.LINK.findAll(read).forEach { left.takeOut(it.range) }
         val place = Addresses.match(read)
-        place?.let { takeOut(it.range) }
+        place?.let { left.takeOut(it.range) }
+        val days = daysIn(left, today, monthFirst)
+        val times = ClockTimes.allIn(left)
+
+        val toCome = days.filter { it.date >= today }.sortedBy { it.range.first }
+        val closest = toCome.flatMap { day -> times.map { day to it } }.minByOrNull { (day, time) -> gap(day.range, time.range) }
+        val day = closest?.first ?: toCome.firstOrNull { it.isEnough }
+        // A time alone is of today, or of the first day it comes: unless all that is told is gone.
+        val time = closest?.second ?: if (days.isEmpty()) times.firstOrNull { it.lead.isNotEmpty() } else null
+        if (day == null && time == null) return null
+
+        val title = titleOf(read, listOfNotNull(day?.range, time?.range), place?.range)
+        val where = place?.let { Addresses.tidy(it.value) }
+        if (time == null) return Event(title, day!!.date, null, null, where)
+        val (start, end) = momentOf(time, day?.date, read, copiedAt)
+        return Event(title, start.toLocalDate(), start.toLocalTime(), end ?: start.plusMinutes(minutes.toLong()), where)
+    }
+
+    private fun StringBuilder.takeOut(range: IntRange) = range.forEach { this[it] = '\n' }
+
+    /** The days told in [left], which are taken out of it: their numbers are not times. */
+    private fun daysIn(left: StringBuilder, today: LocalDate, monthFirst: Boolean): List<Day> {
         val days = ArrayList<Day>()
         fun take(shape: Regex, isEnough: Boolean = true, dateOf: (List<String>) -> LocalDate?) {
             for (match in shape.findAll(left.toString()).toList()) {
                 days += Day(match.range, dateOf(match.groupValues) ?: continue, isEnough)
-                takeOut(match.range)
+                left.takeOut(match.range)
             }
         }
         take(YEAR_FIRST) { dateOf(it[1], it[2].toInt(), it[3], today) }
@@ -82,33 +101,26 @@ internal object CalendarEvents {
         }
         for ((range, date) in Dates.allIn(left.toString(), today)) {
             days += Day(range, date, isEnough = true)
-            takeOut(range)
+            left.takeOut(range)
         }
         take(NEAR, isEnough = false) { (_, name) ->
             val said = name.lowercase()
             DAYS_AHEAD[said]?.let(today::plusDays) ?: today.with(TemporalAdjusters.next(WEEKDAYS.getValue(said)))
         }
+        return days
+    }
 
-        val times = ClockTimes.allIn(left)
-        val toCome = days.filter { it.date >= today }.sortedBy { it.range.first }
-        val closest = toCome.flatMap { day -> times.map { day to it } }.minByOrNull { (day, time) -> gap(day.range, time.range) }
-        val day = closest?.first ?: toCome.firstOrNull { it.isEnough }
-        // A time alone is of today, or of the first day it comes: unless all that is told is gone.
-        val time = closest?.second ?: if (days.isEmpty()) times.firstOrNull { it.lead.isNotEmpty() } else null
-        if (day == null && time == null) return null
-
-        val title = titleOf(read, listOfNotNull(day?.range, time?.range), place?.range)
-        val where = place?.let { Addresses.tidy(it.value) }
-        if (time == null) return Event(title, day!!.date, null, null, where)
-        val isEarly = EARLY.containsMatchIn(read)
-        val isLate = time.isOpen && !isEarly && LATE.containsMatchIn(read)
+    /** When [time] begins, and when it ends if [text] tells: on [day], or with none on the first it comes. "Alle 8" may be of the evening. */
+    private fun momentOf(time: ClockTimes.Time, day: LocalDate?, text: String, copiedAt: LocalDateTime): Pair<LocalDateTime, LocalDateTime?> {
+        val isEarly = EARLY.containsMatchIn(text)
+        val isLate = time.isOpen && !isEarly && LATE.containsMatchIn(text)
         val said = if (isLate) time.later() else time
-        val date = day?.date ?: today
+        val date = day ?: copiedAt.toLocalDate()
         fun isGone(time: ClockTimes.Time) = date.atTime(time.start) <= copiedAt
         val meant = if (said.isOpen && !isEarly && isGone(said) && !isGone(said.later())) said.later() else said
         val start = date.plusDays(if (day == null && isGone(meant)) 1 else 0).atTime(meant.start)
-        val end = meant.end?.let { start.with(it) }?.let { if (it <= start) it.plusDays(1) else it } ?: start.plusMinutes(minutes.toLong())
-        return Event(title, start.toLocalDate(), start.toLocalTime(), end, where)
+        val end = meant.end?.let { start.with(it) }?.let { if (it <= start) it.plusDays(1) else it }
+        return start to end
     }
 
     private fun gap(a: IntRange, b: IntRange) = maxOf(a.first - b.last, b.first - a.last)

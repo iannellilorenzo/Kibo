@@ -105,19 +105,31 @@ object KiboDictionaryLoader {
     ): Set<String> {
         // One dictionary must not cost the words of all the others: start over without it.
         val broken = HashSet<String>()
-        do engine.safeBeginLoad() while (!mergeAllBut(broken, context, engine, openAsset))
+        do engine.safeBeginLoad() while (!Merge(broken, context, engine, openAsset).all())
         return broken
     }
 
-    /** Merges all but the [broken] ones, adding those that fail; false if one made the engine drop the load. */
-    private fun mergeAllBut(
-        broken: MutableSet<String>,
-        context: Context,
-        engine: DictionaryEngine,
-        openAsset: (String) -> InputStream
-    ): Boolean {
-        /** False if one of [assets] made the engine drop the load. */
-        fun mergeAssets(assets: Map<String, Int>, merge: (String, Int) -> Int): Boolean {
+    /** Merges all but the [broken] ones, adding those that fail. */
+    private class Merge(
+        private val broken: MutableSet<String>,
+        private val context: Context,
+        private val engine: DictionaryEngine,
+        private val openAsset: (String) -> InputStream
+    ) {
+        /** The languages an imported dictionary has all the words of. */
+        private var covered = 0
+
+        /** False if one made the engine drop the load, as with the ones below. */
+        fun all(): Boolean {
+            val builtIn = LanguageSettings.BASE_DICT_ENABLED.get(context)
+            if (builtIn && !assets(BUNDLED_WORDS, engine::safeMergeVocabulary)) return false
+            if (!ImportedDictionaries.list(context).filter { it.enabled && it.fileName !in broken }.all(::imported)) return false
+            if (!builtIn) return true
+            return assets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary) &&
+                assets(WORD_PAIRS, engine::safeMergePairs)
+        }
+
+        private fun assets(assets: Map<String, Int>, merge: (String, Int) -> Int): Boolean {
             for ((asset, langMask) in assets) {
                 if (asset in broken) continue
                 val words = openAsset(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -130,18 +142,13 @@ object KiboDictionaryLoader {
             return true
         }
 
-        val builtIn = LanguageSettings.BASE_DICT_ENABLED.get(context)
-        if (builtIn && !mergeAssets(BUNDLED_WORDS, engine::safeMergeVocabulary)) return false
-        var covered = 0
-        val dir = ImportedDictionaries.dir(context)
-        for (dict in ImportedDictionaries.list(context)) {
-            if (!dict.enabled || dict.fileName in broken) continue
+        private fun imported(dict: ImportedDictionary): Boolean {
             val bytes = try {
-                File(dir, dict.fileName).readBytes()
+                File(ImportedDictionaries.dir(context), dict.fileName).readBytes()
             } catch (e: IOException) {
                 Log.w(TAG, "skipping ${dict.fileName}", e)
                 broken += dict.fileName
-                continue
+                return true
             }
             val langMask = Languages.mask(dict.languages)
             val words = if (dict.isBinaryDict) {
@@ -154,13 +161,11 @@ object KiboDictionaryLoader {
             if (words < 0) {
                 Log.w(TAG, "${dict.fileName} could not be loaded: $words")
                 broken += dict.fileName
+            } else if (maxOf(words, dict.wordCount) >= FULL_DICTIONARY_WORDS) {
+                covered = covered or langMask
             }
-            if (words == KrustBridge.LOAD_LOST) return false
-            if (words >= 0 && maxOf(words, dict.wordCount) >= FULL_DICTIONARY_WORDS) covered = covered or langMask
+            return words != KrustBridge.LOAD_LOST
         }
-        if (!builtIn) return true
-        return mergeAssets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary) &&
-            mergeAssets(WORD_PAIRS, engine::safeMergePairs)
     }
 
     /** What the engine in use follows at once, dictionaries loaded or not. */

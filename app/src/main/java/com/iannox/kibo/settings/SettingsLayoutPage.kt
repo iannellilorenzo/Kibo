@@ -60,18 +60,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
             bottomDp = 4
         ))
         addGroup(createSkinToneSection())
-        addGroup(createStickerOrderSection())
-        addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, StickerSettings.STICKER_TEXT))
-        addGroup(switchRow(R.string.sticker_many, R.string.sticker_many_desc, StickerSettings.STICKER_MANY))
-        addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, StickerSettings.STICKER_DRAW))
-        addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
-        addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, EmojiSettings.EMOJI_MIX))
-        addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, StickerSettings.STICKER_SOUND))
-        addGroup(
-            switchRow(R.string.sticker_projects, R.string.sticker_projects_desc, StickerSettings.STICKER_PROJECTS),
-            actionButton(getString(R.string.sticker_projects_delete), accent = false) { askDeleteProjects() }
-        )
-        addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, StickerSettings.STICKER_SHARE))
+        addStickerRows(this)
         addGroup(sliderRow(R.string.key_row_height, R.string.key_row_height_desc, KeyboardSettings.KEY_HEIGHT_DP, "dp"))
         addGroup(sliderRow(R.string.bottom_padding, R.string.bottom_padding_desc, KeyboardSettings.KEYBOARD_BOTTOM_PAD_DP, "dp"))
         addGroup(subsectionSubtitle(getString(R.string.row_heights_desc)), *createRowHeightSliders())
@@ -86,6 +75,21 @@ internal fun SettingsActivity.createLayoutCard(): View {
         withPreview = true,
         refreshRows = ::refreshCategoryColor
     )
+}
+
+private fun SettingsActivity.addStickerRows(page: LinearLayout) = with(page) {
+    addGroup(createStickerOrderSection())
+    addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, StickerSettings.STICKER_TEXT))
+    addGroup(switchRow(R.string.sticker_many, R.string.sticker_many_desc, StickerSettings.STICKER_MANY))
+    addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, StickerSettings.STICKER_DRAW))
+    addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
+    addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, EmojiSettings.EMOJI_MIX))
+    addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, StickerSettings.STICKER_SOUND))
+    addGroup(
+        switchRow(R.string.sticker_projects, R.string.sticker_projects_desc, StickerSettings.STICKER_PROJECTS),
+        actionButton(getString(R.string.sticker_projects_delete), accent = false) { askDeleteProjects() }
+    )
+    addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, StickerSettings.STICKER_SHARE))
 }
 
 private fun SettingsActivity.askDeleteProjects() {

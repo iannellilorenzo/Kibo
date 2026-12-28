@@ -1,0 +1,79 @@
+package com.iannox.kibo.clipboard
+
+import android.content.Context
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import com.iannox.kibo.R
+import com.iannox.kibo.panels.PanelHost
+import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.Thumbnails
+import com.iannox.kibo.ui.WRAP
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.textView
+
+/** What a clip is, on its card. */
+internal class ClipCardContent(private val host: PanelHost, private val look: ClipLook) {
+    private val context = host.view.context
+    private val palette get() = host.palette
+    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), ClipboardSettings.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
+    private fun dp(value: Int) = context.dp(value)
+
+    fun picture(clip: ClipboardHistory.Entry, fileName: String): View = FrameLayout(context).apply {
+        addView(ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            thumbnails.show(fileName, this)
+            contentDescription = context.getString(R.string.image)
+            background = context.roundedBox(palette.background, 6)
+            clipToOutline = true
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        val expiry = timeLeft(context, clip)
+        addView(look.boldText(if (clip.pinned) "📌 $expiry" else expiry, 10f).apply {
+            background = context.roundedBox(palette.popupBg, 6)
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(dp(4), dp(4), dp(4), dp(4))
+        })
+    }
+
+    fun text(clip: ClipboardHistory.Entry, maxLines: Int): View = context.textView(clip.text, 13.5f, color = palette.keyText) {
+        this.maxLines = maxLines
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    fun footer(clip: ClipboardHistory.Entry, folder: ClipFolder?): View = context.row {
+        // In its folder the name would only be repeated.
+        val pinned = clip.pinned && folder == null
+        addView(look.boldText(if (pinned) context.getString(R.string.pinned) else "", 10.5f).apply { alpha = 0.75f }, stretched())
+        addView(look.boldText(timeLeft(context, clip), 10.5f).apply { alpha = 0.55f })
+    }
+
+    /** Which one it is of those picked. */
+    fun place(number: Int): View = look.boldText("$number", 13f).apply {
+        gravity = Gravity.CENTER
+        setTextColor(palette.keyEnterText)
+        background = context.roundedBox(palette.keyEnterBg, 12)
+    }
+
+    private fun timeLeft(context: Context, clip: ClipboardHistory.Entry): String {
+        val expiresAt = ClipboardHistory.expiresAt(context, clip) ?: return context.getString(R.string.clip_forever)
+        return timeLeft(expiresAt - System.currentTimeMillis())
+    }
+
+    companion object {
+        /** Rounded up to the minute, so a clip still there never says zero. */
+        fun timeLeft(ms: Long): String {
+            val minutes = (ms.coerceAtLeast(0L) + 59_999L) / 60_000L
+            return when {
+                minutes < 60 -> "${minutes}m"
+                minutes % 60 == 0L -> "${minutes / 60}h"
+                else -> "${minutes / 60}h ${minutes % 60}m"
+            }
+        }
+    }
+}

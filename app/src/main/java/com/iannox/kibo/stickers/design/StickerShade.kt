@@ -81,24 +81,22 @@ internal data class StickerShade(
             Kind.RELIEF -> {
                 canvas.saveLayer(null, null)
                 drawIt()
-                val within = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
-                val out = Paint(paint).apply {
-                    alpha = 255
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-                }
-                // What is left of it once moved away from an edge is that edge.
-                fun drawEdge(color: Int, byX: Float, byY: Float) {
-                    canvas.saveLayer(null, within)
-                    canvas.drawColor(withAlpha(color, paint.alpha))
-                    drawMask(byX, byY, out)
-                    canvas.restore()
-                }
-                drawEdge(Color.BLACK, -across, -down)
-                drawEdge(color, across, down)
+                drawEdge(canvas, Color.BLACK, paint.alpha) { drawMask(-across, -down, it) }
+                drawEdge(canvas, color, paint.alpha) { drawMask(across, down, it) }
                 canvas.restore()
             }
         }
         if (kind != Kind.RELIEF) drawIt()
+    }
+
+    /** Colors what is left of what is on [canvas] once [drawMoved] takes it away, moved from an edge: that edge. */
+    private fun drawEdge(canvas: Canvas, color: Int, alpha: Int, drawMoved: (Paint) -> Unit) {
+        canvas.saveLayer(null, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) })
+        canvas.drawColor(withAlpha(color, alpha))
+        drawMoved(Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+        })
+        canvas.restore()
     }
 
     /** The outline of what [draw] draws in [area], as soft as [blur], with the [place] it goes to. */

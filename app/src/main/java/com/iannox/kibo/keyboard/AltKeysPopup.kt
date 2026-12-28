@@ -66,72 +66,78 @@ internal class AltKeysPopup(
         dismiss()
         if (alts.isEmpty()) return
         this.pointerId = pointerId
-        val context = keyboard.context
-        val colors = palette()
         anchorCenterY = anchor.exactCenterY()
-        val anchorCenterX = anchor.exactCenterX()
+        rowSwitchPx = dp((keyHeightDp * 0.75f).toInt().coerceAtLeast(28))
         val width = keyboard.width
-        val isRightSide = width > 0 && anchorCenterX > width * 0.55f
-
-        val colsCount = min(alts.size, MAX_COLS)
-        val containerPad = context.dp(3)
-        val cellMargin = context.dp(1)
-        val maxPopupW = (width - context.dp(8)).coerceAtLeast(context.dp(120))
-        val wide = alts.any { it.codePointCount(0, it.length) > 1 }
-        val fontSp = if (wide) 14f else 19f
-        // Endings like ".info" get just their text's width, not a fixed wide box.
-        val idealCellW = if (wide) widestOf(alts, fontSp) + context.dp(14) else context.dp(34)
-        val cellW = ((maxPopupW - containerPad * 2) / colsCount - cellMargin * 2)
-            .coerceIn(context.dp(28), idealCellW.coerceAtLeast(context.dp(28)))
-        val cellH = context.dp((keyHeightDp * 0.8f).toInt().coerceIn(34, 40))
-        val cellPitch = cellW + cellMargin * 2
-        rowSwitchPx = context.dp((keyHeightDp * 0.75f).toInt().coerceAtLeast(28))
-        selectedBg.cornerRadius = cellH / 2f
-        selectedBg.setColor(colors.keyEnterBg)
-
+        val isRightSide = width > 0 && anchor.exactCenterX() > width * 0.55f
         val inOrder = if (alts.size <= MAX_COLS) listOf(alts) else listOf(alts.drop(MAX_COLS), alts.take(MAX_COLS))
         val rows = if (isRightSide) inOrder.map { it.reversed() } else inOrder
         rowCount = rows.size
 
-        val popupW = containerPad * 2 + colsCount * cellPitch
-        val popupH = containerPad * 2 + rowCount * (cellH + cellMargin * 2)
-        val container = context.column {
-            setPadding(containerPad, containerPad, containerPad, containerPad)
-            elevation = context.dp(4).toFloat()
-            background = GradientDrawable().apply {
-                cornerRadius = (cellH / 2f + containerPad).coerceAtMost(popupH / 2f)
-                setColor(colors.popupBg)
-                setStroke(context.dp(1), colors.borderColor)
-            }
-        }
-
+        val sizes = sizesFor(alts, keyHeightDp)
+        val popupW = pad * 2 + min(alts.size, MAX_COLS) * sizes.pitch
+        val popupH = pad * 2 + rowCount * (sizes.cellH + margin * 2)
         keyboard.getLocationInWindow(keyboardLoc)
         // The first choice sits right over the key, then clamping keeps the popup on screen.
-        val anchorColOffset = if (isRightSide) popupW - containerPad - cellPitch / 2 else containerPad + cellPitch / 2
-        val minX = keyboardLoc[0] + context.dp(4)
-        val maxX = (keyboardLoc[0] + width - popupW - context.dp(4)).coerceAtLeast(minX)
+        val anchorColOffset = if (isRightSide) popupW - pad - sizes.pitch / 2 else pad + sizes.pitch / 2
+        val minX = keyboardLoc[0] + dp(4)
+        val maxX = (keyboardLoc[0] + width - popupW - dp(4)).coerceAtLeast(minX)
         val popupX = (keyboardLoc[0] + anchor.centerX() - anchorColOffset).coerceIn(minX, maxX)
-        val popupY = keyboardLoc[1] + anchor.top - popupH - context.dp(4)
-        val localLeft = (popupX - keyboardLoc[0]).toFloat()
+        val popupY = keyboardLoc[1] + anchor.top - popupH - dp(4)
 
-        for ((r, row) in rows.withIndex()) {
-            val rowView = LinearLayout(context)
-            for ((c, text) in row.withIndex()) {
-                val view = buildCell(text, fontSp)
-                cells.add(Cell(view, text, r, centerX = localLeft + containerPad + c * cellPitch + cellPitch / 2f))
-                rowView.addView(view, LinearLayout.LayoutParams(cellW, cellH).apply {
-                    setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
-                })
-            }
-            container.addView(rowView)
-        }
-
+        val container = createContainer(cornerPx = (sizes.cellH / 2f + pad).coerceAtMost(popupH / 2f))
+        fill(container, rows, sizes, left = (popupX - keyboardLoc[0]).toFloat() + pad)
         popup = PopupWindow(container, popupW, popupH, false).apply {
             isTouchable = false
             isClippingEnabled = false
             showAtLocation(keyboard, Gravity.NO_GRAVITY, popupX, popupY)
         }
-        highlight(nearestTo(anchorCenterX, row = rows.lastIndex))
+        highlight(nearestTo(anchor.exactCenterX(), row = rows.lastIndex))
+    }
+
+    private fun dp(value: Int) = keyboard.context.dp(value)
+    private val pad get() = dp(3)
+    private val margin get() = dp(1)
+
+    /** [pitch] is the width of a cell with its margins. */
+    private class Sizes(val fontSp: Float, val cellW: Int, val cellH: Int, val pitch: Int)
+
+    private fun sizesFor(alts: List<String>, keyHeightDp: Int): Sizes {
+        val wide = alts.any { it.codePointCount(0, it.length) > 1 }
+        val fontSp = if (wide) 14f else 19f
+        // Endings like ".info" get just their text's width, not a fixed wide box.
+        val idealCellW = if (wide) widestOf(alts, fontSp) + dp(14) else dp(34)
+        val maxPopupW = (keyboard.width - dp(8)).coerceAtLeast(dp(120))
+        val cellW = ((maxPopupW - pad * 2) / min(alts.size, MAX_COLS) - margin * 2)
+            .coerceIn(dp(28), idealCellW.coerceAtLeast(dp(28)))
+        return Sizes(fontSp, cellW, cellH = dp((keyHeightDp * 0.8f).toInt().coerceIn(34, 40)), pitch = cellW + margin * 2)
+    }
+
+    private fun createContainer(cornerPx: Float) = keyboard.context.column {
+        setPadding(pad, pad, pad, pad)
+        elevation = dp(4).toFloat()
+        background = GradientDrawable().apply {
+            cornerRadius = cornerPx
+            setColor(palette().popupBg)
+            setStroke(dp(1), palette().borderColor)
+        }
+    }
+
+    /** The first cell of each of the [rows] begins at [left], in the keyboard's coordinates. */
+    private fun fill(container: LinearLayout, rows: List<List<String>>, sizes: Sizes, left: Float) {
+        selectedBg.cornerRadius = sizes.cellH / 2f
+        selectedBg.setColor(palette().keyEnterBg)
+        for ((r, row) in rows.withIndex()) {
+            val rowView = LinearLayout(keyboard.context)
+            for ((c, text) in row.withIndex()) {
+                val view = buildCell(text, sizes.fontSp)
+                cells.add(Cell(view, text, r, centerX = left + c * sizes.pitch + sizes.pitch / 2f))
+                rowView.addView(view, LinearLayout.LayoutParams(sizes.cellW, sizes.cellH).apply {
+                    setMargins(margin, margin, margin, margin)
+                })
+            }
+            container.addView(rowView)
+        }
     }
 
     private fun widestOf(texts: List<String>, fontSp: Float): Int {

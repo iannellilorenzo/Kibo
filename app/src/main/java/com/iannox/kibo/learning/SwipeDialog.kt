@@ -1,5 +1,6 @@
 package com.iannox.kibo.learning
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
@@ -30,10 +31,12 @@ import com.iannox.kibo.ui.withButton
  * cannot be replayed.
  */
 internal class SwipeDialog(
-    private val activity: LearnedWordsActivity,
+    private val activity: Activity,
     private val word: String,
     private val samples: MutableList<GlideSampleRecorder.Sample>,
-    private val reads: MutableList<Pair<Boolean, String>?>
+    private val reads: MutableList<Pair<Boolean, String>?>,
+    private val swipes: RecordedSwipes,
+    private val onChange: () -> Unit
 ) {
     private var at = reads.indexOfLast { it?.first == false }.takeIf { it >= 0 } ?: samples.lastIndex
 
@@ -154,9 +157,9 @@ internal class SwipeDialog(
     private fun deleteCurrent() {
         movedRow.isVisible = false
         val sample = samples.removeAt(at)
-        activity.countSwipe(word, reads.removeAt(at), -1)
+        swipes.count(word, reads.removeAt(at), -1)
         GlideSampleRecorder.deleteSample(activity, sample)
-        activity.reload()
+        onChange()
         showNext()
     }
 
@@ -166,18 +169,18 @@ internal class SwipeDialog(
         // Taken from the end so earlier indices hold, then kept in their original order.
         val taken = indices.sortedDescending().map { i -> Triple(i, samples.removeAt(i), reads.removeAt(i)) }.reversed()
         for ((_, _, read) in taken) {
-            activity.countSwipe(word, read, -1)
-            activity.countSwipe(guess, true to guess, +1)
+            swipes.count(word, read, -1)
+            swipes.count(guess, true to guess, +1)
         }
         val moved = GlideSampleRecorder.relabelSamples(activity, taken.map { it.second }, guess)
-        activity.reload()
+        onChange()
         val undo = {
             val back = GlideSampleRecorder.relabelSamples(activity, moved, word)
             for ((_, _, read) in taken) {
-                activity.countSwipe(guess, true to guess, -1)
-                activity.countSwipe(word, read, +1)
+                swipes.count(guess, true to guess, -1)
+                swipes.count(word, read, +1)
             }
-            activity.reload()
+            onChange()
             back
         }
         val done = activity.resources.getQuantityString(R.plurals.swipes_moved_to, taken.size, taken.size, guess)

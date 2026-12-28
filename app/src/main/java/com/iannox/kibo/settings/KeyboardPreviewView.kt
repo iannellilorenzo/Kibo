@@ -1,6 +1,7 @@
 package com.iannox.kibo.settings
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
@@ -103,18 +104,30 @@ class KeyboardPreviewView(context: Context) : View(context) {
         background = palette.backdrop(context, background)
         font = KeyFonts.of(context, theme)
         hintPaint.typeface = font.text
-        rowHeightDp = KeyboardSettings.KEY_HEIGHT_DP.get(context)
-        hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
-        cornerChoices = KeyboardSettings.getSwipeUpChoices(context)
-        val lang = LanguageSettings.getActiveLanguage(context)
-        suggestionWords = if (SuggestionSettings.SUGGESTIONS_ENABLED.get(context)) {
-            listOf(SIDE_WORDS[lang]?.first ?: "the", trailWord, SIDE_WORDS[lang]?.second ?: "thanks")
-        } else {
-            emptyList()
-        }
+        // Like the keyboard, a landscape split layout wins over one-handed mode.
+        val config = resources.configuration
+        val split = config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            KeyboardSettings.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
+        readSuggestions()
+        readToolbar(config.screenWidthDp)
+        readOneHanded(split)
+        readKeys()
+        trailEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context) && GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
+        trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
+        requestLayout()
+        invalidate()
+    }
+
+    private fun readSuggestions() {
+        val beside = SIDE_WORDS[LanguageSettings.getActiveLanguage(context)] ?: ("the" to "thanks")
+        val isShown = SuggestionSettings.SUGGESTIONS_ENABLED.get(context)
+        suggestionWords = if (isShown) listOf(beside.first, trailWord, beside.second) else emptyList()
+    }
+
+    private fun readToolbar(screenWidthDp: Int) {
         tools = if (KeyboardSettings.TOOLBAR_ENABLED.get(context)) {
             ToolbarConfig.visibleTools(context).map { tool ->
-                val icon = tool.iconRes.takeIf { it != 0 }?.let { context.getDrawable(it)?.mutate() }
+                val icon = tool.iconRes.takeIf { it != 0 }?.let(::tintedForBar)
                 Tool(icon, tool.textLabel)
             }
         } else {
@@ -122,32 +135,35 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
         toolbarShared = tools.isNotEmpty() && suggestionWords.isNotEmpty() && KeyboardSettings.TOOLBAR_SHARED_ROW.get(context)
         toolbarMultiRow = KeyboardSettings.TOOLBAR_MULTI_ROW.get(context)
-        // Like the keyboard, a landscape split layout wins over one-handed mode.
-        val config = resources.configuration
-        val split = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            KeyboardSettings.SPLIT_LANDSCAPE.get(context) && config.screenWidthDp >= 560
         // KeyboardView.renderLayout's wrap, sized by the screen the keyboard spans, not this card.
-        val toolSlotDp = if (config.screenWidthDp < 360) 40f else 44f
-        val maxCols = ((config.screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
+        val toolSlotDp = if (screenWidthDp < 360) 40f else 44f
+        val maxCols = ((screenWidthDp - 8f) / toolSlotDp).toInt().coerceAtLeast(4)
         toolbarRows = when {
             tools.isEmpty() || toolbarShared -> 0
             toolbarMultiRow -> (tools.size + maxCols - 1) / maxCols
             else -> 1
         }
-        oneHandedFraction = if (!split && KeyboardSettings.ONE_HANDED.get(context)) {
-            KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context) / 100f
-        } else {
-            1f
-        }
+        sharedToggleIcon = tintedForBar(R.drawable.ic_set_toolbar)
+    }
+
+    private fun tintedForBar(icon: Int) = context.getDrawable(icon)?.mutate()?.apply { setTint(palette.barText) }
+
+    private fun readOneHanded(split: Boolean) {
+        val isOn = !split && KeyboardSettings.ONE_HANDED.get(context)
+        oneHandedFraction = if (isOn) KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context) / 100f else 1f
         oneHandedRight = KeyboardSettings.ONE_HANDED_RIGHT.get(context)
         sideIcons = listOfNotNull(
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
         ).map { it.mutate().apply { setTint(palette.keyText) } }
-        for (tool in tools) tool.icon?.setTint(palette.barText)
-        sharedToggleIcon = context.getDrawable(R.drawable.ic_set_toolbar)?.mutate()?.apply { setTint(palette.barText) }
+    }
+
+    private fun readKeys() {
+        hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
+        cornerChoices = KeyboardSettings.getSwipeUpChoices(context)
         rows = buildRows()
         letterRects.clear()
+        rowHeightDp = KeyboardSettings.KEY_HEIGHT_DP.get(context)
         // Same bottom-up mapping as KeyboardView: index 0 is the space row.
         rowHeights = FloatArray(rows.size) { i ->
             dp(rowHeightDp) * KeyboardSettings.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
@@ -155,16 +171,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         gapPx = dp(KeyboardSettings.KEY_GAP_DP.get(context))
         bottomPadPx = dp(KeyboardSettings.KEYBOARD_BOTTOM_PAD_DP.get(context))
         labelScale = KeyboardSettings.KEY_LABEL_SCALE_PCT.get(context) / 100f
-        trailEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context) && GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
-        trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
 
         val radius = dp(KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
         val border = if (KeyboardSettings.KEY_BORDERS.get(context)) dp(1).toInt() else 0
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
-        requestLayout()
-        invalidate()
     }
 
     private fun buildRows(): List<List<Key>> {

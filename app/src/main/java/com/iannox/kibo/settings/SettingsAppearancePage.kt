@@ -2,6 +2,7 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.view.View
+import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.CustomLayouts
@@ -20,59 +21,60 @@ import com.iannox.kibo.words.LanguageSettings
 
 internal fun SettingsActivity.createAppearanceCard(): View {
     val swipeUpPreview = switchRow(R.string.swipe_up_preview, R.string.swipe_up_preview_desc, KeyboardSettings.SWIPE_UP_PREVIEW)
-    // Picking a corner character only matters while the corner shows it or a swipe up types it.
-    val cornerChars = column {
-        // Its line goes with it.
-        addView(divider())
-        addView(tapRow(R.string.corner_characters, ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))
-    }
-    fun refreshCornerChars() {
-        val visibility = if (cornerCharsUsed()) View.VISIBLE else View.GONE
-        // A search hiding the row restores its old visibility when cleared, so update that instead.
-        if (cornerChars in pages.hiddenBySearch) {
-            pages.hiddenBySearch[cornerChars] = visibility
-        } else {
-            cornerChars.visibility = visibility
-        }
-    }
-    refreshCornerChars()
-
     val themes = ThemeSection(this).also { themeSection = it }
-
-    val body = column {
-        addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
-        addGroup(themes.view)
-        addGroup(createAppThemesRow())
-        addGroup(KeyLightSection(this@createAppearanceCard).view)
-        addGroup(KeyEffectSection(this@createAppearanceCard).view)
-        addGroup(FontSection(this@createAppearanceCard).also { fontSection = it }.view)
-        addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, ScreenSettings.SETTINGS_AMOLED) {
-            // Every color on screen was resolved under the old theme.
-            recreate()
-        })
-        addGroup(switchRow(R.string.key_borders, R.string.key_borders_desc, KeyboardSettings.KEY_BORDERS))
-        addGroup(switchRow(R.string.key_press_preview, R.string.key_press_preview_desc, KeyboardSettings.KEY_PREVIEW))
-        addGroup(switchRow(R.string.animations, R.string.animations_desc, KeyboardSettings.ANIMATIONS))
-        addGroup(switchRow(R.string.key_hints, R.string.key_hints_desc, KeyboardSettings.KEY_HINTS) { refreshCornerChars() })
-        addGroup(switchRow(R.string.swipe_up_corner_char, R.string.swipe_up_corner_char_desc, KeyboardSettings.SWIPE_UP_ALTERNATE) { on ->
-            swipeUpPreview.setTreeEnabled(on)
-            refreshCornerChars()
-        })
-        addGroup(swipeUpPreview, cornerChars)
-        addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
-        addGroup(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"))
-        addGroup(sliderRow(R.string.key_label_size, R.string.key_label_size_desc, KeyboardSettings.KEY_LABEL_SCALE_PCT, "%"))
-        addGroup(sliderRow(R.string.glide_trail_width, R.string.glide_trail_width_desc, GlideSettings.GLIDE_TRAIL_WIDTH_PCT, "%"))
-    }
     return lockableCard(
         title = R.string.page_appearance,
         icon = R.drawable.ic_set_palette,
         summary = R.string.page_appearance_summary,
-        body = body,
+        body = column {
+            addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
+            addGroup(themes.view)
+            addGroup(createAppThemesRow())
+            addGroup(KeyLightSection(this@createAppearanceCard).view)
+            addGroup(KeyEffectSection(this@createAppearanceCard).view)
+            addGroup(FontSection(this@createAppearanceCard).also { fontSection = it }.view)
+            addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, ScreenSettings.SETTINGS_AMOLED) {
+                // Every color on screen was resolved under the old theme.
+                recreate()
+            })
+            addKeyRows(this, swipeUpPreview)
+        },
         group = SettingsGroup.APPEARANCE,
         withPreview = true,
         refreshRows = { swipeUpPreview.setTreeEnabled(KeyboardSettings.SWIPE_UP_ALTERNATE.get(this)) }
     )
+}
+
+/** How the keys look. */
+private fun SettingsActivity.addKeyRows(page: LinearLayout, swipeUpPreview: View) = with(page) {
+    val cornerChars = createCornerCharsRow()
+    addGroup(switchRow(R.string.key_borders, R.string.key_borders_desc, KeyboardSettings.KEY_BORDERS))
+    addGroup(switchRow(R.string.key_press_preview, R.string.key_press_preview_desc, KeyboardSettings.KEY_PREVIEW))
+    addGroup(switchRow(R.string.animations, R.string.animations_desc, KeyboardSettings.ANIMATIONS))
+    addGroup(switchRow(R.string.key_hints, R.string.key_hints_desc, KeyboardSettings.KEY_HINTS) { showIfUsed(cornerChars) })
+    addGroup(switchRow(R.string.swipe_up_corner_char, R.string.swipe_up_corner_char_desc, KeyboardSettings.SWIPE_UP_ALTERNATE) { on ->
+        swipeUpPreview.setTreeEnabled(on)
+        showIfUsed(cornerChars)
+    })
+    addGroup(swipeUpPreview, cornerChars)
+    addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
+    addGroup(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"))
+    addGroup(sliderRow(R.string.key_label_size, R.string.key_label_size_desc, KeyboardSettings.KEY_LABEL_SCALE_PCT, "%"))
+    addGroup(sliderRow(R.string.glide_trail_width, R.string.glide_trail_width_desc, GlideSettings.GLIDE_TRAIL_WIDTH_PCT, "%"))
+}
+
+private fun SettingsActivity.createCornerCharsRow() = column {
+    // Its line goes with it.
+    addView(divider())
+    addView(tapRow(R.string.corner_characters, ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))
+}.also(::showIfUsed)
+
+/** Picking a corner character only matters while the corner shows it or a swipe up types it. */
+private fun SettingsActivity.showIfUsed(cornerChars: View) {
+    val visibility = if (cornerCharsUsed()) View.VISIBLE else View.GONE
+    // A search hiding the row restores its old visibility when cleared, so update that instead.
+    if (cornerChars in pages.hiddenBySearch) pages.hiddenBySearch[cornerChars] = visibility
+    else cornerChars.visibility = visibility
 }
 
 /** Whether a key's corner shows its character or a swipe up types it. */

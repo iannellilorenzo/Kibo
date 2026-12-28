@@ -15,53 +15,65 @@ internal object GifWriter {
     fun write(frames: Frames): ByteArray {
         val palette = Palette.of(frames.pixels)
         val out = ByteArrayOutputStream()
-        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
-        out.writeShort(frames.width)
-        out.writeShort(frames.height)
-        // One palette of 256 colors for all the frames, of 8 bits each.
-        out.write(0xF7)
-        out.write(0)
-        out.write(0)
-        for (color in palette.colors) {
-            out.write(color shr 16)
-            out.write(color shr 8)
-            out.write(color)
-        }
-        out.write(byteArrayOf(0x21, 0xFF.toByte(), 11))
-        out.write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(3, 1, 0, 0, 0))
-
+        out.writeHeader(frames, palette)
         val shown = IntArray(frames.width * frames.height)
         val indices = ByteArray(shown.size)
         val lzw = GifLzw()
         for ((n, pixels) in frames.pixels.withIndex()) {
-            for (i in pixels.indices) {
-                val color = pixels[i]
-                if (!isSeen(color) || isSeen(shown[i]) && isNoise(color, shown[i])) {
-                    indices[i] = TRANSPARENT.toByte()
-                } else {
-                    shown[i] = color
-                    indices[i] = palette.nearest(color, DITHER[(i / frames.width and 3) * 4 + (i % frames.width and 3)]).toByte()
-                }
-            }
+            pickColors(pixels, shown, indices, frames.width, palette)
             // Each frame is drawn over the one before, which goes away first if there is to be nothing in some place.
             val next = frames.pixels[(n + 1) % frames.pixels.size]
             val clears = shown.indices.any { isSeen(shown[it]) && !isSeen(next[it]) }
             if (clears) shown.fill(0)
-            out.write(byteArrayOf(0x21, 0xF9.toByte(), 4, if (clears) 0x09 else 0x05))
-            out.writeShort(frames.stepMs / 10)
-            out.write(TRANSPARENT)
-            out.write(0)
-            out.write(0x2C)
-            out.writeShort(0)
-            out.writeShort(0)
-            out.writeShort(frames.width)
-            out.writeShort(frames.height)
-            out.write(0)
+            out.writeFrameHeader(frames, clears)
             lzw.write(indices, out)
         }
         out.write(0x3B)
         return out.toByteArray()
+    }
+
+    private fun ByteArrayOutputStream.writeHeader(frames: Frames, palette: Palette) {
+        write("GIF89a".toByteArray(Charsets.US_ASCII))
+        writeShort(frames.width)
+        writeShort(frames.height)
+        // One palette of 256 colors for all the frames, of 8 bits each.
+        write(0xF7)
+        write(0)
+        write(0)
+        for (color in palette.colors) {
+            write(color shr 16)
+            write(color shr 8)
+            write(color)
+        }
+        write(byteArrayOf(0x21, 0xFF.toByte(), 11))
+        write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
+        write(byteArrayOf(3, 1, 0, 0, 0))
+    }
+
+    private fun ByteArrayOutputStream.writeFrameHeader(frames: Frames, clears: Boolean) {
+        write(byteArrayOf(0x21, 0xF9.toByte(), 4, if (clears) 0x09 else 0x05))
+        writeShort(frames.stepMs / 10)
+        write(TRANSPARENT)
+        write(0)
+        write(0x2C)
+        writeShort(0)
+        writeShort(0)
+        writeShort(frames.width)
+        writeShort(frames.height)
+        write(0)
+    }
+
+    /** Puts in [indices] what [pixels] change of what is [shown], and in that what they do. */
+    private fun pickColors(pixels: IntArray, shown: IntArray, indices: ByteArray, width: Int, palette: Palette) {
+        for (i in pixels.indices) {
+            val color = pixels[i]
+            if (!isSeen(color) || isSeen(shown[i]) && isNoise(color, shown[i])) {
+                indices[i] = TRANSPARENT.toByte()
+            } else {
+                shown[i] = color
+                indices[i] = palette.nearest(color, DITHER[(i / width and 3) * 4 + (i % width and 3)]).toByte()
+            }
+        }
     }
 
     private fun isSeen(color: Int) = color ushr 24 >= 128

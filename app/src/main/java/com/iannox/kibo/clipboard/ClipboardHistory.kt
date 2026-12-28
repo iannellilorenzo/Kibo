@@ -282,46 +282,48 @@ object ClipboardHistory {
             else fingerprintOf(bytes) ?: return Picture.UNREADABLE
             if (isOurs) incoming.writeBytes(bytes) else if (!savePng(bytes, incoming)) return Picture.UNREADABLE
             val code = if (ClipboardSettings.CLIPBOARD_CODES.get(context)) codeIn(bytes) else null
-            val dedupeKey = "IMG:$fingerprint"
-            val copiedAt = copiedAt(sourceTimestampMs)
-
-            synchronized(this) {
-                val sp = KiboPrefs.prefs(context)
-                if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) return Picture.KNOWN
-                unmarkKeyDeleted(sp, dedupeKey)
-
-                val current = entries(context)
-                val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
-                if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return Picture.KNOWN
-
-                val newId = nextId()
-                val fileName = "clip_$newId.png"
-                if (!incoming.renameTo(File(imagesDir, fileName))) return Picture.UNREADABLE
-
-                val previous = if (existingIdx != -1) current.removeAt(existingIdx) else null
-                current.add(
-                    0,
-                    Entry(
-                        id = newId,
-                        text = "",
-                        imageFileName = fileName,
-                        imageFingerprint = fingerprint,
-                        pinned = previous?.pinned == true,
-                        createdAtMs = copiedAt,
-                        folder = previous?.folder ?: ClipFolders.NONE,
-                        code = code
-                    )
-                )
-
-                val normalized = normalize(context, current)
-                persist(context, sp, normalized)
-                return Picture.SAVED
-            }
+            return addFile(context, incoming, imagesDir, fingerprint, code, sourceTimestampMs)
         } catch (_: Throwable) {
             return Picture.UNREADABLE
         } finally {
             incoming.delete()
         }
+    }
+
+    /** Moves [incoming] into [imagesDir], with an entry in place of the one it may already have. */
+    @Synchronized
+    private fun addFile(
+        context: Context, incoming: File, imagesDir: File, fingerprint: String, code: String?, sourceTimestampMs: Long
+    ): Picture {
+        val dedupeKey = "IMG:$fingerprint"
+        val copiedAt = copiedAt(sourceTimestampMs)
+        val sp = KiboPrefs.prefs(context)
+        if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) return Picture.KNOWN
+        unmarkKeyDeleted(sp, dedupeKey)
+
+        val current = entries(context)
+        val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
+        if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return Picture.KNOWN
+        val newId = nextId()
+        val fileName = "clip_$newId.png"
+        if (!incoming.renameTo(File(imagesDir, fileName))) return Picture.UNREADABLE
+
+        val previous = if (existingIdx != -1) current.removeAt(existingIdx) else null
+        current.add(
+            0,
+            Entry(
+                id = newId,
+                text = "",
+                imageFileName = fileName,
+                imageFingerprint = fingerprint,
+                pinned = previous?.pinned == true,
+                createdAtMs = copiedAt,
+                folder = previous?.folder ?: ClipFolders.NONE,
+                code = code
+            )
+        )
+        persist(context, sp, normalize(context, current))
+        return Picture.SAVED
     }
 
     /** The bytes of an image that can be read: a new screenshot may still be on its way to the disk. */

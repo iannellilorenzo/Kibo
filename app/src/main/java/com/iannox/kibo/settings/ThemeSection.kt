@@ -184,29 +184,29 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             smallButton(getString(if (hasPhoto) R.string.change else R.string.choose_photo), ::openPhoto),
             if (hasPhoto) smallButton(getString(R.string.remove)) { change(theme) { copy(photo = 0) } } else null
         ))
-        if (hasPhoto) {
-            view.addView(photoColors(theme))
-            for (slider in listOf(
-                sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%"),
-                sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"),
-                sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION.of(theme.id), "%")
-            )) view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
-        }
+        if (hasPhoto) addPhotoRows(theme)
+        view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
+    }
+
+    /** What goes with the photo of [theme]. */
+    private fun addPhotoRows(theme: OwnTheme) = with(activity) {
+        fun add(slider: View) = view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
+        view.addView(photoColors(theme))
+        add(sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%"))
+        add(sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"))
+        add(sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION.of(theme.id), "%"))
         if (ThemePhotos.moves(this, theme.photo)) {
             view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, ThemeSettings.THEME_MOTION))
             view.addView(switchRow(R.string.theme_motion_typing, R.string.theme_motion_typing_desc, ThemeSettings.THEME_MOTION_TYPING))
         }
-        if (hasPhoto) {
-            view.addView(sliderRow(
-                R.string.theme_tilt, R.string.theme_tilt_desc, ThemeSettings.THEME_TILT_PCT, "%", step = 10,
-                display = { if (it == 0) getString(R.string.theme_tilt_off) else getString(R.string.percent, it) }
-            ).apply { setPadding(0, dp(12), 0, 0) })
-            view.addView(sliderRow(
-                R.string.theme_motion_battery, R.string.theme_motion_battery_desc, ThemeSettings.THEME_MOTION_BATTERY_PCT, "%", step = 5,
-                display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }
-            ).apply { setPadding(0, dp(12), 0, 0) })
-        }
-        view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
+        add(sliderRow(
+            R.string.theme_tilt, R.string.theme_tilt_desc, ThemeSettings.THEME_TILT_PCT, "%", step = 10,
+            display = { if (it == 0) getString(R.string.theme_tilt_off) else getString(R.string.percent, it) }
+        ))
+        add(sliderRow(
+            R.string.theme_motion_battery, R.string.theme_motion_battery_desc, ThemeSettings.THEME_MOTION_BATTERY_PCT, "%", step = 5,
+            display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }
+        ))
     }
 
     /** The [matching] themes to pick from, once they are worked out. */

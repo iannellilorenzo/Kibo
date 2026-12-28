@@ -24,44 +24,8 @@ import com.iannox.kibo.ui.uiColor
 internal fun SettingsActivity.createClipboardCard(): View {
     val rows = DependentRows()
     val body = column {
-        addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION))
-        addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, ClipboardSettings.CLIPBOARD_PIECES))
-        addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, ClipboardSettings.CLIPBOARD_CODES))
-        addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, ClipboardSettings.CLEAN_LINKS))
-        addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, ClipboardSettings.CLIP_ACTIONS))
-        addGroup(
-            choiceSection(
-                R.string.clip_events, R.string.clip_events_desc, ClipboardSettings.CLIP_EVENTS,
-                ClipboardSettings.EVENTS_NEVER to R.string.clip_events_off,
-                ClipboardSettings.EVENTS_WHEN_HELD to R.string.clip_events_menu,
-                ClipboardSettings.EVENTS_IN_BAR to R.string.clip_events_bar,
-                topDp = 0,
-                onPick = rows::refresh
-            ),
-            rows.add(titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
-                ClipboardSettings.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
-            ), bottomDp = 6)) { ClipboardSettings.CLIP_EVENTS.get(context) != ClipboardSettings.EVENTS_NEVER }
-        )
-        addGroup(
-            switchRow(R.string.clip_edits, R.string.clip_edits_desc, ClipboardSettings.CLIP_EDIT) { rows.refresh() },
-            rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) }
-        )
-        addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
-        addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
-            listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
-            initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@createClipboardCard),
-            radiusDp = 10,
-            gapDp = 8
-        ) { ClipboardSettings.CLIPBOARD_JOINT.set(this@createClipboardCard, it) }))
-        addGroup(sliderRow(
-            R.string.clipboard_history_limit, R.string.clipboard_history_limit_desc,
-            ClipboardSettings.CLIPBOARD_MAX_ITEMS, getString(R.string.items)
-        ))
-        addGroup(sliderRow(R.string.auto_delete_timer, R.string.auto_delete_timer_desc, ClipboardSettings.CLIPBOARD_TTL_MINUTES, "min"))
-        addGroup(sliderRow(
-            R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
-            ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
-        ))
+        addClipRows(this, rows)
+        addKeepingRows(this)
     }
     return lockableCard(
         title = R.string.page_clipboard,
@@ -71,6 +35,52 @@ internal fun SettingsActivity.createClipboardCard(): View {
         group = SettingsGroup.CLIPBOARD,
         refreshRows = rows::refresh
     )
+}
+
+/** What is done with what was copied. */
+private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows) = with(page) {
+    addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION))
+    addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, ClipboardSettings.CLIPBOARD_PIECES))
+    addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, ClipboardSettings.CLIPBOARD_CODES))
+    addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, ClipboardSettings.CLEAN_LINKS))
+    addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, ClipboardSettings.CLIP_ACTIONS))
+    addGroup(
+        choiceSection(
+            R.string.clip_events, R.string.clip_events_desc, ClipboardSettings.CLIP_EVENTS,
+            ClipboardSettings.EVENTS_NEVER to R.string.clip_events_off,
+            ClipboardSettings.EVENTS_WHEN_HELD to R.string.clip_events_menu,
+            ClipboardSettings.EVENTS_IN_BAR to R.string.clip_events_bar,
+            topDp = 0,
+            onPick = rows::refresh
+        ),
+        rows.add(titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
+            ClipboardSettings.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
+        ), bottomDp = 6)) { ClipboardSettings.CLIP_EVENTS.get(context) != ClipboardSettings.EVENTS_NEVER }
+    )
+    addGroup(
+        switchRow(R.string.clip_edits, R.string.clip_edits_desc, ClipboardSettings.CLIP_EDIT) { rows.refresh() },
+        rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) }
+    )
+}
+
+/** How clips are kept, and for how long. */
+private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
+    addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
+    addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
+        listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
+        initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@addKeepingRows),
+        radiusDp = 10,
+        gapDp = 8
+    ) { ClipboardSettings.CLIPBOARD_JOINT.set(this@addKeepingRows, it) }))
+    addGroup(sliderRow(
+        R.string.clipboard_history_limit, R.string.clipboard_history_limit_desc,
+        ClipboardSettings.CLIPBOARD_MAX_ITEMS, getString(R.string.items)
+    ))
+    addGroup(sliderRow(R.string.auto_delete_timer, R.string.auto_delete_timer_desc, ClipboardSettings.CLIPBOARD_TTL_MINUTES, "min"))
+    addGroup(sliderRow(
+        R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
+        ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
+    ))
 }
 
 /** The clipboard panel changes them too, while this page is out of sight. */

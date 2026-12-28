@@ -8,6 +8,7 @@ import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWord
@@ -46,39 +47,35 @@ object SettingsBackup {
             .put("format", FORMAT)
             .put("version", 2)
             .put("values", values)
-        if (includePersonalWords) {
-            root.put("personalWords", JSONArray().apply {
-                for (p in PersonalWords.list(context)) {
-                    put(JSONObject()
-                        .put("word", p.word)
-                        .put("languages", p.languages.joinToString(","))
-                        .put("shortcut", p.shortcut))
-                }
-            })
-        }
-        if (includeDictionaries) {
-            val dir = ImportedDictionaries.dir(context)
-            root.put("dictionaries", JSONArray().apply {
-                for (d in ImportedDictionaries.list(context)) {
-                    val bytes = try {
-                        File(dir, d.fileName).readBytes()
-                    } catch (_: Exception) {
-                        continue
-                    }
-                    put(JSONObject()
-                        .put("name", d.displayName)
-                        .put("languages", d.languages.joinToString(","))
-                        .put("enabled", d.enabled)
-                        .put("data", Base64.getEncoder().encodeToString(bytes)))
-                }
-            })
-        }
+        if (includePersonalWords) root.put("personalWords", personalWords(context))
+        if (includeDictionaries) root.put("dictionaries", dictionaries(context))
         if (includeLearned) {
             root.put(LEARNED, JSONObject().apply {
                 for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
             })
         }
         return root.toString(2)
+    }
+
+    private fun personalWords(context: Context) = JSONArray().apply {
+        for (p in PersonalWords.list(context)) {
+            put(JSONObject()
+                .put("word", p.word)
+                .put("languages", p.languages.joinToString(","))
+                .put("shortcut", p.shortcut))
+        }
+    }
+
+    private fun dictionaries(context: Context) = JSONArray().apply {
+        val dir = ImportedDictionaries.dir(context)
+        for (d in ImportedDictionaries.list(context)) {
+            val bytes = orNull { File(dir, d.fileName).readBytes() } ?: continue
+            put(JSONObject()
+                .put("name", d.displayName)
+                .put("languages", d.languages.joinToString(","))
+                .put("enabled", d.enabled)
+                .put("data", Base64.getEncoder().encodeToString(bytes)))
+        }
     }
 
     /**

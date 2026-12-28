@@ -33,7 +33,7 @@ internal class ClipboardPanel(
     private val context = host.view.context
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
-    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), KiboPrefs.CLIPBOARD_MAX_ITEMS.max)
+    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), KiboPrefs.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
     private fun dp(value: Int) = context.dp(value)
 
     val search = PanelSearch(host, Panel.CLIPBOARD, R.string.search_clipboard, R.string.back_to_clipboard, ::addResults)
@@ -53,8 +53,9 @@ internal class ClipboardPanel(
     private var folder = ClipFolders.NONE
     private var folders = emptyList<ClipFolder>()
 
-    /** The texts to paste together, in the order they were tapped; null while a tap pastes one. */
+    /** The texts to paste together or the pictures to join, in the order they were tapped; null while a tap pastes one. */
     private var picked: MutableList<Long>? = null
+    private var picksPictures = false
 
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
@@ -168,7 +169,8 @@ internal class ClipboardPanel(
             if (count == 0) context.getString(R.string.clip_paste_several_desc)
             else context.resources.getQuantityString(R.plurals.clips_picked, count, count)
         ), stretched(MATCH).apply { marginEnd = dp(6) })
-        if (count > 0) addView(button(context.getString(R.string.tool_paste), STYLE_ENTER, 12f, 14) { pasteTogether(picked) }, wrapped(dp(32)))
+        if (count > 1 && picksPictures) addView(button(context.getString(R.string.join), STYLE_ENTER, 12f, 14) { join(picked) }, wrapped(dp(32)))
+        else if (count > 0 && !picksPictures) addView(button(context.getString(R.string.tool_paste), STYLE_ENTER, 12f, 14) { pasteTogether(picked) }, wrapped(dp(32)))
     }
 
     private fun pickAmong(clips: MutableList<Long>?) {
@@ -354,9 +356,11 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun piecesOf(entry: ClipboardHistory.Entry): List<String> = when {
-        entry.isImage || !KiboPrefs.CLIPBOARD_PIECES.get(context) -> emptyList()
-        else -> pieces.getOrPut(entry.id) { ClipPieces.of(entry.text) }
+    /** For a picture, those of the code in it and then all it says, which shows nowhere else. */
+    private fun piecesOf(entry: ClipboardHistory.Entry): List<String> = pieces.getOrPut(entry.id) {
+        val text = if (entry.isImage) entry.code ?: return emptyList() else entry.text
+        val found = if (KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(text) else emptyList()
+        if (entry.isImage) found + text else found
     }
 
     private fun createCard(entry: ClipboardHistory.Entry): View {
@@ -365,19 +369,20 @@ internal class ClipboardPanel(
         val card = context.column {
             background = host.keyBackground(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
             setPadding(dp(10), dp(8), dp(10), dp(8))
+            val pieces = piecesOf(entry).let { if (expanded) it else it.take(PIECES_WHEN_CLOSED) }
             if (entry.isImage && entry.imageFileName != null) {
                 addView(createPicture(entry, entry.imageFileName), fullWidth(dp(if (expanded) 130 else 86)))
             } else {
-                val pieces = piecesOf(entry).let { if (expanded) it else it.take(PIECES_WHEN_CLOSED) }
                 addView(createText(entry, maxLines = if (expanded) 8 else 4 - pieces.size))
-                for (piece in pieces) {
-                    addView(createPiece(piece, palette.background).apply {
-                        contentDescription = context.getString(R.string.paste_copied, piece)
-                        followFinger(this, entry, this@column) { pasteText(piece) }
-                    }, fullWidth().apply { topMargin = dp(4) })
-                }
-                addView(createTextFooter(entry), fullWidth().apply { topMargin = dp(4) })
             }
+            for (piece in pieces) {
+                addView(createPiece(piece, palette.background).apply {
+                    contentDescription = context.getString(R.string.paste_copied, piece)
+                    // While picking, the whole card is picked.
+                    if (picked == null) followFinger(this, entry, this@column) { pasteText(piece) }
+                }, fullWidth().apply { topMargin = dp(4) })
+            }
+            if (!entry.isImage) addView(createTextFooter(entry), fullWidth().apply { topMargin = dp(4) })
             if (expanded) addView(when (asking) {
                 Asking.WHAT -> createActions(entry)
                 Asking.WHICH_FOLDER -> createFolderChoice(entry)
@@ -391,8 +396,8 @@ internal class ClipboardPanel(
 
     /** A tap puts it after those already picked, or takes it out. */
     private fun letPick(card: LinearLayout, entry: ClipboardHistory.Entry, place: Int) {
-        // Apps take pictures one at a time.
-        if (entry.isImage) {
+        // Texts are pasted together and pictures joined, never one with the other.
+        if (!picked.isNullOrEmpty() && entry.isImage != picksPictures) {
             card.alpha = 0.35f
             return
         }
@@ -406,7 +411,11 @@ internal class ClipboardPanel(
         card.isSelected = place != -1
         card.onTap(host) {
             picked?.let {
-                if (!it.remove(entry.id)) it.add(entry.id)
+                if (it.isEmpty()) picksPictures = entry.isImage
+                if (!it.remove(entry.id)) {
+                    if (picksPictures && it.size == JoinActivity.MOST) return@onTap host.haptic(HapticFeedbackConstants.REJECT)
+                    it.add(entry.id)
+                }
                 pickAmong(it)
             }
         }
@@ -559,6 +568,15 @@ internal class ClipboardPanel(
     private fun pasteTogether(picked: List<Long>) {
         val texts = saved().associate { it.id to it.text }
         pasteText(picked.mapNotNull(texts::get).joinToString(KiboPrefs.CLIPBOARD_JOINTS[KiboPrefs.CLIPBOARD_JOINT.get(context)]))
+    }
+
+    private fun join(picked: List<Long>) {
+        val names = saved().associate { it.id to it.imageFileName }
+        pickAmong(null)
+        context.startActivity(
+            Intent(context, JoinActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra(JoinActivity.EXTRA_PICTURES, picked.mapNotNull(names::get).toTypedArray())
+        )
     }
 
     private fun pasteText(text: String) {

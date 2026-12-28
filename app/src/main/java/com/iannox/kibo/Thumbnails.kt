@@ -9,8 +9,11 @@ import android.widget.ImageView
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Small copies of the images in [folder], up to [kept] of them, read off the main thread and kept while the keyboard lives. */
-internal class Thumbnails(private val folder: File, kept: Int) {
+/**
+ * Small copies of the images in [folder], up to [kept] of them, read off the main thread and kept while the keyboard lives.
+ * Of tall ones only the middle, if the views they are for are [wide][forWideViews] and crop them anyway.
+ */
+internal class Thumbnails(private val folder: File, kept: Int, private val forWideViews: Boolean = false) {
     private val mainThread = Handler(Looper.getMainLooper())
     private val cache = LruCache<String, Bitmap>(kept)
 
@@ -37,8 +40,12 @@ internal class Thumbnails(private val folder: File, kept: Int) {
             val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, size)
             var sample = 1
-            while (size.outWidth / sample > MAX_SIDE_PX || size.outHeight / sample > MAX_SIDE_PX) sample *= 2
-            BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            // By its height, joined screenshots would have next to no width left.
+            val isTall = forWideViews && size.outHeight > size.outWidth
+            while (size.outWidth / sample > MAX_SIDE_PX || !isTall && size.outHeight / sample > MAX_SIDE_PX) sample *= 2
+            val whole = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            if (whole == null || !isTall || whole.height <= whole.width) return whole
+            Bitmap.createBitmap(whole, 0, (whole.height - whole.width) / 2, whole.width, whole.width).also { whole.recycle() }
         } catch (_: Throwable) {
             // Running out of memory on a huge image included.
             null

@@ -41,4 +41,12 @@ class ClipOfferTest {
         assertNull(offered(10, "another"))
         assertNull("nor offered again if it comes back", offered(20, "deleted"))
     }
+
+    @Test
+    fun theCodeOfAPictureIsOfferedWhileThePictureIsThere() {
+        val picture = ClipboardHistory.Entry(1, "", "clip_1.png", pinned = false, createdAtMs = 0, code = "https://example.org")
+        offer.onCopied("https://example.org", 0)
+        assertEquals("https://example.org", offer.current(listOf(picture), 10)?.text)
+        assertNull(offer.current(listOf(picture.copy(code = null)), 20))
+    }
 }

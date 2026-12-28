@@ -251,7 +251,7 @@ internal class QrMaker(
         for ((field, view) in fields) view.show(field)
         val content = query
         // One too long for that has room for a smaller middle.
-        code = if (content.isBlank()) null else style.center?.let { QrCode.of(content, QrCode.Mending.MOST) } ?: QrCode.of(content)
+        code = if (content.isBlank()) null else style.center?.let { QrCode.of(content, QrMending.MOST) } ?: QrCode.of(content)
         preview?.apply {
             // Blurred between its modules, it would not look like what is sent.
             setImageDrawable(code?.let { style.toBitmap(it, PREVIEW_PX) }?.let { BitmapDrawable(resources, it).apply { isFilterBitmap = false } })

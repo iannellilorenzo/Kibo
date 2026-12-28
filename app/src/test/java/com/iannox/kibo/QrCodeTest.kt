@@ -33,11 +33,11 @@ class QrCodeTest {
         )
         val all = MessageDigest.getInstance("SHA-256")
         for ((i, length) in full.withIndex()) {
-            val code = QrCode.of(textOf(length), QrCode.Mending.MOST)!!
+            val code = QrCode.of(textOf(length), QrMending.MOST)!!
             assertEquals(21 + 4 * i, code.size)
             all.update(code.rows().joinToString("\n").toByteArray())
         }
-        assertNull(QrCode.of(textOf(536), QrCode.Mending.MOST))
+        assertNull(QrCode.of(textOf(536), QrMending.MOST))
         assertEquals("34efa896a6cbb40ce084b881b79c6dd69427a6083f9b780b44b9ec8d49c9a859", all.digest().joinToString("") { "%02x".format(it) })
     }
 
@@ -45,7 +45,7 @@ class QrCodeTest {
     @Test
     fun aPictureCoversWhatCanBeMended() {
         for ((length, side) in listOf(7 to 5, 24 to 7, 58 to 13, 98 to 17, 535 to 39)) {
-            assertEquals(side, QrCode.of(textOf(length), QrCode.Mending.MOST)!!.coverable)
+            assertEquals(side, QrCode.of(textOf(length), QrMending.MOST)!!.coverable)
         }
         assertEquals(3, QrCode.of("ciao")!!.coverable)
     }

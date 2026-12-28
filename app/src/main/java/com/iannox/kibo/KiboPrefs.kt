@@ -727,6 +727,9 @@ object KiboPrefs {
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
     val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether copied pictures are looked at for a QR code, to offer what it says. */
+    val CLIPBOARD_CODES = bool("clipboard_codes", true, SettingsGroup.CLIPBOARD)
+
     /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
     val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)
     val CLIPBOARD_JOINTS = listOf("\n", " ", ", ")

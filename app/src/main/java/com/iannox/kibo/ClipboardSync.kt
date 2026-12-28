@@ -131,6 +131,9 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             // expire also times the new entry's expiry, not only the panel refresh.
             if (clip == ClipboardHistory.Picture.SAVED || savedScreenshot || textInstead != null) handler.post {
                 if (textInstead != null) recordText(textInstead, copied!!.copiedAt)
+                else ClipboardHistory.entries(context).filter { it.isImage }.maxByOrNull { it.createdAtMs }?.let { last ->
+                    if (last.code != null) offer.onCopied(last.code, last.createdAtMs)
+                }
                 expire()
             }
         }

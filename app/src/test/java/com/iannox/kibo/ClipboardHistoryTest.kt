@@ -34,7 +34,8 @@ class ClipboardHistoryTest {
     fun encodeThenDecodeKeepsEveryField() {
         val entries = listOf(
             text(1, "hello\nworld", 2, pinned = true), image(2, "abc123", 3),
-            text(3, "in a folder", 2, pinned = true).copy(folder = 12), image(4, "def", 3).copy(pinned = true, folder = 3)
+            text(3, "in a folder", 2, pinned = true).copy(folder = 12), image(4, "def", 3).copy(pinned = true, folder = 3),
+            image(5, "ghi", 3).copy(code = "BEGIN:VCARD\nN:Rossi${KiboPrefs.SEP}")
         )
         val decoded = ClipboardHistory.encode(entries).split(KiboPrefs.ENTRY_SEP)
             .map { ClipboardHistory.decodeEntry(it) { true } }

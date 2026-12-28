@@ -11,6 +11,7 @@ internal fun SettingsActivity.createClipboardCard(): View = lockableCard(
     body = column {
         addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, KiboPrefs.CLIPBOARD_SUGGESTION))
         addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, KiboPrefs.CLIPBOARD_PIECES))
+        addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, KiboPrefs.CLIPBOARD_CODES))
         addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
         addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
             listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),

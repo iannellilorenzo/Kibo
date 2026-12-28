@@ -1,7 +1,7 @@
 package com.iannox.kibo
 
 /**
- * The text copied last, which the suggestion bar offers for a short while: right after a copy it is
+ * The text copied last, or the one in the code of a picture copied last, which the suggestion bar offers for a short while: right after a copy it is
  * likely what gets written next. It is only what the clipboard history keeps, so nothing a password
  * manager marks sensitive or copied in incognito.
  */
@@ -22,7 +22,7 @@ internal class ClipOffer {
     /** What to offer at [now], given what the history still holds: an entry deleted there goes from here too. */
     fun current(history: List<ClipboardHistory.Entry>, now: Long): Copied? {
         val offer = copied ?: return null
-        if (now >= endsAt(offer) || history.none { !it.isImage && it.text == offer.text }) copied = null
+        if (now >= endsAt(offer) || history.none { it.says(offer.text) }) copied = null
         return copied
     }
 

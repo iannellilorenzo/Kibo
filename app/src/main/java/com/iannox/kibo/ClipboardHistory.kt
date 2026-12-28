@@ -41,10 +41,15 @@ object ClipboardHistory {
         val pinned: Boolean,
         val createdAtMs: Long,
         /** The id of its [ClipFolder]. What is in one is pinned. */
-        val folder: Int = ClipFolders.NONE
+        val folder: Int = ClipFolders.NONE,
+        /** What the QR code in its picture says, if there is one. */
+        val code: String? = null
     ) {
         val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
         val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
+
+        /** Whether [text] is what it holds, written or in a code. */
+        fun says(text: String) = text == if (isImage) code else this.text
     }
 
     val screenshotReadPermission: String
@@ -128,8 +133,9 @@ object ClipboardHistory {
         val folder = parts[3].drop(1).toIntOrNull() ?: ClipFolders.NONE
         if (payload.isEmpty()) return null
         return if (parts[3].startsWith("I")) {
-            if (!imageExists(payload)) return null
-            Entry(id, "", payload, meta.ifEmpty { payload }, pinned, createdAt, folder)
+            val name = payload.substringBefore(SEP)
+            if (!imageExists(name)) return null
+            Entry(id, "", name, meta.ifEmpty { name }, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null })
         } else {
             Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder)
         }
@@ -139,7 +145,7 @@ object ClipboardHistory {
         entries.joinToString(ENTRY_SEP) { entry ->
             val kind = (if (entry.isImage) "I" else "T") + if (entry.folder == ClipFolders.NONE) "" else entry.folder
             val meta = if (entry.isImage) (entry.imageFingerprint ?: "") else ""
-            val payload = if (entry.isImage) (entry.imageFileName ?: "") else entry.text
+            val payload = if (entry.isImage) listOfNotNull(entry.imageFileName, entry.code).joinToString(SEP) else entry.text
             "${entry.id}$SEP${if (entry.pinned) "1" else "0"}$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
         }
 
@@ -268,24 +274,26 @@ object ClipboardHistory {
         sourceTimestampMs: Long = System.currentTimeMillis()
     ): Picture {
         val bytes = readImageWithRetry(context, sourceUri) ?: return Picture.UNREADABLE
-        return record(context, bytes, ::fingerprintOf, sourceTimestampMs)
+        return record(context, bytes, isOurs = false, sourceTimestampMs)
     }
 
     /**
-     * One made here. Told apart by all of its bytes: a word covered on a screenshot does not show in the small copy
-     * others are compared by, and it would take the place of the screenshot. Not for the main thread.
+     * One made here, kept whole however long. Told apart by all of its bytes: a word covered on a screenshot does not show
+     * in the small copy others are compared by, and it would take the place of the screenshot. Not for the main thread.
      */
     internal fun addPicture(context: Context, png: ByteArray): Boolean =
-        record(context, png, { hexOf(MessageDigest.getInstance("SHA-256").digest(it)) }, System.currentTimeMillis()) == Picture.SAVED
+        record(context, png, isOurs = true, System.currentTimeMillis()) == Picture.SAVED
 
-    private fun record(context: Context, bytes: ByteArray, fingerprintOf: (ByteArray) -> String?, sourceTimestampMs: Long): Picture {
+    private fun record(context: Context, bytes: ByteArray, isOurs: Boolean, sourceTimestampMs: Long): Picture {
         // Compressing a whole screen takes a while, so it is done before taking the lock, which the
         // panel waits for to open, and outside the images' folder, where files with no entry go.
         val imagesDir = KiboClipboardProvider.getImagesDir(context)
         val incoming = File(imagesDir.parentFile, INCOMING_IMAGE)
         try {
-            val fingerprint = fingerprintOf(bytes) ?: return Picture.UNREADABLE
-            if (!savePng(bytes, incoming)) return Picture.UNREADABLE
+            val fingerprint = if (isOurs) hexOf(MessageDigest.getInstance("SHA-256").digest(bytes))
+            else fingerprintOf(bytes) ?: return Picture.UNREADABLE
+            if (isOurs) incoming.writeBytes(bytes) else if (!savePng(bytes, incoming)) return Picture.UNREADABLE
+            val code = if (KiboPrefs.CLIPBOARD_CODES.get(context)) codeIn(bytes) else null
             val dedupeKey = "IMG:$fingerprint"
             val copiedAt = copiedAt(sourceTimestampMs)
 
@@ -312,7 +320,8 @@ object ClipboardHistory {
                         imageFingerprint = fingerprint,
                         pinned = previous?.pinned == true,
                         createdAtMs = copiedAt,
-                        folder = previous?.folder ?: ClipFolders.NONE
+                        folder = previous?.folder ?: ClipFolders.NONE,
+                        code = code
                     )
                 )
 
@@ -487,6 +496,17 @@ object ClipboardHistory {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun codeIn(bytes: ByteArray): String? {
+        val bounds = boundsOf(bytes)
+        val picture = decode(bytes, sampleSize(bounds.outWidth, bounds.outHeight, ::isKeptWhole)) ?: return null
+        val light = try {
+            Light.of(picture)
+        } finally {
+            picture.recycle()
+        }
+        return QrReader.read(light)?.takeIf { ENTRY_SEP !in it }
     }
 
     /** Taken from a small copy, the size pictures were once kept at: those saved then still match. */

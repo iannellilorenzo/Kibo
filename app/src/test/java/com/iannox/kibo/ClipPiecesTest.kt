@@ -95,4 +95,10 @@ class ClipPiecesTest {
         assertEquals("…vediamoci lunedì sera", ClipSearch.excerpt("Allora d'accordo, vediamoci lunedì sera", "lunedi"))
         assertEquals("…lunedìsera", ClipSearch.excerpt("aaaaaaaaaaaaaaaaaaaaaaaa lunedìsera", "sera"))
     }
+
+    @Test
+    fun theCodeOfANetworkHasItsPasswordAndName() {
+        assertEquals(listOf("pa;ss:1", "Casa"), ClipPieces.of(QrCode.wifi("Casa", "pa;ss:1")))
+        assertEquals(listOf("Bar"), ClipPieces.of(QrCode.wifi("Bar", "")))
+    }
 }

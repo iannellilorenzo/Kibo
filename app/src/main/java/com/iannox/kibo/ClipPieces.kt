@@ -27,9 +27,13 @@ internal object ClipPieces {
     private val CODE = Regex("\\b(?:\\d{4,8}|(?=[A-Z]*\\d)(?=\\d*[A-Z])[A-Z0-9]{5,12})\\b")
     private val LONG_CODE = Regex("\\b(?:\\d{5,}|(?=[A-Z0-9]*[A-Z])(?=(?:[A-Z]*\\d){4})[A-Z0-9]{8,})\\b")
 
+    private const val WIFI = "WIFI:"
+    private val WIFI_FIELD = Regex("([A-Z]):((?:\\\\.|[^\\\\;])*);")
+
     /** The pieces of [text], none when it is nothing more than one of them. */
     fun of(text: String): List<String> {
         val whole = text.trim()
+        if (whole.startsWith(WIFI)) return ofWifi(whole)
         val left = StringBuilder(whole.take(MAX_CHARS_READ))
         val found = ArrayList<Pair<Int, String>>()
 
@@ -60,6 +64,12 @@ internal object ClipPieces {
         take(LONG_CODE) { it }
 
         return (codes + found.sortedBy { it.first }.map { it.second }).distinct().filter { it != whole }.take(MAX_PIECES)
+    }
+
+    /** The password and the name in the code of a network, see [QrCode.wifi]. */
+    private fun ofWifi(code: String): List<String> {
+        val fields = WIFI_FIELD.findAll(code.drop(WIFI.length)).associate { it.groupValues[1] to it.groupValues[2] }
+        return listOfNotNull(fields["P"], fields["S"]).map { it.replace(Regex("\\\\(.)"), "$1") }.filter { it.isNotBlank() }
     }
 
     private fun withoutSentenceEnd(link: String): String {

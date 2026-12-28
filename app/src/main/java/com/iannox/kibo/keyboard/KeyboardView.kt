@@ -88,7 +88,7 @@ class KeyboardView(
     )
     private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
-        KeyboardBar(panelHost, toolbar, coversKeys = { panels.open.coversKeys }, finishKeys = { touches.finishKeys() })
+        KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })
     private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)
 
     private var pendingHitboxSyncAfterRelease = false
@@ -112,6 +112,9 @@ class KeyboardView(
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
     override var lastGlideTrace: GlideSampleRecorder.Trace? = null
         private set
+
+    override fun readLastGlide(prevWord: String, max: Int): List<String> =
+        lastGlideTrace?.let { GlideTracker.decode(it.xs, it.ys, prevWord, max) }.orEmpty()
 
     private val earlyGlide = EarlyGlide(mainHandler, ::writeGlide, onWritten = { router.routeWaiting() })
 
@@ -246,7 +249,8 @@ class KeyboardView(
         internal val query: String
     )
 
-    val openPage get() = OpenPage(panels.open, pages.numpadHeld, panels.target?.query.orEmpty())
+    // The words are for where the cursor was.
+    val openPage get() = OpenPage(panels.open.takeUnless { it == Panel.MORE_WORDS } ?: Panel.NONE, pages.numpadHeld, panels.target?.query.orEmpty())
 
     fun reopen(page: OpenPage) {
         pages.numpadHeld = page.numpadHeld

@@ -28,7 +28,9 @@ internal class GlidedWord {
     fun isAtCursor(ic: InputConnection): Boolean = atCursor(ic) != null
 
     /** Whether the word still ends the text [before] the cursor. */
-    fun ends(before: String): Boolean = waiting?.let { before.endsWith(it.word) } == true
+    fun ends(before: String): Boolean = atEndOf(before) != null
+
+    fun atEndOf(before: String): Glide? = waiting?.takeIf { before.endsWith(it.word) }
 
     /** Puts [word] in place of the one at the cursor, which is returned; the new one waits in turn. */
     fun swap(ic: InputConnection, word: String): Glide? {

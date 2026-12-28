@@ -89,6 +89,8 @@ class WordWriterTest {
         lateinit var undoHeld: () -> Unit
 
         override val lastGlideTrace: GlideSampleRecorder.Trace? = null
+        var lastSwipe = emptyList<String>()
+        override fun readLastGlide(prevWord: String, max: Int) = lastSwipe.take(max)
         override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
             shown = candidates
             replaces = willAutoReplace
@@ -366,6 +368,41 @@ class WordWriterTest {
         mark(1)
         assertFalse("the touch was taken away", endMark(delete = false))
         shows("one two|")
+    }
+
+    @Test
+    fun allTheWordsForAPlaceCanBeSeen() {
+        val many = List(30) { "word${'a' + it % 26}${'a' + it / 26}" }
+        engine.readings["wor"] = many
+        type("wor")
+        assertEquals(3, bar.shown.size)
+        assertEquals(many.take(18), writer.moreSuggestions())
+        pick(many[17])
+        shows("${many[17]} |")
+
+        engine.next[many[17]] = many
+        assertEquals(many.take(18), writer.moreSuggestions())
+
+        openField()
+        bar.lastSwipe = listOf("home", "hole", "Holmes")
+        glide("home", "hole")
+        assertEquals(bar.lastSwipe, writer.moreSuggestions())
+        pick("Holmes")
+        shows("Holmes|")
+
+        openField()
+        glide("home", "hole", shift = KrustBridge.SHIFT_ONCE)
+        assertEquals(listOf("Home", "Hole", "Holmes"), writer.moreSuggestions())
+    }
+
+    @Test
+    fun moreWordsForACorrectionReadWhatWasTyped() {
+        type("teh ")
+        tapAt(3)
+        assertEquals("teh", bar.original)
+        assertEquals(listOf("tea", "ten"), writer.moreSuggestions())
+        pick("ten")
+        assertEquals("ten ", text.toString().replace("|", ""))
     }
 
     @Test

@@ -209,6 +209,7 @@ class KiboImeService : InputMethodService() {
         )
 
         view.bar.onPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
+        view.bar.moreWords = writer::moreSuggestions
         view.bar.onRemoved = writer::onSuggestionRemoved
         view.bar.onRemovalUndone = writer::onRemovalUndone
         view.bar.onCorrectionReverted = { writer.revertCorrection() }

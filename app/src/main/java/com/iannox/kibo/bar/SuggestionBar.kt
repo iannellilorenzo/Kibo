@@ -27,6 +27,8 @@ internal interface SuggestionBarHost {
     fun haptic(constant: Int)
     fun pick(word: String)
     fun run(command: EditorCommand)
+    /** Opens the words there was no room for, with the one [held]. */
+    fun showMore(held: String)
     fun remove(word: String)
     fun undoRemove(word: String)
     fun revertAutoCorrect(word: String)
@@ -64,6 +66,9 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
         get() = notice.isShowing || revert.isShowing || offers.hasAny || hasWords || extras.hasAny
+
+    /** The words on show, best first. */
+    val shownWords: List<String> get() = if (revert.isShowing) revert.alternatives else candidates.filter { it.isNotBlank() }
 
     private val hasWords: Boolean
         get() = candidates.any { it.isNotBlank() }

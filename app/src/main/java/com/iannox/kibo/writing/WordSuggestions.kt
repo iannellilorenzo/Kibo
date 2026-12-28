@@ -39,6 +39,8 @@ interface WritingBar {
 /** What writing asks of the keys the words came from. */
 interface TypedKeys {
     val lastGlideTrace: GlideSampleRecorder.Trace?
+    /** Up to [max] words the last swipe may be, best first. */
+    fun readLastGlide(prevWord: String, max: Int): List<String>
     fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray>
     fun clearLetterTaps()
     fun updateShiftVisuals()
@@ -302,16 +304,35 @@ internal class WordSuggestions(
     /** The other readings of what was typed where [rec] now stands. Two words have none. */
     fun alternativesTo(rec: AutoCorrections.Record): List<String> {
         if (' ' in rec.original) return emptyList()
-        return engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, 4).filter {
-            it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) && !it.equals(rec.original, ignoreCase = true)
-        }.take(2)
+        return readingsOf(rec, 4).filter { !it.equals(rec.original, ignoreCase = true) }.take(2)
+    }
+
+    private fun readingsOf(rec: AutoCorrections.Record, max: Int): List<String> =
+        engine.safePredictWord(rec.original, unknownTaps(rec.original), unknownTaps(rec.original), rec.prevWord, max)
+            .filter { it.isNotBlank() && !it.equals(rec.replacement, ignoreCase = true) }
+
+    /** What else could stand where the bar's words would go; [correction] is the one at the cursor, if any. */
+    fun more(correction: AutoCorrections.Record?): List<String> {
+        val before = textBefore()
+        val glide = glidedWord.atEndOf(before)
+        val word = TextScan.wordAtEnd(before)
+        return when {
+            correction != null -> readingsOf(correction, MAX_MORE)
+            glide != null -> {
+                val readings = keys()?.readLastGlide(glide.prevWord, MAX_MORE).orEmpty()
+                // Unless Shift had a part in it, each word has the case it comes with.
+                if (glide.word in readings) readings else readings.map { TextCase.like(glide.word, it) }
+            }
+            word.isEmpty() -> nextWords(before, MAX_MORE)
+            else -> predict(word, before, MAX_MORE)
+        }
     }
 
     /** The readings of [word], which ends [before]. */
-    private fun predict(word: String, before: String): List<String> {
+    private fun predict(word: String, before: String, max: Int = 3): List<String> {
         val prevWord = TextScan.wordContext(before, word.length)
         val (tapXs, tapYs) = keys()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
-        val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
+        val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, max).filter { it.isNotBlank() }
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
     }
 
@@ -359,11 +380,11 @@ internal class WordSuggestions(
      * Gboard-style next words once a word is done: after a space, or at the start of the text.
      * Not among numbers, not in addresses, and not where the app asks for no personal learning.
      */
-    private fun nextWords(before: String): List<String> {
+    private fun nextWords(before: String, max: Int = 3): List<String> {
         if (!field.learningAllowed || field.kind != FieldKind.TEXT || field.isNumeric) return emptyList()
         if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
         val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
-        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), 3).map {
+        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), max).map {
             if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
         }
     }
@@ -371,5 +392,6 @@ internal class WordSuggestions(
     private companion object {
         /** More would leave the words no room. */
         const val MAX_STICKERS = 2
+        const val MAX_MORE = 18
     }
 }

@@ -192,7 +192,7 @@ internal class GlideTracker(
             Thread(r, "KiboGlideDecode").apply { isDaemon = true }
         }
 
-        fun decode(xs: FloatArray, ys: FloatArray, prevWord: String): List<String> =
-            KrustBridge.safeDecodeGlide(xs, ys, prevWord, maxResults = 3).filter { it.isNotBlank() }
+        fun decode(xs: FloatArray, ys: FloatArray, prevWord: String, max: Int = 3): List<String> =
+            KrustBridge.safeDecodeGlide(xs, ys, prevWord, max).filter { it.isNotBlank() }
     }
 }

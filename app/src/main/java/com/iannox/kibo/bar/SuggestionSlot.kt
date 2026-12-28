@@ -19,8 +19,8 @@ import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.withAlpha
 
 /**
- * One of the three words of the suggestion bar. A tap picks it, a long press asks whether to remove
- * it, and dragging it up removes it at once, as on Gboard. [onTouched] is told of the word under the
+ * One of the three words of the suggestion bar. A tap picks it. A long press, or dragging it up, shows
+ * more words; where the user prefers, the first asks whether to remove it and the second does, as on Gboard. [onTouched] is told of the word under the
  * finger as it lands.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -54,9 +54,9 @@ internal class SuggestionSlot(
         setOnClickListener { onPick(word) }
         setOnLongClickListener {
             val chosen = word
-            if (!isRemovable(chosen)) return@setOnLongClickListener false
+            if (!isDraggable(chosen)) return@setOnLongClickListener false
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            notice.askToRemove(chosen)
+            if (showsMore) host.showMore(chosen) else notice.askToRemove(chosen)
             true
         }
         setOnTouchListener { _, event -> drag(event) }
@@ -65,7 +65,9 @@ internal class SuggestionSlot(
     /** The top match, in the middle, is a little larger. */
     private val sizeSp get() = if (isPrimary) BarPieces.PRIMARY_SP else BarPieces.SECONDARY_SP
 
-    private fun isRemovable(word: String) = word.any(Char::isLetter) && host.canRemoveWords
+    private val showsMore get() = SuggestionSettings.SUGGESTION_HOLD.get(context) == SuggestionSettings.HOLD_SHOWS_MORE
+
+    private fun isDraggable(word: String) = if (showsMore) word.isNotEmpty() else isWord(word) && host.canRemoveWords
 
     fun fill(word: String, sizeSp: Float = this.sizeSp, weight: Float = 1f) {
         text = word
@@ -95,7 +97,7 @@ internal class SuggestionSlot(
         background = context.roundedBox(pieces.palette.keyBg, 100)
     }
 
-    /** Lifting it a bar's height above where it was touched removes it. */
+    /** Lifting it a bar's height above where it was touched is as good as holding it, or removes it. */
     private fun drag(event: MotionEvent): Boolean = when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
             downY = event.rawY
@@ -105,17 +107,17 @@ internal class SuggestionSlot(
         }
         MotionEvent.ACTION_MOVE -> {
             val lift = (downY - event.rawY).coerceAtLeast(0f)
-            if (!dragging && lift > slop * 2 && isRemovable(word)) startDrag()
+            if (!dragging && lift > slop * 2 && isDraggable(word)) startDrag()
             if (dragging) showLifted(lift)
             dragging
         }
         MotionEvent.ACTION_UP -> {
             val wasDragging = dragging
-            val remove = armed
+            val wasArmed = armed
             endDrag()
-            if (remove) {
+            if (wasArmed) {
                 host.haptic(HapticFeedbackConstants.LONG_PRESS)
-                notice.remove(draggedWord)
+                if (showsMore) host.showMore(draggedWord) else notice.remove(draggedWord)
             }
             wasDragging
         }
@@ -147,9 +149,9 @@ internal class SuggestionSlot(
             showArmed(armed)
         }
         // The bar clips anything above it, so the word only rises a little; the
-        // red fill growing under it is what tells how close the release is.
+        // fill growing under it is what tells how close the release is.
         translationY = -progress * height * 0.2f
-        dragBackground.setColor(withAlpha(pieces.removalColor, if (armed) 0.24f else 0.14f * progress))
+        dragBackground.setColor(withAlpha(dragColor, if (armed) 0.24f else 0.14f * progress))
     }
 
     private fun endDrag() {
@@ -162,8 +164,15 @@ internal class SuggestionSlot(
         translationY = 0f
     }
 
+    private val dragColor get() = if (showsMore) host.accentColor else pieces.removalColor
+
     private fun showArmed(on: Boolean) {
-        setTextColor(if (on) pieces.removalColor else restingColor)
-        paintFlags = if (on) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        setTextColor(if (on) dragColor else restingColor)
+        paintFlags = if (on && !showsMore) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+    }
+
+    companion object {
+        /** Emoji and sums are offered too, and there is nothing to remove of those. */
+        fun isWord(shown: String) = shown.any(Char::isLetter)
     }
 }

@@ -333,6 +333,9 @@ internal class WordWriter(
         else picks.write(chosenWord)
     }
 
+    /** The words that did not fit on the bar. */
+    fun moreSuggestions(): List<String> = suggestions.more(corrections.active)
+
     fun onSuggestionRemoved(word: String) {
         learning.remove(word)
         bar()?.removeSuggestion(word)

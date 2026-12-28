@@ -1198,6 +1198,11 @@
     <string name="highlight_accent">Colore</string>
     <string name="suggestion_strip">Riga dei suggerimenti</string>
     <string name="suggestion_strip_desc">Mostra previsioni e correzioni, calcolate offline, sopra la barra</string>
+    <string name="suggestion_hold">Tieni premuto un suggerimento</string>
+    <string name="suggestion_hold_desc">O trascinalo in alto</string>
+    <string name="suggestion_hold_more">Mostra altre parole</string>
+    <string name="suggestion_hold_removes">Lo rimuove</string>
+    <string name="more_words">Altre parole</string>
     <string name="undo_autocorrect">Backspace annulla la correzione</string>
     <string name="undo_autocorrect_desc">Subito dopo una correzione, Backspace rimette quello che avevi scritto</string>
     <string name="text_recovery">Recupera il testo perso</string>
@@ -1286,7 +1291,7 @@
     <string name="show_them">Mostrale</string>
     <string name="tab_learned_desc">Le parole che Kibo ha imparato da come scrivi, con quante volte le hai usate. Se ne dimentichi una perde priorità e contesto; la reimpara solo se continui a usarla.</string>
     <string name="tab_held_desc">Le parole che Kibo non scrive più da solo, perché le hai annullate o sostituite più di una volta. Restano tra i suggerimenti. Scegline una dalla barra, o ripristinala qui, e Kibo torna a scriverla.</string>
-    <string name="tab_removed_desc">I suggerimenti che hai tolto dalla barra tenendoli premuti o con uno swipe verso l\'alto, comprese le divisioni di parole attaccate. Kibo non li propone più, anche se sono in un dizionario. Ripristinane uno per rivederlo.</string>
+    <string name="tab_removed_desc">I suggerimenti che hai tolto dalla barra, comprese le divisioni di parole attaccate. Kibo non li propone più, anche se sono in un dizionario. Ripristinane uno per rivederlo.</string>
     <string name="tab_swipes_desc">Gli swipe conservati per la calibrazione, raggruppati per la parola che hai tenuto, con quanti sono. Tocca una parola per vedere i suoi swipe e come li legge ora Kibo, o per eliminarli, per esempio se hanno la parola sbagliata. Escono dal telefono solo se li esporti.</string>
     <string name="restore_all_held">Ripristina tutte le parole sospese</string>
     <string name="restore_all_words">Ripristina tutte le parole rimosse</string>

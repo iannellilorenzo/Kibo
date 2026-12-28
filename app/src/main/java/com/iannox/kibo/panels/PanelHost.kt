@@ -23,6 +23,7 @@ internal enum class Panel(
     EMOJI(R.string.emoji),
     STICKERS(R.string.stickers),
     SYMBOLS(R.string.tool_symbols),
+    MORE_WORDS(R.string.more_words),
 
     /** The letter keys stay, typing into the search instead of the app. */
     EMOJI_SEARCH(R.string.search_emoji),
@@ -35,7 +36,7 @@ internal enum class Panel(
     /** The same, for what a code is made of. */
     QR_CODE(R.string.tool_qr);
 
-    val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS
+    val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS || this == MORE_WORDS
     val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE || this == QR_CODE
 }
 

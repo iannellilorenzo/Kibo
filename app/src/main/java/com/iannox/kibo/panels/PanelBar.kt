@@ -19,8 +19,8 @@ import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 
-/** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace. */
-internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (() -> Unit)? = null): View {
+/** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace, where it [deletes]. */
+internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (() -> Unit)? = null, deletes: Boolean = true): View {
     val context = view.context
     fun dp(value: Int) = context.dp(value)
     return context.row {
@@ -40,7 +40,7 @@ internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (
             }, LayoutParams(dp(40), MATCH))
         }
         addView(middle, stretched(MATCH))
-        addView(panelBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
+        if (deletes) addView(panelBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
     }
 }
 

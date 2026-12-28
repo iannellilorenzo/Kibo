@@ -1,6 +1,7 @@
 package com.iannox.kibo.keyboard
 
 import android.view.View
+import com.iannox.kibo.bar.MoreWordsPanel
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardPanel
 import com.iannox.kibo.emoji.EmojiPanel
@@ -22,6 +23,7 @@ internal class KeyboardPanels(
     private val emoji = EmojiPanel(host)
     private val stickers = StickersPanel(host)
     private val symbols = SymbolsPanel(host)
+    val moreWords = MoreWordsPanel(host)
 
     /** What is written in the field, for [finder] and [qrMaker]; set by the service. */
     var writtenText: WrittenText? = null
@@ -77,6 +79,7 @@ internal class KeyboardPanels(
         Panel.EMOJI -> emoji.build(heightPx)
         Panel.STICKERS -> stickers.build(heightPx)
         Panel.SYMBOLS -> symbols.build(heightPx)
+        Panel.MORE_WORDS -> moreWords.build(heightPx)
         else -> null
     }
 

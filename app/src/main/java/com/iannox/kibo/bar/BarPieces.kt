@@ -20,11 +20,8 @@ import com.iannox.kibo.ui.wrapped
 internal class BarPieces(val context: Context, val host: SuggestionBarHost) {
     val palette get() = host.palette
 
-    // Material 3 error tones: palettes carry no error color, and the bar's brightness (light or
-    // Dynamic-light vs dark, AMOLED, Dynamic-dark) decides which tone stays legible on it.
-    private val barIsLight get() = Color.luminance(palette.background) > 0.5f
-    val removalColor get() = Color.parseColor(if (barIsLight) "#B3261E" else "#F2B8B5")
-    val onRemovalColor get() = Color.parseColor(if (barIsLight) "#FFFFFF" else "#601410")
+    val removalColor get() = removalColorOn(palette.background)
+    val onRemovalColor get() = Color.parseColor(if (isLight(palette.background)) "#FFFFFF" else "#601410")
 
     fun onTap(view: TextView, action: () -> Unit) = view.setOnClickListener {
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -93,3 +90,9 @@ internal class BarPieces(val context: Context, val host: SuggestionBarHost) {
         private val LINE_BREAKS = Regex("\\s+")
     }
 }
+
+// Material 3 error tones: palettes carry no error color, and the brightness behind it (light or
+// Dynamic-light vs dark, AMOLED, Dynamic-dark) decides which tone stays legible.
+internal fun removalColorOn(background: Int) = Color.parseColor(if (isLight(background)) "#B3261E" else "#F2B8B5")
+
+private fun isLight(color: Int) = Color.luminance(color) > 0.5f

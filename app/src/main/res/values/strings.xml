@@ -1199,6 +1199,11 @@
     <string name="highlight_accent">Accent</string>
     <string name="suggestion_strip">Suggestion strip</string>
     <string name="suggestion_strip_desc">Show offline word predictions and corrections above the toolbar</string>
+    <string name="suggestion_hold">Hold a suggestion</string>
+    <string name="suggestion_hold_desc">Or drag it up</string>
+    <string name="suggestion_hold_more">Shows more words</string>
+    <string name="suggestion_hold_removes">Removes it</string>
+    <string name="more_words">More words</string>
     <string name="undo_autocorrect">Backspace undoes a correction</string>
     <string name="undo_autocorrect_desc">Right after an auto-correction, Backspace brings back what you typed</string>
     <string name="text_recovery">Recover lost text</string>
@@ -1287,7 +1292,7 @@
     <string name="show_them">Show them</string>
     <string name="tab_learned_desc">Words Kibo picked up from your typing and swiping, with how often you wrote them. Forgetting a word removes its boost and its sentence context; it is learned again only if you keep using it.</string>
     <string name="tab_held_desc">Words Kibo no longer writes by itself, because you undid them or replaced them more than once. They are still suggested. Pick one from the bar, or restore it here, and Kibo writes it again.</string>
-    <string name="tab_removed_desc">Suggestions you removed from the bar with a long press or a swipe up, splits of words typed together included. Kibo never offers them again, even if a dictionary has them. Restore one to see it again.</string>
+    <string name="tab_removed_desc">Suggestions you removed from the bar, splits of words typed together included. Kibo never offers them again, even if a dictionary has them. Restore one to see it again.</string>
     <string name="tab_swipes_desc">Swipes kept to tune glide typing, grouped by the word you kept, with how many there are. Tap a word to see its swipes, how Kibo reads them now, or delete them, as when they were labelled with the wrong word. They leave the phone only if you export them.</string>
     <string name="restore_all_held">Restore all words on hold</string>
     <string name="restore_all_words">Restore all removed words</string>
@@ -1297,7 +1302,7 @@
     <string name="swipes_all_right_empty">Kibo reads every swipe it can replay right.</string>
     <string name="no_swipes">No swipes recorded. Turn on Record swipes for tuning in Settings > Glide typing.</string>
     <string name="nothing_held">Nothing on hold. Undo the same correction twice, and Kibo stops writing it by itself.</string>
-    <string name="nothing_removed">Nothing removed. Long-press or swipe up a suggestion on the keyboard to remove it.</string>
+    <string name="nothing_removed">Nothing removed. Hold a suggestion on the keyboard, or drag it up, to remove it.</string>
     <string name="nothing_learned">Nothing learned yet</string>
     <string name="older_swipe">Older swipe</string>
     <string name="newer_swipe">Newer swipe</string>

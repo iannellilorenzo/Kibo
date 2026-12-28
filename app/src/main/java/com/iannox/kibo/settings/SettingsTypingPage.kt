@@ -74,6 +74,11 @@ private class TypingRows(private val page: SettingsActivity) {
 /** What happens to a word once written. */
 private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: TypingRows) = with(page) {
     addGroup(switchRow(R.string.suggestion_strip, R.string.suggestion_strip_desc, SuggestionSettings.SUGGESTIONS_ENABLED) { rows.refresh() })
+    addGroup(rows.ofBar(choiceSection(
+        R.string.suggestion_hold, R.string.suggestion_hold_desc, SuggestionSettings.SUGGESTION_HOLD,
+        SuggestionSettings.HOLD_SHOWS_MORE to R.string.suggestion_hold_more,
+        SuggestionSettings.HOLD_REMOVES to R.string.suggestion_hold_removes
+    )))
     addGroup(rows.ofBar(switchRow(R.string.auto_correction, R.string.auto_correction_desc, WritingSettings.AUTO_CORRECT_ENABLED)))
     addGroup(switchRow(R.string.inline_autofill, R.string.inline_autofill_desc, SuggestionSettings.INLINE_AUTOFILL))
     addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, WritingSettings.UNDO_AUTOCORRECT))

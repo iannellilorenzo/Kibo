@@ -9,6 +9,7 @@ import com.iannox.kibo.bar.SuggestionBarHost
 import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipOffer
 import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.isVisible
@@ -20,7 +21,7 @@ import com.iannox.kibo.writing.WritingBar
 internal class KeyboardBar(
     private val host: PanelHost,
     toolbar: KeyboardToolbar,
-    private val coversKeys: () -> Boolean,
+    private val panels: KeyboardPanels,
     private val finishKeys: () -> Unit
 ) : WritingBar {
     private val context = host.view.context
@@ -29,7 +30,10 @@ internal class KeyboardBar(
 
     var onPicked: ((String) -> Unit)? = null
 
-    /** A suggestion the user long-pressed and then confirmed removing. */
+    /** The words there is no room for on the bar, best first. */
+    var moreWords: (() -> List<String>)? = null
+
+    /** A suggestion the user chose to remove. */
     var onRemoved: ((String) -> Unit)? = null
     var onRemovalUndone: ((String) -> Unit)? = null
     var onCorrectionReverted: ((String) -> Unit)? = null
@@ -51,16 +55,24 @@ internal class KeyboardBar(
         override fun run(command: EditorCommand) {
             host.perform(command)
         }
+        override fun showMore(held: String) = this@KeyboardBar.showMore(held)
         override fun remove(word: String) { onRemoved?.invoke(word) }
         override fun undoRemove(word: String) { onRemovalUndone?.invoke(word) }
         override fun revertAutoCorrect(word: String) { onCorrectionReverted?.invoke(word) }
         override fun dismissAutoCorrect() { onRevertDismissed?.invoke() }
         override fun refresh() = this@KeyboardBar.refresh()
     })
+
+    private fun showMore(held: String) {
+        finishKeys()
+        val all = (words.shownWords + moreWords?.invoke().orEmpty()).distinct()
+        panels.moreWords.open(all, held, onPick = { onPicked?.invoke(it) }, onRemove = words.notice::remove)
+    }
+
     private val sharedRow =
         SharedRow(host, toolbar, ::refresh, openSettings = { SettingsActivity.open(context, R.string.page_toolbar) })
 
-    private val isEnabled get() = SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && !coversKeys()
+    private val isEnabled get() = SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && !panels.open.coversKeys
 
     /** The finger on the bar landed on a word. */
     val isWordTouched get() = !words.touchedWord.isNullOrEmpty()
@@ -153,6 +165,8 @@ internal class KeyboardBar(
     }
 
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
+        // The words listed were for the text as it was.
+        if (panels.open == Panel.MORE_WORDS && candidates != words.candidates) host.switchTo(Panel.NONE)
         words.setCandidates(candidates, willAutoReplace)
         refresh()
     }

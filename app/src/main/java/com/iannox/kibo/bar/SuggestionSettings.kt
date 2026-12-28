@@ -9,6 +9,12 @@ import com.iannox.kibo.stickers.StickerWords
 internal object SuggestionSettings : SettingsArea() {
     val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
 
+    const val HOLD_SHOWS_MORE = 0
+    const val HOLD_REMOVES = 1
+
+    /** What holding a suggestion does, or dragging it up. */
+    val SUGGESTION_HOLD = int("suggestion_hold", HOLD_SHOWS_MORE, HOLD_SHOWS_MORE..HOLD_REMOVES, SettingsGroup.TYPING)
+
     /** Whether logins and codes from the password manager show in the suggestion bar. */
     val INLINE_AUTOFILL = bool("inline_autofill", true, SettingsGroup.TYPING)
 

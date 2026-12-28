@@ -29,7 +29,9 @@ object ClipboardHistory {
     private const val MAX_IMAGE_PIXELS = 8_000_000L
     private const val FINGERPRINT_SIDE = 1080
 
-    private const val MAX_TEXT_CHARS = 20_000
+    private const val MAX_TEXT_CHARS = 100_000
+
+    enum class Picture { SAVED, KNOWN, UNREADABLE }
 
     data class Entry(
         val id: Long,
@@ -147,7 +149,8 @@ object ClipboardHistory {
 
     /**
      * Drops expired entries and duplicates, where a pinned copy wins over an unpinned one, then
-     * keeps pinned entries first, each group in its stored order, up to [maxItems].
+     * keeps pinned entries first, each group in its stored order, up to [maxItems]. The last copy
+     * stays even past that: with the history full of pins, copying would seem not to work.
      */
     internal fun normalize(
         entries: List<Entry>,
@@ -163,7 +166,8 @@ object ClipboardHistory {
             if (existing == null || entry.pinned && !existing.pinned) deduped[entry.dedupeKey] = entry
         }
         val (pinned, unpinned) = deduped.values.partition { it.pinned }
-        return (pinned + unpinned).take(maxItems).toMutableList()
+        val kept = pinned.take(maxItems)
+        return (kept + unpinned.take((maxItems - kept.size).coerceAtLeast(1))).toMutableList()
     }
 
     /**
@@ -250,32 +254,30 @@ object ClipboardHistory {
         context: Context,
         sourceUri: Uri,
         sourceTimestampMs: Long = System.currentTimeMillis()
-    ): Boolean {
-        val bytes = readImageWithRetry(context, sourceUri) ?: return false
+    ): Picture {
+        val bytes = readImageWithRetry(context, sourceUri) ?: return Picture.UNREADABLE
         // Compressing a whole screen takes a while, so it is done before taking the lock, which the
         // panel waits for to open, and outside the images' folder, where files with no entry go.
         val imagesDir = KiboClipboardProvider.getImagesDir(context)
         val incoming = File(imagesDir.parentFile, INCOMING_IMAGE)
         try {
-            val fingerprint = fingerprintOf(bytes) ?: return false
-            if (!savePng(bytes, incoming)) return false
+            val fingerprint = fingerprintOf(bytes) ?: return Picture.UNREADABLE
+            if (!savePng(bytes, incoming)) return Picture.UNREADABLE
             val dedupeKey = "IMG:$fingerprint"
             val copiedAt = copiedAt(sourceTimestampMs)
 
             synchronized(this) {
                 val sp = KiboPrefs.prefs(context)
-                if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) {
-                    return false
-                }
+                if (isBlockedByDeletion(sp, dedupeKey, sourceTimestampMs)) return Picture.KNOWN
                 unmarkKeyDeleted(sp, dedupeKey)
 
                 val current = entries(context)
                 val existingIdx = current.indexOfFirst { it.isImage && it.imageFingerprint == fingerprint }
-                if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return false
+                if (existingIdx != -1 && copiedAt <= current[existingIdx].createdAtMs) return Picture.KNOWN
 
                 val newId = KiboPrefs.nextId()
                 val fileName = "clip_$newId.png"
-                if (!incoming.renameTo(File(imagesDir, fileName))) return false
+                if (!incoming.renameTo(File(imagesDir, fileName))) return Picture.UNREADABLE
 
                 val wasPinned = if (existingIdx != -1) {
                     current.removeAt(existingIdx).pinned
@@ -297,10 +299,10 @@ object ClipboardHistory {
 
                 val normalized = normalize(context, current)
                 persist(context, sp, normalized)
-                return true
+                return Picture.SAVED
             }
         } catch (_: Throwable) {
-            return false
+            return Picture.UNREADABLE
         } finally {
             incoming.delete()
         }
@@ -382,7 +384,7 @@ object ClipboardHistory {
                             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                             id
                         )
-                        if (recordImage(context, uri, System.currentTimeMillis())) {
+                        if (recordImage(context, uri, System.currentTimeMillis()) == Picture.SAVED) {
                             importedAny = true
                         }
                     }

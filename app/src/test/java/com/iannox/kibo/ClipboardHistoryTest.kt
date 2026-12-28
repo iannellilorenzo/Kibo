@@ -69,4 +69,13 @@ class ClipboardHistoryTest {
         )
         assertEquals(listOf(2L, 4L, 1L), kept.map { it.id })
     }
+
+    @Test
+    fun theLastCopyIsKeptEvenWhenPinnedClipsFillTheHistory() {
+        val kept = normalize(
+            listOf(text(1, "new", 0), text(2, "old", 1), text(3, "a", 1, pinned = true), text(4, "b", 1, pinned = true)),
+            maxItems = 2
+        )
+        assertEquals(listOf(3L, 4L, 1L), kept.map { it.id })
+    }
 }

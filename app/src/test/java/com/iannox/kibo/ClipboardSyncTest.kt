@@ -2,10 +2,20 @@ package com.iannox.kibo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClipboardSyncTest {
+
+    @Test
+    fun aTextIsFoundWhereverTheClipHoldsIt() {
+        assertEquals("one", ClipboardSync.join(listOf("one")))
+        assertEquals("second", ClipboardSync.join(listOf("", null, "second")))
+        assertEquals("one\ntwo", ClipboardSync.join(listOf("one", "two")))
+        assertNull(ClipboardSync.join(listOf(" ", null, "\u0000")))
+        assertNull(ClipboardSync.join(emptyList()))
+    }
 
     @Test
     fun aCopiedPictureIsReadAsOne() {

@@ -1,5 +1,6 @@
 package com.iannox.kibo
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
@@ -48,7 +49,8 @@ internal class ClipboardSync(private val context: Context, private val onChanged
             it.addPrimaryClipChangedListener(clipListener)
         }
         KiboPrefs.registerChangeListener(context, ttlListener)
-        expire()
+        // Android may have closed Kibo: what was copied meanwhile is gone at the next copy, before any opening.
+        sync()
         context.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, screenshotObserver)
     }
 
@@ -65,8 +67,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
 
     /** Records the system clip, then looks for screenshots taken while the observer was not running. */
     fun sync() {
-        var imageUri: Uri? = null
-        var imageAt = 0L
+        var picture: CopiedPicture? = null
         try {
             val clip = manager?.primaryClip
             val desc = clip?.description
@@ -79,20 +80,20 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                 val item = clip.getItemAt(0)
                 val uri = item.uri ?: item.intent?.data
                 if (uri != null && isPicture(uri.scheme, desc.hasMimeType("image/*"), item.text != null)) {
-                    imageUri = uri
-                    imageAt = desc.timestamp
+                    picture = CopiedPicture(uri, item.text?.toString(), desc.timestamp)
                 } else {
-                    val text = item.coerceToText(context)?.toString()
-                    if (!text.isNullOrBlank()) {
-                        ClipboardHistory.recordText(context, text, desc.timestamp)
-                        offer.onCopied(text.trim('\u0000'), desc.timestamp)
-                    }
+                    textOf(clip)?.let { recordText(it, desc.timestamp) }
                 }
             }
         } catch (_: Throwable) {
         }
         expire()
-        importImages(imageUri, imageAt)
+        importImages(picture)
+    }
+
+    private fun recordText(text: String, copiedAt: Long) {
+        ClipboardHistory.recordText(context, text, copiedAt)
+        offer.onCopied(text, copiedAt)
     }
 
     fun onPasted(text: String) {
@@ -118,13 +119,20 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         if (kept.none { !it.isImage && it.text == clipText }) clearSystemClip()
     }
 
-    private fun importImages(clipUri: Uri? = null, clipAt: Long = 0L) {
+    private class CopiedPicture(val uri: Uri, val text: String?, val copiedAt: Long)
+
+    private fun importImages(copied: CopiedPicture? = null) {
         val appContext = context.applicationContext
         worker.execute {
-            val savedClip = clipUri != null && ClipboardHistory.recordImage(appContext, clipUri, clipAt)
+            val clip = copied?.let { ClipboardHistory.recordImage(appContext, it.uri, it.copiedAt) }
+            // The app that copied may not let its picture be read: what it wrote next to it is still worth keeping.
+            val textInstead = if (clip == ClipboardHistory.Picture.UNREADABLE) join(listOf(copied.text)) else null
             val savedScreenshot = ClipboardHistory.syncRecentScreenshots(appContext)
             // expire also times the new entry's expiry, not only the panel refresh.
-            if (savedClip || savedScreenshot) handler.post { expire() }
+            if (clip == ClipboardHistory.Picture.SAVED || savedScreenshot || textInstead != null) handler.post {
+                if (textInstead != null) recordText(textInstead, copied!!.copiedAt)
+                expire()
+            }
         }
     }
 
@@ -145,7 +153,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
                 if (clipExpiry > now) {
                     next = minOf(next ?: clipExpiry, clipExpiry)
                 } else {
-                    val text = clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim('\u0000')
+                    val text = textOf(clip)
                     // A pinned text keeps its clip pasteable until its own, longer timer; an image clip goes at
                     // the normal one, since its URI matches no saved entry.
                     if (entries.none { !it.isImage && it.text == text }) clearSystemClip()
@@ -158,9 +166,11 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         if (next != null) handler.postDelayed(expiry, (next - now).coerceAtLeast(1_000L))
     }
 
-    /** Trimmed the way [ClipboardHistory.recordText] saves it, so it compares with saved entries. */
+    private fun textOf(clip: ClipData): String? =
+        join((0 until clip.itemCount).map { clip.getItemAt(it).coerceToText(context)?.toString() })
+
     private fun currentClipText(): String? = try {
-        manager?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim('\u0000')
+        manager?.primaryClip?.let(::textOf)
     } catch (_: Throwable) {
         null
     }
@@ -181,6 +191,13 @@ internal class ClipboardSync(private val context: Context, private val onChanged
     companion object {
         // ClipDescription.EXTRA_IS_SENSITIVE, which password managers set; the constant is API 33.
         private const val EXTRA_CLIP_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+        /**
+         * The text of a whole clip, null without any: the first item may be empty, or one of several.
+         * Trimmed the way [ClipboardHistory.recordText] saves it, so it compares with saved entries.
+         */
+        fun join(texts: List<String?>): String? =
+            texts.mapNotNull { text -> text?.trim('\u0000')?.takeIf { it.isNotBlank() } }.joinToString("\n").ifEmpty { null }
 
         /**
          * Whether a clip's URI may hold a picture. A web link, or the text a shared file carries

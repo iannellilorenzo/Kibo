@@ -394,6 +394,9 @@ object KiboPrefs {
     /** Whether the suggestion bar tells the date of a day it takes counting to find, see [Dates]. */
     val DATES = bool("dates", true, SettingsGroup.TYPING)
 
+    /** Whether the suggestion bar tells what time it is here when it is another somewhere else, see [TimeZones]. */
+    val TIME_ZONES = bool("time_zones", true, SettingsGroup.TYPING)
+
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
     val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
 
@@ -736,6 +739,25 @@ object KiboPrefs {
     /** Whether links are pasted without what [CleanLinks] takes out. */
     val CLEAN_LINKS = bool("clean_links", true, SettingsGroup.CLIPBOARD)
     fun cleanLinks(context: Context, text: String): String = if (CLEAN_LINKS.get(context)) CleanLinks.of(text) else text
+
+    /** Whether a held clip can be opened, called, written to or seen on a map, see [ClipAction]. */
+    val CLIP_ACTIONS = bool("clip_actions", true, SettingsGroup.CLIPBOARD)
+
+    const val EVENTS_NEVER = 0
+    const val EVENTS_WHEN_HELD = 1
+    const val EVENTS_IN_BAR = 2
+
+    /** Where a clip that tells of one of [ClipEvents] offers to put it in the calendar: in the bar, it does so in its menu too. */
+    val CLIP_EVENTS = int("clip_events", EVENTS_IN_BAR, EVENTS_NEVER..EVENTS_IN_BAR, SettingsGroup.CLIPBOARD)
+
+    /** How long an event lasts when nothing tells. */
+    val CLIP_EVENT_MINUTES = int("clip_event_minutes", 60, 30..120, SettingsGroup.CLIPBOARD)
+
+    /** Whether a clip can be edited before it is pasted, see [ClipEditActivity]. */
+    val CLIP_EDIT = bool("clip_edit", true, SettingsGroup.CLIPBOARD)
+
+    /** Whether what was pasted that way becomes a clip as well. */
+    val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
 
     /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
     val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)

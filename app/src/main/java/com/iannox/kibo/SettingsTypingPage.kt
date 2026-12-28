@@ -10,6 +10,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
     val shiftWordCase = switchRow(R.string.shift_word_case, R.string.shift_word_case_desc, KiboPrefs.SHIFT_WORD_CASE)
     val sums = switchRow(R.string.sums, R.string.sums_desc, KiboPrefs.SUMS)
     val dates = switchRow(R.string.dates, R.string.dates_desc, KiboPrefs.DATES)
+    val timeZones = switchRow(R.string.time_zones, R.string.time_zones_desc, KiboPrefs.TIME_ZONES)
     val conversions = titledSection(R.string.conversions, R.string.conversions_desc, segmentedSelector(
         KiboPrefs.CONVERSIONS,
         listOf(
@@ -47,6 +48,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         sums.setTreeEnabled(hasBar)
         conversions.setTreeEnabled(hasBar)
         dates.setTreeEnabled(hasBar)
+        timeZones.setTreeEnabled(hasBar)
         quickFormat.setTreeEnabled(hasBar)
         fancyText.setTreeEnabled(hasBar)
         refreshAccent()
@@ -71,6 +73,7 @@ internal fun SettingsActivity.createCorrectionCard(): View {
         addGroup(sums)
         addGroup(conversions)
         addGroup(dates)
+        addGroup(timeZones)
         addGroup(shiftWordCase)
         addGroup(quickFormat)
         addGroup(fancyText)

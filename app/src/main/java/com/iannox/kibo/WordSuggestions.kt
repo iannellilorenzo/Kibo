@@ -1,9 +1,11 @@
 package com.iannox.kibo
 
 import android.content.Context
+import android.text.format.DateFormat
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 
 /** What writing shows above the keys, and asks of them. Host tests, with no views, replace it. */
@@ -295,11 +297,17 @@ internal class WordSuggestions(
         return Dates.endOf(before, LocalDate.now(), KiboPrefs.getWritingLanguages(context), monthFirst = Locale.getDefault().country == "US")
     }
 
-    private fun measureEnding(before: String): Sums.Sum? = (conversionEnding(before) ?: dateEnding(before))
+    /** The time somewhere else [before] the cursor ends with, for the bar to tell what it is here. */
+    private fun zoneEnding(before: String): Sums.Sum? {
+        if (field.kind != FieldKind.TEXT || !KiboPrefs.TIME_ZONES.get(context)) return null
+        return TimeZones.endOf(before, ZonedDateTime.now(), KiboPrefs.getWritingLanguages(context), DateFormat.is24HourFormat(context))
+    }
+
+    private fun measureEnding(before: String): Sums.Sum? = (conversionEnding(before) ?: dateEnding(before) ?: zoneEnding(before))
         // The rest of "5 pound|s" would stay behind what takes its place.
         ?.takeUnless { textAfter().firstOrNull()?.isLetter() == true }
 
-    /** The [word] a measure or a day ends with stays first: only a pick converts it. */
+    /** The [word] a measure, a day or a time ends with stays first: only a pick converts it. */
     private fun conversionSlots(word: String, before: String): List<String>? =
         measureEnding(before)?.let { listOf(word, it.equation.orEmpty().trim(), it.result) }
 

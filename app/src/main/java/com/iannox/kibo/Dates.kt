@@ -14,6 +14,7 @@ internal object Dates {
     /** Any further, the day and the month alone may be of another year. */
     private const val YEAR_AFTER_DAYS = 180
     private const val MAX_YEARS = 100
+    private val WORD_END = Regex("\\p{L}(?!\\p{L})")
 
     // "2-3 giorni fa", "2 o 3 giorni fa" and "2 years and 3 months ago" are not told by their last number.
     private const val START = "(?<![\\p{L}\\d.,/'’–-])"
@@ -103,6 +104,20 @@ internal object Dates {
         }
     }
 
+    private fun tongueOf(language: String): Tongue? = when (language) {
+        "IT" -> Italian
+        "EN" -> English
+        else -> null
+    }
+
+    /** The days said anywhere in [text], and where. */
+    fun allIn(text: String, today: LocalDate): List<Pair<IntRange, LocalDate>> = WORD_END.findAll(text).mapNotNull { match ->
+        val end = match.range.last + 1
+        val before = text.substring((end - MAX_CHARS).coerceAtLeast(0), end)
+        val (written, date) = Italian.find(before, today) ?: English.find(before, today) ?: return@mapNotNull null
+        end - written.length until end to date
+    }.toList()
+
     /**
      * What can take the place of the day at the end of [text], or follow it, in the first of [languages] that reads it.
      * [monthFirst]: as in American English.
@@ -110,8 +125,7 @@ internal object Dates {
     fun endOf(text: String, today: LocalDate, languages: List<String>, monthFirst: Boolean): Sums.Sum? {
         val end = text.takeLast(MAX_CHARS)
         if (end.lastOrNull()?.isLetter() != true) return null
-        for (language in languages) {
-            val tongue = if (language == "IT") Italian else if (language == "EN") English else continue
+        for (tongue in languages.mapNotNull(::tongueOf)) {
             val (written, date) = tongue.find(end, today) ?: continue
             val isMonthFirst = monthFirst && tongue === English
             val month = date.month.getDisplayName(TextStyle.FULL, tongue.locale)

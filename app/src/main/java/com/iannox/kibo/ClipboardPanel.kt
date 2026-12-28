@@ -1,6 +1,5 @@
 package com.iannox.kibo
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Handler
@@ -491,9 +490,9 @@ internal class ClipboardPanel(
         button(label, style, 11.5f, 8, onClick).apply { shrinkToFit(maxSp = 12) }
 
     private fun createActions(entry: ClipboardHistory.Entry) = context.column {
-        for (action in ClipAction.of(KiboPrefs.cleanLinks(context, entry.code ?: entry.text))) {
+        for (action in ClipAction.offered(context, entry.code ?: entry.text, entry.createdAtMs)) {
             lateinit var button: View
-            button = cardButton(context.getString(action.kind.label, action.shown), STYLE_NORMAL) { start(action, button) }.apply {
+            button = cardButton(context.getString(action.kind.label, action.moment(context)), STYLE_NORMAL) { start(action, button) }.apply {
                 background = context.roundedBox(palette.background, 12)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -514,18 +513,17 @@ internal class ClipboardPanel(
         })
         addView(context.row {
             if (entry.imageFileName != null) addView(cardButton(context.getString(R.string.retouch)) { retouch(entry.imageFileName) }, stretched(dp(30)).apply { marginEnd = dp(4) })
+            else if (KiboPrefs.CLIP_EDIT.get(context)) addView(cardButton(context.getString(R.string.clip_edit)) {
+                if (host.perform(EditClip(entry.id, entry.text))) close()
+            }, stretched(dp(30)).apply { marginEnd = dp(4) })
             addView(cardButton(context.getString(R.string.clip_folder)) { ask(entry, Asking.WHICH_FOLDER) }, stretched(dp(30)))
         }, fullWidth().apply { topMargin = dp(4) })
     }
 
     private fun start(action: ClipAction, button: View) {
-        try {
-            context.startActivity(action.intent())
-            close()
-        } catch (_: ActivityNotFoundException) {
-            host.haptic(HapticFeedbackConstants.REJECT)
-            host.tooltip.flash(button, context.getString(R.string.clip_no_app), 2500L)
-        }
+        if (host.perform(Start(action))) return close()
+        host.haptic(HapticFeedbackConstants.REJECT)
+        host.tooltip.flash(button, context.getString(R.string.clip_no_app), 2500L)
     }
 
     private fun retouch(picture: String) {

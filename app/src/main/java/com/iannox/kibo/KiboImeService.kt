@@ -41,6 +41,8 @@ private const val SYSTEM_UI = "com.android.systemui"
 private const val TURN_SETTLES_MS = 10_000L
 
 private const val READ_TEXT_EVERY_MS = 500L
+/** Coming back to an app, its field may start several times in a row: what is pasted at the first is lost. */
+private const val FIELD_SETTLES_MS = 250L
 
 /** How much of the text is read on each side of the cursor. */
 private const val MAX_READ = 10_000
@@ -99,6 +101,12 @@ class KiboImeService : InputMethodService() {
     private val textReader = Handler(Looper.getMainLooper())
     private val readText = Runnable { followWritten() }
 
+    /** What [ClipEditActivity] was left with, back in the app it is for. */
+    private val pasteEdited = Runnable {
+        val ic = connection ?: return@Runnable
+        ComingBack.takeText(currentInputEditorInfo?.packageName)?.let { paste(ic, it) }
+    }
+
     /** The field under way, null where what is written is not to be kept. */
     private var recoverable: FieldKey? = null
 
@@ -154,6 +162,7 @@ class KiboImeService : InputMethodService() {
         KiboPrefs.unregisterChangeListener(this, privacyListener)
         clipboardSync.stop()
         textReader.removeCallbacks(readText)
+        textReader.removeCallbacks(pasteEdited)
         textRecovery.clear()
         super.onDestroy()
     }
@@ -524,6 +533,8 @@ class KiboImeService : InputMethodService() {
         keyboardView?.setSelectionModeVisual(false)
         turned?.page?.let { keyboardView?.reopen(it) }
         ComingBack.take()?.let { keyboardView?.goBackTo(it) }
+        textReader.removeCallbacks(pasteEdited)
+        textReader.postDelayed(pasteEdited, FIELD_SETTLES_MS)
         if (!silent) turned?.settled = true
         keyboardView?.renderLayout()
         keyboardView?.refreshInsets()
@@ -613,6 +624,22 @@ class KiboImeService : InputMethodService() {
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> paste(ic, command.text)
             is PasteCopied -> paste(ic, KiboPrefs.cleanLinks(this, command.text)).also { onPasted(command.text) }
+            is Start -> try {
+                startActivity(command.action.intent())
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+            is EditClip -> {
+                startActivity(
+                    Intent(this, ClipEditActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        .putExtra(ClipEditActivity.EXTRA_CLIP, command.id)
+                        .putExtra(ClipEditActivity.EXTRA_APP, currentInputEditorInfo?.packageName)
+                )
+                // Offered on, it would take the place of the words to edit it with.
+                onPasted(command.text)
+                true
+            }
             is Format -> {
                 val marks = TextFormat.marksOf(currentInputEditorInfo?.packageName) ?: return false
                 cursorEditor.format(ic, marks, command.style)

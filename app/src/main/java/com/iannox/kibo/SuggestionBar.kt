@@ -75,6 +75,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private var copied: ClipOffer.Copied? = null
     /** What it was likely copied for, then all of it. */
     private var copiedPieces: List<String> = emptyList()
+    /** What it tells of, for the calendar. */
+    private var copiedEvent: ClipAction? = null
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
 
@@ -150,6 +152,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         copied = next
         val pieces = if (next != null && KiboPrefs.CLIPBOARD_PIECES.get(context)) ClipPieces.of(next.text) else emptyList()
         copiedPieces = pieces.take(MAX_PIECES) + listOfNotNull(next?.text)
+        copiedEvent = next?.takeIf { KiboPrefs.CLIP_EVENTS.get(context) == KiboPrefs.EVENTS_IN_BAR }
+            ?.let { ClipAction.event(context, it.text, it.copiedAtMs) }
         copiedPassed = false
         fillOffers()
     }
@@ -207,9 +211,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         val copied = if (showsCopied) copiedPieces.map {
             buildTextChip(KiboPrefs.cleanLinks(context, it), PasteCopied(it), R.string.paste_copied, R.drawable.ic_tb_clipboard)
         } else emptyList()
+        val event = listOfNotNull(copiedEvent.takeIf { showsCopied }).map {
+            buildTextChip(it.moment(context), Start(it), R.string.clip_event, R.drawable.ic_clip_event)
+        }
         val letters = if (decorating) FancyText.Style.entries.map(::buildLettersButton) else emptyList()
         // The many letters come last: text is also selected to paste over it.
-        offerStrip.setOffers(styles + lost + offers + copied + letters)
+        offerStrip.setOffers(styles + lost + offers + event + copied + letters)
     }
 
     private fun buildStyleButton(style: TextFormat.Style): TextView {

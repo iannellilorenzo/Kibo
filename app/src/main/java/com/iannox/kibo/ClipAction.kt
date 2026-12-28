@@ -1,11 +1,22 @@
 package com.iannox.kibo
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
+import android.provider.CalendarContract.Events
+import android.text.format.DateUtils
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Locale
 
 /** Something to do with what a clip has in it, other than pasting it. */
-internal data class ClipAction(val kind: Kind, val target: String) {
+internal data class ClipAction(val kind: Kind, val target: String, val event: ClipEvents.Event? = null) {
     enum class Kind(val label: Int) {
+        EVENT(R.string.clip_event),
         OPEN(R.string.clip_open),
         CALL(R.string.clip_call),
         WRITE(R.string.clip_write),
@@ -15,7 +26,29 @@ internal data class ClipAction(val kind: Kind, val target: String) {
     /** What its button says of it: of a link, where it really goes. */
     val shown: String get() = if (kind == Kind.OPEN) CleanLinks.hostOf(target).removePrefix("www.") else target
 
+    /** The day and the time of its [event], as the phone writes them. */
+    fun moment(context: Context): String {
+        val event = event ?: return shown
+        val time = if (event.start == null) 0 else DateUtils.FORMAT_SHOW_TIME
+        val year = if (event.day < LocalDate.now().plusMonths(YEAR_AFTER_MONTHS)) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR
+        return DateUtils.formatDateTime(
+            context, millis(event.day.atTime(event.start ?: LocalTime.NOON)),
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL or time or year
+        )
+    }
+
     fun intent(): Intent = when (kind) {
+        Kind.EVENT -> Intent(Intent.ACTION_INSERT, Events.CONTENT_URI).apply {
+            val event = event!!
+            // Calendars read a whole day here or in Greenwich: at noon it is the same one almost everywhere.
+            val start = event.day.atTime(event.start ?: LocalTime.NOON)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, millis(start))
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, millis(event.end ?: start))
+            putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, event.start == null)
+            putExtra(Events.TITLE, event.title)
+            putExtra(Events.DESCRIPTION, target)
+            event.place?.let { putExtra(Events.EVENT_LOCATION, it) }
+        }
         Kind.OPEN -> Intent(Intent.ACTION_VIEW, Uri.parse(if ("://" in target) target else "https://$target"))
         // The number is only written: calling is up to the user.
         Kind.CALL -> Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", target, null))
@@ -26,6 +59,24 @@ internal data class ClipAction(val kind: Kind, val target: String) {
     companion object {
         /** More would leave no room for the rest of the card. */
         private const val MOST = 3
+        /** Any further, the day and the month alone may be of another year. */
+        private const val YEAR_AFTER_MONTHS = 6L
+        /** An app can only be handed so much. */
+        private const val MAX_DESCRIPTION = 4_000
+
+        private fun millis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        /** What the user wants to be offered for a clip that says [text], [copiedAtMs]. */
+        fun offered(context: Context, text: String, copiedAtMs: Long): List<ClipAction> {
+            val event = if (KiboPrefs.CLIP_EVENTS.get(context) == KiboPrefs.EVENTS_NEVER) null else event(context, text, copiedAtMs)
+            return listOfNotNull(event) + if (KiboPrefs.CLIP_ACTIONS.get(context)) of(KiboPrefs.cleanLinks(context, text)) else emptyList()
+        }
+
+        /** To put in the calendar what [text] tells of, if it does: "tomorrow" is the day after it was copied. */
+        fun event(context: Context, text: String, copiedAtMs: Long): ClipAction? = ClipEvents.find(
+            text, LocalDateTime.ofInstant(Instant.ofEpochMilli(copiedAtMs), ZoneId.systemDefault()),
+            KiboPrefs.CLIP_EVENT_MINUTES.get(context), monthFirst = Locale.getDefault().country == "US"
+        )?.let { ClipAction(Kind.EVENT, text.take(MAX_DESCRIPTION), it) }
 
         fun of(text: String): List<ClipAction> {
             val pieces = ClipPieces.find(text).mapNotNull {
@@ -62,8 +113,10 @@ internal object Addresses {
             "(?:,\\s[\\p{Lu}\\d][\\p{L}\\d'’]+(?: [\\p{Lu}\\d][\\p{L}\\d'’]+){0,2}){0,3}"
     )
 
-    fun find(text: String): String? {
-        val start = text.take(MAX_CHARS_READ)
-        return (ITALIAN.find(start) ?: ENGLISH.find(start))?.value?.replace(Regex("\\s+"), " ")
-    }
+    fun find(text: String): String? = match(text)?.let { tidy(it.value) }
+
+    fun match(text: String): MatchResult? = text.take(MAX_CHARS_READ).let { ITALIAN.find(it) ?: ENGLISH.find(it) }
+
+    /** In one line, though it was written in two. */
+    fun tidy(address: String) = address.replace(Regex("\\s+"), " ")
 }

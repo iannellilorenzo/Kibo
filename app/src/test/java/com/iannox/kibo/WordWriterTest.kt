@@ -6,6 +6,7 @@ import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
 import java.io.File
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -780,6 +781,21 @@ class WordWriterTest {
         openField("see you in 3 week|")
         type("s")
         assertFalse(date.result in bar.shown)
+    }
+
+    @Test
+    fun aTimeElsewhereIsPutInPlaceOfItself() {
+        // Not the time there wherever the test runs.
+        val place = if (TimeZones.endOf("at 3:00 in Tokyo", ZonedDateTime.now(), listOf("EN"), is24Hour = false) == null) "Londo" to "n" else "Toky" to "o"
+        val time = TimeZones.endOf("at 3:00 in ${place.first}${place.second}", ZonedDateTime.now(), listOf("EN"), is24Hour = false)!!
+        openField("call me at 3:00 in ${place.first}|")
+        type(place.second)
+        pick(time.result)
+        assertEquals("call me ${time.result}|", text.toString())
+        set("time_zones", false)
+        openField("call me at 3:00 in ${place.first}|")
+        type(place.second)
+        assertFalse(time.result in bar.shown)
     }
 
     @Test

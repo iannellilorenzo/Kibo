@@ -70,6 +70,8 @@ one each sentence is in. It can also remember a language for each app.
   line too, as fast as you set. Tap with a second finger to select as you move.
 - **Find and replace:** look for a word in what you are writing and change it everywhere, with the capitals of each place
   kept, as a single step to undo.
+- **QR codes:** turn a link, a text or a Wi-Fi network into a code and send it as a picture, or keep it among your
+  stickers. Kibo makes it on the phone, from what you selected, wrote or copied last.
 - **Shift:** with text selected it changes its case; on a word, it offers that word capitalized, in
   capitals or in lowercase.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.

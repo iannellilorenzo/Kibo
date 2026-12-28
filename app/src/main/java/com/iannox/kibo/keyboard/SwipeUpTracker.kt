@@ -35,7 +35,12 @@ internal class SwipeUpTracker {
         pointerId = -1
     }
 
-    /** Feed every sample, the batched in-between ones too: a wobble can fall between frames. */
+    fun track(finger: FingerMove) {
+        // The samples batched in between too: a wobble can fall between frames.
+        for (i in 0 until finger.historySize) track(finger.historicalX(i))
+        track(finger.x)
+    }
+
     fun track(x: Float) {
         maxDx = maxOf(maxDx, abs(x - downX))
     }

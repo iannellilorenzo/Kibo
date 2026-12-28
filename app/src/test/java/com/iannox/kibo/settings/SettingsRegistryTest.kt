@@ -2,10 +2,10 @@ package com.iannox.kibo.settings
 
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.KiboPrefs
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class SettingsRegistryTest {
 

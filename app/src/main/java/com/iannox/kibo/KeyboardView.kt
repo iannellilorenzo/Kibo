@@ -141,7 +141,7 @@ class KeyboardView(
     var onServiceTool: ((KeyboardTool) -> Unit)? = null
 
     private val glide = GlideTracker(this) { words, initialCharCommitted, startShift ->
-        suggestionBar.preferWords()
+        suggestionBar.offers.preferWords()
         onGlideCandidates?.invoke(words, initialCharCommitted, startShift, false)
     }
     /** The last finished swipe as the decoder saw it, for [GlideSampleRecorder]. */
@@ -160,25 +160,9 @@ class KeyboardView(
             touches.finishKeys()
             onSuggestionPicked?.invoke(word)
         }
-        override fun paste(command: EditorCommand) {
+        override fun run(command: EditorCommand) {
             touches.finishKeys()
             onEditorCommand(command)
-        }
-        override fun send(sticker: String) {
-            touches.finishKeys()
-            onEditorCommand(SendSticker(sticker, byWord = true))
-        }
-        override fun decorate(style: FancyText.Style) {
-            touches.finishKeys()
-            onEditorCommand(Decorate(style))
-        }
-        override fun tidy(action: TextLines.Action) {
-            touches.finishKeys()
-            onEditorCommand(Tidy(action))
-        }
-        override fun format(style: TextFormat.Style) {
-            touches.finishKeys()
-            onEditorCommand(Format(style))
         }
         override fun remove(word: String) { onRemoveSuggestion?.invoke(word) }
         override fun undoRemove(word: String) { onUndoRemoveSuggestion?.invoke(word) }
@@ -234,7 +218,7 @@ class KeyboardView(
             !panel.isSearch && pages.fieldKind != FieldKind.PASSWORD && onEditorCommand(ChangeCase)
         override fun shiftPressed() {
             // A word is worth more than an offer for a field already written in.
-            if (!panel.isSearch && onShiftPressed?.invoke() == true) suggestionBar.preferWords()
+            if (!panel.isSearch && onShiftPressed?.invoke() == true) suggestionBar.offers.preferWords()
         }
         override fun render() = renderLayout()
         override fun renderSoon() = this@KeyboardView.renderSoon()
@@ -885,34 +869,34 @@ class KeyboardView(
     private fun onCommand(action: Int, payload: Int): Boolean {
         search?.let { return it.edit(action, payload) }
         // Moving about or deleting may well be to make room for what the bar offers.
-        if (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER) suggestionBar.preferWords()
+        if (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER) suggestionBar.offers.preferWords()
         return sendCommand(action, payload)
     }
 
     /** Puts what other apps offer for the field in the suggestion bar; none gives it back to the words. */
     fun showInlineOffers(offers: List<View>) {
-        suggestionBar.setOffers(offers)
+        suggestionBar.offers.setInline(offers)
         refreshSuggestionRow()
     }
 
     internal fun offerCopiedText(copied: ClipOffer.Copied?) {
-        suggestionBar.offerCopied(copied)
+        suggestionBar.offers.offerCopied(copied)
         refreshSuggestionRow()
     }
 
     /** What this field had in it when its app closed. */
     fun offerLostText(text: String?) {
-        if (suggestionBar.offerLost(text)) refreshSuggestionRow()
+        if (suggestionBar.offers.offerLost(text)) refreshSuggestionRow()
     }
 
     /** What there is for selected text: the [marks] for bold and the like if the app reads them, the [letters] of [FancyText] and what to do with its [lines]. */
     fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) {
-        if (suggestionBar.offerFormatting(marks, letters, lines)) refreshSuggestionRow()
+        if (suggestionBar.offers.offerFormatting(marks, letters, lines)) refreshSuggestionRow()
     }
 
     /** Another field than the last is being written in. */
     fun startField() {
-        suggestionBar.startField()
+        suggestionBar.offers.startField()
         refreshSuggestionRow()
     }
 
@@ -922,9 +906,9 @@ class KeyboardView(
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
     override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
         if (held.swipedAs == null) {
-            suggestionBar.announce(R.string.held_notice, held.word, onUndo = onUndo)
+            suggestionBar.notice.announce(R.string.held_notice, held.word, onUndo = onUndo)
         } else {
-            suggestionBar.announce(R.string.swapped_notice, held.swipedAs, held.word, onUndo = onUndo)
+            suggestionBar.notice.announce(R.string.swapped_notice, held.swipedAs, held.word, onUndo = onUndo)
         }
     }
 
@@ -945,7 +929,7 @@ class KeyboardView(
 
     /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
     override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
-        suggestionBar.setRevert(originalWord, alternatives)
+        suggestionBar.revert.set(originalWord, alternatives)
         refreshSuggestionRow()
     }
 
@@ -955,11 +939,11 @@ class KeyboardView(
     }
 
     override fun offerStickers(names: List<String>) {
-        if (suggestionBar.offerStickers(names)) refreshSuggestionRow()
+        if (suggestionBar.extras.offerStickers(names)) refreshSuggestionRow()
     }
 
     override fun offerReminder(reminder: Reminders.Reminder?) {
-        if (suggestionBar.offerReminder(reminder)) refreshSuggestionRow()
+        if (suggestionBar.extras.offerReminder(reminder)) refreshSuggestionRow()
     }
 
     /**

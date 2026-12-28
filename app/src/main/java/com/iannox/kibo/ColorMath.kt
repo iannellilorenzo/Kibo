@@ -6,6 +6,8 @@ import kotlin.math.roundToInt
 
 internal fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 
+internal fun withAlpha(color: Int, alpha: Float) = withAlpha(color, (alpha * 255).toInt())
+
 internal fun opaque(color: Int) = color or (0xFF shl 24)
 
 /** As #RRGGBB, without its alpha. */

@@ -66,21 +66,27 @@ one each sentence is in. It can also remember a language for each app.
 - **Gestures:** slide on the space bar to move the cursor, on Backspace to delete whole words, and
   up on a letter for the character in its corner. Holding or swiping up on the space bar, Enter and
   ?123 does what you pick: emoji, clipboard, undo, the next language and more.
+- **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
+  line too, as fast as you set. Tap with a second finger to select as you move.
+- **Find and replace:** look for a word in what you are writing and change it everywhere, with the capitals of each place
+  kept, as a single step to undo.
 - **Shift:** with text selected it changes its case; on a word, it offers that word capitalized, in
   capitals or in lowercase.
 - **Sums:** write one and the suggestion bar has its result, to put in its place or after it.
 - **Conversions:** write a measure in miles, pounds or °F and its metric value is a tap away, or the other way
   around if you like.
 - **Formatting:** select text in WhatsApp, Telegram and similar apps and put it in bold, italic or
-  strikethrough with a tap.
+  strikethrough with a tap. The same three can stay in the toolbar, for the word at the cursor.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
   memory for ten minutes and never saved, nor kept at all in passwords and incognito.
 - **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
-  more, in the order you choose. It can share a row with the suggestions to save space.
+  more, in the order you choose, with a different set in the apps you pick. It can share a row with the suggestions to
+  save space.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
-  Copy a message and its code, link, email or number is ready to paste by itself.
+  Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
+  with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
 - **Symbols:** arrows, fractions, superscripts, math, currencies and kaomoji in a panel, with your favorites on
   top.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and
@@ -102,6 +108,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Effects on any sticker:** snow, confetti, hearts, sparkles or any emoji move over it, even over a still photo. Choose how
   many, how fast, how large and in which colors, and whether they pass over the texts or stay inside the picture. They
   start over without a jump.
+- **Depth:** a shadow, a glow or a relief for the whole sticker or for any layer, with its direction, distance, softness,
+  color and strength.
 - **Sticker templates:** save the texts, layers, border, colors and motion of a sticker, and one tap puts them on any other
   photo or video. Each template is shown on the picture you are working on, before you pick it. Share one as a file, with
   or without the photos in it, or keep them all in the backup of your stickers.
@@ -118,7 +126,8 @@ one each sentence is in. It can also remember a language for each app.
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
   given a sound later, from a song or a video.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
-  over or behind the other, as large and as turned as you like, and send the result as a sticker.
+  over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
+  of your own stays over the others, with single emoji or several together, written with one tap.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 
@@ -165,7 +174,8 @@ interface is in English and Italian.
 - **Statistics are only numbers.** They count your words without keeping them, never leave the phone
   and can be turned off.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
-  recording is off until you turn it on. Backups never include the clipboard or recorded swipes.
+  recording is off until you turn it on. A clipboard folder keeps its content forever only if you
+  confirm it. Backups never include the clipboard, its folders or recorded swipes.
 
 ## Install
 

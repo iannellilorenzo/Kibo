@@ -7,29 +7,33 @@ import android.graphics.drawable.Drawable
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.ImageView
+import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.EditorCommand
 import com.iannox.kibo.keyboard.KeySpec
 import com.iannox.kibo.keyboard.KeyboardTooltip
 import com.iannox.kibo.themes.KeyboardPalette
 
 /** What takes the keys' place. One value, so two panels can never be open at once. */
-internal enum class Panel {
-    NONE,
-    CLIPBOARD,
-    EMOJI,
-    STICKERS,
-    SYMBOLS,
+internal enum class Panel(
+    /** What a screen reader calls it, null for the keys. */
+    val title: Int?
+) {
+    NONE(null),
+    CLIPBOARD(R.string.tool_clipboard),
+    EMOJI(R.string.emoji),
+    STICKERS(R.string.stickers),
+    SYMBOLS(R.string.tool_symbols),
 
     /** The letter keys stay, typing into the search instead of the app. */
-    EMOJI_SEARCH,
-    CLIPBOARD_SEARCH,
-    STICKER_SEARCH,
+    EMOJI_SEARCH(R.string.search_emoji),
+    CLIPBOARD_SEARCH(R.string.search_clipboard),
+    STICKER_SEARCH(R.string.search_stickers),
 
     /** The same, for what is written in the app. */
-    FIND_REPLACE,
+    FIND_REPLACE(R.string.tool_find_replace),
 
     /** The same, for what a code is made of. */
-    QR_CODE;
+    QR_CODE(R.string.tool_qr);
 
     val coversKeys: Boolean get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS
     val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE || this == QR_CODE

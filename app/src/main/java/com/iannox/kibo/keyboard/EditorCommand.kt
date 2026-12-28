@@ -5,6 +5,7 @@ import com.iannox.kibo.clipboard.CleanLinks
 import com.iannox.kibo.clipboard.ClipAction
 import com.iannox.kibo.clipboard.ClipEditActivity
 import com.iannox.kibo.clipboard.KiboClipboardProvider
+import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.qr.QrPictures
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
@@ -16,9 +17,13 @@ import com.iannox.kibo.writing.TextLines
 sealed interface ToolAction
 
 /** Tools the keyboard carries out itself, without touching the text field. */
-enum class KeyboardTool : ToolAction {
-    CLIPBOARD, EMOJI, STICKERS, SYMBOLS, VOICE, ONE_HANDED, FLOATING, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
-    FIND_REPLACE, QR_CODE,
+enum class KeyboardTool(
+    /** What it opens over the keys, or closes. */
+    internal val panel: Panel? = null
+) : ToolAction {
+    CLIPBOARD(Panel.CLIPBOARD), EMOJI(Panel.EMOJI), STICKERS(Panel.STICKERS), SYMBOLS(Panel.SYMBOLS),
+    FIND_REPLACE(Panel.FIND_REPLACE), QR_CODE(Panel.QR_CODE),
+    VOICE, ONE_HANDED, FLOATING, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
     /** Only while a key is held: see [KeysTrackpad]. */
     TRACKPAD
 }

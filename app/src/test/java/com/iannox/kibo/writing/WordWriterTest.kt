@@ -78,7 +78,7 @@ class WordWriterTest {
         override fun safeSetBlockedWords(words: Collection<String>) = Unit
     }
 
-    private class FakeBar : WritingBar {
+    private class FakeBar : WritingBar, TypedKeys {
         var shown = emptyList<String>()
         var replaces = false
         var stickers = emptyList<String>()
@@ -125,7 +125,7 @@ class WordWriterTest {
         WritingStats.clear(context)
         FakePreferences.edit().putString("active_language_code", "EN").apply()
         set("emoji_suggestions", false)
-        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
         engine.readings["teh"] = listOf("the", "tea", "ten")
         openField()
     }
@@ -206,7 +206,7 @@ class WordWriterTest {
     @Test
     fun aWordOffersItsStickerWhereItCanBeSent() {
         context = FakeContext(files.root)
-        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { text }) { word, _ -> word }
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
         File(Stickers.folder(context), "1.webp").writeText("")
         StickerWords.set(context, mapOf("1.webp" to listOf("ciao"), "gone.webp" to listOf("ciao")))
         val chat = WritingField(pictures = listOf("image/webp"))

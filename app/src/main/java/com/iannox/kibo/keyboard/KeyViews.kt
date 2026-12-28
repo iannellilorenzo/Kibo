@@ -71,44 +71,7 @@ internal class KeyViews(
     fun build(spec: KeySpec, heightDp: Int, layoutMode: Int, shiftState: Int, lang: String): View {
         val upper = shiftState > KrustBridge.SHIFT_OFF
         val style = if (spec.code == KrustBridge.KEY_SHIFT && upper) STYLE_ENTER else spec.style
-        val color = textColor(style)
-        val view = if (spec.iconRes != 0) {
-            ImageView(context).apply {
-                setImageResource(spec.iconRes)
-                imageTintList = ColorStateList.valueOf(color)
-                scaleType = ImageView.ScaleType.CENTER
-            }
-        } else {
-            val namesLanguage = spec.code == ' '.code && layoutMode == KrustBridge.LAYOUT_LETTERS
-            val textSp = when {
-                namesLanguage -> 12.5f
-                spec.label.length > 1 -> (heightDp * 0.28f).coerceIn(11f, 16f) * labelScale
-                else -> (heightDp * 0.40f).coerceIn(15f, 23f) * labelScale
-            }
-            KeyLabelView(context).apply {
-                cornerHint = hint(spec.code, lang, upper)
-                hintPaint.textSize =
-                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
-                hintPaint.typeface = font().text
-                hintInset = dp(5).toFloat()
-                text = if (namesLanguage) spaceLabel() else spec.label
-                gravity = Gravity.CENTER
-                isAllCaps = false
-                if (spec.label.length > 1 && !namesLanguage) {
-                    maxLines = 1
-                    setFittingTextSize(textSp)
-                } else {
-                    textSize = textSp
-                }
-                typeface = if (style != STYLE_NORMAL || namesLanguage) font().labels else font().letters
-                // Fonts for code join signs side by side into one.
-                if (spec.label.length > 1) fontFeatureSettings = "'liga' 0, 'calt' 0"
-                setTextColor(color)
-                if (namesLanguage) {
-                    if (palette().fadesSpace) alpha = 0.65f else setTextColor(withAlpha(color, 0xA6))
-                }
-            }
-        }
+        val view = if (spec.iconRes != 0) iconKey(spec.iconRes, textColor(style)) else labelKey(spec, style, heightDp, layoutMode, lang, upper)
         view.background = background(style)
         view.layoutParams = LinearLayout.LayoutParams(0, MATCH, spec.weight).apply {
             setMargins(marginPx, marginPx, marginPx, marginPx)
@@ -122,6 +85,44 @@ internal class KeyViews(
             else -> null
         }
         return view
+    }
+
+    private fun iconKey(icon: Int, color: Int) = ImageView(context).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(color)
+        scaleType = ImageView.ScaleType.CENTER
+    }
+
+    private fun labelKey(spec: KeySpec, style: Int, heightDp: Int, layoutMode: Int, lang: String, upper: Boolean): View {
+        val namesLanguage = spec.code == ' '.code && layoutMode == KrustBridge.LAYOUT_LETTERS
+        val isWord = spec.label.length > 1
+        val textSp = when {
+            namesLanguage -> 12.5f
+            isWord -> (heightDp * 0.28f).coerceIn(11f, 16f) * labelScale
+            else -> (heightDp * 0.40f).coerceIn(15f, 23f) * labelScale
+        }
+        return KeyLabelView(context).apply {
+            cornerHint = hint(spec.code, lang, upper)
+            hintPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
+            hintPaint.typeface = font().text
+            hintInset = dp(5).toFloat()
+            text = if (namesLanguage) spaceLabel() else spec.label
+            gravity = Gravity.CENTER
+            isAllCaps = false
+            if (isWord && !namesLanguage) {
+                maxLines = 1
+                setFittingTextSize(textSp)
+            } else {
+                textSize = textSp
+            }
+            typeface = if (style != STYLE_NORMAL || namesLanguage) font().labels else font().letters
+            // Fonts for code join signs side by side into one.
+            if (isWord) fontFeatureSettings = "'liga' 0, 'calt' 0"
+            val color = textColor(style)
+            val fadesColor = namesLanguage && !palette().fadesSpace
+            setTextColor(if (fadesColor) withAlpha(color, 0xA6) else color)
+            if (namesLanguage && !fadesColor) alpha = 0.65f
+        }
     }
 
     // The toolbar may be hidden or scrolled away: the space bar tells that incognito is still on.

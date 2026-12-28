@@ -111,10 +111,10 @@ class KiboImeService : InputMethodService() {
     private var viewLanguage = ScreenSettings.APP_LANGUAGE_SYSTEM
     private val cursorEditor = CursorEditor({ editHistory.selection }) { keyboardView?.setSelectionModeVisual(it) }
     private val clipboardSync = ClipboardSync(this) {
-        keyboardView?.refreshClipboardPanel()
+        keyboardView?.panels?.clipboard?.refresh()
         offerCopiedText()
     }
-    private val inlineAutofill = InlineAutofill(this) { keyboardView?.showInlineOffers(it) }
+    private val inlineAutofill = InlineAutofill(this) { keyboardView?.bar?.showInlineOffers(it) }
 
     // Held in a field: SharedPreferences keeps its listeners only weakly.
     private val privacyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -175,7 +175,7 @@ class KiboImeService : InputMethodService() {
         TextRecovery(HandlerTimer(Handler(Looper.getMainLooper())), SystemClock::elapsedRealtime) { offerLostText() }
 
     private val writer = WordWriter(
-        this, KrustBridge, cursorEditor, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write,
+        this, KrustBridge, cursorEditor, { keyboardView?.bar }, { keyboardView }, { connection }, { editHistory.selection }, fieldRestart::write,
         ::buildAutoCorrectedText
     )
 
@@ -283,19 +283,19 @@ class KiboImeService : InputMethodService() {
             onClearClipboard = clipboardSync::clearUnpinned
         )
 
-        view.onSuggestionPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
-        view.onShiftPressed = { write(writer::onShiftPressed) }
-        view.onRemoveSuggestion = writer::onSuggestionRemoved
-        view.onUndoRemoveSuggestion = writer::onRemovalUndone
+        view.bar.onPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
+        view.bar.onRemoved = writer::onSuggestionRemoved
+        view.bar.onRemovalUndone = writer::onRemovalUndone
+        view.bar.onCorrectionReverted = { writer.revertCorrection() }
+        view.bar.onRevertDismissed = writer::dismissCorrection
 
+        view.onShiftPressed = { write(writer::onShiftPressed) }
         view.onGlideCandidates = writer::onGlide
         view.glideContextProvider = { initialCharCommitted -> writer.previousWord(if (initialCharCommitted) 1 else 0) }
 
         view.onServiceTool = ::run
-        view.writtenText = writtenText
+        view.panels.writtenText = writtenText
         view.setFieldKind(fieldKind)
-        view.onRevertAutoCorrect = { writer.revertCorrection() }
-        view.onDismissAutoCorrectRevert = writer::dismissCorrection
 
         keyboardView = view
         return KeyboardFrame(view.context, view, dock = { setFloating(false) }).also { keyboardFrame = it }
@@ -381,14 +381,14 @@ class KiboImeService : InputMethodService() {
         val offered = clipboardSync.offered.takeIf {
             fieldKind != FieldKind.PASSWORD && ClipboardSettings.CLIPBOARD_SUGGESTION.get(this)
         }
-        keyboardView?.offerCopiedText(offered)
+        keyboardView?.bar?.offerCopiedText(offered)
     }
 
     private fun offerFormatting() {
         val selected = editHistory.selection?.let { it.end - it.start } ?: 0
         val canStyle = fieldKind == FieldKind.TEXT && selected > 0
         val inputClass = (currentInputEditorInfo?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS
-        keyboardView?.offerFormatting(
+        keyboardView?.bar?.offerFormatting(
             marks = canStyle && WritingSettings.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
             // A field for numbers drops the signs, and the selection with them.
             letters = canStyle && WritingSettings.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT,
@@ -486,7 +486,7 @@ class KiboImeService : InputMethodService() {
 
     private fun offerLost(text: String?) {
         offeringLost = text != null
-        keyboardView?.offerLostText(text)
+        keyboardView?.bar?.offerLostText(text)
     }
 
     /** What is written in this field from now on is not kept either. */
@@ -591,7 +591,7 @@ class KiboImeService : InputMethodService() {
             field.kind == FieldKind.TEXT && field.learningAllowed && WritingSettings.TEXT_RECOVERY.get(this)
         }
         keyboardView?.setFieldKind(fieldKind)
-        if (!restarting) keyboardView?.startField()
+        if (!restarting) keyboardView?.bar?.startField()
         writer.startField(field, sameText)
         clipboardSync.sync()
         reloadKeyboard()

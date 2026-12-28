@@ -26,6 +26,7 @@ internal class WordWriter(
     private val engine: WritingEngine,
     private val cursorEditor: CursorEditor,
     private val bar: () -> WritingBar?,
+    private val keys: () -> TypedKeys?,
     private val connection: () -> InputConnection?,
     /** The selection as last followed, for fields that do not tell theirs. */
     private val followed: () -> TextSelection? = { null },
@@ -42,7 +43,7 @@ internal class WordWriter(
     private val lists = ListLines()
     private val learning = WordLearning(context, engine, ::announce)
     private val suggestions = WordSuggestions(
-        context, engine, bar, glidedWord,
+        context, engine, bar, keys, glidedWord,
         isDeclined = learning::isDeclined, keepsBare = learning::keepsBare, textBefore = { textBefore() },
         textAfter = { connection()?.let(::textAfter).orEmpty() }
     )
@@ -132,7 +133,7 @@ internal class WordWriter(
         val ic = connection()
         val capitalize = field.capsRequest != 0 &&
             (ic?.let(lists::startsWithCapital) ?: ((ic?.getCursorCapsMode(field.capsRequest) ?: 0) != 0))
-        if (engine.setAutoShift(capitalize)) bar()?.updateShiftVisuals()
+        if (engine.setAutoShift(capitalize)) keys()?.updateShiftVisuals()
     }
 
     /** By default as far back as both the bar and Space read, so that they see the same token. */
@@ -441,8 +442,8 @@ internal class WordWriter(
     private fun writeGlide(top: String, candidates: List<String>, shiftedWords: List<String>) {
         val ic = connection() ?: return
         val glide = glidedWord.write(ic, top, previousWord(0), candidates)
-        learning.onGlided(glide, bar()?.lastGlideTrace)
-        bar()?.clearLetterTaps()
+        learning.onGlided(glide, keys()?.lastGlideTrace)
+        keys()?.clearLetterTaps()
         suggestions.showGlided(shiftedWords)
     }
 
@@ -501,7 +502,7 @@ internal class WordWriter(
             suggestions.recaseGlided(like = recased)
         }
         // Shift was for this word, not for the next letter. Caps lock stays.
-        if (engine.setAutoShift(false)) bar()?.updateShiftVisuals()
+        if (engine.setAutoShift(false)) keys()?.updateShiftVisuals()
         suggestions.endCaseOffer()
     }
 

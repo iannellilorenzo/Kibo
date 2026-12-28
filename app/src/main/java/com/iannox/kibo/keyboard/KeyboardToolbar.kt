@@ -142,28 +142,11 @@ internal class KeyboardToolbar(
         button.isSelected = active
     }
 
+
     private fun button(tool: ToolbarTool, params: LayoutParams): View {
         val action = tool.action
-        val button = if (tool.textLabel != null) {
-            TextView(context).apply {
-                text = tool.textLabel
-                gravity = Gravity.CENTER
-                isAllCaps = false
-                setFittingTextSize(13f)
-                typeface = host.labelFont
-                isClickable = true
-                isFocusable = true
-            }
-        } else {
-            ImageButton(context).apply {
-                setImageResource(tool.iconRes)
-                scaleType = ImageView.ScaleType.CENTER
-                minimumWidth = 0
-                minimumHeight = 0
-            }
-        }
-        val name = context.getString(tool.title)
-        button.contentDescription = name
+        val button = if (tool.textLabel != null) labelButton(tool.textLabel) else iconButton(tool.iconRes)
+        button.contentDescription = context.getString(tool.title)
         button.layoutParams = params.apply { setMargins(context.dp(2), 0, context.dp(2), 0) }
         if (action == EditorTool.TOGGLE_SELECT) {
             selectButton = button
@@ -171,37 +154,55 @@ internal class KeyboardToolbar(
         } else {
             paint(button, isActive(action))
         }
-
         // On a tool that repeats this only serves screen readers, whose taps are no touches.
         button.setOnClickListener { onTap(action) }
-        if (action is EditorTool && action.repeats) {
-            button.setOnTouchListener { v, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.isPressed = true
-                        startRepeat(action)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.isPressed = false
-                        stopRepeat()
-                        // Not at the first touch: it may be the start of a scroll.
-                        if (ev.actionMasked == MotionEvent.ACTION_UP && !repeated) perform(action)
-                    }
-                }
-                true
+        if (action is EditorTool && action.repeats) repeatWhileHeld(button, action) else nameWhileHeld(button)
+        return button
+    }
+
+    private fun labelButton(label: String) = TextView(context).apply {
+        text = label
+        gravity = Gravity.CENTER
+        isAllCaps = false
+        setFittingTextSize(13f)
+        typeface = host.labelFont
+        isClickable = true
+        isFocusable = true
+    }
+
+    private fun iconButton(icon: Int) = ImageButton(context).apply {
+        setImageResource(icon)
+        scaleType = ImageView.ScaleType.CENTER
+        minimumWidth = 0
+        minimumHeight = 0
+    }
+
+    private fun repeatWhileHeld(button: View, tool: EditorTool) = button.setOnTouchListener { v, ev ->
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                v.isPressed = true
+                startRepeat(tool)
             }
-        } else {
-            button.setOnLongClickListener {
-                host.haptic(HapticFeedbackConstants.LONG_PRESS)
-                host.tooltip.show(it, name)
-                true
-            }
-            button.setOnTouchListener { _, ev ->
-                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
-                false
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.isPressed = false
+                stopRepeat()
+                // Not at the first touch: it may be the start of a scroll.
+                if (ev.actionMasked == MotionEvent.ACTION_UP && !repeated) perform(tool)
             }
         }
-        return button
+        true
+    }
+
+    private fun nameWhileHeld(button: View) {
+        button.setOnLongClickListener {
+            host.haptic(HapticFeedbackConstants.LONG_PRESS)
+            host.tooltip.show(it, it.contentDescription.toString())
+            true
+        }
+        button.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
+            false
+        }
     }
 
     private fun perform(tool: EditorTool) {

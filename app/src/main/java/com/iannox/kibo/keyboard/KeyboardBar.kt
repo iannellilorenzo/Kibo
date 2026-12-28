@@ -1,0 +1,167 @@
+package com.iannox.kibo.keyboard
+
+import android.view.View
+import com.iannox.kibo.R
+import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.answers.Reminders
+import com.iannox.kibo.bar.SuggestionBar
+import com.iannox.kibo.bar.SuggestionBarHost
+import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.clipboard.ClipOffer
+import com.iannox.kibo.learning.LearnedVocabulary
+import com.iannox.kibo.panels.PanelHost
+import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.writing.FancyText
+import com.iannox.kibo.writing.TextLines
+import com.iannox.kibo.writing.WritingBar
+
+/** The row above the keys: the words to pick and what else is offered there, or the tools where they share it. */
+internal class KeyboardBar(
+    private val host: PanelHost,
+    toolbar: KeyboardToolbar,
+    private val coversKeys: () -> Boolean,
+    private val finishKeys: () -> Unit
+) : WritingBar {
+    private val context = host.view.context
+    private var animationsEnabled = true
+    private var followsTheme = false
+
+    var onPicked: ((String) -> Unit)? = null
+
+    /** A suggestion the user long-pressed and then confirmed removing. */
+    var onRemoved: ((String) -> Unit)? = null
+    var onRemovalUndone: ((String) -> Unit)? = null
+    var onCorrectionReverted: ((String) -> Unit)? = null
+    var onRevertDismissed: (() -> Unit)? = null
+
+    private val words = SuggestionBar(context, object : SuggestionBarHost {
+        override val palette get() = host.palette
+        override val keyFont get() = host.keyFont
+        override val boldFont get() = host.labelFont
+        override val accentColor
+            get() = if (followsTheme) palette.keyEnterBg else SuggestionSettings.SUGGESTION_ACCENT_COLOR.get(context)
+        override val animationsEnabled get() = this@KeyboardBar.animationsEnabled
+        override val canRemoveWords get() = onRemoved != null
+        override fun haptic(constant: Int) = host.haptic(constant)
+        override fun pick(word: String) {
+            finishKeys()
+            onPicked?.invoke(word)
+        }
+        override fun run(command: EditorCommand) {
+            host.perform(command)
+        }
+        override fun remove(word: String) { onRemoved?.invoke(word) }
+        override fun undoRemove(word: String) { onRemovalUndone?.invoke(word) }
+        override fun revertAutoCorrect(word: String) { onCorrectionReverted?.invoke(word) }
+        override fun dismissAutoCorrect() { onRevertDismissed?.invoke() }
+        override fun refresh() = this@KeyboardBar.refresh()
+    })
+    private val sharedRow =
+        SharedRow(host, toolbar, ::refresh, openSettings = { SettingsActivity.open(context, R.string.page_toolbar) })
+
+    private val isEnabled get() = SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && !coversKeys()
+
+    /** The finger on the bar landed on a word. */
+    val isWordTouched get() = !words.touchedWord.isNullOrEmpty()
+
+    fun forgetTouchedWord() {
+        words.touchedWord = null
+    }
+
+    fun reloadPreferences(theme: ThemePick) {
+        followsTheme = theme.setsAccent
+        animationsEnabled = KeyboardSettings.ANIMATIONS.get(context)
+        sharedRow.reloadPreferences()
+    }
+
+    /** With [tools] to share the row with, if any. */
+    fun build(tools: View?): View {
+        val bar = words.build(visible = isEnabled)
+        return if (tools == null) bar else sharedRow.build(bar, tools)
+    }
+
+    fun detach() = sharedRow.detach()
+
+    /** Whether [y] is over the row, down to its end. */
+    fun covers(y: Float) = words.view?.let { it.isVisible && y <= it.bottom } == true
+
+    fun onKeyDown(time: Long) = sharedRow.onKeyDown(time)
+
+    /**
+     * Decides whether the row shows the words or, sharing it, the tools, then fills the bar. Runs
+     * whenever either side's state changes.
+     */
+    fun refresh() {
+        val bar = words.view ?: return
+        val enabled = isEnabled
+        val showWords = if (sharedRow.isBuilt) {
+            sharedRow.show(bar, hasWords = enabled && words.hasContent)
+        } else {
+            bar.isVisible = enabled
+            enabled
+        }
+        if (showWords) words.render()
+    }
+
+    /** A word is now worth more than an offer for a field already written in. */
+    fun preferWords() = words.offers.preferWords()
+
+    /** Another field than the last is being written in. */
+    fun startField() {
+        words.offers.startField()
+        refresh()
+    }
+
+    /** Puts what other apps offer for the field in the bar; none gives it back to the words. */
+    fun showInlineOffers(offers: List<View>) {
+        words.offers.setInline(offers)
+        refresh()
+    }
+
+    fun offerCopiedText(copied: ClipOffer.Copied?) {
+        words.offers.offerCopied(copied)
+        refresh()
+    }
+
+    /** What this field had in it when its app closed. */
+    fun offerLostText(text: String?) {
+        if (words.offers.offerLost(text)) refresh()
+    }
+
+    /** What there is for selected text: the [marks] for bold and the like if the app reads them, the [letters] of [FancyText] and what to do with its [lines]. */
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) {
+        if (words.offers.offerFormatting(marks, letters, lines)) refresh()
+    }
+
+    /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */
+    override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
+        if (held.swipedAs == null) {
+            words.notice.announce(R.string.held_notice, held.word, onUndo = onUndo)
+        } else {
+            words.notice.announce(R.string.swapped_notice, held.swipedAs, held.word, onUndo = onUndo)
+        }
+    }
+
+    override fun removeSuggestion(word: String) =
+        updateSuggestions(words.candidates.filterNot { it.equals(word, ignoreCase = true) })
+
+    /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
+    override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
+        words.revert.set(originalWord, alternatives)
+        refresh()
+    }
+
+    override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
+        words.setCandidates(candidates, willAutoReplace)
+        refresh()
+    }
+
+    override fun offerStickers(names: List<String>) {
+        if (words.extras.offerStickers(names)) refresh()
+    }
+
+    override fun offerReminder(reminder: Reminders.Reminder?) {
+        if (words.extras.offerReminder(reminder)) refresh()
+    }
+}

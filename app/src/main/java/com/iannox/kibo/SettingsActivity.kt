@@ -93,9 +93,18 @@ class SettingsActivity : Activity() {
         private const val STATE_THEME = "theme_to_open"
         private const val STATE_THEME_SLOT = "theme_slot"
         /** The title resource of the page to open on, as the keyboard asks for one. */
-        const val EXTRA_PAGE = "open_page"
+        private const val EXTRA_PAGE = "open_page"
         /** Asks for access to the photos on opening, which a keyboard cannot do itself. */
-        const val EXTRA_ASK_PHOTO_ACCESS = "request_media_permission"
+        private const val EXTRA_ASK_PHOTO_ACCESS = "request_media_permission"
+
+        /** From the keyboard: an open Settings is reused, and switches to [page] in [onNewIntent]. */
+        internal fun open(context: Context, page: Int? = null, askPhotoAccess: Boolean = false) {
+            val intent = Intent(context, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (page != null) intent.putExtra(EXTRA_PAGE, page)
+            if (askPhotoAccess) intent.putExtra(EXTRA_ASK_PHOTO_ACCESS, true)
+            context.startActivity(intent)
+        }
 
         internal val PRESET_SWATCH_COLORS = intArrayOf(
             0xFF4F8EF7.toInt(), // Cobalt Blue

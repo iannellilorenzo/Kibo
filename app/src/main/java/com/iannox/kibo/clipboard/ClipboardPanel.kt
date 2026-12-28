@@ -364,11 +364,7 @@ internal class ClipboardPanel(
     }
 
     private fun createPhotoAccessButton() = button(context.getString(R.string.allow_photo_access), STYLE_ENTER, 12f, 12) {
-        context.startActivity(
-            Intent(context, SettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(SettingsActivity.EXTRA_ASK_PHOTO_ACCESS, true)
-        )
+        SettingsActivity.open(context, askPhotoAccess = true)
     }.apply {
         setPadding(dp(12), dp(8), dp(12), dp(8))
         layoutParams = fullWidth().apply { bottomMargin = dp(6) }

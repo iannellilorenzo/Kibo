@@ -24,9 +24,8 @@ import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Locale
 
-/** What writing shows above the keys, and asks of them. Host tests, with no views, replace it. */
+/** What writing shows above the keys. Host tests, with no views, replace it. */
 interface WritingBar {
-    val lastGlideTrace: GlideSampleRecorder.Trace?
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
     /** Beside the words, by the names of their files. */
     fun offerStickers(names: List<String>)
@@ -35,6 +34,11 @@ interface WritingBar {
     fun removeSuggestion(word: String)
     fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
+}
+
+/** What writing asks of the keys the words came from. */
+interface TypedKeys {
+    val lastGlideTrace: GlideSampleRecorder.Trace?
     fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray>
     fun clearLetterTaps()
     fun updateShiftVisuals()
@@ -48,6 +52,7 @@ internal class WordSuggestions(
     private val context: Context,
     private val engine: WritingEngine,
     private val bar: () -> WritingBar?,
+    private val keys: () -> TypedKeys?,
     private val glidedWord: GlidedWord,
     /** Whether the user just took back this correction (second) of the word (first). */
     private val isDeclined: (String, String) -> Boolean,
@@ -85,7 +90,7 @@ internal class WordSuggestions(
     fun reset() {
         forget()
         glidedWord.clear()
-        bar()?.clearLetterTaps()
+        keys()?.clearLetterTaps()
         bar()?.offerStickers(emptyList())
         bar()?.offerReminder(null)
         bar()?.updateSuggestions(emptyList())
@@ -136,7 +141,7 @@ internal class WordSuggestions(
     }
 
     private fun suggestAfterWord(before: String) {
-        bar()?.clearLetterTaps()
+        keys()?.clearLetterTaps()
         // Not only sums: "10 m2" ends with no word either.
         val worked = workedOut(before)
         bar()?.updateSuggestions(if (worked == null) nextWords(before) else listOfNotNull(worked.result.trim(), worked.equation?.trim()))
@@ -301,7 +306,7 @@ internal class WordSuggestions(
     /** The readings of [word], which ends [before]. */
     private fun predict(word: String, before: String): List<String> {
         val prevWord = TextScan.wordContext(before, word.length)
-        val (tapXs, tapYs) = bar()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
+        val (tapXs, tapYs) = keys()?.getTapCoordsForWordLength(word.length) ?: (unknownTaps(word) to unknownTaps(word))
         val words = engine.safePredictWord(word, tapXs, tapYs, prevWord, 3).filter { it.isNotBlank() }
         return if (isEnglishPronoun(word)) listOf("I") + words.filterNot { it.equals("I", ignoreCase = true) } else words
     }

@@ -4,7 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.min
 
 /** How the keyboard fills a window of [widthDp] by [heightDp], without ever taking most of it. */
-internal class KeyboardSizes(private val widthDp: Float, private val heightDp: Float, splitAllowed: Boolean) {
+internal class KeyboardSizes(val widthDp: Float, private val heightDp: Float, splitAllowed: Boolean) {
     private val isLandscape = widthDp > heightDp
 
     /** Whether the keys part under the two thumbs. */

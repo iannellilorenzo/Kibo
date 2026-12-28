@@ -16,7 +16,7 @@ internal class CollageMaker(
     private val separate: List<Uri>,
     private val work: LongWork,
     private val parts: VideoPart,
-    private val draft: () -> StickerDraft,
+    private val draft: () -> StickerDraft?,
     /** Begins anew from these. */
     private val startWith: (List<Uri>) -> Unit
 ) {
@@ -64,7 +64,7 @@ internal class CollageMaker(
 
     private fun remember() {
         // Not there until it is read.
-        arranged = draft().collage ?: arranged
+        arranged = draft()?.collage ?: arranged
     }
 
     /** The collage kept at [picture], null for anything else. Not for the main thread. */
@@ -105,7 +105,7 @@ internal class CollageMaker(
 
     /** Asks for another part of the video in [cell]. */
     fun askPart(cell: Int, onChanged: () -> Unit) {
-        val draft = draft()
+        val draft = draft() ?: return
         val source = draft.collage?.cells?.getOrNull(cell)?.source ?: return
         parts.ask(source.video, R.string.collage_part, source.clip) { clip ->
             work.start(R.string.collage_part_working, work = { tell -> cellOf(Collage.Cell.Source(source.video, clip), tell) }) { made ->

@@ -125,6 +125,19 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
+    /** Whether a finger on the preview does more than place what is there, which takes more room. */
+    val takesFinger get() = drawing || rubbing || inking || arranging
+
+    /** Lets a finger on the preview do only what [tab] tells of: only there is it clear what it does. */
+    fun turnTo(tab: MakerTab) {
+        if (tab != MakerTab.LAYERS) picked = -1
+        if (tab != MakerTab.SHAPE) {
+            drawing = false
+            rubbing = false
+        }
+        arranging = tab == MakerTab.COLLAGE
+    }
+
     /** Which of the layers of [design] is being changed; -1 for none. */
     var picked = -1
         set(value) {
@@ -150,6 +163,9 @@ internal class StickerDraft(context: Context) {
 
     /** How long the sticker will go on for; null for a still one. */
     val lastsMs get() = motion?.let { clip.lastsMs(clip.count(it.durationMs.toLong())) }
+
+    /** The same, for what moves without its layers. */
+    val ownLastsMs get() = lastsMs.takeIf { motion?.isStill == false }
 
     val hasRoom get() = design.layers.size < MAX_LAYERS
 

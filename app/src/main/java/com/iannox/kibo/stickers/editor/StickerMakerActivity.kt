@@ -1,103 +1,30 @@
 package com.iannox.kibo.stickers.editor
 
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
-import com.iannox.kibo.clipboard.KiboClipboardProvider
-import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerPickerActivity
-import com.iannox.kibo.stickers.StickerProject
-import com.iannox.kibo.stickers.StickerProjects
-import com.iannox.kibo.stickers.StickerTemplates
-import com.iannox.kibo.stickers.StickerWords
-import com.iannox.kibo.stickers.Stickers
-import com.iannox.kibo.stickers.addStickersAndFinish
-import com.iannox.kibo.stickers.design.Collage
-import com.iannox.kibo.stickers.design.MovingPicture
-import com.iannox.kibo.stickers.design.StickerClip
-import com.iannox.kibo.stickers.design.StickerDesign
-import com.iannox.kibo.stickers.design.StickerLayer
-import com.iannox.kibo.stickers.design.TextFill
 import com.iannox.kibo.stickers.stickerWordsField
-import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.ScreenTheme
-import com.iannox.kibo.ui.accentPill
-import com.iannox.kibo.ui.choiceButton
-import com.iannox.kibo.ui.choiceButtons
-import com.iannox.kibo.ui.column
-import com.iannox.kibo.ui.detached
-import com.iannox.kibo.ui.dp
-import com.iannox.kibo.ui.evenRows
-import com.iannox.kibo.ui.fullWidth
-import com.iannox.kibo.ui.iconButton
-import com.iannox.kibo.ui.inBackground
-import com.iannox.kibo.ui.materialSwitch
-import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
-import com.iannox.kibo.ui.row
-import com.iannox.kibo.ui.rowSubtitle
-import com.iannox.kibo.ui.stretched
-import com.iannox.kibo.ui.textView
-import com.iannox.kibo.ui.titledSection
-import com.iannox.kibo.ui.toggleRow
-import com.iannox.kibo.ui.uiColor
 
-/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app: all of them in the ways of a [StickerDraft] at once. */
+/** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app, on a [MakerPage]. */
 class StickerMakerActivity : Activity() {
-    private var pictures: List<Uri> = emptyList()
-    private lateinit var page: LinearLayout
-    private lateinit var scrolled: LinearLayout
-    private lateinit var header: View
-    /** The one of [pictures] on show. */
-    private lateinit var sample: Uri
-    /** It, as [draft] has it. */
-    private lateinit var shown: FrameLayout
-    /** All of them, if there are more. */
-    private var strip: StickerStrip? = null
-    private lateinit var addButton: Button
-    private lateinit var preview: StickerPreview
-    private lateinit var draft: StickerDraft
-    /** Plays behind [preview], which draws each of its frames. */
-    private var video: VideoFrames? = null
-    private var played: StickerClip? = null
+    /** Null only if there is nothing to make a sticker of. */
+    private var page: MakerPage? = null
+    private lateinit var lasting: MakerPage.Lasting
     private var onScreen = false
-    private lateinit var folders: FolderChoice
-    /** Empty until what is on show is read. */
-    private lateinit var tabs: LinearLayout
-    private var section: StickerSection? = null
-    private lateinit var words: EditText
-    /** The user's sticker this one starts from. */
-    private var edited: String? = null
-    /** How it was made, if that was kept. */
-    private var project: StickerProject? = null
-    /** Picked before what is on show was read, as after Android closed Kibo behind the picker. */
-    private var waiting: StickerLayer? = null
-    /** Whether [video] is not what it sounds like. */
-    private var soundAdded = false
-    /** The user's sticker that goes away once the new one is there. */
-    private var replaced: String? = null
 
-    private val work = LongWork(this, onEnd = ::play)
-    private val parts = VideoPart(this, onOpen = { video?.player?.pause() }, onClose = ::play)
-    private lateinit var collages: CollageMaker
+    private val work = LongWork(this, onEnd = { page?.play() })
+    private val parts = VideoPart(this, onOpen = { page?.pause() }, onClose = { page?.play() })
     private val layers = LayerPicker(
-        this, work, parts, lastsMs = { draft.lastsMs.takeIf { draft.motion?.isStill == false } }, onLayer = ::addLayer
-    ) { photo ->
-        draft.changeText { copy(look = look.copy(fill = TextFill.Photo(photo))) }
-        (section as? StickerLayersSection)?.show()
-    }
+        this, work, parts, lastsMs = { page?.draft?.ownLastsMs }, onLayer = { page?.tabs?.add(it) }, onTextPhoto = { page?.tabs?.fillText(it) }
+    )
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -107,55 +34,43 @@ class StickerMakerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
-        pictures = picturesIn(intent)
-        if (pictures.isEmpty()) {
+        val source = MakerSource.of(this, intent)
+        if (source == null) {
             Toast.makeText(this, getString(R.string.sticker_no_picture), Toast.LENGTH_LONG).show()
             finish()
             return
         }
-        edited = pictures.singleOrNull()?.let { Stickers.own(this, it) }?.name
-        edited?.let { sticker ->
-            val source = StickerProjects.source(this, sticker) ?: return@let
-            project = StickerProjects.read(this, sticker) ?: return@let
-            pictures = listOf(KiboClipboardProvider.getUriForProject(this, source))
-        }
-        folders = FolderChoice(this, intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE))
-        words = stickerWordsField(fill = R.color.key_bg)
-        collages = CollageMaker(this, separate = pictures, work, parts, { draft }, ::startWith)
-        startWith(pictures)
+        lasting = MakerPage.Lasting(
+            source,
+            CollageMaker(this, separate = source.pictures, work, parts, draft = { page?.draft }, ::startWith),
+            layers,
+            FolderChoice(this, intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)),
+            words = stickerWordsField(fill = R.color.key_bg)
+        )
+        startWith(source.pictures)
     }
 
-    /** From nothing, also if others were being made into stickers. */
     private fun startWith(pictures: List<Uri>) {
-        this.pictures = pictures
-        video?.player?.release()
-        video = null
-        played = null
-        section = null
-        strip = null
-        // One that does not move, if there is any: what makes it move does so to the others too.
-        sample = pictures.find { !Stickers.seemsMoving(this, it) } ?: pictures[0]
-        draft = StickerDraft(this).apply {
-            // One of the user's has its border already, and many are most often added as they are.
-            if (edited != null || pictures.size > 1) design = StickerDesign.PLAIN
-            onChange = ::showDraft
-        }
-        page = createContent()
-        placeTop()
-        setContentView(page)
-        readFirst()
+        page?.close()
+        val next = MakerPage(this, pictures, lasting, ::canPlay)
+        page = next
+        setContentView(next.view)
+        next.open()
     }
+
+    /** It would sound with nothing on show, or take a decoder from what is being asked about or made. */
+    private fun canPlay() = onScreen && !parts.isAsking && !work.isUnderWay
 
     // The manifest keeps the screen from being made anew as the phone turns.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        placeTop()
+        page?.placeTop()
     }
 
     override fun onPause() {
         super.onPause()
         onScreen = false
-        video?.player?.pause()
+        page?.pause()
         parts.pause()
     }
 
@@ -163,217 +78,14 @@ class StickerMakerActivity : Activity() {
         super.onResume()
         onScreen = true
         parts.resume()
-        play()
+        page?.play()
     }
 
     override fun onDestroy() {
-        video?.player?.release()
+        page?.close()
         parts.release()
         work.giveUp()
         super.onDestroy()
-    }
-
-    /** Android puts there what an app shares, however it was sent. */
-    private fun picturesIn(intent: Intent): List<Uri> {
-        val clip = intent.clipData ?: return emptyList()
-        // A path to a file would be opened as Kibo's own.
-        return List(clip.itemCount) { clip.getItemAt(it).uri }.filter { it?.scheme == ContentResolver.SCHEME_CONTENT }
-            .take(StickerPickerActivity.MAX_AT_ONCE)
-    }
-
-    private fun createContent() = column {
-        setBackgroundColor(uiColor(R.color.kb_background))
-        padForSystemBarsAndKeyboard()
-        header = createHeader()
-        shown = createPreview()
-        scrolled = createChoices()
-        addView(ScrollView(context).apply { addView(scrolled) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
-    }
-
-    private fun createHeader() = row {
-        setPadding(dp(8), dp(8), dp(16), dp(8))
-        addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
-        addView(textView(resources.getQuantityString(R.plurals.stickers_new, pictures.size, pictures.size), 22f) {
-            setPadding(dp(6), 0, dp(6), 0)
-            layoutParams = stretched()
-        })
-        addButton = accentPill(getString(R.string.add), ::addAll).apply {
-            // Before a project is open, it would add the picture as it was.
-            isEnabled = false
-        }
-        addView(addButton)
-    }
-
-    private fun createPreview() = FrameLayout(this).apply {
-        layoutParams = fullWidth(dp(PREVIEW_DP))
-        preview = StickerPreview(context, draft, ::showLayer) { section?.refresh() }.apply {
-            // Over the video, which only it is there to show.
-            setBackgroundColor(uiColor(R.color.kb_background))
-            contentDescription = getString(R.string.sticker_preview)
-        }
-        if (Stickers.isVideo(context, sample)) {
-            video = VideoFrames(context, sample) { preview.picture = it }.also { addView(it, FrameLayout.LayoutParams(1, 1)) }
-        }
-        preview.player = video?.player
-        addView(preview, FrameLayout.LayoutParams(MATCH, MATCH))
-    }
-
-    private fun createChoices() = column {
-        setPadding(dp(16), dp(4), dp(16), dp(16))
-        addView(collages.view.detached())
-        collages.show(pictures)
-        if (pictures.size > 1) addStrip()
-        tabs = column()
-        addView(tabs)
-        addOriginalRow()
-        addView(titledSection(R.string.sticker_folder, R.string.sticker_folder_desc, topDp = 12))
-        addView(folders.view.detached())
-        addView(titledSection(R.string.sticker_words, R.string.sticker_words_desc, topDp = 14))
-        addView(words.detached())
-    }
-
-    private fun LinearLayout.addStrip() {
-        val strip = StickerStrip(context, draft).also { strip = it }
-        addView(rowSubtitle(getString(R.string.stickers_together), bottomDp = 8))
-        addView(strip)
-        Thread {
-            for (picture in pictures) {
-                if (isDestroyed) return@Thread
-                val (thumbnail, moves) = Stickers.thumbnail(context, picture) ?: continue
-                runOnUiThread { strip.add(thumbnail, moves) }
-            }
-        }.start()
-    }
-
-    private fun LinearLayout.addOriginalRow() {
-        val original = edited ?: return
-        val keep = materialSwitch(true) { on ->
-            replaced = if (on) null else original
-            if (!on && words.text.isBlank()) words.setText(StickerWords.of(context, original).joinToString(", "))
-        }
-        addView(toggleRow(R.string.sticker_keep_original, R.string.sticker_keep_original_desc, keep).apply { setPadding(0, dp(12), 0, 0) })
-    }
-
-    /** In sight while the words are written; on a phone on its side it would leave no room for them above the keyboard. */
-    private fun placeTop() {
-        val holder = if (resources.configuration.screenHeightDp >= 700) page else scrolled
-        for ((i, view) in listOf(header, shown).withIndex()) {
-            holder.addView(view.detached(), i)
-        }
-    }
-
-    private fun readFirst() {
-        val source = sample
-        val draft = draft
-        inBackground({ OpenedPicture.read(this, source, edited, project, collages::open) }) { opened ->
-            // The user may have gone from many stickers to one meanwhile.
-            if (draft !== this.draft) return@inBackground
-            // Adding what can not be read will say so.
-            addButton.isEnabled = true
-            if (opened == null) return@inBackground
-            opened.putIn(draft)
-            soundAdded = opened.soundAdded
-            if (opened.isRead) showOpened(opened)
-        }
-    }
-
-    private fun showOpened(opened: OpenedPicture) {
-        when {
-            opened.collage != null -> preview.moving = shown(opened.collage, draft)
-            opened.moving != null && opened.moving.durationMs > 0 -> preview.moving = opened.moving
-            opened.still != null -> preview.picture = opened.still
-        }
-        show(when {
-            // One made before is most often opened again for what is written on it.
-            draft.design.layers.isNotEmpty() -> Tab.LAYERS
-            opened.collage != null -> Tab.COLLAGE
-            pictures.size > 1 && StickerTemplates.all(this).isNotEmpty() -> Tab.TEMPLATES
-            else -> Tab.SHAPE
-        })
-        waiting?.let(::addLayer)
-        waiting = null
-    }
-
-    /** As [draft] has it at each moment. */
-    private fun shown(collage: Collage, draft: StickerDraft) =
-        MovingPicture.of(collage.width, collage.height, collage.durationMs) { canvas, ms ->
-            draft.collage?.run { draw(canvas, ms, alone = if (inTurn) draft.cell else -1) }
-        }
-
-    private enum class Tab(val label: Int) {
-        COLLAGE(R.string.sticker_tab_collage),
-        SHAPE(R.string.sticker_tab_shape),
-        LAYERS(R.string.sticker_tab_layers),
-        TONE(R.string.sticker_tab_tone),
-        EFFECT(R.string.sticker_tab_effect),
-        MOTION(R.string.sticker_tab_motion),
-        TEMPLATES(R.string.sticker_tab_templates)
-    }
-
-    private fun show(tab: Tab) {
-        // Only there is it clear what a finger does to the one picked.
-        if (tab != Tab.LAYERS) draft.picked = -1
-        if (tab != Tab.SHAPE) {
-            draft.drawing = false
-            draft.rubbing = false
-        }
-        draft.arranging = tab == Tab.COLLAGE
-        val section = when (tab) {
-            Tab.COLLAGE -> StickerCollageSection(this, draft) { cell -> collages.askPart(cell) { section?.refresh() } }
-            Tab.SHAPE -> StickerShapeSection(this, draft)
-            Tab.LAYERS -> StickerLayersSection(this, draft, layers)
-            Tab.TONE -> StickerToneSection(this, draft)
-            Tab.EFFECT -> StickerEffectSection(this, draft, layers::forEmoji)
-            Tab.MOTION -> StickerMotionSection(this, draft)
-            Tab.TEMPLATES -> StickerTemplatesSection(this, draft) { preview.picture }
-        }.also { this.section = it }
-        // Each of many that move is of its own length, and has a part of its own to choose.
-        val hasMotion = pictures.size == 1 || draft.motion?.isStill != false
-        val names = Tab.entries.filter {
-            when (it) {
-                Tab.COLLAGE -> draft.collage != null
-                Tab.MOTION -> hasMotion
-                else -> true
-            }
-        }.map { it to getString(if (it == Tab.COLLAGE && draft.collage?.inTurn == true) R.string.sticker_tab_scenes else it.label) }
-        tabs.removeAllViews()
-        tabs.addView(column {
-            setPadding(0, dp(8), 0, dp(12))
-            // In a single row, the longest names of so many would be too small to read.
-            if (names.size > 5) evenRows(names.map { (one, name) -> choiceButton(name, one == tab) { show(one) } }, perRow = if (names.size > 6) 4 else 3).forEach(::addView)
-            else addView(choiceButtons(names, tab, radiusDp = 20, heightDp = 44, onPick = ::show))
-        })
-        tabs.addView(section.view)
-    }
-
-    private fun showLayer(index: Int) {
-        val layers = section as? StickerLayersSection
-        if (layers != null) return layers.pick(index)
-        draft.picked = index
-        show(Tab.LAYERS)
-    }
-
-    private fun showDraft() {
-        val collage = draft.collage
-        if (collage != null && preview.moving?.run { width == collage.width && height == collage.height && durationMs == collage.durationMs } == false) {
-            preview.moving = shown(collage, draft)
-        }
-        preview.invalidate()
-        strip?.follow()
-        val height = dp(if (draft.drawing || draft.rubbing || draft.inking || draft.arranging) DRAWING_DP else PREVIEW_DP)
-        if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
-        if (draft.clip != played) play()
-    }
-
-    private fun play() {
-        val player = video?.player ?: return
-        val length = draft.motion?.durationMs ?: return
-        // It would sound with nothing on show, or take a decoder from what is being asked about or made.
-        if (!onScreen || parts.isAsking || work.isUnderWay) return
-        val clip = draft.clip
-        played = clip
-        player.setSound(clip.withSound && !soundAdded)
-        player.play(clip.fromMs, clip.sourceLengthMs(clip.count(length.toLong())), clip.speedPct)
     }
 
     @Deprecated("Deprecated in Java")
@@ -381,42 +93,5 @@ class StickerMakerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val picked = data?.data ?: return
         if (resultCode == RESULT_OK) layers.onPicked(requestCode, picked)
-    }
-
-    private fun addLayer(layer: StickerLayer) {
-        if (section == null) {
-            waiting = layer
-            return
-        }
-        if (!draft.hasRoom) return
-        draft.add(layer)
-        showLayer(draft.picked)
-    }
-
-    private fun addAll() {
-        addButton.isEnabled = false
-        // Another draft would take the place of the one being made.
-        collages.hide()
-        // Playing it would take a decoder from the work.
-        video?.player?.release()
-        val collage = draft.collage ?: return addAll(pictures)
-        inBackground({ collage.keep(this) }) { made ->
-            if (made != null) return@inBackground addAll(listOf(made))
-            addButton.isEnabled = true
-            collages.show()
-            tellNotRead()
-        }
-    }
-
-    private fun addAll(pictures: List<Uri>) {
-        addStickersAndFinish(
-            pictures, folders.picked, draft.finished(), StickerWords.parse(words.text.toString()), tellIfDone = intent.action != null,
-            clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = edited
-        ) { done -> addButton.text = getString(R.string.percent, (done * 100).toInt()) }
-    }
-
-    private companion object {
-        const val PREVIEW_DP = 230
-        const val DRAWING_DP = 320
     }
 }

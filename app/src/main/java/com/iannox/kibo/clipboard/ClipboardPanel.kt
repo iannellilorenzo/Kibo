@@ -67,6 +67,24 @@ internal class ClipboardPanel(
     /** Whether what the open card asks is new, and still has to be scrolled to. */
     private var justAsked = false
     private var list: LinearLayout? = null
+    /** The clips the list was last built from. */
+    private var shown = emptyList<ClipboardHistory.Entry>()
+
+    /** What the list still lacks, top to bottom: with many clips the first ones are there at once, and the others follow. */
+    private val toCome = ArrayDeque<() -> Unit>()
+    /** How much of the list is there. Built again it starts from as much, or it would lose its place. */
+    private var added = 0
+    private val addMore = object : Runnable {
+        override fun run() {
+            addRows(ROWS_PER_FRAME)
+            if (toCome.isNotEmpty()) list?.postOnAnimation(this)
+        }
+    }
+
+    private fun addRows(count: Int) = repeat(count) {
+        toCome.removeFirstOrNull()?.invoke() ?: return
+        added++
+    }
 
     private var top: ClipPanelTop? = null
     private var notice: ClipPanelNotice? = null
@@ -95,7 +113,7 @@ internal class ClipboardPanel(
     private val expiryTicker = object : Runnable {
         override fun run() {
             if (list == null) return
-            refresh()
+            if (saved() == shown && ClipFolders.all(context) == folders) content.updateTimes() else refresh()
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -112,6 +130,7 @@ internal class ClipboardPanel(
     fun onClosed() {
         collapse()
         folder = null
+        added = 0
         picking = null
         choosesFolder = false
         asked = null
@@ -133,6 +152,7 @@ internal class ClipboardPanel(
     /** The keyboard is about to drop its views: forget the list they held. */
     fun detach() {
         stopTicker()
+        toCome.clear()
         list = null
         top = null
         notice = null
@@ -261,6 +281,8 @@ internal class ClipboardPanel(
         stopAsking()
         this.folder = folder
         ClipFolders.onOpened(context, folder)
+        added = 0
+        (list?.parent as? ScrollView)?.scrollTo(0, 0)
         showTop()
         refresh()
     }
@@ -335,12 +357,16 @@ internal class ClipboardPanel(
     private fun folderOf(entry: ClipboardHistory.Entry) = folders.find { it.id == entry.folder }
 
     private fun populate(clips: LinearLayout) {
+        clips.removeCallbacks(addMore)
         clips.removeAllViews()
+        toCome.clear()
+        content.forgetTimes()
         hasPicker = false
         val inFolder = folders.find { it.id == folder }
         if (inFolder == null && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())
 
         val all = saved()
+        shown = all
         picking?.let {
             it.keepOnly(all)
             showTop()
@@ -362,13 +388,23 @@ internal class ClipboardPanel(
             if (pinned.isNotEmpty()) addSection(clips, context.getString(R.string.clips_pinned), pinned)
             if (!first) addCopied()
         }
-        if (entries.isEmpty()) clips.addView(createEmptyLabel())
-        else if (picking == null) clips.addView(hint(R.string.clipboard_hint, topDp = 6))
+        if (entries.isEmpty()) toCome += { clips.addView(createEmptyLabel()) }
+        else if (picking == null) toCome += { clips.addView(hint(R.string.clipboard_hint, topDp = 6)) }
+        val atOnce = maxOf(added, ROWS_AT_ONCE)
+        added = 0
+        addRows(atOnce)
+        if (toCome.isNotEmpty()) clips.postOnAnimation(addMore)
     }
 
     private fun addSection(clips: LinearLayout, title: String, entries: List<ClipboardHistory.Entry>, action: Int? = null, onAction: () -> Unit = {}) {
+        toCome += { clips.addView(createHeader(title, entries, action, onAction)) }
+        for (some in entries.chunked(columns())) toCome += { addRow(clips, some) }
+    }
+
+    private fun createHeader(title: String, entries: List<ClipboardHistory.Entry>, action: Int?, onAction: () -> Unit): View {
         val picking = picking
-        clips.addView(context.row {
+        return context.row {
+            layoutParams = fullWidth(dp(32)).apply { setMargins(0, dp(2), 0, dp(6)) }
             addView(look.boldText(title, 12.5f).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(palette.barText)
@@ -389,20 +425,20 @@ internal class ClipboardPanel(
                 else -> return@row
             }
             addView(button, wrapped(dp(32)))
-        }, fullWidth(dp(32)).apply { setMargins(0, dp(2), 0, dp(6)) })
-
-        val columns = columns()
-        for (some in entries.chunked(columns)) {
-            clips.addView(LinearLayout(context).apply {
-                isBaselineAligned = false
-                layoutParams = fullWidth().apply { bottomMargin = dp(6) }
-                // Clips out of a full row keep to their part of it.
-                for (i in 0 until columns) {
-                    addView(some.getOrNull(i)?.let(::createCard) ?: View(context), stretched(MATCH).apply { if (i > 0) marginStart = dp(6) })
-                }
-            })
-            some.find { it.id == expandedId && picking == null }?.let { clips.addView(createMenu(it).also(::showOnce), fullWidth().apply { bottomMargin = dp(6) }) }
         }
+    }
+
+    private fun addRow(clips: LinearLayout, some: List<ClipboardHistory.Entry>) {
+        val columns = columns()
+        clips.addView(LinearLayout(context).apply {
+            isBaselineAligned = false
+            layoutParams = fullWidth().apply { bottomMargin = dp(6) }
+            // Clips out of a full row keep to their part of it.
+            for (i in 0 until columns) {
+                addView(some.getOrNull(i)?.let(::createCard) ?: View(context), stretched(MATCH).apply { if (i > 0) marginStart = dp(6) })
+            }
+        })
+        some.find { it.id == expandedId && picking == null }?.let { clips.addView(createMenu(it).also(::showOnce), fullWidth().apply { bottomMargin = dp(6) }) }
     }
 
     private val isList get() = ClipboardSettings.CLIP_VIEW.get(context) == ClipboardSettings.VIEW_LIST
@@ -555,6 +591,8 @@ internal class ClipboardPanel(
         touched.setOnTouchListener(CardGestures(card, object : CardGestures.Listener {
             override fun onTouched() {
                 cardTouched = true
+                // Held, it may be moved to any place of the list.
+                addRows(toCome.size)
             }
             override fun onReleased() = releaseCard()
             override fun onTap() = onTap()
@@ -614,6 +652,9 @@ internal class ClipboardPanel(
 
     private companion object {
         const val TICK_MS = 15_000L
+        /** More than the panel has room for. */
+        const val ROWS_AT_ONCE = 8
+        const val ROWS_PER_FRAME = 3
         /** No narrower than this, side by side. */
         const val COLUMN_DP = 190
     }

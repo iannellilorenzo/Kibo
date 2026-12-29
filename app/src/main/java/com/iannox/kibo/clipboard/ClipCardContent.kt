@@ -20,6 +20,8 @@ import com.iannox.kibo.ui.textView
 
 /** What a clip is, on its card. */
 internal class ClipCardContent(private val host: PanelHost, private val look: ClipLook) {
+    /** Each puts the time a clip has left in the card that shows it. */
+    private val times = ArrayList<() -> Unit>()
     private val context = host.view.context
     private val palette get() = host.palette
     private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), ClipboardSettings.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
@@ -40,8 +42,8 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
             background = context.roundedBox(palette.keyEnterBg, 12)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(4), dp(4), 0) })
-        val expiry = timeLeft(context, clip)
-        addView(look.boldText(expiry, 10f).apply {
+        addView(look.boldText(timeLeft(context, clip), 10f).apply {
+            times += { text = timeLeft(context, clip) }
             background = context.roundedBox(palette.popupBg, 6)
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
@@ -62,10 +64,17 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
     }
 
     fun time(clip: ClipboardHistory.Entry): View = look.boldText(timeLeft(context, clip), 10.5f).apply {
+        times += { text = timeLeft(context, clip) }
         gravity = Gravity.END
         alpha = 0.5f
         if (ClipboardHistory.isForever(context, clip)) contentDescription = context.getString(R.string.clip_forever)
     }
+
+    fun updateTimes() {
+        for (update in times) update()
+    }
+
+    fun forgetTimes() = times.clear()
 
     /** Which one it is of those picked, or null for one that can be. */
     fun place(number: Int?): View = look.boldText(number?.toString().orEmpty(), 12f).apply {

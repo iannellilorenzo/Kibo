@@ -228,7 +228,8 @@ interface is in English and Italian.
   the whole file is encrypted (AES-256-GCM).
 - **Backups by themselves, where you want them.** If you turn them on, Kibo saves a copy of the settings
   in a folder you choose, every day, week or month, only when something changed, and keeps the last ones. It reaches
-  no other folder.
+  no other folder. Pick a copy by its date to bring back all of it or only a part, such as your words; on a new phone, choose the
+  same folder and the old copies are there. Stickers can go along, in a ZIP file of their own that is not encrypted.
 
 ## Install
 

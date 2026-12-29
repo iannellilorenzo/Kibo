@@ -1,6 +1,7 @@
 package com.iannox.kibo.panels
 
 import android.content.Context
+import android.graphics.Paint
 import com.iannox.kibo.R
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
@@ -8,7 +9,12 @@ import com.iannox.kibo.prefs.SEP
 /** The signs no key has, by what they are for, and those the user keeps at hand. */
 internal object Symbols {
     /** [wide]: each takes the room of two or three signs. */
-    class Section(val name: Int, val icon: String, val signs: List<String>, val wide: Boolean = false)
+    class Section(val name: Int, val icon: String, val signs: List<String>, val wide: Boolean = false) {
+        /** Android draws an empty box for a sign none of its fonts has. */
+        fun shown(): List<String> =
+            // Only asked of single signs: a face is never one glyph.
+            if (wide) signs else signs.filter(Paint()::hasGlyph)
+    }
 
     const val KEY_FAVORITES = "favorite_symbols"
     private const val MAX_FAVORITES = 48

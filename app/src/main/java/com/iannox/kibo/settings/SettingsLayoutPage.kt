@@ -70,6 +70,7 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
 
         addHeading(R.string.section_key_places)
         addGroup(KeyLayoutEditor(this@createLayoutCard, onNumpadChanged = ::refreshSketches).view)
+        addGroup(KeySignsEditor(this@createLayoutCard).view)
     },
     group = SettingsGroup.LAYOUT,
     withPreview = true

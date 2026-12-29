@@ -1,10 +1,12 @@
 package com.iannox.kibo.keyboard
 
 import android.content.Context
+import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.words.Languages
 
-/** The symbols and letters the user moved to other keys. A key taken by another trades places with it. */
+/** The symbols and letters the user moved to other keys, where a key taken by another trades places with it, and the signs chosen for holding one. */
 object CustomLayouts {
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,."
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>"
@@ -17,13 +19,17 @@ object CustomLayouts {
     private const val KEY_SYM1_CHARS = "custom_sym1_chars_v1"
     private const val KEY_SYM2_CHARS = "custom_sym2_chars_v1"
     private const val KEY_NUMPAD_SIGNS = "custom_numpad_signs_v1"
+    private const val KEY_HELD_SIGNS = "custom_held_signs_v1"
+    /** As many as fit over a key. */
+    const val MAX_HELD_SIGNS = 10
     private const val KEY_LEGACY_LETTERS = "custom_letter_chars_v1"
 
     private fun letterRowsKey(lang: String) = "letter_rows_$lang"
 
+    private val places = listOf(KEY_SYM1_CHARS, KEY_SYM2_CHARS, KEY_NUMPAD_SIGNS, KEY_LEGACY_LETTERS) + Languages.SUPPORTED.map(::letterRowsKey)
+
     /** Every preference the layouts are stored in. */
-    internal val storedIn: List<String> =
-        listOf(KEY_SYM1_CHARS, KEY_SYM2_CHARS, KEY_NUMPAD_SIGNS, KEY_LEGACY_LETTERS) + Languages.SUPPORTED.map(::letterRowsKey)
+    internal val storedIn: List<String> = places + KEY_HELD_SIGNS
 
     fun sym1Chars(context: Context): String = symbols(context, KEY_SYM1_CHARS, DEFAULT_SYM1_CHARS)
 
@@ -108,7 +114,24 @@ object CustomLayouts {
         KiboPrefs.prefs(context).edit().putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(rows)).apply()
     }
 
+    /** Puts every key back in its place. */
     fun reset(context: Context) {
-        KiboPrefs.prefs(context).edit().apply { storedIn.forEach(::remove) }.apply()
+        KiboPrefs.prefs(context).edit().apply { places.forEach(::remove) }.apply()
+    }
+
+    /** What holding a digit or a symbol offers, by its code, for the keys the user chose it for. */
+    fun heldSigns(context: Context): Map<Int, List<String>> =
+        KiboPrefs.prefs(context).getString(KEY_HELD_SIGNS, null).orEmpty().split(ENTRY_SEP).filter { it.isNotEmpty() }.associate { entry ->
+            val signs = entry.split(SEP)
+            signs[0].codePointAt(0) to signs.drop(1).filter { it.isNotEmpty() }.take(MAX_HELD_SIGNS)
+        }
+
+    /** Those of the keyboard again if [signs] is null; an empty list offers nothing. */
+    fun setHeldSigns(context: Context, key: Char, signs: List<String>?) {
+        val all = heldSigns(context).toMutableMap()
+        if (signs == null) all.remove(key.code) else all[key.code] = signs
+        KiboPrefs.prefs(context).edit().putString(
+            KEY_HELD_SIGNS, all.entries.joinToString(ENTRY_SEP) { (code, chosen) -> (listOf(code.toChar().toString()) + chosen).joinToString(SEP) }
+        ).apply()
     }
 }

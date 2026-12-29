@@ -144,6 +144,23 @@ class KeyPagesTest {
     }
 
     @Test
+    fun signsChosenForAKeyTakeThePlaceOfItsOwn() {
+        CustomLayouts.setHeldSigns(context, '2', listOf("⅔", "€", "👍"))
+        CustomLayouts.setHeldSigns(context, '+', emptyList())
+        KeyboardSettings.DIGIT_SIGNS.set(context, KeyboardSettings.DIGIT_SIGNS_NONE)
+        pages.reloadPreferences()
+        assertEquals(listOf("⅔", "€", "👍"), pages.alternatesOf('2'.code))
+        assertEquals(emptyList<String>(), pages.alternatesOf('+'.code))
+        assertEquals(listOf(";", ":"), pages.alternatesOf('-'.code))
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertEquals("a field for numbers", emptyList<String>(), pages.alternatesOf('2'.code))
+
+        CustomLayouts.reset(context)
+        CustomLayouts.setHeldSigns(context, '+', null)
+        assertEquals("keys back in place keep their signs", setOf('2'.code), CustomLayouts.heldSigns(context).keys)
+    }
+
+    @Test
     fun aFieldForNumbersOffersNoSignsOnItsDigits() {
         Engine.layout = KrustBridge.LAYOUT_NUMPAD
         assertEquals(emptyList<String>(), pages.alternatesOf('2'.code))

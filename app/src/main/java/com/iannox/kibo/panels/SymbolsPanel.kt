@@ -1,6 +1,5 @@
 package com.iannox.kibo.panels
 
-import android.graphics.Paint
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -10,7 +9,6 @@ import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.keyboard.KeySpec
-import com.iannox.kibo.panels.Symbols.Section
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -42,7 +40,7 @@ internal class SymbolsPanel(private val host: PanelHost) {
         val parts = listOf(favorites) + Symbols.SECTIONS.map { section ->
             context.column {
                 addView(title(section.name))
-                addRows(this, signsToShow(section), section.wide, ::showFavorites)
+                addRows(this, section.shown(), section.wide, ::showFavorites)
             }
         }
         val content = context.column { parts.forEach(::addView) }
@@ -68,11 +66,6 @@ internal class SymbolsPanel(private val host: PanelHost) {
             addView(host.panelBar(tabs.view), fullWidth(dp(44)))
         }
     }
-
-    /** Android draws an empty box for a sign none of its fonts has. */
-    private fun signsToShow(section: Section): List<String> =
-        // Only asked of single signs: a face is never one glyph.
-        if (section.wide) section.signs else section.signs.filter(Paint()::hasGlyph)
 
     private fun tab(icon: String, name: Int) = context.textView(icon, 15f) {
         setFittingTextSize(15f)

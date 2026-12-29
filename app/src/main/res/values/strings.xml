@@ -1251,6 +1251,12 @@
     <string name="digit_signs_none">None</string>
     <string name="digit_signs_powers">² and ½</string>
     <string name="digit_signs_low_too">² ½ and ₂</string>
+    <string name="held_signs">Signs on held keys</string>
+    <string name="held_signs_desc">Tap a digit or a symbol to choose which signs holding it offers, and in what order</string>
+    <string name="held_signs_of">Holding %1$s</string>
+    <string name="held_signs_order">Tap one to take it out, hold it and drag to move it. The first is the one you get by just lifting your finger. Up to %1$d</string>
+    <string name="held_signs_none">No signs: holding this key will do nothing. Pick up to %1$d</string>
+    <string name="held_signs_other">Another sign</string>
     <string name="split_landscape">Split layout in landscape</string>
     <string name="split_landscape_desc">Separate left and right key clusters on wide screens</string>
     <string name="one_handed_mode_desc">Narrower keys on one side; the buttons beside them switch sides or go back to full width. Also on the toolbar. A landscape split layout takes precedence</string>

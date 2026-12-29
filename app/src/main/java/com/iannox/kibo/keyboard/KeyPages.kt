@@ -26,6 +26,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     private var numpadSpace = false
     private var numpadSigns = CustomLayouts.DEFAULT_NUMPAD_SIGNS
     private var digitSigns = KeyboardSettings.DIGIT_SIGNS_LOW_TOO
+    private var heldSigns: Map<Int, List<String>> = emptyMap()
     private var emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_COMMA
     private var sym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var sym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
@@ -41,6 +42,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
         numpadSpace = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
         numpadSigns = CustomLayouts.numpadSigns(context)
         digitSigns = KeyboardSettings.DIGIT_SIGNS.get(context)
+        heldSigns = CustomLayouts.heldSigns(context)
         emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_PLACEMENT.get(context)
         sym1Chars = CustomLayouts.sym1Chars(context)
         sym2Chars = CustomLayouts.sym2Chars(context)
@@ -90,11 +92,11 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
         KeyboardLayouts.digitAlternates(code, low = digitSigns == KeyboardSettings.DIGIT_SIGNS_LOW_TOO)?.let { signs ->
             // A field for numbers alone takes none of them.
-            val takesNone = engine.getLayoutMode() == KrustBridge.LAYOUT_NUMPAD || digitSigns == KeyboardSettings.DIGIT_SIGNS_NONE
-            return if (takesNone) emptyList() else signs
+            if (engine.getLayoutMode() == KrustBridge.LAYOUT_NUMPAD) return emptyList()
+            return heldSigns[code] ?: if (digitSigns == KeyboardSettings.DIGIT_SIGNS_NONE) emptyList() else signs
         }
         if (fieldKind == FieldKind.PHONE) KeyboardLayouts.phoneAlternates(code)?.let { return it }
-        val symbols = engine.getAlternates(code).map(Char::toString)
+        val symbols = heldSigns[code] ?: engine.getAlternates(code).map(Char::toString)
         val opensEmoji = code == ','.code && emojiKeyPlacement == KeyboardSettings.EMOJI_KEY_COMMA
         return if (opensEmoji) listOf(KeyTouches.EMOJI_OPENER) + symbols else symbols
     }

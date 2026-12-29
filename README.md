@@ -73,7 +73,7 @@ one each sentence is in. It can also remember a language for each app.
   written. From Shift to a letter, it comes out as a capital.
 - **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
   fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
-  For any digit or symbol you can choose the signs yourself, and their order.
+  For any letter, digit or symbol you can choose the accents and signs yourself, and their order.
 - **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
   for what you swipe. Those you never want again are removed from there.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
@@ -114,7 +114,8 @@ one each sentence is in. It can also remember a language for each app.
   together in the order you tap them, or to pin, move or delete them at once. See them in a grid or in a list.
   Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
   pinned, such as an address or an email, and the suggestion bar offers all of it; give it a name, and typing the name is enough. Hold a text you just copied, in the bar,
-  to pin it or put it in a folder on the spot; or just select some, with no need to copy it. Hold a pinned clip and drag
+  to pin it or put it in a folder on the spot; or just select some, with no need to copy it. From any other app, share a text
+  or a link to Kibo and it is pinned where you say. Hold a pinned clip and drag
   it to put them in the order you want, and pinned clips can stay forever, if you say so.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
 - **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
@@ -220,7 +221,8 @@ interface is in English and Italian.
   and can be turned off.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
   recording is off until you turn it on. Clipboard folders and pinned clips stay forever only if you
-  confirm it. Backups never include the clipboard, its folders or recorded swipes.
+  confirm it. Backups leave the clipboard out, except for the pinned
+  clips you tick one by one, and never include recorded swipes.
 
 ## Install
 

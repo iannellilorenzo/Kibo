@@ -68,8 +68,8 @@ object KiboPrefs {
         prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
 
     /**
-     * What [SettingsBackup] carries, with the type it is stored as. Learned words, dictionaries, shortcuts and
-     * clipboard are user data and stay out. Import checks each value against this type, since a mismatch would
+     * What [SettingsBackup] always carries, with the type it is stored as. Learned words, dictionaries, shortcuts and
+     * clipboard are user data and stay out, unless asked for. Import checks each value against this type, since a mismatch would
      * make the getter throw.
      */
     internal fun portableSettings(): Map<String, Char> =

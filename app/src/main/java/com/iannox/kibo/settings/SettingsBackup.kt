@@ -4,6 +4,7 @@ import android.content.Context
 import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.clipboard.ClipBackup
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
@@ -23,19 +24,21 @@ import org.json.JSONObject
 object SettingsBackup {
     private const val FORMAT = "kibo-settings"
     private const val LEARNED = "learned"
+    private const val CLIPS = "clips"
 
     /** What a file brought in, by kind. */
-    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int)
+    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int, val clips: Int)
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
-     * Personal words, imported dictionaries and what Kibo learned ride along only when asked for.
+     * Personal words, imported dictionaries, what Kibo learned and the pinned clips the user chose ride along only when asked for.
      */
     fun export(
         context: Context,
         includePersonalWords: Boolean,
         includeDictionaries: Boolean,
-        includeLearned: Boolean
+        includeLearned: Boolean,
+        includeClips: Boolean
     ): String {
         CustomLayouts.migrateLegacyLetters(context)
         val stored = KiboPrefs.prefs(context).all
@@ -54,6 +57,7 @@ object SettingsBackup {
                 for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
             })
         }
+        if (includeClips) root.putOpt(CLIPS, ClipBackup.export(context))
         return root.toString(2)
     }
 
@@ -80,8 +84,8 @@ object SettingsBackup {
 
     /**
      * Applies a file from [export], or returns null if it is not one. Settings the file leaves out
-     * were at their default when exported, so they are reset too; personal words, dictionaries and
-     * learned words are added to the ones already here.
+     * were at their default when exported, so they are reset too; personal words, dictionaries,
+     * learned words and clips are added to the ones already here.
      */
     fun import(
         context: Context,
@@ -107,7 +111,8 @@ object SettingsBackup {
             parsed.values.count { it != null },
             words.size,
             importDictionaries(context, root, dictionaries),
-            LearnedVocabulary.merge(context, parseLearned(root), learning)
+            LearnedVocabulary.merge(context, parseLearned(root), learning),
+            root.optJSONObject(CLIPS)?.let { ClipBackup.import(context, it) } ?: 0
         )
     }
 

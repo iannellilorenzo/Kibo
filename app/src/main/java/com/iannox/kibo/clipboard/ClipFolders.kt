@@ -14,7 +14,7 @@ internal object ClipFolders {
     const val NONE = 0
     const val MAX_NAME = 24
 
-    // Not in backups: the clips are not either.
+    // In backups only with the clips chosen for them, see [ClipBackup].
     const val KEY = "clipboard_folders"
     private const val KEY_LAST = "clipboard_last_folder"
 

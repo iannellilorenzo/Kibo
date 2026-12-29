@@ -9,6 +9,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_SETTINGS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.NoticeTone
@@ -23,10 +24,10 @@ import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.words.KiboDictionaryLoader
 
 /**
- * Whether a backup carries the personal words, the imported dictionaries and the learned words.
- * The last are what the user wrote day by day, which they may not want in a file they pass around.
+ * Whether a backup carries the personal words, the imported dictionaries, the learned words and pinned clips.
+ * The last two are what the user wrote or keeps, which they may not want in a file they pass around.
  */
-internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false)
+internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false, false)
 
 internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
     key = "PREFERENCES",
@@ -75,28 +76,33 @@ private fun SettingsActivity.createBackupSection() = titledSection(
 )
 
 private fun SettingsActivity.askWhatToExport() {
+    val pinned = ClipboardHistory.entries(this).filter { it.pinned }
     val choices = DEFAULT_BACKUP_CHOICES
-    val names = arrayOf(
+    // Those chosen the last time are the ones to go again.
+    choices[3] = pinned.any { it.inBackup }
+    val names = listOfNotNull(
         getString(R.string.personal_dictionary_and_shortcuts),
         getString(R.string.imported_dictionaries),
-        getString(R.string.learned_removed_held_words)
-    )
+        getString(R.string.learned_removed_held_words),
+        getString(R.string.backup_clips).takeIf { pinned.isNotEmpty() }
+    ).toTypedArray()
+    fun export() {
+        backupChoices = choices
+        createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
+    }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
         .setMultiChoiceItems(names, choices) { _, which, isChecked -> choices[which] = isChecked }
-        .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
-            backupChoices = choices
-            createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
-        }
+        .setPositiveButton(getString(R.string.choose_file)) { _, _ -> if (choices[3]) askClipsToExport(pinned, onChosen = ::export) else export() }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
 internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
-    val (withWords, withDictionaries, withLearned) = backupChoices.toList()
+    val (withWords, withDictionaries, withLearned, withClips) = backupChoices.toList()
     inBackground({
         contentResolver.openOutputStream(uri, OVERWRITE)?.use {
-            it.write(SettingsBackup.export(this, withWords, withDictionaries, withLearned).toByteArray())
+            it.write(SettingsBackup.export(this, withWords, withDictionaries, withLearned, withClips).toByteArray())
         }
     }) { noticeSaved(it != null, getString(R.string.settings_exported)) }
 }
@@ -121,6 +127,7 @@ internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
         if (result.personalWords > 0) count(R.plurals.personal_words_count, result.personalWords)
         if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
         if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
+        if (result.clips > 0) count(R.plurals.pinned_clips_count, result.clips)
     }.joinToString(", ")
     noticeAfterRecreate = getString(R.string.imported_summary, summary)
     // Every row was built from the old values.

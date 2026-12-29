@@ -927,9 +927,11 @@
     <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari e le parole che Kibo ha imparato; appunti e swipe registrati restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
+    <string name="backup_clips">Elementi fissati</string>
+    <string name="backup_clips_desc">Spunta una raccolta intera o i singoli elementi. Kibo ricorda la scelta per la prossima volta. Il file non è cifrato: chi lo apre può leggerli, password comprese</string>
     <string name="personal_dictionary_and_shortcuts">Dizionario personale e scorciatoie</string>
     <string name="imported_dictionaries">Dizionari importati</string>
     <string name="learned_removed_held_words">Parole imparate, rimosse e sospese</string>
@@ -1545,6 +1547,10 @@
     <plurals name="learned_words_count">
         <item quantity="one">%d parola imparata</item>
         <item quantity="other">%d parole imparate</item>
+    </plurals>
+    <plurals name="pinned_clips_count">
+        <item quantity="one">%d elemento fissato</item>
+        <item quantity="other">%d elementi fissati</item>
     </plurals>
     <plurals name="words_count">
         <item quantity="one">%d parola</item>

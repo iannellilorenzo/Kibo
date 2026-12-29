@@ -36,6 +36,10 @@ object ClipboardHistory {
     const val MAX_NAME = 30
     private const val NAME_SEP = '|'
 
+    private const val UNPINNED = "0"
+    private const val PINNED = "1"
+    private const val PINNED_IN_BACKUP = "2"
+
     enum class Picture { SAVED, KNOWN, UNREADABLE }
 
     /**
@@ -57,7 +61,9 @@ object ClipboardHistory {
         /** What the QR code in its picture says, if there is one. */
         val code: String? = null,
         /** What the user calls it. */
-        val name: String? = null
+        val name: String? = null,
+        /** Whether the user lets backups carry it. Only what is pinned can be. */
+        val inBackup: Boolean = false
     ) {
         val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
         val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
@@ -147,7 +153,8 @@ object ClipboardHistory {
         if (parts.size != 6) return null
         val id = parts[0].toLongOrNull() ?: return null
         val createdAt = parts[2].toLongOrNull() ?: return null
-        val pinned = parts[1] == "1"
+        val pinned = parts[1] != UNPINNED
+        val inBackup = parts[1] == PINNED_IN_BACKUP
         val meta = parts[4]
         val payload = parts[5]
         // The kind has the folder after it, if there is one.
@@ -159,9 +166,9 @@ object ClipboardHistory {
             val name = payload.substringBefore(SEP)
             if (!imageExists(name)) return null
             val fingerprint = meta.substringBefore(NAME_SEP).ifEmpty { name }
-            Entry(id, "", name, fingerprint, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null }, called)
+            Entry(id, "", name, fingerprint, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null }, called, inBackup)
         } else {
-            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder, name = called)
+            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder, name = called, inBackup = inBackup)
         }
     }
 
@@ -170,7 +177,8 @@ object ClipboardHistory {
             val kind = (if (entry.isImage) "I" else "T") + if (entry.folder == ClipFolders.NONE) "" else entry.folder
             val meta = (if (entry.isImage) entry.imageFingerprint.orEmpty() else "") + entry.name?.let { "$NAME_SEP$it" }.orEmpty()
             val payload = if (entry.isImage) listOfNotNull(entry.imageFileName, entry.code).joinToString(SEP) else entry.text
-            "${entry.id}$SEP${if (entry.pinned) "1" else "0"}$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
+            val pin = if (!entry.pinned) UNPINNED else if (entry.inBackup) PINNED_IN_BACKUP else PINNED
+            "${entry.id}$SEP$pin$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
         }
 
     private fun normalize(context: Context, entries: List<Entry>): MutableList<Entry> = normalize(
@@ -276,6 +284,12 @@ object ClipboardHistory {
         RetouchDrafts.keepOnly(context, activeFiles)
     }
 
+    /**
+     * History lives in the settings file, which every process start loads whole: a copied log or book
+     * stays pasteable from the system clipboard only. [ENTRY_SEP] inside would split the entry when read back.
+     */
+    internal fun canKeep(text: String) = text.isNotBlank() && text.length <= MAX_TEXT_CHARS && ENTRY_SEP !in text
+
     @Synchronized
     fun recordText(
         context: Context,
@@ -283,9 +297,7 @@ object ClipboardHistory {
         sourceTimestampMs: Long = System.currentTimeMillis()
     ): Boolean {
         val text = rawText.trim('\u0000')
-        // History lives in the settings file, which every process start loads whole: a copied log or book
-        // stays pasteable from the system clipboard only. ENTRY_SEP inside would split the entry when read back.
-        if (text.isBlank() || text.length > MAX_TEXT_CHARS || ENTRY_SEP in text) return false
+        if (!canKeep(text)) return false
 
         val sp = KiboPrefs.prefs(context)
         val dedupeKey = "TXT:$text"
@@ -309,7 +321,8 @@ object ClipboardHistory {
                 pinned = previous?.pinned == true,
                 createdAtMs = copiedAt,
                 folder = previous?.folder ?: ClipFolders.NONE,
-                name = previous?.name
+                name = previous?.name,
+                inBackup = previous?.inBackup == true
             )
         )
 
@@ -387,7 +400,8 @@ object ClipboardHistory {
                 createdAtMs = copiedAt,
                 folder = previous?.folder ?: ClipFolders.NONE,
                 code = code,
-                name = previous?.name
+                name = previous?.name,
+                inBackup = previous?.inBackup == true
             )
         )
         persist(context, sp, normalize(context, current))
@@ -535,11 +549,34 @@ object ClipboardHistory {
         persist(context, KiboPrefs.prefs(context), normalize(context, current))
     }
 
+    internal fun cleanName(name: String): String? = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).trim().ifEmpty { null }
+
     /** Calls the clip [name], or nothing if it is blank. It stays where it is, for as long as it had. */
     @Synchronized
     internal fun rename(context: Context, id: Long, name: String) {
-        val called = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { null }
+        val called = cleanName(name)
         persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.id == id) it.copy(name = called) else it })
+    }
+
+    /** Lets backups carry the pinned clips with these [ids], and no others. */
+    @Synchronized
+    internal fun chooseForBackup(context: Context, ids: Set<Long>) =
+        persist(context, KiboPrefs.prefs(context), entries(context).map { it.copy(inBackup = it.pinned && it.id in ids) })
+
+    /**
+     * Puts the pinned [clips] of a backup after those pinned here, which stay as they are, with the bytes of
+     * their [pictures] by file name. Returns how many are new.
+     */
+    @Synchronized
+    internal fun restore(context: Context, clips: List<Entry>, pictures: Map<String, ByteArray>): Int {
+        val (pinned, others) = entries(context).partition { it.pinned }
+        val known = pinned.mapTo(HashSet()) { it.dedupeKey }
+        val added = clips.filter { known.add(it.dedupeKey) }
+        val dir = KiboClipboardProvider.getImagesDir(context)
+        for (clip in added) clip.imageFileName?.let { File(dir, it).writeBytes(pictures.getValue(it)) }
+        val kept = normalize(context, pinned + added + others)
+        persist(context, KiboPrefs.prefs(context), kept)
+        return kept.count { it in added }
     }
 
     /** Pins the clips with these [ids] and puts them in [folder], the first of them on top. */

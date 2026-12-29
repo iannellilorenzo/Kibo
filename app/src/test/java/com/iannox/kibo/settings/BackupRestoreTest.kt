@@ -4,6 +4,10 @@ import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.clipboard.ClipFolder
+import com.iannox.kibo.clipboard.ClipFolders
+import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyboardLayouts
@@ -75,7 +79,7 @@ class BackupRestoreTest {
         LearnedVocabulary.forgetAll(context)
     }
 
-    private fun export() = SettingsBackup.export(context, true, true, true)
+    private fun export() = SettingsBackup.export(context, true, true, true, true)
 
     private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning)
 
@@ -106,7 +110,7 @@ class BackupRestoreTest {
 
         newPhone()
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(6, 1, 1, 1), import(backup))
+        assertEquals(SettingsBackup.Result(6, 1, 1, 1, 0), import(backup))
 
         assertTrue(KeyboardSettings.KEY_BORDERS.get(context))
         assertEquals(10, KeyboardSettings.KEY_GAP_DP.get(context))
@@ -130,7 +134,7 @@ class BackupRestoreTest {
     fun userDataStaysOutOfABackupUnlessAsked() {
         PersonalWords.addOrUpdate(context, "Kibo")
         learn("ciao")
-        val backup = SettingsBackup.export(context, false, false, false)
+        val backup = SettingsBackup.export(context, false, false, false, false)
         assertFalse(backup.contains("Kibo"))
         assertFalse(backup.contains("ciao"))
     }
@@ -258,7 +262,7 @@ class BackupRestoreTest {
             """{"name":"bad.dict","data":"YmFk"},{"name":"good.txt","languages":"IT","data":"$good"}],""" +
             """"learned":{"learned_words_v1":"ciao\u001f900\u001fIT\u001ebroken\u001fmany\u001e7up\u001f900","blocked_words":7}}"""
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(1, 1, 1, 1), import(json))
+        assertEquals(SettingsBackup.Result(1, 1, 1, 1, 0), import(json))
         assertEquals(ThemeSettings.THEME_LIGHT, ThemeSettings.THEME_MODE.get(context))
         assertEquals(listOf("good.txt"), ImportedDictionaries.list(context).map { it.displayName })
         assertEquals(1, ImportedDictionaries.dir(context).list()!!.size)
@@ -290,5 +294,85 @@ class BackupRestoreTest {
         val backup = export()
         for (private in listOf("clipboard", "secret", "glide_misread_words", "emoji\uD83C")) assertFalse(private, private in backup)
         assertFalse("recent_emoji" in backup)
+    }
+
+    private fun pin(text: String, folder: Int = ClipFolders.NONE, name: String = ""): Long {
+        ClipboardHistory.keep(context, text, folder)
+        val id = ClipboardHistory.textClip(context, text)!!.id
+        ClipboardHistory.rename(context, id, name)
+        return id
+    }
+
+    @Test
+    fun onlyThePinnedClipsChosenLeaveWithTheirFolderAndName() {
+        val bank = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Bank", 7, keepsForever = true)).id
+        ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Private", 8))
+        pin("the iban", bank)
+        val password = pin("the password", bank, name = "Wi-Fi")
+        ClipboardHistory.recordText(context, "just copied")
+        val copied = ClipboardHistory.textClip(context, "just copied")!!.id
+        ClipboardHistory.chooseForBackup(context, setOf(password, copied))
+        assertFalse("not asked for", "the password" in SettingsBackup.export(context, true, true, true, false))
+        val backup = export()
+        for (left in listOf("the iban", "just copied", "Private")) assertFalse(left, left in backup)
+
+        newPhone()
+        assertEquals(1, import(backup)!!.clips)
+        val clip = ClipboardHistory.entries(context).single()
+        val folder = ClipFolders.all(context).single()
+        assertEquals(listOf("the password", "Wi-Fi", folder.id), listOf(clip.text, clip.name, clip.folder))
+        assertTrue(clip.pinned && clip.inBackup)
+        assertEquals(ClipFolder(folder.id, "Bank", 7, keepsForever = true), folder)
+        assertEquals("a second time adds nothing", 0, import(backup)!!.clips)
+        assertEquals(1, ClipboardHistory.entries(context).size)
+    }
+
+    @Test
+    fun clipsFromABackupJoinThoseHere() {
+        val here = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Work", 1)).id
+        ClipboardHistory.chooseForBackup(context, setOf(pin("one", here), pin("two")))
+        val backup = export()
+
+        newPhone()
+        ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Home", 2))
+        val work = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "work", 3)).id
+        pin("two", work, name = "mine")
+        ClipboardHistory.recordText(context, "one")
+        assertEquals(1, import(backup)!!.clips)
+        assertEquals("no folder twice", listOf("Home", "work"), ClipFolders.all(context).map { it.name })
+        assertEquals(
+            "what is pinned here stays as it is",
+            listOf(Triple("two", work, "mine"), Triple("one", work, null)),
+            ClipboardHistory.entries(context).map { Triple(it.text, it.folder, it.name) }
+        )
+    }
+
+    @Test
+    fun aPictureLeavesWholeAndOneThatIsNotStaysOut() {
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2, 3)
+        val fingerprint = "0123456789abcdef01234567"
+        val picture = ClipboardHistory.Entry(5, "", "clip_5.png", fingerprint, pinned = true, createdAtMs = System.currentTimeMillis(), inBackup = true)
+        ClipboardHistory.restore(context, listOf(picture), mapOf("clip_5.png" to png))
+        val backup = export()
+
+        newPhone()
+        assertEquals(1, import(backup)!!.clips)
+        val fileName = ClipboardHistory.entries(context).single().imageFileName!!
+        assertArrayEquals(png, File(KiboClipboardProvider.getImagesDir(context), fileName).readBytes())
+
+        newPhone()
+        assertEquals(0, import(backup.replace(fingerprint, "../../x"))!!.clips)
+        assertEquals(0, import("""{"format":"kibo-settings","values":{},"clips":{"items":[{"picture":"AAAA","fingerprint":"$fingerprint"},{"text":" "},7]}}""")!!.clips)
+        assertEquals(emptyList<Any>(), ClipboardHistory.entries(context))
+    }
+
+    @Test
+    fun pinsThatStayedForeverStillDo() {
+        ClipboardHistory.keepPinnedForever(context, true)
+        ClipboardHistory.chooseForBackup(context, setOf(pin("the password")))
+        val backup = export()
+        newPhone()
+        import(backup)
+        assertTrue(ClipboardHistory.isForever(context, ClipboardHistory.entries(context).single()))
     }
 }

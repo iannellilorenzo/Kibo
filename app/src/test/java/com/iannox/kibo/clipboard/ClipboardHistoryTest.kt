@@ -7,6 +7,7 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,6 +86,21 @@ class ClipboardHistoryTest {
         assertEquals("copied again", "Home", ClipboardHistory.entries(context).single().name)
         ClipboardHistory.rename(context, ClipboardHistory.entries(context).single().id, " ")
         assertNull(ClipboardHistory.entries(context).single().name)
+    }
+
+    @Test
+    fun whatGoesInBackupsIsRememberedWhileItIsPinned() {
+        val chosen = Entry(1, "text", pinned = true, createdAtMs = 5, inBackup = true)
+        assertEquals(chosen, ClipboardHistory.decodeEntry(ClipboardHistory.encode(listOf(chosen))) { true })
+
+        val context = FakeContext(File("build/tmp/clips"))
+        ClipboardHistory.keep(context, "code")
+        ClipboardHistory.chooseForBackup(context, setOf(ClipboardHistory.entries(context).single().id))
+        ClipboardHistory.recordText(context, "code", System.currentTimeMillis() + minute)
+        assertTrue("copied again", ClipboardHistory.entries(context).single().inBackup)
+        ClipboardHistory.togglePin(context, ClipboardHistory.entries(context).single().id)
+        ClipboardHistory.togglePin(context, ClipboardHistory.entries(context).single().id)
+        assertFalse("pinned anew", ClipboardHistory.entries(context).single().inBackup)
     }
 
     @Test

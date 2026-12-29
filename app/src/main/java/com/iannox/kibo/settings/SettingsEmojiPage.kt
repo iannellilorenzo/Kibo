@@ -1,6 +1,5 @@
 package com.iannox.kibo.settings
 
-import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
@@ -17,7 +16,7 @@ import com.iannox.kibo.ui.setTreeEnabled
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
 
-internal fun SettingsActivity.createEmojiCard(): View {
+internal fun SettingsActivity.createEmojiCard(): SettingsCard {
     val rows = DependentRows()
     val categoryHint = subsectionSubtitle()
     val categorySwatches = colorSwatches(R.string.emoji_tab_color, EmojiSettings.EMOJI_TAB_COLOR)
@@ -31,8 +30,6 @@ internal fun SettingsActivity.createEmojiCard(): View {
 
     return lockableCard(
         title = R.string.page_emoji,
-        icon = R.drawable.ic_key_emoji,
-        summary = R.string.page_emoji_summary,
         body = column {
             addGroup(createEmojiKeySection())
             addGroup(rows.ofSuggestionBar(this@createEmojiCard, switchRow(

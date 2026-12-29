@@ -3,10 +3,10 @@ package com.iannox.kibo.settings
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
-import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_DICT
+import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWordsActivity
 import com.iannox.kibo.ui.MEDIUM_FONT
 import com.iannox.kibo.ui.NoticeTone
@@ -36,7 +36,7 @@ import com.iannox.kibo.words.KiboDictionaryLoader
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
-internal fun SettingsActivity.createLanguagesCard(): View {
+internal fun SettingsActivity.createLanguagesCard(): SettingsCard {
     val imported = column { setPadding(0, dp(4), 0, dp(4)) }
     importedDictionaries = imported
     refreshImportedDictionaries()
@@ -45,16 +45,14 @@ internal fun SettingsActivity.createLanguagesCard(): View {
     // Taken back in Android's settings, the permission has to be asked for again.
     if (LanguageSettings.CONTACT_NAMES.get(this) && !ContactNames.canRead(this)) LanguageSettings.CONTACT_NAMES.set(this, false)
 
-    val learned = actionButton(getString(R.string.manage_learned_and_removed_words)) {
+    val learned = actionButton("") {
         startActivity(Intent(this, LearnedWordsActivity::class.java))
     }
     learnedWordsButton = learned
+    refreshLearnedCount()
 
     return plainCard(
-        key = "LANGUAGES",
         title = R.string.page_dictionaries,
-        icon = R.drawable.ic_set_book,
-        summary = R.string.page_dictionaries_summary,
         body = column {
             addHeading(R.string.section_languages)
             addLanguageRows(this)
@@ -77,6 +75,10 @@ internal fun SettingsActivity.createLanguagesCard(): View {
             )
         }
     )
+}
+
+internal fun SettingsActivity.refreshLearnedCount() {
+    learnedWordsButton?.text = getString(R.string.manage_words_count, LearnedVocabulary.entries(this).size)
 }
 
 internal fun SettingsActivity.reloadDictionaries() {

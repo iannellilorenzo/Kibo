@@ -11,14 +11,12 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.titledSection
 
-internal fun SettingsActivity.createFeedbackCard(): View {
+internal fun SettingsActivity.createFeedbackCard(): SettingsCard {
     val rows = DependentRows()
     fun ofVibration(row: View) = rows.add(row) { FeedbackSettings.HAPTIC_ENABLED.get(this) }
     fun ofSound(row: View) = rows.add(row) { FeedbackSettings.KEY_SOUND.get(this) }
     return lockableCard(
         title = R.string.page_feedback,
-        icon = R.drawable.ic_set_vibration,
-        summary = R.string.page_feedback_summary,
         body = column {
             addHeading(R.string.section_vibration)
             addGroup(switchRow(R.string.haptic_feedback, R.string.haptic_feedback_desc, FeedbackSettings.HAPTIC_ENABLED) { rows.refresh() })

@@ -13,12 +13,10 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.writing.WritingSettings
 
-internal fun SettingsActivity.createHelpersCard(): View {
+internal fun SettingsActivity.createHelpersCard(): SettingsCard {
     val rows = DependentRows()
     return lockableCard(
         title = R.string.page_helpers,
-        icon = R.drawable.ic_set_helpers,
-        summary = R.string.page_helpers_summary,
         body = column {
             addHeading(R.string.section_answers)
             addAnswerRows(this, rows)

@@ -2,7 +2,6 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.net.Uri
-import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
@@ -24,11 +23,8 @@ internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false, fa
 /** What those choices are of. */
 internal val BACKUP_CHOICES = SettingsBackup.Part.entries - SettingsBackup.Part.SETTINGS
 
-internal fun SettingsActivity.createBackupCard(): View = plainCard(
-    key = "BACKUP",
+internal fun SettingsActivity.createBackupCard(): SettingsCard = plainCard(
     title = R.string.backup_title,
-    icon = R.drawable.ic_set_backup,
-    summary = R.string.page_backup_summary,
     body = column {
         addHeading(R.string.section_backup_by_hand)
         addGroup(createBackupSection())

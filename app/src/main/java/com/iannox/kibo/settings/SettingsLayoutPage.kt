@@ -24,8 +24,6 @@ import com.iannox.kibo.ui.uiColor
 
 internal fun SettingsActivity.createLayoutCard() = lockableCard(
     title = R.string.page_layout,
-    icon = R.drawable.ic_set_keyboard,
-    summary = R.string.page_layout_summary,
     body = column {
         addHeading(R.string.section_size)
         addGroup(*createResizeRow())

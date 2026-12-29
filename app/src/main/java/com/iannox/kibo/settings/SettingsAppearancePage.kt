@@ -17,13 +17,11 @@ import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.words.LanguageSettings
 
-internal fun SettingsActivity.createAppearanceCard(): View {
+internal fun SettingsActivity.createAppearanceCard(): SettingsCard {
     val swipeUpPreview = switchRow(R.string.swipe_up_preview, R.string.swipe_up_preview_desc, KeyboardSettings.SWIPE_UP_PREVIEW)
     val themes = ThemeSection(this).also { themeSection = it }
     return lockableCard(
         title = R.string.page_appearance,
-        icon = R.drawable.ic_set_palette,
-        summary = R.string.page_appearance_summary,
         body = column {
             addHeading(R.string.section_theme)
             addGroup(themes.view)

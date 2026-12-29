@@ -37,7 +37,7 @@ import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.uiColor
 
-internal fun SettingsActivity.createToolbarCustomizationCard(): View {
+internal fun SettingsActivity.createToolbarCustomizationCard(): SettingsCard {
     val undoSlideRow = switchRow(R.string.toolbar_undo_slide, R.string.toolbar_undo_slide_desc, KeyboardSettings.TOOLBAR_UNDO_SLIDE)
     val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
         listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
@@ -81,8 +81,6 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
     }
     return lockableCard(
         title = R.string.page_toolbar,
-        icon = R.drawable.ic_set_toolbar,
-        summary = R.string.page_toolbar_summary,
         body = body,
         group = SettingsGroup.TOOLBAR,
         withPreview = true,

@@ -17,13 +17,11 @@ import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.writing.WritingSettings
 
-internal fun SettingsActivity.createCorrectionCard(): View {
+internal fun SettingsActivity.createCorrectionCard(): SettingsCard {
     val rows = DependentRows()
     val accentHint = subsectionSubtitle()
     return lockableCard(
         title = R.string.page_typing,
-        icon = R.drawable.ic_set_typing,
-        summary = R.string.page_typing_summary,
         body = column {
             addHeading(R.string.section_suggestions)
             addSuggestionRows(this, rows, accentHint)

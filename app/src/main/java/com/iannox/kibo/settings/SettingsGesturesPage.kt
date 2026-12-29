@@ -15,12 +15,10 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.subsectionSubtitle
 
-internal fun SettingsActivity.createGesturesCard(): View {
+internal fun SettingsActivity.createGesturesCard(): SettingsCard {
     val rows = DependentRows()
     return lockableCard(
         title = R.string.page_gestures,
-        icon = R.drawable.ic_set_touch,
-        summary = R.string.page_gestures_summary,
         body = column {
             addHeading(R.string.gestures)
             addGroup(

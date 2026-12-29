@@ -1,6 +1,5 @@
 package com.iannox.kibo.settings
 
-import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.Incognito
@@ -9,11 +8,8 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.titledSection
 
-internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
-    key = "PREFERENCES",
+internal fun SettingsActivity.createPreferencesCard(): SettingsCard = plainCard(
     title = R.string.page_preferences,
-    icon = R.drawable.ic_tb_settings,
-    summary = R.string.page_preferences_summary,
     body = column {
         addGroup(createAppLanguageSection())
         addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, ScreenSettings.SETTINGS_AMOLED) {

@@ -30,9 +30,8 @@ import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
 
-/** A page that neither locks nor resets as a whole; [key] is its name in what is stored. */
-internal fun SettingsActivity.plainCard(key: String, title: Int, icon: Int, summary: Int, body: LinearLayout): View =
-    card(key, title, icon, summary, body, menu = null)
+/** A page that neither locks nor resets as a whole. */
+internal fun SettingsActivity.plainCard(title: Int, body: LinearLayout) = card(title, body, menu = null)
 
 /** The rows of a page that mean something only while other settings say so. */
 internal class DependentRows {
@@ -58,13 +57,11 @@ internal class DependentRows {
  */
 internal fun SettingsActivity.lockableCard(
     title: Int,
-    icon: Int,
-    summary: Int,
     body: LinearLayout,
     group: SettingsGroup,
     withPreview: Boolean = false,
     refreshRows: () -> Unit = {}
-): View {
+): SettingsCard {
     var locked = group.isLocked(this)
     lateinit var menu: CardMenu
     fun refresh() {
@@ -95,18 +92,18 @@ internal fun SettingsActivity.lockableCard(
         }
     )
     renderLockState()
-    return card(group.name, title, icon, summary, body, menu.view)
+    return card(title, body, menu.view)
 }
 
-private fun SettingsActivity.card(key: String, title: Int, icon: Int, summary: Int, body: LinearLayout, menu: View?): View {
+private fun SettingsActivity.card(title: Int, body: LinearLayout, menu: View?): SettingsCard {
     body.background = roundedBox(uiColor(R.color.key_bg), 26)
     body.setPadding(dp(18), dp(16), dp(18), dp(16))
-    return column {
+    val view = column {
         layoutParams = fullWidth().apply { bottomMargin = dp(20) }
         addView(cardHeader(title, menu))
         addView(body)
-        pages.add(SettingsSection(key, title, icon, summary, this, body))
     }
+    return SettingsCard(view, body)
 }
 
 /** The page title row; its back arrow shows while the page is open on its own. */

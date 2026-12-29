@@ -31,12 +31,10 @@ import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.toggleRow
 
-internal fun SettingsActivity.createStickersCard(): View {
+internal fun SettingsActivity.createStickersCard(): SettingsCard {
     val rows = DependentRows()
     return lockableCard(
         title = R.string.page_stickers,
-        icon = R.drawable.ic_tb_stickers,
-        summary = R.string.page_stickers_summary,
         body = column {
             addHeading(R.string.section_panel)
             addGroup(createStickerOrderSection())

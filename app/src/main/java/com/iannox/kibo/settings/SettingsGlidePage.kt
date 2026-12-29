@@ -1,7 +1,6 @@
 package com.iannox.kibo.settings
 
 import android.content.Intent
-import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_GLIDE_SAMPLES
@@ -13,7 +12,7 @@ import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.subsectionSubtitle
 
-internal fun SettingsActivity.createGlideCard(): View {
+internal fun SettingsActivity.createGlideCard(): SettingsCard {
     val trail = GlideTrailSection(this)
     val swipesRecorded = subsectionSubtitle()
     val tuning = GlideTuningSection(this, swipesRecorded).also { glideTuning = it }
@@ -37,8 +36,6 @@ internal fun SettingsActivity.createGlideCard(): View {
     }
     return lockableCard(
         title = R.string.page_glide,
-        icon = R.drawable.ic_set_gesture,
-        summary = R.string.page_glide_summary,
         body = body,
         group = SettingsGroup.GLIDE,
         withPreview = true,

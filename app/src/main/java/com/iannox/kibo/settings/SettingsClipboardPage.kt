@@ -26,7 +26,7 @@ import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.uiColor
 
-internal fun SettingsActivity.createClipboardCard(): View {
+internal fun SettingsActivity.createClipboardCard(): SettingsCard {
     val rows = DependentRows()
     val body = column {
         addHeading(R.string.section_copied)
@@ -38,8 +38,6 @@ internal fun SettingsActivity.createClipboardCard(): View {
     }
     return lockableCard(
         title = R.string.page_clipboard,
-        icon = R.drawable.ic_tb_clipboard,
-        summary = R.string.page_clipboard_summary,
         body = body,
         group = SettingsGroup.CLIPBOARD,
         refreshRows = rows::refresh

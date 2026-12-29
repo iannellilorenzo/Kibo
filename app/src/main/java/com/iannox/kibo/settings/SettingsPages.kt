@@ -1,6 +1,7 @@
 package com.iannox.kibo.settings
 
 import android.os.Build
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
@@ -26,9 +27,17 @@ import java.util.Locale
 
 /**
  * A settings page: listed on the home page with [icon] and [summary], opened alone, and
- * filtered row by row through the children of [body] by the search. Its [key] never changes: it is stored.
+ * filtered row by row through the children of its body by the search. Its [key] never changes: it is stored. Its
+ * [card] is made the first time it is asked for: all of them at once would keep the home page waiting.
  */
-internal class SettingsSection(val key: String, val title: Int, val icon: Int, val summary: Int, val card: View, val body: ViewGroup)
+internal class SettingsSection(val key: String, val title: Int, val icon: Int, val summary: Int, make: () -> SettingsCard) {
+    private val made = lazy(LazyThreadSafetyMode.NONE, make)
+    val card by made
+    val isMade get() = made.isInitialized()
+}
+
+/** The [view] of a page, with its title, and the [body] that holds its rows. */
+internal class SettingsCard(val view: View, val body: ViewGroup)
 
 /** Which settings page is on screen, the way back to the home page, and the search across all of them. */
 internal class SettingsPages(private val activity: SettingsActivity, val scroll: ScrollView) {
@@ -51,7 +60,9 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     // Registered only while a page or search is open, so Back leaves the app from the home page.
     private var backToHome: OnBackInvokedCallback? = null
 
-    private val searchBar = activity.createSettingsSearchBar(::search)
+    private val searchBar = activity.createSettingsSearchBar(::search).apply {
+        setOnFocusChangeListener { _, focused -> if (focused) makeAhead() }
+    }
     private lateinit var categoryList: ViewGroup
     private val recentPages = activity.column()
 
@@ -63,10 +74,24 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         groups[title] = ArrayList()
     }
 
-    fun add(section: SettingsSection) {
+    fun add(key: String, title: Int, icon: Int, summary: Int, make: () -> SettingsCard) {
+        val section = SettingsSection(key, title, icon, summary) {
+            make().also { if (ScreenSettings.BRIEF_PAGES.get(activity)) foldTexts(it.body) }
+        }
         sections.add(section)
         groups.values.last().add(section)
-        if (ScreenSettings.BRIEF_PAGES.get(activity)) foldTexts(section.body)
+    }
+
+    /** For what comes back to a page that may not be the one on screen. */
+    fun make(title: Int) {
+        sections.find { it.title == title }?.card
+    }
+
+    /** The search reads every page: those never opened are made one by one, while the user gets to type. */
+    private fun makeAhead() = Looper.myQueue().addIdleHandler {
+        val next = if (activity.isDestroyed) null else sections.find { !it.isMade }
+        next?.card
+        next != null
     }
 
     private fun foldTexts(view: View) {
@@ -123,10 +148,13 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         if (section != null) ScreenSettings.addRecentPage(activity, section.key) else refreshRecent()
         val home = section == null
         for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
-        for (s in sections) {
-            s.card.visibility = if (s === section) View.VISIBLE else View.GONE
-            s.card.findViewWithTag<View>(BACK_TAG)?.visibility = if (home) View.GONE else View.VISIBLE
+        section?.card
+        val made = sections.filter { it.isMade }
+        for (s in made) {
+            s.card.view.isVisible = s === section
+            s.card.view.findViewWithTag<View>(BACK_TAG)?.isVisible = !home
         }
+        arrange(made)
         setBackToHome(!home)
         scroll.post { scroll.scrollTo(0, if (home) homeScrollY else 0) }
     }
@@ -188,12 +216,11 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         for ((view, visibility) in hiddenBySearch) view.visibility = visibility
         hiddenBySearch.clear()
         if (query.isBlank()) {
-            arrange(sections)
             show(null)
             return
         }
         categoryList.visibility = View.GONE
-        for (section in sections) section.card.visibility = View.VISIBLE
+        for (section in sections) section.card.view.isVisible = true
         setBackToHome(true)
 
         fun show(view: View, visibility: Int) {
@@ -206,7 +233,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         arrange(named + others)
         for (section in others) {
             var anyVisible = false
-            val rows = (0 until section.body.childCount).map(section.body::getChildAt)
+            val rows = (0 until section.card.body.childCount).map(section.card.body::getChildAt)
             for (more in rows) if (more is MoreRow) {
                 more.rows.forEach { show(it, View.VISIBLE) }
                 hide(more)
@@ -215,7 +242,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
                 if (row.visibility == View.GONE) continue
                 if (row.tag == DIVIDER_TAG || row.tag == HEADING_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
             }
-            if (!anyVisible) hide(section.card)
+            if (!anyVisible) hide(section.card.view)
         }
         scroll.scrollTo(0, 0)
     }
@@ -225,9 +252,10 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         val container = categoryList.parent as ViewGroup
         val first = container.indexOfChild(categoryList) + 1
         for ((i, section) in wanted.withIndex()) {
-            if (container.getChildAt(first + i) === section.card) continue
-            container.removeView(section.card)
-            container.addView(section.card, first + i)
+            val card = section.card.view
+            if (container.getChildAt(first + i) === card) continue
+            container.removeView(card)
+            container.addView(card, first + i)
         }
     }
 

@@ -23,6 +23,7 @@ import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
 import com.iannox.kibo.settings.FontSection
 import com.iannox.kibo.settings.GlideTuningSection
@@ -55,6 +56,7 @@ import com.iannox.kibo.settings.importSettingsFrom
 import com.iannox.kibo.settings.importStickersFrom
 import com.iannox.kibo.settings.onBackupFolderPicked
 import com.iannox.kibo.settings.refreshImportedDictionaries
+import com.iannox.kibo.settings.refreshLearnedCount
 import com.iannox.kibo.settings.refreshSetupCard
 import com.iannox.kibo.settings.reloadDictionaries
 import com.iannox.kibo.stickers.StickerSharing
@@ -232,7 +234,7 @@ class SettingsActivity : Activity() {
         themeSection?.onFilePicked(uri, asked = false)
     }
 
-    /** The home page's header, then every page; what lists them on the home page goes in between. */
+    /** The home page: its header and what lists the pages, which come below it as they are opened. */
     private fun createPages() = column {
         setPadding(dp(16), dp(12), dp(16), dp(16))
         addTitle(this)
@@ -241,25 +243,25 @@ class SettingsActivity : Activity() {
         refreshSetupCard()
         val listAt = childCount
         pages.startGroup(R.string.home_look)
-        addView(createAppearanceCard())
-        addView(createLayoutCard())
-        addView(createToolbarCustomizationCard())
+        pages.add(SettingsGroup.APPEARANCE.name, R.string.page_appearance, R.drawable.ic_set_palette, R.string.page_appearance_summary) { createAppearanceCard() }
+        pages.add(SettingsGroup.LAYOUT.name, R.string.page_layout, R.drawable.ic_set_keyboard, R.string.page_layout_summary) { createLayoutCard() }
+        pages.add(SettingsGroup.TOOLBAR.name, R.string.page_toolbar, R.drawable.ic_set_toolbar, R.string.page_toolbar_summary) { createToolbarCustomizationCard() }
         pages.startGroup(R.string.home_writing)
-        addView(createCorrectionCard())
-        addView(createGlideCard())
-        addView(createLanguagesCard())
-        addView(createHelpersCard())
+        pages.add(SettingsGroup.TYPING.name, R.string.page_typing, R.drawable.ic_set_typing, R.string.page_typing_summary) { createCorrectionCard() }
+        pages.add(SettingsGroup.GLIDE.name, R.string.page_glide, R.drawable.ic_set_gesture, R.string.page_glide_summary) { createGlideCard() }
+        pages.add("LANGUAGES", R.string.page_dictionaries, R.drawable.ic_set_book, R.string.page_dictionaries_summary) { createLanguagesCard() }
+        pages.add(SettingsGroup.HELPERS.name, R.string.page_helpers, R.drawable.ic_set_helpers, R.string.page_helpers_summary) { createHelpersCard() }
         pages.startGroup(R.string.home_touch)
-        addView(createGesturesCard())
-        addView(createFeedbackCard())
+        pages.add(SettingsGroup.GESTURES.name, R.string.page_gestures, R.drawable.ic_set_touch, R.string.page_gestures_summary) { createGesturesCard() }
+        pages.add(SettingsGroup.FEEDBACK.name, R.string.page_feedback, R.drawable.ic_set_vibration, R.string.page_feedback_summary) { createFeedbackCard() }
         pages.startGroup(R.string.home_content)
-        addView(createEmojiCard())
-        addView(createStickersCard())
-        addView(createClipboardCard())
+        pages.add(SettingsGroup.EMOJI.name, R.string.page_emoji, R.drawable.ic_key_emoji, R.string.page_emoji_summary) { createEmojiCard() }
+        pages.add(SettingsGroup.STICKERS.name, R.string.page_stickers, R.drawable.ic_tb_stickers, R.string.page_stickers_summary) { createStickersCard() }
+        pages.add(SettingsGroup.CLIPBOARD.name, R.string.page_clipboard, R.drawable.ic_tb_clipboard, R.string.page_clipboard_summary) { createClipboardCard() }
         pages.startGroup(R.string.home_kibo)
-        addView(createStatsCard())
-        addView(createPreferencesCard())
-        addView(createBackupCard())
+        pages.add("STATS", R.string.page_stats, R.drawable.ic_set_stats, R.string.page_stats_summary) { createStatsCard() }
+        pages.add("PREFERENCES", R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary) { createPreferencesCard() }
+        pages.add("BACKUP", R.string.backup_title, R.drawable.ic_set_backup, R.string.page_backup_summary) { createBackupCard() }
         pages.addHomeTo(this, listAt)
     }
 
@@ -306,7 +308,7 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        learnedWordsButton?.text = getString(R.string.manage_words_count, LearnedVocabulary.entries(this).size)
+        refreshLearnedCount()
         refreshSetupCard()
         glideTuning?.refresh()
         themeSection?.player?.resume()
@@ -372,6 +374,8 @@ class SettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        // Picked from the search, and the screen was built again meanwhile without that page.
+        if (requestCode in REQ_THEME_PHOTO..REQ_FONT) pages.make(R.string.page_appearance)
 
         when (requestCode) {
             REQ_EXPORT_SETTINGS -> exportSettingsTo(uri)

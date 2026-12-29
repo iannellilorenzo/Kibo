@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.View
 import com.iannox.kibo.KrustBridge
+import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyRows
 import com.iannox.kibo.keyboard.KeySpec
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
@@ -33,7 +34,8 @@ internal class NumpadSketchView(context: Context, private val layout: Int) : Vie
     }
 
     private fun readRows() = KeyRows(imeAction = 0, splitGap = 0f).numpad(
-        KrustBridge.KEY_TO_LETTERS, layout = layout, space = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
+        KrustBridge.KEY_TO_LETTERS, CustomLayouts.numpadSigns(context), layout,
+        space = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
     )
 
     // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.

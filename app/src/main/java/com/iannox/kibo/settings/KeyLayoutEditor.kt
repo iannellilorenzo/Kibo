@@ -42,7 +42,7 @@ import com.iannox.kibo.words.Languages
  * The keys of each page drawn as a grid: tap one, type what should take its place, and the two swap.
  * Letters are arranged for one language at a time, and can be copied to others.
  */
-internal class KeyLayoutEditor(private val activity: SettingsActivity) {
+internal class KeyLayoutEditor(private val activity: SettingsActivity, private val onNumpadChanged: () -> Unit) {
     private var page = SYMBOLS
     private var language = LanguageSettings.getActiveLanguage(activity)
     private var selectedSlot = NONE
@@ -116,7 +116,7 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
     )
 
     private fun createPageTabs() = activity.choiceButtons(
-        listOf(SYMBOLS to "?123", MORE_SYMBOLS to "=\\<", LETTERS to "ABC"),
+        listOf(SYMBOLS to "?123", MORE_SYMBOLS to "=\\<", LETTERS to "ABC", NUMPAD to "1 2 3"),
         initial = page,
         radiusDp = 10,
         heightDp = 36
@@ -167,6 +167,7 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
         return when (page) {
             SYMBOLS -> CustomLayouts.sym1Chars(activity).inRowsOf(10, 7, 2)
             MORE_SYMBOLS -> CustomLayouts.sym2Chars(activity).inRowsOf(10, 10, 7, 2)
+            NUMPAD -> listOf(CustomLayouts.numpadSigns(activity))
             else -> CustomLayouts.letterRows(activity, language)
         }
     }
@@ -198,6 +199,12 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
         if (selectedSlot == NONE) return
         when {
             typed.isWhitespace() -> {}
+            page == NUMPAD -> if (typed.isDigit()) {
+                activity.showNotice(activity.getString(R.string.key_positions_no_digits), NoticeTone.ERROR)
+            } else {
+                CustomLayouts.assignNumpadSign(activity, selectedSlot, typed)
+                onNumpadChanged()
+            }
             page != LETTERS -> CustomLayouts.assignSymbol(activity, page, selectedSlot, typed)
             KeyboardLayouts.isLetterKey(typed) -> CustomLayouts.assignLetter(activity, language, selectedSlot, typed)
             else -> activity.showNotice(activity.getString(R.string.key_positions_letters_only), NoticeTone.ERROR)
@@ -212,6 +219,7 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
             .setMessage(activity.getString(R.string.reset_key_layout_message))
             .setPositiveButton(activity.getString(R.string.reset)) { _, _ ->
                 CustomLayouts.reset(activity)
+                onNumpadChanged()
                 deselect()
             }
             .setNegativeButton(activity.getString(R.string.cancel), null)
@@ -245,5 +253,6 @@ internal class KeyLayoutEditor(private val activity: SettingsActivity) {
         const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2
+        const val NUMPAD = 3
     }
 }

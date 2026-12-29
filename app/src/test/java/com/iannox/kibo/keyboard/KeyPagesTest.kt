@@ -84,6 +84,19 @@ class KeyPagesTest {
     }
 
     @Test
+    fun theUsersSignsAreOnTheNumpadThatOpensOverTheLetters() {
+        CustomLayouts.assignNumpadSign(context, 0, '€')
+        CustomLayouts.assignNumpadSign(context, 1, '.')
+        assertEquals("the comma went where the period was", "€.,", CustomLayouts.numpadSigns(context))
+        pages.reloadPreferences()
+        pages.numpadHeld = true
+        assertTrue('€'.code in codes())
+        pages.numpadHeld = false
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertFalse("a field for numbers would drop it", '€'.code in codes())
+    }
+
+    @Test
     fun aPhoneFieldHasTheSignsOfPhoneNumbers() {
         Engine.layout = KrustBridge.LAYOUT_NUMPAD
         assertFalse('+'.code in codes())

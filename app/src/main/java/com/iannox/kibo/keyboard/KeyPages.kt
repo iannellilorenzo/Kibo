@@ -24,6 +24,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     private var symbolsNumberRow = true
     private var numpadLayout = KeyboardSettings.NUMPAD_COMPUTER
     private var numpadSpace = false
+    private var numpadSigns = CustomLayouts.DEFAULT_NUMPAD_SIGNS
     private var emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_COMMA
     private var sym1Chars = CustomLayouts.DEFAULT_SYM1_CHARS
     private var sym2Chars = CustomLayouts.DEFAULT_SYM2_CHARS
@@ -37,6 +38,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
         symbolsNumberRow = KeyboardSettings.SYMBOLS_NUMBER_ROW.get(context)
         numpadLayout = KeyboardSettings.NUMPAD_LAYOUT.get(context)
         numpadSpace = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
+        numpadSigns = CustomLayouts.numpadSigns(context)
         emojiKeyPlacement = KeyboardSettings.EMOJI_KEY_PLACEMENT.get(context)
         sym1Chars = CustomLayouts.sym1Chars(context)
         sym2Chars = CustomLayouts.sym2Chars(context)
@@ -55,7 +57,12 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
                     engine.getLayoutMode() == KrustBridge.LAYOUT_SYMBOLS -> KrustBridge.KEY_TO_LETTERS
                     else -> KEY_EXIT_NUMPAD_OVERRIDE
                 },
-                phoneSigns = fieldKind == FieldKind.PHONE,
+                signs = when {
+                    fieldKind == FieldKind.PHONE -> CustomLayouts.PHONE_SIGNS
+                    numpadHeld -> numpadSigns
+                    // Such a field takes no others.
+                    else -> CustomLayouts.DEFAULT_NUMPAD_SIGNS
+                },
                 layout = numpadLayout,
                 space = numpadSpace
             )

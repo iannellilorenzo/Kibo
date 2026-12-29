@@ -47,6 +47,7 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
         addGroup(switchRow(R.string.number_row_letters, R.string.number_row_letters_desc, KeyboardSettings.NUMBER_ROW))
         addGroup(switchRow(R.string.number_row_symbols, R.string.number_row_symbols_desc, KeyboardSettings.SYMBOLS_NUMBER_ROW))
         val sketches = listOf(KeyboardSettings.NUMPAD_COMPUTER, KeyboardSettings.NUMPAD_PHONE).map { NumpadSketchView(context, it) }
+        fun refreshSketches() = sketches.forEach(NumpadSketchView::refresh)
         addGroup(
             titledSection(R.string.numpad_layout, R.string.numpad_layout_desc, createNumpadSelector(sketches), bottomDp = 6),
             choiceSection(
@@ -54,14 +55,14 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
                 KeyboardSettings.NUMPAD_SPACE_RETURNS to R.string.numpad_space_returns,
                 KeyboardSettings.NUMPAD_SPACE_STAYS to R.string.numpad_space_stays,
                 KeyboardSettings.NUMPAD_SPACE_NONE to R.string.numpad_space_none
-            ) { sketches.forEach(NumpadSketchView::refresh) }
+            ) { refreshSketches() }
         )
 
         addHeading(R.string.section_row_heights)
         addGroup(subsectionSubtitle(getString(R.string.row_heights_desc)), *createRowHeightSliders())
 
         addHeading(R.string.section_key_places)
-        addGroup(KeyLayoutEditor(this@createLayoutCard).view)
+        addGroup(KeyLayoutEditor(this@createLayoutCard, onNumpadChanged = ::refreshSketches).view)
     },
     group = SettingsGroup.LAYOUT,
     withPreview = true

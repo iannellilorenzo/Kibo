@@ -1226,7 +1226,7 @@
     <string name="emoji_key_own">Dedicato</string>
     <string name="emoji_key_none">Nessuno</string>
     <string name="numpad_layout">Disposizione del tastierino numerico</string>
-    <string name="numpad_layout_desc">In che ordine stanno le cifre sul tastierino, che si apre tenendo premuto ?123 e nei campi che accettano solo numeri</string>
+    <string name="numpad_layout_desc">In che ordine stanno le cifre sul tastierino, che si apre tenendo premuto ?123 e nei campi che accettano solo numeri. I segni accanto li scegli più in basso, in Lettere e simboli</string>
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Telefono</string>
     <string name="numpad_space">Spazio nel tastierino</string>
@@ -1287,11 +1287,12 @@
     <string name="number_row">Riga dei numeri</string>
     <string name="number_row_desc">Visibile solo se la riga dei numeri è attiva</string>
     <string name="key_positions">Personalizza la posizione dei tasti</string>
-    <string name="key_positions_desc">Tocca un tasto qui sotto e scrivi con cosa sostituirlo (i tasti già presenti si scambiano). Ogni lingua ha la sua disposizione</string>
+    <string name="key_positions_desc">Tocca un tasto qui sotto e scrivi con cosa sostituirlo (i tasti già presenti si scambiano). Ogni lingua ha la sua disposizione. Sotto 1 2 3 ci sono i segni del tastierino numerico</string>
     <string name="swap">Scambia</string>
     <string name="key_positions_letters_only">I tasti delle lettere accettano una lettera o un apostrofo. I simboli vanno nelle pagine dei simboli.</string>
+    <string name="key_positions_no_digits">Il tastierino ha già tutte le cifre: scegli un segno.</string>
     <string name="reset_key_layout">Ripristinare la disposizione dei tasti?</string>
-    <string name="reset_key_layout_message">Le lettere di ogni lingua e le due pagine di simboli tornano all\'ordine standard.</string>
+    <string name="reset_key_layout_message">Le lettere di ogni lingua, le due pagine di simboli e i segni del tastierino tornano all\'ordine standard.</string>
     <string name="copy_to">Copia in…</string>
     <string name="toolbar_overflow">Se gli strumenti non ci stanno</string>
     <string name="toolbar_overflow_desc">Scorri su una riga sola o distribuiscili su più righe</string>

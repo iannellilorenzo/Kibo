@@ -1227,7 +1227,7 @@
     <string name="emoji_key_own">Own key</string>
     <string name="emoji_key_none">None</string>
     <string name="numpad_layout">Number pad layout</string>
-    <string name="numpad_layout_desc">Which way the digits run on the number pad, opened by holding ?123 and in fields that take only numbers</string>
+    <string name="numpad_layout_desc">How the pad orders its digits, when you hold ?123 and in fields that only take numbers. You choose the signs beside them below, under Letters and symbols</string>
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Phone</string>
     <string name="numpad_space">Space on the numeric pad</string>
@@ -1288,11 +1288,12 @@
     <string name="number_row">Number row</string>
     <string name="number_row_desc">Only shown while the number row is on</string>
     <string name="key_positions">Customize key positions</string>
-    <string name="key_positions_desc">Tap any key below and type its replacement (existing keys swap automatically). Each language has its own letter layout</string>
+    <string name="key_positions_desc">Tap any key below and type its replacement (existing keys swap automatically). Each language has its own letter layout. Under 1 2 3 are the signs of the number pad</string>
     <string name="swap">Swap</string>
     <string name="key_positions_letters_only">Letter keys take a letter or an apostrophe. Symbols go on the symbol pages.</string>
+    <string name="key_positions_no_digits">The number pad has all the digits already: choose a sign.</string>
     <string name="reset_key_layout">Reset key layout?</string>
-    <string name="reset_key_layout_message">Every language\'s letters and both symbol pages go back to the standard order.</string>
+    <string name="reset_key_layout_message">Every language\'s letters, both symbol pages and the signs of the number pad go back to the standard order.</string>
     <string name="copy_to">Copy to…</string>
     <string name="toolbar_overflow">Toolbar overflow behavior</string>
     <string name="toolbar_overflow_desc">Swipe horizontally on 1 row or wrap tools evenly onto multiple rows</string>

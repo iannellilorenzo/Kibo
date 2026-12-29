@@ -9,19 +9,27 @@ object CustomLayouts {
     const val DEFAULT_SYM1_CHARS = "@#€_&-+()/*\"':;!?,."
     const val DEFAULT_SYM2_CHARS = "~`|•√π÷×§Δ£¢$¥^°={}\\%©®™✓[]<>"
 
+    /** Beside the digits of the numpad: see [KeyRows.numpad]. */
+    const val DEFAULT_NUMPAD_SIGNS = "-,."
+    /** In the fields for phone numbers, whatever the user chose. */
+    const val PHONE_SIGNS = "+*#"
+
     private const val KEY_SYM1_CHARS = "custom_sym1_chars_v1"
     private const val KEY_SYM2_CHARS = "custom_sym2_chars_v1"
+    private const val KEY_NUMPAD_SIGNS = "custom_numpad_signs_v1"
     private const val KEY_LEGACY_LETTERS = "custom_letter_chars_v1"
 
     private fun letterRowsKey(lang: String) = "letter_rows_$lang"
 
     /** Every preference the layouts are stored in. */
     internal val storedIn: List<String> =
-        listOf(KEY_SYM1_CHARS, KEY_SYM2_CHARS, KEY_LEGACY_LETTERS) + Languages.SUPPORTED.map(::letterRowsKey)
+        listOf(KEY_SYM1_CHARS, KEY_SYM2_CHARS, KEY_NUMPAD_SIGNS, KEY_LEGACY_LETTERS) + Languages.SUPPORTED.map(::letterRowsKey)
 
     fun sym1Chars(context: Context): String = symbols(context, KEY_SYM1_CHARS, DEFAULT_SYM1_CHARS)
 
     fun sym2Chars(context: Context): String = symbols(context, KEY_SYM2_CHARS, DEFAULT_SYM2_CHARS)
+
+    fun numpadSigns(context: Context): String = symbols(context, KEY_NUMPAD_SIGNS, DEFAULT_NUMPAD_SIGNS)
 
     // Before 0.9.4 each page had one key less: a page stored then no longer fits the keys.
     private fun symbols(context: Context, key: String, default: String): String =
@@ -83,6 +91,16 @@ object CustomLayouts {
             .putString(KEY_SYM1_CHARS, String(s1))
             .putString(KEY_SYM2_CHARS, String(s2))
             .apply()
+    }
+
+    /** Only among themselves: the symbol pages keep theirs. */
+    fun assignNumpadSign(context: Context, slotIndex: Int, newChar: Char) {
+        val signs = numpadSigns(context).toCharArray()
+        if (slotIndex !in signs.indices) return
+        val taken = signs.indexOf(newChar)
+        if (taken != -1) signs[taken] = signs[slotIndex]
+        signs[slotIndex] = newChar
+        KiboPrefs.prefs(context).edit().putString(KEY_NUMPAD_SIGNS, String(signs)).apply()
     }
 
     fun assignLetter(context: Context, lang: String, slotIndex: Int, newChar: Char) {

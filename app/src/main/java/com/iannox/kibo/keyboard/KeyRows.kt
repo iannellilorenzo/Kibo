@@ -94,26 +94,26 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
 
     /**
      * [layout] is one of [KeyboardSettings.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
-     * where the field takes only numbers and a space stands in its place. [phoneSigns] puts a phone
-     * number's signs where the arithmetic ones are. A [space] on the way back to the letters has the place of
-     * the comma, which goes beside the point: the digits stay where the fingers know them.
+     * where the field takes only numbers and a space stands in its place. [signs] are the one of the first
+     * row and the ones after 6 and 0. A [space] on the way back to the letters has the place of the second,
+     * which goes beside the third: the digits stay where the fingers know them.
      */
     fun numpad(
         exitCode: Int?,
-        phoneSigns: Boolean = false,
+        signs: String = CustomLayouts.DEFAULT_NUMPAD_SIGNS,
         layout: Int = KeyboardSettings.NUMPAD_COMPUTER,
         space: Boolean = false
     ): List<List<KeySpec>> {
         val phoneOrder = layout == KeyboardSettings.NUMPAD_PHONE
-        val movesComma = space && exitCode != null
+        val movesSign = space && exitCode != null
         return listOf(
-            charKeys(if (phoneOrder) "123" else "789") + sign(if (phoneSigns) '+' else '-'),
-            charKeys("456") + if (movesComma) numpadSpace() else sign(if (phoneSigns) '*' else ','),
+            charKeys(if (phoneOrder) "123" else "789") + sign(signs[0]),
+            charKeys("456") + if (movesSign) numpadSpace() else sign(signs[1]),
             charKeys(if (phoneOrder) "789" else "123") + backspace(1f),
             listOf(
                 if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else numpadSpace(),
                 KeySpec("0", '0'.code)
-            ) + (if (movesComma) listOf(sign(',', 0.5f), sign('.', 0.5f)) else listOf(sign(if (phoneSigns) '#' else '.'))) + enter(1f)
+            ) + (if (movesSign) listOf(sign(signs[1], 0.5f), sign(signs[2], 0.5f)) else listOf(sign(signs[2]))) + enter(1f)
         )
     }
 

@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.LinearLayout
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.BoolSetting
+import com.iannox.kibo.ui.HEADING_TAG
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.divider
 import com.iannox.kibo.ui.dp
@@ -12,13 +13,17 @@ import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.rowTitle
+import com.iannox.kibo.ui.sectionHeading
 import com.iannox.kibo.ui.stretched
 
 // The rows of the settings pages: each follows a setting, and is read again whenever one changes.
 
-/** Adds [rows] to a page as one group, with a line between it and what is above. */
+/** Starts a part of a page, with its name. */
+internal fun LinearLayout.addHeading(title: Int) = addView(context.sectionHeading(context.getString(title), isFirst = childCount == 0))
+
+/** Adds [rows] to a page as one group, with a line between it and the one above. */
 internal fun LinearLayout.addGroup(vararg rows: View) {
-    if (childCount > 0) addView(context.divider())
+    if (childCount > 0 && getChildAt(childCount - 1).tag != HEADING_TAG) addView(context.divider())
     rows.forEach(::addView)
 }
 

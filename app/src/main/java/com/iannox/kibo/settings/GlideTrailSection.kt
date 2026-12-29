@@ -22,9 +22,11 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
     private val show = activity.switchRow(R.string.show_glide_trail, R.string.show_glide_trail_desc, GlideSettings.GLIDE_TRAIL_ENABLED) { refresh() }
     private val choices = activity.column()
     private val perTheme = activity.switchRow(R.string.glide_trail_per_theme, R.string.glide_trail_per_theme_desc, GlideSettings.GLIDE_TRAIL_PER_THEME) { build() }
+    private val widthRow = activity.sliderRow(R.string.glide_trail_width, R.string.glide_trail_width_desc, GlideSettings.GLIDE_TRAIL_WIDTH_PCT, "%")
     val view = activity.column {
         addView(show)
         addView(choices)
+        addView(widthRow)
         addView(perTheme)
     }
 
@@ -39,6 +41,7 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
         val trailOn = glideOn && GlideSettings.GLIDE_TRAIL_ENABLED.get(activity)
         show.setTreeEnabled(glideOn)
         choices.setTreeEnabled(trailOn)
+        widthRow.setTreeEnabled(trailOn)
         perTheme.setTreeEnabled(trailOn)
     }
 

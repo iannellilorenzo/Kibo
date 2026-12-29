@@ -6,12 +6,10 @@ import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.CustomLayouts
-import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.NoticeTone
-import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.divider
 import com.iannox.kibo.ui.setTreeEnabled
@@ -27,16 +25,17 @@ internal fun SettingsActivity.createAppearanceCard(): View {
         icon = R.drawable.ic_set_palette,
         summary = R.string.page_appearance_summary,
         body = column {
-            addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
+            addHeading(R.string.section_theme)
             addGroup(themes.view)
+            addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
             addGroup(createAppThemesRow())
+
+            addHeading(R.string.section_effects)
             addGroup(KeyLightSection(this@createAppearanceCard).view)
             addGroup(KeyEffectSection(this@createAppearanceCard).view)
+
+            addHeading(R.string.section_keys)
             addGroup(FontSection(this@createAppearanceCard).also { fontSection = it }.view)
-            addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, ScreenSettings.SETTINGS_AMOLED) {
-                // Every color on screen was resolved under the old theme.
-                recreate()
-            })
             addKeyRows(this, swipeUpPreview)
         },
         group = SettingsGroup.APPEARANCE,
@@ -51,16 +50,17 @@ private fun SettingsActivity.addKeyRows(page: LinearLayout, swipeUpPreview: View
     addGroup(switchRow(R.string.key_borders, R.string.key_borders_desc, KeyboardSettings.KEY_BORDERS))
     addGroup(switchRow(R.string.key_press_preview, R.string.key_press_preview_desc, KeyboardSettings.KEY_PREVIEW))
     addGroup(switchRow(R.string.animations, R.string.animations_desc, KeyboardSettings.ANIMATIONS))
+    addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
+    addGroup(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"))
+    addGroup(sliderRow(R.string.key_label_size, R.string.key_label_size_desc, KeyboardSettings.KEY_LABEL_SCALE_PCT, "%"))
+
+    addHeading(R.string.section_corners)
     addGroup(switchRow(R.string.key_hints, R.string.key_hints_desc, KeyboardSettings.KEY_HINTS) { showIfUsed(cornerChars) })
     addGroup(switchRow(R.string.swipe_up_corner_char, R.string.swipe_up_corner_char_desc, KeyboardSettings.SWIPE_UP_ALTERNATE) { on ->
         swipeUpPreview.setTreeEnabled(on)
         showIfUsed(cornerChars)
     })
     addGroup(swipeUpPreview, cornerChars)
-    addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
-    addGroup(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"))
-    addGroup(sliderRow(R.string.key_label_size, R.string.key_label_size_desc, KeyboardSettings.KEY_LABEL_SCALE_PCT, "%"))
-    addGroup(sliderRow(R.string.glide_trail_width, R.string.glide_trail_width_desc, GlideSettings.GLIDE_TRAIL_WIDTH_PCT, "%"))
 }
 
 private fun SettingsActivity.createCornerCharsRow() = column {

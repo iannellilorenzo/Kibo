@@ -36,7 +36,7 @@ import com.iannox.kibo.words.KiboDictionaryLoader
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
-internal fun SettingsActivity.createDictionariesCard(): View {
+internal fun SettingsActivity.createLanguagesCard(): View {
     val imported = column { setPadding(0, dp(4), 0, dp(4)) }
     importedDictionaries = imported
     refreshImportedDictionaries()
@@ -55,14 +55,20 @@ internal fun SettingsActivity.createDictionariesCard(): View {
         icon = R.drawable.ic_set_book,
         summary = R.string.page_dictionaries_summary,
         body = column {
+            addHeading(R.string.section_languages)
+            addLanguageRows(this)
+
+            addHeading(R.string.section_dictionaries)
             addGroup(switchRow(R.string.built_in_dictionary, R.string.built_in_dictionary_desc, LanguageSettings.BASE_DICT_ENABLED) {
                 reloadDictionaries()
             })
             addGroup(imported, actionButton(getString(R.string.import_dictionary)) { openFile(REQ_IMPORT_DICT) })
+
+            addHeading(R.string.learned_words_screen)
             addGroup(switchRow(R.string.contact_names, R.string.contact_names_desc, LanguageSettings.CONTACT_NAMES) { on ->
                 if (on && !ContactNames.canRead(context)) askForContacts() else reloadDictionaries()
             })
-            addGroup(*PersonalWordsSection(this@createDictionariesCard).also { personalWords = it }.rows)
+            addGroup(*PersonalWordsSection(this@createLanguagesCard).also { personalWords = it }.rows)
             addGroup(
                 subsectionTitle(getString(R.string.learned_words)),
                 subsectionSubtitle(getString(R.string.learned_words_desc)),

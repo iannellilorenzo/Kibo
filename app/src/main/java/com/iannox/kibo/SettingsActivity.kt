@@ -33,12 +33,16 @@ import com.iannox.kibo.settings.addTitle
 import com.iannox.kibo.settings.createAppearanceCard
 import com.iannox.kibo.settings.createClipboardCard
 import com.iannox.kibo.settings.createCorrectionCard
-import com.iannox.kibo.settings.createDictionariesCard
+import com.iannox.kibo.settings.createEmojiCard
 import com.iannox.kibo.settings.createFeedbackCard
+import com.iannox.kibo.settings.createGesturesCard
 import com.iannox.kibo.settings.createGlideCard
+import com.iannox.kibo.settings.createHelpersCard
+import com.iannox.kibo.settings.createLanguagesCard
 import com.iannox.kibo.settings.createLayoutCard
 import com.iannox.kibo.settings.createPreferencesCard
 import com.iannox.kibo.settings.createStatsCard
+import com.iannox.kibo.settings.createStickersCard
 import com.iannox.kibo.settings.createTestFooter
 import com.iannox.kibo.settings.createToolbarCustomizationCard
 import com.iannox.kibo.settings.exportSettingsTo
@@ -230,14 +234,23 @@ class SettingsActivity : Activity() {
         addView(setupCard)
         refreshSetupCard()
         val listAt = childCount
+        pages.startGroup(R.string.home_look)
         addView(createAppearanceCard())
-        addView(createToolbarCustomizationCard())
-        addView(createClipboardCard())
         addView(createLayoutCard())
+        addView(createToolbarCustomizationCard())
+        pages.startGroup(R.string.home_writing)
         addView(createCorrectionCard())
-        addView(createDictionariesCard())
         addView(createGlideCard())
+        addView(createLanguagesCard())
+        addView(createHelpersCard())
+        pages.startGroup(R.string.home_touch)
+        addView(createGesturesCard())
         addView(createFeedbackCard())
+        pages.startGroup(R.string.home_content)
+        addView(createEmojiCard())
+        addView(createStickersCard())
+        addView(createClipboardCard())
+        pages.startGroup(R.string.home_kibo)
         addView(createStatsCard())
         addView(createPreferencesCard())
         pages.addHomeTo(this, listAt)

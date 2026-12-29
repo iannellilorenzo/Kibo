@@ -1,0 +1,74 @@
+package com.iannox.kibo.settings
+
+import android.view.View
+import com.iannox.kibo.R
+import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
+import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.keyboard.KeyboardSettings
+import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.themes.ThemeSettings
+import com.iannox.kibo.ui.choiceSection
+import com.iannox.kibo.ui.colorSwatches
+import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.segmentedSelector
+import com.iannox.kibo.ui.setTreeEnabled
+import com.iannox.kibo.ui.subsectionSubtitle
+import com.iannox.kibo.ui.titledSection
+
+internal fun SettingsActivity.createEmojiCard(): View {
+    val rows = DependentRows()
+    val categoryHint = subsectionSubtitle()
+    val categorySwatches = colorSwatches(R.string.emoji_tab_color, EmojiSettings.EMOJI_TAB_COLOR)
+
+    fun refreshRows() {
+        val themed = ThemeSettings.everyThemeSetsAccent(this)
+        categoryHint.text = getString(if (themed) R.string.color_from_theme else R.string.emoji_tab_color_desc)
+        categorySwatches.setTreeEnabled(!themed)
+        rows.refresh()
+    }
+
+    return lockableCard(
+        title = R.string.page_emoji,
+        icon = R.drawable.ic_key_emoji,
+        summary = R.string.page_emoji_summary,
+        body = column {
+            addGroup(createEmojiKeySection())
+            addGroup(rows.ofSuggestionBar(this@createEmojiCard, switchRow(
+                R.string.emoji_suggestions, R.string.emoji_suggestions_desc, SuggestionSettings.EMOJI_SUGGESTIONS
+            )))
+
+            addHeading(R.string.section_panel)
+            addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
+            addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, EmojiSettings.EMOJI_MIX))
+            addGroup(createSkinToneSection())
+
+            addHeading(R.string.section_colors)
+            addGroup(titledSection(R.string.emoji_category_color, categoryHint, categorySwatches, bottomDp = 4))
+            addGroup(titledSection(
+                R.string.emoji_abc_key_color, R.string.emoji_abc_key_color_desc,
+                colorSwatches(R.string.abc_key_color, EmojiSettings.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
+                bottomDp = 4
+            ))
+        },
+        group = SettingsGroup.EMOJI,
+        refreshRows = ::refreshRows
+    )
+}
+
+private fun SettingsActivity.createEmojiKeySection() = choiceSection(
+    R.string.emoji_key, R.string.emoji_key_desc, KeyboardSettings.EMOJI_KEY_PLACEMENT,
+    KeyboardSettings.EMOJI_KEY_COMMA to R.string.emoji_key_comma,
+    KeyboardSettings.EMOJI_KEY_OWN to R.string.emoji_key_own,
+    KeyboardSettings.EMOJI_KEY_NONE to R.string.emoji_key_none
+)
+
+private fun SettingsActivity.createSkinToneSection() = titledSection(
+    R.string.default_skin_tone, R.string.default_skin_tone_desc,
+    segmentedSelector(
+        EmojiSettings.EMOJI_DEFAULT_TONE,
+        listOf("", "🏻", "🏼", "🏽", "🏾", "🏿").mapIndexed { tone, modifier -> tone to "👋$modifier" }
+    ),
+    bottomDp = 6
+)

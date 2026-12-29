@@ -6,7 +6,7 @@ import com.iannox.kibo.prefs.SettingsGroup
 
 /** Writing by swiping over the keys, and the trail it leaves. */
 internal object GlideSettings : SettingsArea() {
-    val GLIDE_TRAIL_WIDTH_PCT = int("glide_trail_width_pct", 100, 40..250, SettingsGroup.APPEARANCE)
+    val GLIDE_TRAIL_WIDTH_PCT = int("glide_trail_width_pct", 100, 40..250, SettingsGroup.GLIDE)
 
     val GLIDE_TYPING_ENABLED = bool("glide_typing_enabled", true, SettingsGroup.GLIDE)
 

@@ -455,7 +455,7 @@ class KeyboardView(
                     KeyboardTool.ONE_HANDED -> oneHanded.toggle()
                     // The service hears of the change, wherever it is made, and shows it.
                     KeyboardTool.INCOGNITO -> Incognito.toggle(context)
-                    KeyboardTool.SETTINGS -> SettingsActivity.open(context)
+                    KeyboardTool.SETTINGS -> SettingsActivity.open(context, panels.open.settingsPage)
                     else -> onServiceTool?.invoke(action)
                 }
             }

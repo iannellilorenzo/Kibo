@@ -24,7 +24,9 @@ import com.iannox.kibo.ui.uiColor
 internal fun SettingsActivity.createClipboardCard(): View {
     val rows = DependentRows()
     val body = column {
+        addHeading(R.string.section_copied)
         addClipRows(this, rows)
+        addHeading(R.string.section_kept)
         addKeepingRows(this)
     }
     return lockableCard(

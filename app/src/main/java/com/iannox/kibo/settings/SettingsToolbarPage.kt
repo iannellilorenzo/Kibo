@@ -68,6 +68,9 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
         addGroup(sharedRow)
         addGroup(overflow)
         addGroup(holdRow)
+        addGroup(sliderRow(R.string.bar_hold, R.string.bar_hold_desc, KeyboardSettings.BAR_HOLD_MS, "ms", step = 10))
+
+        addHeading(R.string.section_tools)
         addGroup(reorderHint, tools)
     }
     return lockableCard(

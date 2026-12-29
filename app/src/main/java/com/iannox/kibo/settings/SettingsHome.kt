@@ -26,6 +26,7 @@ import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.searchField
+import com.iannox.kibo.ui.sectionHeading
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
@@ -111,19 +112,25 @@ internal fun SettingsActivity.createSettingsSearchBar(onQuery: (String) -> Unit)
         layoutParams = fullWidth().apply { bottomMargin = dp(16) }
     }
 
-/** The home page's list of pages, one rounded group, as in Android's own settings. */
-internal fun SettingsActivity.createCategoryList(sections: List<SettingsSection>, onOpen: (SettingsSection) -> Unit) = column {
+/** The home page's list of pages, a rounded group under each title, as in Android's own settings. */
+internal fun SettingsActivity.createCategoryList(
+    groups: Map<Int, List<SettingsSection>>,
+    onOpen: (SettingsSection) -> Unit
+) = column {
     layoutParams = fullWidth().apply { bottomMargin = dp(16) }
-    for ((i, section) in sections.withIndex()) {
-        addView(createCategoryRow(section).apply {
-            background = rippleBackground(
-                if (i == 0) 26 else 6,
-                uiColor(R.color.key_bg),
-                if (i == sections.lastIndex) 26 else 6
-            )
-            layoutParams = fullWidth().apply { if (i > 0) topMargin = dp(2) }
-            setOnClickListener { onOpen(section) }
-        })
+    for ((title, sections) in groups) {
+        addView(sectionHeading(getString(title), isFirst = childCount == 0).apply { setPadding(dp(18), 0, dp(18), 0) })
+        for ((i, section) in sections.withIndex()) {
+            addView(createCategoryRow(section).apply {
+                background = rippleBackground(
+                    if (i == 0) 26 else 6,
+                    uiColor(R.color.key_bg),
+                    if (i == sections.lastIndex) 26 else 6
+                )
+                layoutParams = fullWidth().apply { if (i > 0) topMargin = dp(2) }
+                setOnClickListener { onOpen(section) }
+            })
+        }
     }
 }
 

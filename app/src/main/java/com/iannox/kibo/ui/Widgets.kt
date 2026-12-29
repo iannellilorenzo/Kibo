@@ -16,6 +16,7 @@ import com.iannox.kibo.R
 
 /** By which a search of the settings knows a [divider]. */
 internal const val DIVIDER_TAG = "divider"
+internal const val HEADING_TAG = "heading"
 
 internal fun Context.divider() = View(this).apply {
     tag = DIVIDER_TAG
@@ -26,6 +27,17 @@ internal fun Context.divider() = View(this).apply {
         bottomMargin = dp(12)
     }
 }
+
+/** Names the rows under it. */
+internal fun Context.sectionHeading(label: String, isFirst: Boolean) =
+    textView(label, 13.5f, Typeface.DEFAULT_BOLD, uiColor(R.color.key_enter_bg)) {
+        tag = HEADING_TAG
+        isAccessibilityHeading = true
+        layoutParams = fullWidth().apply {
+            topMargin = dp(if (isFirst) 0 else 28)
+            bottomMargin = dp(8)
+        }
+    }
 
 /** A title and what it is about over [content], for controls that need the whole width. */
 internal fun Context.titledSection(

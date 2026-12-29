@@ -41,19 +41,19 @@ internal object EmojiSettings : SettingsArea() {
     }
 
     /** Whether the [EmojiFavorites] are over the emoji grid. */
-    val EMOJI_FAVORITES_ROW = bool("emoji_favorites_row", true, SettingsGroup.LAYOUT)
+    val EMOJI_FAVORITES_ROW = bool("emoji_favorites_row", true, SettingsGroup.EMOJI)
 
     /** Whether two emoji can be put together into a sticker, on an [EmojiMixer]. */
-    val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.LAYOUT)
+    val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.EMOJI)
 
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
-    val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.LAYOUT)
+    val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.EMOJI)
 
     /** Background of the emoji panel's selected category; Material You themes take the wallpaper's accent. */
-    val EMOJI_TAB_COLOR = int("emoji_tab_color", SuggestionSettings.DEFAULT_SUGGESTION_ACCENT_COLOR, group = SettingsGroup.LAYOUT)
+    val EMOJI_TAB_COLOR = int("emoji_tab_color", SuggestionSettings.DEFAULT_SUGGESTION_ACCENT_COLOR, group = SettingsGroup.EMOJI)
 
     /** Background of the emoji panel's ABC key, dark in every theme so the way back stands out. */
-    val EMOJI_ABC_COLOR = int("emoji_abc_color", DEFAULT_EMOJI_ABC_COLOR, group = SettingsGroup.LAYOUT)
+    val EMOJI_ABC_COLOR = int("emoji_abc_color", DEFAULT_EMOJI_ABC_COLOR, group = SettingsGroup.EMOJI)
 
     init {
         kept(EmojiFavorites.KEY)

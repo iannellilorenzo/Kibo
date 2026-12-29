@@ -3,7 +3,6 @@ package com.iannox.kibo.ui
 import android.content.Context
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsArea
-import com.iannox.kibo.prefs.SettingsGroup
 
 /** Kibo's own screens. */
 internal object ScreenSettings : SettingsArea() {
@@ -15,7 +14,7 @@ internal object ScreenSettings : SettingsArea() {
     val APP_LANGUAGE = int("app_language", APP_LANGUAGE_SYSTEM, APP_LANGUAGE_SYSTEM..APP_LANGUAGE_ITALIAN, group = null)
 
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
-    val SETTINGS_AMOLED = bool("settings_amoled", false, SettingsGroup.APPEARANCE)
+    val SETTINGS_AMOLED = bool("settings_amoled", false, group = null)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

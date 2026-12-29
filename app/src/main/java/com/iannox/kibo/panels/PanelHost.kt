@@ -16,12 +16,14 @@ import com.iannox.kibo.themes.KeyboardPalette
 /** What takes the keys' place. One value, so two panels can never be open at once. */
 internal enum class Panel(
     /** What a screen reader calls it, null for the keys. */
-    val title: Int?
+    val title: Int?,
+    /** The page of the settings that is about it. */
+    val settingsPage: Int? = null
 ) {
     NONE(null),
-    CLIPBOARD(R.string.tool_clipboard),
-    EMOJI(R.string.emoji),
-    STICKERS(R.string.stickers),
+    CLIPBOARD(R.string.tool_clipboard, R.string.page_clipboard),
+    EMOJI(R.string.emoji, R.string.page_emoji),
+    STICKERS(R.string.stickers, R.string.page_stickers),
     SYMBOLS(R.string.tool_symbols),
     MORE_WORDS(R.string.more_words),
 

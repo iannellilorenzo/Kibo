@@ -13,9 +13,9 @@ internal object FeedbackSettings : SettingsArea() {
 
     val KEY_SOUND = bool("key_sound_enabled", false, SettingsGroup.FEEDBACK)
 
-    val BACKSPACE_CHAR_SPEED_MS = int("backspace_char_speed_ms", 45, 15..120, SettingsGroup.FEEDBACK)
+    val BACKSPACE_CHAR_SPEED_MS = int("backspace_char_speed_ms", 45, 15..120, SettingsGroup.GESTURES)
 
-    val BACKSPACE_BY_WORD = bool("backspace_by_word", false, SettingsGroup.FEEDBACK)
+    val BACKSPACE_BY_WORD = bool("backspace_by_word", false, SettingsGroup.GESTURES)
 
     // As in the engine's keyboard.rs.
     const val SWIPE_NOTHING = 0
@@ -27,24 +27,24 @@ internal object FeedbackSettings : SettingsArea() {
         "backspace_swipe",
         SWIPE_MARKS_WORDS,
         SWIPE_NOTHING..SWIPE_MARKS_WORDS,
-        SettingsGroup.FEEDBACK,
+        SettingsGroup.GESTURES,
         onChange = { context, _ -> EngineSettings.sync(context) }
     )
 
-    val BACKSPACE_WORD_SPEED_MS = int("backspace_word_speed_ms", 90, 40..250, SettingsGroup.FEEDBACK)
+    val BACKSPACE_WORD_SPEED_MS = int("backspace_word_speed_ms", 90, 40..250, SettingsGroup.GESTURES)
 
     /** How far the cursor goes for a finger on the [KeysTrackpad]. */
-    val TRACKPAD_SPEED_PCT = int("trackpad_speed_pct", 100, 50..250, SettingsGroup.FEEDBACK)
+    val TRACKPAD_SPEED_PCT = int("trackpad_speed_pct", 100, 50..250, SettingsGroup.GESTURES)
 
     /** Whether a finger that slides from ?123 to a symbol writes it and goes back to the letters: see [KeySlide]. */
-    val SLIDE_SYMBOLS = bool("slide_symbols", true, SettingsGroup.FEEDBACK)
+    val SLIDE_SYMBOLS = bool("slide_symbols", true, SettingsGroup.GESTURES)
 
     /** Whether one that slides from Shift to a letter writes it as a capital. */
-    val SLIDE_SHIFT = bool("slide_shift", true, SettingsGroup.FEEDBACK)
+    val SLIDE_SHIFT = bool("slide_shift", true, SettingsGroup.GESTURES)
 
-    val LONG_PRESS_DELAY_MS = int("long_press_delay_ms", 220, 50..300, SettingsGroup.FEEDBACK)
+    val LONG_PRESS_DELAY_MS = int("long_press_delay_ms", 220, 50..300, SettingsGroup.GESTURES)
 
-    val NUMPAD_LONG_PRESS_MS = int("numpad_long_press_ms", 280, 100..600, SettingsGroup.FEEDBACK)
+    val NUMPAD_LONG_PRESS_MS = int("numpad_long_press_ms", 280, 100..600, SettingsGroup.GESTURES)
 
     val HAPTIC_ENABLED = bool("haptic_enabled", true, SettingsGroup.FEEDBACK)
 
@@ -55,6 +55,6 @@ internal object FeedbackSettings : SettingsArea() {
     val HAPTIC_MUTE_SILENT = bool("haptic_mute_silent", true, SettingsGroup.FEEDBACK)
 
     init {
-        kept(KeyGestures.KEY, SettingsGroup.FEEDBACK)
+        kept(KeyGestures.KEY, SettingsGroup.GESTURES)
     }
 }

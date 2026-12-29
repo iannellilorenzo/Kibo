@@ -11,6 +11,7 @@ import android.widget.PopupWindow
 import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.cardTitle
@@ -37,6 +38,10 @@ internal class DependentRows {
     private val rules = ArrayList<Pair<View, () -> Boolean>>()
 
     fun <V : View> add(row: V, applies: () -> Boolean): V = row.also { rules += it to applies }
+
+    /** [row] is of no use without the suggestion bar. */
+    fun <V : View> ofSuggestionBar(page: SettingsActivity, row: V, applies: () -> Boolean = { true }) =
+        add(row) { SuggestionSettings.SUGGESTIONS_ENABLED.get(page) && applies() }
 
     fun refresh() {
         for ((row, applies) in rules) row.setTreeEnabled(applies())

@@ -19,19 +19,19 @@ internal object WritingSettings : SettingsArea() {
     val LISTS = int("lists", LISTS_NUMBERS_TOO, LISTS_NEVER..LISTS_NUMBERS_TOO, SettingsGroup.TYPING)
 
     /** Which buttons of [TextLines] selected lines get. */
-    val LINES = TextLines.Action.entries.associateWith { bool("lines_${it.name.lowercase()}", true, SettingsGroup.TYPING) }
+    val LINES = TextLines.Action.entries.associateWith { bool("lines_${it.name.lowercase()}", true, SettingsGroup.HELPERS) }
 
     /** Whether selected text gets buttons for bold, italic and strikethrough, where [TextFormat] knows the app. */
-    val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.TYPING)
+    val QUICK_FORMAT = bool("quick_format", true, SettingsGroup.HELPERS)
 
     /** Whether selected text can be put in letters of [FancyText]. */
-    val FANCY_TEXT = bool("fancy_text", true, SettingsGroup.TYPING)
+    val FANCY_TEXT = bool("fancy_text", true, SettingsGroup.HELPERS)
 
     /** Whether text an app lost or emptied can be put back, see [TextRecovery]. */
     val TEXT_RECOVERY = bool("text_recovery", true, SettingsGroup.TYPING)
 
     /** Whether Shift, pressed on a word, offers it in another case in the suggestion bar. */
-    val SHIFT_WORD_CASE = bool("shift_word_case", true, SettingsGroup.TYPING)
+    val SHIFT_WORD_CASE = bool("shift_word_case", true, SettingsGroup.HELPERS)
 
     private val KEY_AUTO_PAIRS = kept("auto_pairs", SettingsGroup.TYPING)
 

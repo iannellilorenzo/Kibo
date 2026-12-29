@@ -4,7 +4,6 @@ import android.content.Context
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsArea
-import com.iannox.kibo.prefs.SettingsGroup
 
 /** Which languages are written in, and with which words. */
 internal object LanguageSettings : SettingsArea() {
@@ -25,12 +24,12 @@ internal object LanguageSettings : SettingsArea() {
         "languages_together",
         0,
         0..KrustBridge.LANG_MASK_ALL,
-        SettingsGroup.TYPING,
+        group = null,
         onChange = { context, _ -> syncLanguages(context) }
     )
 
     /** Whether switching language in an app keeps it for that app alone. */
-    val LANGUAGE_PER_APP = bool("language_per_app", false, SettingsGroup.TYPING) { context, on ->
+    val LANGUAGE_PER_APP = bool("language_per_app", false, group = null) { context, on ->
         if (on) AppLanguages.setElsewhere(context, getActiveLanguage(context))
     }
 

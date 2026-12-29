@@ -15,6 +15,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.ui.DIVIDER_TAG
+import com.iannox.kibo.ui.HEADING_TAG
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.words.Languages
 import java.util.Locale
@@ -35,6 +36,8 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     }
 
     private val sections = ArrayList<SettingsSection>()
+    // The home page lists them under these titles.
+    private val groups = LinkedHashMap<Int, MutableList<SettingsSection>>()
     // Visibility each view had before the search hid it, restored when the query changes.
     val hiddenBySearch = HashMap<View, Int>()
     // The header, setup card, search bar and category list: the home page around the pages.
@@ -50,14 +53,20 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     /** The title resource of the page on screen, 0 on the home page. */
     val openTitle get() = openSection?.title ?: 0
 
+    /** The pages added from now on are listed under [title]. */
+    fun startGroup(title: Int) {
+        groups[title] = ArrayList()
+    }
+
     fun add(section: SettingsSection) {
         sections.add(section)
+        groups.values.last().add(section)
     }
 
     /** Puts the search and the list of the pages added so far in [container], at [index], below the home page's header. */
     fun addHomeTo(container: ViewGroup, index: Int) {
         container.addView(searchBar, index)
-        categoryList = activity.createCategoryList(sections) { show(it) }
+        categoryList = activity.createCategoryList(groups) { show(it) }
         container.addView(categoryList, index + 1)
         homeViews = (0..index + 1).map(container::getChildAt)
         show(null, animate = false)
@@ -147,11 +156,12 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         }
     }
 
-    /** Hides every row whose text does not contain all query words; a matching card title keeps its card. */
+    /** Hides every row whose text does not contain all query words; a page with them in its title stays whole, before the others. */
     private fun search(query: String) {
         for ((view, visibility) in hiddenBySearch) view.visibility = visibility
         hiddenBySearch.clear()
         if (query.isBlank()) {
+            arrange(sections)
             show(null)
             return
         }
@@ -164,17 +174,29 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
             view.visibility = View.GONE
         }
         val wanted = SettingsQuery(query)
-        for (section in sections) {
-            if (wanted.matches(activity.getString(section.title))) continue
+        val (named, others) = sections.partition { wanted.matches(activity.getString(it.title)) }
+        arrange(named + others)
+        for (section in others) {
             var anyVisible = false
             for (i in 0 until section.body.childCount) {
                 val row = section.body.getChildAt(i)
                 if (row.visibility == View.GONE) continue
-                if (row.tag == DIVIDER_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
+                if (row.tag == DIVIDER_TAG || row.tag == HEADING_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
             }
             if (!anyVisible) hide(section.card)
         }
         scroll.scrollTo(0, 0)
+    }
+
+    /** Puts the pages on screen in the order of [wanted]. */
+    private fun arrange(wanted: List<SettingsSection>) {
+        val container = categoryList.parent as ViewGroup
+        val first = container.indexOfChild(categoryList) + 1
+        for ((i, section) in wanted.withIndex()) {
+            if (container.getChildAt(first + i) === section.card) continue
+            container.removeView(section.card)
+            container.addView(section.card, first + i)
+        }
     }
 
     private fun collectText(view: View): String = when (view) {

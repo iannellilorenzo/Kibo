@@ -10,27 +10,27 @@ import com.iannox.kibo.stickers.editor.StickerMakerActivity
 internal object StickerSettings : SettingsArea() {
     const val STICKERS_MOST_USED = 0
     const val STICKERS_LAST_USED = 1
-    val STICKER_ORDER = int("sticker_order", STICKERS_MOST_USED, STICKERS_MOST_USED..STICKERS_LAST_USED, SettingsGroup.LAYOUT)
+    val STICKER_ORDER = int("sticker_order", STICKERS_MOST_USED, STICKERS_MOST_USED..STICKERS_LAST_USED, SettingsGroup.STICKERS)
 
     /** Whether a single picture picked for a sticker opens [StickerMakerActivity], to change it. */
-    val STICKER_TEXT = bool("sticker_text", true, SettingsGroup.LAYOUT)
+    val STICKER_TEXT = bool("sticker_text", true, SettingsGroup.STICKERS)
 
     /** The same for many picked together, all changed in the same way. */
-    val STICKER_MANY = bool("sticker_many", true, SettingsGroup.LAYOUT)
+    val STICKER_MANY = bool("sticker_many", true, SettingsGroup.STICKERS)
 
     /** Whether other apps can share pictures to Kibo. */
-    val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.LAYOUT) { context, _ -> StickerSharing.sync(context) }
+    val STICKER_SHARE = bool("sticker_share", true, SettingsGroup.STICKERS) { context, _ -> StickerSharing.sync(context) }
 
     /** Whether [StickerProjects] are kept, to open a sticker again as it was being made. */
-    val STICKER_PROJECTS = bool("sticker_projects", true, SettingsGroup.LAYOUT)
+    val STICKER_PROJECTS = bool("sticker_projects", true, SettingsGroup.STICKERS)
 
     /** Whether the file of all the stickers has the [StickerTemplates] too, and those the photos and videos in them. Picked as it is saved. */
     val BACKUP_TEMPLATES = bool("backup_templates", true, group = null)
     val BACKUP_TEMPLATE_PHOTOS = bool("backup_template_photos", true, group = null)
 
     /** Whether a sticker with a sound is sent as the video that has it. */
-    val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.LAYOUT)
+    val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.STICKERS)
 
     /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
-    val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.LAYOUT)
+    val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.STICKERS)
 }

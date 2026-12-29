@@ -19,13 +19,13 @@ internal object SuggestionSettings : SettingsArea() {
     val INLINE_AUTOFILL = bool("inline_autofill", true, SettingsGroup.TYPING)
 
     /** Whether a word that names an emoji offers it in the suggestion bar. */
-    val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.TYPING)
+    val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.EMOJI)
 
     /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
-    val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.TYPING)
+    val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.STICKERS)
 
     /** Whether such a sticker goes in place of its word, when nothing else is written. */
-    val STICKER_REPLACES_WORD = bool("sticker_replaces_word", true, SettingsGroup.TYPING)
+    val STICKER_REPLACES_WORD = bool("sticker_replaces_word", true, SettingsGroup.STICKERS)
 
     const val SUGGESTION_HIGHLIGHT_BOLD = 0
     const val SUGGESTION_HIGHLIGHT_ACCENT = 1

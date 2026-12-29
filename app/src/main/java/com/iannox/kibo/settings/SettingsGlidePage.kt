@@ -20,7 +20,11 @@ internal fun SettingsActivity.createGlideCard(): View {
 
     val body = column {
         addGroup(switchRow(R.string.page_glide, R.string.glide_typing_desc, GlideSettings.GLIDE_TYPING_ENABLED) { trail.refresh() })
+
+        addHeading(R.string.section_trail)
         addGroup(trail.view)
+
+        addHeading(R.string.section_tuning)
         addGroup(
             switchRow(R.string.record_swipes, R.string.record_swipes_desc, LearningSettings.GLIDE_RECORDING),
             swipesRecorded,

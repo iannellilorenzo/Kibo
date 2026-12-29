@@ -119,7 +119,8 @@ one each sentence is in. It can also remember a language for each app.
   it to put them in the order you want, and pinned clips can stay forever, if you say so: all of them, those in a folder,
   or just one, which can also last an hour, a day or a week.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
-- **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
+- **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was. A pinned
+  one can be corrected for good, and keeps its place, name, folder and duration.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
 - **Retouch:** hold a picture in the clipboard to crop it, cover what is private, and add arrows, lines and words before
   you send it. What is cropped or covered is not in the new picture, and the original stays as it was. Leave halfway and your
@@ -225,6 +226,9 @@ interface is in English and Italian.
   confirm it. Backups leave the clipboard out, except for the pinned
   clips you tick one by one, and never include recorded swipes. With a password of yours,
   the whole file is encrypted (AES-256-GCM).
+- **Backups by themselves, where you want them.** If you turn them on, Kibo saves a copy of the settings
+  in a folder you choose, every day, week or month, only when something changed, and keeps the last ones. It reaches
+  no other folder.
 
 ## Install
 

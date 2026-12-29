@@ -52,6 +52,7 @@ import com.iannox.kibo.settings.importDictionaryFrom
 import com.iannox.kibo.settings.importPersonalWordsFrom
 import com.iannox.kibo.settings.importSettingsFrom
 import com.iannox.kibo.settings.importStickersFrom
+import com.iannox.kibo.settings.onBackupFolderPicked
 import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshSetupCard
 import com.iannox.kibo.settings.reloadDictionaries
@@ -93,6 +94,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_IMPORT_STICKERS = 214
         private const val REQUEST_MEDIA_PERMISSION = 209
         private const val REQUEST_CONTACTS_PERMISSION = 215
+        private const val REQ_BACKUP_FOLDER = 216
 
         /** Plain "w" may leave the end of a longer file in place. */
         internal const val OVERWRITE = "wt"
@@ -356,9 +358,12 @@ class SettingsActivity : Activity() {
     internal fun createFile(name: String, type: String, request: Int) =
         pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType(type).putExtra(Intent.EXTRA_TITLE, name), request)
 
+    private fun pickFile(picker: Intent, request: Int) = pick(picker.addCategory(Intent.CATEGORY_OPENABLE), request)
+
+    internal fun pickBackupFolder() = pick(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_BACKUP_FOLDER)
+
     @Suppress("DEPRECATION")
-    private fun pickFile(picker: Intent, request: Int) =
-        startActivityForResult(picker.addCategory(Intent.CATEGORY_OPENABLE), request)
+    private fun pick(picker: Intent, request: Int) = startActivityForResult(picker, request)
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -369,6 +374,7 @@ class SettingsActivity : Activity() {
         when (requestCode) {
             REQ_EXPORT_SETTINGS -> exportSettingsTo(uri)
             REQ_IMPORT_SETTINGS -> importSettingsFrom(uri)
+            REQ_BACKUP_FOLDER -> onBackupFolderPicked(uri)
             REQ_THEME_PHOTO -> themeSection?.onPhotoPicked(uri)
             REQ_THEME_FILE -> themeSection?.onFilePicked(uri, asked = true)
             REQ_FONT -> fontSection?.onFilePicked(uri)

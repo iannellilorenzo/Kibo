@@ -12,6 +12,7 @@ import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.qr.QrSettings
+import com.iannox.kibo.settings.BackupSettings
 import com.iannox.kibo.settings.SettingsBackup
 import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.stickers.editor.MakerSettings
@@ -48,6 +49,7 @@ object KiboPrefs {
         QrSettings,
         RetouchSettings,
         ScreenSettings,
+        BackupSettings,
         Incognito
     )
 

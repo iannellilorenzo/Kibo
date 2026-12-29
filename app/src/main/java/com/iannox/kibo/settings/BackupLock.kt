@@ -18,8 +18,32 @@ internal class BackupLock private constructor(private val salt: ByteArray, priva
     /** What was locked, or null if the [password] is another. Slow on purpose: not for the main thread. */
     fun open(password: String): String? = orNull {
         Cipher.getInstance(CIPHER).run {
-            init(Cipher.DECRYPT_MODE, keyOf(password, salt, rounds), GCMParameterSpec(TAG_BITS, nonce))
+            init(Cipher.DECRYPT_MODE, Key.of(password, salt, rounds).secret, GCMParameterSpec(TAG_BITS, nonce))
             doFinal(sealed).toString(Charsets.UTF_8)
+        }
+    }
+
+    /** What a password comes to. Backups made with nobody there to write it need this, which does not tell it. */
+    class Key private constructor(val salt: ByteArray, val rounds: Int, val secret: SecretKeySpec) {
+
+        fun stored(): String = listOf(rounds.toString(), text(salt), text(secret.encoded)).joinToString(SEP)
+
+        companion object {
+            private const val SEP = ":"
+
+            /** Slow on purpose: not for the main thread. */
+            fun of(password: String, salt: ByteArray = ByteArray(16).also(SecureRandom()::nextBytes), rounds: Int = ROUNDS): Key {
+                // Another keyboard may write an accent as a sign of its own.
+                val written = Normalizer.normalize(password, Normalizer.Form.NFC).toCharArray()
+                val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(written, salt, rounds, 256))
+                return Key(salt, rounds, SecretKeySpec(key.encoded, "AES"))
+            }
+
+            /** One that was [stored]. */
+            fun from(stored: String): Key? = orNull {
+                val (rounds, salt, secret) = stored.split(SEP)
+                Key(bytes(salt), rounds.toInt(), SecretKeySpec(bytes(secret), "AES"))
+            }
         }
     }
 
@@ -33,15 +57,16 @@ internal class BackupLock private constructor(private val salt: ByteArray, priva
         // A file made to hang the phone may ask for more.
         private const val MAX_ROUNDS = 5_000_000
 
+        private fun text(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
+        private fun bytes(text: String) = Base64.getDecoder().decode(text)
+
         /** Not for the main thread. */
-        fun lock(backup: String, password: String): String {
-            val salt = ByteArray(16).also(SecureRandom()::nextBytes)
-            val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, keyOf(password, salt, ROUNDS)) }
+        fun lock(backup: String, key: Key): String {
+            val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key.secret) }
             val sealed = cipher.doFinal(backup.toByteArray())
-            fun text(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
             return JSONObject()
                 .put("format", FORMAT).put("version", 1)
-                .put("rounds", ROUNDS).put("salt", text(salt)).put("nonce", text(cipher.iv)).put("data", text(sealed))
+                .put("rounds", key.rounds).put("salt", text(key.salt)).put("nonce", text(cipher.iv)).put("data", text(sealed))
                 .toString(2)
         }
 
@@ -54,19 +79,12 @@ internal class BackupLock private constructor(private val salt: ByteArray, priva
             }
             val rounds = root.optInt("rounds")
             if (root.optString("format") != FORMAT || rounds !in 1..MAX_ROUNDS) return null
-            fun bytes(key: String) = Base64.getDecoder().decode(root.optString(key))
+            fun field(key: String) = bytes(root.optString(key))
             return try {
-                BackupLock(bytes("salt"), bytes("nonce"), rounds, bytes("data"))
+                BackupLock(field("salt"), field("nonce"), rounds, field("data"))
             } catch (_: IllegalArgumentException) {
                 null
             }
-        }
-
-        private fun keyOf(password: String, salt: ByteArray, rounds: Int): SecretKeySpec {
-            // Another keyboard may write an accent as a sign of its own.
-            val written = Normalizer.normalize(password, Normalizer.Form.NFC).toCharArray()
-            val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(written, salt, rounds, 256))
-            return SecretKeySpec(key.encoded, "AES")
         }
     }
 }

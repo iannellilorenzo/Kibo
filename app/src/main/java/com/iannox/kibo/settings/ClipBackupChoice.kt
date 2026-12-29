@@ -15,7 +15,6 @@ import com.iannox.kibo.clipboard.ClipFolder
 import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.KiboClipboardProvider
-import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.Thumbnails
 import com.iannox.kibo.ui.checkBox
 import com.iannox.kibo.ui.column
@@ -32,11 +31,11 @@ import com.iannox.kibo.ui.uiColor
 private const val SHOWN_CHARS = 80
 
 /** Asks which of the [pinned] clips the backup carries, a folder at once or one by one. Those of the last time are ticked. */
-internal fun SettingsActivity.askClipsToExport(pinned: List<ClipboardHistory.Entry>, onChosen: () -> Unit) {
+internal fun SettingsActivity.askClipsToExport(pinned: List<ClipboardHistory.Entry>, confirm: Int, onChosen: () -> Unit) {
     val chosen = pinned.filter { it.inBackup }.mapTo(HashSet()) { it.id }
     val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(this), pinned.size)
     val byFolder = pinned.groupBy { it.folder }
-    val risk = if (ScreenSettings.BACKUP_LOCKED.get(this)) R.string.backup_clips_locked else R.string.backup_clips_readable
+    val risk = if (BackupSettings.BACKUP_LOCKED.get(this)) R.string.backup_clips_locked else R.string.backup_clips_readable
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.backup_clips))
         .setView(ScrollView(this).apply {
@@ -48,7 +47,7 @@ internal fun SettingsActivity.askClipsToExport(pinned: List<ClipboardHistory.Ent
                 }
             })
         })
-        .setPositiveButton(getString(if (ScreenSettings.BACKUP_LOCKED.get(this)) R.string.enter_next else R.string.choose_file)) { _, _ ->
+        .setPositiveButton(getString(confirm)) { _, _ ->
             ClipboardHistory.chooseForBackup(this, chosen)
             onChosen()
         }

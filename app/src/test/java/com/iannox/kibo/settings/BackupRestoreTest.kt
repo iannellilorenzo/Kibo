@@ -352,10 +352,10 @@ class BackupRestoreTest {
         ClipboardHistory.chooseForBackup(context, setOf(pin("the password")))
         val backup = export()
         assertNull("not locked", BackupLock.of(backup))
-        val locked = BackupLock.lock(backup, "perché no? 🔑")
+        val locked = BackupLock.lock(backup, BackupLock.Key.of("perché no? 🔑"))
         for (left in listOf("the password", "values", "clips")) assertFalse(left, left in locked)
         assertNull("no older Kibo takes it for one of its own", import(locked))
-        assertNotEquals("never the same twice", locked, BackupLock.lock(backup, "perché no? 🔑"))
+        assertNotEquals("never the same twice", locked, BackupLock.lock(backup, BackupLock.Key.of("perché no? 🔑")))
         val lock = BackupLock.of(locked)!!
         assertNull(lock.open("perche no? 🔑"))
         assertNull(lock.open(""))

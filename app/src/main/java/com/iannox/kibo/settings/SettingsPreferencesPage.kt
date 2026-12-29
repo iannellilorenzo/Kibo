@@ -29,6 +29,11 @@ import com.iannox.kibo.words.KiboDictionaryLoader
  */
 internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false, false)
 
+/** The names of those choices. */
+internal val BACKUP_PARTS = listOf(
+    R.string.personal_dictionary_and_shortcuts, R.string.imported_dictionaries, R.string.learned_removed_held_words, R.string.backup_clips
+)
+
 internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
     key = "PREFERENCES",
     title = R.string.page_preferences,
@@ -48,7 +53,8 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
         addGroup(createIncognitoAppsRow())
 
         addHeading(R.string.backup_title)
-        addGroup(createBackupSection(), switchRow(R.string.backup_locked, R.string.backup_locked_desc, ScreenSettings.BACKUP_LOCKED))
+        addGroup(createBackupSection(), switchRow(R.string.backup_locked, getString(R.string.backup_locked_desc), BackupSettings.BACKUP_LOCKED, store = ::lockBackups))
+        addGroup(*createAutoBackupRows())
         addGroup(tapRow(R.string.sticker_backup, { getString(R.string.sticker_backup_elsewhere) }) { pages.open(R.string.page_stickers) })
     }
 )
@@ -76,37 +82,38 @@ private fun SettingsActivity.createBackupSection() = titledSection(
 )
 
 private fun SettingsActivity.askWhatToExport() {
-    val pinned = ClipboardHistory.entries(this).filter { it.pinned }
     val choices = DEFAULT_BACKUP_CHOICES
     // Those chosen the last time are the ones to go again.
-    choices[3] = pinned.any { it.inBackup }
-    val names = listOfNotNull(
-        getString(R.string.personal_dictionary_and_shortcuts),
-        getString(R.string.imported_dictionaries),
-        getString(R.string.learned_removed_held_words),
-        getString(R.string.backup_clips).takeIf { pinned.isNotEmpty() }
-    ).toTypedArray()
-    fun export() {
-        backupChoices = choices
+    choices[3] = ClipboardHistory.entries(this).any { it.pinned && it.inBackup }
+    val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
+    askWhatToInclude(choices, if (isLocked) R.string.enter_next else R.string.choose_file) {
+        backupChoices = it
         fun chooseFile() = createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
-        if (!ScreenSettings.BACKUP_LOCKED.get(this)) return chooseFile()
-        askNewPassword {
-            backupPassword = it
+        if (isLocked) askNewPassword(R.string.choose_file) { password ->
+            backupPassword = password
             chooseFile()
-        }
+        } else chooseFile()
     }
+}
+
+/** Asks what goes with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after. */
+internal fun SettingsActivity.askWhatToInclude(choices: BooleanArray, confirm: Int, onChosen: (BooleanArray) -> Unit) {
+    val pinned = ClipboardHistory.entries(this).filter { it.pinned }
+    val names = BACKUP_PARTS.map(::getString)
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
-        .setMultiChoiceItems(names, choices) { _, which, isChecked -> choices[which] = isChecked }
-        .setPositiveButton(getString(R.string.enter_next)) { _, _ -> if (choices[3]) askClipsToExport(pinned, onChosen = ::export) else export() }
+        .setMultiChoiceItems((if (pinned.isEmpty()) names.dropLast(1) else names).toTypedArray(), choices) { _, which, isChecked -> choices[which] = isChecked }
+        .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
+            if (choices[3] && pinned.isNotEmpty()) askClipsToExport(pinned, confirm) { onChosen(choices) } else onChosen(choices)
+        }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
 internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
-    if (!ScreenSettings.BACKUP_LOCKED.get(this)) return writeBackup(uri, null)
+    if (!BackupSettings.BACKUP_LOCKED.get(this)) return writeBackup(uri, null)
     // Gone if the screen was rebuilt behind the file picker: better asked again than written on the disk.
-    val password = backupPassword ?: return askNewPassword { writeBackup(uri, it) }
+    val password = backupPassword ?: return askNewPassword(R.string.export_settings) { writeBackup(uri, it) }
     backupPassword = null
     writeBackup(uri, password)
 }
@@ -115,7 +122,7 @@ private fun SettingsActivity.writeBackup(uri: Uri, password: String?) {
     val (withWords, withDictionaries, withLearned, withClips) = backupChoices.toList()
     inBackground({
         val backup = SettingsBackup.export(this, withWords, withDictionaries, withLearned, withClips)
-        val written = if (password == null) backup else BackupLock.lock(backup, password)
+        val written = if (password == null) backup else BackupLock.lock(backup, BackupLock.Key.of(password))
         contentResolver.openOutputStream(uri, OVERWRITE)?.use { it.write(written.toByteArray()) }
     }) { noticeSaved(it != null, getString(R.string.settings_exported)) }
 }

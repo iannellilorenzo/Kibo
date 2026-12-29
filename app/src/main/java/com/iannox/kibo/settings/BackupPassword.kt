@@ -20,11 +20,11 @@ import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.startWriting
 
-/** Asks, twice, for the password to lock a backup with. */
-internal fun SettingsActivity.askNewPassword(onChosen: (String) -> Unit) {
+/** Asks, twice, for the password to lock a backup with; [confirm] says what comes after. */
+internal fun SettingsActivity.askNewPassword(confirm: Int, onChosen: (String) -> Unit) {
     val first = passwordField(R.string.backup_password, EditorInfo.IME_ACTION_NEXT)
     val second = passwordField(R.string.backup_password_again, EditorInfo.IME_ACTION_DONE)
-    PasswordDialog(this, R.string.backup_password_desc, R.string.choose_file, listOf(first, second)) { dialog ->
+    PasswordDialog(this, R.string.backup_password_desc, confirm, listOf(first, second)) { dialog ->
         val password = first.text.toString()
         when {
             password.length < BackupLock.MIN_LENGTH -> dialog.tell(getString(R.string.backup_password_short, BackupLock.MIN_LENGTH))

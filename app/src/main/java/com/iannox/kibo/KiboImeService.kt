@@ -33,6 +33,7 @@ import com.iannox.kibo.pictures.PictureSender
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.PerApp
+import com.iannox.kibo.settings.AutoBackup
 import com.iannox.kibo.themes.ThemeHours
 import com.iannox.kibo.ui.AppLanguage
 import com.iannox.kibo.ui.HandlerTimer
@@ -468,6 +469,7 @@ class KiboImeService : InputMethodService() {
         keyboardView?.resetTransientModes()
         GlideTuner.retuneIfDue(this)
         ContactNames.reloadIfChanged(applicationContext)
+        AutoBackup.runIfDue(this)
     }
 
     private fun perform(command: EditorCommand): Boolean = connection?.let { commands.perform(it, command) } ?: false

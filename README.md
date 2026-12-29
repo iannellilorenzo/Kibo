@@ -109,7 +109,8 @@ one each sentence is in. It can also remember a language for each app.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
   Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
-  pinned, such as an address or an email, and the suggestion bar offers all of it.
+  pinned, such as an address or an email, and the suggestion bar offers all of it. Hold a text you just copied, in the bar,
+  to pin it or put it in a folder on the spot.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
 - **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
@@ -188,8 +189,8 @@ particles, as light or as strong as you like.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
 symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode, a floating keyboard to drag where you want, a split
-layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, whose
-space takes you straight back to the letters.
+layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, with the
+signs you choose beside the digits and a space that takes you straight back to the letters.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. They are searchable, and can be

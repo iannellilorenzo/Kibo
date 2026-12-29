@@ -19,18 +19,25 @@ internal class Thumbnails(private val folder: File, kept: Int, private val forWi
 
     /** A screenshot takes tens of milliseconds to decode: the first time, [view] fills in a moment later. */
     fun show(fileName: String, view: ImageView) {
+        view.tag = fileName
         val cached = cache.get(fileName)
         if (cached != null) {
             view.setImageBitmap(cached)
             return
         }
         decoder.execute {
+            if (view.tag != fileName) return@execute
             // A rebuilt list asks again for what it was still waiting for.
             val bitmap = cache.get(fileName)
                 ?: decode(fileName)?.also { cache.put(fileName, it) }
                 ?: return@execute
-            mainThread.post { view.setImageBitmap(bitmap) }
+            mainThread.post { if (view.tag == fileName) view.setImageBitmap(bitmap) }
         }
+    }
+
+    /** What [view] still waits for would keep waiting those that came after it. */
+    fun forget(view: ImageView) {
+        view.tag = null
     }
 
     private fun decode(fileName: String): Bitmap? {

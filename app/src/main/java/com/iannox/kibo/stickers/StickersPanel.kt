@@ -36,6 +36,7 @@ import com.iannox.kibo.stickers.editor.DrawingSheet
 import com.iannox.kibo.stickers.editor.MakerSource
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.NearGrid
 import com.iannox.kibo.ui.Thumbnails
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.column
@@ -77,12 +78,12 @@ internal class StickersPanel(private val host: PanelHost) {
     private val draftFaces = Thumbnails(StickerDrafts.folder(context), StickerSettings.STICKER_DRAFTS.max)
     private var content: FrameLayout? = null
     private var bar: FrameLayout? = null
+    private var heightPx = 0
     private var mode: Mode = Mode.Browsing
     private val sheet = DrawingSheet(host)
 
-    /** Those on show, by the file name of their sticker. */
-    private val tiles = LinkedHashMap<String, FrameLayout>()
-    private val draftTiles = LinkedHashMap<String, FrameLayout>()
+    /** Those near sight, by the file name of their sticker or by their draft. */
+    private val tiles = HashMap<String, FrameLayout>()
 
     /**
      * Only out of sight, until there is no time left to have them back: with their files, their folder, sound,
@@ -108,6 +109,7 @@ internal class StickersPanel(private val host: PanelHost) {
     fun build(totalHeightPx: Int): View {
         // A drawing left halfway is still there.
         if (mode !is Mode.Drawing || sheet.isEmpty || !StickerSettings.STICKER_DRAW.get(context)) mode = Mode.Browsing
+        heightPx = totalHeightPx
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
         fill()
@@ -148,8 +150,12 @@ internal class StickersPanel(private val host: PanelHost) {
     fun detach() {
         content = null
         bar = null
+        forgetTiles()
+    }
+
+    private fun forgetTiles() {
+        for (tile in tiles.values) thumbnails.forget(tile.picture)
         tiles.clear()
-        draftTiles.clear()
     }
 
     /** Later: what asks is among what is replaced, and is still handling its touch. */
@@ -158,13 +164,17 @@ internal class StickersPanel(private val host: PanelHost) {
         content?.post(::fill)
     }
 
-    /** Leaves the stickers where they are: made anew they would scroll back, and read hundreds of pictures again. */
+    /** Leaves the stickers where they are: made anew they would scroll back. */
     private fun keepStickersIn(next: Mode) {
         mode = next
-        val chosen = (next as? Mode.Choosing)?.chosen.orEmpty()
-        for ((name, tile) in tiles) tile.showChosen(name in chosen)
-        for ((draft, tile) in draftTiles) tile.showChosen(draft == (next as? Mode.Discarding)?.draft)
+        for ((name, tile) in tiles) tile.showChosen(isChosen(name))
         bar?.post(::fillBar)
+    }
+
+    private fun isChosen(name: String) = when (val mode = mode) {
+        is Mode.Choosing -> name in mode.chosen
+        is Mode.Discarding -> name == mode.draft
+        else -> false
     }
 
     private fun show(folder: Int) {
@@ -176,12 +186,15 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun fill() {
         val content = content ?: return
         val mode = mode
-        tiles.clear()
-        draftTiles.clear()
+        forgetTiles()
         content.removeAllViews()
-        content.addView(if (mode is Mode.Drawing) sheet.build() else ScrollView(context).apply {
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(if (mode is Mode.PickingEmoji) emojiGrid(mode) else stickerGrid())
+        content.addView(when (mode) {
+            is Mode.Drawing -> sheet.build()
+            is Mode.PickingEmoji -> ScrollView(context).apply {
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(emojiGrid(mode))
+            }
+            else -> stickerGrid()
         })
         fillBar()
     }
@@ -214,30 +227,42 @@ internal class StickersPanel(private val host: PanelHost) {
         addView(middle, stretched(MATCH))
     }
 
-    private fun stickerGrid() = context.column {
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+    private fun stickerGrid(): View {
         val found = found
         val stickers = (if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)) - deleted
-        stickers.associateWithTo(tiles, ::tile)
-        val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (StickerSettings.STICKER_DRAW.get(context)) drawTile() else null)
-        if (found == null && folder == StickerFolders.NONE) StickerDrafts.all(context).associateWithTo(draftTiles, ::draftTile)
-        for (some in (makers + draftTiles.values + tiles.values).chunked(PER_ROW)) addView(context.row {
-            for (tile in some) addView(tile, cell())
-            repeat(PER_ROW - some.size) { addView(View(context), cell()) }
-        }, fullWidth(dp(TILE_DP)))
+        val cells = ArrayList<() -> View>()
+        if (found == null) {
+            cells += ::addTile
+            if (StickerSettings.STICKER_DRAW.get(context)) cells += ::drawTile
+            if (folder == StickerFolders.NONE) StickerDrafts.all(context).mapTo(cells) { { keepTile(it, draftTile(it)) } }
+        }
+        stickers.mapTo(cells) { { keepTile(it, tile(it)) } }
+        val grid = NearGrid(context, cells, PER_ROW, dp(TILE_DP), heightPx, ::cell, onGone = {
+            if (it is FrameLayout && tiles.values.remove(it)) thumbnails.forget(it.picture)
+        })
+        grid.body.setPadding(dp(4), dp(4), dp(4), dp(4))
         if (stickers.isEmpty()) {
             val hint = when {
                 found != null -> R.string.no_stickers_found
                 folder == StickerFolders.NONE -> R.string.stickers_empty
                 else -> R.string.sticker_folder_empty
             }
-            addView(context.textView(context.getString(hint), 13f, host.keyFont, palette.barText) {
+            grid.body.addView(context.textView(context.getString(hint), 13f, host.keyFont, palette.barText) {
                 setFittingTextSize(13f)
                 alpha = 0.7f
                 setPadding(dp(8), dp(8), dp(8), dp(8))
             })
         }
+        return grid
     }
+
+    /** One that comes back in sight may have been chosen before. */
+    private fun keepTile(name: String, tile: FrameLayout) = tile.also {
+        tiles[name] = it
+        it.showChosen(isChosen(name))
+    }
+
+    private val FrameLayout.picture get() = getChildAt(0) as ImageView
 
     private fun cell() = stretched(MATCH).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
 
@@ -359,7 +384,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private fun FrameLayout.showChosen(chosen: Boolean) {
         if (chosen == isSelected) return
         isSelected = chosen
-        getChildAt(0).alpha = if (chosen) 0.4f else 1f
+        picture.alpha = if (chosen) 0.4f else 1f
         if (chosen) addView(chosenMark(), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)) else removeViewAt(childCount - 1)
     }
 

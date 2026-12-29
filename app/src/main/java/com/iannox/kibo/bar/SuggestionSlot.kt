@@ -20,8 +20,8 @@ import com.iannox.kibo.ui.withAlpha
 
 /**
  * One of the three words of the suggestion bar. A tap picks it. A long press, or dragging it up, shows
- * more words; where the user prefers, the first asks whether to remove it and the second does, as on Gboard. [onTouched] is told of the word under the
- * finger as it lands.
+ * more words; where the user prefers, the first asks whether to remove it and the second does, as on
+ * Gboard. [onTouched] is told of the word under the finger as it lands.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class SuggestionSlot(

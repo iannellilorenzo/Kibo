@@ -24,6 +24,7 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
@@ -176,8 +177,10 @@ private fun SettingsActivity.createToolName(tool: ToolbarTool, refreshers: Mutab
     val ownHold = getString(if ((tool.action as? EditorTool)?.repeats == true) R.string.toolbar_held_repeats else R.string.toolbar_held_name)
     val held = rowSubtitle("")
     fun refresh() {
-        held.text = getString(R.string.toolbar_held, ToolbarConfig.heldTools(this)[tool.id]?.let { getString(it.title) } ?: ownHold)
-        held.visibility = if (KeyboardSettings.TOOLBAR_HOLD.get(this)) View.VISIBLE else View.GONE
+        // Empty too while holding does nothing of its own on any button.
+        val second = ToolbarConfig.heldTools(this)[tool.id]
+        held.isVisible = second != null
+        if (second != null) held.text = getString(R.string.toolbar_held, getString(second.title))
     }
     refresh()
     refreshers += ::refresh

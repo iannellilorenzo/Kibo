@@ -33,19 +33,20 @@ import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textButton
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
+import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.writing.TextScan
 
-/** The digits and the symbols drawn as a grid: tap one to choose the signs that holding it offers. Those with signs of the user's stand out. */
+/** The letters, the digits and the symbols drawn as a grid: tap one to choose the signs that holding it offers. Those with signs of the user's stand out. */
 internal class KeySignsEditor(private val activity: SettingsActivity) {
-    private var page = SYMBOLS
-    /** The symbols on show and the keys that stand out: a grid built again under a finger would lose its tap. */
+    private var page = LETTERS
+    /** The keys on show and those that stand out: a grid built again under a finger would lose its tap. */
     private var drawn: Any? = null
     private fun dp(value: Int) = activity.dp(value)
     private val grid = activity.column { layoutParams = fullWidth().apply { topMargin = dp(10) } }
 
     val view: View = activity.titledSection(
         R.string.held_signs, R.string.held_signs_desc,
-        activity.choiceButtons(listOf(SYMBOLS to "?123", MORE_SYMBOLS to "=\\<"), initial = page, radiusDp = 10, heightDp = 36) {
+        activity.choiceButtons(listOf(LETTERS to "ABC", SYMBOLS to "?123", MORE_SYMBOLS to "=\\<"), initial = page, radiusDp = 10, heightDp = 36) {
             page = it
             render()
         },
@@ -55,22 +56,30 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
 
     init {
         render()
-        // A reset of the page, or a symbol moved to another key.
+        // A reset of the page, a key moved, or another language.
         activity.settingRowRefreshers += ::render
     }
 
     private fun render() {
-        val symbols = if (page == SYMBOLS) DIGITS + CustomLayouts.sym1Chars(activity) else CustomLayouts.sym2Chars(activity)
+        val rows = when (page) {
+            LETTERS -> letterRows()
+            SYMBOLS -> (DIGITS + CustomLayouts.sym1Chars(activity)).chunked(KEYS_PER_ROW)
+            else -> CustomLayouts.sym2Chars(activity).chunked(KEYS_PER_ROW)
+        }
         val chosen = CustomLayouts.heldSigns(activity).keys
-        if (drawn == symbols to chosen) return
-        drawn = symbols to chosen
+        if (drawn == rows to chosen) return
+        drawn = rows to chosen
         grid.removeAllViews()
-        for (keys in symbols.chunked(KEYS_PER_ROW)) grid.addView(LinearLayout(activity).apply {
+        val columns = rows.maxOf { it.length }.coerceAtLeast(KEYS_PER_ROW)
+        for (keys in rows) grid.addView(LinearLayout(activity).apply {
             layoutParams = fullWidth(dp(38)).apply { bottomMargin = dp(4) }
             for (key in keys) addView(createKey(key, key.code in chosen), cell())
-            repeat(KEYS_PER_ROW - keys.length) { addView(View(context), cell()) }
+            repeat(columns - keys.length) { addView(View(context), cell()) }
         })
     }
+
+    private fun language() = LanguageSettings.getActiveLanguage(activity)
+    private fun letterRows() = CustomLayouts.letterRows(activity, language())
 
     private fun cell() = stretched(MATCH).apply { setMargins(dp(2), 0, dp(2), 0) }
 
@@ -80,14 +89,15 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
     }
 
     private fun usualSigns(key: Char): List<String> = when {
-        !key.isDigit() -> KrustBridge.getAlternates(key.code).map(Char::toString)
+        !key.isDigit() -> KeyboardLayouts.letterAlternates(key.code, language(), false, letterRows().first())?.map(Char::toString)
+            ?: KrustBridge.getAlternates(key.code).map(Char::toString)
         KeyboardSettings.DIGIT_SIGNS.get(activity) == KeyboardSettings.DIGIT_SIGNS_NONE -> emptyList()
         else -> KeyboardLayouts.digitAlternates(key.code, KeyboardSettings.DIGIT_SIGNS.get(activity) == KeyboardSettings.DIGIT_SIGNS_LOW_TOO).orEmpty()
     }
 
     private fun choose(key: Char) {
         val before = CustomLayouts.heldSigns(activity)[key.code]
-        val picker = SignPicker(before ?: usualSigns(key))
+        val picker = SignPicker(key, before ?: usualSigns(key))
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.held_signs_of, key.toString()))
             .setView(ScrollView(activity).apply { addView(picker.view) })
@@ -102,7 +112,7 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
     }
 
     /** The [signs] chosen so far, over all those there are to choose from. */
-    private inner class SignPicker(first: List<String>) {
+    private inner class SignPicker(key: Char, first: List<String>) {
         var signs = first
             private set
         private val chosen = activity.column()
@@ -114,7 +124,8 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
             addView(advice)
             addView(chosen)
             addView(createField(), fullWidth().apply { topMargin = dp(8) })
-            for (section in Symbols.SECTIONS) if (!section.wide) {
+            val accents = if (key.isLetter()) KeyboardLayouts.accentsOf(key) else emptyList()
+            for (section in listOf(Symbols.Section(R.string.held_signs_accents, "", accents)) + Symbols.SECTIONS) if (!section.wide && section.signs.isNotEmpty()) {
                 addView(activity.textView(activity.getString(section.name), 13f, Typeface.DEFAULT_BOLD) { setPadding(0, dp(14), 0, dp(6)) })
                 for (some in section.shown().chunked(OFFERED_PER_ROW)) addView(LinearLayout(activity).apply {
                     isBaselineAligned = false
@@ -186,6 +197,7 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
     }
 
     private companion object {
+        const val LETTERS = 0
         const val SYMBOLS = 1
         const val MORE_SYMBOLS = 2
         const val DIGITS = "1234567890"

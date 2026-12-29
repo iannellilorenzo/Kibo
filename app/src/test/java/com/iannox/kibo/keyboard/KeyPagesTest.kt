@@ -6,6 +6,7 @@ import com.iannox.kibo.PageEngine
 import com.iannox.kibo.prefs.KiboPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -141,6 +142,23 @@ class KeyPagesTest {
         KeyboardSettings.DIGIT_SIGNS.set(context, KeyboardSettings.DIGIT_SIGNS_NONE)
         pages.reloadPreferences()
         assertEquals(emptyList<String>(), pages.alternatesOf('6'.code))
+    }
+
+    @Test
+    fun accentsChosenForALetterTakeThePlaceOfItsOwn() {
+        write("IT")
+        pages.rows(0f)
+        CustomLayouts.setHeldSigns(context, 'e', listOf("ē", "€", "👍"))
+        CustomLayouts.setHeldSigns(context, 'ñ', listOf("ń"))
+        CustomLayouts.setHeldSigns(context, 'o', emptyList())
+        pages.reloadPreferences()
+        assertEquals(listOf("ē", "€", "👍"), pages.alternatesOf('e'.code))
+        assertEquals(listOf("ń"), pages.alternatesOf('ñ'.code))
+        assertEquals(emptyList<String>(), pages.alternatesOf('o'.code))
+        assertEquals("no digit in the corner once it is not offered", 'ē', pages.cornerChar('e'.code))
+        assertNull(pages.cornerChar('o'.code))
+        Engine.shift = KrustBridge.SHIFT_ONCE
+        assertEquals(listOf("Ē", "€", "👍"), pages.alternatesOf('E'.code))
     }
 
     @Test

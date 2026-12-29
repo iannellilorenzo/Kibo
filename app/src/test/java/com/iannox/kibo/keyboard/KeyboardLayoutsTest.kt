@@ -2,7 +2,9 @@ package com.iannox.kibo.keyboard
 
 import com.iannox.kibo.words.Languages
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardLayoutsTest {
@@ -57,6 +59,17 @@ class KeyboardLayoutsTest {
         assertEquals('à', KeyboardLayouts.letterHint('a'.code, "IT", upper = false, topRow = QWERTY))
         assertNull(KeyboardLayouts.letterHint('\''.code, "FR", upper = false, topRow = "'zertyuiop"))
         assertEquals("", KeyboardLayouts.letterAlternates('q'.code, "FR", upper = false, topRow = "azertyuiop"))
+    }
+
+    @Test
+    fun accentsOf_startsFromThoseOfTheLanguages() {
+        val e = KeyboardLayouts.accentsOf('e')
+        assertEquals("é", e.first())
+        assertTrue(e.containsAll(listOf("è", "ë", "ě", "ĕ")))
+        assertEquals(e.size, e.toSet().size)
+        assertTrue("ß" in KeyboardLayouts.accentsOf('s'))
+        assertFalse("ñ" in KeyboardLayouts.accentsOf('ñ'))
+        assertEquals(emptyList<String>(), KeyboardLayouts.accentsOf('q'))
     }
 
     @Test

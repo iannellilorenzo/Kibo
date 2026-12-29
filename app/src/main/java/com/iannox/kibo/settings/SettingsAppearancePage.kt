@@ -91,11 +91,12 @@ private fun SettingsActivity.showSwipeUpCharsDialog() {
     val rows = CustomLayouts.letterRows(this, lang)
     val topRow = rows.first()
     val choices = KeyboardSettings.getSwipeUpChoices(this)
+    val held = CustomLayouts.heldSigns(this)
     val letters = rows.joinToString("").filter {
-        !KeyboardLayouts.letterAlternates(it.code, lang, false, topRow).isNullOrEmpty()
+        KeyboardLayouts.letterHint(it.code, lang, false, topRow, held = held) != null
     }
     val labels = letters.map { ch ->
-        val hint = KeyboardLayouts.letterHint(ch.code, lang, false, topRow, choices[ch])
+        val hint = KeyboardLayouts.letterHint(ch.code, lang, false, topRow, choices[ch], held)
         "$ch   →   " + if (hint == choices[ch]) getString(R.string.corner_char_picked, hint.toString()) else hint
     }
     val builder = AlertDialog.Builder(this)
@@ -109,9 +110,11 @@ private fun SettingsActivity.showSwipeUpCharsDialog() {
 }
 
 private fun SettingsActivity.showSwipeUpCharPicker(letter: Char, lang: String, topRow: String, backToList: Boolean) {
-    val options = KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).orEmpty()
-    val default = KeyboardLayouts.letterHint(letter.code, lang, false, topRow)
-    val current = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, KeyboardSettings.getSwipeUpChoices(this)[letter])
+    val held = CustomLayouts.heldSigns(this)
+    // A corner has room for one character.
+    val options = KeyboardLayouts.letterSigns(letter.code, lang, false, topRow, held).orEmpty().mapNotNull { it.singleOrNull() }
+    val default = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, held = held)
+    val current = KeyboardLayouts.letterHint(letter.code, lang, false, topRow, KeyboardSettings.getSwipeUpChoices(this)[letter], held)
     val labels = options.map { if (it == default) getString(R.string.corner_char_default, it.toString()) else it.toString() }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.corner_char_for, letter.toString()))
@@ -138,7 +141,7 @@ internal fun SettingsActivity.pickCornerCharFromPreview(letter: Char) {
     }
     val lang = LanguageSettings.getActiveLanguage(this)
     val topRow = CustomLayouts.letterRows(this, lang).first()
-    if (KeyboardLayouts.letterAlternates(letter.code, lang, false, topRow).isNullOrEmpty()) {
+    if (KeyboardLayouts.letterHint(letter.code, lang, false, topRow, held = CustomLayouts.heldSigns(this)) == null) {
         showNotice(getString(R.string.corner_char_none, letter.toString()), NoticeTone.INFO)
         return
     }

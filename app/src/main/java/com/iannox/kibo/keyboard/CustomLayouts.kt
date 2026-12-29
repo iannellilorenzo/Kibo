@@ -119,7 +119,7 @@ object CustomLayouts {
         KiboPrefs.prefs(context).edit().apply { places.forEach(::remove) }.apply()
     }
 
-    /** What holding a digit or a symbol offers, by its code, for the keys the user chose it for. */
+    /** What holding a letter, a digit or a symbol offers, by its code, for the keys the user chose it for. */
     fun heldSigns(context: Context): Map<Int, List<String>> =
         KiboPrefs.prefs(context).getString(KEY_HELD_SIGNS, null).orEmpty().split(ENTRY_SEP).filter { it.isNotEmpty() }.associate { entry ->
             val signs = entry.split(SEP)

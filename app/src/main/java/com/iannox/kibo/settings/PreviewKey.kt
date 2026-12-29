@@ -26,6 +26,7 @@ internal class PreviewKey(
             val language = LanguageSettings.getActiveLanguage(context)
             val letters = CustomLayouts.letterRows(context, language)
             val corners = KeyboardSettings.getSwipeUpChoices(context)
+            val held = CustomLayouts.heldSigns(context)
             val hasHints = KeyboardSettings.KEY_HINTS.get(context)
             val spaceLabel = KeyboardLayouts.spaceLabel(LanguageSettings.getWritingLanguages(context))
             return KeyRows(EditorInfo.IME_ACTION_NONE, splitGap = 0f).letters(
@@ -38,7 +39,7 @@ internal class PreviewKey(
                 row.map { key ->
                     val isChar = key.label.singleOrNull()?.isLetterOrDigit() == true
                     val hint = if (hasHints && isChar) {
-                        KeyboardLayouts.letterHint(key.code, language, false, letters[0], corners[key.code.toChar()])
+                        KeyboardLayouts.letterHint(key.code, language, false, letters[0], corners[key.code.toChar()], held)
                     } else {
                         null
                     }

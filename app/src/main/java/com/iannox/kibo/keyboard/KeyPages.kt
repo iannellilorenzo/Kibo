@@ -88,7 +88,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     fun alternatesOf(code: Int): List<String> {
         val lang = LanguageSettings.getActiveLanguage(context)
         val upper = engine.getLayoutMode() == KrustBridge.LAYOUT_LETTERS && isShifted()
-        KeyboardLayouts.letterAlternates(code, lang, upper, letterTopRow)?.let { return it.map(Char::toString) }
+        KeyboardLayouts.letterSigns(code, lang, upper, letterTopRow, heldSigns)?.let { return it }
         if (code == '.'.code) KeyboardLayouts.periodAlternates(fieldKind, lang)?.let { return it }
         KeyboardLayouts.digitAlternates(code, low = digitSigns == KeyboardSettings.DIGIT_SIGNS_LOW_TOO)?.let { signs ->
             // A field for numbers alone takes none of them.
@@ -105,7 +105,7 @@ internal class KeyPages(private val context: Context, private val engine: PageEn
     fun cornerChar(code: Int): Char? = cornerChar(code, LanguageSettings.getActiveLanguage(context), isShifted())
 
     fun cornerChar(code: Int, lang: String, upper: Boolean): Char? =
-        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()])
+        KeyboardLayouts.letterHint(code, lang, upper, letterTopRow, swipeUpChoices[code.toChar().lowercaseChar()], heldSigns)
 
     private fun isShifted() = engine.getShiftState() > KrustBridge.SHIFT_OFF
 }

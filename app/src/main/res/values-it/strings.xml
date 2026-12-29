@@ -1258,12 +1258,13 @@
     <string name="digit_signs_none">Nessuno</string>
     <string name="digit_signs_powers">² e ½</string>
     <string name="digit_signs_low_too">² ½ e ₂</string>
-    <string name="held_signs">Segni sui tasti tenuti premuti</string>
-    <string name="held_signs_desc">Tocca una cifra o un simbolo per scegliere quali segni escono tenendolo premuto, e in che ordine</string>
+    <string name="held_signs">Accenti e segni sui tasti tenuti premuti</string>
+    <string name="held_signs_desc">Tocca una lettera, una cifra o un simbolo per scegliere cosa esce tenendolo premuto, e in che ordine. Gli accenti scelti per una lettera valgono in tutte le lingue</string>
     <string name="held_signs_of">Tenendo premuto %1$s</string>
     <string name="held_signs_order">Tocca un segno per toglierlo, tienilo premuto e trascinalo per spostarlo. Il primo è quello che esce alzando subito il dito. Al massimo %1$d</string>
     <string name="held_signs_none">Nessun segno: tenere premuto questo tasto non farà niente. Scegline fino a %1$d</string>
     <string name="held_signs_other">Un altro segno</string>
+    <string name="held_signs_accents">Accenti</string>
     <string name="split_landscape">Tastiera divisa in orizzontale</string>
     <string name="split_landscape_desc">Separa i tasti in due gruppi, a sinistra e a destra, sugli schermi larghi</string>
     <string name="one_handed_mode_desc">Tasti più stretti su un lato; i pulsanti accanto cambiano lato o tornano a tutta larghezza. È anche nella barra degli strumenti. La tastiera divisa in orizzontale ha la precedenza</string>

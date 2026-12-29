@@ -2,6 +2,7 @@ package com.iannox.kibo.keyboard
 
 import android.text.InputType
 import com.iannox.kibo.words.Languages
+import java.text.Normalizer
 import java.util.Locale
 
 /** What a field holds, for the keys and corrections that suit it. */
@@ -120,15 +121,35 @@ object KeyboardLayouts {
         return topRowDigit(code, topRow)?.let { cased + it } ?: cased
     }
 
+    /** As [letterAlternates], unless the user chose others for the letter: [held] has them by its code. */
+    fun letterSigns(code: Int, lang: String, upper: Boolean, topRow: String, held: Map<Int, List<String>>): List<String>? {
+        val ch = code.toChar()
+        val chosen = if (ch.isLetter()) held[ch.lowercaseChar().code] else null
+        if (chosen == null) return letterAlternates(code, lang, upper, topRow)?.map(Char::toString)
+        return if (upper) chosen.map { it.singleOrNull()?.uppercaseChar()?.toString() ?: it } else chosen
+    }
+
+    /** Every accented form of [letter] there is to choose from: first those some language offers. */
+    fun accentsOf(letter: Char): List<String> {
+        val base = baseOf(letter)
+        val offered = (LANGUAGE_ACCENTS.values + DEFAULT_ACCENTS).flatMap { it[base].orEmpty().toList() }
+        val others = LATIN_ACCENTS.filter { it.isLowerCase() && baseOf(it) == base }
+        return (offered + others).distinct().filter { it != letter }.map(Char::toString)
+    }
+
+    private val LATIN_ACCENTS = '\u00E0'..'\u024F'
+
+    private fun baseOf(letter: Char) = Normalizer.normalize(letter.toString(), Normalizer.Form.NFD).first()
+
     /**
      * The key's corner hint: the user's [choice] while this language and layout still offer it,
      * else its [topRowDigit], as on Gboard, else the first long-press key. Null wherever
-     * [letterAlternates] offers no popup, so a hint never promises a missing key.
+     * [letterSigns] offers no popup, so a hint never promises a missing key.
      */
-    fun letterHint(code: Int, lang: String, upper: Boolean, topRow: String, choice: Char? = null): Char? {
-        val alternates = letterAlternates(code, lang, upper, topRow) ?: return null
+    fun letterHint(code: Int, lang: String, upper: Boolean, topRow: String, choice: Char? = null, held: Map<Int, List<String>> = emptyMap()): Char? {
+        val alternates = letterSigns(code, lang, upper, topRow, held)?.mapNotNull { it.singleOrNull() } ?: return null
         val picked = choice?.let { c -> alternates.firstOrNull { it.equals(c, ignoreCase = true) } }
-        return picked ?: topRowDigit(code, topRow) ?: alternates.firstOrNull()
+        return picked ?: topRowDigit(code, topRow)?.takeIf { it in alternates } ?: alternates.firstOrNull()
     }
 
     /** The digit a top-row letter offers, by the key's place in [topRow]: AZERTY's "a" gets the 1. */

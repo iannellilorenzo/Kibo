@@ -6,6 +6,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyLight
 import com.iannox.kibo.keyboard.KeyLights
 import com.iannox.kibo.keyboard.KeyboardSettings
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeLooks
 import com.iannox.kibo.themes.ThemePick
@@ -31,6 +32,7 @@ internal class KeyLightSection(private val activity: SettingsActivity) {
     init {
         build()
         activity.themeDependentRefreshers += ::build
+        activity.changeables.addArranged(KeyLights.KEY, SettingsGroup.APPEARANCE, R.string.key_light) { activity.arrangedIf(KeyLights.isChanged(activity)) }
     }
 
     private fun build(): Unit = with(activity) {

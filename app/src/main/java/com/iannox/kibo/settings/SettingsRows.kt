@@ -2,6 +2,7 @@ package com.iannox.kibo.settings
 
 import android.view.View
 import android.widget.LinearLayout
+import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.ui.HEADING_TAG
@@ -38,6 +39,8 @@ internal fun LinearLayout.addMore(fill: LinearLayout.() -> Unit) {
     rows.forEach(::addView)
 }
 
+internal fun SettingsActivity.onOrOff(on: Boolean): String = getString(if (on) R.string.setting_on else R.string.setting_off)
+
 /** A switch bound to [setting]; [onToggle] runs once the new value is stored. */
 internal fun SettingsActivity.switchRow(
     title: Int,
@@ -51,6 +54,7 @@ internal fun SettingsActivity.switchRow(
         onToggle(checked)
     }
     settingRowRefreshers += { toggle.isChecked = setting.get(this) }
+    changeables.add(setting, getString(title), ::onOrOff) { toggle.isChecked = it }
     return row {
         background = rippleBackground(14)
         setPadding(0, dp(6), 0, dp(6))

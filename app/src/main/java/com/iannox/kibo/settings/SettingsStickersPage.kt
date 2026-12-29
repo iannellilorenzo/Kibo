@@ -19,7 +19,6 @@ import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth

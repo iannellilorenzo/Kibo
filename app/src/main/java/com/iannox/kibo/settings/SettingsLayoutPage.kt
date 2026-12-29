@@ -8,10 +8,10 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyboardFrame
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -71,6 +71,12 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
         addHeading(R.string.section_key_places)
         addGroup(KeyLayoutEditor(this@createLayoutCard, onNumpadChanged = ::refreshSketches).view)
         addGroup(KeySignsEditor(this@createLayoutCard).view)
+        changeables.addArranged("key_places", SettingsGroup.LAYOUT.name, getString(R.string.key_positions), {
+            arrangedIf(CustomLayouts.movesKeys(context))
+        }) { CustomLayouts.reset(context) }
+        changeables.addArranged(CustomLayouts.KEY_HELD_SIGNS, SettingsGroup.LAYOUT, R.string.held_signs) {
+            CustomLayouts.heldSigns(context).keys.takeIf { it.isNotEmpty() }?.joinToString(" ") { it.toChar().toString() }
+        }
     },
     group = SettingsGroup.LAYOUT,
     withPreview = true
@@ -133,13 +139,15 @@ private fun SettingsActivity.createNumpadSelector(sketches: List<NumpadSketchVie
             names[i].setTextColor(uiColor(if (active) R.color.key_enter_text else R.color.key_text))
         }
     }
+    fun pick(pad: Int) {
+        KeyboardSettings.NUMPAD_LAYOUT.set(this, pad)
+        repaint()
+    }
     repaint()
+    changeables.add(KeyboardSettings.NUMPAD_LAYOUT, getString(R.string.numpad_layout), { pads.toMap()[it].orEmpty() }, ::pick)
     return LinearLayout(this).apply {
         for ((i, card) in cards.withIndex()) {
-            card.setOnClickListener {
-                KeyboardSettings.NUMPAD_LAYOUT.set(context, pads[i].first)
-                repaint()
-            }
+            card.setOnClickListener { pick(pads[i].first) }
             addView(card, stretched().apply { if (i > 0) marginStart = dp(10) })
         }
     }

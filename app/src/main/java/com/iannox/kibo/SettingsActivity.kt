@@ -24,6 +24,8 @@ import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.settings.Changeables
+import com.iannox.kibo.settings.ChangedSection
 import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
 import com.iannox.kibo.settings.FontSection
 import com.iannox.kibo.settings.GlideTuningSection
@@ -55,6 +57,7 @@ import com.iannox.kibo.settings.importPersonalWordsFrom
 import com.iannox.kibo.settings.importSettingsFrom
 import com.iannox.kibo.settings.importStickersFrom
 import com.iannox.kibo.settings.onBackupFolderPicked
+import com.iannox.kibo.settings.plainCard
 import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshLearnedCount
 import com.iannox.kibo.settings.refreshSetupCard
@@ -132,6 +135,7 @@ class SettingsActivity : Activity() {
 
     internal lateinit var pages: SettingsPages
         private set
+    internal val changeables = Changeables(this)
     private lateinit var setupCard: LinearLayout
 
     internal val keyboardPreviews = ArrayList<KeyboardPreviewView>()
@@ -261,6 +265,10 @@ class SettingsActivity : Activity() {
         pages.startGroup(R.string.home_kibo)
         pages.add("STATS", R.string.page_stats, R.drawable.ic_set_stats, R.string.page_stats_summary) { createStatsCard() }
         pages.add("PREFERENCES", R.string.page_preferences, R.drawable.ic_tb_settings, R.string.page_preferences_summary) { createPreferencesCard() }
+        val changed = ChangedSection(this@SettingsActivity)
+        pages.add("CHANGED", R.string.page_changed, R.drawable.ic_set_changed, R.string.page_changed_summary, changed::onShown) {
+            plainCard(R.string.page_changed, changed.body)
+        }
         pages.add("BACKUP", R.string.backup_title, R.drawable.ic_set_backup, R.string.page_backup_summary) { createBackupCard() }
         pages.addHomeTo(this, listAt)
     }

@@ -8,10 +8,7 @@ import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.ThemeSettings
-import com.iannox.kibo.ui.choiceSection
-import com.iannox.kibo.ui.colorSwatches
 import com.iannox.kibo.ui.column
-import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.setTreeEnabled
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
@@ -19,7 +16,7 @@ import com.iannox.kibo.ui.titledSection
 internal fun SettingsActivity.createEmojiCard(): SettingsCard {
     val rows = DependentRows()
     val categoryHint = subsectionSubtitle()
-    val categorySwatches = colorSwatches(R.string.emoji_tab_color, EmojiSettings.EMOJI_TAB_COLOR)
+    val categorySwatches = settingSwatches(R.string.emoji_category_color, R.string.emoji_tab_color, EmojiSettings.EMOJI_TAB_COLOR)
 
     fun refreshRows() {
         val themed = ThemeSettings.everyThemeSetsAccent(this)
@@ -52,7 +49,7 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
             addGroup(titledSection(R.string.emoji_category_color, categoryHint, categorySwatches, bottomDp = 4))
             addGroup(titledSection(
                 R.string.emoji_abc_key_color, R.string.emoji_abc_key_color_desc,
-                colorSwatches(R.string.abc_key_color, EmojiSettings.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
+                settingSwatches(R.string.emoji_abc_key_color, R.string.abc_key_color, EmojiSettings.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
                 bottomDp = 4
             ))
         },
@@ -71,7 +68,7 @@ private fun SettingsActivity.createEmojiKeySection() = choiceSection(
 private fun SettingsActivity.createSkinToneSection() = titledSection(
     R.string.default_skin_tone, R.string.default_skin_tone_desc,
     segmentedSelector(
-        EmojiSettings.EMOJI_DEFAULT_TONE,
+        R.string.default_skin_tone, EmojiSettings.EMOJI_DEFAULT_TONE,
         listOf("", "🏻", "🏼", "🏽", "🏾", "🏿").mapIndexed { tone, modifier -> tone to "👋$modifier" }
     ),
     bottomDp = 6

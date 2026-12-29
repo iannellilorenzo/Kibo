@@ -84,6 +84,26 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
     init {
         build()
+        for (slot in ThemeSlot.entries) addChangeable(slot)
+    }
+
+    /** One of two themes counts only while there are two, and the one for good only while there are not. */
+    private fun addChangeable(slot: ThemeSlot) = with(activity) {
+        val ofTurn = when (slot) {
+            ThemeSlot.ALWAYS -> null
+            ThemeSlot.LIGHT -> R.string.theme_of_day
+            ThemeSlot.DARK -> R.string.theme_of_night
+        }
+        changeables.add(
+            slot.mode.key, SettingsGroup.APPEARANCE.name, listOfNotNull(R.string.color_theme, ofTurn).joinToString(": ", transform = ::getString),
+            default = slot.mode.default,
+            get = { if (slot in ThemeSlot.inUse(this)) slot.mode.get(this) else slot.mode.default },
+            show = { themeName(ThemePick(it, slot.own.get(this))).orEmpty() },
+            pick = {
+                slot.mode.set(this, it)
+                rebuild()
+            }
+        )
     }
 
     private fun build() = with(activity) {

@@ -8,7 +8,6 @@ import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.ToggleChip
 import com.iannox.kibo.ui.chipRow
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.writing.WritingSettings
@@ -65,13 +64,15 @@ private fun SettingsActivity.addTextRows(page: LinearLayout, rows: DependentRows
 /** One chip per button, each turned on or off by itself. */
 private fun SettingsActivity.createLinesSection(): View {
     val chips = WritingSettings.LINES.map { (action, setting) ->
-        ToggleChip(
+        val chip = ToggleChip(
             this,
             label = getString(action.label),
             description = getString(action.description),
             isOn = { setting.get(this) },
             toggle = { setting.set(this, !setting.get(this)) }
         )
+        changeables.add(setting, "${getString(R.string.lines)}: ${chip.text}", ::onOrOff) { if (it != setting.get(this)) chip.performClick() }
+        chip
     }
     val rows = chips.chunked(2) { chipRow(it, perRow = 2) }
     return titledSection(R.string.lines, R.string.lines_desc, *rows.toTypedArray(), bottomDp = 8)

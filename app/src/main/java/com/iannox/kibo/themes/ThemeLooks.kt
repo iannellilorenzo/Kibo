@@ -36,6 +36,12 @@ internal abstract class ThemeLooks<T : Any>(private val key: String, private val
         if (perTheme.get(context)) store(context, all(context) + (theme.storedName to look)) else setShared(context, look)
     }
 
+    /** Whether some look that shows is not the one from the start. */
+    fun isChanged(context: Context): Boolean =
+        shared(context) != default || perTheme.get(context) && (all(context) - SHARED).values.any { it != default }
+
+    open fun reset(context: Context) = KiboPrefs.prefs(context).edit().remove(key).apply()
+
     /** The next theme made may get the number of the one deleted. */
     fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - ThemePick(ThemeSettings.THEME_OWN, id).storedName)
 

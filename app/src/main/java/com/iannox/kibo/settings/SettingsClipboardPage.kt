@@ -15,13 +15,11 @@ import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.roundedBox
-import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.uiColor
@@ -87,7 +85,7 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
                 onPick = rows::refresh
             ),
             rows.add(titledSection(R.string.clip_event_length, R.string.clip_event_length_desc, segmentedSelector(
-                ClipboardSettings.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
+                R.string.clip_event_length, ClipboardSettings.CLIP_EVENT_MINUTES, listOf(30, 60, 120).map { it to durationLabel(it) }
             ), bottomDp = 6)) { ClipboardSettings.CLIP_EVENTS.get(context) != ClipboardSettings.EVENTS_NEVER }
         )
         addGroup(
@@ -149,12 +147,10 @@ private fun SettingsActivity.addKeepingRows(page: LinearLayout, rows: DependentR
             topDp = 0
         ))
         addGroup(switchRow(R.string.clip_clear_confirm, R.string.clip_clear_confirm_desc, ClipboardSettings.CLIP_CLEAR_CONFIRM))
-        addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
-            listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
-            initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@addKeepingRows),
-            radiusDp = 10,
-            gapDp = 8
-        ) { ClipboardSettings.CLIPBOARD_JOINT.set(this@addKeepingRows, it) }))
+        addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, settingButtons(
+            R.string.clip_joint, ClipboardSettings.CLIPBOARD_JOINT,
+            listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma))
+        )))
     }
 }
 

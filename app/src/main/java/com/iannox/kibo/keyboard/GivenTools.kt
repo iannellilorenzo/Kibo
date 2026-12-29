@@ -13,6 +13,9 @@ internal class GivenTools(private val key: String, private val defaults: Map<Str
     fun all(context: Context): Map<String, ToolbarTool> =
         (defaults + stored(context)).mapNotNull { (place, id) -> KeyGestures.TOOLS.find { it.id == id }?.let { place to it } }.toMap()
 
+    /** Whether some place has another tool than from the start. */
+    fun isChanged(context: Context): Boolean = stored(context).any { (place, id) -> id != (defaults[place] ?: NOTHING) }
+
     /** A null [tool] leaves the [place] without any. */
     fun give(context: Context, place: String, tool: ToolbarTool?) {
         val all = stored(context) + (place to (tool?.id ?: NOTHING))

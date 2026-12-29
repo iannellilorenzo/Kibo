@@ -19,7 +19,7 @@ object CustomLayouts {
     private const val KEY_SYM1_CHARS = "custom_sym1_chars_v1"
     private const val KEY_SYM2_CHARS = "custom_sym2_chars_v1"
     private const val KEY_NUMPAD_SIGNS = "custom_numpad_signs_v1"
-    private const val KEY_HELD_SIGNS = "custom_held_signs_v1"
+    internal const val KEY_HELD_SIGNS = "custom_held_signs_v1"
     /** As many as fit over a key. */
     const val MAX_HELD_SIGNS = 10
     private const val KEY_LEGACY_LETTERS = "custom_letter_chars_v1"
@@ -113,6 +113,11 @@ object CustomLayouts {
         val rows = KeyboardLayouts.swapLetter(letterRows(context, lang), slotIndex, newChar)
         KiboPrefs.prefs(context).edit().putString(letterRowsKey(lang), KeyboardLayouts.encodeRows(rows)).apply()
     }
+
+    /** Whether some key is not in the place it has from the start. */
+    fun movesKeys(context: Context): Boolean =
+        sym1Chars(context) != DEFAULT_SYM1_CHARS || sym2Chars(context) != DEFAULT_SYM2_CHARS || numpadSigns(context) != DEFAULT_NUMPAD_SIGNS ||
+            Languages.SUPPORTED.any { letterRows(context, it) != KeyboardLayouts.defaultLetterRows(it) }
 
     /** Puts every key back in its place. */
     fun reset(context: Context) {

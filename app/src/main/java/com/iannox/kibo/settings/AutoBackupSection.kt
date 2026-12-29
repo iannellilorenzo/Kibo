@@ -7,10 +7,8 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.ui.NoticeTone
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.orNull
-import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.titledSection
 import java.time.Instant
@@ -38,7 +36,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
             1 to R.string.auto_backup_day, 7 to R.string.auto_backup_week, 30 to R.string.auto_backup_month
         )),
         add(titledSection(R.string.auto_backup_copies, R.string.auto_backup_copies_desc, segmentedSelector(
-            BackupSettings.AUTO_BACKUP_COPIES, listOf(3, 5, 10).map { it to it.toString() }
+            R.string.auto_backup_copies, BackupSettings.AUTO_BACKUP_COPIES, listOf(3, 5, 10).map { it to it.toString() }
         ))),
         add(switchRow(R.string.auto_backup_stickers, R.string.auto_backup_stickers_desc, BackupSettings.AUTO_BACKUP_STICKERS) { rows.refresh() }),
         addOfStickers(switchRow(R.string.backup_templates, R.string.backup_templates_desc, StickerSettings.BACKUP_TEMPLATES) { rows.refresh() }),
@@ -46,7 +44,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
             StickerSettings.BACKUP_TEMPLATES.get(this)
         },
         addOfStickers(titledSection(R.string.auto_backup_sticker_copies, R.string.auto_backup_sticker_copies_desc, segmentedSelector(
-            BackupSettings.AUTO_BACKUP_STICKER_COPIES, listOf(1, 2, 3).map { it to it.toString() }
+            R.string.auto_backup_sticker_copies, BackupSettings.AUTO_BACKUP_STICKER_COPIES, listOf(1, 2, 3).map { it to it.toString() }
         )))
     )
     rows.refresh()

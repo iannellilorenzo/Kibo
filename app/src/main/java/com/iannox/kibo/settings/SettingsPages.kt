@@ -30,7 +30,15 @@ import java.util.Locale
  * filtered row by row through the children of its body by the search. Its [key] never changes: it is stored. Its
  * [card] is made the first time it is asked for: all of them at once would keep the home page waiting.
  */
-internal class SettingsSection(val key: String, val title: Int, val icon: Int, val summary: Int, make: () -> SettingsCard) {
+internal class SettingsSection(
+    val key: String,
+    val title: Int,
+    val icon: Int,
+    val summary: Int,
+    /** For a page that tells of the others, which the search would only find twice: it is looked for by its title alone. */
+    val onShown: (() -> Unit)?,
+    make: () -> SettingsCard
+) {
     private val made = lazy(LazyThreadSafetyMode.NONE, make)
     val card by made
     val isMade get() = made.isInitialized()
@@ -74,9 +82,21 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         groups[title] = ArrayList()
     }
 
-    fun add(key: String, title: Int, icon: Int, summary: Int, make: () -> SettingsCard) {
-        val section = SettingsSection(key, title, icon, summary) {
-            make().also { if (ScreenSettings.BRIEF_PAGES.get(activity)) foldTexts(it.body) }
+    val all: List<SettingsSection> get() = sections
+
+    /** The page whose views are being made. */
+    var making: SettingsSection? = null
+        private set
+
+    /** [onShown] runs each time the page comes on screen: see [SettingsSection.onShown]. */
+    fun add(key: String, title: Int, icon: Int, summary: Int, onShown: (() -> Unit)? = null, make: () -> SettingsCard) {
+        lateinit var section: SettingsSection
+        section = SettingsSection(key, title, icon, summary, onShown) {
+            making = section
+            val card = make()
+            making = null
+            if (ScreenSettings.BRIEF_PAGES.get(activity)) foldTexts(card.body)
+            card
         }
         sections.add(section)
         groups.values.last().add(section)
@@ -87,10 +107,13 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         sections.find { it.title == title }?.card
     }
 
-    /** The search reads every page: those never opened are made one by one, while the user gets to type. */
-    private fun makeAhead() = Looper.myQueue().addIdleHandler {
+    /** Makes the pages never opened one by one, whenever there is nothing else to do: the search reads them all. */
+    fun makeAhead(onMade: () -> Unit = {}) = Looper.myQueue().addIdleHandler {
         val next = if (activity.isDestroyed) null else sections.find { !it.isMade }
-        next?.card
+        if (next != null) {
+            next.card
+            onMade()
+        }
         next != null
     }
 
@@ -156,6 +179,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         }
         arrange(made)
         setBackToHome(!home)
+        section?.onShown?.invoke()
         scroll.post { scroll.scrollTo(0, if (home) homeScrollY else 0) }
     }
 
@@ -231,7 +255,12 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         val wanted = SettingsQuery(query)
         val (named, others) = sections.partition { wanted.matches(activity.getString(it.title)) }
         arrange(named + others)
+        for (section in named) section.onShown?.invoke()
         for (section in others) {
+            if (section.onShown != null) {
+                hide(section.card.view)
+                continue
+            }
             var anyVisible = false
             val rows = (0 until section.card.body.childCount).map(section.card.body::getChildAt)
             for (more in rows) if (more is MoreRow) {

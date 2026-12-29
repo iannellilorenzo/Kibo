@@ -41,6 +41,9 @@ internal object KeyGestures {
 
     fun toolOf(context: Context, gesture: KeyGesture): ToolbarTool? = given.all(context)[gesture.id]
 
+    /** What Kibo gives it from the start. */
+    fun defaultTool(gesture: KeyGesture): ToolbarTool? = TOOLS.find { it.id == gesture.default }
+
     /** Only the gestures that do something. */
     fun assigned(context: Context): Map<KeyGesture, ToolbarTool> {
         val tools = given.all(context)

@@ -10,8 +10,6 @@ import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.ToggleChip
 import com.iannox.kibo.ui.chipRow
-import com.iannox.kibo.ui.choiceSection
-import com.iannox.kibo.ui.colorSwatches
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
@@ -59,7 +57,7 @@ private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: Depende
             SuggestionSettings.SUGGESTION_HIGHLIGHT_ACCENT to R.string.highlight_accent,
             onPick = rows::refresh
         ))
-        val swatches = rows.ofSuggestionBar(this@addSuggestionRows, colorSwatches(R.string.accent_color, SuggestionSettings.SUGGESTION_ACCENT_COLOR)) {
+        val swatches = rows.ofSuggestionBar(this@addSuggestionRows, settingSwatches(R.string.replacement_accent_color, R.string.accent_color, SuggestionSettings.SUGGESTION_ACCENT_COLOR)) {
             usesAccent() && !ThemeSettings.everyThemeSetsAccent(context)
         }
         addGroup(titledSection(R.string.replacement_accent_color, accentHint, swatches, bottomDp = 4))
@@ -107,15 +105,29 @@ private fun SettingsActivity.usesAccent() =
 
 /** One chip per pair, each turned on or off by itself. */
 private fun SettingsActivity.createAutoPairSection(): View {
-    val chips = WritingSettings.AUTO_PAIRS.map { pair ->
-        ToggleChip(
-            this,
-            label = "${pair[0]} ${pair[1]}",
-            description = getString(R.string.close_pair, pair),
-            isOn = { pair in WritingSettings.getAutoPairs(this) },
-            toggle = { WritingSettings.setAutoPairEnabled(this, pair, pair !in WritingSettings.getAutoPairs(this)) }
-        )
+    val rows = column()
+    fun fill() {
+        rows.removeAllViews()
+        val chips = WritingSettings.AUTO_PAIRS.map { pair ->
+            ToggleChip(
+                this,
+                label = "${pair[0]} ${pair[1]}",
+                description = getString(R.string.close_pair, pair),
+                isOn = { pair in WritingSettings.getAutoPairs(this) },
+                toggle = { WritingSettings.setAutoPairEnabled(this, pair, pair !in WritingSettings.getAutoPairs(this)) }
+            )
+        }
+        chips.chunked(4) { chipRow(it, perRow = 4) }.forEach(rows::addView)
     }
-    val rows = chips.chunked(4) { chipRow(it, perRow = 4) }
-    return titledSection(R.string.auto_pairs, R.string.auto_pairs_desc, *rows.toTypedArray(), bottomDp = 8)
+    fill()
+    changeables.add(
+        WritingSettings.KEY_AUTO_PAIRS, SettingsGroup.TYPING.name, getString(R.string.auto_pairs), WritingSettings.DEFAULT_AUTO_PAIRS,
+        get = { WritingSettings.getAutoPairs(this) },
+        show = { it.joinToString("  ").ifEmpty { getString(R.string.gesture_nothing) } },
+        pick = {
+            WritingSettings.setAutoPairs(this, it)
+            fill()
+        }
+    )
+    return titledSection(R.string.auto_pairs, R.string.auto_pairs_desc, rows, bottomDp = 8)
 }

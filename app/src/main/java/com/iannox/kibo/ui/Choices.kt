@@ -66,56 +66,7 @@ internal fun Context.choiceButton(name: String, picked: Boolean, font: Typeface?
         setOnClickListener { onClick() }
     }
 
-/** One pill split among the values of [setting]; [onPick] runs once another one is stored. */
-internal fun Context.segmentedSelector(
-    setting: IntSetting,
-    options: List<Pair<Int, String>>,
-    onPick: () -> Unit = {}
-): LinearLayout {
-    val bar = LinearLayout(this).apply {
-        background = roundedBox(uiColor(R.color.key_action_bg), 22)
-        setPadding(dp(3), dp(3), dp(3), dp(3))
-    }
-    fun repaint() {
-        val picked = setting.get(this)
-        for ((i, option) in options.withIndex()) {
-            (bar.getChildAt(i) as TextView).paintChoice(option.first == picked, radiusDp = 20, idle = null)
-        }
-    }
-    for ((value, label) in options) {
-        bar.addView(textView(label, 13f, Typeface.DEFAULT_BOLD) {
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            // As tall as the one whose label takes a second line.
-            layoutParams = stretched(MATCH)
-            setOnClickListener {
-                if (value == setting.get(context)) return@setOnClickListener
-                setting.set(context, value)
-                repaint()
-                onPick()
-            }
-        })
-    }
-    repaint()
-    return bar
-}
-
-/** A titled [segmentedSelector], of values and the strings that name them. */
-internal fun Context.choiceSection(
-    title: Int,
-    subtitle: Int,
-    setting: IntSetting,
-    vararg options: Pair<Int, Int>,
-    topDp: Int = 8,
-    onPick: () -> Unit = {}
-) = titledSection(
-    title, subtitle,
-    segmentedSelector(setting, options.map { (value, name) -> value to getString(name) }, onPick),
-    topDp = topDp,
-    bottomDp = 6
-)
-
-private val PRESET_SWATCH_COLORS = intArrayOf(
+internal val PRESET_SWATCH_COLORS = intArrayOf(
     0xFF4F8EF7.toInt(), // Cobalt Blue
     0xFF10B981.toInt(), // Emerald
     0xFFF59E0B.toInt(), // Amber

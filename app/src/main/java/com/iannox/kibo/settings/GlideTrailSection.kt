@@ -5,6 +5,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.keyboard.GlideTrail
 import com.iannox.kibo.keyboard.GlideTrails
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.ThemeLooks
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
@@ -33,6 +34,9 @@ internal class GlideTrailSection(private val activity: SettingsActivity) {
     init {
         build()
         activity.themeDependentRefreshers += ::build
+        activity.changeables.addArranged(GlideTrails.KEY, SettingsGroup.GLIDE.name, activity.getString(R.string.glide_trail_style), {
+            activity.arrangedIf(GlideTrails.isChanged(activity))
+        }) { GlideTrails.reset(activity) }
     }
 
     /** What is off has nothing to choose. */

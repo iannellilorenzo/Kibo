@@ -4,6 +4,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyEffects
 import com.iannox.kibo.keyboard.KeyboardSettings
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.lookColors
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
@@ -22,6 +23,7 @@ internal class KeyEffectSection(private val activity: SettingsActivity) {
     init {
         build()
         activity.themeDependentRefreshers += ::build
+        activity.changeables.addArranged(KeyEffects.KEY, SettingsGroup.APPEARANCE, R.string.key_effect) { activity.arrangedIf(KeyEffects.isChanged(activity)) }
     }
 
     private fun build(): Unit = with(activity) {

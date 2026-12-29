@@ -14,6 +14,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.AppThemes
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemePick
@@ -32,14 +33,15 @@ internal fun Context.appName(app: String): String = try {
     app
 }
 
-internal fun SettingsActivity.createIncognitoAppsRow(): View = tapRow(
-    title = R.string.incognito_apps,
-    subtitle = {
-        Incognito.apps(this).map(::appName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString()
-            .ifEmpty { getString(R.string.incognito_apps_desc) }
-    },
-    onClick = ::showIncognitoApps
-)
+internal fun SettingsActivity.createIncognitoAppsRow(): View {
+    fun chosen() = Incognito.apps(this).map(::appName).sortedWith(String.CASE_INSENSITIVE_ORDER).joinToString().ifEmpty { null }
+    pages.making?.let { page ->
+        changeables.addArranged("incognito_apps", page.key, getString(R.string.incognito_apps), ::chosen) {
+            for (app in Incognito.apps(this)) Incognito.setInApp(this, app, false)
+        }
+    }
+    return tapRow(R.string.incognito_apps, { chosen() ?: getString(R.string.incognito_apps_desc) }, ::showIncognitoApps)
+}
 
 /** A tap turns incognito on or off in an app at once. */
 private fun SettingsActivity.showIncognitoApps() {
@@ -51,16 +53,14 @@ private fun SettingsActivity.showIncognitoApps() {
     }
 }
 
-internal fun SettingsActivity.createAppThemesRow(): View = tapRow(
-    title = R.string.app_themes,
-    subtitle = {
-        AppThemes.all(this).map { (app, theme) -> "${appName(app)}: ${themeName(theme)}" }.sortedWith(String.CASE_INSENSITIVE_ORDER)
-            .joinToString().ifEmpty { getString(R.string.app_themes_desc) }
-    },
-    onClick = ::showAppThemes
-)
+internal fun SettingsActivity.createAppThemesRow(): View {
+    fun chosen() = AppThemes.all(this).map { (app, theme) -> "${appName(app)}: ${themeName(theme)}" }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        .joinToString().ifEmpty { null }
+    changeables.addArranged(AppThemes.KEY, SettingsGroup.APPEARANCE, R.string.app_themes, ::chosen)
+    return tapRow(R.string.app_themes, { chosen() ?: getString(R.string.app_themes_desc) }, ::showAppThemes)
+}
 
-private fun Context.themeName(theme: ThemePick): String? =
+internal fun Context.themeName(theme: ThemePick): String? =
     if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(this, theme.own)?.name else builtInThemes().toMap()[theme.mode]
 
 private fun SettingsActivity.showAppThemes() {

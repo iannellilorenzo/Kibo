@@ -116,6 +116,8 @@ object ToolbarConfig {
     fun heldTools(context: Context): Map<String, ToolbarTool> =
         if (KeyboardSettings.TOOLBAR_HOLD.get(context)) held.all(context) else emptyMap()
 
+    fun changesHeld(context: Context): Boolean = held.isChanged(context)
+
     /** Null for nothing of its own. */
     fun hold(context: Context, button: ToolbarTool, tool: ToolbarTool?) = held.give(context, button.id, tool)
 

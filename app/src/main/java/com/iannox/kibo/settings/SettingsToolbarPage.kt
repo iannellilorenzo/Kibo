@@ -39,17 +39,22 @@ import com.iannox.kibo.ui.uiColor
 
 internal fun SettingsActivity.createToolbarCustomizationCard(): SettingsCard {
     val undoSlideRow = switchRow(R.string.toolbar_undo_slide, R.string.toolbar_undo_slide_desc, KeyboardSettings.TOOLBAR_UNDO_SLIDE)
-    val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
-        listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
-        initial = KeyboardSettings.TOOLBAR_MULTI_ROW.get(this),
-        radiusDp = 10,
-        gapDp = 8
-    ) { KeyboardSettings.TOOLBAR_MULTI_ROW.set(this, it) })
+    val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, settingButtons(
+        R.string.toolbar_overflow, KeyboardSettings.TOOLBAR_MULTI_ROW,
+        listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row))
+    ))
     val reorderHint = textView(getString(R.string.toolbar_reorder_hint), 13f) {
         alpha = 0.7f
         setPadding(0, 0, 0, dp(10))
     }
     val tools = createToolLists()
+    changeables.addArranged(ToolbarConfig.KEY, SettingsGroup.TOOLBAR, R.string.toolbar_tools) {
+        arrangedIf(ToolbarConfig.items(this).map { it.tool to it.enabled } != ToolbarConfig.ALL_TOOLS.map { it to it.startsOn })
+    }
+    changeables.addArranged(ToolbarConfig.KEY_BY_APP, SettingsGroup.TOOLBAR, R.string.toolbar_tools_by_app) {
+        ToolbarConfig.apps(this).takeIf { it.isNotEmpty() }?.joinToString(transform = ::appName)
+    }
+    changeables.addArranged(ToolbarConfig.KEY_HELD, SettingsGroup.TOOLBAR, R.string.toolbar_tools_held) { arrangedIf(ToolbarConfig.changesHeld(this)) }
 
     lateinit var sharedRow: View
     lateinit var holdRow: View

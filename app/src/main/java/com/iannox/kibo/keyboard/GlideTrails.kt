@@ -34,6 +34,11 @@ internal object GlideTrails : ThemeLooks<GlideTrail>(GlideTrails.KEY, GlideTrail
         GlideSettings.GLIDE_TRAIL_COLOR.set(context, look.color)
     }
 
+    override fun reset(context: Context) {
+        super.reset(context)
+        setShared(context, GlideTrail(TAPERED, DEFAULT_COLOR))
+    }
+
     override fun read(fields: List<String>): GlideTrail? {
         val style = fields.getOrNull(1)?.toIntOrNull()?.takeIf { it in TAPERED..SPARKS } ?: return null
         return GlideTrail(style, COLOR.readFrom(fields, 2))

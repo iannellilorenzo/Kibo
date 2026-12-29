@@ -29,7 +29,10 @@ internal class FontSection(private val activity: SettingsActivity) {
 
     init {
         build()
+        activity.changeables.add(ThemeSettings.KEY_FONT, activity.getString(R.string.key_font), ::nameOf, ::pick)
     }
+
+    private fun nameOf(font: Int) = KeyFonts.all(activity).find { it.first == font }?.second.orEmpty()
 
     fun build() = with(activity) {
         view.removeAllViews()

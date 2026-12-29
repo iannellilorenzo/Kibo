@@ -37,10 +37,11 @@ internal fun SettingsActivity.createFeedbackCard(): SettingsCard {
 /** Each is heard as it is picked. */
 private fun SettingsActivity.createSoundButtons(): View {
     val rows = column()
+    val kinds = KeySounds.all(this)
     fun fill() {
         rows.removeAllViews()
         val picked = FeedbackSettings.KEY_SOUND_KIND.get(this)
-        evenRows(KeySounds.all(this).map { (kind, name) ->
+        evenRows(kinds.map { (kind, name) ->
             choiceButton(name, kind == picked) {
                 FeedbackSettings.KEY_SOUND_KIND.set(this, kind)
                 KeySounds.preview(this, kind, FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
@@ -49,5 +50,10 @@ private fun SettingsActivity.createSoundButtons(): View {
         }).forEach(rows::addView)
     }
     fill()
+    val names = kinds.toMap()
+    changeables.add(FeedbackSettings.KEY_SOUND_KIND, getString(R.string.key_sound_kind), { names[it].orEmpty() }) {
+        FeedbackSettings.KEY_SOUND_KIND.set(this, it)
+        fill()
+    }
     return rows
 }

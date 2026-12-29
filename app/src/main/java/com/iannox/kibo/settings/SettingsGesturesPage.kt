@@ -10,7 +10,6 @@ import com.iannox.kibo.keyboard.KeyGesture
 import com.iannox.kibo.keyboard.KeyGestures
 import com.iannox.kibo.keyboard.ToolbarTool
 import com.iannox.kibo.prefs.SettingsGroup
-import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.subsectionSubtitle
@@ -63,6 +62,12 @@ private fun SettingsActivity.addBackspaceRows(page: LinearLayout, rows: Dependen
 
 private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {
     val nothing = getString(if (gesture.offersSigns) R.string.gesture_usual_signs else R.string.gesture_nothing)
+    changeables.add(
+        gesture.id, SettingsGroup.GESTURES.name, getString(gesture.title), KeyGestures.defaultTool(gesture),
+        get = { KeyGestures.toolOf(this, gesture) },
+        show = { if (it == null) nothing else getString(it.title) },
+        pick = { KeyGestures.assign(this, gesture, it) }
+    )
     return tapRow(gesture.title, { KeyGestures.toolOf(this, gesture)?.let { getString(it.title) } ?: nothing }) {
         pickTool(getString(gesture.title), nothing, KeyGestures.toolsFor(gesture), KeyGestures.toolOf(this, gesture)) {
             KeyGestures.assign(this, gesture, it)

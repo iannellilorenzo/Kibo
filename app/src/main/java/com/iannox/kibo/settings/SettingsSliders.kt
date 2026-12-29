@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
@@ -26,8 +27,12 @@ internal fun SettingsActivity.sliderRow(
     unit: String,
     step: Int = 1,
     display: (Int) -> String = { "$it $unit" }
-): LinearLayout = slider(title, subtitle, setting, step, display, follow = { settingRowRefreshers += it }) { current, update ->
-    NumberPrompt(this, setting, step, unit, update).show(getString(title), current)
+): LinearLayout {
+    // A number of a theme's own is part of what the theme is, not a setting.
+    if (setting is IntSetting) changeables.add(setting, getString(title), display) { setting.set(this, it) }
+    return slider(title, subtitle, setting, step, display, follow = { settingRowRefreshers += it }) { current, update ->
+        NumberPrompt(this, setting, step, unit, update).show(getString(title), current)
+    }
 }
 
 /** Typed entry for a slider: out-of-range values are clamped and snapped to [step], never rejected. */

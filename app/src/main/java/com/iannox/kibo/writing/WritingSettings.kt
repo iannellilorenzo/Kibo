@@ -33,7 +33,7 @@ internal object WritingSettings : SettingsArea() {
     /** Whether Shift, pressed on a word, offers it in another case in the suggestion bar. */
     val SHIFT_WORD_CASE = bool("shift_word_case", true, SettingsGroup.HELPERS)
 
-    private val KEY_AUTO_PAIRS = kept("auto_pairs", SettingsGroup.TYPING)
+    internal val KEY_AUTO_PAIRS = kept("auto_pairs", SettingsGroup.TYPING)
 
     /** Brackets and quotes the keyboard can close for you, each as its opening and closing character. */
     val AUTO_PAIRS = listOf("()", "[]", "{}", "<>", "\"\"", "«»", "“”", "``")
@@ -41,17 +41,19 @@ internal object WritingSettings : SettingsArea() {
     // "<" is as often "less than" and a straight quote as often an inch mark: they start off.
     private const val DEFAULT_AUTO_PAIR_OPENERS = "([{«“"
 
+    val DEFAULT_AUTO_PAIRS = AUTO_PAIRS.filter { it[0] in DEFAULT_AUTO_PAIR_OPENERS }
+
     /** The pairs from [AUTO_PAIRS] that are on. */
     fun getAutoPairs(context: Context): List<String> {
         val openers = KiboPrefs.prefs(context).getString(KEY_AUTO_PAIRS, DEFAULT_AUTO_PAIR_OPENERS).orEmpty()
         return AUTO_PAIRS.filter { it[0] in openers }
     }
 
-    fun setAutoPairEnabled(context: Context, pair: String, enabled: Boolean) {
-        val openers = getAutoPairs(context).map { it[0] }.toMutableSet()
-        if (enabled) openers += pair[0] else openers -= pair[0]
-        KiboPrefs.prefs(context).edit().putString(KEY_AUTO_PAIRS, openers.joinToString("")).apply()
-    }
+    fun setAutoPairEnabled(context: Context, pair: String, enabled: Boolean) =
+        setAutoPairs(context, getAutoPairs(context).let { if (enabled) it + pair else it - pair })
+
+    fun setAutoPairs(context: Context, pairs: List<String>) =
+        KiboPrefs.prefs(context).edit().putString(KEY_AUTO_PAIRS, pairs.joinToString("") { it.take(1) }).apply()
 
     val UNDO_AUTOCORRECT = bool("undo_autocorrect_backspace", true, SettingsGroup.TYPING)
 

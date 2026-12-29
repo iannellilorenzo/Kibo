@@ -16,7 +16,6 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.rowSubtitle
-import com.iannox.kibo.ui.segmentedSelector
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -35,7 +34,7 @@ internal class ThemeTurnsSection(private val activity: SettingsActivity, private
             ThemeHours.BY_CLOCK to context.getString(R.string.theme_turns_clock),
             ThemeHours.BY_SUN to context.getString(R.string.theme_turns_sun)
         )
-        addView(activity.segmentedSelector(ThemeSettings.THEME_TURNS, ways, onPick = ::changed).apply {
+        addView(activity.segmentedSelector(R.string.theme_turns, ThemeSettings.THEME_TURNS, ways, onPick = ::changed).apply {
             layoutParams = fullWidth().apply { bottomMargin = context.dp(8) }
         })
         addView(sunHours)
@@ -84,14 +83,18 @@ internal class ThemeTurnsSection(private val activity: SettingsActivity, private
         }
     }
 
-    private fun hourRow(title: Int, setting: IntSetting): View = activity.tapRow(title, { hour(setting.get(activity)) }) {
-        val now = setting.get(activity)
-        val dialog = TimePickerDialog(activity, { _, hour, minute ->
-            setting.set(activity, hour * 60 + minute)
+    private fun hourRow(title: Int, setting: IntSetting): View {
+        fun pick(minutes: Int) {
+            setting.set(activity, minutes)
             changed()
-        }, now / 60, now % 60, DateFormat.is24HourFormat(activity))
-        dialog.show()
-        ScreenTheme.styleDialog(dialog)
+        }
+        activity.changeables.add(setting, activity.getString(title), ::hour, ::pick)
+        return activity.tapRow(title, { hour(setting.get(activity)) }) {
+            val now = setting.get(activity)
+            val dialog = TimePickerDialog(activity, { _, hour, minute -> pick(hour * 60 + minute) }, now / 60, now % 60, DateFormat.is24HourFormat(activity))
+            dialog.show()
+            ScreenTheme.styleDialog(dialog)
+        }
     }
 
     private fun hour(minutes: Int): String =

@@ -57,19 +57,24 @@ private fun SettingsActivity.openSpellCheckerSettings() {
 /** One chip per language; the keyboard on any of those picked writes in all of them. */
 private fun SettingsActivity.createLanguagesTogetherSection(): View {
     val setting = LanguageSettings.LANGUAGES_TOGETHER
-    val chips = Languages.SUPPORTED.map { lang ->
-        val bit = Languages.mask(lang)
-        ToggleChip(
-            this,
-            label = lang,
-            description = KeyboardLayouts.spaceLabel(lang),
-            isOn = { setting.get(this) and bit != 0 },
-            toggle = { setting.set(this, setting.get(this) xor bit) }
-        )
+    fun createChips(): View {
+        val chips = Languages.SUPPORTED.map { lang ->
+            val bit = Languages.mask(lang)
+            ToggleChip(
+                this,
+                label = lang,
+                description = KeyboardLayouts.spaceLabel(lang),
+                isOn = { setting.get(this) and bit != 0 },
+                toggle = { setting.set(this, setting.get(this) xor bit) }
+            )
+        }
+        return chipRow(chips, perRow = chips.size)
     }
+    fun names(mask: Int) = Languages.SUPPORTED.filter { mask and Languages.mask(it) != 0 }.joinToString(transform = KeyboardLayouts::spaceLabel)
+        .ifEmpty { getString(R.string.gesture_nothing) }
     return titledSection(
         R.string.languages_together, R.string.languages_together_desc,
-        chipRow(chips, perRow = chips.size),
+        boundTo(setting, R.string.languages_together, ::names, ::createChips),
         bottomDp = 8
     )
 }

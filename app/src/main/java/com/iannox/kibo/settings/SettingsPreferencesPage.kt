@@ -5,7 +5,6 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
-import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.titledSection
 
 internal fun SettingsActivity.createPreferencesCard(): SettingsCard = plainCard(
@@ -29,7 +28,7 @@ internal fun SettingsActivity.createPreferencesCard(): SettingsCard = plainCard(
 private fun SettingsActivity.createAppLanguageSection() = titledSection(
     R.string.app_language, R.string.app_language_desc,
     segmentedSelector(
-        ScreenSettings.APP_LANGUAGE,
+        R.string.app_language, ScreenSettings.APP_LANGUAGE,
         // Each language under its own name, so it can be found from any other.
         listOf(
             ScreenSettings.APP_LANGUAGE_SYSTEM to getString(R.string.app_language_system),

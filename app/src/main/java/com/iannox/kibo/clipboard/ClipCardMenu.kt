@@ -44,6 +44,9 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         Question.WHAT_TO_DO -> createActions(clip, folder)
         Question.WHICH_FOLDER -> createFolders(clip, folder, folders)
         Question.WHETHER_TO_DELETE -> createDeletion(clip)
+    }.apply {
+        // A finger that lands between two buttons would paste the clip.
+        isClickable = true
     }
 
     private fun createActions(clip: ClipboardHistory.Entry, folder: ClipFolder?) = context.column {

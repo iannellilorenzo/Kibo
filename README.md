@@ -99,8 +99,8 @@ one each sentence is in. It can also remember a language for each app.
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
   more, in the order you choose, with a different set in the apps you pick. Each button can do a second thing when held:
-  undo and then redo, copy and then cut. It can share a row with the suggestions to save space.
-- **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
+  undo and then redo, copy and then cut, after as long a press as suits you. It can share a row with the suggestions to save space.
+- **Clipboard:** text, images and, if you like, new screenshots, searchable, with pinned items and automatic expiry.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
   Hold a clip to open its link, call its number, write to its address or see the place on a map.
@@ -153,7 +153,7 @@ one each sentence is in. It can also remember a language for each app.
   given a sound later, from a song or a video.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
   over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
-  of your own stays over the others, with single emoji or several together, written with one tap.
+  of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 
@@ -182,7 +182,8 @@ Adjust key radius, spacing, label size, row heights, accent color and glide trai
 symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode, a floating keyboard to drag where you want, a split
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's.
 
-Settings are searchable and can be backed up to a single file. Kibo works with TalkBack, and its own
+Settings are sorted into pages, each about one thing, from gestures to stickers. They are searchable, and can be
+backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
 
 ## Privacy

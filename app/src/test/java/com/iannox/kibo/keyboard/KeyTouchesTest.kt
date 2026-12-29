@@ -223,7 +223,7 @@ class KeyTouchesTest {
         private val bottom = listOf(KrustBridge.KEY_TO_SYMBOLS, ','.code, ' '.code, ' '.code, ' '.code, ' '.code, '.'.code, KrustBridge.KEY_ENTER)
 
         private fun codes(): List<Int> = when {
-            numpadOpen -> List(30) { '7'.code } + KeySpec.KEY_EXIT_NUMPAD_OVERRIDE
+            numpadOpen -> List(30) { '7'.code } + KeySpec.KEY_EXIT_NUMPAD_OVERRIDE + ' '.code
             engine.layout == KrustBridge.LAYOUT_SYMBOLS -> List(30) { '#'.code } + ','.code + KrustBridge.KEY_TO_LETTERS + KeySpec.KEY_EMOJI
             else -> letters + bottom
         }
@@ -608,6 +608,23 @@ class KeyTouchesTest {
         tap(at(KeySpec.KEY_EXIT_NUMPAD_OVERRIDE))
         assertFalse(keyboard.numpadOpen)
         assertEquals(listOf("render", "render soon"), keyboard.events)
+    }
+
+    @Test
+    fun aSpaceOnTheNumpadGoesBackToTheLettersIfTheUserLikes() {
+        keyboard.numpadOpen = true
+        tap(at('7'))
+        tap(at(' '))
+        assertEquals("7 ", typed())
+        assertFalse(keyboard.numpadOpen)
+        assertEquals(listOf("render soon"), keyboard.events)
+
+        KeyboardSettings.NUMPAD_SPACE.set(context, KeyboardSettings.NUMPAD_SPACE_STAYS)
+        touches.reloadPreferences(context)
+        keyboard.numpadOpen = true
+        tap(at(' '))
+        assertTrue(keyboard.numpadOpen)
+        assertEquals("7  ", typed())
     }
 
     @Test

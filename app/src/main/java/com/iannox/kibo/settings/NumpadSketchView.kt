@@ -12,13 +12,14 @@ import com.iannox.kibo.keyboard.KeyRows
 import com.iannox.kibo.keyboard.KeySpec
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.dp
 
 /** The numeric pad as [layout] arranges it, small and in the keyboard's colors, for Settings to choose by. */
-internal class NumpadSketchView(context: Context, layout: Int) : View(context) {
-    private val rows = KeyRows(imeAction = 0, splitGap = 0f).numpad(KrustBridge.KEY_TO_LETTERS, layout = layout)
+internal class NumpadSketchView(context: Context, private val layout: Int) : View(context) {
+    private var rows = readRows()
     private val icons = HashMap<Int, Drawable?>()
 
     // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
@@ -32,6 +33,15 @@ internal class NumpadSketchView(context: Context, layout: Int) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    private fun readRows() = KeyRows(imeAction = 0, splitGap = 0f).numpad(
+        KrustBridge.KEY_TO_LETTERS, layout = layout, space = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
+    )
+
+    fun refresh() {
+        rows = readRows()
+        invalidate()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), rows.size * dp(ROW_DP) + 2 * dp(EDGE_DP))
 
@@ -43,9 +53,10 @@ internal class NumpadSketchView(context: Context, layout: Int) : View(context) {
         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(12).toFloat(), dp(12).toFloat(), paint)
         val keyHeight = dp(ROW_DP).toFloat()
         for ((r, row) in rows.withIndex()) {
-            val keyWidth = (width - 2 * edge) / row.size
-            for ((i, key) in row.withIndex()) {
-                val left = edge + i * keyWidth
+            val unit = (width - 2 * edge) / row.sumOf { it.weight.toDouble() }.toFloat()
+            var left = edge
+            for (key in row) {
+                val keyWidth = key.weight * unit
                 val top = edge + r * keyHeight
                 paint.color = when (key.style) {
                     STYLE_NORMAL -> palette.keyBg
@@ -54,6 +65,7 @@ internal class NumpadSketchView(context: Context, layout: Int) : View(context) {
                 }
                 canvas.drawRoundRect(left + gap, top + gap, left + keyWidth - gap, top + keyHeight - gap, radius, radius, paint)
                 drawLabel(canvas, key, left + keyWidth / 2, top + keyHeight / 2)
+                left += keyWidth
             }
         }
     }

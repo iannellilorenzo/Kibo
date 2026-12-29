@@ -73,6 +73,7 @@ class KeyRowsTest {
             assertEquals(1, rows.moreSymbols(CustomLayouts.DEFAULT_SYM2_CHARS, true).map(::width).toSet().size)
         }
         assertEquals(1, whole.numpad(null).map(::width).toSet().size)
+        assertEquals(1, whole.numpad(KrustBridge.KEY_TO_LETTERS, space = true).map(::width).toSet().size)
     }
 
     private fun width(row: List<KeySpec>) = row.sumOf { it.weight.toDouble() }
@@ -115,6 +116,9 @@ class KeyRowsTest {
             listOf("1 2 3 -", "4 5 6 ,", "7 8 9 ⌫", "ABC 0 . enter"),
             show(whole.numpad(KrustBridge.KEY_TO_LETTERS, layout = KeyboardSettings.NUMPAD_PHONE))
         )
+        val withSpace = listOf("7 8 9 -", "4 5 6 _", "1 2 3 ⌫", "ABC 0 ,*0.5 .*0.5 enter")
+        assertEquals(withSpace, show(whole.numpad(KrustBridge.KEY_TO_LETTERS, space = true)))
+        assertEquals("it has one already", show(whole.numpad(null)), show(whole.numpad(null, space = true)))
         // It is never split: its keys are already few and wide.
         assertEquals(held, show(split.numpad(KrustBridge.KEY_TO_LETTERS)))
     }

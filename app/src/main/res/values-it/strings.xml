@@ -1214,6 +1214,11 @@
     <string name="numpad_layout_desc">In che ordine stanno le cifre sul tastierino, che si apre tenendo premuto ?123 e nei campi che accettano solo numeri</string>
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Telefono</string>
+    <string name="numpad_space">Spazio nel tastierino</string>
+    <string name="numpad_space_desc">Un tasto a destra del 6, nel tastierino che si apre tenendo premuto ?123: scrivi il numero, lo premi e continui con le parole</string>
+    <string name="numpad_space_returns">Torna alle lettere</string>
+    <string name="numpad_space_stays">Resta lì</string>
+    <string name="numpad_space_none">Nessuno</string>
     <string name="emoji_tab_color">Colore della categoria emoji</string>
     <string name="emoji_category_color">Colore della categoria emoji</string>
     <string name="emoji_tab_color_desc">Dietro la categoria di emoji che stai guardando</string>

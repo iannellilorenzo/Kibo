@@ -84,6 +84,13 @@ internal object KeyboardSettings : SettingsArea() {
     /** Which way the numeric pad counts: 7-8-9 on top as on a computer, or 1-2-3 as on a phone. */
     val NUMPAD_LAYOUT = int("numpad_layout", NUMPAD_COMPUTER, NUMPAD_COMPUTER..NUMPAD_PHONE, SettingsGroup.LAYOUT)
 
+    const val NUMPAD_SPACE_NONE = 0
+    const val NUMPAD_SPACE_STAYS = 1
+    const val NUMPAD_SPACE_RETURNS = 2
+
+    /** Whether the pad opened from the letters has a space, and whether writing one goes back to them. */
+    val NUMPAD_SPACE = int("numpad_space", NUMPAD_SPACE_RETURNS, NUMPAD_SPACE_NONE..NUMPAD_SPACE_RETURNS, SettingsGroup.LAYOUT)
+
     /** Whether each theme has a [KeyLight] of its own. */
     val KEY_LIGHT_PER_THEME = bool("key_light_per_theme", false, SettingsGroup.APPEARANCE)
 

@@ -11,6 +11,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardFrame
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -45,7 +46,16 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
         addHeading(R.string.section_numbers)
         addGroup(switchRow(R.string.number_row_letters, R.string.number_row_letters_desc, KeyboardSettings.NUMBER_ROW))
         addGroup(switchRow(R.string.number_row_symbols, R.string.number_row_symbols_desc, KeyboardSettings.SYMBOLS_NUMBER_ROW))
-        addGroup(titledSection(R.string.numpad_layout, R.string.numpad_layout_desc, createNumpadSelector(), bottomDp = 6))
+        val sketches = listOf(KeyboardSettings.NUMPAD_COMPUTER, KeyboardSettings.NUMPAD_PHONE).map { NumpadSketchView(context, it) }
+        addGroup(
+            titledSection(R.string.numpad_layout, R.string.numpad_layout_desc, createNumpadSelector(sketches), bottomDp = 6),
+            choiceSection(
+                R.string.numpad_space, R.string.numpad_space_desc, KeyboardSettings.NUMPAD_SPACE,
+                KeyboardSettings.NUMPAD_SPACE_RETURNS to R.string.numpad_space_returns,
+                KeyboardSettings.NUMPAD_SPACE_STAYS to R.string.numpad_space_stays,
+                KeyboardSettings.NUMPAD_SPACE_NONE to R.string.numpad_space_none
+            ) { sketches.forEach(NumpadSketchView::refresh) }
+        )
 
         addHeading(R.string.section_row_heights)
         addGroup(subsectionSubtitle(getString(R.string.row_heights_desc)), *createRowHeightSliders())
@@ -85,7 +95,7 @@ private fun SettingsActivity.createRowHeightSliders(): Array<View> = listOf(
 }.toTypedArray()
 
 /** The two numeric pads drawn side by side; a tap on one picks it. */
-private fun SettingsActivity.createNumpadSelector(): View {
+private fun SettingsActivity.createNumpadSelector(sketches: List<NumpadSketchView>): View {
     val pads = listOf(
         KeyboardSettings.NUMPAD_COMPUTER to getString(R.string.numpad_layout_computer),
         KeyboardSettings.NUMPAD_PHONE to getString(R.string.numpad_layout_phone)
@@ -96,11 +106,11 @@ private fun SettingsActivity.createNumpadSelector(): View {
             setPadding(0, dp(8), 0, dp(4))
         }
     }
-    val cards = pads.zip(names) { (pad, name), nameView ->
+    val cards = pads.zip(names).zip(sketches) { (pad, nameView), sketch ->
         column {
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            contentDescription = name
-            addView(NumpadSketchView(context, pad))
+            contentDescription = pad.second
+            addView(sketch)
             addView(nameView)
         }
     }

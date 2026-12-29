@@ -41,6 +41,7 @@ internal class KeyTouches(
     var glideAllowed = true
     private var longPressMs = 0L
     private var numpadHoldMs = 0L
+    private var numpadSpaceReturns = false
 
     private val corner = CornerSwipe(keyboard, altKeys, glide, timer)
     private val backspace = BackspaceRepeat(keyboard, timer)
@@ -66,6 +67,7 @@ internal class KeyTouches(
         glideEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context)
         longPressMs = FeedbackSettings.LONG_PRESS_DELAY_MS.get(context).toLong()
         numpadHoldMs = FeedbackSettings.NUMPAD_LONG_PRESS_MS.get(context).toLong()
+        numpadSpaceReturns = KeyboardSettings.NUMPAD_SPACE.get(context) == KeyboardSettings.NUMPAD_SPACE_RETURNS
     }
 
     private fun onToolHeld(tool: ToolAction) {
@@ -313,8 +315,10 @@ internal class KeyTouches(
             }
             KEY_EMOJI -> keyboard.toggleEmoji()
             else -> {
-                if (code == KrustBridge.KEY_TO_LETTERS) keyboard.numpadOpen = false
+                val returns = keyboard.numpadOpen && code == ' '.code && numpadSpaceReturns
+                if (returns || code == KrustBridge.KEY_TO_LETTERS) keyboard.numpadOpen = false
                 dispatch(command)
+                if (returns) keyboard.renderSoon()
             }
         }
     }

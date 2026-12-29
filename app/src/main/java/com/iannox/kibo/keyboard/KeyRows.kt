@@ -95,28 +95,31 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
     /**
      * [layout] is one of [KeyboardSettings.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
      * where the field takes only numbers and a space stands in its place. [phoneSigns] puts a phone
-     * number's signs where the arithmetic ones are.
+     * number's signs where the arithmetic ones are. A [space] on the way back to the letters has the place of
+     * the comma, which goes beside the point: the digits stay where the fingers know them.
      */
     fun numpad(
         exitCode: Int?,
         phoneSigns: Boolean = false,
-        layout: Int = KeyboardSettings.NUMPAD_COMPUTER
+        layout: Int = KeyboardSettings.NUMPAD_COMPUTER,
+        space: Boolean = false
     ): List<List<KeySpec>> {
         val phoneOrder = layout == KeyboardSettings.NUMPAD_PHONE
+        val movesComma = space && exitCode != null
         return listOf(
             charKeys(if (phoneOrder) "123" else "789") + sign(if (phoneSigns) '+' else '-'),
-            charKeys("456") + sign(if (phoneSigns) '*' else ','),
+            charKeys("456") + if (movesComma) numpadSpace() else sign(if (phoneSigns) '*' else ','),
             charKeys(if (phoneOrder) "789" else "123") + backspace(1f),
             listOf(
-                if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else sign(' '),
-                KeySpec("0", '0'.code),
-                sign(if (phoneSigns) '#' else '.'),
-                enter(1f)
-            )
+                if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else numpadSpace(),
+                KeySpec("0", '0'.code)
+            ) + (if (movesComma) listOf(sign(',', 0.5f), sign('.', 0.5f)) else listOf(sign(if (phoneSigns) '#' else '.'))) + enter(1f)
         )
     }
 
-    private fun sign(char: Char) = KeySpec(char.toString(), char.code, 1f, STYLE_ACTION)
+    private fun sign(char: Char, weight: Float = 1f) = KeySpec(char.toString(), char.code, weight, STYLE_ACTION)
+
+    private fun numpadSpace() = KeySpec(" ", ' '.code, 1f, STYLE_ACTION, R.drawable.ic_key_space)
 
     private fun bottomRow(
         pageLabel: String,

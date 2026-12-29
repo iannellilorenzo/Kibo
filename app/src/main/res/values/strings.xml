@@ -1215,6 +1215,11 @@
     <string name="numpad_layout_desc">Which way the digits run on the number pad, opened by holding ?123 and in fields that take only numbers</string>
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Phone</string>
+    <string name="numpad_space">Space on the numeric pad</string>
+    <string name="numpad_space_desc">A key right of the 6, on the pad that opens by holding ?123: write a number, press it and go on with the words</string>
+    <string name="numpad_space_returns">Back to letters</string>
+    <string name="numpad_space_stays">Stay on the pad</string>
+    <string name="numpad_space_none">None</string>
     <string name="emoji_tab_color">Emoji tab color</string>
     <string name="emoji_category_color">Emoji category color</string>
     <string name="emoji_tab_color_desc">Behind the emoji category you are looking at</string>

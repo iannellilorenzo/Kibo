@@ -122,12 +122,13 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     /** What [grid] scrolls in, and the tabs that go along with it. */
     private fun scrolled(grid: EmojiGridView, sections: List<EmojiData.Category>): Pair<ScrollView, View> {
+        val wide = EmojiSettings.EMOJI_TABS.get(context) == EmojiSettings.TABS_WIDE
         val scroller = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(FrameLayout(context).apply { addView(grid) })
         }
-        val tabs = SectionTabs(host, sections.map(::tab)) { section ->
+        val tabs = SectionTabs(host, sections.map { tab(it, if (wide) 20 else 16) }, scroll = wide) { section ->
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             scroller.scrollTo(0, grid.sectionTop(section))
         }
@@ -159,8 +160,8 @@ internal class EmojiPanel(private val host: PanelHost) {
         defaultTone = EmojiSettings.EMOJI_DEFAULT_TONE.get(context)
     }
 
-    private fun tab(section: EmojiData.Category) =
-        emojiView(section.icon, dp(16)).apply { contentDescription = context.getString(section.name) }
+    private fun tab(section: EmojiData.Category, sizeDp: Int) =
+        emojiView(section.icon, dp(sizeDp)).apply { contentDescription = context.getString(section.name) }
 
     /** Emoji bring their own colors, and fill a cell of a fixed size whatever the system's font size. */
     private fun emojiView(emoji: String, sizePx: Int) = TextView(context).apply {

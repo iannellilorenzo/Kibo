@@ -43,9 +43,11 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
     private val palette get() = host.palette
     private fun dp(value: Int) = context.dp(value)
 
-    /** [clip] is in [folder], of the [folders] there are; [pieces] are what else can be pasted of it. */
-    fun create(question: Question, clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>, pieces: List<View>): View = when (question) {
-        Question.WHAT_TO_DO -> createActions(clip, folder, pieces)
+    /** [clip] is in [folder], of the [folders] there are; [pieces] are what else can be pasted of it. [withText] if its card may cut it short. */
+    fun create(
+        question: Question, clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>, pieces: List<View>, withText: Boolean
+    ): View = when (question) {
+        Question.WHAT_TO_DO -> createActions(clip, folder, pieces, withText)
         Question.WHICH_FOLDER -> createFolders(clip, folder, folders)
         Question.HOW_LONG -> createDurations(clip)
         Question.WHETHER_TO_DELETE -> createDeletion(clip)
@@ -56,11 +58,10 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         isClickable = true
     }
 
-    private fun createActions(clip: ClipboardHistory.Entry, folder: ClipFolder?, pieces: List<View>) = context.column {
+    private fun createActions(clip: ClipboardHistory.Entry, folder: ClipFolder?, pieces: List<View>, withText: Boolean) = context.column {
         fun add(row: View, heightDp: Int) = addView(row, fullWidth(dp(heightDp)).apply { bottomMargin = dp(6) })
-        // Its card cuts a longer one short.
-        if (clip.text.length > SHOWN_WHOLE || '\n' in clip.text) addView(context.textView(clip.text, 14f, color = palette.keyText) {
-            maxLines = 8
+        if (withText && (clip.text.length > SHOWN_WHOLE || '\n' in clip.text)) addView(context.textView(clip.text, 14f, color = palette.keyText) {
+            maxLines = MAX_LINES
             ellipsize = TextUtils.TruncateAt.END
         }, fullWidth().apply { setMargins(dp(4), 0, dp(4), dp(8)) })
         val offered = ClipAction.offered(context, clip.code ?: clip.text, clip.createdAtMs).map(::createAction) + pieces
@@ -176,7 +177,9 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         }, fullWidth().apply { topMargin = dp(8) })
     }
 
-    private companion object {
-        const val SHOWN_WHOLE = 60
+    companion object {
+        /** Of a clip shown whole. */
+        const val MAX_LINES = 8
+        private const val SHOWN_WHOLE = 60
     }
 }

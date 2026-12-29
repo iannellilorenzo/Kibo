@@ -43,6 +43,12 @@ internal fun SettingsActivity.createEmojiCard(): View {
             addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
             addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, EmojiSettings.EMOJI_MIX))
             addGroup(switchRow(R.string.emoji_stickers_switch, R.string.emoji_stickers_switch_desc, EmojiSettings.EMOJI_STICKERS_SWITCH))
+            addGroup(choiceSection(
+                R.string.emoji_tabs, R.string.emoji_tabs_desc, EmojiSettings.EMOJI_TABS,
+                EmojiSettings.TABS_WIDE to R.string.emoji_tabs_wide,
+                EmojiSettings.TABS_ALL_IN_SIGHT to R.string.emoji_tabs_all,
+                topDp = 0
+            ))
             addGroup(createSkinToneSection())
 
             addHeading(R.string.section_colors)

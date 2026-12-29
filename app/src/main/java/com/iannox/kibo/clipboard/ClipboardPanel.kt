@@ -84,6 +84,8 @@ internal class ClipboardPanel(
 
     /** Null while the pinned clips can not be moved. */
     private var drag: CardDrag<Long>? = null
+    /** Whether the list being built has its button to pick several clips. */
+    private var hasPicker = false
 
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
@@ -334,6 +336,7 @@ internal class ClipboardPanel(
 
     private fun populate(clips: LinearLayout) {
         clips.removeAllViews()
+        hasPicker = false
         val inFolder = folders.find { it.id == folder }
         if (inFolder == null && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())
 
@@ -372,6 +375,11 @@ internal class ClipboardPanel(
                 alpha = 0.75f
                 isAccessibilityHeading = true
             }, stretched(MATCH).apply { marginStart = dp(6) })
+            // Above all of them, for whatever is in the panel.
+            if (picking == null && !hasPicker) {
+                hasPicker = true
+                addView(look.icon(R.drawable.ic_clip_several, R.string.clip_pick_several) { pick(several = true) }, LinearLayout.LayoutParams(dp(44), MATCH))
+            }
             val button = when {
                 picking != null && entries.isNotEmpty() -> look.button(context.getString(if (picking.hasAll(entries)) R.string.clip_pick_none else R.string.clip_pick_all), STYLE_ACTION, 12f, 12) {
                     picking.toggleAll(entries)
@@ -380,8 +388,8 @@ internal class ClipboardPanel(
                 picking == null && action != null -> look.button(context.getString(action), STYLE_ACTION, 12f, 12, onAction)
                 else -> return@row
             }
-            addView(button, wrapped(dp(28)))
-        }, fullWidth(dp(28)).apply { setMargins(0, dp(2), 0, dp(6)) })
+            addView(button, wrapped(dp(32)))
+        }, fullWidth(dp(32)).apply { setMargins(0, dp(2), 0, dp(6)) })
 
         val columns = columns()
         for (some in entries.chunked(columns)) {
@@ -473,7 +481,7 @@ internal class ClipboardPanel(
             when {
                 entry.isImage && entry.imageFileName != null -> addView(content.picture(entry, entry.imageFileName), fullWidth(dp(if (isList) 110 else 86)))
                 isList -> addView(context.row {
-                    addView(content.text(entry, maxLines = 2), stretched().apply { marginEnd = dp(8) })
+                    addView(content.text(entry, maxLines = if (expandedId == entry.id) ClipCardMenu.MAX_LINES else 2), stretched().apply { marginEnd = dp(8) })
                     addView(content.time(entry))
                 }, fullWidth())
                 // As tall as the card beside it, with the time at the bottom.
@@ -511,7 +519,8 @@ internal class ClipboardPanel(
                 onTap(host) { pasteText(piece) }
             }
         }
-        return menu.create(question, entry, folderOf(entry), folders, pieces)
+        // As wide as the menu, a card of the list says it all by itself.
+        return menu.create(question, entry, folderOf(entry), folders, pieces, withText = !isList || entry.isImage)
     }
 
     /** A card low in the panel opens its [menu] out of sight. */

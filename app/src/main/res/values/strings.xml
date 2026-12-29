@@ -242,6 +242,10 @@
     <string name="emoji_mix_desc">A button among the emoji puts two of them together into a sticker</string>
     <string name="emoji_stickers_switch">From emoji to stickers in a tap</string>
     <string name="emoji_stickers_switch_desc">A button in the emoji panel opens the stickers, and one among the stickers goes back to the emoji</string>
+    <string name="emoji_tabs">Category tabs</string>
+    <string name="emoji_tabs_desc">Wide ones are easier to hit and scroll sideways</string>
+    <string name="emoji_tabs_wide">Wide</string>
+    <string name="emoji_tabs_all">All in sight</string>
     <string name="emoji_mix_base">First emoji</string>
     <string name="emoji_mix_over">Second emoji</string>
     <string name="emoji_mix_smaller">Smaller</string>
@@ -1113,6 +1117,8 @@
     <string name="key_press_preview_desc">Show floating character bubble above pressed keys</string>
     <string name="animations">Animations</string>
     <string name="animations_desc">Scale keys as you press them and fade the suggestion row when it changes</string>
+    <string name="page_transitions">Transitions</string>
+    <string name="page_transitions_desc">Panels rise into place, and letters and symbols fade into each other</string>
     <string name="corner_characters">Corner characters</string>
     <string name="key_hints">Key hints</string>
     <string name="key_hints_desc">Show each letter\'s corner character, like the 1 on q</string>

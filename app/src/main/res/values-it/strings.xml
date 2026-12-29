@@ -241,6 +241,10 @@
     <string name="emoji_mix_desc">Un pulsante tra le emoji ne mette insieme due in uno sticker</string>
     <string name="emoji_stickers_switch">Dalle emoji agli sticker con un tocco</string>
     <string name="emoji_stickers_switch_desc">Un pulsante tra le emoji apre gli sticker, e uno tra gli sticker riporta alle emoji</string>
+    <string name="emoji_tabs">Schede delle categorie</string>
+    <string name="emoji_tabs_desc">Quelle larghe si toccano meglio e scorrono di lato</string>
+    <string name="emoji_tabs_wide">Larghe</string>
+    <string name="emoji_tabs_all">Tutte in vista</string>
     <string name="emoji_mix_base">Prima emoji</string>
     <string name="emoji_mix_over">Seconda emoji</string>
     <string name="emoji_mix_smaller">Più piccola</string>
@@ -1112,6 +1116,8 @@
     <string name="key_press_preview_desc">Mostra il carattere in una bolla sopra il tasto premuto</string>
     <string name="animations">Animazioni</string>
     <string name="animations_desc">I tasti si rimpiccioliscono quando li premi e la riga dei suggerimenti cambia in dissolvenza</string>
+    <string name="page_transitions">Transizioni</string>
+    <string name="page_transitions_desc">I pannelli salgono al loro posto, lettere e simboli si alternano in dissolvenza</string>
     <string name="corner_characters">Caratteri nell\'angolo</string>
     <string name="key_hints">Caratteri secondari sui tasti</string>
     <string name="key_hints_desc">Mostra il carattere nell\'angolo di ogni lettera, come l\'1 sulla q</string>

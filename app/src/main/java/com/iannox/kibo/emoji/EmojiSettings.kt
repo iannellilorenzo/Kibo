@@ -49,6 +49,12 @@ internal object EmojiSettings : SettingsArea() {
     /** Whether the emoji and the stickers each have a button that opens the other. */
     val EMOJI_STICKERS_SWITCH = bool("emoji_stickers_switch", true, SettingsGroup.EMOJI)
 
+    const val TABS_WIDE = 0
+    const val TABS_ALL_IN_SIGHT = 1
+
+    /** Whether the tabs of the categories are wide enough for a finger, and scroll, or all fit under the emoji. */
+    val EMOJI_TABS = int("emoji_tabs", TABS_WIDE, TABS_WIDE..TABS_ALL_IN_SIGHT, SettingsGroup.EMOJI)
+
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
     val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.EMOJI)
 

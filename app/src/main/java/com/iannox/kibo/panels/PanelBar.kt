@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
 import com.iannox.kibo.R
@@ -90,16 +91,30 @@ private fun lighten(color: Int): Int = Color.rgb(
 internal val PanelHost.tabColor: Int
     get() = if (ThemePick.current(view.context).setsAccent) palette.keyEnterBg else EmojiSettings.EMOJI_TAB_COLOR.get(view.context)
 
-/** One tab per section of a panel, the one on show filled in. [ink] is for signs: emoji bring their own colors. */
+/**
+ * One tab per section of a panel, the one on show filled in. [ink] is for signs: emoji bring their own colors.
+ * Tabs that [scroll] are wide enough to hit, the others share the width there is.
+ */
 internal class SectionTabs(
     host: PanelHost,
     private val tabs: List<TextView>,
     private val ink: Int? = null,
+    private val scroll: Boolean = false,
     onPick: (Int) -> Unit
 ) {
     private val context = host.view.context
     private val color = host.tabColor
-    val view = context.row { tabs.forEach { addView(it, stretched(MATCH)) } }
+    private val row = context.row { tabs.forEach { addView(it, stretched(MATCH)) } }
+    val view: View = if (!scroll) row else HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(context.dp(16))
+        overScrollMode = View.OVER_SCROLL_NEVER
+        isFillViewport = true
+        for (tab in tabs) tab.minWidth = context.dp(MIN_WIDTH_DP)
+        addView(row)
+    }
+    private var shown = -1
 
     init {
         for ((i, tab) in tabs.withIndex()) tab.setOnClickListener {
@@ -110,10 +125,18 @@ internal class SectionTabs(
     }
 
     fun highlight(section: Int) {
+        if (section == shown) return
+        shown = section
         for ((i, tab) in tabs.withIndex()) {
             tab.isSelected = i == section
             tab.background = if (i == section) context.roundedBox(color, 10) else null
             if (ink != null) tab.setTextColor(if (i == section) readableOn(color) else ink)
         }
+        // In the middle, with those before and after it in reach.
+        (view as? HorizontalScrollView)?.apply { smoothScrollTo((tabs[section].left + tabs[section].right - width) / 2, 0) }
+    }
+
+    private companion object {
+        const val MIN_WIDTH_DP = 34
     }
 }

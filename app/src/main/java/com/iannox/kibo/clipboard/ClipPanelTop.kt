@@ -53,8 +53,7 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
         view.removeAllViews()
         view.addView(context.row {
             addView(createTabs(folder, folders), stretched(MATCH).apply { marginEnd = dp(4) })
-            addView(look.icon(R.drawable.ic_key_enter_search, R.string.search_clipboard, actions::search), square(dp(34)))
-            addView(look.icon(R.drawable.ic_clip_several, R.string.clip_pick_several) { actions.pick(several = true) }, square(dp(34)).apply { marginEnd = dp(4) })
+            addView(look.icon(R.drawable.ic_key_enter_search, R.string.search_clipboard, actions::search), square(dp(34)).apply { marginEnd = dp(4) })
             addView(look.button("ABC", STYLE_ENTER, 12f, 12) {
                 host.tapTo(Panel.NONE)
             }.apply { contentDescription = context.getString(R.string.letters) }, wrapped(dp(34)))

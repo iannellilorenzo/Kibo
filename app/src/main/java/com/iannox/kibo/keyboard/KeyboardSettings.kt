@@ -47,6 +47,9 @@ internal object KeyboardSettings : SettingsArea() {
 
     val ANIMATIONS = bool("keyboard_animations", true, SettingsGroup.APPEARANCE)
 
+    /** Whether what takes the keys' place comes in by degrees. */
+    val PAGE_TRANSITIONS = bool("page_transitions", true, SettingsGroup.APPEARANCE)
+
     // Device state, not a setting: kept out of backups and group resets.
     val SHARED_ROW_TIP_SHOWN = bool("shared_row_tip_shown", false, group = null, portable = false)
 

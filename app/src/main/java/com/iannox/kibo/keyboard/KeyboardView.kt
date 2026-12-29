@@ -42,6 +42,7 @@ class KeyboardView internal constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val shape = KeyboardShape(context)
     private val edges = SystemEdges(this)
+    private val transition = PageTransition(this)
     private val pages = KeyPages(context, KrustBridge)
 
     private var theme = ThemePick.current(context)
@@ -280,6 +281,7 @@ class KeyboardView internal constructor(
         oneHanded.reloadPreferences()
         shape.reloadPreferences()
         edges.reloadPreferences()
+        transition.enabled = KeyboardSettings.PAGE_TRANSITIONS.get(context)
         pages.reloadPreferences()
         touches.reloadPreferences(context)
         keys.reloadPreferences(theme)
@@ -389,8 +391,13 @@ class KeyboardView internal constructor(
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
         val barPx = if (above.words && !above.shared) dp(SUGGESTION_STRIP_DP) else 0
         keysHeightPx = heights.rowsPx.sum()
+        val first = childCount
         val panel = panels.build(keysHeightPx + barPx)
-        if (panel != null) return addView(panel)
+        if (panel != null) addView(panel) else addKeys(rows, heights, sizes)
+        transition.onShown(panels.open, pages.layoutMode, first)
+    }
+
+    private fun addKeys(rows: List<List<KeySpec>>, heights: KeyboardShape.KeyHeights, sizes: KeyboardSizes) {
         // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
         val into = if (oneHanded.enabled && !sizes.isSplit && !shape.floating) oneHanded.addTo(this) else this
         keys.build(rows, heights, into, screenReader)

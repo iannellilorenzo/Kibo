@@ -49,7 +49,8 @@ It restores accents and apostrophes, separates words that ran together, and uses
 choose between close candidates.
 
 You keep the last word. Corrections are underlined, and a tap or a Backspace brings back what you
-typed. If you keep refusing a correction, Kibo stops making it. You can also use it as Android's
+typed. If you keep refusing a correction, Kibo stops making it. If you like, the names in your contacts are
+suggested with their capital and never corrected. You can also use it as Android's
 spell checker, with the same dictionaries in every app.
 
 ### Several languages at once
@@ -63,9 +64,14 @@ one each sentence is in. It can also remember a language for each app.
 
 ### Editing without leaving the keys
 
-- **Gestures:** slide on the space bar to move the cursor, on Backspace to delete whole words, and
-  up on a letter for the character in its corner. Holding or swiping up on the space bar, Enter and
-  ?123 does what you pick: emoji, clipboard, undo, the next language and more.
+- **Gestures:** slide on the space bar to move the cursor and up on a letter for the character in its
+  corner. Slide left from Backspace and whole words light up before they go: come back to save some, lift to
+  delete the rest. Holding or swiping up on the space bar, Enter and ?123 does what you pick: emoji, clipboard,
+  undo, the next language and more. Holding Enter starts a new line, even in a chat where Enter sends.
+- **One slide, one symbol:** go from ?123 to a symbol without lifting and the letters are back as soon as it is
+  written. From Shift to a letter, it comes out as a capital.
+- **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
+  for what you swipe. Those you never want again are removed from there.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
   line too, as fast as you set. Tap with a second finger to select as you move.
 - **Find and replace:** look for a word in what you are writing and change it everywhere, with the capitals of each place
@@ -92,8 +98,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
-  more, in the order you choose, with a different set in the apps you pick. It can share a row with the suggestions to
-  save space.
+  more, in the order you choose, with a different set in the apps you pick. Each button can do a second thing when held:
+  undo and then redo, copy and then cut. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and new screenshots, searchable, with pinned items and automatic expiry.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
@@ -173,7 +179,7 @@ trail of a swipe: a line, a neon tube, dots or sparks, in one color or in all th
 particles, as light or as strong as you like.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
-symbols to other keys. There is a one-handed mode, a floating keyboard to drag where you want, a split
+symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode, a floating keyboard to drag where you want, a split
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's.
 
 Settings are searchable and can be backed up to a single file. Kibo works with TalkBack, and its own
@@ -181,9 +187,10 @@ interface is in English and Italian.
 
 ## Privacy
 
-- **No network access.** The manifest requests no internet permission. The only thing Kibo asks to
-  read is your images, so that new screenshots can appear in the clipboard. It can also hand an alarm
-  or a timer to your clock app, when you tap it.
+- **No network access.** The manifest requests no internet permission. Kibo asks to read your images,
+  so that new screenshots can appear in the clipboard, and your contacts only if you turn on their
+  names in the suggestions: it reads nothing but the names, and stores none of them. It can also hand
+  an alarm or a timer to your clock app, when you tap it.
 - **Sensitive fields are left alone.** Nothing is learned in password fields, or where an app asks
   the keyboard not to. Clips marked as sensitive are never saved.
 - **Incognito.** One tap stops learning and clipboard history. You can have it come on by itself in

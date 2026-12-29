@@ -465,7 +465,8 @@ internal class ClipboardPanel(
     private fun createCard(entry: ClipboardHistory.Entry): View {
         val card = context.column {
             background = host.keyBackground(STYLE_NORMAL)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            // While picking, its place takes the corner: words keep out of it.
+            setPadding(dp(10), dp(8), dp(if (picking == null || entry.isImage) 10 else 34), dp(8))
             if (expandedId == entry.id) foreground = outline()
             val pieces = piecesOf(entry).take(shownPieces)
             entry.name?.let { addView(content.name(it), fullWidth()) }

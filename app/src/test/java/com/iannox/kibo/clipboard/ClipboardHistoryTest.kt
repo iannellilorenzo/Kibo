@@ -54,6 +54,23 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun whatIsPinnedFromTheBarCanBePutBackAsItWas() {
+        val context = FakeContext(File("build/tmp/clips"))
+        fun clip(text: String) = ClipboardHistory.textClip(context, text)
+        ClipboardHistory.recordText(context, "call 333 1234567")
+        val undoWhole = ClipboardHistory.keep(context, "call 333 1234567", folder = 2)!!
+        assertEquals(2, clip("call 333 1234567")!!.folder)
+        val undoPart = ClipboardHistory.keep(context, "333 1234567")!!
+        assertTrue(clip("333 1234567")!!.pinned)
+        undoPart()
+        assertNull("it was no clip before", clip("333 1234567"))
+        assertEquals("nor one to bring back", 0, ClipboardHistory.restorable)
+        undoWhole()
+        assertEquals(false to ClipFolders.NONE, clip("call 333 1234567")!!.let { it.pinned to it.folder })
+        assertNull(ClipboardHistory.keep(context, " "))
+    }
+
+    @Test
     fun expiredEntriesGoEachByItsOwnTimer() {
         val kept = normalize(listOf(text(1, "fresh", 9), text(2, "stale", 10), text(3, "pinned", 90, pinned = true)))
         assertEquals(listOf(3L, 1L), kept.map { it.id })

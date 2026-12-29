@@ -199,13 +199,7 @@ internal class ClipboardPanel(
     }
 
     /** Asks what [folder] is like, or a new one that [clip] goes in. */
-    override fun askFolder(folder: Int, clip: Long?) {
-        context.startActivity(
-            Intent(context, ClipFolderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra(ClipFolderActivity.EXTRA_FOLDER, folder)
-                .apply { if (clip != null) putExtra(ClipFolderActivity.EXTRA_CLIP, clip) }
-        )
-    }
+    override fun askFolder(folder: Int, clip: Long?) = ClipFolderActivity.open(context, folder, clip)
 
     fun refresh() {
         search.refresh()

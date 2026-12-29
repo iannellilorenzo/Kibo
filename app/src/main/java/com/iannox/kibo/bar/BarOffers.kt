@@ -5,10 +5,15 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.TextView
 import com.iannox.kibo.R
+import com.iannox.kibo.clipboard.ClipFolder
+import com.iannox.kibo.clipboard.ClipFolderActivity
+import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipOffer
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.keyboard.CommitText
 import com.iannox.kibo.keyboard.Decorate
@@ -19,8 +24,8 @@ import com.iannox.kibo.keyboard.Start
 import com.iannox.kibo.keyboard.Tidy
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.stretched
-import com.iannox.kibo.ui.wrapped
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.TextFormat
 import com.iannox.kibo.writing.TextLines
@@ -29,7 +34,7 @@ import com.iannox.kibo.writing.TextLines
  * What the suggestion bar offers in place of words: buttons for selected text, what other apps have
  * for the field, a text its app lost and one just copied.
  */
-internal class BarOffers(private val pieces: BarPieces) {
+internal class BarOffers(private val pieces: BarPieces, private val notice: BarNotice) {
     private val context get() = pieces.context
     private val host get() = pieces.host
     private var strip: InlineSuggestionStrip? = null
@@ -94,6 +99,33 @@ internal class BarOffers(private val pieces: BarPieces) {
         is BarOffer.Moment -> offer.action.let { textChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
         is BarOffer.Copied ->
             textChip(ClipboardSettings.cleanLinks(context, offer.text), PasteCopied(offer.text), R.string.paste_copied, R.drawable.ic_tb_clipboard)
+                .apply { if (ClipboardSettings.CLIP_KEEP_FROM_BAR.get(context)) setOnLongClickListener { askWhereToPin(offer.text) } }
+        is BarOffer.Pin -> pieces.textButton(context.getString(R.string.pin)) { pin(offer.text, folder = null) }
+        is BarOffer.PinIn -> pieces.textButton(offer.folder.name, oval(offer.folder.color)) { pin(offer.text, offer.folder) }
+        is BarOffer.PinInNew -> pieces.textButton(context.getString(R.string.clip_folder_new)) {
+            hold(null)
+            ClipFolderActivity.open(context, text = offer.text)
+        }
+        BarOffer.PinNot -> pieces.textButton("✕") { hold(null) }.apply { contentDescription = context.getString(R.string.cancel) }
+    }
+
+    private fun askWhereToPin(text: String): Boolean {
+        host.haptic(HapticFeedbackConstants.LONG_PRESS)
+        hold(text)
+        return true
+    }
+
+    private fun hold(text: String?) {
+        state.hold(text)
+        fill()
+    }
+
+    private fun pin(text: String, folder: ClipFolder?) {
+        hold(null)
+        val undo = ClipboardHistory.keep(context, text, folder?.id ?: ClipFolders.NONE) ?: return
+        val shown = BarPieces.startOf(text)
+        if (folder == null) notice.announce(R.string.clip_pinned_from_bar, shown, onUndo = undo)
+        else notice.announce(R.string.clip_put_in_folder, folder.name, shown, onUndo = undo)
     }
 
     private fun markButton(style: TextFormat.Style): TextView {
@@ -111,11 +143,7 @@ internal class BarOffers(private val pieces: BarPieces) {
         pieces.selectionButton(FancyText.toggle("Aa", style), style.label) { host.run(Decorate(style)) }
 
     private fun linesButton(action: TextLines.Action) =
-        pieces.selectionButton(context.getString(action.label), action.description) { host.run(Tidy(action)) }.apply {
-            minWidth = context.dp(56)
-            setPadding(context.dp(12), 0, context.dp(12), 0)
-            layoutParams = wrapped(context.dp(InlineAutofill.CHIP_HEIGHT_DP))
-        }
+        pieces.textButton(context.getString(action.label)) { host.run(Tidy(action)) }.apply { contentDescription = context.getString(action.description) }
 
     /** Shows the start of [text], which [command] acts on at a tap. */
     private fun textChip(text: String, command: EditorCommand, description: Int, icon: Int) = pieces.chip(text, description, icon) {

@@ -1085,6 +1085,10 @@
     <string name="corner_char_locked">Unlock Appearance &amp; Theme to change corner characters.</string>
     <string name="clipboard_suggestion">Offer what you just copied</string>
     <string name="clipboard_suggestion_desc">For two minutes the suggestion bar has the text you copied last, a tap away from being pasted. Never in password fields, nor text an app marks as sensitive</string>
+    <string name="clip_keep_from_bar">Hold it to pin it</string>
+    <string name="clip_keep_from_bar_desc">Holding the text you just copied, in the suggestion bar, pins it or puts it in a folder without opening the clipboard</string>
+    <string name="clip_pinned_from_bar">Pinned: %1$s</string>
+    <string name="clip_put_in_folder">In %1$s: %2$s</string>
     <string name="clip_completion">Pinned texts while you type</string>
     <string name="clip_completion_desc">Start writing an address, an email or anything you pinned, and the bar has all of it. After how many characters?</string>
     <string name="clip_completion_never">Never</string>

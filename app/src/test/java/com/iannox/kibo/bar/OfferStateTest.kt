@@ -2,7 +2,10 @@ package com.iannox.kibo.bar
 
 import android.view.View
 import com.iannox.kibo.FakeContext
+import com.iannox.kibo.clipboard.ClipFolder
+import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipOffer
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.TextFormat
@@ -14,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfferStateTest {
-    private val context = FakeContext(File("."))
+    private val context = FakeContext(File("build/tmp/offers"))
     private val state = OfferState(context)
     private val login = View(context)
     private fun copied(text: String) = ClipOffer.Copied(text, System.currentTimeMillis())
@@ -40,6 +43,22 @@ class OfferStateTest {
         assertTrue(state.startField())
         assertTrue(state.hasAny)
         assertFalse(state.startField())
+    }
+
+    @Test
+    fun aHeldCopiedTextAsksWhereToPinIt() {
+        val folder = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "work", 0))
+        state.setCopied(copied("some words"))
+        state.hold("some words")
+        val asked = listOf(BarOffer.PinNot, BarOffer.Pin("some words"), BarOffer.PinIn(folder, "some words"), BarOffer.PinInNew("some words"))
+        assertEquals(asked, state.all())
+        ClipboardHistory.keep(context, "some words", folder.id)
+        assertEquals("not where it is already", listOf(asked.first(), asked.last()), state.all())
+        assertTrue(state.startField())
+        assertEquals(listOf(BarOffer.Copied("some words")), state.all())
+        state.hold("some words")
+        assertTrue("written on without an answer", state.passOn())
+        assertFalse(state.hasAny)
     }
 
     @Test

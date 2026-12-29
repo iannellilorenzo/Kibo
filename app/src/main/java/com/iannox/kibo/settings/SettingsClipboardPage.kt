@@ -44,7 +44,12 @@ internal fun SettingsActivity.createClipboardCard(): View {
 
 /** What is done with what was copied. */
 private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows) = with(page) {
-    addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION))
+    addGroup(
+        switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION) { rows.refresh() },
+        rows.add(switchRow(R.string.clip_keep_from_bar, R.string.clip_keep_from_bar_desc, ClipboardSettings.CLIP_KEEP_FROM_BAR)) {
+            ClipboardSettings.CLIPBOARD_SUGGESTION.get(context)
+        }
+    )
     addGroup(choiceSection(
         R.string.clip_completion, R.string.clip_completion_desc, ClipboardSettings.CLIP_COMPLETION,
         0 to R.string.clip_completion_never, 2 to R.string.clip_completion_2, 3 to R.string.clip_completion_3, 5 to R.string.clip_completion_5,

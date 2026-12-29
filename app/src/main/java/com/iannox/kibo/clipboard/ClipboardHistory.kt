@@ -471,6 +471,31 @@ object ClipboardHistory {
     /** Out of a folder, it is still pinned. */
     fun move(context: Context, id: Long, folder: Int) = change(context, id) { copy(pinned = true, folder = folder) }
 
+    /**
+     * Pins [text], in a [folder] if one is told; a part of a clip becomes one of its own. Returns what
+     * undoes it, or null if it can not be kept.
+     */
+    @Synchronized
+    internal fun keep(context: Context, text: String, folder: Int = ClipFolders.NONE): (() -> Unit)? {
+        val before = textClip(context, text)
+        if (before == null) recordText(context, text)
+        val id = (before ?: textClip(context, text) ?: return null).id
+        move(context, id, folder)
+        return {
+            when {
+                before == null -> drop(context, id)
+                before.pinned -> move(context, id, before.folder)
+                else -> change(context, id) { copy(pinned = false, folder = ClipFolders.NONE) }
+            }
+        }
+    }
+
+    internal fun textClip(context: Context, text: String): Entry? = entries(context).find { !it.isImage && it.text == text }
+
+    /** Not as the user deletes one: nothing offers to bring it back. */
+    @Synchronized
+    private fun drop(context: Context, id: Long) = persist(context, KiboPrefs.prefs(context), entries(context).filter { it.id != id })
+
     /** The clip goes to the front, with its timer started over. */
     @Synchronized
     private fun change(context: Context, id: Long, change: Entry.() -> Entry) {

@@ -3,8 +3,11 @@ package com.iannox.kibo.bar
 import android.content.Context
 import android.view.View
 import com.iannox.kibo.clipboard.ClipAction
+import com.iannox.kibo.clipboard.ClipFolder
+import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipOffer
 import com.iannox.kibo.clipboard.ClipPieces
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.TextFormat
@@ -26,6 +29,12 @@ internal sealed interface BarOffer {
     /** For the calendar or the clock. */
     data class Moment(val action: ClipAction) : BarOffer
     data class Copied(val text: String) : BarOffer
+
+    /** Where to pin a held [Copied] text: in [folder], a new one, or none. */
+    data class Pin(val text: String) : BarOffer
+    data class PinIn(val folder: ClipFolder, val text: String) : BarOffer
+    data class PinInNew(val text: String) : BarOffer
+    data object PinNot : BarOffer
 }
 
 /** What there is to offer, and whether it still matters more than words. What changes it tells whether it did. */
@@ -47,6 +56,8 @@ internal class OfferState(private val context: Context) {
     private var copiedMoment: ClipAction? = null
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
+    /** Asked where to pin it. */
+    private var held: String? = null
     private val showsCopied get() = copied != null && !copiedPassed
 
     private val hasOwn get() = isForSelection || lost != null || showsCopied
@@ -56,7 +67,7 @@ internal class OfferState(private val context: Context) {
     fun replaceWords(hasWords: Boolean) = hasOwn || inline.isNotEmpty() && !(wordsFirst && hasWords)
 
     /** In the order they are shown in. */
-    fun all(): List<BarOffer> = buildList {
+    fun all(): List<BarOffer> = held?.let(::placesFor) ?: buildList {
         if (marks) TextFormat.Style.entries.mapTo(this, BarOffer::Mark)
         lines.mapTo(this, BarOffer::Lines)
         lost?.let { add(BarOffer.Lost(it)) }
@@ -67,6 +78,19 @@ internal class OfferState(private val context: Context) {
         }
         // The many letters come last: text is also selected to paste over it.
         if (letters) FancyText.Style.entries.mapTo(this, BarOffer::Letters)
+    }
+
+    private fun placesFor(text: String): List<BarOffer> = buildList {
+        val clip = ClipboardHistory.textClip(context, text)
+        add(BarOffer.PinNot)
+        if (clip?.pinned != true) add(BarOffer.Pin(text))
+        ClipFolders.all(context).filter { it.id != clip?.folder }.mapTo(this) { BarOffer.PinIn(it, text) }
+        add(BarOffer.PinInNew(text))
+    }
+
+    /** Asks where to pin [text], or no longer with null. */
+    fun hold(text: String?) {
+        held = text
     }
 
     fun setInline(views: List<View>) {
@@ -89,6 +113,7 @@ internal class OfferState(private val context: Context) {
         copiedPieces = parts.take(MAX_PIECES) + listOfNotNull(next?.text)
         copiedMoment = next?.let { ClipAction.timely(context, it.text, it.copiedAtMs, inBar = true) }
         copiedPassed = false
+        held = null
         return true
     }
 
@@ -99,13 +124,19 @@ internal class OfferState(private val context: Context) {
     }
 
     /** Another field may be the one the copied text is for. */
-    fun startField(): Boolean = copiedPassed.also { copiedPassed = false }
+    fun startField(): Boolean {
+        val changes = copiedPassed || held != null
+        copiedPassed = false
+        held = null
+        return changes
+    }
 
     /** Something was written. */
     fun passOn(): Boolean {
         wordsFirst = true
         if (!showsCopied && lost == null) return false
         copiedPassed = true
+        held = null
         lost = null
         return true
     }

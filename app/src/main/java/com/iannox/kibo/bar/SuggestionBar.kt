@@ -46,10 +46,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     private val slots = ArrayList<SuggestionSlot>(3)
     private val dividers = ArrayList<View>(2)
 
-    val offers = BarOffers(pieces)
+    val notice = BarNotice(pieces)
+    val offers = BarOffers(pieces, notice)
     val extras = BarExtras(pieces)
     val revert = RevertPill(pieces)
-    val notice = BarNotice(pieces)
 
     var view: LinearLayout? = null
         private set

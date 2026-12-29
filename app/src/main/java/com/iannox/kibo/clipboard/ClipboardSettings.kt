@@ -14,6 +14,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether the suggestion bar offers a text just copied. */
     val CLIPBOARD_SUGGESTION = bool("clipboard_suggestion", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether holding that text pins it, or puts it in one of [ClipFolders]. */
+    val CLIP_KEEP_FROM_BAR = bool("clip_keep_from_bar", true, SettingsGroup.CLIPBOARD)
+
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
     val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
 

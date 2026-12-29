@@ -3,6 +3,7 @@ package com.iannox.kibo.bar
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -31,7 +32,7 @@ internal class BarPieces(val context: Context, val host: SuggestionBarHost) {
     /** Shows the start of [fullText]; [description] is a string that takes it. */
     fun chip(fullText: String, description: Int, icon: Int, onPick: () -> Unit) = TextView(context).apply {
         // Only its start fits, and a copied book must not be laid out to show it.
-        val shown = fullText.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
+        val shown = startOf(fullText)
         text = shown
         contentDescription = context.getString(description, shown)
         setFittingTextSize(PRIMARY_SP)
@@ -61,6 +62,22 @@ internal class BarPieces(val context: Context, val host: SuggestionBarHost) {
             onTap(this, onPick)
         }
 
+    /** As wide as its [label], with a [dot] before it if there is one. */
+    fun textButton(label: String, dot: Drawable? = null, onPick: () -> Unit) =
+        context.textView(label, PRIMARY_SP, host.keyFont, palette.keyText) {
+            setFittingTextSize(PRIMARY_SP)
+            gravity = Gravity.CENTER
+            minWidth = context.dp(56)
+            setPadding(context.dp(12), 0, context.dp(12), 0)
+            background = context.roundedBox(palette.keyBg, 16)
+            layoutParams = wrapped(context.dp(InlineAutofill.CHIP_HEIGHT_DP))
+            if (dot != null) {
+                setCompoundDrawablesRelative(dot.apply { setBounds(0, 0, context.dp(10), context.dp(10)) }, null, null, null)
+                compoundDrawablePadding = context.dp(6)
+            }
+            onTap(this, onPick)
+        }
+
     /** The ✕ at the end of a pill. */
     fun closeButton(sizeSp: Float, startDp: Int, onClose: () -> Unit) = TextView(context).apply {
         text = "✕"
@@ -87,6 +104,8 @@ internal class BarPieces(val context: Context, val host: SuggestionBarHost) {
         const val PRIMARY_SP = 16f
         const val SECONDARY_SP = 15f
         private const val CHIP_CHARS = 80
+        /** What of a text there is room to show. */
+        fun startOf(text: String) = text.take(CHIP_CHARS).trim().replace(LINE_BREAKS, " ")
         private val LINE_BREAKS = Regex("\\s+")
     }
 }

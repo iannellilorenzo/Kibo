@@ -3,6 +3,7 @@ package com.iannox.kibo.clipboard
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
@@ -35,14 +36,24 @@ class ClipFolderActivity : Activity() {
         editClipFolder(ClipFolders.find(this, intent.getIntExtra(EXTRA_FOLDER, ClipFolders.NONE)), onClose = ::finish) { folder ->
             val clip = intent.getLongExtra(EXTRA_CLIP, -1)
             if (clip != -1L) ClipboardHistory.move(this, clip, folder.id)
+            intent.getStringExtra(EXTRA_TEXT)?.let { ClipboardHistory.keep(this, it, folder.id) }
         }
     }
 
     companion object {
         /** The id of one, or none for a new one. */
-        const val EXTRA_FOLDER = "folder"
+        private const val EXTRA_FOLDER = "folder"
         /** The id of a clip to put in it. */
-        const val EXTRA_CLIP = "clip"
+        private const val EXTRA_CLIP = "clip"
+        /** A text to put in it, a clip already or not. */
+        private const val EXTRA_TEXT = "text"
+
+        fun open(context: Context, folder: Int = ClipFolders.NONE, clip: Long? = null, text: String? = null) = context.startActivity(
+            Intent(context, ClipFolderActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra(EXTRA_FOLDER, folder)
+                .putExtra(EXTRA_TEXT, text)
+                .apply { if (clip != null) putExtra(EXTRA_CLIP, clip) }
+        )
     }
 }
 

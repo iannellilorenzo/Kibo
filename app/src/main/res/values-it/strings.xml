@@ -1084,6 +1084,10 @@
     <string name="corner_char_locked">Sblocca Aspetto e tema per cambiare i caratteri nell\'angolo.</string>
     <string name="clipboard_suggestion">Proponi ciò che hai appena copiato</string>
     <string name="clipboard_suggestion_desc">Per due minuti la barra dei suggerimenti mostra l\'ultimo testo copiato: un tocco e lo incolli. Mai nei campi password, né per i testi che un\'app segna come sensibili</string>
+    <string name="clip_keep_from_bar">Tienilo premuto per fissarlo</string>
+    <string name="clip_keep_from_bar_desc">Tieni premuto nella barra il testo appena copiato e lo fissi, o lo metti in una raccolta, senza aprire gli appunti</string>
+    <string name="clip_pinned_from_bar">Fissato: %1$s</string>
+    <string name="clip_put_in_folder">In %1$s: %2$s</string>
     <string name="clip_completion">Testi fissati mentre scrivi</string>
     <string name="clip_completion_desc">Cominci a scrivere un indirizzo, un\'email o altro che hai fissato, e la barra te lo dà intero. Dopo quanti caratteri?</string>
     <string name="clip_completion_never">Mai</string>

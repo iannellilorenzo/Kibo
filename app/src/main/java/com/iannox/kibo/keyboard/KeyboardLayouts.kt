@@ -158,6 +158,16 @@ object KeyboardLayouts {
         FieldKind.TEXT, FieldKind.PASSWORD, FieldKind.PHONE -> ','
     }
 
+    // As on Gboard, with the powers and fractions it leaves out: what just lifting picks comes first.
+    private val DIGIT_SIGNS = listOf("⁰ⁿ°∅", "¹½⅓¼⅕⅙⅛", "²⅔⅖", "³¾⅗⅜", "⁴⅘", "⁵⅚⅝", "⁶", "⁷⅞", "⁸", "⁹")
+
+    /** Long-press keys for a digit: its power, the fractions that start with it and, if [low], it below the line. Null for the rest. */
+    fun digitAlternates(code: Int, low: Boolean): List<String>? {
+        if (code !in '0'.code..'9'.code) return null
+        val digit = code - '0'.code
+        return (DIGIT_SIGNS[digit] + if (low) "₀₁₂₃₄₅₆₇₈₉"[digit].toString() else "").map(Char::toString)
+    }
+
     /** What the signs of a phone number's keypad hold; "," waits and ";" asks before dialing on. */
     fun phoneAlternates(code: Int): List<String>? = when (code) {
         '+'.code -> listOf("-", "(", ")", "/")

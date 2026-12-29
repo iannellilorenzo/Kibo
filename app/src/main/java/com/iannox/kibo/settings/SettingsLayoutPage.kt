@@ -46,6 +46,13 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
         addHeading(R.string.section_numbers)
         addGroup(switchRow(R.string.number_row_letters, R.string.number_row_letters_desc, KeyboardSettings.NUMBER_ROW))
         addGroup(switchRow(R.string.number_row_symbols, R.string.number_row_symbols_desc, KeyboardSettings.SYMBOLS_NUMBER_ROW))
+        addGroup(choiceSection(
+            R.string.digit_signs, R.string.digit_signs_desc, KeyboardSettings.DIGIT_SIGNS,
+            KeyboardSettings.DIGIT_SIGNS_NONE to R.string.digit_signs_none,
+            KeyboardSettings.DIGIT_SIGNS_POWERS to R.string.digit_signs_powers,
+            KeyboardSettings.DIGIT_SIGNS_LOW_TOO to R.string.digit_signs_low_too,
+            topDp = 0
+        ))
         val sketches = listOf(KeyboardSettings.NUMPAD_COMPUTER, KeyboardSettings.NUMPAD_PHONE).map { NumpadSketchView(context, it) }
         fun refreshSketches() = sketches.forEach(NumpadSketchView::refresh)
         addGroup(

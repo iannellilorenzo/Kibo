@@ -1214,6 +1214,11 @@
     <string name="number_row_letters_desc">Pin a dedicated 1-0 row above ABC letters</string>
     <string name="number_row_symbols">Number row (symbols)</string>
     <string name="number_row_symbols_desc">Show 1-0 row inside ?123 special characters</string>
+    <string name="digit_signs">Hold a digit for its signs</string>
+    <string name="digit_signs_desc">Powers such as ², fractions such as ½ and small digits such as ₂, the way letters have accents: in the number row, among the symbols and on the number pad</string>
+    <string name="digit_signs_none">None</string>
+    <string name="digit_signs_powers">² and ½</string>
+    <string name="digit_signs_low_too">² ½ and ₂</string>
     <string name="split_landscape">Split layout in landscape</string>
     <string name="split_landscape_desc">Separate left and right key clusters on wide screens</string>
     <string name="one_handed_mode_desc">Narrower keys on one side; the buttons beside them switch sides or go back to full width. Also on the toolbar. A landscape split layout takes precedence</string>

@@ -128,6 +128,28 @@ class KeyPagesTest {
     }
 
     @Test
+    fun aHeldDigitOffersItsPowerAndFractionsWhereverItIs() {
+        for (layout in listOf(KrustBridge.LAYOUT_LETTERS, KrustBridge.LAYOUT_SYMBOLS)) {
+            Engine.layout = layout
+            assertEquals(listOf("²", "⅔", "⅖", "₂"), pages.alternatesOf('2'.code))
+        }
+        pages.numpadHeld = true
+        assertEquals("½", pages.alternatesOf('1'.code)[1])
+        KeyboardSettings.DIGIT_SIGNS.set(context, KeyboardSettings.DIGIT_SIGNS_POWERS)
+        pages.reloadPreferences()
+        assertEquals(listOf("⁶"), pages.alternatesOf('6'.code))
+        KeyboardSettings.DIGIT_SIGNS.set(context, KeyboardSettings.DIGIT_SIGNS_NONE)
+        pages.reloadPreferences()
+        assertEquals(emptyList<String>(), pages.alternatesOf('6'.code))
+    }
+
+    @Test
+    fun aFieldForNumbersOffersNoSignsOnItsDigits() {
+        Engine.layout = KrustBridge.LAYOUT_NUMPAD
+        assertEquals(emptyList<String>(), pages.alternatesOf('2'.code))
+    }
+
+    @Test
     fun accentsAreCapitalOnlyWhereTheLettersAre() {
         write("IT")
         Engine.shift = KrustBridge.SHIFT_ONCE

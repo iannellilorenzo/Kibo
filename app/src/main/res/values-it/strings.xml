@@ -1213,6 +1213,11 @@
     <string name="number_row_letters_desc">Tieni una riga 1-0 sopra le lettere</string>
     <string name="number_row_symbols">Riga dei numeri (simboli)</string>
     <string name="number_row_symbols_desc">Mostra la riga 1-0 nella pagina dei simboli ?123</string>
+    <string name="digit_signs">Tieni premuta una cifra per i suoi segni</string>
+    <string name="digit_signs_desc">Potenze come ², frazioni come ½ e cifre piccole come ₂, come gli accenti sulle lettere: nella riga dei numeri, tra i simboli e nel tastierino</string>
+    <string name="digit_signs_none">Nessuno</string>
+    <string name="digit_signs_powers">² e ½</string>
+    <string name="digit_signs_low_too">² ½ e ₂</string>
     <string name="split_landscape">Tastiera divisa in orizzontale</string>
     <string name="split_landscape_desc">Separa i tasti in due gruppi, a sinistra e a destra, sugli schermi larghi</string>
     <string name="one_handed_mode_desc">Tasti più stretti su un lato; i pulsanti accanto cambiano lato o tornano a tutta larghezza. È anche nella barra degli strumenti. La tastiera divisa in orizzontale ha la precedenza</string>

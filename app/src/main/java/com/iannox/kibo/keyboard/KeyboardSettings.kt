@@ -91,6 +91,13 @@ internal object KeyboardSettings : SettingsArea() {
     /** Whether the pad opened from the letters has a space, and whether writing one goes back to them. */
     val NUMPAD_SPACE = int("numpad_space", NUMPAD_SPACE_RETURNS, NUMPAD_SPACE_NONE..NUMPAD_SPACE_RETURNS, SettingsGroup.LAYOUT)
 
+    const val DIGIT_SIGNS_NONE = 0
+    const val DIGIT_SIGNS_POWERS = 1
+    const val DIGIT_SIGNS_LOW_TOO = 2
+
+    /** What holding a digit offers: see [KeyboardLayouts.digitAlternates]. */
+    val DIGIT_SIGNS = int("digit_signs", DIGIT_SIGNS_LOW_TOO, DIGIT_SIGNS_NONE..DIGIT_SIGNS_LOW_TOO, SettingsGroup.LAYOUT)
+
     /** Whether each theme has a [KeyLight] of its own. */
     val KEY_LIGHT_PER_THEME = bool("key_light_per_theme", false, SettingsGroup.APPEARANCE)
 

@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.ui.HEADING_TAG
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.divider
 import com.iannox.kibo.ui.dp
@@ -24,6 +25,16 @@ internal fun LinearLayout.addHeading(title: Int) = addView(context.sectionHeadin
 /** Adds [rows] to a page as one group, with a line between it and the one above. */
 internal fun LinearLayout.addGroup(vararg rows: View) {
     if (childCount > 0 && getChildAt(childCount - 1).tag != HEADING_TAG) addView(context.divider())
+    rows.forEach(::addView)
+}
+
+/** Adds what [fill] adds, behind a [MoreRow] unless the user wants all in sight. */
+internal fun LinearLayout.addMore(fill: LinearLayout.() -> Unit) {
+    val filled = context.column(fill)
+    val rows = (0 until filled.childCount).map(filled::getChildAt)
+    filled.removeAllViews()
+    if (!ScreenSettings.BRIEF_PAGES.get(context)) return addGroup(*rows.toTypedArray())
+    addGroup(MoreRow(context, rows))
     rows.forEach(::addView)
 }
 

@@ -36,6 +36,8 @@
     <string name="section_size">Dimensioni</string>
     <string name="section_row_heights">Altezza di ogni riga</string>
     <string name="section_privacy">Privacy</string>
+    <string name="section_backup_by_hand">In un file</string>
+    <string name="section_backup_automatic">Automatico</string>
     <string name="section_modes">Una mano, fluttuante, orizzontale</string>
     <string name="section_numbers">Numeri</string>
     <string name="section_key_places">Lettere e simboli</string>
@@ -77,7 +79,8 @@
     <string name="stats_clear">Azzera le statistiche</string>
     <string name="stats_clear_message">Kibo ricomincia a contare da zero.</string>
     <string name="page_preferences">Preferenze</string>
-    <string name="page_preferences_summary">Lingua dell\'app, incognito, backup</string>
+    <string name="page_preferences_summary">Lingua dell\'app, pagine brevi, incognito</string>
+    <string name="page_backup_summary">Salva e ripristina le impostazioni, copie automatiche</string>
     <string name="learned_words_screen">Le tue parole</string>
     <string name="app_language">Lingua dell\'app</string>
     <string name="app_language_desc">Per queste schermate e per i pulsanti e i messaggi della tastiera. Sistema segue il telefono. Le lingue in cui scrivi non cambiano</string>
@@ -1025,6 +1028,12 @@
     <string name="amoled_settings_desc">Schermate delle impostazioni sempre scure, con nero puro</string>
     <string name="recent_pages">Pagine recenti</string>
     <string name="recent_pages_desc">Le impostazioni cominciano con le ultime pagine aperte</string>
+    <string name="brief_pages">Pagine brevi</string>
+    <string name="brief_pages_desc">Le impostazioni mostrano l\'inizio delle descrizioni lunghe e tengono sotto Altre opzioni quelle che si cercano di rado</string>
+    <string name="read_more">Altro</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="more_options_open">Aperte</string>
+    <string name="more_options_closed">Chiuse</string>
     <string name="recent_page">%1$s, aperta di recente</string>
     <string name="theme_follows_phone">Due temi che si alternano</string>
     <string name="theme_follows_phone_desc">Uno di giorno e uno di notte: come fa il telefono, a orari tuoi, o con il sole</string>

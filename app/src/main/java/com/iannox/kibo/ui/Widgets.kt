@@ -68,15 +68,16 @@ internal fun Context.titledChoice(title: Int, subtitle: Int, buttons: View) = co
 
 internal fun Context.subsectionTitle(label: String) = textView(label, 15f, MEDIUM_FONT)
 
-internal fun Context.subsectionSubtitle(label: String = "") = textView(label, 12.5f) {
-    alpha = 0.7f
-    setPadding(0, dp(2), 0, dp(8))
-}
+internal fun Context.subsectionSubtitle(label: String = "") = foldingText(label, 12.5f, bottomDp = 8)
 
 internal fun Context.rowTitle(label: String, font: Typeface = MEDIUM_FONT) = textView(label, 16f, font)
 
-internal fun Context.rowSubtitle(label: String, bottomDp: Int = 0) = textView(label, 13f) {
-    alpha = 0.7f
+internal fun Context.rowSubtitle(label: String, bottomDp: Int = 0) = foldingText(label, 13f, bottomDp)
+
+private fun Context.foldingText(label: String, sizeSp: Float, bottomDp: Int): TextView = FoldingText(this).apply {
+    text = label
+    textSize = sizeSp
+    setTextColor(withAlpha(uiColor(R.color.key_text), 0xB3))
     setPadding(0, dp(2), 0, dp(bottomDp))
 }
 

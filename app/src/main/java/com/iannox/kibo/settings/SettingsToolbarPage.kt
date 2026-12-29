@@ -69,10 +69,12 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
     val body = column {
         addGroup(switchRow(R.string.show_toolbar, R.string.show_toolbar_desc, KeyboardSettings.TOOLBAR_ENABLED) { refreshRows() })
         addGroup(sharedRow)
-        addGroup(overflow)
-        addGroup(holdRow)
-        addGroup(undoSlideRow)
-        addGroup(sliderRow(R.string.bar_hold, R.string.bar_hold_desc, KeyboardSettings.BAR_HOLD_MS, "ms", step = 10))
+        addMore {
+            addGroup(overflow)
+            addGroup(holdRow)
+            addGroup(undoSlideRow)
+            addGroup(sliderRow(R.string.bar_hold, R.string.bar_hold_desc, KeyboardSettings.BAR_HOLD_MS, "ms", step = 10))
+        }
 
         addHeading(R.string.section_tools)
         addGroup(reorderHint, tools)

@@ -37,6 +37,8 @@
     <string name="section_size">Size</string>
     <string name="section_row_heights">Height of each row</string>
     <string name="section_privacy">Privacy</string>
+    <string name="section_backup_by_hand">In a file</string>
+    <string name="section_backup_automatic">Automatic</string>
     <string name="section_modes">One hand, floating, landscape</string>
     <string name="section_numbers">Numbers</string>
     <string name="section_key_places">Letters and symbols</string>
@@ -78,7 +80,8 @@
     <string name="stats_clear">Reset the statistics</string>
     <string name="stats_clear_message">Kibo starts counting again from zero.</string>
     <string name="page_preferences">Preferences</string>
-    <string name="page_preferences_summary">App language, incognito, backup</string>
+    <string name="page_preferences_summary">App language, short pages, incognito</string>
+    <string name="page_backup_summary">Save and restore settings, automatic copies</string>
     <string name="learned_words_screen">Your words</string>
     <string name="app_language">App language</string>
     <string name="app_language_desc">For these screens and the keyboard\'s own buttons and messages. System follows the phone. The languages you type in are not affected</string>
@@ -1026,6 +1029,12 @@
     <string name="amoled_settings_desc">Pure black, always dark Settings screens</string>
     <string name="recent_pages">Recent pages</string>
     <string name="recent_pages_desc">The settings start with the pages you opened last</string>
+    <string name="brief_pages">Short pages</string>
+    <string name="brief_pages_desc">The settings show the beginning of long descriptions, and keep the options few people look for under More options</string>
+    <string name="read_more">More</string>
+    <string name="more_options">More options</string>
+    <string name="more_options_open">Open</string>
+    <string name="more_options_closed">Closed</string>
     <string name="recent_page">%1$s, opened recently</string>
     <string name="theme_follows_phone">Two themes that take turns</string>
     <string name="theme_follows_phone_desc">One with the light and one with the dark: as the phone does, at hours of your own, or with the sun</string>

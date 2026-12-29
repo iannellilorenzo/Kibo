@@ -32,6 +32,7 @@ import com.iannox.kibo.settings.SettingsPages
 import com.iannox.kibo.settings.ThemeSection
 import com.iannox.kibo.settings.addTitle
 import com.iannox.kibo.settings.createAppearanceCard
+import com.iannox.kibo.settings.createBackupCard
 import com.iannox.kibo.settings.createClipboardCard
 import com.iannox.kibo.settings.createCorrectionCard
 import com.iannox.kibo.settings.createEmojiCard
@@ -258,6 +259,7 @@ class SettingsActivity : Activity() {
         pages.startGroup(R.string.home_kibo)
         addView(createStatsCard())
         addView(createPreferencesCard())
+        addView(createBackupCard())
         pages.addHomeTo(this, listAt)
     }
 

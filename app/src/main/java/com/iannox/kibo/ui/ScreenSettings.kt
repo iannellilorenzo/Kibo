@@ -20,6 +20,8 @@ internal object ScreenSettings : SettingsArea() {
 
     /** Whether the settings start with the pages opened last. */
     val RECENT_PAGES = bool("recent_pages_shown", true, group = null)
+    /** Whether the settings pages show the beginning of a long description, and what few look for behind a row of its own. */
+    val BRIEF_PAGES = bool("brief_pages", true, group = null)
     private val KEY_RECENT_PAGES = kept("recent_pages", portable = false)
     private const val MAX_RECENT_PAGES = 4
 

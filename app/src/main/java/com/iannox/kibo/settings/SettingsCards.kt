@@ -41,7 +41,7 @@ internal class DependentRows {
     fun <V : View> add(row: V, applies: () -> Boolean): V = row.also { rules += { it.setTreeEnabled(applies()) } }
 
     /** [row] is not even there when it does not apply. */
-    fun <V : View> addHidden(row: V, applies: () -> Boolean): V = row.also { rules += { it.isVisible = applies() } }
+    fun <V : View> addHidden(row: V, applies: () -> Boolean): V = row.also { rules += { (it.context as SettingsActivity).pages.setShown(it, applies()) } }
 
     /** [row] is of no use without the suggestion bar. */
     fun <V : View> ofSuggestionBar(page: SettingsActivity, row: V, applies: () -> Boolean = { true }) =

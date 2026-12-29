@@ -20,7 +20,7 @@ import java.time.ZoneId
 /** The rows of [AutoBackup]. */
 internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
     val rows = DependentRows()
-    fun <V : View> add(row: V) = rows.add(row) { BackupSettings.AUTO_BACKUP.get(this) }
+    fun <V : View> add(row: V) = rows.addHidden(row) { BackupSettings.AUTO_BACKUP.get(this) }
     fun <V : View> addOfStickers(row: V, applies: () -> Boolean = { true }) =
         rows.addHidden(row) { BackupSettings.AUTO_BACKUP.get(this) && BackupSettings.AUTO_BACKUP_STICKERS.get(this) && applies() }
     val all = arrayOf<View>(

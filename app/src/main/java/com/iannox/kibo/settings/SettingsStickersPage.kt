@@ -49,14 +49,16 @@ internal fun SettingsActivity.createStickersCard(): View {
 
             addHeading(R.string.section_making)
             addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, StickerSettings.STICKER_TEXT))
-            addGroup(switchRow(R.string.sticker_many, R.string.sticker_many_desc, StickerSettings.STICKER_MANY))
-            addGroup(choiceSection(
-                R.string.sticker_drafts, R.string.sticker_drafts_desc, StickerSettings.STICKER_DRAFTS,
-                0 to R.string.sticker_drafts_none, 1 to R.string.sticker_drafts_1, 3 to R.string.sticker_drafts_3, 5 to R.string.sticker_drafts_5,
-                topDp = 0
-            ))
-            addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, StickerSettings.STICKER_DRAW))
-            addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, StickerSettings.STICKER_SHARE))
+            addMore {
+                addGroup(switchRow(R.string.sticker_many, R.string.sticker_many_desc, StickerSettings.STICKER_MANY))
+                addGroup(choiceSection(
+                    R.string.sticker_drafts, R.string.sticker_drafts_desc, StickerSettings.STICKER_DRAFTS,
+                    0 to R.string.sticker_drafts_none, 1 to R.string.sticker_drafts_1, 3 to R.string.sticker_drafts_3, 5 to R.string.sticker_drafts_5,
+                    topDp = 0
+                ))
+                addGroup(switchRow(R.string.sticker_draw, R.string.sticker_draw_desc, StickerSettings.STICKER_DRAW))
+                addGroup(switchRow(R.string.sticker_share, R.string.sticker_share_desc, StickerSettings.STICKER_SHARE))
+            }
 
             addHeading(R.string.section_while_writing)
             addSuggestionRows(this, rows)

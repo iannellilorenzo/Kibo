@@ -70,12 +70,7 @@ private fun SettingsActivity.createCornerCharsRow() = column {
 }.also(::showIfUsed)
 
 /** Picking a corner character only matters while the corner shows it or a swipe up types it. */
-private fun SettingsActivity.showIfUsed(cornerChars: View) {
-    val visibility = if (cornerCharsUsed()) View.VISIBLE else View.GONE
-    // A search hiding the row restores its old visibility when cleared, so update that instead.
-    if (cornerChars in pages.hiddenBySearch) pages.hiddenBySearch[cornerChars] = visibility
-    else cornerChars.visibility = visibility
-}
+private fun SettingsActivity.showIfUsed(cornerChars: View) = pages.setShown(cornerChars, cornerCharsUsed())
 
 /** Whether a key's corner shows its character or a swipe up types it. */
 private fun SettingsActivity.cornerCharsUsed() = KeyboardSettings.KEY_HINTS.get(this) || KeyboardSettings.SWIPE_UP_ALTERNATE.get(this)

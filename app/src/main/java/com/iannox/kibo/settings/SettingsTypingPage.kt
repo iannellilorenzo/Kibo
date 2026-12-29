@@ -47,31 +47,35 @@ internal fun SettingsActivity.createCorrectionCard(): View {
 /** What the bar offers, and how the word about to be written stands out in it. */
 private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: DependentRows, accentHint: TextView) = with(page) {
     addGroup(switchRow(R.string.suggestion_strip, R.string.suggestion_strip_desc, SuggestionSettings.SUGGESTIONS_ENABLED) { rows.refresh() })
-    addGroup(rows.ofSuggestionBar(this@addSuggestionRows, choiceSection(
-        R.string.suggestion_hold, R.string.suggestion_hold_desc, SuggestionSettings.SUGGESTION_HOLD,
-        SuggestionSettings.HOLD_SHOWS_MORE to R.string.suggestion_hold_more,
-        SuggestionSettings.HOLD_REMOVES to R.string.suggestion_hold_removes
-    )))
     addGroup(switchRow(R.string.inline_autofill, R.string.inline_autofill_desc, SuggestionSettings.INLINE_AUTOFILL))
-    addGroup(choiceSection(
-        R.string.highlight_style, R.string.highlight_style_desc, SuggestionSettings.SUGGESTION_HIGHLIGHT_MODE,
-        SuggestionSettings.SUGGESTION_HIGHLIGHT_BOLD to R.string.highlight_bold,
-        SuggestionSettings.SUGGESTION_HIGHLIGHT_ACCENT to R.string.highlight_accent,
-        onPick = rows::refresh
-    ))
-    val swatches = rows.ofSuggestionBar(this@addSuggestionRows, colorSwatches(R.string.accent_color, SuggestionSettings.SUGGESTION_ACCENT_COLOR)) {
-        usesAccent() && !ThemeSettings.everyThemeSetsAccent(context)
+    addMore {
+        addGroup(rows.ofSuggestionBar(this@addSuggestionRows, choiceSection(
+            R.string.suggestion_hold, R.string.suggestion_hold_desc, SuggestionSettings.SUGGESTION_HOLD,
+            SuggestionSettings.HOLD_SHOWS_MORE to R.string.suggestion_hold_more,
+            SuggestionSettings.HOLD_REMOVES to R.string.suggestion_hold_removes
+        )))
+        addGroup(choiceSection(
+            R.string.highlight_style, R.string.highlight_style_desc, SuggestionSettings.SUGGESTION_HIGHLIGHT_MODE,
+            SuggestionSettings.SUGGESTION_HIGHLIGHT_BOLD to R.string.highlight_bold,
+            SuggestionSettings.SUGGESTION_HIGHLIGHT_ACCENT to R.string.highlight_accent,
+            onPick = rows::refresh
+        ))
+        val swatches = rows.ofSuggestionBar(this@addSuggestionRows, colorSwatches(R.string.accent_color, SuggestionSettings.SUGGESTION_ACCENT_COLOR)) {
+            usesAccent() && !ThemeSettings.everyThemeSetsAccent(context)
+        }
+        addGroup(titledSection(R.string.replacement_accent_color, accentHint, swatches, bottomDp = 4))
     }
-    addGroup(titledSection(R.string.replacement_accent_color, accentHint, swatches, bottomDp = 4))
 }
 
 /** What happens to a word once written. */
 private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(rows.ofSuggestionBar(this@addCorrectionRows, switchRow(R.string.auto_correction, R.string.auto_correction_desc, WritingSettings.AUTO_CORRECT_ENABLED)))
     addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, WritingSettings.UNDO_AUTOCORRECT))
-    addGroup(switchRow(R.string.correct_before_glide, R.string.correct_before_glide_desc, WritingSettings.CORRECT_BEFORE_GLIDE))
-    addGroup(switchRow(R.string.split_words, R.string.split_words_desc, WritingSettings.SPLIT_WORDS))
-    addGroup(createAutocorrectDiagnostics())
+    addMore {
+        addGroup(switchRow(R.string.correct_before_glide, R.string.correct_before_glide_desc, WritingSettings.CORRECT_BEFORE_GLIDE))
+        addGroup(switchRow(R.string.split_words, R.string.split_words_desc, WritingSettings.SPLIT_WORDS))
+        addGroup(createAutocorrectDiagnostics())
+    }
 }
 
 /** What the keyboard writes by itself. */
@@ -82,14 +86,16 @@ private fun SettingsActivity.addWritingRows(page: LinearLayout, rows: DependentR
         switchRow(R.string.space_around_glide, R.string.space_around_glide_desc, WritingSettings.SPACE_AROUND_GLIDE)
     )
     addGroup(switchRow(R.string.double_space_period, R.string.double_space_period_desc, WritingSettings.DOUBLE_SPACE_PERIOD))
-    addGroup(createAutoPairSection())
-    addGroup(choiceSection(
-        R.string.lists, R.string.lists_desc, WritingSettings.LISTS,
-        WritingSettings.LISTS_NEVER to R.string.lists_off,
-        WritingSettings.LISTS_BULLETS to R.string.lists_bullets,
-        WritingSettings.LISTS_NUMBERS_TOO to R.string.lists_numbers
-    ))
-    addGroup(switchRow(R.string.text_recovery, R.string.text_recovery_desc, WritingSettings.TEXT_RECOVERY))
+    addMore {
+        addGroup(createAutoPairSection())
+        addGroup(choiceSection(
+            R.string.lists, R.string.lists_desc, WritingSettings.LISTS,
+            WritingSettings.LISTS_NEVER to R.string.lists_off,
+            WritingSettings.LISTS_BULLETS to R.string.lists_bullets,
+            WritingSettings.LISTS_NUMBERS_TOO to R.string.lists_numbers
+        ))
+        addGroup(switchRow(R.string.text_recovery, R.string.text_recovery_desc, WritingSettings.TEXT_RECOVERY))
+    }
 }
 
 private fun SettingsActivity.usesAccent() =

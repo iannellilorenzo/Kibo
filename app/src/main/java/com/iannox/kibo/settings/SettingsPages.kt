@@ -15,10 +15,12 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.ui.DIVIDER_TAG
+import com.iannox.kibo.ui.FoldingText
 import com.iannox.kibo.ui.HEADING_TAG
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.words.Languages
 import java.util.Locale
 
@@ -40,8 +42,8 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     private val sections = ArrayList<SettingsSection>()
     // The home page lists them under these titles.
     private val groups = LinkedHashMap<Int, MutableList<SettingsSection>>()
-    // Visibility each view had before the search hid it, restored when the query changes.
-    val hiddenBySearch = HashMap<View, Int>()
+    // Visibility each view had before the search changed it, restored when the query changes.
+    private val hiddenBySearch = HashMap<View, Int>()
     // The header, setup card, search bar and category list: the home page around the pages.
     private var homeViews: List<View> = emptyList()
     private var openSection: SettingsSection? = null
@@ -64,6 +66,19 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     fun add(section: SettingsSection) {
         sections.add(section)
         groups.values.last().add(section)
+        if (ScreenSettings.BRIEF_PAGES.get(activity)) foldTexts(section.body)
+    }
+
+    private fun foldTexts(view: View) {
+        when (view) {
+            is FoldingText -> view.folds = true
+            is ViewGroup -> for (i in 0 until view.childCount) foldTexts(view.getChildAt(i))
+        }
+    }
+
+    /** Shows or hides [row], at the end of the search if that is what hides it. */
+    fun setShown(row: View, shown: Boolean) {
+        if (row in hiddenBySearch) hiddenBySearch[row] = if (shown) View.VISIBLE else View.GONE else row.isVisible = shown
     }
 
     /** Puts the search and the list of the pages added so far in [container], at [index], below the home page's header. */
@@ -181,17 +196,22 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         for (section in sections) section.card.visibility = View.VISIBLE
         setBackToHome(true)
 
-        fun hide(view: View) {
-            hiddenBySearch[view] = view.visibility
-            view.visibility = View.GONE
+        fun show(view: View, visibility: Int) {
+            hiddenBySearch.putIfAbsent(view, view.visibility)
+            view.visibility = visibility
         }
+        fun hide(view: View) = show(view, View.GONE)
         val wanted = SettingsQuery(query)
         val (named, others) = sections.partition { wanted.matches(activity.getString(it.title)) }
         arrange(named + others)
         for (section in others) {
             var anyVisible = false
-            for (i in 0 until section.body.childCount) {
-                val row = section.body.getChildAt(i)
+            val rows = (0 until section.body.childCount).map(section.body::getChildAt)
+            for (more in rows) if (more is MoreRow) {
+                more.rows.forEach { show(it, View.VISIBLE) }
+                hide(more)
+            }
+            for (row in rows) {
                 if (row.visibility == View.GONE) continue
                 if (row.tag == DIVIDER_TAG || row.tag == HEADING_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
             }
@@ -213,6 +233,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
 
     private fun collectText(view: View): String = when (view) {
         is EditText -> view.hint?.toString().orEmpty()
+        is FoldingText -> view.whole.toString()
         is TextView -> withLanguageNames(view.text?.toString().orEmpty(), activity.resources.configuration.locales[0])
         is ViewGroup -> (0 until view.childCount).joinToString(" ") { collectText(view.getChildAt(it)) }
         else -> ""

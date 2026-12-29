@@ -99,7 +99,7 @@ mod tests {
         assert!(engine.lexicon_freqs("canestro").is_none(), "only what was loaded is left");
         assert_eq!(engine.inner.active_lang_mask, LANG_EN);
         assert!(engine.inner.blocked_words.contains("gatto"));
-        let cane = engine.inner.glide_buckets[&('c', 'e')].iter().find(|e| e.word == "cane").unwrap();
+        let cane = engine.inner.glide_buckets[&('c', 'e')].iter().find(|e| engine.inner.words.spelling(e.word) == "cane").unwrap();
         let mut measured_before = PredictorEngine::new();
         measured_before.merge_dictionary("cane\t900\n", LANG_IT);
         let before = &measured_before.inner.glide_buckets[&('c', 'e')][0];

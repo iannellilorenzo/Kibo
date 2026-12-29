@@ -217,7 +217,7 @@ impl PredictorEngine {
     fn skip_apostrophes(&self, sc: &mut PredictScratch) {
         for i in 0..sc.beam.len() {
             let state = sc.beam[i];
-            if let Some(node_idx) = self.inner.nodes[state.node_idx].find_child('\'') {
+            if let Some(node_idx) = self.inner.nodes.find_child(state.node_idx, '\'') {
                 let path = sc.extend_path(state.path, '\'');
                 sc.beam.push(BeamState { node_idx, path, cost: state.cost + APOSTROPHE_SKIP_COST, ..state });
             }
@@ -226,7 +226,7 @@ impl PredictorEngine {
 
     /// Takes the typed letter for each one that may come next.
     fn read_letter(&self, sc: &mut PredictScratch, state: BeamState, letter: &Letter, max_edits: u8) {
-        for (ch, node_idx) in self.inner.nodes[state.node_idx].children() {
+        for (ch, node_idx) in self.inner.nodes.children(state.node_idx) {
             let cost = self.spatial_cost(letter.tap, letter.ch, ch);
             // A tap that landed near the key meant is no edit: its cost says how unlikely it is,
             // and in a hurry most letters of a word may be such taps.
@@ -243,8 +243,8 @@ impl PredictorEngine {
     fn read_past_missing_letter(&self, sc: &mut PredictScratch, state: BeamState, letter: &Letter) {
         let nodes = &self.inner.nodes;
         let state = state.edited(MISSING_LETTER_COST * letter.slip_w);
-        for (missing, child) in nodes[state.node_idx].children() {
-            if let Some((ch, node_idx)) = nodes[child].children().find(|&(ch, _)| base_char(ch) == letter.base) {
+        for (missing, child) in nodes.children(state.node_idx) {
+            if let Some((ch, node_idx)) = nodes.children(child).find(|&(ch, _)| base_char(ch) == letter.base) {
                 let via = sc.extend_path(state.path, missing);
                 let path = sc.extend_path(via, ch);
                 sc.next.push(BeamState { node_idx, path, ..state });
@@ -257,8 +257,8 @@ impl PredictorEngine {
         let Some(after) = letter.after.filter(|&after| after != letter.base) else { return };
         let nodes = &self.inner.nodes;
         let state = state.edited(SWAPPED_LETTERS_COST * letter.slip_w);
-        for (first, child) in nodes[state.node_idx].children().filter(|&(ch, _)| base_char(ch) == after) {
-            for (second, node_idx) in nodes[child].children().filter(|&(ch, _)| base_char(ch) == letter.base) {
+        for (first, child) in nodes.children(state.node_idx).filter(|&(ch, _)| base_char(ch) == after) {
+            for (second, node_idx) in nodes.children(child).filter(|&(ch, _)| base_char(ch) == letter.base) {
                 let via = sc.extend_path(state.path, first);
                 let path = sc.extend_path(via, second);
                 sc.swapped.push(BeamState { node_idx, path, ..state });
@@ -286,8 +286,7 @@ impl PredictorEngine {
     /// further down its most frequent branches; `added` letters led here from the ones typed.
     fn collect_completions(&self, sc: &mut PredictScratch, node_idx: usize, path: u32, cost: f32, added: u8) {
         let s = &self.inner;
-        let node = &s.nodes[node_idx];
-        if let Some(freqs) = s.word_freqs_of(node) {
+        if let Some(freqs) = s.word_freqs_of(node_idx) {
             // A word of an inactive language still shows, with its own frequency and a penalty.
             let freq = if freqs.max_in(s.active_lang_mask) == 0 {
                 freqs.max_in(LANG_ALL) as f32
@@ -305,7 +304,7 @@ impl PredictorEngine {
 
         // Most frequent subtrees first; on ties the earlier child, as a stable sort would.
         let mut best: [Option<(u32, usize, char)>; COMPLETION_BRANCHES] = [None; COMPLETION_BRANCHES];
-        for (ch, child_idx) in node.children() {
+        for (ch, child_idx) in s.nodes.children(node_idx) {
             let freq = s.nodes[child_idx].max_subtree_freq;
             if let Some(at) = best.iter().position(|b| b.is_none_or(|(f, _, _)| freq > f)) {
                 best.copy_within(at..COMPLETION_BRANCHES - 1, at + 1);

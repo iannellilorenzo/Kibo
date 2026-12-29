@@ -289,7 +289,7 @@ impl PredictorEngine {
             if candidate.score < self.unknown_word_score() {
                 break;
             }
-            if s.word_freqs_of(&s.nodes[candidate.node_idx]).is_some_and(|f| f.listed) {
+            if s.word_freqs_of(candidate.node_idx).is_some_and(|f| f.listed) {
                 sc.spell(candidate.path);
                 if sc.word != word && one_slip_apart(word, &sc.word) {
                     return Some(sc.word.clone());
@@ -317,7 +317,7 @@ impl PredictorEngine {
                 break;
             }
             sc.spell(candidate.path);
-            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            let freqs = s.word_freqs_of(candidate.node_idx);
             let count = freqs.map_or(0, |f| f.max_in(LANG_ALL));
             let name = if freqs.is_some_and(|f| f.is_name_in(s.active_lang_mask)) { " name" } else { "" };
             let _ = writeln!(out, "{:<16} {:>7.2} {:>8}{name}", sc.word, candidate.score, count);

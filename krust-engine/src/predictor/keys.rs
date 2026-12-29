@@ -191,7 +191,7 @@ impl PredictorEngine {
         s.key_coords = coords;
         s.recompute_scales();
         for entry in s.glide_buckets.values_mut().flatten() {
-            (entry.keys, entry.ideal_len) = swipe_of(&entry.word, &s.key_coords, s.scale_x, s.scale_y);
+            (entry.keys, entry.ideal_len) = swipe_of(s.words.spelling(entry.word), &s.key_coords, s.scale_x, s.scale_y);
         }
     }
 }

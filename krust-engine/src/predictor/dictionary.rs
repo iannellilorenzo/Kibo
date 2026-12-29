@@ -164,14 +164,14 @@ impl PredictorEngine {
             if mask == 0 || !is_lexicon_word(&word) || s.contact_names.contains_key(&word) {
                 continue;
             }
-            s.insert_into_trie(&word, CONTACT_NAME_FREQ, mask, Source::USER, false);
+            let id = s.insert_into_trie(&word, CONTACT_NAME_FREQ, mask, Source::USER, false);
             if let Some(ends) = glide_bucket_key(&word) {
-                staged.entry(ends).or_default().push(s.glide_entry(word.clone(), CONTACT_NAME_FREQ, mask));
+                staged.entry(ends).or_default().push(s.glide_entry(id, CONTACT_NAME_FREQ, mask));
             }
             s.contact_names.insert(word, (name.to_string(), mask));
         }
         for (ends, mut words) in staged {
-            words.sort_unstable_by(|a, b| a.word.cmp(&b.word));
+            words.sort_unstable_by(|a, b| s.words.spelling(a.word).cmp(s.words.spelling(b.word)));
             s.merge_glide_bucket(ends, words);
         }
     }
@@ -211,10 +211,10 @@ impl PredictorEngine {
                 rare.push(if lowercase { word_hash(&word) } else { word_hash(&capitalized(&word)) });
                 continue;
             }
-            s.insert_into_trie(&word, freq, mask, source, lowercase);
+            let id = s.insert_into_trie(&word, freq, mask, source, lowercase);
             if let Some(ends) = glide_bucket_key(&word) {
                 s.add_lang_total(freq, mask);
-                staged.entry(ends).or_default().push(s.glide_entry(word, freq, mask));
+                staged.entry(ends).or_default().push(s.glide_entry(id, freq, mask));
             }
         }
         s.add_rare_words(&rare, mask);
@@ -240,13 +240,12 @@ impl PredictorEngine {
         let mask = s.active_lang_mask;
         let word = word.to_lowercase();
         let Some(node) = s.find_node(word.chars()) else { return };
-        let Some(freqs) = s.word_freqs.get_mut(s.nodes[node].word as usize) else { return };
-        freqs.take(boost, mask);
+        let Some(id) = s.nodes.word_at(node) else { return };
+        s.words.freqs[id as usize].take(boost, mask);
         let Some(ends) = glide_bucket_key(&word) else { return };
         if let Some(bucket) = s.glide_buckets.get_mut(&ends) {
-            if let Some(entry) = bucket.iter_mut().find(|e| e.word == word) {
+            if let Some(entry) = bucket.iter_mut().find(|e| e.word == id) {
                 entry.freq = entry.freq.saturating_sub(boost);
-                entry.freqs.take(boost, mask);
             }
             bucket.sort_unstable_by_key(|e| Reverse(e.freq));
         }
@@ -284,12 +283,12 @@ impl PredictorEngine {
 impl PredictorState {
     /// The node `letters` lead to.
     fn find_node(&self, mut letters: impl Iterator<Item = char>) -> Option<usize> {
-        letters.try_fold(0, |node, ch| self.nodes[node].find_child(ch))
+        letters.try_fold(0, |node, ch| self.nodes.find_child(node, ch))
     }
 
     /// The frequencies of the word `letters` spell, if the trie holds it.
     pub(super) fn freqs_spelled(&self, letters: impl Iterator<Item = char>) -> Option<&LangFreqs> {
-        self.word_freqs_of(&self.nodes[self.find_node(letters)?])
+        self.word_freqs_of(self.find_node(letters)?)
     }
 
     /// Adds a word the user wrote or, with `personal`, one of their dictionary.
@@ -299,17 +298,18 @@ impl PredictorState {
             return;
         }
         let mask = or_all(lang_mask);
-        self.insert_into_trie(&word, freq, mask, Source::USER, true);
+        let id = self.insert_into_trie(&word, freq, mask, Source::USER, true);
         let Some(ends) = glide_bucket_key(&word) else { return };
         if !personal {
             self.add_lang_total(freq, mask);
         }
-        let mut entry = self.glide_entry(word, freq, mask);
+        let mut entry = self.glide_entry(id, freq, mask);
         entry.is_personal |= personal;
         let bucket = self.glide_buckets.entry(ends).or_default();
         match bucket.iter_mut().find(|e| e.word == entry.word) {
             Some(known) => {
-                known.add_freq(freq, mask);
+                known.freq = known.freq.saturating_add(freq);
+                known.mask |= mask;
                 known.is_personal |= entry.is_personal;
             }
             None => bucket.push(entry),
@@ -317,23 +317,14 @@ impl PredictorState {
         bucket.sort_unstable_by_key(|e| Reverse(e.freq));
     }
 
-    fn insert_into_trie(&mut self, word: &str, freq: u32, mask: u8, source: Source, lowercase: bool) {
-        let mut at = 0;
-        self.nodes[at].max_subtree_freq = self.nodes[at].max_subtree_freq.max(freq);
-        for ch in word.chars() {
-            let new = self.nodes.len();
-            at = self.nodes[at].get_or_insert_child(ch, new);
-            if at == new {
-                self.nodes.push(TrieNode::new());
-            }
-            self.nodes[at].max_subtree_freq = self.nodes[at].max_subtree_freq.max(freq);
+    /// Returns the word's index in `words`.
+    fn insert_into_trie(&mut self, word: &str, freq: u32, mask: u8, source: Source, lowercase: bool) -> u32 {
+        let new = self.words.len() as u32;
+        let (node, id) = self.nodes.insert(word, freq, new);
+        if id == new {
+            self.words.push(word);
         }
-        let node = &mut self.nodes[at];
-        if node.word == NO_WORD {
-            node.word = self.word_freqs.len() as u32;
-            self.word_freqs.push(LangFreqs::default());
-        }
-        let freqs = &mut self.word_freqs[node.word as usize];
+        let freqs = &mut self.words.freqs[id as usize];
         freqs.add(freq, mask);
         freqs.listed |= source.listed;
         if source.vouched {
@@ -342,13 +333,15 @@ impl PredictorState {
         if lowercase {
             freqs.lowercase |= mask;
         }
-        node.max_subtree_freq = node.max_subtree_freq.max(freqs.max_in(LANG_ALL));
+        self.nodes.count(node, freqs.max_in(LANG_ALL));
+        id
     }
 
-    fn glide_entry(&self, word: String, freq: u32, mask: u8) -> DictEntry {
-        let is_personal = self.personal_words.iter().any(|(own, _)| own.eq_ignore_ascii_case(&word));
-        let swipe = swipe_of(&word, &self.key_coords, self.scale_x, self.scale_y);
-        DictEntry::new(word, swipe, is_personal, freq, mask)
+    fn glide_entry(&self, word: u32, freq: u32, mask: u8) -> DictEntry {
+        let spelling = self.words.spelling(word);
+        let is_personal = self.personal_words.iter().any(|(own, _)| own.eq_ignore_ascii_case(spelling));
+        let (keys, ideal_len) = swipe_of(spelling, &self.key_coords, self.scale_x, self.scale_y);
+        DictEntry { word, freq, ideal_len, mask, is_personal, keys }
     }
 
     /// Adds `words`, sorted and each there once, to those that begin and end on the same keys.
@@ -358,12 +351,12 @@ impl PredictorState {
             *bucket = words;
         } else {
             bucket.append(&mut words);
-            bucket.sort_unstable_by(|a, b| a.word.cmp(&b.word));
+            bucket.sort_unstable_by(|a, b| self.words.spelling(a.word).cmp(self.words.spelling(b.word)));
             bucket.dedup_by(|again, kept| {
                 let same = again.word == kept.word;
                 if same {
                     kept.freq = kept.freq.saturating_add(again.freq);
-                    kept.freqs.merge(&again.freqs);
+                    kept.mask |= again.mask;
                     kept.is_personal |= again.is_personal;
                 }
                 same

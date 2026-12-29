@@ -989,7 +989,7 @@ fn a_capital_mid_sentence_protects_an_unknown_name() {
 fn unlearning_a_word_takes_back_its_boost_everywhere() {
     let mut engine = engine_with("casa\t900\ncosa\t400\nche\t90000\n", LANG_IT);
     let glide_freq = |e: &PredictorEngine| {
-        e.inner.glide_buckets[&('c', 'a')].iter().map(|w| (w.word.clone(), w.freq)).collect::<Vec<_>>()
+        e.inner.glide_buckets[&('c', 'a')].iter().map(|w| (e.inner.words.spelling(w.word).to_string(), w.freq)).collect::<Vec<_>>()
     };
     let before = glide_freq(&engine);
     engine.insert_word("cosa", 700);

@@ -106,11 +106,11 @@ impl PredictorEngine {
 
     /// The words of `top`, with the twin of the best one among those the bar shows.
     fn with_twin(&self, top: &[(f32, &DictEntry)], max_results: usize) -> Vec<String> {
-        let mut words: Vec<String> = top.iter().map(|(_, entry)| entry.word.clone()).collect();
+        let mut words: Vec<String> = top.iter().map(|(_, entry)| self.inner.words.spelling(entry.word).to_string()).collect();
         if let Some(twin) = top.first().and_then(|(_, best)| self.twin_of(best)) {
-            if words.len() >= BAR_SLOTS && !words[..BAR_SLOTS].contains(&twin.word) {
-                words.retain(|w| *w != twin.word);
-                words.insert(BAR_SLOTS - 1, twin.word.clone());
+            if words.len() >= BAR_SLOTS && !words[..BAR_SLOTS].iter().any(|w| w == twin) {
+                words.retain(|w| w != twin);
+                words.insert(BAR_SLOTS - 1, twin.to_string());
                 words.truncate(max_results);
             }
         }
@@ -119,14 +119,14 @@ impl PredictorEngine {
 
     /// The commonest other word on the same keys ("sete" for "sette"): no swipe can tell the two
     /// apart, so the bar must always offer it.
-    fn twin_of(&self, word: &DictEntry) -> Option<&DictEntry> {
+    fn twin_of(&self, word: &DictEntry) -> Option<&str> {
         let s = &self.inner;
-        s.glide_buckets.get(&glide_bucket_key(&word.word)?)?.iter().find(|e| {
-            *e.keys == *word.keys
-                && e.word != word.word
-                && e.active_freq(s.active_lang_mask) >= TWIN_MIN_FREQ
-                && !s.blocked_words.contains(e.word.as_str())
-        })
+        let same_ends = s.glide_buckets.get(&glide_bucket_key(s.words.spelling(word.word))?)?;
+        same_ends
+            .iter()
+            .filter(|e| *e.keys == *word.keys && e.word != word.word && s.active_freq(e) >= TWIN_MIN_FREQ)
+            .map(|e| s.words.spelling(e.word))
+            .find(|twin| !s.blocked_words.contains(*twin))
     }
 }
 
@@ -207,7 +207,7 @@ impl<'a> GlideSearch<'a> {
         let mut worst = self.worst();
         let mut freq_cut = freq_cut_for(worst);
         for entry in entries {
-            if !entry.is_personal && entry.freqs.mask & mask == 0 {
+            if !entry.is_personal && entry.mask & mask == 0 {
                 continue;
             }
             if !entry.is_personal && entry.freq.max(1) as f32 <= freq_cut {
@@ -238,22 +238,23 @@ impl<'a> GlideSearch<'a> {
     fn score(&mut self, entry: &DictEntry, anchor_cost: f32, worst: f32) -> Option<f32> {
         let (engine, p, trace) = (self.engine, self.p, &self.trace);
         let s = &engine.inner;
-        let active_freq = entry.active_freq(s.active_lang_mask).max(1) as f32;
+        let active_freq = s.active_freq(entry).max(1) as f32;
         let likely_freq = if entry.is_personal {
             active_freq
         } else {
-            entry.freqs.likeliest_in(s.active_lang_mask, &engine.lang_weights).max(1.0)
+            s.words.freqs[entry.word as usize].likeliest_in(s.active_lang_mask, &engine.lang_weights).max(1.0)
         };
         let mut prior = p.lm_w * likely_freq.ln()
-            + PredictorEngine::language_score_offset(s.active_lang_mask, entry.freqs.mask)
+            + PredictorEngine::language_score_offset(s.active_lang_mask, entry.mask)
             + if entry.is_personal { PERSONAL_BONUS } else { 0.0 };
         if prior + self.context_cap - anchor_cost <= worst {
             return None;
         }
+        let word = s.words.spelling(entry.word);
         if self.history.max_bonus > 0.0 {
-            prior += engine.history.bonus(&self.history, &entry.word, active_freq * self.inv_corpus_total);
+            prior += engine.history.bonus(&self.history, word, active_freq * self.inv_corpus_total);
         }
-        if let Some(lift) = self.pairs.and_then(|pairs| engine.lift_of(&entry.word, pairs)) {
+        if let Some(lift) = self.pairs.and_then(|pairs| engine.lift_of(word, pairs)) {
             prior += (p.bigram_w * lift).min(CORPUS_BIGRAM_MAX_BONUS);
         }
         let nearest_hits = entry.keys[1..].iter().map(|&k| trace.min_hit[k as usize]).sum::<f32>();
@@ -261,6 +262,6 @@ impl<'a> GlideSearch<'a> {
             return None;
         }
         let score = prior - path_cost(p, trace, &self.key_pos, &entry.keys, prior - worst, &mut self.scratch);
-        (score > worst && !s.blocked_words.contains(entry.word.as_str())).then_some(score)
+        (score > worst && !s.blocked_words.contains(word)).then_some(score)
     }
 }

@@ -105,7 +105,7 @@ impl PredictorEngine {
         let nodes = &self.inner.nodes;
         let mut node = 0;
         let steps = letters.iter().map_while(|&ch| {
-            node = nodes[node].find_child(ch)?;
+            node = nodes.find_child(node, ch)?;
             Some(node)
         });
         steps.count()

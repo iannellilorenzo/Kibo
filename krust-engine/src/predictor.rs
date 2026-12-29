@@ -57,9 +57,8 @@ fn or_all(lang_mask: u8) -> u8 {
 
 #[derive(Clone, Debug)]
 struct PredictorState {
-    nodes: Vec<TrieNode>,
-    /// Frequencies of the words the trie ends, indexed by `TrieNode::word`.
-    word_freqs: Vec<LangFreqs>,
+    nodes: Trie,
+    words: Words,
     key_coords: KeyCoords,
     scale_x: f32,
     scale_y: f32,
@@ -113,11 +112,8 @@ pub fn aosp_dictionary_word_count(bytes: &[u8]) -> Option<usize> {
 
 impl PredictorState {
     /// The frequencies of the word `node` ends, if it ends one.
-    fn word_freqs_of(&self, node: &TrieNode) -> Option<&LangFreqs> {
-        match node.word {
-            NO_WORD => None,
-            id => self.word_freqs.get(id as usize),
-        }
+    fn word_freqs_of(&self, node: usize) -> Option<&LangFreqs> {
+        self.words.freqs.get(self.nodes.word_at(node)? as usize)
     }
 
     /// How `word` (lowercase) is written if it is a contact's name, and nothing else in the languages in use.
@@ -132,7 +128,17 @@ impl PredictorState {
         }
     }
 
-    /// Denominator matching `DictEntry::active_freq`, which also takes the max over languages.
+    /// The frequency of `entry` under the active languages only, so a word common in an inactive language
+    /// ("mesa" in Spanish) does not outrank its look-alikes in the active one ("messa").
+    /// Never above `DictEntry::freq`, which keeps the bucket order a valid pruning bound.
+    fn active_freq(&self, entry: &DictEntry) -> u32 {
+        if entry.is_personal {
+            return entry.freq;
+        }
+        self.words.freqs[entry.word as usize].max_in(self.active_lang_mask)
+    }
+
+    /// Denominator matching `active_freq`, which also takes the max over languages.
     fn active_total(&self) -> f32 {
         langs_in(self.active_lang_mask).map(|bit| self.lang_totals[bit]).max().unwrap_or(0).max(1) as f32
     }
@@ -149,8 +155,8 @@ pub struct PredictorEngine {
 impl PredictorEngine {
     pub fn new() -> Self {
         let mut state = PredictorState {
-            nodes: vec![TrieNode::new()],
-            word_freqs: Vec::new(),
+            nodes: Trie::new(),
+            words: Words::default(),
             key_coords: [None; KEY_SLOTS],
             scale_x: 0.105,
             scale_y: 0.215,
@@ -219,7 +225,7 @@ impl PredictorEngine {
 
     #[cfg(test)]
     pub fn get_indexed_word_count(&self) -> usize {
-        self.inner.word_freqs.len()
+        self.inner.words.len()
     }
 
     pub fn set_blocked_words<'a>(&mut self, words: impl Iterator<Item = &'a str>) {
@@ -260,7 +266,7 @@ impl PredictorEngine {
         const SPARE_NODES: usize = 16_384;
         let s = Arc::make_mut(&mut self.inner);
         s.nodes.shrink_to(s.nodes.len() + SPARE_NODES);
-        s.word_freqs.shrink_to(s.word_freqs.len() + SPARE_NODES / 4);
+        s.words.shrink(SPARE_NODES / 4);
         s.glide_buckets.values_mut().for_each(Vec::shrink_to_fit);
     }
 

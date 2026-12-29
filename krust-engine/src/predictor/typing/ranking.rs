@@ -104,7 +104,7 @@ impl PredictorEngine {
             let mut candidate = sc.candidates[i];
             sc.spell(candidate.path);
             let (word, typed_lower) = (sc.word.as_str(), sc.typed_lower.as_str());
-            let freqs = s.word_freqs_of(&s.nodes[candidate.node_idx]);
+            let freqs = s.word_freqs_of(candidate.node_idx);
             if self.is_removed(word, typed_lower, freqs) {
                 candidate.score = f32::NEG_INFINITY;
             } else if let Some(freqs) = freqs.filter(|f| f.mask & s.active_lang_mask != 0) {

@@ -114,6 +114,9 @@ internal object KeyboardSettings : SettingsArea() {
     /** Whether holding a button of the toolbar runs the tool it has for that, see [ToolbarConfig.heldTools]. */
     val TOOLBAR_HOLD = bool("toolbar_hold", true, SettingsGroup.TOOLBAR)
 
+    /** Whether a finger sliding from the undo button goes back and forth through what was written. */
+    val TOOLBAR_UNDO_SLIDE = bool("toolbar_undo_slide", true, SettingsGroup.TOOLBAR)
+
     /** How long a finger stays on a tool, or on a suggestion, before it counts as holding it. */
     val BAR_HOLD_MS = int("bar_hold_ms", 350, 100..800, SettingsGroup.TOOLBAR)
 

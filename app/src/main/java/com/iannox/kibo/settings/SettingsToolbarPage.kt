@@ -38,6 +38,7 @@ import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.uiColor
 
 internal fun SettingsActivity.createToolbarCustomizationCard(): View {
+    val undoSlideRow = switchRow(R.string.toolbar_undo_slide, R.string.toolbar_undo_slide_desc, KeyboardSettings.TOOLBAR_UNDO_SLIDE)
     val overflow = titledChoice(R.string.toolbar_overflow, R.string.toolbar_overflow_desc, choiceButtons(
         listOf(false to getString(R.string.toolbar_scrollable), true to getString(R.string.toolbar_multi_row)),
         initial = KeyboardSettings.TOOLBAR_MULTI_ROW.get(this),
@@ -56,6 +57,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
         val toolbarOn = KeyboardSettings.TOOLBAR_ENABLED.get(this)
         sharedRow.setTreeEnabled(toolbarOn)
         holdRow.setTreeEnabled(toolbarOn)
+        undoSlideRow.setTreeEnabled(toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
         overflow.setTreeEnabled(toolbarOn && !KeyboardSettings.TOOLBAR_SHARED_ROW.get(this))
         reorderHint.setTreeEnabled(toolbarOn)
@@ -69,6 +71,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): View {
         addGroup(sharedRow)
         addGroup(overflow)
         addGroup(holdRow)
+        addGroup(undoSlideRow)
         addGroup(sliderRow(R.string.bar_hold, R.string.bar_hold_desc, KeyboardSettings.BAR_HOLD_MS, "ms", step = 10))
 
         addHeading(R.string.section_tools)

@@ -17,6 +17,13 @@ internal fun View.onHeld(delayMs: Long, follow: (MotionEvent) -> Boolean = { fal
     setOnLongClickListener { !holding.isTouched && action() }
 }
 
+/** Lifting the finger is then no tap. */
+internal fun View.cancelTap() {
+    val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+    onTouchEvent(cancel)
+    cancel.recycle()
+}
+
 private class Holding(
     private val view: View,
     private val delayMs: Long,
@@ -31,10 +38,7 @@ private class Holding(
     private val trigger = Runnable {
         if (!action()) return@Runnable
         done = true
-        // Lifting the finger is then no tap.
-        val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
-        view.onTouchEvent(cancel)
-        cancel.recycle()
+        view.cancelTap()
     }
 
     @SuppressLint("ClickableViewAccessibility") // Taps stay the view's own.

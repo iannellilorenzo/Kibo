@@ -1285,6 +1285,8 @@
     <string name="toolbar_reorder_hint">Trascina ⋮⋮ a sinistra per riordinare • Spunta gli strumenti da mostrare • Toccane uno per scegliere cosa fa tenuto premuto</string>
     <string name="toolbar_hold">Uno strumento scelto da te tenendo premuto</string>
     <string name="toolbar_hold_desc">Ogni pulsante può fare altro se lo tieni premuto: Annulla può incollare, Copia può tagliare. Tocca “Tieni premuto” sotto uno strumento qui in basso per scegliere. Se disattivato, compare il suo nome</string>
+    <string name="toolbar_undo_slide">Scorri su Annulla</string>
+    <string name="toolbar_undo_slide_desc">Metti il dito su Annulla e scorri a sinistra per riportare indietro il testo, una parola alla volta, o a destra per andare di nuovo avanti</string>
     <string name="bar_hold">Durata della pressione (barra)</string>
     <string name="bar_hold_desc">Quanto tenere premuto uno strumento o un suggerimento. Gli strumenti che si ripetono partono dopo lo stesso tempo</string>
     <string name="bar_hold_elsewhere">Nella pagina Barra degli strumenti</string>

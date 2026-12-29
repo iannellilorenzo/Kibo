@@ -218,7 +218,9 @@ class KiboImeService : InputMethodService() {
 
         view.onServiceTool = ::run
         view.panels.writtenText = writtenText
-        view.panels.undoSteps = { if (fieldKind == FieldKind.PASSWORD) null else editHistory.steps }
+        val undoSteps = { if (fieldKind == FieldKind.PASSWORD) null else editHistory.steps }
+        view.panels.undoSteps = undoSteps
+        view.toolbar.undoSteps = undoSteps
         view.setFieldKind(fieldKind)
 
         keyboardView = view

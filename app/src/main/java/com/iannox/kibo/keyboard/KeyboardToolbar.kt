@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -17,6 +18,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.cancelTap
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -25,6 +27,8 @@ import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.wrapped
+import com.iannox.kibo.writing.EditHistory
+import kotlin.math.abs
 
 /** The buttons of the user's tools, in a strip that scrolls or in rows that show them all. */
 internal class KeyboardToolbar(
@@ -62,7 +66,22 @@ internal class KeyboardToolbar(
         }
     }
 
+    /** What there is to undo and to redo, null where it is not told. */
+    var undoSteps: () -> EditHistory.Steps? = { null }
+    private var slidesUndo = false
+    private val slide = UndoSlide(
+        stepPx = context.dp(16).toFloat(), slopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(), edgePx = context.dp(20).toFloat()
+    )
+    private val slideOn = object : Runnable {
+        override fun run() {
+            val step = slide.stepAtEdge(context.resources.displayMetrics.widthPixels)
+            if (step != 0) moveBack(step)
+            if (slide.isActive) handler.postDelayed(this, EDGE_STEP_MS)
+        }
+    }
+
     fun reloadPreferences() {
+        slidesUndo = KeyboardSettings.TOOLBAR_UNDO_SLIDE.get(context)
         tools = ToolbarConfig.visibleTools(context)
         heldTools = ToolbarConfig.heldTools(context)
         holdMs = KeyboardSettings.BAR_HOLD_MS.get(context).toLong()
@@ -76,6 +95,7 @@ internal class KeyboardToolbar(
 
     /** The buttons on show are about to go. */
     fun detach() {
+        endSlide()
         selectButton = null
         strip?.let { if (it.isLaidOut) scrolledTo = it.scrollX }
         strip = null
@@ -161,7 +181,7 @@ internal class KeyboardToolbar(
         // On a tool that repeats this only serves screen readers, whose taps are no touches.
         button.setOnClickListener { run(action, HapticFeedbackConstants.KEYBOARD_TAP) }
         val held = heldTools[tool.id]
-        if (held == null && action is EditorTool && action.repeats) repeatWhileHeld(button, action) else actWhenHeld(button, held)
+        if (held == null && action is EditorTool && action.repeats) repeatWhileHeld(button, action) else actWhenHeld(button, held, slides = action == EditorTool.UNDO)
         return button
     }
 
@@ -199,17 +219,56 @@ internal class KeyboardToolbar(
     }
 
     /** Runs [tool], or shows the name of the [button] without one. */
-    private fun actWhenHeld(button: View, tool: ToolbarTool?) {
-        val hideName = { ev: MotionEvent ->
+    private fun actWhenHeld(button: View, tool: ToolbarTool?, slides: Boolean) {
+        val follow = { ev: MotionEvent ->
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
-            false
+            slides && slideUndo(button, ev)
         }
-        button.onHeld(holdMs, follow = hideName) {
+        button.onHeld(holdMs, follow) {
+            // Its name takes nothing away: the finger can still slide.
+            if (tool != null) endSlide()
             // Its name tells what was done; one of the keyboard's own tools shows it, and may take the button away.
             if (tool?.action !is KeyboardTool) host.tooltip.show(button, tool?.let { context.getString(it.title) } ?: button.contentDescription.toString())
             if (tool == null) host.haptic(HapticFeedbackConstants.LONG_PRESS) else run(tool.action, HapticFeedbackConstants.LONG_PRESS)
             true
         }
+    }
+
+    /** Whether the finger on the undo [button] slides, and does not tap it. */
+    private fun slideUndo(button: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                endSlide()
+                if (!slidesUndo || undoSteps()?.run { done.isEmpty() && undone.isEmpty() } != false) return false
+                slide.start(event.rawX, event.rawY)
+                // The strip would scroll before the button could tell.
+                strip?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val began = !slide.isActive
+                if (!slide.follows(event.rawX, event.rawY)) return false
+                if (began) {
+                    button.cancelTap()
+                    host.tooltip.hideSoon()
+                    handler.postDelayed(slideOn, EDGE_STEP_MS)
+                }
+                moveBack(slide.takeSteps())
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return slide.isActive.also { endSlide() }
+        }
+        return slide.isActive
+    }
+
+    /** Undoes as many [steps], or redoes them if negative. */
+    private fun moveBack(steps: Int) = repeat(abs(steps)) {
+        val now = undoSteps() ?: return
+        val towards = if (steps > 0) now.done.getOrNull(now.done.size - 2) else now.undone.lastOrNull() ?: return
+        if (host.perform(MoveTowards(towards))) host.haptic(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private fun endSlide() {
+        slide.end()
+        handler.removeCallbacks(slideOn)
     }
 
     private fun perform(tool: EditorTool) {
@@ -226,5 +285,9 @@ internal class KeyboardToolbar(
     fun stopRepeat() {
         repeatingTool = null
         handler.removeCallbacks(repeater)
+    }
+
+    private companion object {
+        const val EDGE_STEP_MS = 140L
     }
 }

@@ -78,7 +78,7 @@ class KeyboardView internal constructor(
         override fun releaseBackspace() = touches.stopBackspaceRepeat()
     }
     internal val panels: KeyboardPanels = KeyboardPanels(panelHost, clips)
-    private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
+    internal val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
         KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })
     private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)

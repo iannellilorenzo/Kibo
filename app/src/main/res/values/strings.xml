@@ -828,12 +828,15 @@
     <string name="tool_next_language">Next language</string>
     <string name="tool_hide_keyboard">Hide the keyboard</string>
     <string name="gestures">Gestures</string>
-    <string name="gestures_desc">Pick what each one does. The keys do what they always did when tapped</string>
+    <string name="gestures_desc">Pick what each one does. The keys do what they always did when tapped. In addresses the period always offers .com and the like</string>
     <string name="gesture_hold_space">Hold the space bar</string>
     <string name="gesture_swipe_space">Swipe up on the space bar</string>
     <string name="gesture_hold_enter">Hold Enter</string>
     <string name="gesture_swipe_enter">Swipe up on Enter</string>
     <string name="gesture_swipe_symbols">Swipe up on ?123</string>
+    <string name="gesture_hold_comma">Hold the comma</string>
+    <string name="gesture_hold_period">Hold the period</string>
+    <string name="gesture_usual_signs">Its usual signs</string>
     <string name="gesture_nothing">Nothing</string>
     <string name="slide_symbols">Slide from ?123 to a symbol</string>
     <string name="slide_symbols_desc">Without lifting the finger: the symbol you lift it from is written, and the letters come back. Hold ?123 first to do the same with a number</string>

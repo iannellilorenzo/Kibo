@@ -11,6 +11,9 @@ internal interface TouchedKeyboard {
     val searching: Boolean
     val previewShowing: Boolean
 
+    /** Whether what is written is a web or email address. */
+    val inAddress: Boolean
+
     fun px(dp: Int): Float
     fun keyAt(x: Float, y: Float): Int
 

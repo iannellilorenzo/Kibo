@@ -32,7 +32,7 @@ internal class KeyToolGestures(private val keyboard: TouchedKeyboard, timer: Tim
         val code = keyboard.codeOf(key)
         for (i in assigned.indices) {
             val (gesture, tool) = assigned[i]
-            if (gesture.code != code) continue
+            if (gesture.code != code || gesture.offersSigns) continue
             if (gesture.isHold) {
                 heldTool = tool.action
                 hold.start(pointerId, x, y, HOLD_MS, keyboard.px(10))
@@ -41,6 +41,13 @@ internal class KeyToolGestures(private val keyboard: TouchedKeyboard, timer: Tim
                 swipe.arm(pointerId, key, x, y, time)
             }
         }
+    }
+
+    /** What holding the key of [code] runs in place of offering its signs, if anything. */
+    fun insteadOfSigns(code: Int): ToolAction? {
+        // In an address they are its endings, and what else it needs.
+        if (keyboard.inAddress) return null
+        return assigned.find { (gesture) -> gesture.code == code && gesture.offersSigns }?.second?.action
     }
 
     fun awaitsSwipeOf(pointerId: Int) = pointerId == swipe.pointerId

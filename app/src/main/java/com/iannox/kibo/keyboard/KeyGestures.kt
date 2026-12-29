@@ -4,13 +4,18 @@ import android.content.Context
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 
-/** A gesture on a key that types nothing by itself, which the user can give a tool to. [default] is one's id. */
+/** A gesture on a key which the user can give a tool to. [default] is one's id. */
 internal enum class KeyGesture(val id: String, val code: Int, val isHold: Boolean, val title: Int, val default: String?) {
     HOLD_SPACE("hold_space", ' '.code, true, R.string.gesture_hold_space, "trackpad"),
     SWIPE_SPACE("swipe_space", ' '.code, false, R.string.gesture_swipe_space, null),
     HOLD_ENTER("hold_enter", KrustBridge.KEY_ENTER, true, R.string.gesture_hold_enter, "new_line"),
     SWIPE_ENTER("swipe_enter", KrustBridge.KEY_ENTER, false, R.string.gesture_swipe_enter, null),
-    SWIPE_SYMBOLS("swipe_symbols", KrustBridge.KEY_TO_SYMBOLS, false, R.string.gesture_swipe_symbols, null)
+    SWIPE_SYMBOLS("swipe_symbols", KrustBridge.KEY_TO_SYMBOLS, false, R.string.gesture_swipe_symbols, null),
+    HOLD_COMMA("hold_comma", ','.code, true, R.string.gesture_hold_comma, null),
+    HOLD_PERIOD("hold_period", '.'.code, true, R.string.gesture_hold_period, null);
+
+    /** Whether without a tool it offers other signs, after the time the user set for those. */
+    val offersSigns get() = this == HOLD_COMMA || this == HOLD_PERIOD
 }
 
 /** Which tool each [KeyGesture] runs. */

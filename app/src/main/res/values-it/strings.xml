@@ -827,12 +827,15 @@
     <string name="tool_next_language">Lingua successiva</string>
     <string name="tool_hide_keyboard">Nascondi la tastiera</string>
     <string name="gestures">Gesti</string>
-    <string name="gestures_desc">Scegli cosa fa ognuno. Toccati, i tasti fanno quello di sempre</string>
+    <string name="gestures_desc">Scegli cosa fa ognuno. Toccati, i tasti fanno quello di sempre. Negli indirizzi il punto offre sempre .com e simili</string>
     <string name="gesture_hold_space">Tieni premuta la barra spaziatrice</string>
     <string name="gesture_swipe_space">Swipe verso l\'alto sulla barra spaziatrice</string>
     <string name="gesture_hold_enter">Tieni premuto Invio</string>
     <string name="gesture_swipe_enter">Swipe verso l\'alto su Invio</string>
     <string name="gesture_swipe_symbols">Swipe verso l\'alto su ?123</string>
+    <string name="gesture_hold_comma">Tieni premuta la virgola</string>
+    <string name="gesture_hold_period">Tieni premuto il punto</string>
+    <string name="gesture_usual_signs">I soliti segni</string>
     <string name="gesture_nothing">Niente</string>
     <string name="slide_symbols">Scivola da ?123 a un simbolo</string>
     <string name="slide_symbols_desc">Senza alzare il dito: il simbolo su cui lo alzi viene scritto e tornano le lettere. Tieni prima premuto ?123 per fare lo stesso con un numero</string>

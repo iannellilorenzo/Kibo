@@ -64,7 +64,7 @@ private fun SettingsActivity.addBackspaceRows(page: LinearLayout, rows: Dependen
 }
 
 private fun SettingsActivity.createGestureRow(gesture: KeyGesture): View {
-    val nothing = getString(R.string.gesture_nothing)
+    val nothing = getString(if (gesture.offersSigns) R.string.gesture_usual_signs else R.string.gesture_nothing)
     return tapRow(gesture.title, { KeyGestures.toolOf(this, gesture)?.let { getString(it.title) } ?: nothing }) {
         pickTool(getString(gesture.title), nothing, KeyGestures.toolsFor(gesture), KeyGestures.toolOf(this, gesture)) {
             KeyGestures.assign(this, gesture, it)

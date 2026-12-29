@@ -122,6 +122,7 @@ class KeyboardView internal constructor(
         override var numpadOpen: Boolean by pages::numpadHeld
         override val searching: Boolean get() = panels.open.isSearch
         override val previewShowing: Boolean get() = keys.isPreviewShowing
+        override val inAddress: Boolean get() = pages.fieldKind == FieldKind.URL || pages.fieldKind == FieldKind.EMAIL
         override fun px(dp: Int) = dp(dp).toFloat()
         override fun keyAt(x: Float, y: Float) = grid.keyAt(x, y)
         override fun codeOf(key: Int) = grid.spec(key)?.code ?: 0

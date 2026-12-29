@@ -54,7 +54,7 @@ internal class KeyTouches(
     private var longPressKey = -1
     private var longPressPointer = -1
     private val longPress = Runnable {
-        if (longPressPointer != -1) offerAlternates(longPressKey, longPressPointer)
+        if (longPressPointer != -1) onKeyHeld(longPressKey, longPressPointer)
     }
 
     fun reloadPreferences(context: Context) {
@@ -420,6 +420,12 @@ internal class KeyTouches(
 
     private fun writePickedAlternate() {
         altKeys.takeSelection()?.let(::writeAlternate)
+    }
+
+    private fun onKeyHeld(key: Int, pointerId: Int) {
+        val tool = tools.insteadOfSigns(keyboard.codeOf(key)) ?: return offerAlternates(key, pointerId)
+        // With another finger down it is typing, which the tool would cut short.
+        if (held.fingers == 1) onToolHeld(tool)
     }
 
     private fun offerAlternates(key: Int, pointerId: Int) {

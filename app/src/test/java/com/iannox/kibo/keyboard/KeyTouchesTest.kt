@@ -233,6 +233,7 @@ class KeyTouchesTest {
         override var numpadOpen = false
         override var searching = false
         override val previewShowing get() = preview != null
+        override var inAddress = false
 
         override fun px(dp: Int) = dp.toFloat()
         override fun keyAt(x: Float, y: Float) = (y / 150).toInt() * 10 + (x / 100).toInt()
@@ -893,6 +894,46 @@ class KeyTouchesTest {
         clock.pass(2_000)
         up(at(' '))
         assertEquals(" ", typed())
+        assertEquals(emptyList<String>(), keyboard.events)
+    }
+
+    @Test
+    fun aToolGivenToTheCommaOrThePeriodTakesThePlaceOfItsSigns() {
+        assign(KeyGesture.HOLD_COMMA, KeyboardTool.EMOJI)
+        assign(KeyGesture.HOLD_PERIOD, EditorTool.UNDO)
+        for ((sign, event) in listOf(',' to "EMOJI held", '.' to "UNDO held")) {
+            keyboard.events.clear()
+            down(at(sign))
+            clock.pass(1_000)
+            up(at(sign))
+            assertEquals(listOf(event), keyboard.events)
+            assertEquals("", typed())
+            assertNothingHeld()
+        }
+        tap(at(','))
+        assertEquals("tapped, it is still a comma", ",", typed())
+    }
+
+    @Test
+    fun aHeldPeriodStillEndsAnAddress() {
+        assign(KeyGesture.HOLD_PERIOD, EditorTool.UNDO)
+        keyboard.inAddress = true
+        down(at('.'))
+        clock.pass(1_000)
+        up(at('.'))
+        assertEquals(".com", typed())
+        assertNothingHeld()
+    }
+
+    @Test
+    fun aHeldPeriodAmongOtherFingersIsStillTyping() {
+        assign(KeyGesture.HOLD_PERIOD, EditorTool.UNDO)
+        down(at('a'))
+        down(at('.'), 1)
+        clock.pass(1_000)
+        up(at('a'))
+        up(at('.'), 1)
+        assertEquals("a.", typed())
         assertEquals(emptyList<String>(), keyboard.events)
     }
 

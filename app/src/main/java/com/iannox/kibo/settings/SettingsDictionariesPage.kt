@@ -51,6 +51,7 @@ internal fun SettingsActivity.createLanguagesCard(): View {
     learnedWordsButton = learned
 
     return plainCard(
+        key = "LANGUAGES",
         title = R.string.page_dictionaries,
         icon = R.drawable.ic_set_book,
         summary = R.string.page_dictionaries_summary,

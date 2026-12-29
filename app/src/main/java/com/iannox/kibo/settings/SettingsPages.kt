@@ -16,15 +16,17 @@ import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.learning.FuzzyMatcher
 import com.iannox.kibo.ui.DIVIDER_TAG
 import com.iannox.kibo.ui.HEADING_TAG
+import com.iannox.kibo.ui.ScreenSettings
+import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.words.Languages
 import java.util.Locale
 
 /**
  * A settings page: listed on the home page with [icon] and [summary], opened alone, and
- * filtered row by row through the children of [body] by the search.
+ * filtered row by row through the children of [body] by the search. Its [key] never changes: it is stored.
  */
-internal class SettingsSection(val title: Int, val icon: Int, val summary: Int, val card: View, val body: ViewGroup)
+internal class SettingsSection(val key: String, val title: Int, val icon: Int, val summary: Int, val card: View, val body: ViewGroup)
 
 /** Which settings page is on screen, the way back to the home page, and the search across all of them. */
 internal class SettingsPages(private val activity: SettingsActivity, val scroll: ScrollView) {
@@ -48,7 +50,8 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     private var backToHome: OnBackInvokedCallback? = null
 
     private val searchBar = activity.createSettingsSearchBar(::search)
-    private lateinit var categoryList: View
+    private lateinit var categoryList: ViewGroup
+    private val recentPages = activity.column()
 
     /** The title resource of the page on screen, 0 on the home page. */
     val openTitle get() = openSection?.title ?: 0
@@ -67,9 +70,17 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     fun addHomeTo(container: ViewGroup, index: Int) {
         container.addView(searchBar, index)
         categoryList = activity.createCategoryList(groups) { show(it) }
+        categoryList.addView(recentPages, 0)
         container.addView(categoryList, index + 1)
         homeViews = (0..index + 1).map(container::getChildAt)
         show(null, animate = false)
+    }
+
+    fun refreshRecent() {
+        recentPages.removeAllViews()
+        if (!ScreenSettings.RECENT_PAGES.get(activity)) return
+        val recent = ScreenSettings.getRecentPages(activity).mapNotNull { key -> sections.find { it.key == key } }
+        if (recent.isNotEmpty()) recentPages.addView(activity.createRecentPages(recent) { show(it) })
     }
 
     // A search keeps rows hidden on every card, the page opened included.
@@ -94,6 +105,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
             }
         }
         openSection = section
+        if (section != null) ScreenSettings.addRecentPage(activity, section.key) else refreshRecent()
         val home = section == null
         for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
         for (s in sections) {

@@ -905,6 +905,9 @@
     <string name="reset">Reset</string>
     <string name="back">Back</string>
     <string name="amoled_settings_desc">Pure black, always dark Settings screens</string>
+    <string name="recent_pages">Recent pages</string>
+    <string name="recent_pages_desc">The settings start with the pages you opened last</string>
+    <string name="recent_page">%1$s, opened recently</string>
     <string name="theme_follows_phone">Two themes that take turns</string>
     <string name="theme_follows_phone_desc">One with the light and one with the dark: as the phone does, at hours of your own, or with the sun</string>
     <string name="theme_turns_phone">As the phone</string>

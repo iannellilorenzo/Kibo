@@ -18,6 +18,20 @@ internal object ScreenSettings : SettingsArea() {
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 
+    /** Whether the settings start with the pages opened last. */
+    val RECENT_PAGES = bool("recent_pages_shown", true, group = null)
+    private val KEY_RECENT_PAGES = kept("recent_pages", portable = false)
+    private const val MAX_RECENT_PAGES = 4
+
+    /** The keys of the pages opened last, most recent first. */
+    fun getRecentPages(context: Context): List<String> =
+        KiboPrefs.prefs(context).getString(KEY_RECENT_PAGES, null).orEmpty().split(',').filter { it.isNotEmpty() }
+
+    fun addRecentPage(context: Context, page: String) {
+        val recent = (listOf(page) + getRecentPages(context).filter { it != page }).take(MAX_RECENT_PAGES)
+        KiboPrefs.prefs(context).edit().putString(KEY_RECENT_PAGES, recent.joinToString(",")).apply()
+    }
+
     /** Colors picked in the color picker, most recent first. */
     fun getRecentColors(context: Context): IntArray =
         KiboPrefs.prefs(context).getString(KEY_RECENT_COLORS, "").orEmpty()

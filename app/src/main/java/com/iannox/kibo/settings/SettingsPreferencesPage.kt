@@ -29,6 +29,7 @@ import com.iannox.kibo.words.KiboDictionaryLoader
 internal val DEFAULT_BACKUP_CHOICES get() = booleanArrayOf(true, true, false)
 
 internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
+    key = "PREFERENCES",
     title = R.string.page_preferences,
     icon = R.drawable.ic_tb_settings,
     summary = R.string.page_preferences_summary,
@@ -38,6 +39,8 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
             // Every color on screen was resolved under the old theme.
             recreate()
         })
+
+        addGroup(switchRow(R.string.recent_pages, R.string.recent_pages_desc, ScreenSettings.RECENT_PAGES) { pages.refreshRecent() })
 
         addHeading(R.string.section_privacy)
         addGroup(switchRow(R.string.incognito, R.string.incognito_desc, Incognito.ON))

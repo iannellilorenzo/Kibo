@@ -26,7 +26,7 @@ import java.time.format.FormatStyle
 internal fun SettingsActivity.createStatsCard(): View {
     val table = StatsTable(this)
     settingRowRefreshers += table::refresh
-    return plainCard(R.string.page_stats, R.drawable.ic_set_stats, R.string.page_stats_summary, column {
+    return plainCard("STATS", R.string.page_stats, R.drawable.ic_set_stats, R.string.page_stats_summary, column {
         addGroup(table.createPeriods(), table.view, table.since)
         addGroup(switchRow(R.string.writing_stats, R.string.writing_stats_desc, LearningSettings.WRITING_STATS))
         addGroup(actionButton(getString(R.string.stats_clear), accent = false) { confirmClear(table) })

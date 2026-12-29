@@ -11,6 +11,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.iannox.kibo.R
@@ -132,6 +133,25 @@ internal fun SettingsActivity.createCategoryList(
             })
         }
     }
+}
+
+/** The pages opened last, one tap away, on a line that scrolls. */
+internal fun SettingsActivity.createRecentPages(recent: List<SettingsSection>, onOpen: (SettingsSection) -> Unit) = HorizontalScrollView(this).apply {
+    isHorizontalScrollBarEnabled = false
+    layoutParams = fullWidth().apply { bottomMargin = dp(16) }
+    addView(row {
+        for (section in recent) addView(row {
+            setPadding(dp(12), 0, dp(16), 0)
+            background = rippleBackground(22, uiColor(R.color.key_bg))
+            contentDescription = getString(R.string.recent_page, getString(section.title))
+            addView(ImageView(context).apply {
+                setImageResource(section.icon)
+                imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
+            }, square(dp(20)).apply { marginEnd = dp(8) })
+            addView(textView(getString(section.title), 14f, MEDIUM_FONT))
+            setOnClickListener { onOpen(section) }
+        }, wrapped(dp(44)).apply { marginEnd = dp(8) })
+    })
 }
 
 private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {

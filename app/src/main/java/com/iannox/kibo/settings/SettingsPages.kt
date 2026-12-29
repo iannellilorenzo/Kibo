@@ -107,13 +107,14 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         sections.find { it.title == title }?.card
     }
 
-    /** Makes the pages never opened one by one, whenever there is nothing else to do: the search reads them all. */
+    /**
+     * Makes the pages never opened one by one, whenever there is nothing else to do: the search reads them all.
+     * [onMade] runs once more with none left: the last one may have been made for someone else who asked.
+     */
     fun makeAhead(onMade: () -> Unit = {}) = Looper.myQueue().addIdleHandler {
         val next = if (activity.isDestroyed) null else sections.find { !it.isMade }
-        if (next != null) {
-            next.card
-            onMade()
-        }
+        next?.card
+        onMade()
         next != null
     }
 

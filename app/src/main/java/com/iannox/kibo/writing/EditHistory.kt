@@ -115,6 +115,22 @@ class EditHistory {
         if (batchDepth == 0) expectSelection()
     }
 
+    /** What the app is about to paste by itself, for [onPaste]. */
+    private var expectedPaste: String? = null
+
+    fun expectPaste(text: String) {
+        expectedPaste = text
+    }
+
+    /** A step of its own, whatever was typed before. Should the app paste anything else, undoing finds it does not match. */
+    fun onPaste(target: InputConnection) {
+        val text = expectedPaste ?: return unknownEdit()
+        expectedPaste = null
+        beginBatch(target)
+        onCommit(target, text, 1)
+        endBatch()
+    }
+
     fun onDelete(target: InputConnection, beforeLength: Int, afterLength: Int) {
         if (selStart < 0) return unknownEdit()
         val after = if (afterLength > 0) read(target, selEnd, selEnd + afterLength) ?: return unknownEdit() else ""

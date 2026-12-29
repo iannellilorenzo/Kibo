@@ -104,6 +104,7 @@ class RecordingInputConnection(
         when (id) {
             android.R.id.copy -> Unit
             android.R.id.selectAll -> history.onSelectionUnknown()
+            android.R.id.paste -> history.onPaste(target)
             else -> history.unknownEdit()
         }
         return super.performContextMenuAction(id)

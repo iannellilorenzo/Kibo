@@ -72,7 +72,10 @@ internal class EditorCommands(
 
     fun paste(ic: InputConnection, text: String): Boolean {
         cursorEditor.stopSelecting()
+        // In a batch, or Undo would take the word typed before it too.
+        ic.beginBatchEdit()
         ic.commitText(text, 1)
+        ic.endBatchEdit()
         writer.onPasted()
         return true
     }
@@ -133,8 +136,10 @@ internal class EditorCommands(
         clipboard.offered?.let { onPasted(it.text) }
         val copied = clipboard.currentClipText()
         val clean = copied?.let { ClipboardSettings.cleanLinks(context, it) }
+        if (clean != null && clean != copied) return paste(ic, clean)
         // The app pastes what was copied as it is, with its style if it has one.
-        return if (clean == null || clean == copied) ic.performContextMenuAction(android.R.id.paste) else paste(ic, clean)
+        if (copied != null) history.expectPaste(copied)
+        return ic.performContextMenuAction(android.R.id.paste)
     }
 
     /** In a field of one line an arrow goes elsewhere, as to the addresses a browser suggests. */

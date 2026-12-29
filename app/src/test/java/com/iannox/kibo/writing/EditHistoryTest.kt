@@ -32,6 +32,14 @@ class EditHistoryTest {
 
         fun type(chars: String) = chars.forEach { commitText(it.toString(), 1) }
 
+        fun pasteByApp(pasted: String, told: Boolean) {
+            if (told) history.expectPaste(pasted)
+            history.onPaste(this)
+            text.insert(cursor, pasted)
+            cursor += pasted.length
+            changed()
+        }
+
         override fun beginBatchEdit(): Boolean {
             history.beginBatch(this)
             depth++
@@ -99,6 +107,30 @@ class EditHistoryTest {
         assertFalse(ed.history.undo(ed))
         assertTrue(ed.history.redo(ed))
         assertEquals("ciao ", ed.text.toString())
+    }
+
+    @Test
+    fun aPasteIsUndoneByItself() {
+        val ed = editor()
+        ed.type("ciao")
+        ed.pasteByApp("ciao", told = true)
+        assertTrue(ed.history.undo(ed))
+        assertEquals("ciao", ed.text.toString())
+        assertTrue(ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
+    }
+
+    @Test
+    fun aPasteNobodyToldOfOrDifferentIsLeftToTheApp() {
+        val ed = editor()
+        ed.type("ciao")
+        ed.pasteByApp(" a", told = false)
+        assertFalse(ed.history.undo(ed))
+        ed.type("ciao")
+        ed.history.expectPaste("a\nb")
+        ed.pasteByApp("a b", told = false)
+        assertFalse(ed.history.undo(ed))
+        assertEquals("ciao aciaoa b", ed.text.toString())
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.iannox.kibo.keyboard.ToolbarItem
 import com.iannox.kibo.keyboard.ToolbarTool
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.DragReorder
+import com.iannox.kibo.ui.MEDIUM_FONT
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
@@ -177,13 +178,14 @@ private fun SettingsActivity.createToolRow(
 /** The name of [tool] over what holding its button does, to tap for another. */
 private fun SettingsActivity.createToolName(tool: ToolbarTool, refreshers: MutableList<() -> Unit>): View {
     val name = getString(tool.title)
-    val ownHold = getString(if ((tool.action as? EditorTool)?.repeats == true) R.string.toolbar_held_repeats else R.string.toolbar_held_name)
-    val held = rowSubtitle("")
+    val repeats = (tool.action as? EditorTool)?.repeats == true
+    val ownHold = getString(if (repeats) R.string.toolbar_held_repeats else R.string.toolbar_held_name)
+    // In the color of what can be tapped: nothing else tells that this is the user's choice.
+    val held = textView("", 13f, MEDIUM_FONT, uiColor(R.color.key_enter_bg)) { setPadding(0, dp(3), 0, dp(3)) }
     fun refresh() {
-        // Empty too while holding does nothing of its own on any button.
-        val second = ToolbarConfig.heldTools(this)[tool.id]
-        held.isVisible = second != null
-        if (second != null) held.text = getString(R.string.toolbar_held, getString(second.title))
+        held.isVisible = KeyboardSettings.TOOLBAR_HOLD.get(this)
+        val second = ToolbarConfig.heldTools(this)[tool.id]?.title
+        held.text = getString(R.string.toolbar_held, getString(second ?: if (repeats) R.string.toolbar_held_repeats else R.string.toolbar_held_choose))
     }
     refresh()
     refreshers += ::refresh
@@ -194,7 +196,7 @@ private fun SettingsActivity.createToolName(tool: ToolbarTool, refreshers: Mutab
         addView(held)
         setOnClickListener {
             if (!KeyboardSettings.TOOLBAR_HOLD.get(context)) return@setOnClickListener
-            pickTool(getString(R.string.toolbar_held, name), ownHold, KeyGestures.TOOLS_AT_ONCE - tool, ToolbarConfig.heldTools(context)[tool.id]) {
+            pickTool(getString(R.string.toolbar_held_pick, name), ownHold, KeyGestures.TOOLS_AT_ONCE - tool, ToolbarConfig.heldTools(context)[tool.id]) {
                 ToolbarConfig.hold(context, tool, it)
             }
         }

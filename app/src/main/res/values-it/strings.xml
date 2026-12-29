@@ -1122,6 +1122,12 @@
     <string name="clip_put_in_folder">In %1$s: %2$s</string>
     <string name="clip_pin_selected">Fissa il testo selezionato</string>
     <string name="clip_pin_selected_desc">Selezioni del testo e la barra dei suggerimenti ti dà Fissa, con le tue raccolte: non serve copiarlo prima. Mai nei campi password né in incognito</string>
+    <string name="clip_share">Condividi con Kibo</string>
+    <string name="clip_share_desc">Condividi un testo o un link da qualsiasi app e scegli Fissa in Kibo: decidi tu la raccolta e il nome</string>
+    <string name="clip_share_label">Fissa in Kibo</string>
+    <string name="clip_share_title">Fissa negli appunti</string>
+    <string name="clip_share_name">Nome, se vuoi</string>
+    <string name="clip_share_refused">Qui non c\'è un testo che Kibo possa tenere.</string>
     <string name="clip_completion">Testi fissati mentre scrivi</string>
     <string name="clip_completion_desc">Cominci a scrivere un indirizzo, un\'email o altro che hai fissato, e la barra te lo dà intero. Dopo quanti caratteri?</string>
     <string name="clip_completion_never">Mai</string>

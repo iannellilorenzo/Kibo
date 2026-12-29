@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
+import com.iannox.kibo.clipboard.ClipShareActivity
 import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
@@ -171,8 +172,9 @@ class SettingsActivity : Activity() {
         savedInstanceState?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         EngineSettings.sync(this)
-        // A reset or an import, which lead here, may have changed it.
+        // A reset or an import, which lead here, may have changed them.
         StickerSharing.sync(this)
+        ClipShareActivity.sync(this)
         // The diagnostics read the engine, which the keyboard may not have filled in this process yet.
         KiboDictionaryLoader.ensureLoadedAsync(this)
 

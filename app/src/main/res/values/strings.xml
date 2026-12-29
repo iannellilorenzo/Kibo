@@ -1123,6 +1123,12 @@
     <string name="clip_put_in_folder">In %1$s: %2$s</string>
     <string name="clip_pin_selected">Pin the selected text</string>
     <string name="clip_pin_selected_desc">Select some text and the suggestion bar has Pin, with your folders: no need to copy it first. Never in password fields nor in incognito</string>
+    <string name="clip_share">Share to Kibo</string>
+    <string name="clip_share_desc">Share a text or a link from any app and pick Pin in Kibo: you choose its folder and its name</string>
+    <string name="clip_share_label">Pin in Kibo</string>
+    <string name="clip_share_title">Pin to the clipboard</string>
+    <string name="clip_share_name">Name, if you like</string>
+    <string name="clip_share_refused">There is no text here that Kibo can keep.</string>
     <string name="clip_completion">Pinned texts while you type</string>
     <string name="clip_completion_desc">Start writing an address, an email or anything you pinned, and the bar has all of it. After how many characters?</string>
     <string name="clip_completion_never">Never</string>

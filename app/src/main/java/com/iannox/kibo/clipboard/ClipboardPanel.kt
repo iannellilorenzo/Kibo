@@ -42,10 +42,7 @@ import com.iannox.kibo.ui.wrapped
  */
 internal class ClipboardPanel(
     private val host: PanelHost,
-    private val entries: () -> List<ClipboardHistory.Entry>,
-    private val onPin: (Long) -> Unit,
-    private val onDelete: (Long) -> Unit,
-    private val onClear: () -> Unit
+    private val store: ClipStore
 ) : ClipPanelTop.Actions, ClipCardMenu.Actions {
     private val context = host.view.context
     private val palette get() = host.palette
@@ -148,7 +145,7 @@ internal class ClipboardPanel(
         host.switchTo(Panel.CLIPBOARD_SEARCH)
     }
 
-    override fun clear() = change(onClear)
+    override fun clear() = change(store::clearUnpinned)
 
     override fun open(folder: Int) {
         collapse()
@@ -157,9 +154,9 @@ internal class ClipboardPanel(
         refresh()
     }
 
-    override fun pin(clip: Long) = onPin(clip)
+    override fun pin(clip: Long) = store.togglePin(clip)
 
-    override fun delete(clip: Long) = onDelete(clip)
+    override fun delete(clip: Long) = store.delete(clip)
 
     /** Asks what [folder] is like, or a new one that [clip] goes in. */
     override fun askFolder(folder: Int, clip: Long?) {
@@ -238,7 +235,7 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun saved() = orNull(entries).orEmpty()
+    private fun saved() = orNull(store::entries).orEmpty()
 
     private fun addResults(results: LinearLayout, query: String) {
         val found = ClipSearch.find(saved(), query)
@@ -368,7 +365,7 @@ internal class ClipboardPanel(
             override fun onGone() {
                 if (expandedId == entry.id) collapse()
                 unfreeze()
-                onDelete(entry.id)
+                store.delete(entry.id)
                 refresh()
             }
         }))

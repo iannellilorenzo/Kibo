@@ -2,7 +2,7 @@ package com.iannox.kibo.keyboard
 
 import android.view.View
 import com.iannox.kibo.bar.MoreWordsPanel
-import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.clipboard.ClipStore
 import com.iannox.kibo.clipboard.ClipboardPanel
 import com.iannox.kibo.emoji.EmojiPanel
 import com.iannox.kibo.panels.KeysTarget
@@ -15,11 +15,8 @@ import com.iannox.kibo.writing.FindReplace
 import com.iannox.kibo.writing.WrittenText
 
 /** What is open in the keys' place, or has them write in it instead of the app. */
-internal class KeyboardPanels(
-    private val host: PanelHost,
-    val clipboard: ClipboardPanel,
-    clips: () -> List<ClipboardHistory.Entry>
-) {
+internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
+    val clipboard = ClipboardPanel(host, clips)
     private val emoji = EmojiPanel(host)
     private val stickers = StickersPanel(host)
     private val symbols = SymbolsPanel(host)
@@ -28,7 +25,7 @@ internal class KeyboardPanels(
     /** What is written in the field, for [finder] and [qrMaker]; set by the service. */
     var writtenText: WrittenText? = null
     private val finder = FindReplace(host) { writtenText }
-    private val qrMaker = QrMaker(host, { writtenText }, clips)
+    private val qrMaker = QrMaker(host, { writtenText }, clips::entries)
 
     var open = Panel.NONE
         private set

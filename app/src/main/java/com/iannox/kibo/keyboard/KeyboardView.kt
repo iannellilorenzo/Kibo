@@ -15,8 +15,7 @@ import android.widget.LinearLayout
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
-import com.iannox.kibo.clipboard.ClipboardHistory
-import com.iannox.kibo.clipboard.ClipboardPanel
+import com.iannox.kibo.clipboard.ClipStore
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
@@ -29,14 +28,11 @@ import com.iannox.kibo.ui.HandlerTimer
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.writing.TypedKeys
 
-class KeyboardView(
+class KeyboardView internal constructor(
     context: Context,
     private val sendCommand: (action: Int, payload: Int) -> Boolean,
     private val onEditorCommand: (EditorCommand) -> Boolean,
-    clipboardProvider: () -> List<ClipboardHistory.Entry>,
-    onPinClipboard: (Long) -> Unit,
-    onDeleteClipboard: (Long) -> Unit,
-    onClearClipboard: () -> Unit
+    clips: ClipStore
 ) : LinearLayout(context), TypedKeys {
 
     companion object {
@@ -81,11 +77,7 @@ class KeyboardView(
         }
         override fun releaseBackspace() = touches.stopBackspaceRepeat()
     }
-    internal val panels: KeyboardPanels = KeyboardPanels(
-        panelHost,
-        ClipboardPanel(panelHost, clipboardProvider, onPinClipboard, onDeleteClipboard, onClearClipboard),
-        clipboardProvider
-    )
+    internal val panels: KeyboardPanels = KeyboardPanels(panelHost, clips)
     private val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
         KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })

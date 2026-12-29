@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
  * clipboard in step with the history: a clip deleted or expired here stops pasting there too.
  * [onChanged] runs on the main thread whenever the history may have changed.
  */
-internal class ClipboardSync(private val context: Context, private val onChanged: () -> Unit) {
+internal class ClipboardSync(private val context: Context, private val onChanged: () -> Unit) : ClipStore {
     private val handler = Handler(Looper.getMainLooper())
     private var manager: ClipboardManager? = null
     private var lastSyncedClipAt = 0L
@@ -102,7 +102,11 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         if (offered?.text == text) offered = null
     }
 
-    fun delete(id: Long) {
+    override fun entries() = ClipboardHistory.entries(context)
+
+    override fun togglePin(id: Long) = ClipboardHistory.togglePin(context, id)
+
+    override fun delete(id: Long) {
         val removed = ClipboardHistory.delete(context, id) ?: return
         val isSystemClip = if (removed.isImage) {
             // An image entry keeps a copy, not the clip's URI: only the copy time ties the two.
@@ -113,7 +117,7 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         if (isSystemClip) clearSystemClip()
     }
 
-    fun clearUnpinned() {
+    override fun clearUnpinned() {
         val kept = ClipboardHistory.clearUnpinned(context)
         // A pinned text stays pasteable from the system clipboard too.
         val clipText = currentClipText()

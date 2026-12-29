@@ -17,7 +17,6 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import com.iannox.kibo.bar.InlineAutofill
 import com.iannox.kibo.clipboard.ClipEditActivity
-import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.ClipboardSync
 import com.iannox.kibo.emoji.EmojiData
@@ -203,10 +202,7 @@ class KiboImeService : InputMethodService() {
             sendCommand = { action, payload -> write { writer.onKey(action, payload) } },
             // Whether there is a selection to change is asked by every press of Shift, and can not wait.
             onEditorCommand = { if (it is ChangeCase) perform(it) else write { perform(it) } },
-            clipboardProvider = { ClipboardHistory.entries(this) },
-            onPinClipboard = { id -> ClipboardHistory.togglePin(this, id) },
-            onDeleteClipboard = clipboardSync::delete,
-            onClearClipboard = clipboardSync::clearUnpinned
+            clips = clipboardSync
         )
 
         view.bar.onPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }

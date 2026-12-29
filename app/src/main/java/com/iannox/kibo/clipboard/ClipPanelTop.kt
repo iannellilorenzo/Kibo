@@ -30,6 +30,7 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
         /** To paste several clips together; or not any more. */
         fun pick(several: Boolean)
         fun clear()
+        fun undoDelete()
         fun open(folder: Int)
         fun askFolder(folder: Int, clip: Long? = null)
         fun pasteTogether(clips: List<Long>)
@@ -42,10 +43,10 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
 
     val view = context.column()
 
-    /** For the [folder] on show, of the [folders] there are. */
-    fun show(folder: Int, folders: List<ClipFolder>, picking: ClipPicking?) {
+    /** For the [folder] on show, of the [folders] there are, with [deleted] clips that can still come back. */
+    fun show(folder: Int, folders: List<ClipFolder>, picking: ClipPicking?, deleted: Int) {
         view.removeAllViews()
-        val bar = if (picking == null) createTools(folder) else createPickingBar(picking)
+        val bar = if (picking == null) createTools(folder, deleted) else createPickingBar(picking)
         view.addView(bar, fullWidth(dp(36)).apply { bottomMargin = dp(6) })
         if (folders.isNotEmpty()) view.addView(createFolderTabs(folder, folders), fullWidth(dp(32)).apply { bottomMargin = dp(6) })
     }
@@ -58,8 +59,8 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
         alpha = 0.7f
     }
 
-    private fun createTools(folder: Int) = context.row {
-        addView(title(context.getString(R.string.clipboard_header)), stretched(MATCH).apply { marginEnd = dp(6) })
+    private fun createTools(folder: Int, deleted: Int) = context.row {
+        addView(if (deleted > 0) createUndo(deleted) else title(context.getString(R.string.clipboard_header)), stretched(MATCH).apply { marginEnd = dp(6) })
         addView(look.icon(R.drawable.ic_key_enter_search, R.string.search_clipboard, actions::search), square(dp(32)).apply { marginEnd = dp(2) })
         addView(look.icon(R.drawable.ic_clip_several, R.string.clip_paste_several) {
             actions.pick(several = true)
@@ -72,6 +73,10 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
             host.tapTo(Panel.NONE)
         }.apply { contentDescription = context.getString(R.string.letters) }, wrapped(dp(32)))
     }
+
+    private fun createUndo(deleted: Int) = look.cardButton(
+        context.getString(R.string.undo_count, deleted), STYLE_ENTER, actions::undoDelete
+    ).apply { contentDescription = context.resources.getQuantityString(R.plurals.clips_undo_delete, deleted, deleted) }
 
     private fun createPickingBar(picking: ClipPicking) = context.row {
         addView(look.icon(R.drawable.ic_set_close, R.string.cancel) { actions.pick(several = false) }, square(dp(32)).apply { marginEnd = dp(6) })

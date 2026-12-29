@@ -7,4 +7,8 @@ internal interface ClipStore {
     fun delete(id: Long)
     /** All but the pinned ones. */
     fun clearUnpinned()
+    /** How many of those deleted last can still come back. */
+    val restorable: Int
+    fun restoreDeleted()
+    fun forgetDeleted()
 }

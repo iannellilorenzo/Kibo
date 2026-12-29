@@ -45,6 +45,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether what was pasted that way becomes a clip as well. */
     val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
 
+    /** For how many seconds what was deleted can come back, 0 for never. */
+    val CLIP_UNDO_SECONDS = int("clip_undo_seconds", 5, 0..10, SettingsGroup.CLIPBOARD)
+
     /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
     val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)
     val CLIPBOARD_JOINTS = listOf("\n", " ", ", ")

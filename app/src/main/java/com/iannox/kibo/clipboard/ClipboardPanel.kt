@@ -83,6 +83,11 @@ internal class ClipboardPanel(
         }
     }
 
+    private val forgetDeleted = Runnable {
+        store.forgetDeleted()
+        showTop()
+    }
+
     /** Stops the countdown; the list stays, so a refresh from the service still lands. */
     fun stopTicker() = handler.removeCallbacks(expiryTicker)
 
@@ -92,6 +97,8 @@ internal class ClipboardPanel(
         folder = ClipFolders.NONE
         picking = null
         pieces.clear()
+        handler.removeCallbacks(forgetDeleted)
+        store.forgetDeleted()
     }
 
     private fun collapse() {
@@ -130,7 +137,7 @@ internal class ClipboardPanel(
     }
 
     private fun showTop() {
-        top?.show(folder, folders, picking)
+        top?.show(folder, folders, picking, store.restorable)
     }
 
     override fun pick(several: Boolean) {
@@ -145,7 +152,23 @@ internal class ClipboardPanel(
         host.switchTo(Panel.CLIPBOARD_SEARCH)
     }
 
-    override fun clear() = change(store::clearUnpinned)
+    override fun clear() = change {
+        store.clearUnpinned()
+        offerUndo()
+    }
+
+    /** Whatever else is deleted meanwhile comes back with it, and gives more time. */
+    private fun offerUndo() {
+        handler.removeCallbacks(forgetDeleted)
+        handler.postDelayed(forgetDeleted, ClipboardSettings.CLIP_UNDO_SECONDS.get(context) * 1000L)
+        showTop()
+    }
+
+    override fun undoDelete() {
+        handler.removeCallbacks(forgetDeleted)
+        change(store::restoreDeleted)
+        showTop()
+    }
 
     override fun open(folder: Int) {
         collapse()
@@ -156,7 +179,10 @@ internal class ClipboardPanel(
 
     override fun pin(clip: Long) = store.togglePin(clip)
 
-    override fun delete(clip: Long) = store.delete(clip)
+    override fun delete(clip: Long) {
+        store.delete(clip)
+        offerUndo()
+    }
 
     /** Asks what [folder] is like, or a new one that [clip] goes in. */
     override fun askFolder(folder: Int, clip: Long?) {
@@ -365,7 +391,7 @@ internal class ClipboardPanel(
             override fun onGone() {
                 if (expandedId == entry.id) collapse()
                 unfreeze()
-                store.delete(entry.id)
+                delete(entry.id)
                 refresh()
             }
         }))

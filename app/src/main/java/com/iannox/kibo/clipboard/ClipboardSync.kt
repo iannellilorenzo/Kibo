@@ -124,6 +124,16 @@ internal class ClipboardSync(private val context: Context, private val onChanged
         if (kept.none { !it.isImage && it.text == clipText }) clearSystemClip()
     }
 
+    override val restorable get() = ClipboardHistory.restorable
+
+    /** Only to the history: put back in the system clipboard too, a clip would look just copied. */
+    override fun restoreDeleted() {
+        ClipboardHistory.restoreDeleted(context)
+        expire()
+    }
+
+    override fun forgetDeleted() = ClipboardHistory.forgetDeleted(context)
+
     private class CopiedPicture(val uri: Uri, val text: String?, val copiedAt: Long)
 
     private fun importImages(copied: CopiedPicture? = null) {

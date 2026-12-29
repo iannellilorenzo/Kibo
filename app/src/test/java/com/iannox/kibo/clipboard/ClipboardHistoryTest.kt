@@ -116,6 +116,40 @@ class ClipboardHistoryTest {
         assertEquals("IT60X", saved().single().text)
     }
 
+    private fun texts() = saved().map { it.text }
+
+    @Test
+    fun whatIsDeletedComesBackInItsPlace() {
+        val start = System.currentTimeMillis() - 5_000
+        for ((i, text) in listOf("d", "c", "b", "a").withIndex()) ClipboardHistory.recordText(context, text, start + i)
+        ClipboardHistory.togglePin(context, saved().first { it.text == "c" }.id)
+        assertEquals(listOf("c", "a", "b", "d"), texts())
+        ClipboardHistory.delete(context, saved()[1].id)
+        ClipboardHistory.clearUnpinned(context)
+        assertEquals(listOf("c"), texts())
+        assertEquals(3, ClipboardHistory.restorable)
+        ClipboardHistory.restoreDeleted(context)
+        assertEquals(listOf("c", "a", "b", "d"), texts())
+        assertEquals(0, ClipboardHistory.restorable)
+    }
+
+    @Test
+    fun whatIsForgottenOrCopiedAgainDoesNotComeBack() {
+        ClipboardHistory.recordText(context, "old")
+        ClipboardHistory.delete(context, saved().single().id)
+        ClipboardHistory.forgetDeleted(context)
+        ClipboardHistory.restoreDeleted(context)
+        assertEquals(emptyList<String>(), texts())
+        ClipboardHistory.recordText(context, "new", System.currentTimeMillis() - 5)
+        ClipboardHistory.delete(context, saved().single().id)
+        ClipboardHistory.recordText(context, "new", System.currentTimeMillis() + 5)
+        ClipboardHistory.restoreDeleted(context)
+        assertEquals(listOf("new"), texts())
+        ClipboardSettings.CLIP_UNDO_SECONDS.set(context, 0)
+        ClipboardHistory.delete(context, saved().single().id)
+        assertEquals(0, ClipboardHistory.restorable)
+    }
+
     @Test
     fun whatAFolderKeptGetsItsTimeAnewOnceItNoLongerDoes() {
         val folder = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Bank", 7, keepsForever = true))

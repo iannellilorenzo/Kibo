@@ -280,6 +280,10 @@
         <item quantity="one">%d picked</item>
         <item quantity="other">%d picked</item>
     </plurals>
+    <plurals name="clips_undo_delete">
+        <item quantity="one">Bring back %d deleted clip</item>
+        <item quantity="other">Bring back %d deleted clips</item>
+    </plurals>
     <string name="tool_trackpad">Move the cursor on all the keys</string>
     <string name="tool_new_line">New line, even where Enter sends</string>
     <string name="trackpad_speed">Cursor speed</string>
@@ -1053,6 +1057,12 @@
     <string name="clipboard_pieces_desc">From a copied message Kibo offers the code, link, email, phone number, IBAN or amount by itself, in the suggestion bar and in the history</string>
     <string name="clipboard_screenshots">Screenshots in the clipboard</string>
     <string name="clipboard_screenshots_desc">A screenshot just taken is ready to paste, with no need to copy it. Android asks for access to your photos</string>
+    <string name="clip_undo">Undo a deletion</string>
+    <string name="clip_undo_desc">After a clip is deleted, or all of them, a button in the panel brings them back for a while</string>
+    <string name="clip_undo_never">Never</string>
+    <string name="clip_undo_5">5 seconds</string>
+    <string name="clip_undo_10">10 seconds</string>
+    <string name="undo_count">Undo (%1$d)</string>
     <string name="allow_photos">Allow access to photos</string>
     <string name="no_screenshots">No, without screenshots</string>
     <string name="clipboard_history_limit">Clipboard history limit</string>

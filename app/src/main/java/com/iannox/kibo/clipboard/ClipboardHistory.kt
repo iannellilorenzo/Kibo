@@ -34,6 +34,13 @@ object ClipboardHistory {
 
     enum class Picture { SAVED, KNOWN, UNREADABLE }
 
+    /**
+     * What was deleted last, each with its place at the time, while it can come back. In memory alone,
+     * with the pictures still on the disk: once Kibo is closed, it is gone.
+     */
+    private val deleted = ArrayList<IndexedValue<Entry>>()
+    val restorable: Int get() = deleted.size
+
     data class Entry(
         val id: Long,
         val text: String,
@@ -210,7 +217,7 @@ object ClipboardHistory {
     // Only deletes Kibo's own private sandboxed cache files; never touches Gallery or DCIM
     private fun pruneOrphanPrivateCopies(context: Context, activeEntries: List<Entry>) {
         val dir = KiboClipboardProvider.getImagesDir(context)
-        val activeFiles = activeEntries.mapNotNullTo(HashSet()) { it.imageFileName }
+        val activeFiles = (activeEntries + deleted.map { it.value }).mapNotNullTo(HashSet()) { it.imageFileName }
         dir.listFiles()?.forEach { file ->
             if (file.isFile && file.name !in activeFiles) {
                 file.delete()
@@ -461,6 +468,7 @@ object ClipboardHistory {
         val idx = current.indexOfFirst { it.id == id }
         if (idx == -1) return null
         val removed = current.removeAt(idx)
+        hold(context, listOf(IndexedValue(idx, removed)))
         markKeysAsDeleted(sp, listOf(removed.dedupeKey))
         persist(context, sp, current)
         return removed
@@ -470,9 +478,34 @@ object ClipboardHistory {
     @Synchronized
     fun clearUnpinned(context: Context): List<Entry> {
         val sp = KiboPrefs.prefs(context)
-        val (pinned, unpinned) = entries(context).partition { it.pinned }
-        markKeysAsDeleted(sp, unpinned.map { it.dedupeKey })
-        persist(context, sp, pinned)
-        return pinned
+        val (pinned, unpinned) = entries(context).withIndex().partition { it.value.pinned }
+        hold(context, unpinned.reversed())
+        markKeysAsDeleted(sp, unpinned.map { it.value.dedupeKey })
+        return pinned.map { it.value }.also { persist(context, sp, it) }
+    }
+
+    /** From the last deleted to the first, so that each finds the place it had. */
+    @Synchronized
+    fun restoreDeleted(context: Context) {
+        val sp = KiboPrefs.prefs(context)
+        val current = entries(context)
+        for ((place, entry) in deleted.asReversed()) {
+            unmarkKeyDeleted(sp, entry.dedupeKey)
+            // Copied again meanwhile, it is back already.
+            if (current.none { it.dedupeKey == entry.dedupeKey }) current.add(place.coerceAtMost(current.size), entry)
+        }
+        deleted.clear()
+        persist(context, sp, normalize(context, current))
+    }
+
+    @Synchronized
+    fun forgetDeleted(context: Context) {
+        if (deleted.isEmpty()) return
+        deleted.clear()
+        pruneOrphanPrivateCopies(context, entries(context))
+    }
+
+    private fun hold(context: Context, removed: List<IndexedValue<Entry>>) {
+        if (ClipboardSettings.CLIP_UNDO_SECONDS.get(context) > 0) deleted += removed
     }
 }

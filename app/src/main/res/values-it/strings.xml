@@ -279,6 +279,10 @@
         <item quantity="one">%d scelto</item>
         <item quantity="other">%d scelti</item>
     </plurals>
+    <plurals name="clips_undo_delete">
+        <item quantity="one">Riporta %d elemento eliminato</item>
+        <item quantity="other">Riporta %d elementi eliminati</item>
+    </plurals>
     <string name="tool_trackpad">Muovi il cursore su tutti i tasti</string>
     <string name="tool_new_line">A capo, anche dove Invio manda</string>
     <string name="trackpad_speed">Velocità del cursore</string>
@@ -1052,6 +1056,12 @@
     <string name="clipboard_pieces_desc">Di un messaggio copiato Kibo propone da soli il codice, il link, l\'email, il numero di telefono, l\'IBAN o l\'importo, nella barra e nella cronologia</string>
     <string name="clipboard_screenshots">Screenshot negli appunti</string>
     <string name="clipboard_screenshots_desc">Uno screenshot appena fatto è pronto da incollare, senza copiarlo. Android chiede l\'accesso alle foto</string>
+    <string name="clip_undo">Annulla un\'eliminazione</string>
+    <string name="clip_undo_desc">Dopo aver eliminato un elemento, o tutti, un pulsante nel pannello li riporta per un po\'</string>
+    <string name="clip_undo_never">Mai</string>
+    <string name="clip_undo_5">5 secondi</string>
+    <string name="clip_undo_10">10 secondi</string>
+    <string name="undo_count">Annulla (%1$d)</string>
     <string name="allow_photos">Consenti l\'accesso alle foto</string>
     <string name="no_screenshots">No, senza screenshot</string>
     <string name="clipboard_history_limit">Limite della cronologia</string>

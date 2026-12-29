@@ -79,6 +79,11 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
 /** How clips are kept, and for how long. */
 private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
     addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
+    addGroup(choiceSection(
+        R.string.clip_undo, R.string.clip_undo_desc, ClipboardSettings.CLIP_UNDO_SECONDS,
+        0 to R.string.clip_undo_never, 5 to R.string.clip_undo_5, 10 to R.string.clip_undo_10,
+        topDp = 0
+    ))
     addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
         listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
         initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@addKeepingRows),

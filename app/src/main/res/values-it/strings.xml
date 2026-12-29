@@ -266,7 +266,7 @@
     <string name="clip_folder_forever">Tieni per sempre</string>
     <string name="clip_folder_forever_desc">Senza scadenza né limite: quello che contiene lo elimini solo tu. Spento, scade come gli elementi fissati</string>
     <string name="clip_folder_forever_title">Tenere per sempre?</string>
-    <string name="clip_folder_forever_message">Quello che metti in questa raccolta resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non metterci password o PIN.\n\nI backup non la comprendono: su un altro telefono dovrai ricopiarla.</string>
+    <string name="clip_folder_forever_message">Quello che metti in questa raccolta resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non metterci password o PIN.\n\nI backup la comprendono solo se la scegli quando esporti.</string>
     <string name="clip_forever">Sempre</string>
     <string name="clip_forever_delete">Tenuto per sempre: lo elimini?</string>
     <string name="clip_forever_delete_picked">Alcuni sono tenuti per sempre. Li elimini?</string>
@@ -296,7 +296,9 @@
     <string name="clip_opens_first">La prima raccolta</string>
     <string name="clip_pinned_forever">Tieni per sempre i fissati</string>
     <string name="clip_pinned_forever_desc">In una raccolta o no, quello che fissi resta finché non lo elimini, e non conta nel limite della cronologia</string>
-    <string name="clip_pinned_forever_message">Quello che fissi resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non fissare password o PIN.\n\nI backup non lo comprendono.</string>
+    <string name="clip_pinned_forever_message">Quello che fissi resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non fissare password o PIN.\n\nI backup lo comprendono solo se lo scegli quando esporti.</string>
+    <string name="clip_durations">Durata per ogni fissato</string>
+    <string name="clip_durations_desc">Nel menu di un elemento fissato scegli anche per quanto tenerlo: un\'ora, un giorno, una settimana o per sempre. Vale più della sua raccolta e non conta nel limite della cronologia</string>
     <string name="clip_joint">Tra i testi incollati insieme</string>
     <string name="clip_joint_desc">Cosa mettere tra uno e l\'altro</string>
     <string name="clip_joint_line">A capo</string>

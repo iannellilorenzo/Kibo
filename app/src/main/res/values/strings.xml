@@ -267,7 +267,7 @@
     <string name="clip_folder_forever">Keep forever</string>
     <string name="clip_folder_forever_desc">No timer and no limit: only you delete what is in it. Off, it expires as pinned clips do</string>
     <string name="clip_folder_forever_title">Keep it forever?</string>
-    <string name="clip_folder_forever_message">What you put in this folder stays on this phone until you delete it, and whoever uses your keyboard can read it. Leave out passwords and card PINs.\n\nBackups do not include it: on another phone you will have to copy it again.</string>
+    <string name="clip_folder_forever_message">What you put in this folder stays on this phone until you delete it, and whoever uses your keyboard can read it. Leave out passwords and card PINs.\n\nBackups include it only if you choose it when exporting.</string>
     <string name="clip_forever">Forever</string>
     <string name="clip_forever_delete">Kept forever: delete it?</string>
     <string name="clip_forever_delete_picked">Some are kept forever. Delete them too?</string>
@@ -297,7 +297,9 @@
     <string name="clip_opens_first">The first folder</string>
     <string name="clip_pinned_forever">Keep pinned clips forever</string>
     <string name="clip_pinned_forever_desc">In a folder or not, what you pin stays until you delete it, and does not count in the history limit</string>
-    <string name="clip_pinned_forever_message">What you pin stays on the phone until you delete it, and whoever uses your keyboard can read it. Better not to pin passwords or PINs.\n\nBackups do not include it.</string>
+    <string name="clip_pinned_forever_message">What you pin stays on the phone until you delete it, and whoever uses your keyboard can read it. Better not to pin passwords or PINs.\n\nBackups include it only if you choose it when exporting.</string>
+    <string name="clip_durations">A duration for each pinned clip</string>
+    <string name="clip_durations_desc">The menu of a pinned clip also asks how long to keep it: an hour, a day, a week or forever. It wins over its folder, and does not count in the history limit</string>
     <string name="clip_joint">Between texts pasted together</string>
     <string name="clip_joint_desc">What goes between one and the next</string>
     <string name="clip_joint_line">New line</string>

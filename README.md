@@ -170,7 +170,8 @@ one each sentence is in. It can also remember a language for each app.
   given a sound later, from a song or a video.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
   over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
-  of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away.
+  of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away. The tabs
+  of the categories are wide enough to hit, or all in sight, as you prefer.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
 
@@ -201,7 +202,8 @@ layout for landscape, an optional number row and a numeric pad laid out like a c
 signs you choose beside the digits and a space that takes you straight back to the letters.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
-you opened last. They are searchable, and can be
+you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
+unless you'd rather have it all in sight. They are searchable, and can be
 backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
 

@@ -97,7 +97,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
   memory for ten minutes and never saved, nor kept at all in passwords and incognito.
 - **Undo history:** the last things you wrote, deleted or had corrected, in a list. Tap one and the text goes back to that
-  point; tap a later one and it comes forward again. It works in every app, web pages included.
+  point; tap a later one and it comes forward again. Or slide a finger from Undo, left to go back a word at a time and right
+  to come forward. It works in every app, web pages included.
 - **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
@@ -107,12 +108,14 @@ one each sentence is in. It can also remember a language for each app.
   A deleted item can be brought back for a few seconds.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
-  Hold a clip to open its link, call its number, write to its address or see the place on a map.
+  Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
+  pinned, such as an address or an email, and the suggestion bar offers all of it.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
 - **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
 - **Retouch:** hold a picture in the clipboard to crop it, cover what is private, and add arrows, lines and words before
-  you send it. What is cropped or covered is not in the new picture, and the original stays as it was.
+  you send it. What is cropped or covered is not in the new picture, and the original stays as it was. Leave halfway and your
+  edits wait on the picture until you come back.
 - **Long screenshots:** pick several and Kibo joins them in one, in a column or side by side. It puts scrolled screens in
   order by itself and leaves out what they repeat, bars included.
 - **Codes in pictures:** copy a picture or take a screenshot with a QR code in it, and the link, text or Wi-Fi password it
@@ -185,7 +188,8 @@ particles, as light or as strong as you like.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
 symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode, a floating keyboard to drag where you want, a split
-layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's.
+layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, whose
+space takes you straight back to the letters.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. They are searchable, and can be

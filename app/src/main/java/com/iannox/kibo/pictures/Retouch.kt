@@ -64,6 +64,12 @@ internal data class Retouch(
         val isWhole get() = left && top && right && bottom
     }
 
+    /** What it was made in, one thing after the other, for each to be undone. */
+    fun past(): List<Retouch> {
+        val blank = Retouch(width, height)
+        return (listOf(blank) + List(marks.size + 1) { copy(marks = marks.take(it)) }).distinct() - this
+    }
+
     sealed interface Mark {
         fun draw(canvas: Canvas)
     }

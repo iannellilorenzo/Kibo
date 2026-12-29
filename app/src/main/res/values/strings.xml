@@ -361,6 +361,10 @@
     <string name="retouch_cover_desc">Drag over what nobody should read. Zoom in with two fingers.</string>
     <string name="retouch_words_desc">Tap where to write, drag a text to move it, tap it to change it.</string>
     <string name="retouch_zoom_desc">Draw with one finger, zoom in with two.</string>
+    <string name="retouch_draft">Edited halfway</string>
+    <string name="retouch_draft_resume">Go on editing</string>
+    <string name="retouch_draft_drop">Drop edits</string>
+    <string name="retouch_draft_kept">Edits kept on the picture, in the clipboard</string>
     <string name="retouch_small">Small</string>
     <string name="retouch_medium">Medium</string>
     <string name="retouch_large">Large</string>
@@ -402,6 +406,11 @@
     <string name="clip_edits_desc">Hold a text and tap Edit to change it before it is pasted. The one you copied stays as it is</string>
     <string name="clip_edits_keep">Keep the edited text</string>
     <string name="clip_edits_keep_desc">It goes in the clipboard too, as a clip of its own</string>
+    <string name="retouch_drafts">Pictures edited halfway</string>
+    <string name="retouch_drafts_desc">Leave a picture before saving it and your arrows, covers and words stay on it: hold it to go on. Without them, Kibo asks before leaving</string>
+    <string name="retouch_drafts_never">Don\'t keep</string>
+    <string name="retouch_drafts_with_picture">While the picture lasts</string>
+    <string name="retouch_drafts_until_done">Until you finish</string>
     <string name="time_zones">Time zones</string>
     <string name="time_zones_desc">A time somewhere else has yours in the suggestion bar (3 pm in New York), to put in its place or after it. It knows the main cities and countries</string>
     <string name="lines_sort">A–Z</string>

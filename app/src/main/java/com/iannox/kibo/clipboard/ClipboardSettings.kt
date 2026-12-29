@@ -2,6 +2,7 @@ package com.iannox.kibo.clipboard
 
 import android.content.Context
 import com.iannox.kibo.answers.CalendarEvents
+import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsArea
 import com.iannox.kibo.prefs.SettingsGroup
 
@@ -67,7 +68,7 @@ internal object ClipboardSettings : SettingsArea() {
 
     /** Whether it tells for how long clips are kept. */
     fun isClipboardTtlKey(key: String?): Boolean =
-        key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
+        key == RetouchSettings.RETOUCH_DRAFTS.key || key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
 
     val CLIPBOARD_PINNED_TTL_MINUTES = int(
         "clipboard_pinned_ttl_minutes",

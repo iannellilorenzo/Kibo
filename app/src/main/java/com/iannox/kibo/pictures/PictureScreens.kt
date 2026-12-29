@@ -65,8 +65,8 @@ internal fun Activity.savePill(onClick: () -> Unit): TextView = accentPill(getSt
     layoutParams = wrapped().apply { marginStart = dp(8) }
 }
 
-/** Puts the picture that [make] makes, null if it can not, among the clips, and goes back to them. */
-internal fun Activity.keepPicture(make: () -> Bitmap?) = inBackground({
+/** Puts the picture that [make] makes, null if it can not, among the clips, and goes back to them, [onKept]. */
+internal fun Activity.keepPicture(onKept: () -> Unit = {}, make: () -> Bitmap?) = inBackground({
     val picture = make()
     picture != null && ByteArrayOutputStream().let {
         picture.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -75,6 +75,7 @@ internal fun Activity.keepPicture(make: () -> Bitmap?) = inBackground({
     }
 }, evenIfGone = true) { isKept ->
     if (isKept != true) return@inBackground giveUpPicture()
+    onKept()
     ComingBack.to(Panel.CLIPBOARD)
     finish()
 }

@@ -12,6 +12,7 @@ import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
 import com.iannox.kibo.keyboard.Start
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.pictures.RetouchActivity
+import com.iannox.kibo.pictures.RetouchDrafts
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -53,6 +54,7 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         for (action in ClipAction.offered(context, clip.code ?: clip.text, clip.createdAtMs)) {
             addView(createAction(action), fullWidth(dp(32)).apply { bottomMargin = dp(4) })
         }
+        clip.imageFileName?.takeIf { RetouchDrafts.has(context, it) }?.let { addView(createDraft(it), fullWidth().apply { bottomMargin = dp(4) }) }
         addView(context.row {
             // Out of its folder, a clip is among the others again: too much for a button that says nothing of it.
             if (folder == null) addView(look.cardButton(context.getString(if (clip.pinned) R.string.unpin else R.string.pin), STYLE_ENTER) {
@@ -87,8 +89,15 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         host.tooltip.flash(button, context.getString(R.string.clip_no_app), 2500L)
     }
 
+    private fun createDraft(picture: String) = context.row {
+        addView(look.cardButton(context.getString(R.string.retouch_draft_resume), STYLE_ENTER) { retouch(picture) }, stretched(dp(32)).apply { marginEnd = dp(4) })
+        addView(look.cardButton(context.getString(R.string.retouch_draft_drop)) {
+            actions.change { ClipboardHistory.endRetouch(context, picture) }
+        }, stretched(dp(32)))
+    }
+
     private fun createEdit(clip: ClipboardHistory.Entry): View? = when {
-        clip.imageFileName != null -> look.cardButton(context.getString(R.string.retouch)) { retouch(clip.imageFileName) }
+        clip.imageFileName != null -> if (RetouchDrafts.has(context, clip.imageFileName)) null else look.cardButton(context.getString(R.string.retouch)) { retouch(clip.imageFileName) }
         ClipboardSettings.CLIP_EDIT.get(context) -> look.cardButton(context.getString(R.string.clip_edit)) {
             if (host.perform(EditClip(clip.id, clip.text))) actions.close()
         }

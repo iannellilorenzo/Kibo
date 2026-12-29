@@ -12,7 +12,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.iannox.kibo.R
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.stickers.writingField
 import com.iannox.kibo.ui.MakingActivity
@@ -36,6 +38,7 @@ import java.io.File
 
 /** Crops a picture of the clipboard, covers parts of it and writes on it. What is made is another clip: the one it was made of stays. */
 class RetouchActivity : MakingActivity() {
+    private lateinit var file: File
     private lateinit var view: RetouchView
     private lateinit var undo: View
     private lateinit var save: TextView
@@ -52,10 +55,14 @@ class RetouchActivity : MakingActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
-        val file = File(KiboClipboardProvider.getImagesDir(this), intent.getStringExtra(EXTRA_PICTURE).orEmpty())
-        inBackground({ BitmapFactory.decodeFile(file.path) }) { picture ->
-            if (picture == null) return@inBackground giveUpPicture()
-            view = RetouchView(this, picture, ::askWords, ::showChanges).apply { contentDescription = getString(R.string.image) }
+        file = File(KiboClipboardProvider.getImagesDir(this), intent.getStringExtra(EXTRA_PICTURE).orEmpty())
+        inBackground({
+            BitmapFactory.decodeFile(file.path)?.let { picture ->
+                picture to RetouchDrafts.read(this, file.name)?.takeIf { it.width == picture.width && it.height == picture.height }
+            }
+        }) { found ->
+            val (picture, draft) = found ?: return@inBackground giveUpPicture()
+            view = RetouchView(this, picture, draft, ::askWords, ::showChanges).apply { contentDescription = getString(R.string.image) }
             showContent()
         }
     }
@@ -97,6 +104,26 @@ class RetouchActivity : MakingActivity() {
         undo.alpha = if (view.canUndo) 1f else 0.35f
         save.isEnabled = view.canUndo
         save.alpha = undo.alpha
+        // From the first change on, or the picture could run out of time under the user's fingers.
+        if (view.canUndo != RetouchDrafts.has(this, file.name)) {
+            if (view.canUndo) keepDraft() else ClipboardHistory.endRetouch(this, file.name)
+        }
+    }
+
+    /** False if the user wants none, or the picture is gone. */
+    private fun keepDraft() = RetouchSettings.RETOUCH_DRAFTS.get(this) != RetouchSettings.DRAFTS_NEVER && file.exists() &&
+        RetouchDrafts.keep(this, file.name, view.retouch)
+
+    override fun leaveUnsaved() {
+        if (!keepDraft()) return super.leaveUnsaved()
+        Toast.makeText(this, getString(R.string.retouch_draft_kept), Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    // It is not among the recent apps: left for another one, nothing leads back here.
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && isUnsaved) keepDraft()
     }
 
     private fun showTools() {
@@ -156,7 +183,7 @@ class RetouchActivity : MakingActivity() {
         save.isEnabled = false
         val picture = view.picture
         val retouch = view.retouch
-        keepPicture { retouch.toBitmap(picture) }
+        keepPicture(onKept = { ClipboardHistory.endRetouch(this, file.name) }) { retouch.toBitmap(picture) }
     }
 
     companion object {

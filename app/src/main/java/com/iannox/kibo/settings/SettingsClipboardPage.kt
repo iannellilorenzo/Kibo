@@ -9,6 +9,7 @@ import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.clipboard.editClipFolder
+import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
@@ -79,6 +80,13 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
         switchRow(R.string.clip_edits, R.string.clip_edits_desc, ClipboardSettings.CLIP_EDIT) { rows.refresh() },
         rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) }
     )
+    addGroup(choiceSection(
+        R.string.retouch_drafts, R.string.retouch_drafts_desc, RetouchSettings.RETOUCH_DRAFTS,
+        RetouchSettings.DRAFTS_NEVER to R.string.retouch_drafts_never,
+        RetouchSettings.DRAFTS_WITH_PICTURE to R.string.retouch_drafts_with_picture,
+        RetouchSettings.DRAFTS_UNTIL_DONE to R.string.retouch_drafts_until_done,
+        topDp = 0
+    ))
 }
 
 /** How clips are kept, and for how long. */

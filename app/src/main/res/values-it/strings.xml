@@ -360,6 +360,10 @@
     <string name="retouch_cover_desc">Trascina su quello che nessuno deve leggere. Ingrandisci con due dita.</string>
     <string name="retouch_words_desc">Tocca dove scrivere, trascina un testo per spostarlo, toccalo per cambiarlo.</string>
     <string name="retouch_zoom_desc">Disegna con un dito, ingrandisci con due.</string>
+    <string name="retouch_draft">Ritocco a metà</string>
+    <string name="retouch_draft_resume">Riprendi il ritocco</string>
+    <string name="retouch_draft_drop">Butta il ritocco</string>
+    <string name="retouch_draft_kept">Ritocco tenuto sull\'immagine, negli appunti</string>
     <string name="retouch_small">Piccolo</string>
     <string name="retouch_medium">Medio</string>
     <string name="retouch_large">Grande</string>
@@ -401,6 +405,11 @@
     <string name="clip_edits_desc">Tieni premuto un testo e tocca Modifica per cambiarlo prima di incollarlo. Quello copiato resta com\'è</string>
     <string name="clip_edits_keep">Conserva il testo modificato</string>
     <string name="clip_edits_keep_desc">Finisce anche negli appunti, come elemento a sé</string>
+    <string name="retouch_drafts">Ritocchi a metà</string>
+    <string name="retouch_drafts_desc">Se esci prima di salvare un\'immagine, frecce, parti coperte e scritte restano lì: tienila premuta per riprendere. Se non li tieni, Kibo chiede prima di uscire</string>
+    <string name="retouch_drafts_never">Non tenerli</string>
+    <string name="retouch_drafts_with_picture">Finché dura l\'immagine</string>
+    <string name="retouch_drafts_until_done">Finché non finisci</string>
     <string name="time_zones">Fusi orari</string>
     <string name="time_zones_desc">Un\'ora in un altro posto ha la tua nella barra (le 15 a New York), da mettere al suo posto o dopo. Conosce le città e i paesi principali</string>
     <string name="lines_sort">A–Z</string>

@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import com.iannox.kibo.pictures.Light
+import com.iannox.kibo.pictures.RetouchDrafts
+import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
@@ -169,14 +171,19 @@ object ClipboardHistory {
         unpinnedTtlMs = ttlMs(context, pinned = false),
         pinnedTtlMs = ttlMs(context, pinned = true),
         maxItems = ClipboardSettings.CLIPBOARD_MAX_ITEMS.get(context),
-        forever = ClipFolders.forever(context)
+        forever = ClipFolders.forever(context),
+        unfinished = unfinished(context)
     )
+
+    /** The pictures kept for what was being done on them. */
+    private fun unfinished(context: Context): Set<String> =
+        if (RetouchSettings.RETOUCH_DRAFTS.get(context) == RetouchSettings.DRAFTS_UNTIL_DONE) RetouchDrafts.pictures(context) else emptySet()
 
     /**
      * Drops expired entries and duplicates, where a pinned copy wins over an unpinned one, then
      * keeps pinned entries first, each group in its stored order, up to [maxItems]. The last copy
      * stays even past that: with the history full of pins, copying would seem not to work. What is
-     * in the folders kept [forever] neither expires nor counts.
+     * in the folders kept [forever], or an [unfinished] picture, neither expires nor counts.
      */
     internal fun normalize(
         entries: List<Entry>,
@@ -184,19 +191,22 @@ object ClipboardHistory {
         unpinnedTtlMs: Long,
         pinnedTtlMs: Long,
         maxItems: Int,
-        forever: Set<Int> = emptySet()
+        forever: Set<Int> = emptySet(),
+        unfinished: Set<String> = emptySet()
     ): MutableList<Entry> {
+        fun stays(entry: Entry) = entry.folder in forever || entry.imageFileName in unfinished
         val deduped = LinkedHashMap<String, Entry>(entries.size)
         for (entry in entries) {
             val expired = now - entry.createdAtMs >= if (entry.pinned) pinnedTtlMs else unpinnedTtlMs
-            if (expired && entry.folder !in forever) continue
+            if (expired && !stays(entry)) continue
             val existing = deduped[entry.dedupeKey]
             if (existing == null || entry.pinned && !existing.pinned) deduped[entry.dedupeKey] = entry
         }
         val (pinned, unpinned) = deduped.values.partition { it.pinned }
         var room = maxItems
-        val kept = pinned.filter { it.folder in forever || room-- > 0 }
-        return (kept + unpinned.take(room.coerceAtLeast(1))).toMutableList()
+        val kept = pinned.filter { stays(it) || room-- > 0 }
+        room = room.coerceAtLeast(1)
+        return (kept + unpinned.filter { stays(it) || room-- > 0 }).toMutableList()
     }
 
     /**
@@ -216,7 +226,7 @@ object ClipboardHistory {
 
     /** Null for one kept forever. */
     fun expiresAt(context: Context, entry: Entry): Long? =
-        if (entry.folder in ClipFolders.forever(context)) null else entry.createdAtMs + ttlMs(context, entry.pinned)
+        if (entry.folder in ClipFolders.forever(context) || entry.imageFileName in unfinished(context)) null else entry.createdAtMs + ttlMs(context, entry.pinned)
 
     /** When the first of [entries] runs out of time, or null if none does. */
     fun expiryAt(context: Context, entries: List<Entry>): Long? = entries.mapNotNull { expiresAt(context, it) }.minOrNull()
@@ -239,6 +249,7 @@ object ClipboardHistory {
                 file.delete()
             }
         }
+        RetouchDrafts.keepOnly(context, activeFiles)
     }
 
     @Synchronized
@@ -336,6 +347,7 @@ object ClipboardHistory {
         if (!incoming.renameTo(File(imagesDir, fileName))) return Picture.UNREADABLE
 
         val previous = if (existingIdx != -1) current.removeAt(existingIdx) else null
+        previous?.imageFileName?.let { RetouchDrafts.move(context, it, fileName) }
         current.add(
             0,
             Entry(
@@ -474,6 +486,15 @@ object ClipboardHistory {
     internal fun restartTimers(context: Context, folder: Int, into: Int = folder) {
         val now = System.currentTimeMillis()
         val changed = entries(context).map { if (it.folder == folder) it.copy(createdAtMs = now, folder = into) else it }
+        persist(context, KiboPrefs.prefs(context), changed)
+    }
+
+    /** Drops what was being done on this [picture], which has all of its time again: its own may have long run out. */
+    @Synchronized
+    internal fun endRetouch(context: Context, picture: String) {
+        val now = System.currentTimeMillis()
+        val changed = entries(context).map { if (it.imageFileName == picture) it.copy(createdAtMs = now) else it }
+        RetouchDrafts.delete(context, picture)
         persist(context, KiboPrefs.prefs(context), changed)
     }
 

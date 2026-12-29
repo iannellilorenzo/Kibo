@@ -20,15 +20,17 @@ import kotlin.math.hypot
 internal class RetouchView(
     context: Context,
     val picture: Bitmap,
+    /** To go on with, if there is one. */
+    draft: Retouch?,
     /** Asks for the words to write there, or for others in place of these. */
     private val askWords: (Retouch.Words) -> Unit,
     private val onChange: () -> Unit
 ) : View(context) {
-    private val past = ArrayList<Retouch>()
+    private val past = ArrayList(draft?.past().orEmpty())
     val canUndo get() = past.isNotEmpty()
 
     /** With what the finger is doing, which is not in [past] until it lifts. */
-    var retouch = Retouch(picture.width, picture.height)
+    var retouch = draft ?: Retouch(picture.width, picture.height)
         private set
     private var before = retouch
 

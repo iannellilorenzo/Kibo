@@ -1,6 +1,7 @@
 package com.iannox.kibo.clipboard
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
+import com.iannox.kibo.pictures.RetouchDrafts
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.Thumbnails
 import com.iannox.kibo.ui.WRAP
@@ -32,6 +34,13 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
             background = context.roundedBox(palette.background, 6)
             clipToOutline = true
         }, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (RetouchDrafts.has(context, fileName)) addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_sticker_edit)
+            contentDescription = context.getString(R.string.retouch_draft)
+            imageTintList = ColorStateList.valueOf(palette.keyEnterText)
+            background = context.roundedBox(palette.keyEnterBg, 12)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(4), dp(4), 0) })
         val expiry = timeLeft(context, clip)
         addView(look.boldText(if (clip.pinned) "📌 $expiry" else expiry, 10f).apply {
             background = context.roundedBox(palette.popupBg, 6)

@@ -97,6 +97,15 @@ class ClipboardHistoryTest {
         assertEquals(listOf(7L, 8L), normalize(entries, maxItems = 2).map { it.id })
     }
 
+    @Test
+    fun aPictureLeftHalfwayIsPastThemToo() {
+        val entries = listOf(text(1, "new", 0), image(2, "a", 1), image(3, "b", 500), image(4, "c", 500).copy(pinned = true))
+        fun kept(unfinished: Set<String>) =
+            ClipboardHistory.normalize(entries, now, 10 * minute, 120 * minute, maxItems = 1, unfinished = unfinished).map { it.id }
+        assertEquals(listOf(1L), kept(emptySet()))
+        assertEquals(listOf(4L, 1L, 3L), kept(setOf("clip_3.png", "clip_4.png")))
+    }
+
     private val context = FakeContext(File("build/tmp/clips"))
 
     private fun saved() = ClipboardHistory.entries(context)

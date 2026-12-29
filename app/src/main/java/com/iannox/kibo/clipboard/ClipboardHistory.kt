@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Log
 import com.iannox.kibo.pictures.Light
@@ -18,6 +19,7 @@ import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 /**
@@ -457,13 +459,22 @@ object ClipboardHistory {
             file.writeBytes(bytes)
             return true
         }
-        val bitmap = decode(bytes, sample) ?: return false
+        val bitmap = decodeUpright(bytes, sample)
         return try {
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally {
             bitmap.recycle()
         }
     }
+
+    /** As it is seen: a camera's photo says which side is up next to its pixels, which a PNG would lose. */
+    private fun decodeUpright(bytes: ByteArray, sampleSize: Int): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, _, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(sampleSize)
+            // One cut short is still worth keeping.
+            decoder.setOnPartialImageListener { true }
+        }
 
     private fun codeIn(bytes: ByteArray): String? {
         val bounds = boundsOf(bytes)

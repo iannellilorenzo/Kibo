@@ -148,7 +148,8 @@ private fun SettingsActivity.addKeepingRows(page: LinearLayout, rows: DependentR
         rows.add(sliderRow(
             R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
             ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
-        )) { !ClipboardSettings.CLIP_PINNED_FOREVER.get(context) }
+        )) { !ClipboardSettings.CLIP_PINNED_FOREVER.get(context) },
+        switchRow(R.string.clip_durations, R.string.clip_durations_desc, ClipboardSettings.CLIP_DURATIONS)
     )
 }
 

@@ -42,6 +42,12 @@ object ClipboardHistory {
     private const val PINNED = "1"
     private const val PINNED_IN_BACKUP = "2"
 
+    /** For how many minutes a pinned clip lasts, where it is not a number of them. */
+    const val LIKE_OTHERS = 0
+    const val FOREVER = -1
+    private const val LASTS_SEP = ':'
+    val DURATIONS = listOf(LIKE_OTHERS, 60, 24 * 60, 7 * 24 * 60, FOREVER)
+
     enum class Picture { SAVED, KNOWN, UNREADABLE }
 
     /**
@@ -65,7 +71,9 @@ object ClipboardHistory {
         /** What the user calls it. */
         val name: String? = null,
         /** Whether the user lets backups carry it. Only what is pinned can be. */
-        val inBackup: Boolean = false
+        val inBackup: Boolean = false,
+        /** One of the [DURATIONS]: any but [LIKE_OTHERS] comes before what its folder and the settings say. Only for what is pinned. */
+        val lasts: Int = LIKE_OTHERS
     ) {
         val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
         val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
@@ -155,8 +163,10 @@ object ClipboardHistory {
         if (parts.size != 6) return null
         val id = parts[0].toLongOrNull() ?: return null
         val createdAt = parts[2].toLongOrNull() ?: return null
-        val pinned = parts[1] != UNPINNED
-        val inBackup = parts[1] == PINNED_IN_BACKUP
+        val pin = parts[1].substringBefore(LASTS_SEP)
+        val pinned = pin != UNPINNED
+        val inBackup = pin == PINNED_IN_BACKUP
+        val lasts = parts[1].substringAfter(LASTS_SEP, "").toIntOrNull() ?: LIKE_OTHERS
         val meta = parts[4]
         val payload = parts[5]
         // The kind has the folder after it, if there is one.
@@ -168,9 +178,9 @@ object ClipboardHistory {
             val name = payload.substringBefore(SEP)
             if (!imageExists(name)) return null
             val fingerprint = meta.substringBefore(NAME_SEP).ifEmpty { name }
-            Entry(id, "", name, fingerprint, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null }, called, inBackup)
+            Entry(id, "", name, fingerprint, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null }, called, inBackup, lasts)
         } else {
-            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder, name = called, inBackup = inBackup)
+            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder, name = called, inBackup = inBackup, lasts = lasts)
         }
     }
 
@@ -180,7 +190,8 @@ object ClipboardHistory {
             val meta = (if (entry.isImage) entry.imageFingerprint.orEmpty() else "") + entry.name?.let { "$NAME_SEP$it" }.orEmpty()
             val payload = if (entry.isImage) listOfNotNull(entry.imageFileName, entry.code).joinToString(SEP) else entry.text
             val pin = if (!entry.pinned) UNPINNED else if (entry.inBackup) PINNED_IN_BACKUP else PINNED
-            "${entry.id}$SEP$pin$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
+            val lasts = if (entry.pinned && entry.lasts != LIKE_OTHERS) "$LASTS_SEP${entry.lasts}" else ""
+            "${entry.id}$SEP$pin$lasts$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
         }
 
     private fun normalize(context: Context, entries: List<Entry>): MutableList<Entry> = normalize(
@@ -203,6 +214,7 @@ object ClipboardHistory {
      * keeps pinned entries first, each group in its stored order, up to [maxItems]. The last copy
      * stays even past that: with the history full of pins, copying would seem not to work. What is
      * in the folders kept [forever], all that is pinned if [pinnedForever], or an [unfinished] picture, neither expires nor counts.
+     * What has a duration of its own does not count either: the limit would take it away before its time.
      */
     internal fun normalize(
         entries: List<Entry>,
@@ -214,17 +226,18 @@ object ClipboardHistory {
         unfinished: Set<String> = emptySet(),
         pinnedForever: Boolean = false
     ): MutableList<Entry> {
-        fun stays(entry: Entry) = entry.folder in forever || entry.pinned && pinnedForever || entry.imageFileName in unfinished
+        fun stays(entry: Entry) = isForever(entry, forever, pinnedForever) || entry.imageFileName in unfinished
+        fun isPastLimit(entry: Entry) = stays(entry) || entry.lasts != LIKE_OTHERS
         val deduped = LinkedHashMap<String, Entry>(entries.size)
         for (entry in entries) {
-            val expired = now - entry.createdAtMs >= if (entry.pinned) pinnedTtlMs else unpinnedTtlMs
+            val expired = now - entry.createdAtMs >= lifeMs(entry, pinnedTtlMs, unpinnedTtlMs)
             if (expired && !stays(entry)) continue
             val existing = deduped[entry.dedupeKey]
             if (existing == null || entry.pinned && !existing.pinned) deduped[entry.dedupeKey] = entry
         }
         val (pinned, unpinned) = deduped.values.partition { it.pinned }
         var room = maxItems
-        val kept = pinned.filter { stays(it) || room-- > 0 }
+        val kept = pinned.filter { isPastLimit(it) || room-- > 0 }
         room = room.coerceAtLeast(1)
         return (kept + unpinned.filter { stays(it) || room-- > 0 }).toMutableList()
     }
@@ -244,23 +257,43 @@ object ClipboardHistory {
         ClipboardSettings.CLIPBOARD_TTL_MINUTES.get(context)
     }
 
+    private fun lifeMs(entry: Entry, pinnedTtlMs: Long, unpinnedTtlMs: Long): Long = when {
+        entry.lasts > 0 -> 60_000L * entry.lasts
+        entry.pinned -> pinnedTtlMs
+        else -> unpinnedTtlMs
+    }
+
     /** Whether only the user takes [entry] away. */
     fun isForever(context: Context, entry: Entry): Boolean =
-        entry.pinned && ClipboardSettings.CLIP_PINNED_FOREVER.get(context) || entry.folder in ClipFolders.forever(context)
+        isForever(entry, ClipFolders.forever(context), ClipboardSettings.CLIP_PINNED_FOREVER.get(context))
+
+    private fun isForever(entry: Entry, folders: Set<Int>, pinnedForever: Boolean) =
+        if (entry.lasts == LIKE_OTHERS) entry.folder in folders || entry.pinned && pinnedForever else entry.lasts == FOREVER
+
+    /** Makes the pinned clip last one of the [DURATIONS], from now. It stays where it is. */
+    @Synchronized
+    internal fun keepFor(context: Context, id: Long, lasts: Int) {
+        val now = System.currentTimeMillis()
+        persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.id == id && it.pinned) it.copy(lasts = lasts, createdAtMs = now) else it })
+    }
 
     /** With all the time a pinned clip has, if they no longer stay: theirs may have long run out. */
     @Synchronized
     internal fun keepPinnedForever(context: Context, on: Boolean) {
         if (!on) {
             val now = System.currentTimeMillis()
-            persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.pinned) it.copy(createdAtMs = now) else it })
+            persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.pinned) it.restarted(now) else it })
         }
         ClipboardSettings.CLIP_PINNED_FOREVER.set(context, on)
     }
 
+    /** Not if it has a duration of its own, which what changed around it is no part of. */
+    private fun Entry.restarted(now: Long) = if (lasts == LIKE_OTHERS) copy(createdAtMs = now) else this
+
     /** Null for one kept forever. */
     fun expiresAt(context: Context, entry: Entry): Long? =
-        if (isForever(context, entry) || entry.imageFileName in unfinished(context)) null else entry.createdAtMs + ttlMs(context, entry.pinned)
+        if (isForever(context, entry) || entry.imageFileName in unfinished(context)) null
+        else entry.createdAtMs + lifeMs(entry, ttlMs(context, pinned = true), ttlMs(context, pinned = false))
 
     /** When the first of [entries] runs out of time, or null if none does. */
     fun expiryAt(context: Context, entries: List<Entry>): Long? = entries.mapNotNull { expiresAt(context, it) }.minOrNull()
@@ -324,7 +357,8 @@ object ClipboardHistory {
                 createdAtMs = copiedAt,
                 folder = previous?.folder ?: ClipFolders.NONE,
                 name = previous?.name,
-                inBackup = previous?.inBackup == true
+                inBackup = previous?.inBackup == true,
+                lasts = previous?.lasts ?: LIKE_OTHERS
             )
         )
 
@@ -403,7 +437,8 @@ object ClipboardHistory {
                 folder = previous?.folder ?: ClipFolders.NONE,
                 code = code,
                 name = previous?.name,
-                inBackup = previous?.inBackup == true
+                inBackup = previous?.inBackup == true,
+                lasts = previous?.lasts ?: LIKE_OTHERS
             )
         )
         persist(context, sp, normalize(context, current))
@@ -520,7 +555,7 @@ object ClipboardHistory {
         }
     }
 
-    fun togglePin(context: Context, id: Long) = change(context, id) { copy(pinned = !pinned, folder = ClipFolders.NONE) }
+    fun togglePin(context: Context, id: Long) = change(context, id) { copy(pinned = !pinned, folder = ClipFolders.NONE, lasts = LIKE_OTHERS) }
 
     /** Out of a folder, it is still pinned. */
     fun move(context: Context, id: Long, folder: Int) = change(context, id) { copy(pinned = true, folder = folder) }
@@ -607,7 +642,7 @@ object ClipboardHistory {
     @Synchronized
     internal fun restartTimers(context: Context, folder: Int, into: Int = folder) {
         val now = System.currentTimeMillis()
-        val changed = entries(context).map { if (it.folder == folder) it.copy(createdAtMs = now, folder = into) else it }
+        val changed = entries(context).map { if (it.folder == folder) it.copy(folder = into).restarted(now) else it }
         persist(context, KiboPrefs.prefs(context), changed)
     }
 

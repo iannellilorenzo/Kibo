@@ -81,6 +81,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether holding a pinned clip and moving it puts it somewhere else among them, see [CardDrag]. */
     val CLIP_DRAG = bool("clip_drag", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether the menu of a pinned clip offers to keep it for one of [ClipboardHistory.DURATIONS]. */
+    val CLIP_DURATIONS = bool("clip_durations", true, SettingsGroup.CLIPBOARD)
+
     /** For how many seconds what was deleted can come back, 0 for never. */
     val CLIP_UNDO_SECONDS = int("clip_undo_seconds", 5, 0..10, SettingsGroup.CLIPBOARD)
 

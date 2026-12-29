@@ -278,6 +278,14 @@
     <string name="clip_pick_none">Nessuno</string>
     <string name="clipboard_hint">Tocca per incollare · Scorri per eliminare · Tieni premuto per il resto</string>
     <string name="clip_name">Nome</string>
+    <string name="clip_duration">Durata</string>
+    <string name="clip_duration_title">Per quanto tenerlo?</string>
+    <string name="clip_duration_like_others">Come gli altri</string>
+    <string name="clip_duration_hour">1 ora</string>
+    <string name="clip_duration_day">1 giorno</string>
+    <string name="clip_duration_week">1 settimana</string>
+    <string name="clip_duration_forever">Per sempre</string>
+    <string name="clip_days_left">%dg</string>
     <string name="clip_name_title">Dai un nome all\'elemento</string>
     <string name="clip_name_hint">IBAN, casa, ufficio…</string>
     <string name="clip_names">Richiamali per nome</string>

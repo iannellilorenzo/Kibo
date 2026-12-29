@@ -27,7 +27,7 @@ internal object ClipBackup {
     }
 
     private fun write(context: Context, clip: ClipboardHistory.Entry): JSONObject? {
-        val item = JSONObject().put("folder", clip.folder).putOpt("name", clip.name)
+        val item = JSONObject().put("folder", clip.folder).putOpt("name", clip.name).put("lasts", clip.lasts)
         if (clip.imageFileName == null) return item.put("text", clip.text)
         val picture = orNull { File(KiboClipboardProvider.getImagesDir(context), clip.imageFileName).readBytes() } ?: return null
         return item
@@ -70,7 +70,8 @@ internal object ClipBackup {
             createdAtMs = System.currentTimeMillis(),
             folder = folders[item.optInt("folder")] ?: ClipFolders.NONE,
             name = ClipboardHistory.cleanName(item.optString("name")),
-            inBackup = true
+            inBackup = true,
+            lasts = item.optInt("lasts").takeIf { it in ClipboardHistory.DURATIONS } ?: ClipboardHistory.LIKE_OTHERS
         )
         if (!item.has("picture")) return clip.takeIf { ClipboardHistory.canKeep(it.text) }
         val picture = orNull { Base64.getDecoder().decode(item.optString("picture")) } ?: return null

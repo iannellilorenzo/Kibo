@@ -76,10 +76,13 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
 
     private fun timeLeft(context: Context, clip: ClipboardHistory.Entry): String {
         val expiresAt = ClipboardHistory.expiresAt(context, clip) ?: return "∞"
-        return timeLeft(expiresAt - System.currentTimeMillis())
+        val left = expiresAt - System.currentTimeMillis()
+        return if (left > 2 * DAY_MS) context.getString(R.string.clip_days_left, (left + DAY_MS - 1) / DAY_MS) else timeLeft(left)
     }
 
     companion object {
+        private const val DAY_MS = 24 * 60 * 60_000L
+
         /** Rounded up to the minute, so a clip still there never says zero. */
         fun timeLeft(ms: Long): String {
             val minutes = (ms.coerceAtLeast(0L) + 59_999L) / 60_000L

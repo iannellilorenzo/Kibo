@@ -6,6 +6,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.EditClip
+import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
 import com.iannox.kibo.keyboard.Start
@@ -26,7 +27,7 @@ import com.iannox.kibo.ui.textView
 /** What can be done with a clip held, below its card. */
 internal class ClipCardMenu(private val host: PanelHost, private val look: ClipLook, private val actions: Actions) {
     /** What an open card asks. */
-    enum class Question { WHAT_TO_DO, WHICH_FOLDER, WHETHER_TO_DELETE }
+    enum class Question { WHAT_TO_DO, WHICH_FOLDER, HOW_LONG, WHETHER_TO_DELETE }
 
     interface Actions {
         fun ask(clip: ClipboardHistory.Entry, question: Question)
@@ -46,6 +47,7 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
     fun create(question: Question, clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>, pieces: List<View>): View = when (question) {
         Question.WHAT_TO_DO -> createActions(clip, folder, pieces)
         Question.WHICH_FOLDER -> createFolders(clip, folder, folders)
+        Question.HOW_LONG -> createDurations(clip)
         Question.WHETHER_TO_DELETE -> createDeletion(clip)
     }.apply {
         background = context.roundedBox(palette.keyBg, 14).apply { setStroke(dp(2), palette.keyEnterBg) }
@@ -75,6 +77,9 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
             }
             editOf(clip)?.let { (icon, name, edit) -> tool(icon, name, edit) }
             tool(R.drawable.ic_clip_folder, R.string.clip_folder) { actions.ask(clip, Question.WHICH_FOLDER) }
+            if (clip.pinned && ClipboardSettings.CLIP_DURATIONS.get(context)) {
+                tool(R.drawable.ic_clip_timer, R.string.clip_duration) { actions.ask(clip, Question.HOW_LONG) }
+            }
             tool(R.drawable.ic_clip_delete, R.string.del) {
                 if (ClipboardHistory.isForever(context, clip)) actions.ask(clip, Question.WHETHER_TO_DELETE) else actions.change { actions.delete(clip.id) }
             }
@@ -140,6 +145,25 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
             add(look.cardButton(context.getString(R.string.cancel)) { actions.ask(clip, Question.WHAT_TO_DO) })
         }
         context.evenRows(places, perRow = 2, heightDp = 36).forEach(::addView)
+    }
+
+    private fun createDurations(clip: ClipboardHistory.Entry) = context.column {
+        addView(look.boldText(context.getString(R.string.clip_duration_title), 13f), fullWidth().apply { bottomMargin = dp(8) })
+        val choices = ClipboardHistory.DURATIONS.map { lasts ->
+            look.cardButton(context.getString(nameOf(lasts)), if (lasts == clip.lasts) STYLE_ENTER else STYLE_ACTION) {
+                actions.change { ClipboardHistory.keepFor(context, clip.id, lasts) }
+            }
+        }
+        val cancel = look.cardButton(context.getString(R.string.cancel)) { actions.ask(clip, Question.WHAT_TO_DO) }
+        context.evenRows(choices + cancel, perRow = 2, heightDp = 36).forEach(::addView)
+    }
+
+    private fun nameOf(lasts: Int) = when (lasts) {
+        ClipboardHistory.LIKE_OTHERS -> R.string.clip_duration_like_others
+        ClipboardHistory.FOREVER -> R.string.clip_duration_forever
+        60 -> R.string.clip_duration_hour
+        24 * 60 -> R.string.clip_duration_day
+        else -> R.string.clip_duration_week
     }
 
     private fun createDeletion(clip: ClipboardHistory.Entry) = context.column {

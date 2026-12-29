@@ -40,7 +40,8 @@ class ClipboardHistoryTest {
         val entries = listOf(
             text(1, "hello\nworld", 2, pinned = true), image(2, "abc123", 3),
             text(3, "in a folder", 2, pinned = true).copy(folder = 12), image(4, "def", 3).copy(pinned = true, folder = 3),
-            image(5, "ghi", 3).copy(code = "BEGIN:VCARD\nN:Rossi${SEP}")
+            image(5, "ghi", 3).copy(code = "BEGIN:VCARD\nN:Rossi${SEP}"),
+            text(6, "for a day", 2, pinned = true).copy(lasts = 24 * 60), text(7, "forever", 2, pinned = true).copy(lasts = ClipboardHistory.FOREVER, inBackup = true)
         )
         val decoded = ClipboardHistory.encode(entries).split(ENTRY_SEP)
             .map { ClipboardHistory.decodeEntry(it) { true } }
@@ -158,6 +159,48 @@ class ClipboardHistoryTest {
         assertNull(ClipboardHistory.expiresAt(context, ClipboardHistory.entries(context).single()))
         ClipboardHistory.keepPinnedForever(context, false)
         assertTrue("it has all its time again", ClipboardHistory.expiresAt(context, ClipboardHistory.entries(context).single())!! > System.currentTimeMillis())
+    }
+
+    @Test
+    fun aDurationOfItsOwnWinsOverFolderSettingsAndLimit() {
+        fun lasting(id: Long, minutes: Int, ageMin: Long, folder: Int = 0) = text(id, "clip $id", ageMin, pinned = true).copy(lasts = minutes, folder = folder)
+        val entries = listOf(
+            lasting(1, ClipboardHistory.FOREVER, 100_000), lasting(2, 24 * 60, 1439), lasting(3, 24 * 60, 1440),
+            lasting(4, 60, 60, folder = 1), lasting(5, 60, 59, folder = 1), lasting(6, ClipboardHistory.LIKE_OTHERS, 100_000, folder = 1),
+            text(7, "like the others", 1, pinned = true), text(8, "past the limit", 1, pinned = true)
+        )
+        assertEquals(listOf(1L, 2L, 5L, 6L, 7L), normalize(entries, maxItems = 1, forever = setOf(1)).map { it.id })
+        assertEquals(
+            "what is pinned stays, but for how long it was told",
+            listOf(1L, 2L, 5L, 6L, 7L, 8L),
+            ClipboardHistory.normalize(entries, now, 10 * minute, 120 * minute, maxItems = 1, pinnedForever = true).map { it.id }
+        )
+    }
+
+    @Test
+    fun aDurationStaysWithItsClipWhileItIsPinned() {
+        fun clip() = ClipboardHistory.textClip(context, "one")!!
+        fun hoursLeft() = ClipboardHistory.expiresAt(context, clip())?.let { (it - System.currentTimeMillis() + 60_000) / 3_600_000 }
+        ClipboardHistory.recordText(context, "one", System.currentTimeMillis() - 5_000)
+        ClipboardHistory.keepFor(context, clip().id, ClipboardHistory.FOREVER)
+        assertEquals("only what is pinned has one", ClipboardHistory.LIKE_OTHERS, clip().lasts)
+        ClipboardHistory.keep(context, "two")
+        ClipboardHistory.keep(context, "one")
+        ClipboardHistory.keep(context, "three")
+        ClipboardHistory.keepFor(context, clip().id, ClipboardHistory.FOREVER)
+        assertEquals("it stays where it was", listOf("three", "one", "two"), texts())
+        assertNull(hoursLeft())
+        assertTrue(ClipboardHistory.isForever(context, clip()))
+        ClipboardHistory.keepFor(context, clip().id, 24 * 60)
+        ClipboardHistory.recordText(context, "one", System.currentTimeMillis() + 5)
+        ClipboardHistory.keepPinnedForever(context, true)
+        assertEquals(24L, hoursLeft())
+        val until = ClipboardHistory.expiresAt(context, clip())
+        ClipboardHistory.keepPinnedForever(context, false)
+        assertEquals("its own time goes on", until, ClipboardHistory.expiresAt(context, clip()))
+        ClipboardHistory.togglePin(context, clip().id)
+        ClipboardHistory.togglePin(context, clip().id)
+        assertEquals(2L, hoursLeft())
     }
 
     @Test

@@ -36,6 +36,7 @@ object ToolbarConfig {
         ToolbarTool("incognito", KeyboardTool.INCOGNITO, R.string.incognito, R.drawable.ic_tb_incognito),
         ToolbarTool("undo", EditorTool.UNDO, R.string.undo, R.drawable.ic_tb_undo),
         ToolbarTool("redo", EditorTool.REDO, R.string.tool_redo, R.drawable.ic_tb_redo),
+        ToolbarTool("undo_history", KeyboardTool.UNDO_HISTORY, R.string.tool_undo_history, R.drawable.ic_tb_undo_history, startsOn = false),
         ToolbarTool("stickers", KeyboardTool.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers),
         ToolbarTool("symbols", KeyboardTool.SYMBOLS, R.string.tool_symbols, R.drawable.ic_tb_symbols),
         ToolbarTool("cursor_left", EditorTool.CURSOR_LEFT, R.string.tool_cursor_left, R.drawable.ic_tb_left),

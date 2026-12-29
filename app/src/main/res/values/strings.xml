@@ -700,6 +700,15 @@
     <string name="pack_adding">Adding them…</string>
     <string name="not_a_pack">This file is not a pack of Kibo stickers</string>
     <string name="tool_redo">Redo</string>
+    <string name="tool_undo_history">Undo history</string>
+    <string name="undo_history_hint">Tap the point to go back to</string>
+    <string name="undo_history_start">As it was before</string>
+    <string name="undo_history_empty">Nothing to undo here</string>
+    <string name="undo_history_password">Passwords do not show their steps</string>
+    <string name="undo_step_wrote">Written: %s</string>
+    <string name="undo_step_deleted">Deleted: %s</string>
+    <string name="undo_step_replaced">%1$s replaced by %2$s</string>
+    <string name="undo_step_space">space</string>
     <string name="tool_cursor_left">Move cursor left</string>
     <string name="tool_cursor_right">Move cursor right</string>
     <string name="tool_select_mode">Selection anchor mode</string>

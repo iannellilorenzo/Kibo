@@ -9,8 +9,10 @@ import com.iannox.kibo.panels.KeysTarget
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.SymbolsPanel
+import com.iannox.kibo.panels.UndoHistoryPanel
 import com.iannox.kibo.qr.QrMaker
 import com.iannox.kibo.stickers.StickersPanel
+import com.iannox.kibo.writing.EditHistory
 import com.iannox.kibo.writing.FindReplace
 import com.iannox.kibo.writing.WrittenText
 
@@ -21,6 +23,10 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
     private val stickers = StickersPanel(host)
     private val symbols = SymbolsPanel(host)
     val moreWords = MoreWordsPanel(host)
+
+    /** Null where they are not to be seen, as in a password; set by the service. */
+    var undoSteps: () -> EditHistory.Steps? = { null }
+    val undoHistory = UndoHistoryPanel(host) { undoSteps() }
 
     /** What is written in the field, for [finder] and [qrMaker]; set by the service. */
     var writtenText: WrittenText? = null
@@ -77,6 +83,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
         Panel.STICKERS -> stickers.build(heightPx)
         Panel.SYMBOLS -> symbols.build(heightPx)
         Panel.MORE_WORDS -> moreWords.build(heightPx)
+        Panel.UNDO_HISTORY -> undoHistory.build(heightPx)
         else -> null
     }
 
@@ -84,6 +91,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
     fun detach() {
         clipboard.detach()
         stickers.detach()
+        undoHistory.detach()
     }
 
     fun onDetachedFromWindow() {

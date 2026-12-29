@@ -10,12 +10,20 @@ import android.view.inputmethod.InputConnection
  * let an undo write into the wrong place.
  */
 class EditHistory {
+    /** What it took from the text, and what it put there. */
+    sealed interface Step {
+        val removed: String
+        val inserted: String
+    }
+
+    /** Those to undo and those to redo, each with the next one last. */
+    class Steps(val done: List<Step>, val undone: List<Step>)
 
     /**
      * [context] is the end of the text before it, null while not known. An app may show another text
      * in the same field with the cursor at the same place: a deletion has nothing else to tell by.
      */
-    private class Edit(val start: Int, val removed: String, val inserted: String, var context: String? = null) {
+    private class Edit(val start: Int, override val removed: String, override val inserted: String, var context: String? = null) : Step {
         // A step of its own (a correction, a pick): typing after it starts a new step.
         var sealed = false
         val end: Int get() = start + inserted.length
@@ -192,6 +200,16 @@ class EditHistory {
         return true
     }
 
+    val steps get() = Steps(undoSteps.toList(), redoSteps.toList())
+
+    /** Undoes or redoes one, for [step] to be the last one done in the end, or none if it is null. False once it is, or if it is gone. */
+    fun moveTowards(ic: InputConnection, step: Step?): Boolean = when {
+        undoSteps.lastOrNull() === step -> false
+        step == null || undoSteps.any { it === step } -> undo(ic)
+        redoSteps.any { it === step } -> redo(ic)
+        else -> false
+    }
+
     /** Writes back what the last edit deleted before the cursor, as if it never had. */
     fun putBackDeletion(ic: InputConnection) {
         val deleted = lastDeleted ?: return
@@ -344,6 +362,7 @@ class EditHistory {
         const val WINDOW = 96
         const val CONTEXT = 16
         const val MAX_STEPS = 100
-        const val MAX_EXPECTED = 32
+        // The panel of the steps goes through all of them before the app reports any.
+        const val MAX_EXPECTED = MAX_STEPS + 32
     }
 }

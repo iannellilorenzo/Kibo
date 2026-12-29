@@ -699,6 +699,15 @@
     <string name="pack_adding">Li aggiungo…</string>
     <string name="not_a_pack">Questo file non è un pacchetto di sticker di Kibo</string>
     <string name="tool_redo">Ripeti</string>
+    <string name="tool_undo_history">Cronologia di Annulla</string>
+    <string name="undo_history_hint">Tocca il punto a cui tornare</string>
+    <string name="undo_history_start">Com\'era prima</string>
+    <string name="undo_history_empty">Qui non c\'è niente da annullare</string>
+    <string name="undo_history_password">Nelle password i passi non si vedono</string>
+    <string name="undo_step_wrote">Scritto: %s</string>
+    <string name="undo_step_deleted">Cancellato: %s</string>
+    <string name="undo_step_replaced">%1$s sostituito da %2$s</string>
+    <string name="undo_step_space">spazio</string>
     <string name="tool_cursor_left">Cursore a sinistra</string>
     <string name="tool_cursor_right">Cursore a destra</string>
     <string name="tool_select_mode">Modalità selezione</string>

@@ -21,13 +21,14 @@ class EditHistoryTest {
         val text = StringBuilder()
         var cursor = 0
         private var depth = 0
+        var reports = true
 
         init {
             history.reset(0, 0)
         }
 
         private fun changed() {
-            if (depth == 0) history.onSelectionUpdate(cursor, cursor)
+            if (depth == 0 && reports) history.onSelectionUpdate(cursor, cursor)
         }
 
         fun type(chars: String) = chars.forEach { commitText(it.toString(), 1) }
@@ -107,6 +108,53 @@ class EditHistoryTest {
         assertFalse(ed.history.undo(ed))
         assertTrue(ed.history.redo(ed))
         assertEquals("ciao ", ed.text.toString())
+    }
+
+    private fun FakeEditor.goTo(step: EditHistory.Step?) {
+        while (history.moveTowards(this, step)) Unit
+    }
+
+    @Test
+    fun theTextGoesBackToAnyStepAndOnAgain() {
+        val ed = editor()
+        ed.type("uno due tre")
+        val (one, two, three) = ed.history.steps.done
+        assertEquals(listOf("uno ", "due ", "tre"), listOf(one, two, three).map { it.inserted })
+        ed.goTo(one)
+        assertEquals("uno ", ed.text.toString())
+        assertEquals("the next one to redo is last", listOf(three, two), ed.history.steps.undone)
+        ed.goTo(three)
+        assertEquals("uno due tre", ed.text.toString())
+        ed.goTo(null)
+        assertEquals("", ed.text.toString())
+        ed.goTo(two)
+        assertEquals("uno due ", ed.text.toString())
+    }
+
+    @Test
+    fun aStepThatIsGoneLeadsNowhere() {
+        val ed = editor()
+        ed.type("uno due")
+        val last = ed.history.steps.done.last()
+        ed.history.undo(ed)
+        ed.type("tre")
+        ed.goTo(last)
+        assertEquals("uno tre", ed.text.toString())
+    }
+
+    @Test
+    fun manyStepsAreTakenBeforeTheAppReportsAny() {
+        val ed = editor()
+        ed.type("a ".repeat(60))
+        val first = ed.history.steps.done.first()
+        ed.reports = false
+        ed.goTo(first)
+        ed.reports = true
+        ed.type("b")
+        assertEquals("a b", ed.text.toString())
+        assertTrue(ed.history.undo(ed))
+        assertTrue("those before are still known", ed.history.undo(ed))
+        assertEquals("", ed.text.toString())
     }
 
     @Test

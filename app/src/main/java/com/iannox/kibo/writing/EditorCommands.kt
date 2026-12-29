@@ -16,6 +16,7 @@ import com.iannox.kibo.keyboard.EditClip
 import com.iannox.kibo.keyboard.EditorCommand
 import com.iannox.kibo.keyboard.EditorTool
 import com.iannox.kibo.keyboard.Format
+import com.iannox.kibo.keyboard.MoveTowards
 import com.iannox.kibo.keyboard.PasteCopied
 import com.iannox.kibo.keyboard.PasteImage
 import com.iannox.kibo.keyboard.SendCode
@@ -51,6 +52,7 @@ internal class EditorCommands(
                 cursorEditor.stopSelecting()
                 true
             }
+            is MoveTowards -> history.moveTowards(ic, command.step) && afterHistoryEdit()
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> paste(ic, command.text)
             is PasteCopied -> paste(ic, ClipboardSettings.cleanLinks(context, command.text)).also { onPasted(command.text) }

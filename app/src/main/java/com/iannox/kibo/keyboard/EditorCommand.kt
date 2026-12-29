@@ -9,6 +9,7 @@ import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.qr.QrPictures
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
+import com.iannox.kibo.writing.EditHistory
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.TextFormat
 import com.iannox.kibo.writing.TextLines
@@ -22,7 +23,7 @@ enum class KeyboardTool(
     internal val panel: Panel? = null
 ) : ToolAction {
     CLIPBOARD(Panel.CLIPBOARD), EMOJI(Panel.EMOJI), STICKERS(Panel.STICKERS), SYMBOLS(Panel.SYMBOLS),
-    FIND_REPLACE(Panel.FIND_REPLACE), QR_CODE(Panel.QR_CODE),
+    FIND_REPLACE(Panel.FIND_REPLACE), QR_CODE(Panel.QR_CODE), UNDO_HISTORY(Panel.UNDO_HISTORY),
     VOICE, ONE_HANDED, FLOATING, RESIZE, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
     /** Only while a key is held: see [KeysTrackpad]. */
     TRACKPAD
@@ -59,6 +60,9 @@ enum class EditorTool(val repeats: Boolean = false) : EditorCommand, ToolAction 
 
 /** The next moves of the cursor select no more; what is selected stays so. */
 data object StopSelecting : EditorCommand
+
+/** Undoes or redoes one step on the way to [step], or to the text before all of them: see [EditHistory.moveTowards]. */
+data class MoveTowards(val step: EditHistory.Step?) : EditorCommand
 
 /** Text that replaces the selection: an emoji, a long-press alternative, a clip. */
 data class CommitText(val text: String) : EditorCommand

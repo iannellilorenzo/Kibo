@@ -167,6 +167,8 @@ internal class KeyboardBar(
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
         // The words listed were for the text as it was.
         if (panels.open == Panel.MORE_WORDS && candidates != words.candidates) host.switchTo(Panel.NONE)
+        // They come after every change of the text.
+        panels.undoHistory.refresh()
         words.setCandidates(candidates, willAutoReplace)
         refresh()
     }

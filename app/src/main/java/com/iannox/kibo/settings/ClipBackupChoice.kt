@@ -7,8 +7,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.StyleSpan
-import android.view.Gravity
-import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.ScrollView
 import com.iannox.kibo.R
@@ -17,7 +15,9 @@ import com.iannox.kibo.clipboard.ClipFolder
 import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.KiboClipboardProvider
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.Thumbnails
+import com.iannox.kibo.ui.checkBox
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -36,18 +36,19 @@ internal fun SettingsActivity.askClipsToExport(pinned: List<ClipboardHistory.Ent
     val chosen = pinned.filter { it.inBackup }.mapTo(HashSet()) { it.id }
     val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(this), pinned.size)
     val byFolder = pinned.groupBy { it.folder }
+    val risk = if (ScreenSettings.BACKUP_LOCKED.get(this)) R.string.backup_clips_locked else R.string.backup_clips_readable
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.backup_clips))
         .setView(ScrollView(this).apply {
             addView(column {
                 setPadding(dp(20), dp(4), dp(20), 0)
-                addView(rowSubtitle(getString(R.string.backup_clips_desc), bottomDp = 4))
+                addView(rowSubtitle(getString(R.string.backup_clips_desc) + ".\n" + getString(risk), bottomDp = 4))
                 for (folder in ClipFolders.all(context) + null) {
                     byFolder[folder?.id ?: ClipFolders.NONE]?.let { addView(createChoices(folder, it, chosen, thumbnails), fullWidth()) }
                 }
             })
         })
-        .setPositiveButton(getString(R.string.choose_file)) { _, _ ->
+        .setPositiveButton(getString(if (ScreenSettings.BACKUP_LOCKED.get(this)) R.string.enter_next else R.string.choose_file)) { _, _ ->
             ClipboardHistory.chooseForBackup(this, chosen)
             onChosen()
         }
@@ -59,7 +60,7 @@ internal fun SettingsActivity.askClipsToExport(pinned: List<ClipboardHistory.Ent
 private fun SettingsActivity.createChoices(
     folder: ClipFolder?, clips: List<ClipboardHistory.Entry>, chosen: MutableSet<Long>, thumbnails: Thumbnails
 ) = column {
-    val all = createBox(folder?.name ?: getString(R.string.clips_pinned)).apply {
+    val all = checkBox(folder?.name ?: getString(R.string.clips_pinned)).apply {
         typeface = Typeface.DEFAULT_BOLD
         if (folder != null) buttonTintList = ColorStateList.valueOf(folder.color)
     }
@@ -67,7 +68,7 @@ private fun SettingsActivity.createChoices(
         all.isChecked = clips.all { it.id in chosen }
     }
     val boxes = clips.map { clip ->
-        createBox(labelOf(clip)).apply {
+        checkBox(labelOf(clip)).apply {
             isChecked = clip.id in chosen
             setOnClickListener {
                 if (isChecked) chosen += clip.id else chosen -= clip.id
@@ -92,16 +93,6 @@ private fun SettingsActivity.createChoices(
             }, square(dp(40)))
         }
     }, fullWidth().apply { marginStart = dp(20) })
-}
-
-private fun SettingsActivity.createBox(label: CharSequence) = CheckBox(this).apply {
-    text = label
-    textSize = 14f
-    gravity = Gravity.CENTER_VERTICAL
-    maxLines = 2
-    ellipsize = TextUtils.TruncateAt.END
-    setTextColor(uiColor(R.color.key_text))
-    buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
 }
 
 private fun SettingsActivity.labelOf(clip: ClipboardHistory.Entry): CharSequence {

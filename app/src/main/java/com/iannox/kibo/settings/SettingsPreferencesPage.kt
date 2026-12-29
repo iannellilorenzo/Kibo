@@ -48,7 +48,7 @@ internal fun SettingsActivity.createPreferencesCard(): View = plainCard(
         addGroup(createIncognitoAppsRow())
 
         addHeading(R.string.backup_title)
-        addGroup(createBackupSection())
+        addGroup(createBackupSection(), switchRow(R.string.backup_locked, R.string.backup_locked_desc, ScreenSettings.BACKUP_LOCKED))
         addGroup(tapRow(R.string.sticker_backup, { getString(R.string.sticker_backup_elsewhere) }) { pages.open(R.string.page_stickers) })
     }
 )
@@ -88,28 +88,47 @@ private fun SettingsActivity.askWhatToExport() {
     ).toTypedArray()
     fun export() {
         backupChoices = choices
-        createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
+        fun chooseFile() = createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
+        if (!ScreenSettings.BACKUP_LOCKED.get(this)) return chooseFile()
+        askNewPassword {
+            backupPassword = it
+            chooseFile()
+        }
     }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
         .setMultiChoiceItems(names, choices) { _, which, isChecked -> choices[which] = isChecked }
-        .setPositiveButton(getString(R.string.choose_file)) { _, _ -> if (choices[3]) askClipsToExport(pinned, onChosen = ::export) else export() }
+        .setPositiveButton(getString(R.string.enter_next)) { _, _ -> if (choices[3]) askClipsToExport(pinned, onChosen = ::export) else export() }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
 internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
+    if (!ScreenSettings.BACKUP_LOCKED.get(this)) return writeBackup(uri, null)
+    // Gone if the screen was rebuilt behind the file picker: better asked again than written on the disk.
+    val password = backupPassword ?: return askNewPassword { writeBackup(uri, it) }
+    backupPassword = null
+    writeBackup(uri, password)
+}
+
+private fun SettingsActivity.writeBackup(uri: Uri, password: String?) {
     val (withWords, withDictionaries, withLearned, withClips) = backupChoices.toList()
     inBackground({
-        contentResolver.openOutputStream(uri, OVERWRITE)?.use {
-            it.write(SettingsBackup.export(this, withWords, withDictionaries, withLearned, withClips).toByteArray())
-        }
+        val backup = SettingsBackup.export(this, withWords, withDictionaries, withLearned, withClips)
+        val written = if (password == null) backup else BackupLock.lock(backup, password)
+        contentResolver.openOutputStream(uri, OVERWRITE)?.use { it.write(written.toByteArray()) }
     }) { noticeSaved(it != null, getString(R.string.settings_exported)) }
 }
 
 internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
-    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-        ?.let { SettingsBackup.import(this, it) }
+    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }?.let { it to BackupLock.of(it) }
+}) { read ->
+    val locked = read?.second
+    if (locked == null) importSettings(read?.first) else askPasswordOf(locked, ::importSettings)
+}
+
+private fun SettingsActivity.importSettings(backup: String?) = inBackground({
+    backup?.let { SettingsBackup.import(this, it) }
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
             EngineSettings.sync(this)

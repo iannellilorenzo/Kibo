@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
@@ -114,6 +117,17 @@ internal fun Context.evenRows(buttons: List<View>, perRow: Int = 3, heightDp: In
             addView(button, stretched(dp(heightDp)).apply { if (i > 0) marginStart = dp(6) })
         }
     }
+}
+
+/** One of the things to tick in a dialog. */
+internal fun Context.checkBox(label: CharSequence) = CheckBox(this).apply {
+    text = label
+    textSize = 14f
+    gravity = Gravity.CENTER_VERTICAL
+    maxLines = 2
+    ellipsize = TextUtils.TruncateAt.END
+    setTextColor(uiColor(R.color.key_text))
+    buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
 }
 
 internal fun Context.emptyListLabel(label: String) = textView(label, 13f) {

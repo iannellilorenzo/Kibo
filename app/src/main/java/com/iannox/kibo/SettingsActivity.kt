@@ -134,6 +134,7 @@ class SettingsActivity : Activity() {
     internal val settingRowRefreshers = ArrayList<() -> Unit>()
     // What to export, kept while the system file picker is open: the screen may be rebuilt behind it.
     internal var backupChoices = DEFAULT_BACKUP_CHOICES
+    internal var backupPassword: String? = null
     internal var openCardMenu: PopupWindow? = null
     // Shown once the screen is rebuilt: a notice goes away with the views recreate() drops.
     internal var noticeAfterRecreate: String? = null

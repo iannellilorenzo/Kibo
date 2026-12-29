@@ -28,9 +28,12 @@ import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
 import java.io.File
+import java.util.Base64
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -325,6 +328,45 @@ class BackupRestoreTest {
         assertEquals(ClipFolder(folder.id, "Bank", 7, keepsForever = true), folder)
         assertEquals("a second time adds nothing", 0, import(backup)!!.clips)
         assertEquals(1, ClipboardHistory.entries(context).size)
+    }
+
+    @Test
+    fun aClipKeepsTheDurationItWasGiven() {
+        val ids = listOf(ClipboardHistory.FOREVER, 60, ClipboardHistory.LIKE_OTHERS).map { lasts ->
+            pin("lasts $lasts").also { ClipboardHistory.keepFor(context, it, lasts) }
+        }
+        ClipboardHistory.chooseForBackup(context, ids.toSet())
+        val before = ClipboardHistory.entries(context).associate { it.text to it.lasts }
+        val backup = export()
+        newPhone()
+        import(backup)
+        assertEquals(before, ClipboardHistory.entries(context).associate { it.text to it.lasts })
+
+        newPhone()
+        import(backup.replace("\"lasts\": 60", "\"lasts\": 61"))
+        assertEquals("not one Kibo gives", ClipboardHistory.LIKE_OTHERS, ClipboardHistory.textClip(context, "lasts 60")!!.lasts)
+    }
+
+    @Test
+    fun aLockedBackupOnlyOpensWithItsPassword() {
+        ClipboardHistory.chooseForBackup(context, setOf(pin("the password")))
+        val backup = export()
+        assertNull("not locked", BackupLock.of(backup))
+        val locked = BackupLock.lock(backup, "perché no? 🔑")
+        for (left in listOf("the password", "values", "clips")) assertFalse(left, left in locked)
+        assertNull("no older Kibo takes it for one of its own", import(locked))
+        assertNotEquals("never the same twice", locked, BackupLock.lock(backup, "perché no? 🔑"))
+        val lock = BackupLock.of(locked)!!
+        assertNull(lock.open("perche no? 🔑"))
+        assertNull(lock.open(""))
+        assertEquals("an accent written as a sign of its own", backup, lock.open("perche\u0301 no? 🔑"))
+
+        val json = JSONObject(locked)
+        val data = Base64.getDecoder().decode(json.getString("data")).also { it[5] = (it[5] + 1).toByte() }
+        assertNull("changed", BackupLock.of(JSONObject(locked).put("data", Base64.getEncoder().encodeToString(data)).toString())!!.open("perché no? 🔑"))
+        for (rounds in listOf(0, -1, 50_000_000)) assertNull(BackupLock.of(JSONObject(locked).put("rounds", rounds).toString()))
+        assertNull(BackupLock.of(JSONObject(locked).put("salt", "%%").toString()))
+        assertNull(BackupLock.of("not json"))
     }
 
     @Test

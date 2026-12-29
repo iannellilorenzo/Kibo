@@ -15,6 +15,9 @@ internal object ScreenSettings : SettingsArea() {
 
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
     val SETTINGS_AMOLED = bool("settings_amoled", false, group = null)
+
+    /** Whether a backup of the settings is locked with a password, asked for each time and never kept. */
+    val BACKUP_LOCKED = bool("backup_locked", false, group = null)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

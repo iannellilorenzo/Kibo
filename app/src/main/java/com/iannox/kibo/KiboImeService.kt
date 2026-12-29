@@ -39,6 +39,7 @@ import com.iannox.kibo.ui.AppLanguage
 import com.iannox.kibo.ui.HandlerTimer
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.words.AndroidLanguages
+import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.KiboDictionaryLoader
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.writing.CursorEditor
@@ -465,6 +466,7 @@ class KiboImeService : InputMethodService() {
         }
         keyboardView?.resetTransientModes()
         GlideTuner.retuneIfDue(this)
+        ContactNames.reloadIfChanged(applicationContext)
     }
 
     private fun perform(command: EditorCommand): Boolean = connection?.let { commands.perform(it, command) } ?: false

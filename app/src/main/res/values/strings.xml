@@ -1013,6 +1013,8 @@
     <string name="pinned_items_auto_delete_desc">Pinned items are also permanently destroyed after this duration</string>
     <string name="built_in_dictionary">Built-in IT + EN dictionary</string>
     <string name="built_in_dictionary_desc">More than 160,000 words per language, Italian and English, until you import a full dictionary, plus everyday ones those lack</string>
+    <string name="contact_names">Names from your contacts</string>
+    <string name="contact_names_desc">Suggested with their capital, and never corrected. Kibo reads only the names, and nothing leaves the phone</string>
     <string name="import_dictionary">+ Import dictionary (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Personal dictionary (highest priority)</string>
     <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages. The shortcut is optional</string>
@@ -1025,7 +1027,7 @@
     <string name="personal_dictionary_empty">Your personal dictionary is empty: there is nothing to copy yet.</string>
     <string name="personal_dictionary_copied">Personal dictionary copied as TSV</string>
     <string name="learned_words">Learned words</string>
-    <string name="learned_words_desc">Search and forget the words Kibo learned from your typing. Drag a suggestion on the keyboard up, or long-press it, to stop seeing it</string>
+    <string name="learned_words_desc">Search and forget the words Kibo learned from your typing. To stop seeing a suggestion, hold it on the keyboard and remove it</string>
     <string name="manage_learned_and_removed_words">Manage learned and removed words</string>
     <string name="no_words_in_file">No words were found in this file.</string>
     <string name="no_personal_words">No personal words saved yet</string>

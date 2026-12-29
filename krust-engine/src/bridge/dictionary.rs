@@ -114,6 +114,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeLearnedWords<
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeContactNames<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    names: JString<'local>,
+) {
+    guarded((), || {
+        let Some(names) = from_java(&mut env, &names) else { return };
+        if let Some(engine) = shared::loading().as_mut() {
+            engine.merge_contact_names(&names);
+        }
+    });
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'local>(
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,

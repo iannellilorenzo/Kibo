@@ -29,6 +29,7 @@ import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.subsectionTitle
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.ImportedDictionary
 import com.iannox.kibo.words.KiboDictionaryLoader
@@ -40,6 +41,9 @@ internal fun SettingsActivity.createDictionariesCard(): View {
     importedDictionaries = imported
     refreshImportedDictionaries()
     markLeftOutAfterLoad()
+
+    // Taken back in Android's settings, the permission has to be asked for again.
+    if (LanguageSettings.CONTACT_NAMES.get(this) && !ContactNames.canRead(this)) LanguageSettings.CONTACT_NAMES.set(this, false)
 
     val learned = actionButton(getString(R.string.manage_learned_and_removed_words)) {
         startActivity(Intent(this, LearnedWordsActivity::class.java))
@@ -55,6 +59,9 @@ internal fun SettingsActivity.createDictionariesCard(): View {
                 reloadDictionaries()
             })
             addGroup(imported, actionButton(getString(R.string.import_dictionary)) { openFile(REQ_IMPORT_DICT) })
+            addGroup(switchRow(R.string.contact_names, R.string.contact_names_desc, LanguageSettings.CONTACT_NAMES) { on ->
+                if (on && !ContactNames.canRead(context)) askForContacts() else reloadDictionaries()
+            })
             addGroup(*PersonalWordsSection(this@createDictionariesCard).also { personalWords = it }.rows)
             addGroup(
                 subsectionTitle(getString(R.string.learned_words)),

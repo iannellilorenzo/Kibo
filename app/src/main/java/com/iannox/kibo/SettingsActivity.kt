@@ -49,6 +49,7 @@ import com.iannox.kibo.settings.importSettingsFrom
 import com.iannox.kibo.settings.importStickersFrom
 import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshSetupCard
+import com.iannox.kibo.settings.reloadDictionaries
 import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
 import com.iannox.kibo.themes.ThemeSlot
@@ -63,7 +64,9 @@ import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.uiColor
+import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.KiboDictionaryLoader
+import com.iannox.kibo.words.LanguageSettings
 
 class SettingsActivity : Activity() {
 
@@ -84,6 +87,7 @@ class SettingsActivity : Activity() {
         internal const val REQ_EXPORT_STICKERS = 213
         internal const val REQ_IMPORT_STICKERS = 214
         private const val REQUEST_MEDIA_PERMISSION = 209
+        private const val REQUEST_CONTACTS_PERMISSION = 215
 
         /** Plain "w" may leave the end of a longer file in place. */
         internal const val OVERWRITE = "wt"
@@ -252,6 +256,8 @@ class SettingsActivity : Activity() {
         }
     }
 
+    internal fun askForContacts() = requestPermissions(arrayOf(ContactNames.PERMISSION), REQUEST_CONTACTS_PERMISSION)
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, pages.openTitle)
@@ -290,9 +296,13 @@ class SettingsActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_MEDIA_PERMISSION || grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) return
-        // Once denied for good, Android answers without a dialog: the keyboard's button would look dead.
-        if (!shouldShowRequestPermissionRationale(Screenshots.readPermission)) {
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (requestCode == REQUEST_CONTACTS_PERMISSION) {
+            if (granted) reloadDictionaries() else LanguageSettings.CONTACT_NAMES.set(this, false)
+        }
+        // Once denied for good, Android answers without a dialog: what asked for it would look dead.
+        val asked = permissions.firstOrNull() ?: return
+        if (!granted && !shouldShowRequestPermissionRationale(asked)) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
     }

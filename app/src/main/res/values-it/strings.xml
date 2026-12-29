@@ -1012,6 +1012,8 @@
     <string name="pinned_items_auto_delete_desc">Anche gli elementi fissati vengono eliminati per sempre dopo questo tempo</string>
     <string name="built_in_dictionary">Dizionario integrato IT + EN</string>
     <string name="built_in_dictionary_desc">Più di 160.000 parole per lingua, italiano e inglese, finché non importi un dizionario completo, più quelle di tutti i giorni che di solito mancano</string>
+    <string name="contact_names">Nomi dalla rubrica</string>
+    <string name="contact_names_desc">Suggeriti con la maiuscola e mai corretti. Kibo legge solo i nomi, e niente esce dal telefono</string>
     <string name="import_dictionary">+ Importa dizionario (.dict / .txt / .tsv)</string>
     <string name="personal_dictionary">Dizionario personale (priorità massima)</string>
     <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte. La scorciatoia è facoltativa</string>
@@ -1024,7 +1026,7 @@
     <string name="personal_dictionary_empty">Il dizionario personale è vuoto: non c\'è ancora nulla da copiare.</string>
     <string name="personal_dictionary_copied">Dizionario personale copiato come TSV</string>
     <string name="learned_words">Parole imparate</string>
-    <string name="learned_words_desc">Cerca e dimentica le parole che Kibo ha imparato da come scrivi. Trascina in alto un suggerimento sulla tastiera, o tienilo premuto, per non vederlo più</string>
+    <string name="learned_words_desc">Cerca e dimentica le parole che Kibo ha imparato da come scrivi. Per non vedere più un suggerimento, tienilo premuto sulla tastiera e rimuovilo</string>
     <string name="manage_learned_and_removed_words">Parole imparate e rimosse</string>
     <string name="no_words_in_file">In questo file non ci sono parole.</string>
     <string name="no_personal_words">Ancora nessuna parola personale</string>

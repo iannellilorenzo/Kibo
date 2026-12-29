@@ -137,6 +137,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeMergeVocabulary(wordsText: String, langMask: Int): Int
     external fun nativeMergePairs(pairsText: String, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
+    external fun nativeMergeContactNames(names: String)
     external fun nativeLearnableWord(word: String): String?
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
     external fun nativeLikelyTypos(words: String): Array<String>?
@@ -195,6 +196,9 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =
         guarded(Unit) { nativeMergeLearnedWords(wordsText, langMask) }
+
+    /** The names of people the user knows, one a line. */
+    fun safeMergeContactNames(names: String) = guarded(Unit) { nativeMergeContactNames(names) }
 
     /** Merges an AOSP `.dict` file; returns the words read, -1 if it cannot be decoded, or [LOAD_LOST]. */
     override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int =

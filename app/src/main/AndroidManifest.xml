@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Never asked for by itself. Without it, access to a few photos looks like access to all, and no new screenshot would come. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Asked for only when the user turns on the names from the contacts. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- To hand an alarm or a timer to the phone's clock. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Android 12 reads screenshots through this; it has no READ_MEDIA_IMAGES. -->

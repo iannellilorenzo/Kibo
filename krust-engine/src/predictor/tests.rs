@@ -898,6 +898,31 @@ fn a_language_with_hardly_any_words_says_nothing_of_the_sentence() {
 }
 
 #[test]
+fn names_of_contacts_are_suggested_with_their_capital_and_stay_as_typed() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("rosa\t3700\nrose\t2000\nluglio\t90000\nivana\t9\nMarco\t3400\n", LANG_IT);
+    engine.merge_vocabulary("will\t90000\nwell\t90000\n", LANG_EN);
+    engine.merge_contact_names("Zhuri\nGuglio\nRosa\nMarco\nMcKay\nWill\n");
+    engine.set_active_language_mask(LANG_IT);
+    assert_eq!(written(&engine, "zhur", ""), "Zhuri");
+    assert_eq!(written(&engine, "zhuru", ""), "Zhuri");
+    assert_eq!(written(&engine, "guglio", ""), "Guglio", "no slip for a more common word");
+    assert_eq!(written(&engine, "marc", ""), "Marco");
+    assert_eq!(written(&engine, "mckay", ""), "McKay");
+    assert_eq!(written(&engine, "rosa", ""), "rosa", "a word first");
+    assert_eq!(written(&engine, "will", ""), "Will");
+    engine.set_active_language_mask(LANG_IT | LANG_EN);
+    assert_eq!(written(&engine, "will", ""), "will", "a word where English is written");
+
+    let (xs, ys) = synth_swipe(&engine, "zhuri", STYLES[0]);
+    assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first().map(String::as_str), Some("Zhuri"));
+
+    // Learned in lowercase, it is still the contact's.
+    engine.merge_learned_words("zhuri\t600\n", LANG_IT);
+    assert_eq!(written(&engine, "zhuri", ""), "Zhuri");
+}
+
+#[test]
 fn a_vocabulary_is_trusted_as_the_dictionary_it_comes_from() {
     let mut engine = PredictorEngine::new();
     engine.merge_vocabulary("# comment\nqui\t9000\nquindi\t9500\nXiao\t9000\nciao\t9000\n", LANG_IT);

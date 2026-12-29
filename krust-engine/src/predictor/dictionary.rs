@@ -10,6 +10,8 @@ use super::*;
 const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
 /// Words of the vocabulary Kibo comes with that are suggested, per language; the rest are `rare_words`.
 const SUGGESTED_WORDS: usize = 60_000;
+/// As common as a usual first name in the built-in lists: a contact's never beats an everyday word.
+const CONTACT_NAME_FREQ: u32 = 3_000;
 /// Likeliest next words kept per previous word of a binary dictionary.
 const CORPUS_SUCCESSORS_KEPT: usize = 4;
 /// Times more frequent an accented word may be than its unaccented twin for that to be a word as well,
@@ -149,6 +151,29 @@ impl PredictorEngine {
     /// Merges words the user wrote, in `merge_dictionary`'s format: their spellings are vouched for.
     pub fn merge_learned_words(&mut self, raw_text: &str, lang_mask: u8) {
         self.merge_words(raw_text, lang_mask, Source::USER);
+    }
+
+    /// Merges the names of people the user knows, one a line and spelled as they are written. In a
+    /// language where one is an everyday word too ("Rosa"), it stays that word.
+    pub fn merge_contact_names(&mut self, names: &str) {
+        let s = Arc::make_mut(&mut self.inner);
+        let mut staged: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
+        for name in names.lines().map(str::trim) {
+            let word: String = name.chars().map(normalize_apostrophe).flat_map(char::to_lowercase).collect();
+            let mask = LANG_ALL & !s.freqs_spelled(word.chars()).map_or(0, |freqs| freqs.lowercase);
+            if mask == 0 || !is_lexicon_word(&word) || s.contact_names.contains_key(&word) {
+                continue;
+            }
+            s.insert_into_trie(&word, CONTACT_NAME_FREQ, mask, Source::USER, false);
+            if let Some(ends) = glide_bucket_key(&word) {
+                staged.entry(ends).or_default().push(s.glide_entry(word.clone(), CONTACT_NAME_FREQ, mask));
+            }
+            s.contact_names.insert(word, (name.to_string(), mask));
+        }
+        for (ends, mut words) in staged {
+            words.sort_unstable_by(|a, b| a.word.cmp(&b.word));
+            s.merge_glide_bucket(ends, words);
+        }
     }
 
     fn merge_words(&mut self, raw_text: &str, lang_mask: u8, source: Source) {

@@ -79,6 +79,8 @@ object KiboDictionaryLoader {
             try {
                 applySettings(appCtx)
                 leftOut = mergeDictionaries(appCtx, KrustBridge, appCtx.assets::open)
+                // Before the learned words, whose spellings do not tell a name from a word.
+                KrustBridge.safeMergeContactNames(ContactNames.give(appCtx).joinToString("\n"))
 
                 // A word learned between reading them and the switch would only reach the words being
                 // replaced: learning waits for this last, short part.

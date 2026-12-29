@@ -65,6 +65,9 @@ struct PredictorState {
     scale_y: f32,
     glide_buckets: HashMap<(char, char), Vec<DictEntry>>,
     personal_words: Vec<(String, u8)>,
+    /// Names the user has contacts by, by their lowercase: how they are written, and the languages with
+    /// no everyday word spelled the same.
+    contact_names: HashMap<String, (String, u8)>,
     active_lang_mask: u8,
     /// Sum of glide frequencies per language bit, to turn a frequency into a probability.
     lang_totals: [u64; LANG_COUNT],
@@ -117,6 +120,12 @@ impl PredictorState {
         }
     }
 
+    /// How `word` (lowercase) is written if it is a contact's name, and nothing else in the languages in use.
+    fn contact_name(&self, word: &str) -> Option<&str> {
+        let (name, mask) = self.contact_names.get(word)?;
+        (self.active_lang_mask & !mask == 0).then_some(name)
+    }
+
     fn add_lang_total(&mut self, freq: u32, lang_mask: u8) {
         for bit in langs_in(lang_mask) {
             self.lang_totals[bit] += freq as u64;
@@ -147,6 +156,7 @@ impl PredictorEngine {
             scale_y: 0.215,
             glide_buckets: HashMap::new(),
             personal_words: Vec::new(),
+            contact_names: HashMap::new(),
             active_lang_mask: LANG_IT,
             lang_totals: [0; LANG_COUNT],
             corpus_bigrams: HashMap::new(),
@@ -266,10 +276,10 @@ impl PredictorEngine {
         s.insert_word(clean, PERSONAL_WORD_FREQ, mask, true);
     }
 
-    /// Writes the user's own words as they spelled them, best in the languages in use.
+    /// Writes the user's own words and contacts as they spelled them, best in the languages in use.
     fn with_personal_spellings(&self, words: Vec<String>, max_results: usize) -> Vec<String> {
         let s = &self.inner;
-        if s.personal_words.is_empty() {
+        if s.personal_words.is_empty() && s.contact_names.is_empty() {
             return words;
         }
         let mut out: Vec<String> = Vec::with_capacity(max_results);
@@ -277,7 +287,11 @@ impl PredictorEngine {
             let mut spellings = s.personal_words.iter().filter(|(own, _)| own.eq_ignore_ascii_case(&word));
             let first = spellings.clone().next();
             let own = spellings.find(|(_, mask)| mask & s.active_lang_mask != 0).or(first);
-            let word = own.map_or(word, |(own, _)| own.clone());
+            let word = match (own, s.contact_name(&word)) {
+                (Some((own, _)), _) => own.clone(),
+                (None, Some(name)) => name.to_string(),
+                _ => word,
+            };
             if !out.contains(&word) {
                 out.push(word);
             }

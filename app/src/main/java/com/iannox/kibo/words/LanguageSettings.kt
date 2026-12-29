@@ -43,4 +43,7 @@ internal object LanguageSettings : SettingsArea() {
 
     // No group: a reset would reload every dictionary.
     val BASE_DICT_ENABLED = bool("base_dict_enabled", true, group = null)
+
+    /** Whether the engine knows the [ContactNames]. Not portable: each phone has its own permission for them. */
+    val CONTACT_NAMES = bool("contact_names", false, group = null, portable = false)
 }

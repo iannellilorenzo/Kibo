@@ -117,7 +117,8 @@ impl PredictorEngine {
                     spelled.vouched |= vouched;
                     if !drops_apostrophe {
                         let literal = word == typed_lower;
-                        let is_name = freqs.is_name_in(s.active_lang_mask) && !is_english_i(word);
+                        // Who the user knows is meant as often as any word: the name stays as typed.
+                        let is_name = freqs.is_name_in(s.active_lang_mask) && !is_english_i(word) && s.contact_name(word).is_none();
                         candidate.vouched = vouched;
                         candidate.margin = manner.margin(is_name, literal);
                         if is_name && literal {

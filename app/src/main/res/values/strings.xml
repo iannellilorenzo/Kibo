@@ -1233,6 +1233,16 @@
     <string name="sticker_many_desc">Picking more than one opens the editor, where one look goes on all of them, or a few become a collage or scenes one after the other. When off, they become stickers right away</string>
     <string name="sticker_draw">Draw stickers</string>
     <string name="sticker_draw_desc">A pencil among the stickers opens a sheet to draw one with a finger</string>
+    <string name="sticker_drafts">Unfinished stickers to keep</string>
+    <string name="sticker_drafts_desc">Leave the editor halfway and the sticker waits among the others: tap it to go on, hold it to throw it away. With none, the editor asks before leaving</string>
+    <string name="sticker_drafts_none">None</string>
+    <string name="sticker_drafts_1">1</string>
+    <string name="sticker_drafts_3">3</string>
+    <string name="sticker_drafts_5">5</string>
+    <string name="sticker_draft">Unfinished sticker</string>
+    <string name="sticker_draft_resume">Unfinished sticker, go on with it</string>
+    <string name="sticker_draft_delete">Throw away the unfinished sticker</string>
+    <string name="sticker_draft_kept">Kept halfway, among your stickers</string>
     <string name="sticker_sound_send">Send stickers with their sound</string>
     <string name="sticker_sound_send_desc">As a video. If the app does not take one from the keyboard, its sharing screen opens for you to pick the chat. Turned off, the silent GIF is sent</string>
     <string name="sticker_share">Stickers from other apps</string>

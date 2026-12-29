@@ -33,6 +33,7 @@ import com.iannox.kibo.panels.tabColor
 import com.iannox.kibo.panels.tapTo
 import com.iannox.kibo.stickers.design.Drawing
 import com.iannox.kibo.stickers.editor.DrawingSheet
+import com.iannox.kibo.stickers.editor.MakerSource
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.Thumbnails
@@ -62,6 +63,9 @@ internal class StickersPanel(private val host: PanelHost) {
         object Drawing : Mode
         class Choosing(val chosen: MutableSet<String>) : Mode
 
+        /** One of the [StickerDrafts] was held. */
+        class Discarding(val draft: String) : Mode
+
         /** For [folder], or for a new one to put [stickers] in. */
         class PickingEmoji(val folder: StickerFolder?, val stickers: Set<String> = emptySet()) : Mode
         class Editing(val folder: StickerFolder) : Mode
@@ -70,6 +74,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private val context = host.view.context
     private val palette get() = host.palette
     private val thumbnails = Thumbnails(Stickers.folder(context), MAX_CACHED)
+    private val draftFaces = Thumbnails(StickerDrafts.folder(context), StickerSettings.STICKER_DRAFTS.max)
     private var content: FrameLayout? = null
     private var bar: FrameLayout? = null
     private var mode: Mode = Mode.Browsing
@@ -77,6 +82,7 @@ internal class StickersPanel(private val host: PanelHost) {
 
     /** Those on show, by the file name of their sticker. */
     private val tiles = LinkedHashMap<String, FrameLayout>()
+    private val draftTiles = LinkedHashMap<String, FrameLayout>()
 
     /**
      * Only out of sight, until there is no time left to have them back: with their files, their folder, sound,
@@ -143,6 +149,7 @@ internal class StickersPanel(private val host: PanelHost) {
         content = null
         bar = null
         tiles.clear()
+        draftTiles.clear()
     }
 
     /** Later: what asks is among what is replaced, and is still handling its touch. */
@@ -156,6 +163,7 @@ internal class StickersPanel(private val host: PanelHost) {
         mode = next
         val chosen = (next as? Mode.Choosing)?.chosen.orEmpty()
         for ((name, tile) in tiles) tile.showChosen(name in chosen)
+        for ((draft, tile) in draftTiles) tile.showChosen(draft == (next as? Mode.Discarding)?.draft)
         bar?.post(::fillBar)
     }
 
@@ -169,6 +177,7 @@ internal class StickersPanel(private val host: PanelHost) {
         val content = content ?: return
         val mode = mode
         tiles.clear()
+        draftTiles.clear()
         content.removeAllViews()
         content.addView(if (mode is Mode.Drawing) sheet.build() else ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -186,6 +195,7 @@ internal class StickersPanel(private val host: PanelHost) {
             )
             is Mode.Drawing -> drawingBar()
             is Mode.Choosing -> chosenBar(mode.chosen)
+            is Mode.Discarding -> discardingBar(mode.draft)
             is Mode.PickingEmoji -> modeBar(title(context.getString(R.string.sticker_folder_emoji)))
             is Mode.Editing -> editingBar(mode.folder)
         })
@@ -210,7 +220,8 @@ internal class StickersPanel(private val host: PanelHost) {
         val stickers = (if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)) - deleted
         stickers.associateWithTo(tiles, ::tile)
         val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (StickerSettings.STICKER_DRAW.get(context)) drawTile() else null)
-        for (some in (makers + tiles.values).chunked(PER_ROW)) addView(context.row {
+        if (found == null && folder == StickerFolders.NONE) StickerDrafts.all(context).associateWithTo(draftTiles, ::draftTile)
+        for (some in (makers + draftTiles.values + tiles.values).chunked(PER_ROW)) addView(context.row {
             for (tile in some) addView(tile, cell())
             repeat(PER_ROW - some.size) { addView(View(context), cell()) }
         }, fullWidth(dp(TILE_DP)))
@@ -298,14 +309,28 @@ internal class StickersPanel(private val host: PanelHost) {
         }, LayoutParams(WRAP, MATCH))
     }
 
-    private fun picture(name: String) = FrameLayout(context).apply {
-        contentDescription = context.getString(R.string.sticker)
-        background = host.keyBackground(KeySpec.STYLE_NORMAL)
+    private fun picture(name: String) = framed(R.string.sticker, KeySpec.STYLE_NORMAL) { thumbnails.show(name, it) }.apply {
+        if (StickerSounds.of(File(Stickers.folder(context), name)).exists()) mark(R.drawable.ic_sticker_sound, R.string.sticker_has_sound)
+    }
+
+    private fun framed(description: Int, style: Int, show: (ImageView) -> Unit) = FrameLayout(context).apply {
+        contentDescription = context.getString(description)
+        background = host.keyBackground(style)
         addView(ImageView(context).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            thumbnails.show(name, this)
+            show(this)
         }, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (StickerSounds.of(File(Stickers.folder(context), name)).exists()) addView(soundMark(), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
+    }
+
+    private fun draftTile(draft: String) = framed(R.string.sticker_draft_resume, KeySpec.STYLE_ACTION) { view ->
+        StickerDrafts.face(context, draft)?.let { draftFaces.show(it, view) }
+    }.apply {
+        mark(R.drawable.ic_sticker_edit)
+        onTap {
+            keepStickersIn(Mode.Browsing)
+            open(Intent(context, StickerMakerActivity::class.java).putExtra(MakerSource.EXTRA_DRAFT, draft))
+        }
+        onHold { keepStickersIn(Mode.Discarding(draft)) }
     }
 
     private fun View.send(name: String) = host.sendSticker(this, name)
@@ -338,13 +363,14 @@ internal class StickersPanel(private val host: PanelHost) {
         if (chosen) addView(chosenMark(), FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)) else removeViewAt(childCount - 1)
     }
 
-    private fun soundMark() = ImageView(context).apply {
-        contentDescription = context.getString(R.string.sticker_has_sound)
-        setImageResource(R.drawable.ic_sticker_sound)
+    /** In a corner of it. */
+    private fun FrameLayout.mark(icon: Int, description: Int? = null) = addView(ImageView(context).apply {
+        contentDescription = description?.let(context::getString)
+        setImageResource(icon)
         imageTintList = ColorStateList.valueOf(palette.keyText)
         background = context.roundedBox(withAlpha(palette.keyBg, 0xCC), 10)
         setPadding(dp(3), dp(3), dp(3), dp(3))
-    }
+    }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END))
 
     private fun chosenMark() = ImageView(context).apply {
         setImageResource(R.drawable.ic_key_enter_done)
@@ -448,6 +474,15 @@ internal class StickersPanel(private val host: PanelHost) {
                     delete(chosen)
                 }
             }
+        }
+    )
+
+    private fun discardingBar(draft: String) = modeBar(
+        title(context.getString(R.string.sticker_draft)),
+        // Held and then thrown away, two steps already.
+        actionKey(R.drawable.ic_sugg_remove, R.string.sticker_draft_delete) {
+            StickerDrafts.delete(context, draft)
+            switchTo(Mode.Browsing)
         }
     )
 

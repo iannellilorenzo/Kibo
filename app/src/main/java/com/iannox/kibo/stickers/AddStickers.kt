@@ -25,6 +25,8 @@ internal fun Activity.addStickersAndFinish(
     /** One of the user's stickers, to delete once it is made again. */
     replaced: String? = null,
     edited: String? = null,
+    /** Of the [StickerDrafts]: it is finished now. */
+    draft: String? = null,
     onProgress: (Float) -> Unit = {}
 ) = inBackground({
     var silenced = false
@@ -41,6 +43,7 @@ internal fun Activity.addStickersAndFinish(
         isAdded != true
     }
     if (refused == 0 && !silenced && replaced != null) Stickers.delete(this, listOf(replaced))
+    if (refused == 0 && draft != null) StickerDrafts.delete(this, draft)
     val texts = AppLanguage.localize(this).resources
     when {
         refused > 0 -> texts.getQuantityString(R.plurals.stickers_refused, refused, refused)

@@ -8,6 +8,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.iannox.kibo.R
+import com.iannox.kibo.stickers.StickerDrafts
+import com.iannox.kibo.stickers.StickerProject
+import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
@@ -44,7 +47,9 @@ internal class MakerPage(
     private val lasting: Lasting,
     canPlay: () -> Boolean
 ) {
-    class Lasting(val source: MakerSource, val collages: CollageMaker, val layers: LayerPicker, val folders: FolderChoice, val words: EditText)
+    class Lasting(
+        val source: MakerSource, val draftId: String, val collages: CollageMaker, val layers: LayerPicker, val folders: FolderChoice, val words: EditText
+    )
 
     @Volatile
     private var isClosed = false
@@ -68,7 +73,7 @@ internal class MakerPage(
     /** All of them, if there are more. */
     private val strip = if (isOfMany) StickerStrip(activity, draft) else null
     /** The user's sticker that goes away once the new one is there. */
-    private var replaced: String? = null
+    private var replaced: String? = source.edited.takeIf { source.draft?.replaces == true }
 
     private val addButton: Button = activity.accentPill(activity.getString(R.string.add), ::addAll).apply {
         // Before a project is open, it would add the picture as it was.
@@ -88,7 +93,7 @@ internal class MakerPage(
     private fun made() = listOf(draft.design, draft.clip, draft.collage)
 
     /** Not while it is being added, which goes on without the screen. */
-    val isUnsaved get() = addButton.isEnabled && (untouched?.let { it != made() } == true || lasting.words.text.isNotBlank())
+    val isUnsaved get() = addButton.isEnabled && (untouched?.let { it != made() } == true || lasting.words.text.toString() != source.draft?.words.orEmpty())
 
     init {
         placeTop()
@@ -110,6 +115,17 @@ internal class MakerPage(
             untouched = made()
         }
         strip?.let(::fill)
+    }
+
+    /** Keeps it as it is now among the [StickerDrafts], off the main thread. Null if it can not be, as many at once, or is not to. */
+    fun keeper(): (() -> Unit)? {
+        val picture = preview.picture
+        if (isOfMany || picture == null || StickerSettings.STICKER_DRAFTS.get(activity) == 0) return null
+        val project = StickerProject(draft.finished(), draft.clip.takeIf { draft.motion != null }, source.project?.caption.orEmpty())
+        val kept = StickerDrafts.Draft(project, lasting.folders.picked, lasting.words.text.toString(), source.edited, replaces = replaced != null)
+        val face = StickerTemplates.sample(project.design, picture)
+        val collage = draft.collage
+        return { StickerDrafts.keep(activity, lasting.draftId, kept, collage?.keep(activity) ?: sample, face) }
     }
 
     private fun show(opened: OpenedPicture) {
@@ -187,7 +203,7 @@ internal class MakerPage(
 
     private fun keepSwitch(original: String): View = with(activity) {
         val words = lasting.words
-        val keep = materialSwitch(true) { on ->
+        val keep = materialSwitch(replaced == null) { on ->
             replaced = if (on) null else original
             if (!on && words.text.isBlank()) words.setText(StickerWords.of(this, original).joinToString(", "))
         }
@@ -236,7 +252,7 @@ internal class MakerPage(
 
     private fun add(pictures: List<Uri>) = activity.addStickersAndFinish(
         pictures, lasting.folders.picked, draft.finished(), StickerWords.parse(lasting.words.text.toString()), tellIfDone = activity.intent.action != null,
-        clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = source.edited
+        clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = source.edited, draft = lasting.draftId
     ) { done -> addButton.text = activity.getString(R.string.percent, (done * 100).toInt()) }
 
     private companion object {

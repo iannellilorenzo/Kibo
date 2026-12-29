@@ -332,9 +332,12 @@ internal object StickerProjects {
 
     /** The picture or the video [sticker] was made of, if it is still here. */
     fun source(context: Context, sticker: String): File? {
-        val files = folder(context, sticker).listFiles().orEmpty()
-        return if (files.any { it.name == StickerProject.FILE }) files.find { it.nameWithoutExtension == SOURCE } else null
+        val folder = folder(context, sticker)
+        return if (File(folder, StickerProject.FILE).exists()) sourceIn(folder) else null
     }
+
+    /** What [copySource] put in [folder]. */
+    fun sourceIn(folder: File): File? = folder.listFiles()?.find { it.nameWithoutExtension == SOURCE }
 
     fun read(context: Context, sticker: String) = StickerProject.read(folder(context, sticker)) { StickerText.typeface(context, it) }
 
@@ -380,7 +383,8 @@ internal object StickerProjects {
         }
     }
 
-    private fun copySource(context: Context, picture: Uri, movesAs: String?, folder: File) {
+    /** A still [picture] smaller, if it is large. */
+    fun copySource(context: Context, picture: Uri, movesAs: String?, folder: File) {
         val isVideo = Stickers.isVideo(context, picture)
         val isCollage = Collage.isOne(context, picture)
         val ending = when {

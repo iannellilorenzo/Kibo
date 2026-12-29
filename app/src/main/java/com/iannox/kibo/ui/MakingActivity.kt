@@ -24,8 +24,9 @@ abstract class MakingActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = leave()
 
-    internal fun leave() {
-        if (!isUnsaved) return finish()
+    internal fun leave() = if (isUnsaved) leaveUnsaved() else finish()
+
+    protected open fun leaveUnsaved() {
         AlertDialog.Builder(this)
             .setTitle(R.string.leave_unsaved)
             .setMessage(R.string.leave_unsaved_desc)

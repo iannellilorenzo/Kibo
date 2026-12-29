@@ -31,6 +31,9 @@ internal object StickerSettings : SettingsArea() {
     /** Whether a sticker with a sound is sent as the video that has it. */
     val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.STICKERS)
 
+    /** How many of those left halfway are kept, as [StickerDrafts]: 0 to ask before leaving one. */
+    val STICKER_DRAFTS = int("sticker_drafts", 3, 0..5, SettingsGroup.STICKERS)
+
     /** For how many seconds a sticker just deleted can come back, 0 for never. */
     val STICKER_UNDO_SECONDS = int("sticker_undo_seconds", 5, 0..10, SettingsGroup.STICKERS)
 

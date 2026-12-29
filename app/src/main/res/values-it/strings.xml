@@ -1232,6 +1232,16 @@
     <string name="sticker_many_desc">Scegliendone più di una si apre l\'editor: uno stile va su tutte, oppure alcune diventano un collage o scene una dopo l\'altra. Se lo spegni, diventano subito sticker</string>
     <string name="sticker_draw">Disegna sticker</string>
     <string name="sticker_draw_desc">Una matita tra gli sticker apre un foglio per disegnarne uno con il dito</string>
+    <string name="sticker_drafts">Sticker a metà da tenere</string>
+    <string name="sticker_drafts_desc">Se esci dall\'editor a metà, lo sticker ti aspetta tra gli altri: toccalo per riprendere, tienilo premuto per buttarlo. Con nessuno, l\'editor chiede prima di uscire</string>
+    <string name="sticker_drafts_none">Nessuno</string>
+    <string name="sticker_drafts_1">1</string>
+    <string name="sticker_drafts_3">3</string>
+    <string name="sticker_drafts_5">5</string>
+    <string name="sticker_draft">Sticker a metà</string>
+    <string name="sticker_draft_resume">Sticker a metà, riprendilo</string>
+    <string name="sticker_draft_delete">Butta lo sticker a metà</string>
+    <string name="sticker_draft_kept">Tenuto a metà, tra i tuoi sticker</string>
     <string name="sticker_sound_send">Invia gli sticker con il loro audio</string>
     <string name="sticker_sound_send_desc">Come video. Se l\'app non ne accetta dalla tastiera, si apre la sua condivisione e scegli la chat. Se lo spegni parte la GIF muta</string>
     <string name="sticker_share">Sticker da altre app</string>

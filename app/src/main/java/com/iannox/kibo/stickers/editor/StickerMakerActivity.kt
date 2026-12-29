@@ -7,11 +7,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import com.iannox.kibo.R
+import com.iannox.kibo.stickers.StickerDrafts
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerPickerActivity
 import com.iannox.kibo.stickers.stickerWordsField
 import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.ScreenTheme
+import com.iannox.kibo.ui.inBackground
 
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app, on a [MakerPage]. */
 class StickerMakerActivity : MakingActivity() {
@@ -21,6 +23,10 @@ class StickerMakerActivity : MakingActivity() {
     private var onScreen = false
 
     override val isUnsaved get() = page?.isUnsaved == true
+
+    /** Of what is kept if it is left halfway. */
+    private lateinit var draftId: String
+    private var isLeaving = false
 
     private val work = LongWork(this, onEnd = { page?.play() })
     private val parts = VideoPart(this, onOpen = { page?.pause() }, onClose = { page?.play() })
@@ -42,12 +48,14 @@ class StickerMakerActivity : MakingActivity() {
             finish()
             return
         }
+        draftId = intent.getStringExtra(MakerSource.EXTRA_DRAFT) ?: StickerDrafts.newId()
         lasting = MakerPage.Lasting(
             source,
+            draftId,
             CollageMaker(this, separate = source.pictures, work, parts, draft = { page?.draft }, ::startWith),
             layers,
-            FolderChoice(this, intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)),
-            words = stickerWordsField(fill = R.color.key_bg)
+            FolderChoice(this, source.draft?.folder ?: intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)),
+            words = stickerWordsField(source.draft?.words.orEmpty(), fill = R.color.key_bg)
         )
         startWith(source.pictures)
     }
@@ -81,6 +89,24 @@ class StickerMakerActivity : MakingActivity() {
         onScreen = true
         parts.resume()
         page?.play()
+    }
+
+    override fun leaveUnsaved() {
+        if (isLeaving) return
+        val keep = page?.keeper() ?: return super.leaveUnsaved()
+        isLeaving = true
+        inBackground(keep) { kept ->
+            isLeaving = false
+            if (kept == null) return@inBackground super.leaveUnsaved()
+            Toast.makeText(this, getString(R.string.sticker_draft_kept), Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    // It is not among the recent apps: left for another one, nothing leads back here.
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && isUnsaved && !isLeaving) page?.keeper()?.let { inBackground(it) {} }
     }
 
     override fun onDestroy() {

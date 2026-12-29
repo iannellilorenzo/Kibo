@@ -46,6 +46,7 @@ import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.pickColor
+import com.iannox.kibo.ui.pickMedia
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
@@ -107,7 +108,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         view.addView(row {
             isBaselineAligned = false
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
-            addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick(REQ_THEME_FILE, "*/*") }, stretched())
+            addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick { openFile(REQ_THEME_FILE, "*/*") } }, stretched())
         })
         if (active != null) addEditor(active)
     }
@@ -339,12 +340,12 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             .showStyled()
     }
 
-    private fun openPhoto() = pick(REQ_THEME_PHOTO, "image/*", "video/*")
+    private fun openPhoto() = pick { pickMedia(null, REQ_THEME_PHOTO) }
 
-    private fun pick(request: Int, vararg types: String) {
+    private fun pick(open: SettingsActivity.() -> Unit) {
         // What comes back is for this theme, even if the phone turns dark meanwhile.
         activity.pickedThemeSlot = activity.shownThemeSlot
-        activity.openFile(request, *types)
+        activity.open()
     }
 
     fun onPhotoPicked(uri: Uri) = with(activity) {

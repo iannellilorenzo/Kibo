@@ -114,9 +114,10 @@ one each sentence is in. It can also remember a language for each app.
   together in the order you tap them, or to pin, move or delete them at once. See them in a grid or in a list.
   Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
   pinned, such as an address or an email, and the suggestion bar offers all of it; give it a name, and typing the name is enough. Hold a text you just copied, in the bar,
-  to pin it or put it in a folder on the spot; or just select some, with no need to copy it. From any other app, share a text
-  or a link to Kibo and it is pinned where you say. Hold a pinned clip and drag
-  it to put them in the order you want, and pinned clips can stay forever, if you say so.
+  to pin it or put it in a folder on the spot; or just select some, with no need to copy it. From any other app, share a text,
+  a link or a picture to Kibo and it is pinned where you say. Hold a pinned clip and drag
+  it to put them in the order you want, and pinned clips can stay forever, if you say so: all of them, those in a folder,
+  or just one, which can also last an hour, a day or a week.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
 - **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
@@ -222,7 +223,8 @@ interface is in English and Italian.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
   recording is off until you turn it on. Clipboard folders and pinned clips stay forever only if you
   confirm it. Backups leave the clipboard out, except for the pinned
-  clips you tick one by one, and never include recorded swipes.
+  clips you tick one by one, and never include recorded swipes. With a password of yours,
+  the whole file is encrypted (AES-256-GCM).
 
 ## Install
 

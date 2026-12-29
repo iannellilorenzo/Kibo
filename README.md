@@ -48,8 +48,9 @@ Kibo knows where every key is, so it can tell a finger that slipped from a word 
 It restores accents and apostrophes, separates words that ran together, and uses the sentence to
 choose between close candidates.
 
-You keep the last word. Corrections are underlined, and a tap or a Backspace brings back what you
-typed. If you keep refusing a correction, Kibo stops making it. If you like, the names in your contacts are
+You keep the last word. Corrections are underlined, and a Backspace brings back what you typed. Later on, tap the
+word: a menu right there has what you typed, other words it may have been, and a way to add yours to the dictionary.
+If you keep refusing a correction, Kibo stops making it. If you like, the names in your contacts are
 suggested with their capital and never corrected. You can also use it as Android's
 spell checker, with the same dictionaries in every app.
 

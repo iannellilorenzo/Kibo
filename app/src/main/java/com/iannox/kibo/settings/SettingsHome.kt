@@ -180,7 +180,7 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
     })
 }
 
-/** Always at the bottom: a field to try the keyboard in, and a button that empties it. */
+/** Always at the bottom: a field to try the keyboard in, and a button that empties it, or puts the keyboard away once it is empty. */
 internal fun SettingsActivity.createTestFooter(): View {
     val ink = uiColor(R.color.key_text)
     val input = EditText(this).apply {
@@ -202,7 +202,11 @@ internal fun SettingsActivity.createTestFooter(): View {
         background = rippleBackground(24, uiColor(R.color.key_enter_bg))
         contentDescription = getString(R.string.clear)
         layoutParams = square(dp(48))
-        setOnClickListener { input.setText("") }
+        setOnClickListener {
+            if (input.text.isNotEmpty()) return@setOnClickListener input.setText("")
+            input.clearFocus()
+            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
+        }
     }
     return row {
         // A 1dp line above the bar: the surface below shows through the layer's top inset.

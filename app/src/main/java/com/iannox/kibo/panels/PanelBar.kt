@@ -11,7 +11,9 @@ import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.readableOn
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
@@ -27,7 +29,8 @@ internal fun PanelHost.panelBar(
     fun dp(value: Int) = context.dp(value)
     return context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
-        val abcColor = EmojiSettings.EMOJI_ABC_COLOR.get(context)
+        // The user's color, unless it would be lost on this theme.
+        val abcColor = EmojiSettings.EMOJI_ABC_COLOR.get(context).takeIf { contrast(it, opaque(palette.background)) >= 1.5f } ?: palette.keyEnterBg
         val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
         addView(context.textView("ABC", 13f, labelFont, abcInk) {
             setFittingTextSize(13f)

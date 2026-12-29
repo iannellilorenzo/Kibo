@@ -23,6 +23,7 @@ import com.iannox.kibo.keyboard.KeySpec
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.PanelSearch
+import com.iannox.kibo.panels.acrossButton
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelBar
 import com.iannox.kibo.panels.panelIcon
@@ -145,7 +146,9 @@ internal class StickersPanel(private val host: PanelHost) {
         val bar = bar ?: return
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
-            is Mode.Browsing -> found?.let { modeBar(title(it)) } ?: host.panelBar(folderTabs(), R.string.search_stickers, ::openSearch)
+            is Mode.Browsing -> found?.let { modeBar(title(it)) } ?: host.panelBar(
+                folderTabs(), R.string.search_stickers, ::openSearch, across = host.acrossButton(Panel.EMOJI, R.string.emoji, R.drawable.ic_key_emoji)
+            )
             is Mode.Drawing -> drawingBar()
             is Mode.Choosing -> chosenBar(mode.chosen)
             is Mode.PickingEmoji -> modeBar(title(context.getString(R.string.sticker_folder_emoji)))

@@ -238,6 +238,8 @@
     <string name="effect_inside_desc">They stop at its shape</string>
     <string name="emoji_mix">Combine two emoji</string>
     <string name="emoji_mix_desc">A button among the emoji puts two of them together into a sticker</string>
+    <string name="emoji_stickers_switch">From emoji to stickers in a tap</string>
+    <string name="emoji_stickers_switch_desc">A button in the emoji panel opens the stickers, and one among the stickers goes back to the emoji</string>
     <string name="emoji_mix_base">First emoji</string>
     <string name="emoji_mix_over">Second emoji</string>
     <string name="emoji_mix_smaller">Smaller</string>

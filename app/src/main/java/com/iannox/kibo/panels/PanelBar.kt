@@ -19,8 +19,10 @@ import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 
-/** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle] and backspace, where it [deletes]. */
-internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (() -> Unit)? = null, deletes: Boolean = true): View {
+/** The bar under a panel: back to the letters, the search if it has one, what goes in the [middle], a button to go [across] and backspace, where it [deletes]. */
+internal fun PanelHost.panelBar(
+    middle: View, searchName: Int = 0, openSearch: (() -> Unit)? = null, across: View? = null, deletes: Boolean = true
+): View {
     val context = view.context
     fun dp(value: Int) = context.dp(value)
     return context.row {
@@ -40,8 +42,15 @@ internal fun PanelHost.panelBar(middle: View, searchName: Int = 0, openSearch: (
             }, LayoutParams(dp(40), MATCH))
         }
         addView(middle, stretched(MATCH))
+        if (across != null) addView(across, LayoutParams(dp(40), MATCH))
         if (deletes) addView(panelBackspace(), LayoutParams(dp(56), MATCH).apply { marginStart = dp(4) })
     }
+}
+
+/** From the emoji to the stickers or back, unless the user wants no such button. */
+internal fun PanelHost.acrossButton(to: Panel, name: Int, icon: Int): View? {
+    if (!EmojiSettings.EMOJI_STICKERS_SWITCH.get(view.context)) return null
+    return view.context.panelIcon(icon, name, palette.barText).apply { setOnClickListener { tapTo(to) } }
 }
 
 private fun PanelHost.panelBackspace() =

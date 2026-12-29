@@ -22,6 +22,7 @@ import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.PanelSearch
 import com.iannox.kibo.panels.SectionTabs
+import com.iannox.kibo.panels.acrossButton
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelBar
 import com.iannox.kibo.panels.panelIcon
@@ -36,6 +37,7 @@ import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.wrapped
 import com.iannox.kibo.words.LanguageSettings
 
 /**
@@ -104,7 +106,13 @@ internal class EmojiPanel(private val host: PanelHost) {
             onLongPressEnd = { host.tooltip.hideSoon() }
         }
         val (scroller, tabs) = scrolled(grid, sections)
-        if (EmojiSettings.EMOJI_MIX.get(context)) scroller.addToHeader(createMixButton())
+        scroller.addToHeader(context.row {
+            host.acrossButton(Panel.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers)?.let {
+                it.background = context.roundedBox(palette.keyBg, 14)
+                addView(it, LayoutParams(dp(44), MATCH))
+            }
+            if (EmojiSettings.EMOJI_MIX.get(context)) addView(createMixButton(), wrapped(MATCH).apply { marginStart = dp(6) })
+        })
         return context.column {
             if (EmojiSettings.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
             addView(scroller, LayoutParams(MATCH, 0, 1f))
@@ -131,8 +139,8 @@ internal class EmojiPanel(private val host: PanelHost) {
     }
 
     /** On the line of the first title, which is short, and away with it: the tabs under the grid have no room to spare. */
-    private fun ScrollView.addToHeader(button: View) {
-        (getChildAt(0) as FrameLayout).addView(button, FrameLayout.LayoutParams(WRAP, dp(28), Gravity.TOP or Gravity.END).apply { marginEnd = dp(8) })
+    private fun ScrollView.addToHeader(buttons: View) {
+        (getChildAt(0) as FrameLayout).addView(buttons, FrameLayout.LayoutParams(WRAP, dp(28), Gravity.TOP or Gravity.END).apply { marginEnd = dp(8) })
     }
 
     private fun createMixButton() = context.row {

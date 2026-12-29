@@ -46,6 +46,9 @@ internal object EmojiSettings : SettingsArea() {
     /** Whether two emoji can be put together into a sticker, on an [EmojiMixer]. */
     val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.EMOJI)
 
+    /** Whether the emoji and the stickers each have a button that opens the other. */
+    val EMOJI_STICKERS_SWITCH = bool("emoji_stickers_switch", true, SettingsGroup.EMOJI)
+
     /** Skin tone of emoji none was picked for: 0 for the default yellow, 1 (light) to 5 (dark). */
     val EMOJI_DEFAULT_TONE = int("emoji_default_tone", 0, 0..5, SettingsGroup.EMOJI)
 

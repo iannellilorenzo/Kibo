@@ -9,13 +9,14 @@ import android.widget.SeekBar
 import com.iannox.kibo.R
 import com.iannox.kibo.prefs.IntValue
 
-/** The same, whose value can not be typed unless [onType] asks for it. */
+/** The value can not be typed unless [onType] asks for it. [follow] is given what shows it again, for a [setting] that changes elsewhere too. */
 internal fun Context.slider(
     title: Int,
     subtitle: Int,
     setting: IntValue,
     step: Int,
     display: (Int) -> String,
+    follow: (() -> Unit) -> Unit = {},
     onType: ((current: Int, update: (Int) -> Unit) -> Unit)? = null
 ): LinearLayout {
     var current = setting.get(this)
@@ -29,14 +30,20 @@ internal fun Context.slider(
         progress = (current - setting.min) / step
     }
 
+    fun show(changed: Int) {
+        current = changed
+        value.text = display(current)
+        seekBar.progress = (current - setting.min) / step
+    }
+
     fun update(wanted: Int) {
         val clamped = wanted.coerceIn(setting.min, setting.max)
         if (clamped == current) return
-        current = clamped
-        value.text = display(current)
-        seekBar.progress = (current - setting.min) / step
+        show(clamped)
         setting.set(this, current)
     }
+
+    follow { setting.get(this).let { if (it != current) show(it) } }
 
     if (onType != null) value.setOnClickListener { onType(current, ::update) }
     seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

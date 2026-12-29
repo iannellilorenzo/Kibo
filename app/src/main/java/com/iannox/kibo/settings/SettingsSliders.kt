@@ -26,7 +26,7 @@ internal fun SettingsActivity.sliderRow(
     unit: String,
     step: Int = 1,
     display: (Int) -> String = { "$it $unit" }
-): LinearLayout = slider(title, subtitle, setting, step, display) { current, update ->
+): LinearLayout = slider(title, subtitle, setting, step, display, follow = { settingRowRefreshers += it }) { current, update ->
     NumberPrompt(this, setting, step, unit, update).show(getString(title), current)
 }
 

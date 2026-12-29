@@ -93,6 +93,15 @@
             android:theme="@style/Theme.Kibo.OverApp" />
 
         <activity
+            android:name=".clipboard.ClipNameActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Kibo.OverApp" />
+
+        <activity
             android:name=".clipboard.ClipEditActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:directBootAware="true"

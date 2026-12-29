@@ -14,9 +14,8 @@ import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.Thumbnails
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.roundedBox
-import com.iannox.kibo.ui.row
-import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 
 /** What a clip is, on its card. */
@@ -42,7 +41,7 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(4), dp(4), 0) })
         val expiry = timeLeft(context, clip)
-        addView(look.boldText(if (clip.pinned) "📌 $expiry" else expiry, 10f).apply {
+        addView(look.boldText(expiry, 10f).apply {
             background = context.roundedBox(palette.popupBg, 6)
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {
@@ -50,27 +49,33 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
         })
     }
 
-    fun text(clip: ClipboardHistory.Entry, maxLines: Int): View = context.textView(clip.text, 13.5f, color = palette.keyText) {
-        this.maxLines = maxLines
+    /** What the user calls it, over what it says. */
+    fun name(name: String): View = look.boldText(name, 13f).apply {
+        maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    fun footer(clip: ClipboardHistory.Entry, folder: ClipFolder?): View = context.row {
-        // In its folder the name would only be repeated.
-        val pinned = clip.pinned && folder == null
-        addView(look.boldText(if (pinned) context.getString(R.string.pinned) else "", 10.5f).apply { alpha = 0.75f }, stretched())
-        addView(look.boldText(timeLeft(context, clip), 10.5f).apply { alpha = 0.55f })
+    fun text(clip: ClipboardHistory.Entry, maxLines: Int): View = context.textView(clip.text, 13.5f, color = palette.keyText) {
+        this.maxLines = maxLines
+        ellipsize = TextUtils.TruncateAt.END
+        if (clip.name != null) alpha = 0.75f
     }
 
-    /** Which one it is of those picked. */
-    fun place(number: Int): View = look.boldText("$number", 13f).apply {
+    fun time(clip: ClipboardHistory.Entry): View = look.boldText(timeLeft(context, clip), 10.5f).apply {
+        gravity = Gravity.END
+        alpha = 0.5f
+        if (ClipboardHistory.isForever(context, clip)) contentDescription = context.getString(R.string.clip_forever)
+    }
+
+    /** Which one it is of those picked, or null for one that can be. */
+    fun place(number: Int?): View = look.boldText(number?.toString().orEmpty(), 12f).apply {
         gravity = Gravity.CENTER
         setTextColor(palette.keyEnterText)
-        background = context.roundedBox(palette.keyEnterBg, 12)
+        background = if (number != null) oval(palette.keyEnterBg) else oval(palette.background).apply { setStroke(dp(2), palette.keyEnterBg) }
     }
 
     private fun timeLeft(context: Context, clip: ClipboardHistory.Entry): String {
-        val expiresAt = ClipboardHistory.expiresAt(context, clip) ?: return context.getString(R.string.clip_forever)
+        val expiresAt = ClipboardHistory.expiresAt(context, clip) ?: return "∞"
         return timeLeft(expiresAt - System.currentTimeMillis())
     }
 

@@ -112,11 +112,12 @@ internal object ClipSearch {
 
     private fun words(query: String) = SearchQuery.fold(query).split(' ').filter { it.isNotEmpty() }
 
-    /** The texts among [clips] with every word of [query] in them; all of them for an empty one. */
+    /** The texts among [clips] with every word of [query] in them or in their names, and the pictures called so; all of the texts for an empty one. */
     fun find(clips: List<ClipboardHistory.Entry>, query: String): List<ClipboardHistory.Entry> {
         val words = words(query)
         return clips.filter { clip ->
-            !clip.isImage && SearchQuery.fold(clip.text).let { text -> words.all { it in text } }
+            if (clip.isImage && clip.name == null) return@filter false
+            SearchQuery.fold("${clip.name.orEmpty()} ${clip.text}").let { text -> words.all { it in text } }
         }
     }
 

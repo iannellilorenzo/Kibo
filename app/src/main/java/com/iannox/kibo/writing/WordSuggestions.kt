@@ -203,7 +203,7 @@ internal class WordSuggestions(
         val least = ClipboardSettings.CLIP_COMPLETION.get(context)
         if (least == 0 || field.kind == FieldKind.PASSWORD) return emptyList()
         // In the middle of a word nothing is being started. Asked last, for it asks the app.
-        return ClipCompletion.of(before, ClipboardHistory.pinnedTexts(context), least)
+        return ClipCompletion.of(before, ClipboardHistory.pinnedClips(context), least, ClipboardSettings.CLIP_NAMES.get(context))
             .takeUnless { it.isNotEmpty() && textAfter().firstOrNull()?.isLetterOrDigit() == true }.orEmpty()
     }
 

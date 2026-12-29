@@ -85,7 +85,6 @@
     <string name="app_language_system">System</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_settings">Settings</string>
-    <string name="clipboard_header">CLIPBOARD • TAP PASTE • SWIPE DEL • HOLD MORE</string>
     <string name="recent_color">Recent color %1$s</string>
     <string name="new_color">New color %1$s</string>
     <string name="emoji_smileys">Smileys &amp; people</string>
@@ -271,11 +270,34 @@
     <string name="clip_folder_forever_message">What you put in this folder stays on this phone until you delete it, and whoever uses your keyboard can read it. Leave out passwords and card PINs.\n\nBackups do not include it: on another phone you will have to copy it again.</string>
     <string name="clip_forever">Forever</string>
     <string name="clip_forever_delete">Kept forever: delete it?</string>
+    <string name="clip_forever_delete_picked">Some are kept forever. Delete them too?</string>
+    <string name="clips_pinned">Pinned</string>
+    <string name="clips_copied">Copied</string>
+    <string name="clip_pick_several">Pick several clips</string>
+    <string name="clip_pick_several_desc">Tap the clips to paste, pin, move or delete</string>
+    <string name="clip_pick_all">All</string>
+    <string name="clip_pick_none">None</string>
+    <string name="clipboard_hint">Tap to paste · Swipe to delete · Hold for more</string>
+    <string name="clip_name">Name</string>
+    <string name="clip_name_title">Name this clip</string>
+    <string name="clip_name_hint">IBAN, home, office…</string>
+    <string name="clip_names">Call them by name</string>
+    <string name="clip_names_desc">Type the name you gave a pinned clip and the bar offers what it says. Hold a pinned clip and tap Name to give it one</string>
+    <string name="section_clip_panel">The panel</string>
+    <string name="clip_view">Show clips</string>
+    <string name="clip_view_desc">A grid holds more at once, a list more of each</string>
+    <string name="clip_view_grid">In a grid</string>
+    <string name="clip_view_list">In a list</string>
+    <string name="clip_copied_first">Copied clips first</string>
+    <string name="clip_copied_first_desc">Above the pinned ones, among the recent clips</string>
+    <string name="clip_opens">Open the clipboard on</string>
+    <string name="clip_opens_desc">Hold a folder in the panel and drag it to change their order</string>
+    <string name="clip_opens_recent">Recent</string>
+    <string name="clip_opens_last">The last one open</string>
+    <string name="clip_opens_first">The first folder</string>
     <string name="clip_pinned_forever">Keep pinned clips forever</string>
     <string name="clip_pinned_forever_desc">In a folder or not, what you pin stays until you delete it, and does not count in the history limit</string>
     <string name="clip_pinned_forever_message">What you pin stays on the phone until you delete it, and whoever uses your keyboard can read it. Better not to pin passwords or PINs.\n\nBackups do not include it.</string>
-    <string name="clip_paste_several">Pick several, to paste or join</string>
-    <string name="clip_paste_several_desc">TAP TEXTS TO PASTE TOGETHER, OR PICTURES TO JOIN</string>
     <string name="clip_joint">Between texts pasted together</string>
     <string name="clip_joint_desc">What goes between one and the next</string>
     <string name="clip_joint_line">New line</string>
@@ -289,9 +311,13 @@
         <item quantity="one">Bring back %d deleted sticker</item>
         <item quantity="other">Bring back %d deleted stickers</item>
     </plurals>
-    <plurals name="clips_undo_delete">
-        <item quantity="one">Bring back %d deleted clip</item>
-        <item quantity="other">Bring back %d deleted clips</item>
+    <plurals name="clips_count">
+        <item quantity="one">%d clip</item>
+        <item quantity="other">%d clips</item>
+    </plurals>
+    <plurals name="clips_deleted">
+        <item quantity="one">%d clip deleted</item>
+        <item quantity="other">%d clips deleted</item>
     </plurals>
     <string name="tool_trackpad">Move the cursor on all the keys</string>
     <string name="tool_new_line">New line, even where Enter sends</string>
@@ -828,7 +854,6 @@
     <string name="search_clipboard">Search clipboard</string>
     <string name="back_to_clipboard">Back to the clipboard</string>
     <string name="no_clip_found">Nothing found</string>
-    <string name="pinned">📌 Pinned</string>
     <string name="unpin">Unpin</string>
     <string name="pin">Pin</string>
     <string name="del">Del</string>

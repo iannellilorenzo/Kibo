@@ -6,22 +6,24 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.EditClip
-import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
 import com.iannox.kibo.keyboard.Start
 import com.iannox.kibo.panels.PanelHost
+import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.pictures.RetouchActivity
 import com.iannox.kibo.pictures.RetouchDrafts
+import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
-import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.textView
 
-/** What can be done with a clip held, on its card. */
+/** What can be done with a clip held, below its card. */
 internal class ClipCardMenu(private val host: PanelHost, private val look: ClipLook, private val actions: Actions) {
     /** What an open card asks. */
     enum class Question { WHAT_TO_DO, WHICH_FOLDER, WHETHER_TO_DELETE }
@@ -31,7 +33,7 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         fun close()
         /** Closes the card, and shows what [change] did to the clips. */
         fun change(change: () -> Unit)
-        fun askFolder(folder: Int, clip: Long?)
+        fun askFolder(folder: Int, clips: List<Long>)
         fun pin(clip: Long)
         fun delete(clip: Long)
     }
@@ -40,43 +42,53 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
     private val palette get() = host.palette
     private fun dp(value: Int) = context.dp(value)
 
-    /** [clip] is in [folder], of the [folders] there are. */
-    fun create(question: Question, clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>): View = when (question) {
-        Question.WHAT_TO_DO -> createActions(clip, folder)
+    /** [clip] is in [folder], of the [folders] there are; [pieces] are what else can be pasted of it. */
+    fun create(question: Question, clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>, pieces: List<View>): View = when (question) {
+        Question.WHAT_TO_DO -> createActions(clip, folder, pieces)
         Question.WHICH_FOLDER -> createFolders(clip, folder, folders)
         Question.WHETHER_TO_DELETE -> createDeletion(clip)
     }.apply {
+        background = context.roundedBox(palette.keyBg, 14).apply { setStroke(dp(2), palette.keyEnterBg) }
+        setPadding(dp(8), dp(8), dp(8), dp(8))
         // A finger that lands between two buttons would paste the clip.
         isClickable = true
     }
 
-    private fun createActions(clip: ClipboardHistory.Entry, folder: ClipFolder?) = context.column {
-        for (action in ClipAction.offered(context, clip.code ?: clip.text, clip.createdAtMs)) {
-            addView(createAction(action), fullWidth(dp(32)).apply { bottomMargin = dp(4) })
-        }
-        clip.imageFileName?.takeIf { RetouchDrafts.has(context, it) }?.let { addView(createDraft(it), fullWidth().apply { bottomMargin = dp(4) }) }
+    private fun createActions(clip: ClipboardHistory.Entry, folder: ClipFolder?, pieces: List<View>) = context.column {
+        fun add(row: View, heightDp: Int) = addView(row, fullWidth(dp(heightDp)).apply { bottomMargin = dp(6) })
+        // Its card cuts a longer one short.
+        if (clip.text.length > SHOWN_WHOLE || '\n' in clip.text) addView(context.textView(clip.text, 14f, color = palette.keyText) {
+            maxLines = 8
+            ellipsize = TextUtils.TruncateAt.END
+        }, fullWidth().apply { setMargins(dp(4), 0, dp(4), dp(8)) })
+        val offered = ClipAction.offered(context, clip.code ?: clip.text, clip.createdAtMs).map(::createAction) + pieces
+        if (offered.isNotEmpty()) add(look.strip(offered), 34)
+        clip.imageFileName?.takeIf { RetouchDrafts.has(context, it) }?.let { add(createDraft(it), 34) }
         addView(context.row {
+            fun tool(icon: Int, name: Int, onClick: () -> Unit) =
+                addView(look.tool(icon, name, onClick = onClick), stretched(MATCH).apply { setMargins(dp(2), 0, dp(2), 0) })
             // Out of its folder, a clip is among the others again: too much for a button that says nothing of it.
-            if (folder == null) addView(look.cardButton(context.getString(if (clip.pinned) R.string.unpin else R.string.pin), STYLE_ENTER) {
-                actions.change { actions.pin(clip.id) }
-            }, stretched(dp(30)).apply { marginEnd = dp(4) })
-            addView(look.cardButton(context.getString(R.string.del)) {
+            if (folder == null) tool(R.drawable.ic_clip_pin, if (clip.pinned) R.string.unpin else R.string.pin) { actions.change { actions.pin(clip.id) } }
+            if (clip.pinned) tool(R.drawable.ic_clip_name, R.string.clip_name) {
+                actions.close()
+                ClipNameActivity.open(context, clip.id)
+            }
+            editOf(clip)?.let { (icon, name, edit) -> tool(icon, name, edit) }
+            tool(R.drawable.ic_clip_folder, R.string.clip_folder) { actions.ask(clip, Question.WHICH_FOLDER) }
+            tool(R.drawable.ic_clip_delete, R.string.del) {
                 if (ClipboardHistory.isForever(context, clip)) actions.ask(clip, Question.WHETHER_TO_DELETE) else actions.change { actions.delete(clip.id) }
-            }, stretched(dp(30)).apply { marginEnd = dp(4) })
-            addView(look.button("✕", STYLE_ACTION, 11.5f, 8, actions::close).apply {
-                contentDescription = context.getString(R.string.dismiss)
-            }, square(dp(30)))
-        })
-        addView(context.row {
-            createEdit(clip)?.let { addView(it, stretched(dp(30)).apply { marginEnd = dp(4) }) }
-            addView(look.cardButton(context.getString(R.string.clip_folder)) { actions.ask(clip, Question.WHICH_FOLDER) }, stretched(dp(30)))
-        }, fullWidth().apply { topMargin = dp(4) })
+            }
+            tool(R.drawable.ic_set_close, R.string.dismiss, actions::close)
+        }, fullWidth(dp(44)))
     }
 
     private fun createAction(action: ClipAction): View {
         lateinit var button: View
         button = look.cardButton(context.getString(action.kind.label, action.moment(context)), STYLE_NORMAL) { start(action, button) }.apply {
-            background = context.roundedBox(palette.background, 12)
+            background = context.roundedBox(palette.keyEnterBg, 12)
+            setTextColor(palette.keyEnterText)
+            setPadding(dp(12), 0, dp(12), 0)
+            maxWidth = dp(240)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -96,9 +108,11 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
         }, stretched(dp(32)))
     }
 
-    private fun createEdit(clip: ClipboardHistory.Entry): View? = when {
-        clip.imageFileName != null -> if (RetouchDrafts.has(context, clip.imageFileName)) null else look.cardButton(context.getString(R.string.retouch)) { retouch(clip.imageFileName) }
-        ClipboardSettings.CLIP_EDIT.get(context) -> look.cardButton(context.getString(R.string.clip_edit)) {
+    /** The icon, the name and what it does. */
+    private fun editOf(clip: ClipboardHistory.Entry): Triple<Int, Int, () -> Unit>? = when {
+        clip.imageFileName != null ->
+            if (RetouchDrafts.has(context, clip.imageFileName)) null else Triple(R.drawable.ic_sticker_edit, R.string.retouch) { retouch(clip.imageFileName) }
+        ClipboardSettings.CLIP_EDIT.get(context) -> Triple(R.drawable.ic_clip_edit, R.string.clip_edit) {
             if (host.perform(EditClip(clip.id, clip.text))) actions.close()
         }
         else -> null
@@ -115,24 +129,30 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
     }
 
     private fun createFolders(clip: ClipboardHistory.Entry, folder: ClipFolder?, folders: List<ClipFolder>) = context.column {
-        fun add(choice: View) = addView(choice, fullWidth(dp(32)).apply { topMargin = dp(4) })
         fun move(to: Int) = actions.change { ClipboardHistory.move(context, clip.id, to) }
-        for (one in folders) if (one.id != clip.folder) add(look.folderName(one.name, one.color).apply {
-            background = host.keyBackground(STYLE_NORMAL)
-            setOnClickListener { move(one.id) }
-        })
-        if (folder != null) add(look.cardButton(context.getString(R.string.clip_folder_leave)) { move(ClipFolders.NONE) })
-        add(look.cardButton(context.getString(R.string.clip_folder_new), STYLE_ENTER) { actions.askFolder(ClipFolders.NONE, clip.id) })
-        add(look.cardButton(context.getString(R.string.cancel)) { actions.ask(clip, Question.WHAT_TO_DO) })
+        val places = buildList {
+            for (one in folders) if (one.id != clip.folder) add(look.folderName(one.name, one.color).apply {
+                background = context.roundedBox(palette.keyActionBg, 12)
+                onTap(host) { move(one.id) }
+            })
+            if (folder != null) add(look.cardButton(context.getString(R.string.clip_folder_leave)) { move(ClipFolders.NONE) })
+            add(look.cardButton(context.getString(R.string.clip_folder_new), STYLE_ENTER) { actions.askFolder(ClipFolders.NONE, listOf(clip.id)) })
+            add(look.cardButton(context.getString(R.string.cancel)) { actions.ask(clip, Question.WHAT_TO_DO) })
+        }
+        context.evenRows(places, perRow = 2, heightDp = 36).forEach(::addView)
     }
 
     private fun createDeletion(clip: ClipboardHistory.Entry) = context.column {
-        addView(look.boldText(context.getString(R.string.clip_forever_delete), 12f))
+        addView(look.boldText(context.getString(R.string.clip_forever_delete), 13f))
         addView(context.row {
             addView(look.cardButton(context.getString(R.string.del), STYLE_ENTER) {
                 actions.change { actions.delete(clip.id) }
-            }, stretched(dp(30)).apply { marginEnd = dp(4) })
-            addView(look.cardButton(context.getString(R.string.cancel), onClick = actions::close), stretched(dp(30)))
-        }, fullWidth().apply { topMargin = dp(6) })
+            }, stretched(dp(36)).apply { marginEnd = dp(6) })
+            addView(look.cardButton(context.getString(R.string.cancel), onClick = actions::close), stretched(dp(36)))
+        }, fullWidth().apply { topMargin = dp(8) })
+    }
+
+    private companion object {
+        const val SHOWN_WHOLE = 60
     }
 }

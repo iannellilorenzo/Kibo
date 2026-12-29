@@ -88,7 +88,7 @@ internal class EditorCommands(
     private fun complete(ic: InputConnection, clip: ClipCompletion): Boolean {
         // The app may have changed it since it was offered.
         val typed = ic.getTextBeforeCursor(clip.typed, 0)?.toString()
-        if (!clip.text.take(clip.typed).equals(typed, ignoreCase = true)) return false
+        if (!clip.follows(typed)) return false
         ic.beginBatchEdit()
         ic.deleteSurroundingText(clip.typed, 0)
         paste(ic, ClipboardSettings.cleanLinks(context, clip.text))

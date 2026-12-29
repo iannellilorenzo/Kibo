@@ -2,11 +2,13 @@ package com.iannox.kibo.clipboard
 
 import android.content.Intent
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.iannox.kibo.R
@@ -23,7 +25,10 @@ import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.tapTo
 import com.iannox.kibo.pictures.JoinActivity
 import com.iannox.kibo.prefs.Incognito
+import com.iannox.kibo.ui.CardDrag
+import com.iannox.kibo.ui.CardGestures
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
@@ -64,16 +69,21 @@ internal class ClipboardPanel(
     private var list: LinearLayout? = null
 
     private var top: ClipPanelTop? = null
-    private var folder = ClipFolders.NONE
+    private var notice: ClipPanelNotice? = null
+    /** Null while the panel is closed. */
+    private var folder: Int? = null
     private var folders = emptyList<ClipFolder>()
 
     /** Null while a tap pastes a clip. */
     private var picking: ClipPicking? = null
-    /** Whether it waits for an answer before it deletes them all. */
-    private var clearing = false
+    /** Whether it is being asked which folder the picked ones go to. */
+    private var choosesFolder = false
+    /** What waits for an answer before it deletes. */
+    private var asked: Deletion? = null
+    private enum class Deletion { ALL_COPIED, PICKED }
 
     /** Null while the pinned clips can not be moved. */
-    private var drag: ClipDrag? = null
+    private var drag: CardDrag<Long>? = null
 
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
@@ -90,7 +100,7 @@ internal class ClipboardPanel(
 
     private val forgetDeleted = Runnable {
         store.forgetDeleted()
-        showTop()
+        showNotice()
     }
 
     /** Stops the countdown; the list stays, so a refresh from the service still lands. */
@@ -99,9 +109,10 @@ internal class ClipboardPanel(
     /** Off screen: the next opening starts with every card collapsed. */
     fun onClosed() {
         collapse()
-        folder = ClipFolders.NONE
+        folder = null
         picking = null
-        clearing = false
+        choosesFolder = false
+        asked = null
         pieces.clear()
         handler.removeCallbacks(forgetDeleted)
         store.forgetDeleted()
@@ -122,15 +133,20 @@ internal class ClipboardPanel(
         stopTicker()
         list = null
         top = null
+        notice = null
     }
 
     fun build(totalHeightPx: Int): View {
         val clips = context.column()
         val top = ClipPanelTop(host, look, this)
+        val notice = ClipPanelNotice(host, look)
         list = clips
         this.top = top
+        this.notice = notice
         folders = ClipFolders.all(context)
+        if (folder == null) folder = ClipFolders.first(context)
         showTop()
+        showNotice()
         populate(clips)
         stopTicker()
         handler.postDelayed(expiryTicker, TICK_MS)
@@ -138,20 +154,73 @@ internal class ClipboardPanel(
             layoutParams = fullWidth(totalHeightPx)
             setPadding(dp(4), dp(4), dp(4), dp(4))
             addView(top.view)
-            addView(ScrollView(context).apply { addView(clips) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(FrameLayout(context).apply {
+                addView(ScrollView(context).apply { addView(clips) }, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(notice.view, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         }
     }
 
     private fun showTop() {
-        top?.show(folder, folders, picking, store.restorable, clearing)
+        val top = top ?: return
+        picking?.let { top.showPicking(it, folders, choosesFolder) } ?: top.showFolders(folder ?: ClipFolders.NONE, folders)
+    }
+
+    private fun showNotice() {
+        val notice = notice ?: return
+        val deleted = store.restorable
+        when {
+            asked == Deletion.ALL_COPIED -> notice.show(context.getString(R.string.clip_clear_question), R.string.clear, ::clear, ::stopAsking)
+            asked == Deletion.PICKED -> notice.show(context.getString(R.string.clip_forever_delete_picked), R.string.del, ::deletePicked, ::stopAsking)
+            deleted > 0 -> notice.show(context.resources.getQuantityString(R.plurals.clips_deleted, deleted, deleted), R.string.undo, ::undoDelete) {
+                handler.removeCallbacks(forgetDeleted)
+                forgetDeleted.run()
+            }
+            else -> notice.hide()
+        }
+    }
+
+    private fun stopAsking() {
+        asked = null
+        showNotice()
     }
 
     override fun pick(several: Boolean) {
-        if (several) collapse()
-        clearing = false
+        collapse()
+        asked = null
+        choosesFolder = false
         picking = if (several) ClipPicking() else null
         showTop()
+        showNotice()
         refresh()
+    }
+
+    override fun chooseFolder(on: Boolean) {
+        choosesFolder = on
+        showTop()
+    }
+
+    /** Does [change] to the clips picked, and is done with them. */
+    private fun changePicked(change: (picked: ClipPicking) -> Unit) {
+        val picked = picking ?: return
+        change(picked)
+        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        pick(several = false)
+    }
+
+    override fun pinPicked() = changePicked { picked ->
+        // The others are where the user put them.
+        ClipboardHistory.moveAll(context, picked.clips.filter { !it.pinned }.map { it.id }, ClipFolders.NONE)
+    }
+
+    override fun movePicked(folder: Int) = changePicked { ClipboardHistory.moveAll(context, it.ids, folder) }
+
+    override fun deletePicked() {
+        if (asked == null && picking?.clips.orEmpty().any { ClipboardHistory.isForever(context, it) }) {
+            asked = Deletion.PICKED
+            return showNotice()
+        }
+        changePicked { picked -> picked.ids.forEach(::delete) }
     }
 
     override fun search() {
@@ -159,37 +228,37 @@ internal class ClipboardPanel(
         host.switchTo(Panel.CLIPBOARD_SEARCH)
     }
 
-    override fun clear(asked: Boolean) {
-        clearing = !asked && ClipboardSettings.CLIP_CLEAR_CONFIRM.get(context) && saved().any { !it.pinned }
-        if (clearing) return showTop()
+    /** Deletes all that is not pinned, once the user said yes. */
+    private fun clear() {
+        if (asked == null && ClipboardSettings.CLIP_CLEAR_CONFIRM.get(context)) {
+            asked = Deletion.ALL_COPIED
+            return showNotice()
+        }
+        asked = null
         change {
             store.clearUnpinned()
             offerUndo()
         }
     }
 
-    override fun keepAll() {
-        clearing = false
-        showTop()
-    }
-
     /** Whatever else is deleted meanwhile comes back with it, and gives more time. */
     private fun offerUndo() {
         handler.removeCallbacks(forgetDeleted)
         handler.postDelayed(forgetDeleted, ClipboardSettings.CLIP_UNDO_SECONDS.get(context) * 1000L)
-        showTop()
+        showNotice()
     }
 
-    override fun undoDelete() {
+    private fun undoDelete() {
         handler.removeCallbacks(forgetDeleted)
         change(store::restoreDeleted)
-        showTop()
+        showNotice()
     }
 
     override fun open(folder: Int) {
         collapse()
-        clearing = false
+        stopAsking()
         this.folder = folder
+        ClipFolders.onOpened(context, folder)
         showTop()
         refresh()
     }
@@ -201,8 +270,15 @@ internal class ClipboardPanel(
         offerUndo()
     }
 
-    /** Asks what [folder] is like, or a new one that [clip] goes in. */
-    override fun askFolder(folder: Int, clip: Long?) = ClipFolderActivity.open(context, folder, clip)
+    override fun askFolder(folder: Int, clips: List<Long>) {
+        if (picking != null) pick(several = false)
+        ClipFolderActivity.open(context, folder, clips)
+    }
+
+    override fun arrangeFolders(folders: List<Int>) {
+        ClipFolders.arrange(context, folders)
+        refresh()
+    }
 
     fun refresh() {
         search.refresh()
@@ -214,7 +290,7 @@ internal class ClipboardPanel(
         val now = ClipFolders.all(context)
         if (now != folders) {
             folders = now
-            if (now.none { it.id == folder }) folder = ClipFolders.NONE
+            if (folder != null && now.none { it.id == folder }) folder = ClipFolders.NONE
             showTop()
         }
         populate(list)
@@ -258,21 +334,72 @@ internal class ClipboardPanel(
 
     private fun populate(clips: LinearLayout) {
         clips.removeAllViews()
-        if (folder == ClipFolders.NONE && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())
+        val inFolder = folders.find { it.id == folder }
+        if (inFolder == null && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())
 
-        val entries = saved().filter { (folderOf(it)?.id ?: ClipFolders.NONE) == folder }
-        if (entries.isEmpty()) clips.addView(createEmptyLabel())
+        val all = saved()
+        picking?.let {
+            it.keepOnly(all)
+            showTop()
+        }
+        val entries = all.filter { folderOf(it) == inFolder }
         val moves = picking == null && ClipboardSettings.CLIP_DRAG.get(context) && entries.count { it.pinned } > 1
-        drag = if (moves) ClipDrag(clips, ::arrange) else null
-        for (pair in entries.chunked(2)) {
+        drag = if (moves) CardDrag(clips, onMoved = ::arrange) else null
+        if (inFolder != null) {
+            val count = context.resources.getQuantityString(R.plurals.clips_count, entries.size, entries.size)
+            val title = if (inFolder.keepsForever) "$count · ${context.getString(R.string.clip_forever)}" else count
+            addSection(clips, title, entries, R.string.clip_folder_change) { askFolder(inFolder.id) }
+        } else {
+            val (pinned, copied) = entries.partition { it.pinned }
+            val first = ClipboardSettings.CLIP_COPIED_FIRST.get(context)
+            fun addCopied() {
+                if (copied.isNotEmpty()) addSection(clips, context.getString(R.string.clips_copied), copied, R.string.clear, ::clear)
+            }
+            if (first) addCopied()
+            if (pinned.isNotEmpty()) addSection(clips, context.getString(R.string.clips_pinned), pinned)
+            if (!first) addCopied()
+        }
+        if (entries.isEmpty()) clips.addView(createEmptyLabel())
+        else if (picking == null) clips.addView(hint(R.string.clipboard_hint, topDp = 6))
+    }
+
+    private fun addSection(clips: LinearLayout, title: String, entries: List<ClipboardHistory.Entry>, action: Int? = null, onAction: () -> Unit = {}) {
+        val picking = picking
+        clips.addView(context.row {
+            addView(look.boldText(title, 12.5f).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(palette.barText)
+                alpha = 0.75f
+                isAccessibilityHeading = true
+            }, stretched(MATCH).apply { marginStart = dp(6) })
+            val button = when {
+                picking != null && entries.isNotEmpty() -> look.button(context.getString(if (picking.hasAll(entries)) R.string.clip_pick_none else R.string.clip_pick_all), STYLE_ACTION, 12f, 12) {
+                    picking.toggleAll(entries)
+                    refresh()
+                }
+                picking == null && action != null -> look.button(context.getString(action), STYLE_ACTION, 12f, 12, onAction)
+                else -> return@row
+            }
+            addView(button, wrapped(dp(28)))
+        }, fullWidth(dp(28)).apply { setMargins(0, dp(2), 0, dp(6)) })
+
+        val columns = columns()
+        for (some in entries.chunked(columns)) {
             clips.addView(LinearLayout(context).apply {
+                isBaselineAligned = false
                 layoutParams = fullWidth().apply { bottomMargin = dp(6) }
-                addView(createCard(pair[0]), stretched().apply { marginEnd = dp(3) })
-                // An odd clip out keeps to its half of the row.
-                addView(pair.getOrNull(1)?.let(::createCard) ?: View(context), stretched().apply { marginStart = dp(3) })
+                // Clips out of a full row keep to their part of it.
+                for (i in 0 until columns) {
+                    addView(some.getOrNull(i)?.let(::createCard) ?: View(context), stretched(MATCH).apply { if (i > 0) marginStart = dp(6) })
+                }
             })
+            some.find { it.id == expandedId && picking == null }?.let { clips.addView(createMenu(it).also(::showOnce), fullWidth().apply { bottomMargin = dp(6) }) }
         }
     }
+
+    private val isList get() = ClipboardSettings.CLIP_VIEW.get(context) == ClipboardSettings.VIEW_LIST
+
+    private fun columns() = if (isList) 1 else (host.view.width / dp(COLUMN_DP)).coerceIn(2, 4)
 
     private fun arrange(clips: List<Long>) {
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -287,7 +414,7 @@ internal class ClipboardPanel(
     private fun addResults(results: LinearLayout, query: String) {
         val found = ClipSearch.find(saved(), query)
         for (entry in found) {
-            results.addView(look.piece(ClipSearch.excerpt(entry.text, query), palette.keyBg).apply {
+            results.addView(look.piece(listOfNotNull(entry.name, ClipSearch.excerpt(entry.text, query).ifEmpty { null }).joinToString(": "), palette.keyBg).apply {
                 maxWidth = dp(220)
                 gravity = Gravity.CENTER_VERTICAL
                 contentDescription = context.getString(R.string.paste_copied, text)
@@ -313,17 +440,19 @@ internal class ClipboardPanel(
         }.apply { contentDescription = context.getString(R.string.no_screenshots) }, LinearLayout.LayoutParams(dp(40), MATCH))
     }
 
-    private fun createEmptyLabel(): View {
-        val reason = when {
+    private fun createEmptyLabel(): View = hint(
+        when {
             folder != ClipFolders.NONE -> R.string.clip_folder_empty
             Incognito.isOn(context) -> R.string.clipboard_incognito
             else -> R.string.clipboard_empty
-        }
-        return context.textView(context.getString(reason), 14f, color = palette.barText) {
-            gravity = Gravity.CENTER
-            alpha = 0.6f
-            setPadding(dp(12), dp(28), dp(12), dp(28))
-        }
+        },
+        topDp = 28
+    )
+
+    private fun hint(text: Int, topDp: Int) = context.textView(context.getString(text), if (topDp > 10) 14f else 12f, color = palette.barText) {
+        gravity = Gravity.CENTER
+        alpha = 0.6f
+        setPadding(dp(12), dp(topDp), dp(12), dp(topDp + 6))
     }
 
     /** For a picture, those of the code in it and then all it says, which shows nowhere else. */
@@ -334,16 +463,20 @@ internal class ClipboardPanel(
     }
 
     private fun createCard(entry: ClipboardHistory.Entry): View {
-        val expanded = expandedId == entry.id
-        val folder = folderOf(entry)
         val card = context.column {
-            background = host.keyBackground(if (entry.pinned) STYLE_ACTION else STYLE_NORMAL)
+            background = host.keyBackground(STYLE_NORMAL)
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            val pieces = piecesOf(entry).let { if (expanded) it else it.take(PIECES_WHEN_CLOSED) }
-            if (entry.isImage && entry.imageFileName != null) {
-                addView(content.picture(entry, entry.imageFileName), fullWidth(dp(if (expanded) 130 else 86)))
-            } else {
-                addView(content.text(entry, maxLines = if (expanded) 8 else 4 - pieces.size))
+            if (expandedId == entry.id) foreground = outline()
+            val pieces = piecesOf(entry).take(shownPieces)
+            entry.name?.let { addView(content.name(it), fullWidth()) }
+            when {
+                entry.isImage && entry.imageFileName != null -> addView(content.picture(entry, entry.imageFileName), fullWidth(dp(if (isList) 110 else 86)))
+                isList -> addView(context.row {
+                    addView(content.text(entry, maxLines = 2), stretched().apply { marginEnd = dp(8) })
+                    addView(content.time(entry))
+                }, fullWidth())
+                // As tall as the card beside it, with the time at the bottom.
+                else -> addView(content.text(entry, maxLines = (4 - pieces.size - if (entry.name != null) 1 else 0).coerceAtLeast(1)), LinearLayout.LayoutParams(MATCH, WRAP, 1f))
             }
             for (piece in pieces) {
                 addView(look.piece(piece, palette.background).apply {
@@ -352,12 +485,32 @@ internal class ClipboardPanel(
                     if (picking == null) followFinger(this, entry, this@column) { pasteText(piece) }
                 }, fullWidth().apply { topMargin = dp(4) })
             }
-            if (!entry.isImage) addView(content.footer(entry, folder), fullWidth().apply { topMargin = dp(4) })
-            if (expanded) addView(menu.create(question, entry, folder, folders).also(::showOnce), fullWidth().apply { topMargin = dp(8) })
+            if (!entry.isImage && !isList) addView(content.time(entry), fullWidth().apply { topMargin = dp(2) })
         }
         if (entry.pinned) drag?.add(entry.id, card)
-        picking?.let { letPick(card, entry, it) } ?: followFinger(card, entry, card) { paste(entry, card) }
+        picking?.let { return letPick(card, entry, it) }
+        followFinger(card, entry, card) { paste(entry, card) }
         return card
+    }
+
+    private fun outline() = GradientDrawable().apply {
+        cornerRadius = host.keyCornerRadiusPx
+        setStroke(dp(2), palette.keyEnterBg)
+    }
+
+    private val shownPieces get() = if (isList) 1 else 2
+
+    private fun createMenu(entry: ClipboardHistory.Entry): View {
+        // Those its card has no room for.
+        val pieces = piecesOf(entry).drop(shownPieces).map { piece ->
+            look.piece(piece, palette.keyActionBg).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                maxWidth = dp(240)
+                contentDescription = context.getString(R.string.paste_copied, piece)
+                onTap(host) { pasteText(piece) }
+            }
+        }
+        return menu.create(question, entry, folderOf(entry), folders, pieces)
     }
 
     /** A card low in the panel opens its [menu] out of sight. */
@@ -367,20 +520,17 @@ internal class ClipboardPanel(
         menu.post { menu.requestRectangleOnScreen(Rect(0, 0, menu.width, menu.height + dp(8))) }
     }
 
-    private fun letPick(card: LinearLayout, entry: ClipboardHistory.Entry, picking: ClipPicking) {
-        if (!picking.takes(entry)) {
-            card.alpha = 0.35f
-            return
-        }
+    private fun letPick(card: View, entry: ClipboardHistory.Entry, picking: ClipPicking): View {
         val place = picking.ids.indexOf(entry.id)
-        if (place != -1) {
-            card.addView(content.place(place + 1), 0, LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(4) })
-        }
         card.isSelected = place != -1
+        if (card.isSelected) card.foreground = outline()
         card.onTap(host) {
-            if (!picking.toggle(entry)) return@onTap host.haptic(HapticFeedbackConstants.REJECT)
-            showTop()
+            picking.toggle(entry)
             refresh()
+        }
+        return FrameLayout(context).apply {
+            addView(card, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(content.place(if (place == -1) null else place + 1), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) })
         }
     }
 
@@ -392,7 +542,7 @@ internal class ClipboardPanel(
             toggleActions(entry)
             true
         }
-        touched.setOnTouchListener(ClipGestures(card, object : ClipGestures.Listener {
+        touched.setOnTouchListener(CardGestures(card, object : CardGestures.Listener {
             override fun onTouched() {
                 cardTouched = true
             }
@@ -416,7 +566,7 @@ internal class ClipboardPanel(
                 delete(entry.id)
                 refresh()
             }
-        }, drag.takeIf { entry.pinned }))
+        }, drag.takeIf { entry.pinned }, throws = true))
     }
 
     private fun paste(entry: ClipboardHistory.Entry, card: View) {
@@ -433,18 +583,17 @@ internal class ClipboardPanel(
         host.switchTo(Panel.NONE)
     }
 
-    /** Those that expired meanwhile are left out. */
-    override fun pasteTogether(clips: List<Long>) {
-        val texts = saved().associate { it.id to it.text }
-        pasteText(clips.mapNotNull(texts::get).joinToString(ClipboardSettings.CLIPBOARD_JOINTS[ClipboardSettings.CLIPBOARD_JOINT.get(context)]))
+    override fun pastePicked() {
+        val texts = picking?.clips.orEmpty().map { it.text }
+        pasteText(texts.joinToString(ClipboardSettings.CLIPBOARD_JOINTS[ClipboardSettings.CLIPBOARD_JOINT.get(context)]))
     }
 
-    override fun join(clips: List<Long>) {
-        val names = saved().associate { it.id to it.imageFileName }
+    override fun joinPicked() {
+        val pictures = picking?.clips.orEmpty().mapNotNull { it.imageFileName }
         pick(several = false)
         context.startActivity(
             Intent(context, JoinActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra(JoinActivity.EXTRA_PICTURES, clips.mapNotNull(names::get).toTypedArray())
+                .putExtra(JoinActivity.EXTRA_PICTURES, pictures.toTypedArray())
         )
     }
 
@@ -455,6 +604,7 @@ internal class ClipboardPanel(
 
     private companion object {
         const val TICK_MS = 15_000L
-        const val PIECES_WHEN_CLOSED = 2
+        /** No narrower than this, side by side. */
+        const val COLUMN_DP = 190
     }
 }

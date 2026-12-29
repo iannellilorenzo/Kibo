@@ -1,24 +1,26 @@
-package com.iannox.kibo.clipboard
+package com.iannox.kibo.ui
 
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import com.iannox.kibo.R
-import com.iannox.kibo.ui.DragReorder
-import com.iannox.kibo.ui.dp
 import kotlin.math.roundToInt
 
 /**
- * Puts the pinned clips of the panel in another order: the held card follows the finger over the
- * rows of [list], and the others make room for it. Nothing changes until it is let go, when
- * [onMoved] is told the clips in their new order. Screen readers move them by actions on the card.
+ * Puts cards in another order: the held one follows the finger over the rows of [list], or along [list] itself if it holds
+ * them [across], and the others make room for it. Nothing changes until it is let go, when [onMoved] is told what the
+ * cards are, in their new order. Screen readers move them by actions on the card.
  */
-internal class ClipDrag(private val list: LinearLayout, private val onMoved: (clips: List<Long>) -> Unit) {
-    private val clips = ArrayList<Long>()
+internal class CardDrag<T>(
+    private val list: LinearLayout,
+    private val across: Boolean = false,
+    private val onMoved: (List<T>) -> Unit
+) {
+    private val items = ArrayList<T>()
     private val cards = ArrayList<View>()
     /** Where the middle of each card is in [list], as long as none moves. */
     private var places = emptyList<Pair<Float, Float>>()
@@ -28,19 +30,24 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
     private var startY = 0f
     private var fingerX = 0f
     private var fingerY = 0f
-    private var startScroll = 0
+    private var startScrollX = 0
+    private var startScrollY = 0
     private var carried = false
     private val pageAt = IntArray(2)
-    private val page get() = list.parent as? ScrollView
+    /** What scrolls the [list]. */
+    private val page get() = list.parent as? FrameLayout
 
     private val scrolling = object : Runnable {
         override fun run() {
             val page = page ?: return
             if (from == -1) return
             page.getLocationOnScreen(pageAt)
-            val speed = DragReorder.edgeSpeed(fingerY - pageAt[1], page.height.toFloat(), list.context.dp(EDGE_DP).toFloat())
+            val edge = list.context.dp(EDGE_DP).toFloat()
+            val speed = if (across) DragReorder.edgeSpeed(fingerX - pageAt[0], page.width.toFloat(), edge)
+            else DragReorder.edgeSpeed(fingerY - pageAt[1], page.height.toFloat(), edge)
             if (speed != 0f) {
-                page.scrollBy(0, (speed * list.context.dp(SCROLL_DP)).roundToInt())
+                val by = (speed * list.context.dp(SCROLL_DP)).roundToInt()
+                page.scrollBy(if (across) by else 0, if (across) 0 else by)
                 follow()
             }
             list.postOnAnimation(this)
@@ -48,10 +55,10 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
     }
 
     /** In the order they are shown in. */
-    fun add(clip: Long, card: View) {
-        clips += clip
+    fun add(item: T, card: View) {
+        items += item
         cards += card
-        card.accessibilityDelegate = MoveActions(clip)
+        card.accessibilityDelegate = MoveActions(item)
     }
 
     fun lift(card: View, x: Float, y: Float) {
@@ -60,8 +67,9 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
         to = from
         startX = x
         startY = y
-        startScroll = page?.scrollY ?: 0
-        places = cards.map { (rowOf(it).left + it.left + it.width / 2f) to (rowOf(it).top + it.top + it.height / 2f) }
+        startScrollX = page?.scrollX ?: 0
+        startScrollY = page?.scrollY ?: 0
+        places = cards.map { (leftOf(it) + it.width / 2f) to (topOf(it) + it.height / 2f) }
         // It leaves its row, and goes over the ones below and past the last.
         page?.clipChildren = false
         list.clipChildren = false
@@ -81,22 +89,32 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
 
     private fun follow() {
         val card = cards[from]
-        card.translationX = fingerX - startX
-        card.translationY = fingerY - startY + (page?.scrollY ?: 0) - startScroll
+        card.translationX = fingerX - startX + (page?.scrollX ?: 0) - startScrollX
+        if (!across) card.translationY = fingerY - startY + (page?.scrollY ?: 0) - startScrollY
         val target = nearest(places[from].first + card.translationX, places[from].second + card.translationY, places)
         if (target == to) return
         to = target
-        for ((place, i) in moved(cards.indices.toList(), from, to).withIndex()) if (i != from) cards[i].animate()
-            .translationX(places[place].first - places[i].first)
-            .translationY(places[place].second - places[i].second)
-            .setDuration(MOVE_MS).start()
+        for ((place, i) in moved(cards.indices.toList(), from, to).withIndex()) if (i != from) {
+            val (x, y) = if (across) asideBy(i) to 0f else places[place].first - places[i].first to places[place].second - places[i].second
+            cards[i].animate().translationX(x).translationY(y).setDuration(MOVE_MS).start()
+        }
     }
 
-    /** True if that puts the clips in another order. */
+    /** Side by side, cards are as wide as what they say: the others move by the room the dragged one takes. */
+    private fun asideBy(place: Int): Float {
+        val room = cards[from].let { it.width + (it.layoutParams as ViewGroup.MarginLayoutParams).marginEnd }.toFloat()
+        return when (place) {
+            in from + 1..to -> -room
+            in to until from -> room
+            else -> 0f
+        }
+    }
+
+    /** True if that puts the cards in another order. */
     fun drop(): Boolean {
         if (from == -1) return false
         val changes = to != from
-        if (changes) onMoved(moved(clips, from, to))
+        if (changes) onMoved(moved(items, from, to))
         putDown()
         return changes
     }
@@ -113,18 +131,20 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
     }
 
     private fun rowOf(card: View) = card.parent as ViewGroup
+    private fun leftOf(card: View) = card.left + if (across) 0 else rowOf(card).left
+    private fun topOf(card: View) = card.top + if (across) 0 else rowOf(card).top
 
     private fun raise(card: View, dp: Int) {
         card.translationZ = list.context.dp(dp).toFloat()
         rowOf(card).translationZ = card.translationZ
     }
 
-    private inner class MoveActions(private val clip: Long) : View.AccessibilityDelegate() {
+    private inner class MoveActions(private val item: T) : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            val at = clips.indexOf(clip)
+            val at = items.indexOf(item)
             if (at > 0) info.addAction(AccessibilityAction(R.id.action_move_up, list.context.getString(R.string.move_up)))
-            if (at < clips.lastIndex) info.addAction(AccessibilityAction(R.id.action_move_down, list.context.getString(R.string.move_down)))
+            if (at < items.lastIndex) info.addAction(AccessibilityAction(R.id.action_move_down, list.context.getString(R.string.move_down)))
         }
 
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
@@ -133,9 +153,9 @@ internal class ClipDrag(private val list: LinearLayout, private val onMoved: (cl
                 R.id.action_move_down -> 1
                 else -> return super.performAccessibilityAction(host, action, args)
             }
-            val at = clips.indexOf(clip)
-            if (at + by !in clips.indices) return false
-            onMoved(moved(clips, at, at + by))
+            val at = items.indexOf(item)
+            if (at + by !in items.indices) return false
+            onMoved(moved(items, at, at + by))
             return true
         }
     }

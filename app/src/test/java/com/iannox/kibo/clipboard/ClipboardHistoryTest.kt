@@ -71,6 +71,48 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun aNameStaysWithItsClip() {
+        val picture = Entry(1, "", "clip_1.png", "ab12", pinned = true, createdAtMs = 5, code = "https://example.com", name = "Map | home")
+        val encoded = ClipboardHistory.encode(listOf(picture))
+        assertEquals(picture, ClipboardHistory.decodeEntry(encoded) { true })
+
+        val context = FakeContext(File("build/tmp/clips"))
+        ClipboardHistory.keep(context, "Via Roma 12")
+        val id = ClipboardHistory.entries(context).single().id
+        ClipboardHistory.rename(context, id, "  Home\n ")
+        assertEquals("Home", ClipboardHistory.entries(context).single().name)
+        ClipboardHistory.recordText(context, "Via Roma 12", System.currentTimeMillis() + minute)
+        assertEquals("copied again", "Home", ClipboardHistory.entries(context).single().name)
+        ClipboardHistory.rename(context, ClipboardHistory.entries(context).single().id, " ")
+        assertNull(ClipboardHistory.entries(context).single().name)
+    }
+
+    @Test
+    fun clipsMovedTogetherKeepTheOrderTheyWerePickedIn() {
+        val context = FakeContext(File("build/tmp/clips"))
+        for (text in listOf("a", "b", "c")) ClipboardHistory.recordText(context, text)
+        fun id(text: String) = ClipboardHistory.textClip(context, text)!!.id
+        ClipboardHistory.moveAll(context, listOf(id("b"), id("a")), folder = 3)
+        assertEquals(listOf("b" to 3, "a" to 3, "c" to 0), ClipboardHistory.entries(context).map { it.text to it.folder })
+    }
+
+    @Test
+    fun foldersKeepTheOrderTheyAreDraggedInAndTheFirstCanOpenTheClipboard() {
+        val context = FakeContext(File("build/tmp/clips"))
+        val (work, home, notes) = listOf("work", "home", "notes").map { ClipFolders.save(context, ClipFolder(ClipFolders.NONE, it, 0)).id }
+        ClipFolders.arrange(context, listOf(notes, work))
+        assertEquals("one it is not told of comes last", listOf(notes, work, home), ClipFolders.all(context).map { it.id })
+        assertEquals(ClipFolders.NONE, ClipFolders.first(context))
+        ClipboardSettings.CLIP_OPENS.set(context, ClipboardSettings.OPENS_FIRST_FOLDER)
+        assertEquals(notes, ClipFolders.first(context))
+        ClipboardSettings.CLIP_OPENS.set(context, ClipboardSettings.OPENS_LAST)
+        ClipFolders.onOpened(context, home)
+        assertEquals(home, ClipFolders.first(context))
+        ClipFolders.delete(context, home)
+        assertEquals(ClipFolders.NONE, ClipFolders.first(context))
+    }
+
+    @Test
     fun pinnedClipsStayWhereTheUserPutsThem() {
         val context = FakeContext(File("build/tmp/clips"))
         fun texts() = ClipboardHistory.entries(context).map { it.text }
@@ -194,13 +236,13 @@ class ClipboardHistoryTest {
     @Test
     fun theTextsPinnedAreThoseOfNow() {
         ClipboardHistory.recordText(context, "Via Roma 12")
-        assertEquals(emptyList<String>(), ClipboardHistory.pinnedTexts(context))
+        assertEquals(emptyList<String>(), ClipboardHistory.pinnedClips(context).map { it.text })
         ClipboardHistory.togglePin(context, saved().single().id)
         ClipboardHistory.recordText(context, "other")
-        assertEquals(listOf("Via Roma 12"), ClipboardHistory.pinnedTexts(context))
+        assertEquals(listOf("Via Roma 12"), ClipboardHistory.pinnedClips(context).map { it.text })
         val old = Entry(1, "gone", pinned = true, createdAtMs = 1_000)
         KiboPrefs.prefs(context).edit().putString("clipboard_history_v4", ClipboardHistory.encode(listOf(old))).apply()
-        assertEquals("its time is up", emptyList<String>(), ClipboardHistory.pinnedTexts(context))
+        assertEquals("its time is up", emptyList<String>(), ClipboardHistory.pinnedClips(context).map { it.text })
     }
 
     @Test

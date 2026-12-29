@@ -1,21 +1,31 @@
 package com.iannox.kibo.clipboard
 
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.TextView
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.onTap
 import com.iannox.kibo.panels.panelIcon
+import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.shrinkToFit
+import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.textButton
 import com.iannox.kibo.ui.textView
+import com.iannox.kibo.ui.wrapped
 
 /** What the clipboard panel is built of. */
 internal class ClipLook(private val host: PanelHost) {
@@ -30,6 +40,9 @@ internal class ClipLook(private val host: PanelHost) {
             setTextColor(if (style == STYLE_ENTER) palette.keyEnterText else palette.keyText)
             background = host.keyBackground(style)
             setPadding(dp(padDp), 0, dp(padDp), 0)
+            // Android's smallest button would take the room of others.
+            minWidth = 0
+            minimumWidth = 0
         }
 
     fun cardButton(label: String, style: Int = STYLE_ACTION, onClick: () -> Unit) =
@@ -49,6 +62,32 @@ internal class ClipLook(private val host: PanelHost) {
         if (dot == null) return@textView
         setCompoundDrawablesRelative(oval(dot).apply { setBounds(0, 0, dp(10), dp(10)) }, null, null, null)
         compoundDrawablePadding = dp(6)
+    }
+
+    /** Something to do with clips: its [icon] over its [name], dimmed while there is nothing to do it to. */
+    fun tool(icon: Int, name: Int, enabled: Boolean = true, onClick: () -> Unit) = context.column {
+        gravity = Gravity.CENTER
+        addView(ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(palette.keyText)
+        }, square(dp(20)))
+        addView(context.textView(context.getString(name), 10.5f, color = palette.keyText) {
+            gravity = Gravity.CENTER
+            shrinkToFit(maxSp = 11)
+        }, fullWidth(dp(16)))
+        background = host.keyBackground(STYLE_ACTION)
+        setPadding(dp(2), 0, dp(2), 0)
+        contentDescription = context.getString(name)
+        isEnabled = enabled
+        alpha = if (enabled) 1f else 0.4f
+        if (enabled) onTap(host, onClick)
+    }
+
+    /** Things side by side, as many as there are: they scroll. */
+    fun strip(things: List<View>) = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(context.row { for (thing in things) addView(thing, wrapped(MATCH).apply { marginEnd = dp(6) }) })
     }
 
     /** A part of a clip, or one found by the search. */

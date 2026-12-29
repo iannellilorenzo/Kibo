@@ -31,6 +31,8 @@ internal fun SettingsActivity.createClipboardCard(): View {
     val body = column {
         addHeading(R.string.section_copied)
         addClipRows(this, rows)
+        addHeading(R.string.section_clip_panel)
+        addPanelRows(this)
         addHeading(R.string.section_kept)
         addKeepingRows(this, rows)
     }
@@ -53,11 +55,15 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
         }
     )
     addGroup(switchRow(R.string.clip_pin_selected, R.string.clip_pin_selected_desc, ClipboardSettings.CLIP_PIN_SELECTED))
-    addGroup(choiceSection(
-        R.string.clip_completion, R.string.clip_completion_desc, ClipboardSettings.CLIP_COMPLETION,
-        0 to R.string.clip_completion_never, 2 to R.string.clip_completion_2, 3 to R.string.clip_completion_3, 5 to R.string.clip_completion_5,
-        topDp = 0
-    ))
+    addGroup(
+        choiceSection(
+            R.string.clip_completion, R.string.clip_completion_desc, ClipboardSettings.CLIP_COMPLETION,
+            0 to R.string.clip_completion_never, 2 to R.string.clip_completion_2, 3 to R.string.clip_completion_3, 5 to R.string.clip_completion_5,
+            topDp = 0,
+            onPick = rows::refresh
+        ),
+        rows.add(switchRow(R.string.clip_names, R.string.clip_names_desc, ClipboardSettings.CLIP_NAMES)) { ClipboardSettings.CLIP_COMPLETION.get(context) != 0 }
+    )
     addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, ClipboardSettings.CLIPBOARD_PIECES))
     addGroup(
         switchRow(R.string.clipboard_screenshots, R.string.clipboard_screenshots_desc, ClipboardSettings.CLIPBOARD_SCREENSHOTS) { on ->
@@ -97,10 +103,28 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
     ))
 }
 
+/** How the panel shows them. */
+private fun SettingsActivity.addPanelRows(page: LinearLayout) = with(page) {
+    addGroup(choiceSection(
+        R.string.clip_view, R.string.clip_view_desc, ClipboardSettings.CLIP_VIEW,
+        ClipboardSettings.VIEW_GRID to R.string.clip_view_grid,
+        ClipboardSettings.VIEW_LIST to R.string.clip_view_list,
+        topDp = 0
+    ))
+    addGroup(switchRow(R.string.clip_copied_first, R.string.clip_copied_first_desc, ClipboardSettings.CLIP_COPIED_FIRST))
+    addGroup(choiceSection(
+        R.string.clip_opens, R.string.clip_opens_desc, ClipboardSettings.CLIP_OPENS,
+        ClipboardSettings.OPENS_RECENT to R.string.clip_opens_recent,
+        ClipboardSettings.OPENS_LAST to R.string.clip_opens_last,
+        ClipboardSettings.OPENS_FIRST_FOLDER to R.string.clip_opens_first,
+        topDp = 0
+    ))
+    addGroup(switchRow(R.string.clip_drag, R.string.clip_drag_desc, ClipboardSettings.CLIP_DRAG))
+}
+
 /** How clips are kept, and for how long. */
 private fun SettingsActivity.addKeepingRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
-    addGroup(switchRow(R.string.clip_drag, R.string.clip_drag_desc, ClipboardSettings.CLIP_DRAG))
     addGroup(choiceSection(
         R.string.clip_undo, R.string.clip_undo_desc, ClipboardSettings.CLIP_UNDO_SECONDS,
         0 to R.string.clip_undo_never, 5 to R.string.clip_undo_5, 10 to R.string.clip_undo_10,

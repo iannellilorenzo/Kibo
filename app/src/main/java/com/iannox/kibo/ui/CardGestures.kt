@@ -1,4 +1,4 @@
-package com.iannox.kibo.clipboard
+package com.iannox.kibo.ui
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -12,24 +12,28 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * A finger on a clip: a tap, a hold, a scroll of the list it is in, or a swipe sideways that
- * throws the clip away. The view follows the swipe, and comes back if it is let go too early. With a
- * [drag], a held clip can be carried elsewhere: only a finger that lifts without moving asks what to do with it.
+ * What a finger on a card does: a tap, a hold, or, if they can be thrown away, a swipe to either side that does it. The
+ * view follows the swipe, and comes back if it is let go too early. With a [drag], a held card can be carried elsewhere:
+ * only a finger that lifts without moving asks what to do with it.
  */
-internal class ClipGestures(private val view: View, private val listener: Listener, private val drag: ClipDrag? = null) : View.OnTouchListener {
-
+internal class CardGestures(
+    private val view: View,
+    private val listener: Listener,
+    private val drag: CardDrag<*>? = null,
+    private val throws: Boolean = false
+) : View.OnTouchListener {
     interface Listener {
-        fun onTouched()
-        /** The finger left without throwing the clip away. */
-        fun onReleased()
+        /** A finger is on the card, until [onReleased] or [onGone]. */
+        fun onTouched() {}
+        fun onReleased() {}
         fun onTap()
         /** Held long enough: it is asked what to do with it, or it can be carried. */
         fun onHeld()
         fun onAsked()
         /** False to have it come back. */
-        fun onThrown(): Boolean
-        /** The thrown clip is out of sight. */
-        fun onGone()
+        fun onThrown(): Boolean = false
+        /** The thrown card is out of sight. */
+        fun onGone() {}
     }
 
     private enum class Gesture { PRESS, HOLD, CARRY, SCROLL, SWIPE }
@@ -89,11 +93,11 @@ internal class ClipGestures(private val view: View, private val listener: Listen
 
     private fun follow(dx: Float, dy: Float) {
         if (gesture != Gesture.SWIPE) {
-            if (abs(dx) > slop && abs(dx) > abs(dy) * 1.2f) {
+            if (throws && abs(dx) > slop && abs(dx) > abs(dy) * 1.2f) {
                 gesture = Gesture.SWIPE
                 endPress()
                 view.parent?.requestDisallowInterceptTouchEvent(true)
-            } else if (abs(dy) > slop) {
+            } else if (abs(dy) > slop || !throws && abs(dx) > slop) {
                 // A list too short to scroll never takes the gesture over, and lifting would tap.
                 gesture = Gesture.SCROLL
                 endPress()

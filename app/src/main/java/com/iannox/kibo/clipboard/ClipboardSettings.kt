@@ -5,6 +5,7 @@ import com.iannox.kibo.answers.CalendarEvents
 import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsArea
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.ui.CardDrag
 
 /** What the clipboard keeps, for how long, and what it offers to do with it. */
 internal object ClipboardSettings : SettingsArea() {
@@ -25,6 +26,9 @@ internal object ClipboardSettings : SettingsArea() {
 
     /** After how many characters of a pinned text the suggestion bar offers the rest of it, 0 for never: see [ClipCompletion]. */
     val CLIP_COMPLETION = int("clip_completion", 3, 0..5, SettingsGroup.CLIPBOARD)
+
+    /** Whether the name of a pinned clip, once typed, offers its text as well. */
+    val CLIP_NAMES = bool("clip_names", true, SettingsGroup.CLIPBOARD)
 
     /** Whether [Screenshots] become clips by themselves, where Android lets Kibo see them. */
     val CLIPBOARD_SCREENSHOTS = bool("clipboard_screenshots", true, SettingsGroup.CLIPBOARD)
@@ -55,7 +59,23 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether what was pasted that way becomes a clip as well. */
     val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
 
-    /** Whether holding a pinned clip and moving it puts it somewhere else among them, see [ClipDrag]. */
+    const val VIEW_GRID = 0
+    const val VIEW_LIST = 1
+
+    /** How the panel shows the clips: side by side, or one for each row. */
+    val CLIP_VIEW = int("clip_view", VIEW_GRID, VIEW_GRID..VIEW_LIST, SettingsGroup.CLIPBOARD)
+
+    /** Whether what was just copied comes before what is pinned. */
+    val CLIP_COPIED_FIRST = bool("clip_copied_first", false, SettingsGroup.CLIPBOARD)
+
+    const val OPENS_RECENT = 0
+    const val OPENS_LAST = 1
+    const val OPENS_FIRST_FOLDER = 2
+
+    /** What the panel opens on: see [ClipFolders.first]. */
+    val CLIP_OPENS = int("clip_opens", OPENS_RECENT, OPENS_RECENT..OPENS_FIRST_FOLDER, SettingsGroup.CLIPBOARD)
+
+    /** Whether holding a pinned clip and moving it puts it somewhere else among them, see [CardDrag]. */
     val CLIP_DRAG = bool("clip_drag", true, SettingsGroup.CLIPBOARD)
 
     /** For how many seconds what was deleted can come back, 0 for never. */

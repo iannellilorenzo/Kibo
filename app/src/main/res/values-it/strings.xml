@@ -84,7 +84,6 @@
     <string name="app_language_system">Sistema</string>
     <string name="backup_title">Backup e ripristino</string>
     <string name="backup_settings">Impostazioni</string>
-    <string name="clipboard_header">TOCCA INCOLLA • SCORRI ELIMINA • TIENI ALTRO</string>
     <string name="recent_color">Colore recente %1$s</string>
     <string name="new_color">Nuovo colore %1$s</string>
     <string name="emoji_smileys">Faccine e persone</string>
@@ -270,11 +269,34 @@
     <string name="clip_folder_forever_message">Quello che metti in questa raccolta resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non metterci password o PIN.\n\nI backup non la comprendono: su un altro telefono dovrai ricopiarla.</string>
     <string name="clip_forever">Sempre</string>
     <string name="clip_forever_delete">Tenuto per sempre: lo elimini?</string>
+    <string name="clip_forever_delete_picked">Alcuni sono tenuti per sempre. Li elimini?</string>
+    <string name="clips_pinned">Fissati</string>
+    <string name="clips_copied">Copiati</string>
+    <string name="clip_pick_several">Seleziona più elementi</string>
+    <string name="clip_pick_several_desc">Tocca gli elementi da incollare, fissare, spostare o eliminare</string>
+    <string name="clip_pick_all">Tutti</string>
+    <string name="clip_pick_none">Nessuno</string>
+    <string name="clipboard_hint">Tocca per incollare · Scorri per eliminare · Tieni premuto per il resto</string>
+    <string name="clip_name">Nome</string>
+    <string name="clip_name_title">Dai un nome all\'elemento</string>
+    <string name="clip_name_hint">IBAN, casa, ufficio…</string>
+    <string name="clip_names">Richiamali per nome</string>
+    <string name="clip_names_desc">Scrivi il nome che hai dato a un fissato e la barra ti dà il suo testo. Per darglielo, tienilo premuto e tocca Nome</string>
+    <string name="section_clip_panel">Il pannello</string>
+    <string name="clip_view">Mostra gli elementi</string>
+    <string name="clip_view_desc">La griglia ne mostra di più insieme, l\'elenco mostra di più di ognuno</string>
+    <string name="clip_view_grid">A griglia</string>
+    <string name="clip_view_list">In elenco</string>
+    <string name="clip_copied_first">Prima i copiati</string>
+    <string name="clip_copied_first_desc">Sopra i fissati, tra i recenti</string>
+    <string name="clip_opens">Apri gli appunti su</string>
+    <string name="clip_opens_desc">Tieni premuta una raccolta nel pannello e trascinala per cambiare l\'ordine</string>
+    <string name="clip_opens_recent">Recenti</string>
+    <string name="clip_opens_last">L\'ultima aperta</string>
+    <string name="clip_opens_first">La prima raccolta</string>
     <string name="clip_pinned_forever">Tieni per sempre i fissati</string>
     <string name="clip_pinned_forever_desc">In una raccolta o no, quello che fissi resta finché non lo elimini, e non conta nel limite della cronologia</string>
     <string name="clip_pinned_forever_message">Quello che fissi resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non fissare password o PIN.\n\nI backup non lo comprendono.</string>
-    <string name="clip_paste_several">Scegline più di uno, da incollare o unire</string>
-    <string name="clip_paste_several_desc">TOCCA I TESTI DA INCOLLARE INSIEME O LE IMMAGINI DA UNIRE</string>
     <string name="clip_joint">Tra i testi incollati insieme</string>
     <string name="clip_joint_desc">Cosa mettere tra uno e l\'altro</string>
     <string name="clip_joint_line">A capo</string>
@@ -288,9 +310,13 @@
         <item quantity="one">Riporta %d sticker eliminato</item>
         <item quantity="other">Riporta %d sticker eliminati</item>
     </plurals>
-    <plurals name="clips_undo_delete">
-        <item quantity="one">Riporta %d elemento eliminato</item>
-        <item quantity="other">Riporta %d elementi eliminati</item>
+    <plurals name="clips_count">
+        <item quantity="one">%d elemento</item>
+        <item quantity="other">%d elementi</item>
+    </plurals>
+    <plurals name="clips_deleted">
+        <item quantity="one">%d elemento eliminato</item>
+        <item quantity="other">%d elementi eliminati</item>
     </plurals>
     <string name="tool_trackpad">Muovi il cursore su tutti i tasti</string>
     <string name="tool_new_line">A capo, anche dove Invio manda</string>
@@ -827,7 +853,6 @@
     <string name="search_clipboard">Cerca negli appunti</string>
     <string name="back_to_clipboard">Torna agli appunti</string>
     <string name="no_clip_found">Nessun risultato</string>
-    <string name="pinned">📌 Fissato</string>
     <string name="unpin">Sblocca</string>
     <string name="pin">Fissa</string>
     <string name="del">Elimina</string>

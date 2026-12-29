@@ -33,6 +33,8 @@ object ClipboardHistory {
     private const val FINGERPRINT_SIDE = 1080
 
     private const val MAX_TEXT_CHARS = 100_000
+    const val MAX_NAME = 30
+    private const val NAME_SEP = '|'
 
     enum class Picture { SAVED, KNOWN, UNREADABLE }
 
@@ -53,7 +55,9 @@ object ClipboardHistory {
         /** The id of its [ClipFolder]. What is in one is pinned. */
         val folder: Int = ClipFolders.NONE,
         /** What the QR code in its picture says, if there is one. */
-        val code: String? = null
+        val code: String? = null,
+        /** What the user calls it. */
+        val name: String? = null
     ) {
         val isImage: Boolean get() = !imageFileName.isNullOrEmpty()
         val dedupeKey: String get() = if (isImage) "IMG:${imageFingerprint ?: imageFileName}" else "TXT:$text"
@@ -120,20 +124,21 @@ object ClipboardHistory {
         return normalized
     }
 
-    /** What [pinnedTexts] were read from: the preferences hand out the same string until it changes. */
+    /** What [pinnedClips] were read from: the preferences hand out the same string until it changes. */
     private var pinnedFrom: String? = null
     private var pinned = emptyList<Entry>()
 
-    /** Those of the pinned clips. For every key typed: the history is only read again once it changed. */
+    /** The pinned texts. For every key typed: the history is only read again once it changed. */
     @Synchronized
-    internal fun pinnedTexts(context: Context): List<String> {
+    internal fun pinnedClips(context: Context): List<Entry> {
         val raw = KiboPrefs.prefs(context).getString(KEY_HISTORY, null)
         if (raw !== pinnedFrom) {
             pinnedFrom = raw
+            // Pictures are left out by not being found.
             pinned = raw.orEmpty().split(ENTRY_SEP).mapNotNull { decodeEntry(it) { false } }.filter { it.pinned }
         }
         val now = System.currentTimeMillis()
-        return pinned.filter { clip -> expiresAt(context, clip).let { it == null || it > now } }.map { it.text }
+        return pinned.filter { clip -> expiresAt(context, clip).let { it == null || it > now } }
     }
 
     /** Null for a malformed chunk, or an image whose private copy is gone. */
@@ -148,19 +153,22 @@ object ClipboardHistory {
         // The kind has the folder after it, if there is one.
         val folder = parts[3].drop(1).toIntOrNull() ?: ClipFolders.NONE
         if (payload.isEmpty()) return null
+        // After the fingerprint of a picture, which never has the separator in it.
+        val called = meta.substringAfter(NAME_SEP, "").ifEmpty { null }
         return if (parts[3].startsWith("I")) {
             val name = payload.substringBefore(SEP)
             if (!imageExists(name)) return null
-            Entry(id, "", name, meta.ifEmpty { name }, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null })
+            val fingerprint = meta.substringBefore(NAME_SEP).ifEmpty { name }
+            Entry(id, "", name, fingerprint, pinned, createdAt, folder, payload.substringAfter(SEP, "").ifEmpty { null }, called)
         } else {
-            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder)
+            Entry(id, payload, pinned = pinned, createdAtMs = createdAt, folder = folder, name = called)
         }
     }
 
     internal fun encode(entries: List<Entry>): String =
         entries.joinToString(ENTRY_SEP) { entry ->
             val kind = (if (entry.isImage) "I" else "T") + if (entry.folder == ClipFolders.NONE) "" else entry.folder
-            val meta = if (entry.isImage) (entry.imageFingerprint ?: "") else ""
+            val meta = (if (entry.isImage) entry.imageFingerprint.orEmpty() else "") + entry.name?.let { "$NAME_SEP$it" }.orEmpty()
             val payload = if (entry.isImage) listOfNotNull(entry.imageFileName, entry.code).joinToString(SEP) else entry.text
             "${entry.id}$SEP${if (entry.pinned) "1" else "0"}$SEP${entry.createdAtMs}$SEP$kind$SEP$meta$SEP$payload"
         }
@@ -300,7 +308,8 @@ object ClipboardHistory {
                 text = text,
                 pinned = previous?.pinned == true,
                 createdAtMs = copiedAt,
-                folder = previous?.folder ?: ClipFolders.NONE
+                folder = previous?.folder ?: ClipFolders.NONE,
+                name = previous?.name
             )
         )
 
@@ -377,7 +386,8 @@ object ClipboardHistory {
                 pinned = previous?.pinned == true,
                 createdAtMs = copiedAt,
                 folder = previous?.folder ?: ClipFolders.NONE,
-                code = code
+                code = code,
+                name = previous?.name
             )
         )
         persist(context, sp, normalize(context, current))
@@ -524,6 +534,17 @@ object ClipboardHistory {
         current.add(0, current.removeAt(idx).change().copy(createdAtMs = System.currentTimeMillis()))
         persist(context, KiboPrefs.prefs(context), normalize(context, current))
     }
+
+    /** Calls the clip [name], or nothing if it is blank. It stays where it is, for as long as it had. */
+    @Synchronized
+    internal fun rename(context: Context, id: Long, name: String) {
+        val called = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { null }
+        persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.id == id) it.copy(name = called) else it })
+    }
+
+    /** Pins the clips with these [ids] and puts them in [folder], the first of them on top. */
+    @Synchronized
+    internal fun moveAll(context: Context, ids: List<Long>, folder: Int) = ids.asReversed().forEach { move(context, it, folder) }
 
     /** Puts the clips with these [ids] in this order, in the places they have among the others. */
     @Synchronized

@@ -16,6 +16,7 @@ internal object ClipFolders {
 
     // Not in backups: the clips are not either.
     const val KEY = "clipboard_folders"
+    private const val KEY_LAST = "clipboard_last_folder"
 
     fun all(context: Context): List<ClipFolder> =
         KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(ENTRY_SEP).mapNotNull { entry ->
@@ -41,6 +42,22 @@ internal object ClipFolders {
         store(context, folders.map { if (it.id == folder.id) named else it })
         return named
     }
+
+    /** Puts those with these [ids] in this order; any other follows them. */
+    fun arrange(context: Context, ids: List<Int>) {
+        val folders = all(context)
+        val placed = ids.mapNotNull { id -> folders.find { it.id == id } }
+        store(context, placed + (folders - placed.toSet()))
+    }
+
+    /** The one the clipboard opens on, as [ClipboardSettings.CLIP_OPENS] says. */
+    fun first(context: Context): Int = when (ClipboardSettings.CLIP_OPENS.get(context)) {
+        ClipboardSettings.OPENS_FIRST_FOLDER -> all(context).firstOrNull()?.id
+        ClipboardSettings.OPENS_LAST -> KiboPrefs.prefs(context).getInt(KEY_LAST, NONE).takeIf { find(context, it) != null }
+        else -> null
+    } ?: NONE
+
+    fun onOpened(context: Context, id: Int) = KiboPrefs.prefs(context).edit().putInt(KEY_LAST, id).apply()
 
     /** Its clips stay pinned, in no folder. */
     fun delete(context: Context, id: Int) {

@@ -73,6 +73,7 @@ one each sentence is in. It can also remember a language for each app.
   written. From Shift to a letter, it comes out as a capital.
 - **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
   fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
+  For any digit or symbol you can choose the signs yourself, and their order.
 - **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
   for what you swipe. Those you never want again are removed from there.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
@@ -109,9 +110,10 @@ one each sentence is in. It can also remember a language for each app.
 - **Clipboard:** text, images and, if you like, new screenshots, searchable, with pinned items and automatic expiry.
   A deleted item can be brought back for a few seconds.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
-  with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
+  with a name and a color, which can keep it forever, dragged into the order you like. Pick several clips to paste them
+  together in the order you tap them, or to pin, move or delete them at once. See them in a grid or in a list.
   Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
-  pinned, such as an address or an email, and the suggestion bar offers all of it. Hold a text you just copied, in the bar,
+  pinned, such as an address or an email, and the suggestion bar offers all of it; give it a name, and typing the name is enough. Hold a text you just copied, in the bar,
   to pin it or put it in a folder on the spot; or just select some, with no need to copy it. Hold a pinned clip and drag
   it to put them in the order you want, and pinned clips can stay forever, if you say so.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.

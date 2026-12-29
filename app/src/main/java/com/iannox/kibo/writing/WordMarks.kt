@@ -14,11 +14,9 @@ internal class WordMarks {
 
     val isActive get() = text != null
 
-    /** False where the app does not tell where the cursor is. */
-    fun begin(ic: InputConnection, cursor: Int?): Boolean {
-        end = cursor ?: return false
+    fun begin(ic: InputConnection, cursor: Int) {
+        end = cursor
         text = ic.getTextBeforeCursor(MAX_TEXT, 0)?.toString()
-        return isActive
     }
 
     /** Marks as many [words] more, or as many less. False when it changed nothing. */

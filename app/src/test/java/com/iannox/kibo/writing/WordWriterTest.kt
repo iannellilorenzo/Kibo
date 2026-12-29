@@ -354,6 +354,20 @@ class WordWriterTest {
     }
 
     @Test
+    fun wordsAreDeletedAtOnceWhereNoneCanBeMarked() {
+        // Too long to count up to the cursor, in an app that does not say where it is.
+        val long = "word ".repeat(500)
+        openField("${long}one two three|")
+        text.extracts = false
+        assertTrue(mark(1))
+        assertTrue(mark(1))
+        shows("${long}one |")
+        assertFalse(mark(-1))
+        assertFalse(endMark(delete = true))
+        shows("${long}one |")
+    }
+
+    @Test
     fun wordsMarkedCanAllBeSaved() {
         openField("one two|")
         assertTrue(mark(9))

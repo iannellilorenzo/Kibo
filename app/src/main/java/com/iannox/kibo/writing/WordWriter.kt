@@ -215,9 +215,11 @@ internal class WordWriter(
     private fun markWords(ic: InputConnection, more: Int): Boolean {
         if (!marks.isActive) {
             cursorEditor.stopSelecting()
+            // Nothing can be selected where the app does not tell the place of the cursor.
+            if (state.cursorIn(ic) == null) return more > 0 && deleteWord(ic, glided = null)
             // The finger pressed the key only to swipe from it.
             putBackDeletion(ic)
-            if (!marks.begin(ic, state.cursorIn(ic))) return more > 0 && deleteWord(ic, glided = null)
+            marks.begin(ic, state.cursorIn(ic) ?: return false)
         }
         return marks.move(ic, more)
     }
@@ -241,8 +243,8 @@ internal class WordWriter(
 
     /**
      * What follows a glided word, Gboard's way: a letter or digit starts the next word after a
-     * space, unless the user writes those, Space writes just the space (the glide already picked the word: nothing to correct),
-     * and punctuation sticks to the word.
+     * space, unless the user writes those, Space writes just the space (the glide already picked the
+     * word: nothing to correct), and punctuation sticks to the word.
      */
     private fun commitAfterGlidedWord(ic: InputConnection, glided: GlidedWord.Glide, text: String) {
         val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0)) && WritingSettings.SPACE_AROUND_GLIDE.get(context)

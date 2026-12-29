@@ -433,6 +433,7 @@
     <string name="clip_edit">Modifica</string>
     <string name="clip_edit_title">Modifica e incolla</string>
     <string name="clip_edit_save">Salva soltanto</string>
+    <string name="clip_edit_correct">Correggi</string>
     <string name="clip_actions">Azioni sugli appunti</string>
     <string name="clip_actions_desc">Tieni premuto un elemento per aprire il link, chiamare il numero, scrivere all\'email o vedere l\'indirizzo sulla mappa</string>
     <string name="clip_events">Eventi dai messaggi</string>
@@ -445,7 +446,9 @@
     <string name="clip_edits">Modifica prima di incollare</string>
     <string name="clip_edits_desc">Tieni premuto un testo e tocca Modifica per cambiarlo prima di incollarlo. Quello copiato resta com\'è</string>
     <string name="clip_edits_keep">Conserva il testo modificato</string>
-    <string name="clip_edits_keep_desc">Finisce anche negli appunti, come elemento a sé</string>
+    <string name="clip_edits_keep_desc">Quello che incolli finisce anche negli appunti, come elemento a sé</string>
+    <string name="clip_edits_pinned">Correggi i fissati</string>
+    <string name="clip_edits_pinned_desc">Su un testo fissato, Modifica offre anche Correggi: cambia proprio quello, che tiene nome, raccolta e durata. Se è spento, quello che salvi diventa un altro elemento</string>
     <string name="retouch_drafts">Ritocchi a metà</string>
     <string name="retouch_drafts_desc">Se esci prima di salvare un\'immagine, frecce, parti coperte e scritte restano lì: tienila premuta per riprendere. Se non li tieni, Kibo chiede prima di uscire</string>
     <string name="retouch_drafts_never">Non tenerli</string>

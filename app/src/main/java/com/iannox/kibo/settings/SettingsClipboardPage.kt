@@ -93,7 +93,8 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
     )
     addGroup(
         switchRow(R.string.clip_edits, R.string.clip_edits_desc, ClipboardSettings.CLIP_EDIT) { rows.refresh() },
-        rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) }
+        rows.add(switchRow(R.string.clip_edits_keep, R.string.clip_edits_keep_desc, ClipboardSettings.CLIP_EDIT_KEEP)) { ClipboardSettings.CLIP_EDIT.get(context) },
+        rows.add(switchRow(R.string.clip_edits_pinned, R.string.clip_edits_pinned_desc, ClipboardSettings.CLIP_EDIT_PINNED)) { ClipboardSettings.CLIP_EDIT.get(context) }
     )
     addGroup(choiceSection(
         R.string.retouch_drafts, R.string.retouch_drafts_desc, RetouchSettings.RETOUCH_DRAFTS,

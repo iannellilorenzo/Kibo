@@ -628,6 +628,25 @@ object ClipboardHistory {
         persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.id == id) it.copy(name = called) else it })
     }
 
+    /**
+     * Writes [text] in place of what the pinned clip says; all the rest of it stays, and so does its time.
+     * False if it can not be kept.
+     */
+    @Synchronized
+    internal fun correct(context: Context, id: Long, text: String): Boolean {
+        val sp = KiboPrefs.prefs(context)
+        val current = entries(context)
+        val clip = current.find { it.id == id && it.pinned && !it.isImage }
+        if (clip == null || !canKeep(text)) return false
+        if (text == clip.text) return true
+        val corrected = clip.copy(text = text)
+        // Still in the system clipboard, what it said would come back as a clip of its own.
+        markKeysAsDeleted(sp, listOf(clip.dedupeKey))
+        unmarkKeyDeleted(sp, corrected.dedupeKey)
+        persist(context, sp, current.filter { it === clip || it.dedupeKey != corrected.dedupeKey }.map { if (it === clip) corrected else it })
+        return true
+    }
+
     /** Lets backups carry the pinned clips with these [ids], and no others. */
     @Synchronized
     internal fun chooseForBackup(context: Context, ids: Set<Long>) =

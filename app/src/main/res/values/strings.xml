@@ -434,6 +434,7 @@
     <string name="clip_edit">Edit</string>
     <string name="clip_edit_title">Edit and paste</string>
     <string name="clip_edit_save">Only save</string>
+    <string name="clip_edit_correct">Correct</string>
     <string name="clip_actions">Actions on clips</string>
     <string name="clip_actions_desc">Hold a clip to open its link, call its number, write to its address or see the place on a map</string>
     <string name="clip_events">Events from messages</string>
@@ -446,7 +447,9 @@
     <string name="clip_edits">Edit before pasting</string>
     <string name="clip_edits_desc">Hold a text and tap Edit to change it before it is pasted. The one you copied stays as it is</string>
     <string name="clip_edits_keep">Keep the edited text</string>
-    <string name="clip_edits_keep_desc">It goes in the clipboard too, as a clip of its own</string>
+    <string name="clip_edits_keep_desc">What you paste goes in the clipboard too, as a clip of its own</string>
+    <string name="clip_edits_pinned">Correct pinned clips</string>
+    <string name="clip_edits_pinned_desc">On a pinned text, Edit also offers Correct: it changes that one, which keeps its name, folder and duration. Off, what you save becomes another clip</string>
     <string name="retouch_drafts">Pictures edited halfway</string>
     <string name="retouch_drafts_desc">Leave a picture before saving it and your arrows, covers and words stay on it: hold it to go on. Without them, Kibo asks before leaving</string>
     <string name="retouch_drafts_never">Don\'t keep</string>

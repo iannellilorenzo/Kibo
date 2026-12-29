@@ -90,6 +90,29 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun aCorrectedPinKeepsAllButItsText() {
+        val start = System.currentTimeMillis() - 5_000
+        for ((i, text) in listOf("Via Roma 12", "two", "Via Roma 14").withIndex()) ClipboardHistory.recordText(context, text, start + i)
+        val folder = ClipFolders.save(context, ClipFolder(ClipFolders.NONE, "Home", 7)).id
+        val id = ClipboardHistory.textClip(context, "Via Roma 12")!!.id
+        assertFalse("not pinned", ClipboardHistory.correct(context, id, "x"))
+        ClipboardHistory.move(context, id, folder)
+        ClipboardHistory.rename(context, id, "Address")
+        ClipboardHistory.keepFor(context, id, ClipboardHistory.FOREVER)
+        ClipboardHistory.chooseForBackup(context, setOf(id))
+        ClipboardHistory.keep(context, "two")
+        val before = saved().first { it.id == id }
+        assertFalse(ClipboardHistory.correct(context, id, "  "))
+        assertTrue(ClipboardHistory.correct(context, id, "Via Roma 14"))
+        assertEquals("in its place, and the only one to say so", listOf("two", "Via Roma 14"), texts())
+        assertEquals(before.copy(text = "Via Roma 14"), saved()[1])
+        ClipboardHistory.recordText(context, "Via Roma 12", start)
+        assertEquals("what the system clipboard still has does not come back", listOf("two", "Via Roma 14"), texts())
+        ClipboardHistory.recordText(context, "Via Roma 12", System.currentTimeMillis() + 5)
+        assertEquals("unless copied again", listOf("two", "Via Roma 14", "Via Roma 12"), texts())
+    }
+
+    @Test
     fun whatGoesInBackupsIsRememberedWhileItIsPinned() {
         val chosen = Entry(1, "text", pinned = true, createdAtMs = 5, inBackup = true)
         assertEquals(chosen, ClipboardHistory.decodeEntry(ClipboardHistory.encode(listOf(chosen))) { true })

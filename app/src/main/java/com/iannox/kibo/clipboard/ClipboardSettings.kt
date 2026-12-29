@@ -62,6 +62,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether what was pasted that way becomes a clip as well. */
     val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether saving an edited clip that is pinned corrects it, instead of making another. */
+    val CLIP_EDIT_PINNED = bool("clip_edit_pinned", true, SettingsGroup.CLIPBOARD)
+
     const val VIEW_GRID = 0
     const val VIEW_LIST = 1
 

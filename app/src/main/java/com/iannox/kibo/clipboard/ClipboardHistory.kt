@@ -33,6 +33,7 @@ object ClipboardHistory {
     private const val INCOMING_IMAGE = "clipboard_incoming.png"
     private const val MAX_IMAGE_PIXELS = 8_000_000L
     private const val FINGERPRINT_SIDE = 1080
+    private const val PREVIEW_SIDE = 720
 
     private const val MAX_TEXT_CHARS = 100_000
     const val MAX_NAME = 30
@@ -578,6 +579,29 @@ object ClipboardHistory {
             }
         }
     }
+
+    /** A picture shared from another app, read and not kept yet. */
+    internal class SharedPicture(val bytes: ByteArray, val fingerprint: String, val preview: Bitmap)
+
+    /** Not for the main thread. */
+    internal fun readShared(context: Context, uri: Uri): SharedPicture? {
+        val bytes = readImageWithRetry(context, uri) ?: return null
+        val bounds = boundsOf(bytes)
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight) { w, h -> maxOf(w, h) <= PREVIEW_SIDE }
+        return SharedPicture(bytes, fingerprintOf(bytes) ?: return null, decodeUpright(bytes, sample))
+    }
+
+    /** Pins it in [folder], called [name]. Not for the main thread. */
+    internal fun keep(context: Context, picture: SharedPicture, folder: Int, name: String): Boolean {
+        if (record(context, picture.bytes, isOurs = false, System.currentTimeMillis()) == Picture.UNREADABLE) return false
+        val id = pictureClip(context, picture)?.id ?: return false
+        move(context, id, folder)
+        rename(context, id, name)
+        return true
+    }
+
+    internal fun pictureClip(context: Context, picture: SharedPicture): Entry? =
+        entries(context).find { it.isImage && it.imageFingerprint == picture.fingerprint }
 
     internal fun textClip(context: Context, text: String): Entry? = entries(context).find { !it.isImage && it.text == text }
 

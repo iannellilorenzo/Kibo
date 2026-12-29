@@ -21,7 +21,7 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether the suggestion bar offers to pin the selected text, copied or not. */
     val CLIP_PIN_SELECTED = bool("clip_pin_selected", true, SettingsGroup.CLIPBOARD)
 
-    /** Whether other apps can share a text to Kibo, to pin it: see [ClipShareActivity]. */
+    /** Whether other apps can share a text or a picture to Kibo, to pin it: see [ClipShareActivity]. */
     val CLIP_SHARE = bool("clip_share", true, SettingsGroup.CLIPBOARD) { context, _ -> ClipShareActivity.sync(context) }
 
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */

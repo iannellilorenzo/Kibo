@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -15,9 +16,9 @@ import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fittingTextPx
 import com.iannox.kibo.ui.onHeld
 import com.iannox.kibo.ui.roundedBox
-import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.withAlpha
 
 /**
@@ -49,9 +50,10 @@ internal class SuggestionSlot(
     init {
         gravity = Gravity.CENTER
         maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
+        // Words this long often differ only in how they end.
+        ellipsize = TextUtils.TruncateAt.MIDDLE
         setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(4))
-        setFittingTextSize(sizeSp)
+        fitWordTo(sizeSp)
         showPlain()
         setOnClickListener { onPick(word) }
         onHeld(KeyboardSettings.BAR_HOLD_MS.get(context).toLong(), follow = ::drag) {
@@ -72,7 +74,7 @@ internal class SuggestionSlot(
 
     fun fill(word: String, sizeSp: Float = this.sizeSp, weight: Float = 1f) {
         text = word
-        setFittingTextSize(sizeSp)
+        fitWordTo(sizeSp)
         val params = layoutParams as LinearLayout.LayoutParams
         if (params.weight != weight) {
             params.weight = weight
@@ -81,6 +83,14 @@ internal class SuggestionSlot(
         isClickable = word.isNotEmpty()
         // An empty slot is a button without a name to a screen reader.
         importantForAccessibility = if (word.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_NO else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    /** A long word is written smaller before it is cut. */
+    private fun fitWordTo(sizeSp: Float) {
+        val largest = context.fittingTextPx(sizeSp).toInt()
+        if (autoSizeMaxTextSize == largest) return
+        val smallest = minOf(context.fittingTextPx(SMALLEST_SP).toInt(), largest - 1)
+        setAutoSizeTextTypeUniformWithConfiguration(smallest, largest, 1, TypedValue.COMPLEX_UNIT_PX)
     }
 
     fun showPlain() {
@@ -172,6 +182,8 @@ internal class SuggestionSlot(
     }
 
     companion object {
+        private const val SMALLEST_SP = 11f
+
         /** Emoji and sums are offered too, and there is nothing to remove of those. */
         fun isWord(shown: String) = shown.any(Char::isLetter)
     }

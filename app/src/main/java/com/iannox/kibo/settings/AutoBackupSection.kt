@@ -5,6 +5,7 @@ import android.provider.DocumentsContract
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.inBackground
@@ -13,19 +14,21 @@ import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.titledSection
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The rows of [AutoBackup]. */
 internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
     val rows = DependentRows()
     fun <V : View> add(row: V) = rows.add(row) { BackupSettings.AUTO_BACKUP.get(this) }
+    fun <V : View> addOfStickers(row: V, applies: () -> Boolean = { true }) =
+        rows.addHidden(row) { BackupSettings.AUTO_BACKUP.get(this) && BackupSettings.AUTO_BACKUP_STICKERS.get(this) && applies() }
     val all = arrayOf<View>(
         switchRow(R.string.auto_backup, getString(R.string.auto_backup_desc), BackupSettings.AUTO_BACKUP, store = { on ->
             if (on) startAutoBackup() else AutoBackup.stop(this)
         }),
         add(tapRow(R.string.auto_backup_now, ::autoBackupState, ::backUpNow)),
+        add(tapRow(R.string.auto_backup_restore, { getString(R.string.auto_backup_restore_desc) }) { askCopyToRestore() }),
         add(tapRow(R.string.auto_backup_folder, ::autoBackupFolder) { pickBackupFolder() }),
         add(tapRow(R.string.auto_backup_content, ::autoBackupContent) {
             askWhatToInclude(AutoBackup.choices(this), R.string.set) { AutoBackup.setChoices(this, it) }
@@ -36,6 +39,14 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
         )),
         add(titledSection(R.string.auto_backup_copies, R.string.auto_backup_copies_desc, segmentedSelector(
             BackupSettings.AUTO_BACKUP_COPIES, listOf(3, 5, 10).map { it to it.toString() }
+        ))),
+        add(switchRow(R.string.auto_backup_stickers, R.string.auto_backup_stickers_desc, BackupSettings.AUTO_BACKUP_STICKERS) { rows.refresh() }),
+        addOfStickers(switchRow(R.string.backup_templates, R.string.backup_templates_desc, StickerSettings.BACKUP_TEMPLATES) { rows.refresh() }),
+        addOfStickers(switchRow(R.string.backup_template_photos, R.string.backup_template_photos_desc, StickerSettings.BACKUP_TEMPLATE_PHOTOS)) {
+            StickerSettings.BACKUP_TEMPLATES.get(this)
+        },
+        addOfStickers(titledSection(R.string.auto_backup_sticker_copies, R.string.auto_backup_sticker_copies_desc, segmentedSelector(
+            BackupSettings.AUTO_BACKUP_STICKER_COPIES, listOf(1, 2, 3).map { it to it.toString() }
         )))
     )
     rows.refresh()
@@ -103,9 +114,8 @@ private fun SettingsActivity.tellBackup(result: AutoBackup.Result) {
 private fun SettingsActivity.autoBackupState(): String = when {
     BackupSettings.AUTO_BACKUP.get(this) && AutoBackup.needsPassword(this) -> getString(R.string.auto_backup_no_password)
     AutoBackup.hasFailed(this) -> getString(R.string.auto_backup_no_folder)
-    else -> AutoBackup.doneAt(this)?.let { at ->
-        val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-        getString(R.string.auto_backup_last, time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(resources.configuration.locales[0])))
+    else -> AutoBackup.doneAt(this)?.let {
+        getString(R.string.auto_backup_last, dateAndTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault())))
     } ?: getString(R.string.auto_backup_never)
 }
 
@@ -117,6 +127,6 @@ private fun SettingsActivity.autoBackupFolder(): String {
 
 private fun SettingsActivity.autoBackupContent(): String {
     val choices = AutoBackup.choices(this)
-    val also = BACKUP_PARTS.filterIndexed { i, _ -> choices[i] }.joinToString(", ") { getString(it) }
+    val also = BACKUP_CHOICES.filterIndexed { i, _ -> choices[i] }.joinToString(", ") { getString(it.title) }
     return if (also.isEmpty()) getString(R.string.auto_backup_only_settings) else getString(R.string.auto_backup_settings_and, also)
 }

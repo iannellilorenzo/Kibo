@@ -5,6 +5,12 @@ import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.settings.AutoBackup.Result
+import com.iannox.kibo.stickers.StickerFolders
+import com.iannox.kibo.stickers.Stickers
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,13 +30,13 @@ class AutoBackupTest {
     private val day = 24 * 60 * 60_000L
     private var now = 1_000 * day
 
-    private class FakeFolder : AutoBackup.Folder {
+    private class FakeFolder : BackupFolder {
         val files = linkedMapOf("mine.json" to "not Kibo's")
         var isThere = true
 
-        override fun write(name: String, text: String): String? {
+        override fun write(name: String, type: String, content: (OutputStream) -> Unit): String? {
             if (!isThere) return null
-            files[name] = text
+            files[name] = ByteArrayOutputStream().also(content).toString()
             return name
         }
         override fun has(copy: String) = isThere && copy in files
@@ -105,10 +111,60 @@ class AutoBackupTest {
         assertEquals(Result.SAVED, save())
         assertEquals(Result.NOTHING_NEW, save())
         val copy = folder.files.values.last()
+        assertEquals("nobody has to write it here", BackupLock.of(copy)!!.open("long enough"), AutoBackup.open(context, BackupLock.of(copy)!!))
         assertNull(SettingsBackup.parseSettings(copy))
         assertEquals(7, SettingsBackup.parseSettings(BackupLock.of(copy)!!.open("long enough")!!)!!["key_gap_dp"])
         AutoBackup.setKey(context, BackupLock.Key.of("another one"))
         assertEquals("the old password would open the last copy", Result.SAVED, save())
+        assertNull("one of before", AutoBackup.open(context, BackupLock.of(copy)!!))
+    }
+
+    private fun sticker(name: String, content: String) = File(Stickers.folder(context), name).writeText(content)
+
+    private fun stickerCopies() = folder.files.filterKeys { it.startsWith("kibo_stickers_") }.values
+
+    @Test
+    fun stickersHaveCopiesOfTheirOwn() {
+        sticker("a.webp", "first")
+        save()
+        assertEquals("not asked for", 0, stickerCopies().size)
+        BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
+        for (name in listOf("b.webp", "c.webp", "d.webp")) {
+            sticker(name, name)
+            assertEquals(Result.SAVED, save())
+        }
+        assertEquals(2, stickerCopies().size)
+        assertTrue("d.webp" in stickerCopies().last())
+        assertFalse("d.webp" in stickerCopies().first())
+        assertEquals("not Kibo's", folder.files["mine.json"])
+    }
+
+    @Test
+    fun aStickerThatWasOnlyUsedIsNothingNew() {
+        BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
+        sticker("a.webp", "first")
+        save()
+        File(Stickers.folder(context), "a.webp").setLastModified(1_000_000)
+        StickerFolders.recordUse(context, "a.webp")
+        assertEquals(Result.NOTHING_NEW, save())
+        StickerFolders.move(context, listOf("a.webp"), StickerFolders.add(context, "🐱").id)
+        assertEquals("moved to a folder", Result.SAVED, save())
+        File(Stickers.folder(context), "a.webp").delete()
+        save()
+        assertTrue("the last one is not replaced by one with none", "a.webp" in stickerCopies().last())
+    }
+
+    @Test
+    fun aCopyIsKnownByItsName() {
+        val time = LocalDateTime.of(2026, 12, 29, 20, 50)
+        for (kind in BackupKind.entries) {
+            assertEquals(time, kind.madeAt(kind.nameAt(time)))
+            assertEquals(1, BackupKind.entries.count { it.madeAt(kind.nameAt(time)) != null })
+        }
+        assertEquals("a second of the same minute", time, BackupKind.SETTINGS.madeAt("kibo_backup_2026-12-29_20-50 (1).json"))
+        for (other in listOf("kibo_settings.json", "kibo_backup_.json", "kibo_backup_2026-99-99_20-50.json", "kibo_backup_2026-12-29_20-50.txt")) {
+            assertNull(other, BackupKind.SETTINGS.madeAt(other))
+        }
     }
 
     @Test

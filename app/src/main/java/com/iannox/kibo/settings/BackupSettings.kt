@@ -15,4 +15,10 @@ internal object BackupSettings : SettingsArea() {
 
     /** How many it keeps: those before are deleted. */
     val AUTO_BACKUP_COPIES = int("auto_backup_copies", 5, 1..10, group = null)
+
+    /** Whether the stickers go there too, with what is exported of the templates. */
+    val AUTO_BACKUP_STICKERS = bool("auto_backup_stickers", false, group = null)
+
+    /** Of their own: each takes as much as all the stickers. */
+    val AUTO_BACKUP_STICKER_COPIES = int("auto_backup_sticker_copies", 2, 1..3, group = null)
 }

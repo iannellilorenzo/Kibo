@@ -16,9 +16,12 @@ import org.json.JSONObject
 internal class BackupLock private constructor(private val salt: ByteArray, private val nonce: ByteArray, private val rounds: Int, private val sealed: ByteArray) {
 
     /** What was locked, or null if the [password] is another. Slow on purpose: not for the main thread. */
-    fun open(password: String): String? = orNull {
+    fun open(password: String): String? = orNull { Key.of(password, salt, rounds) }?.let(::open)
+
+    /** Null too if it was locked with another [key]. */
+    fun open(key: Key): String? = if (!key.salt.contentEquals(salt) || key.rounds != rounds) null else orNull {
         Cipher.getInstance(CIPHER).run {
-            init(Cipher.DECRYPT_MODE, Key.of(password, salt, rounds).secret, GCMParameterSpec(TAG_BITS, nonce))
+            init(Cipher.DECRYPT_MODE, key.secret, GCMParameterSpec(TAG_BITS, nonce))
             doFinal(sealed).toString(Charsets.UTF_8)
         }
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.ClipBackup
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -25,6 +26,15 @@ object SettingsBackup {
     private const val FORMAT = "kibo-settings"
     private const val LEARNED = "learned"
     private const val CLIPS = "clips"
+
+    /** What a file may have, each with its name. All but the settings are added to what is already here. */
+    enum class Part(val title: Int) {
+        SETTINGS(R.string.backup_settings),
+        PERSONAL_WORDS(R.string.personal_dictionary_and_shortcuts),
+        DICTIONARIES(R.string.imported_dictionaries),
+        LEARNED(R.string.learned_removed_held_words),
+        CLIPS(R.string.backup_clips)
+    }
 
     /** What a file brought in, by kind. */
     data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int, val clips: Int)
@@ -83,7 +93,7 @@ object SettingsBackup {
     }
 
     /**
-     * Applies a file from [export], or returns null if it is not one. Settings the file leaves out
+     * Applies the [parts] wanted of a file from [export], or returns null if it is not one. Settings the file leaves out
      * were at their default when exported, so they are reset too; personal words, dictionaries,
      * learned words and clips are added to the ones already here.
      */
@@ -91,10 +101,11 @@ object SettingsBackup {
         context: Context,
         json: String,
         dictionaries: DictionaryEngine = KrustBridge,
-        learning: LearningEngine = KrustBridge
+        learning: LearningEngine = KrustBridge,
+        parts: Set<Part> = Part.entries.toSet()
     ): Result? {
         val root = parseRoot(json) ?: return null
-        val parsed = parseValues(root.getJSONObject("values"))
+        val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject("values")) else emptyMap()
         val editor = KiboPrefs.prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -105,15 +116,29 @@ object SettingsBackup {
             }
         }
         editor.apply()
-        val words = parsePersonalWords(root)
+        val words = if (Part.PERSONAL_WORDS in parts) parsePersonalWords(root) else emptyList()
         PersonalWords.merge(context, words)
         return Result(
             parsed.values.count { it != null },
             words.size,
-            importDictionaries(context, root, dictionaries),
-            LearnedVocabulary.merge(context, parseLearned(root), learning),
-            root.optJSONObject(CLIPS)?.let { ClipBackup.import(context, it) } ?: 0
+            if (Part.DICTIONARIES in parts) importDictionaries(context, root, dictionaries) else 0,
+            if (Part.LEARNED in parts) LearnedVocabulary.merge(context, parseLearned(root), learning) else 0,
+            root.optJSONObject(CLIPS)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0
         )
+    }
+
+    /** What a file from [export] has, or null if it is not one. */
+    fun partsOf(json: String): List<Part>? {
+        val root = parseRoot(json) ?: return null
+        return Part.entries.filter { part ->
+            when (part) {
+                Part.SETTINGS -> true
+                Part.PERSONAL_WORDS -> parsePersonalWords(root).isNotEmpty()
+                Part.DICTIONARIES -> (root.optJSONArray("dictionaries")?.length() ?: 0) > 0
+                Part.LEARNED -> parseLearned(root).isNotEmpty()
+                Part.CLIPS -> root.has(CLIPS)
+            }
+        }
     }
 
     private fun parseRoot(json: String): JSONObject? {

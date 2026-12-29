@@ -23,6 +23,7 @@ import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
@@ -131,6 +132,25 @@ class BackupRestoreTest {
         import(backup)
         assertEquals("importing twice adds nothing", 1, ImportedDictionaries.list(context).size)
         assertEquals(1, PersonalWords.list(context).size)
+    }
+
+    @Test
+    fun onlyThePartsWantedAreBroughtBack() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        PersonalWords.addOrUpdate(context, "Kibo")
+        learn("ciao")
+        val backup = export()
+        assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.partsOf(backup))
+        assertEquals(listOf(Part.SETTINGS), SettingsBackup.partsOf(SettingsBackup.export(context, false, false, false, false)))
+        assertNull(SettingsBackup.partsOf("{}"))
+
+        newPhone()
+        KeyboardSettings.KEY_GAP_DP.set(context, 4)
+        val result = SettingsBackup.import(context, backup, dictionaries, learning, setOf(Part.PERSONAL_WORDS))
+        assertEquals(SettingsBackup.Result(0, 1, 0, 0, 0), result)
+        assertEquals("neither replaced nor reset", 4, KeyboardSettings.KEY_GAP_DP.get(context))
+        assertEquals("Kibo", PersonalWords.list(context).single().word)
+        assertTrue(LearnedWords.words(context).isEmpty())
     }
 
     @Test

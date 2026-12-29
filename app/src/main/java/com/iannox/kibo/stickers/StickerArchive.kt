@@ -142,6 +142,31 @@ internal object StickerArchive {
         }
     }
 
+    // The last ones made come first, also where they are added one by one.
+    private fun exportedTemplates(context: Context) =
+        if (StickerSettings.BACKUP_TEMPLATES.get(context)) StickerTemplates.all(context).asReversed() else emptyList()
+
+    /** All of them, with what the user wants of the templates. */
+    fun writeAll(context: Context, output: OutputStream) =
+        write(context, output, templates = exportedTemplates(context), withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context))
+
+    /**
+     * Another text whenever [writeAll] has something else to write, but for when and how much each is used: that
+     * changes with every one sent. Null if there is nothing.
+     */
+    fun state(context: Context): String? {
+        val files = Stickers.files(context).sortedBy { it.name }
+        val templates = exportedTemplates(context)
+        if (files.isEmpty() && templates.isEmpty()) return null
+        val places = StickerFolders.places(context)
+        val captions = StickerCaptions.all(context)
+        val stickers = files.map {
+            val sound = StickerSounds.of(it)
+            listOf(it.name, it.length(), sound.length(), sound.lastModified(), places[it.name]?.folder ?: StickerFolders.NONE, StickerWords.of(context, it.name), captions[it.name])
+        }
+        return listOf(stickers, StickerFolders.all(context), templates, StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)).toString()
+    }
+
     private fun index(context: Context, names: List<String>, only: StickerFolder?, withWords: Boolean): JSONObject {
         val places = StickerFolders.places(context)
         val captions = StickerCaptions.all(context)

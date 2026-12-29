@@ -136,11 +136,7 @@ private fun SettingsActivity.askStickersToExport() {
 }
 
 internal fun SettingsActivity.exportStickersTo(uri: Uri) = inBackground({
-    // The last ones made come first, also where they are added one by one.
-    val templates = if (StickerSettings.BACKUP_TEMPLATES.get(this)) StickerTemplates.all(this).asReversed() else emptyList()
-    contentResolver.openOutputStream(uri, OVERWRITE)?.use {
-        StickerArchive.write(this, it, templates = templates, withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(this))
-    }
+    contentResolver.openOutputStream(uri, OVERWRITE)?.use { StickerArchive.writeAll(this, it) }
 }) { noticeSaved(it != null, getString(R.string.stickers_exported)) }
 
 private const val STICKERS_FILE = "kibo_stickers.zip"

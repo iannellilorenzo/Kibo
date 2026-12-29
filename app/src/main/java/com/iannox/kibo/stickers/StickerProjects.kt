@@ -6,9 +6,7 @@ import android.net.Uri
 import android.util.Log
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.openMedia
-import com.iannox.kibo.stickers.design.Brush
 import com.iannox.kibo.stickers.design.Collage
-import com.iannox.kibo.stickers.design.Hues
 import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerCut
@@ -27,6 +25,10 @@ import com.iannox.kibo.stickers.design.Stroke
 import com.iannox.kibo.stickers.design.TextBend
 import com.iannox.kibo.stickers.design.TextFill
 import com.iannox.kibo.stickers.design.Travel
+import com.iannox.kibo.stickers.design.float
+import com.iannox.kibo.stickers.design.floats
+import com.iannox.kibo.stickers.design.strokeIn
+import com.iannox.kibo.stickers.design.toJson
 import com.iannox.kibo.stickers.editor.StickerDraft
 import com.iannox.kibo.ui.orNull
 import java.io.File
@@ -100,13 +102,13 @@ internal class StickerProject(
         )
 
         private fun write(mask: StickerMask) = JSONObject().put("trims", mask.trims).put("rubs", JSONArray(mask.rubs.map {
-            JSONObject().put("stroke", write(it.stroke)).put("restores", it.restores).put("softPct", it.softPct)
+            JSONObject().put("stroke", it.stroke.toJson()).put("restores", it.restores).put("softPct", it.softPct)
         }))
 
         private fun readMask(of: JSONObject): StickerMask {
             val rubs = of.getJSONArray("rubs")
             return StickerMask(List(rubs.length()) {
-                rubs.getJSONObject(it).run { StickerMask.Rub(readStroke(getJSONObject("stroke")), getBoolean("restores"), getInt("softPct")) }
+                rubs.getJSONObject(it).run { StickerMask.Rub(strokeIn(getJSONObject("stroke")), getBoolean("restores"), getInt("softPct")) }
             }, of.getBoolean("trims"))
         }
 
@@ -170,7 +172,7 @@ internal class StickerProject(
                         .put("edgePct", content.look.edgePct).put("rings", JSONArray(content.look.rings.map { JSONObject().put("color", it.color).put("pct", it.pct) }))
                     is StickerPhoto ->
                         put("picture", picture).put("kind", content.kind.name).put("speedPct", content.speedPct).put("design", write(content.design))
-                    is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(::write))).put("middleX", content.middleX).put("middleY", content.middleY)
+                    is StickerDrawing -> put("strokes", JSONArray(content.strokes.map(Stroke::toJson))).put("middleX", content.middleX).put("middleY", content.middleY)
                 }
             }
 
@@ -196,20 +198,8 @@ internal class StickerProject(
             of.getInt("bounces"), of.getInt("takesPct"), of.getBoolean("returns")
         )
 
-        private fun write(stroke: Stroke) = JSONObject().put("color", stroke.color).put("width", stroke.width).put("brush", stroke.brush.name)
-            .put("gapPct", stroke.tip.gapPct).put("hues", stroke.tip.hues.name).put("emoji", stroke.tip.emoji)
-            .put("xs", JSONArray(stroke.xs.toFloatArray().toList())).put("ys", JSONArray(stroke.ys.toFloatArray().toList()))
-
-        // Until 0.70.0 no brush had a tip to choose.
-        private fun readTip(of: JSONObject) = if (!of.has("gapPct")) Stroke.Tip()
-        else Stroke.Tip(of.getInt("gapPct"), Hues.valueOf(of.getString("hues")), of.getString("emoji"))
-
-        private fun readStroke(of: JSONObject) = Stroke(of.getInt("color"), of.float("width"), Brush.valueOf(of.getString("brush")), readTip(of)).apply {
-            of.floats("xs").zip(of.floats("ys")) { x, y -> add(x, y) }
-        }
-
         private fun readDrawing(of: JSONObject) = StickerDrawing(
-            of.getJSONArray("strokes").let { strokes -> List(strokes.length()) { readStroke(strokes.getJSONObject(it)) } }, of.float("middleX"), of.float("middleY")
+            of.getJSONArray("strokes").let { strokes -> List(strokes.length()) { strokeIn(strokes.getJSONObject(it)) } }, of.float("middleX"), of.float("middleY")
         )
 
         private fun readLayer(of: JSONObject, folder: File, typeface: (font: Int) -> Typeface) = StickerLayer(
@@ -300,11 +290,7 @@ internal class StickerProject(
         private fun isSound(clip: StickerClip) =
             clip.fromMs >= 0 && clip.lengthMs in 1..2 * StickerClip.MAX_MS && clip.speedPct in 10..400 && clip.stepMs in 20..500
 
-        private fun JSONObject.float(name: String) = getDouble(name).toFloat()
-
         private fun JSONObject.ints(name: String) = getJSONArray(name).let { array -> List(array.length(), array::getInt) }
-
-        private fun JSONObject.floats(name: String) = getJSONArray(name).let { array -> FloatArray(array.length()) { array.getDouble(it).toFloat() } }
     }
 }
 

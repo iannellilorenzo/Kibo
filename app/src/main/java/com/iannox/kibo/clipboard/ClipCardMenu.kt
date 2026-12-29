@@ -61,7 +61,7 @@ internal class ClipCardMenu(private val host: PanelHost, private val look: ClipL
                 actions.change { actions.pin(clip.id) }
             }, stretched(dp(30)).apply { marginEnd = dp(4) })
             addView(look.cardButton(context.getString(R.string.del)) {
-                if (folder?.keepsForever == true) actions.ask(clip, Question.WHETHER_TO_DELETE) else actions.change { actions.delete(clip.id) }
+                if (ClipboardHistory.isForever(context, clip)) actions.ask(clip, Question.WHETHER_TO_DELETE) else actions.change { actions.delete(clip.id) }
             }, stretched(dp(30)).apply { marginEnd = dp(4) })
             addView(look.button("✕", STYLE_ACTION, 11.5f, 8, actions::close).apply {
                 contentDescription = context.getString(R.string.dismiss)

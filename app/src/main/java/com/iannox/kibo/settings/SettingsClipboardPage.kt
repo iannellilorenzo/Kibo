@@ -6,8 +6,10 @@ import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.clipboard.ClipFolders
+import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.Screenshots
+import com.iannox.kibo.clipboard.confirmForever
 import com.iannox.kibo.clipboard.editClipFolder
 import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsGroup
@@ -30,7 +32,7 @@ internal fun SettingsActivity.createClipboardCard(): View {
         addHeading(R.string.section_copied)
         addClipRows(this, rows)
         addHeading(R.string.section_kept)
-        addKeepingRows(this)
+        addKeepingRows(this, rows)
     }
     return lockableCard(
         title = R.string.page_clipboard,
@@ -96,7 +98,7 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
 }
 
 /** How clips are kept, and for how long. */
-private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
+private fun SettingsActivity.addKeepingRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
     addGroup(switchRow(R.string.clip_drag, R.string.clip_drag_desc, ClipboardSettings.CLIP_DRAG))
     addGroup(choiceSection(
@@ -116,10 +118,24 @@ private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
         ClipboardSettings.CLIPBOARD_MAX_ITEMS, getString(R.string.items)
     ))
     addGroup(sliderRow(R.string.auto_delete_timer, R.string.auto_delete_timer_desc, ClipboardSettings.CLIPBOARD_TTL_MINUTES, "min"))
-    addGroup(sliderRow(
-        R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
-        ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
-    ))
+    addGroup(
+        createForeverRow(rows),
+        rows.add(sliderRow(
+            R.string.pinned_items_auto_delete, R.string.pinned_items_auto_delete_desc,
+            ClipboardSettings.CLIPBOARD_PINNED_TTL_MINUTES, "min", step = 15, display = ::durationLabel
+        )) { !ClipboardSettings.CLIP_PINNED_FOREVER.get(context) }
+    )
+}
+
+private fun SettingsActivity.createForeverRow(rows: DependentRows): View {
+    fun keep(on: Boolean) {
+        ClipboardHistory.keepPinnedForever(this, on)
+        rows.refresh()
+    }
+    return switchRow(R.string.clip_pinned_forever, getString(R.string.clip_pinned_forever_desc), ClipboardSettings.CLIP_PINNED_FOREVER, store = { on ->
+        if (!on) keep(false)
+        else confirmForever(R.string.clip_pinned_forever_message, onRefused = { settingRowRefreshers.forEach { it() } }, onAccepted = { keep(true) })
+    })
 }
 
 /** The clipboard panel changes them too, while this page is out of sight. */

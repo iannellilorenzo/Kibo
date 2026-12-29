@@ -88,6 +88,21 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun pinsKeptForeverNeitherExpireNorCountUntilTheyNoLongerAre() {
+        val entries = listOf(text(1, "old", 5000, pinned = true), text(2, "older", 9000, pinned = true), text(3, "copied", 5000))
+        val kept = ClipboardHistory.normalize(entries, now, 10 * minute, 120 * minute, maxItems = 1, pinnedForever = true)
+        assertEquals(listOf(1L, 2L), kept.map { it.id })
+
+        val context = FakeContext(File("build/tmp/clips"))
+        ClipboardSettings.CLIP_PINNED_FOREVER.set(context, true)
+        val old = Entry(1, "old", pinned = true, createdAtMs = System.currentTimeMillis() - 5000 * minute)
+        KiboPrefs.prefs(context).edit().putString("clipboard_history_v4", ClipboardHistory.encode(listOf(old))).apply()
+        assertNull(ClipboardHistory.expiresAt(context, ClipboardHistory.entries(context).single()))
+        ClipboardHistory.keepPinnedForever(context, false)
+        assertTrue("it has all its time again", ClipboardHistory.expiresAt(context, ClipboardHistory.entries(context).single())!! > System.currentTimeMillis())
+    }
+
+    @Test
     fun expiredEntriesGoEachByItsOwnTimer() {
         val kept = normalize(listOf(text(1, "fresh", 9), text(2, "stale", 10), text(3, "pinned", 90, pinned = true)))
         assertEquals(listOf(3L, 1L), kept.map { it.id })

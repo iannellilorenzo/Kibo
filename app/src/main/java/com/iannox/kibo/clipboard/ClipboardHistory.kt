@@ -172,7 +172,8 @@ object ClipboardHistory {
         pinnedTtlMs = ttlMs(context, pinned = true),
         maxItems = ClipboardSettings.CLIPBOARD_MAX_ITEMS.get(context),
         forever = ClipFolders.forever(context),
-        unfinished = unfinished(context)
+        unfinished = unfinished(context),
+        pinnedForever = ClipboardSettings.CLIP_PINNED_FOREVER.get(context)
     )
 
     /** The pictures kept for what was being done on them. */
@@ -183,7 +184,7 @@ object ClipboardHistory {
      * Drops expired entries and duplicates, where a pinned copy wins over an unpinned one, then
      * keeps pinned entries first, each group in its stored order, up to [maxItems]. The last copy
      * stays even past that: with the history full of pins, copying would seem not to work. What is
-     * in the folders kept [forever], or an [unfinished] picture, neither expires nor counts.
+     * in the folders kept [forever], all that is pinned if [pinnedForever], or an [unfinished] picture, neither expires nor counts.
      */
     internal fun normalize(
         entries: List<Entry>,
@@ -192,9 +193,10 @@ object ClipboardHistory {
         pinnedTtlMs: Long,
         maxItems: Int,
         forever: Set<Int> = emptySet(),
-        unfinished: Set<String> = emptySet()
+        unfinished: Set<String> = emptySet(),
+        pinnedForever: Boolean = false
     ): MutableList<Entry> {
-        fun stays(entry: Entry) = entry.folder in forever || entry.imageFileName in unfinished
+        fun stays(entry: Entry) = entry.folder in forever || entry.pinned && pinnedForever || entry.imageFileName in unfinished
         val deduped = LinkedHashMap<String, Entry>(entries.size)
         for (entry in entries) {
             val expired = now - entry.createdAtMs >= if (entry.pinned) pinnedTtlMs else unpinnedTtlMs
@@ -224,9 +226,23 @@ object ClipboardHistory {
         ClipboardSettings.CLIPBOARD_TTL_MINUTES.get(context)
     }
 
+    /** Whether only the user takes [entry] away. */
+    fun isForever(context: Context, entry: Entry): Boolean =
+        entry.pinned && ClipboardSettings.CLIP_PINNED_FOREVER.get(context) || entry.folder in ClipFolders.forever(context)
+
+    /** With all the time a pinned clip has, if they no longer stay: theirs may have long run out. */
+    @Synchronized
+    internal fun keepPinnedForever(context: Context, on: Boolean) {
+        if (!on) {
+            val now = System.currentTimeMillis()
+            persist(context, KiboPrefs.prefs(context), entries(context).map { if (it.pinned) it.copy(createdAtMs = now) else it })
+        }
+        ClipboardSettings.CLIP_PINNED_FOREVER.set(context, on)
+    }
+
     /** Null for one kept forever. */
     fun expiresAt(context: Context, entry: Entry): Long? =
-        if (entry.folder in ClipFolders.forever(context) || entry.imageFileName in unfinished(context)) null else entry.createdAtMs + ttlMs(context, entry.pinned)
+        if (isForever(context, entry) || entry.imageFileName in unfinished(context)) null else entry.createdAtMs + ttlMs(context, entry.pinned)
 
     /** When the first of [entries] runs out of time, or null if none does. */
     fun expiryAt(context: Context, entries: List<Entry>): Long? = entries.mapNotNull { expiresAt(context, it) }.minOrNull()

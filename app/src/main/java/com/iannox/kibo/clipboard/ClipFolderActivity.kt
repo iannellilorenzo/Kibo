@@ -70,7 +70,7 @@ internal fun Activity.editClipFolder(folder: ClipFolder?, onClose: () -> Unit = 
         filters = arrayOf(InputFilter.LengthFilter(ClipFolders.MAX_NAME))
     }
     lateinit var forever: MaterialSwitch
-    forever = materialSwitch(folder?.keepsForever == true) { on -> if (on) confirmForever { forever.isChecked = false } }
+    forever = materialSwitch(folder?.keepsForever == true) { on -> if (on) confirmForever(R.string.clip_folder_forever_message, onRefused = { forever.isChecked = false }) }
     val dialog = AlertDialog.Builder(this)
         .setTitle(getString(if (folder == null) R.string.clip_folder_new else R.string.clip_folder_edit))
         .setView(ScrollView(this).apply {
@@ -107,11 +107,11 @@ internal fun Activity.editClipFolder(folder: ClipFolder?, onClose: () -> Unit = 
 }
 
 /** What no timer takes away stays readable to whoever has the phone in hand: that has to be wanted. */
-private fun Activity.confirmForever(onRefused: () -> Unit) {
+internal fun Activity.confirmForever(message: Int, onRefused: () -> Unit, onAccepted: () -> Unit = {}) {
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.clip_folder_forever_title))
-        .setMessage(getString(R.string.clip_folder_forever_message))
-        .setPositiveButton(getString(R.string.clip_folder_forever), null)
+        .setMessage(getString(message))
+        .setPositiveButton(getString(R.string.clip_folder_forever)) { _, _ -> onAccepted() }
         .setNegativeButton(getString(R.string.cancel)) { _, _ -> onRefused() }
         .setOnCancelListener { onRefused() }
         .showStyled()

@@ -271,6 +271,9 @@
     <string name="clip_folder_forever_message">What you put in this folder stays on this phone until you delete it, and whoever uses your keyboard can read it. Leave out passwords and card PINs.\n\nBackups do not include it: on another phone you will have to copy it again.</string>
     <string name="clip_forever">Forever</string>
     <string name="clip_forever_delete">Kept forever: delete it?</string>
+    <string name="clip_pinned_forever">Keep pinned clips forever</string>
+    <string name="clip_pinned_forever_desc">In a folder or not, what you pin stays until you delete it, and does not count in the history limit</string>
+    <string name="clip_pinned_forever_message">What you pin stays on the phone until you delete it, and whoever uses your keyboard can read it. Better not to pin passwords or PINs.\n\nBackups do not include it.</string>
     <string name="clip_paste_several">Pick several, to paste or join</string>
     <string name="clip_paste_several_desc">TAP TEXTS TO PASTE TOGETHER, OR PICTURES TO JOIN</string>
     <string name="clip_joint">Between texts pasted together</string>

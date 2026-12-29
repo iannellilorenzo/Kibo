@@ -405,7 +405,7 @@ internal class ClipboardPanel(
             }
             // The list stays frozen until the card is out of sight.
             override fun onThrown(): Boolean {
-                val goes = folderOf(entry)?.keepsForever != true
+                val goes = !ClipboardHistory.isForever(context, entry)
                 host.haptic(if (goes) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.REJECT)
                 if (!goes) handler.post { ask(entry, ClipCardMenu.Question.WHETHER_TO_DELETE) }
                 return goes

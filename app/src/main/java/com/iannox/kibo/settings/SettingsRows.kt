@@ -32,10 +32,11 @@ internal fun SettingsActivity.switchRow(
     title: Int,
     subtitle: String,
     setting: BoolSetting,
+    store: (Boolean) -> Unit = { setting.set(this, it) },
     onToggle: (Boolean) -> Unit = {}
 ): LinearLayout {
     val toggle = materialSwitch(setting.get(this)) { checked ->
-        if (checked != setting.get(this)) setting.set(this, checked)
+        if (checked != setting.get(this)) store(checked)
         onToggle(checked)
     }
     settingRowRefreshers += { toggle.isChecked = setting.get(this) }
@@ -57,7 +58,7 @@ internal fun SettingsActivity.switchRow(
     subtitle: Int,
     setting: BoolSetting,
     onToggle: (Boolean) -> Unit = {}
-) = switchRow(title, getString(subtitle), setting, onToggle)
+) = switchRow(title, getString(subtitle), setting, onToggle = onToggle)
 
 /** A row that opens a dialog; [subtitle] is read again whenever a setting changes. */
 internal fun SettingsActivity.tapRow(title: Int, subtitle: () -> String, onClick: () -> Unit): LinearLayout {

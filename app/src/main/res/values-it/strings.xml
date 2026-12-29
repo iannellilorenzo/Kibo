@@ -270,6 +270,9 @@
     <string name="clip_folder_forever_message">Quello che metti in questa raccolta resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non metterci password o PIN.\n\nI backup non la comprendono: su un altro telefono dovrai ricopiarla.</string>
     <string name="clip_forever">Sempre</string>
     <string name="clip_forever_delete">Tenuto per sempre: lo elimini?</string>
+    <string name="clip_pinned_forever">Tieni per sempre i fissati</string>
+    <string name="clip_pinned_forever_desc">In una raccolta o no, quello che fissi resta finché non lo elimini, e non conta nel limite della cronologia</string>
+    <string name="clip_pinned_forever_message">Quello che fissi resta sul telefono finché non lo elimini, e chi usa la tua tastiera può leggerlo. Meglio non fissare password o PIN.\n\nI backup non lo comprendono.</string>
     <string name="clip_paste_several">Scegline più di uno, da incollare o unire</string>
     <string name="clip_paste_several_desc">TOCCA I TESTI DA INCOLLARE INSIEME O LE IMMAGINI DA UNIRE</string>
     <string name="clip_joint">Tra i testi incollati insieme</string>

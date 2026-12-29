@@ -80,7 +80,7 @@ internal object ClipboardSettings : SettingsArea() {
 
     /** Whether it tells for how long clips are kept. */
     fun isClipboardTtlKey(key: String?): Boolean =
-        key == RetouchSettings.RETOUCH_DRAFTS.key || key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
+        key == RetouchSettings.RETOUCH_DRAFTS.key || key == CLIP_PINNED_FOREVER.key || key == CLIPBOARD_TTL_MINUTES.key || key == CLIPBOARD_PINNED_TTL_MINUTES.key || key == ClipFolders.KEY
 
     val CLIPBOARD_PINNED_TTL_MINUTES = int(
         "clipboard_pinned_ttl_minutes",
@@ -89,4 +89,10 @@ internal object ClipboardSettings : SettingsArea() {
         SettingsGroup.CLIPBOARD,
         onChange = trimClipboard
     )
+
+    /**
+     * Whether no timer takes the pinned clips away, in a folder or not; [ClipboardHistory.keepPinnedForever] changes it.
+     * In no reset and no backup: turned off by one, it would take with it what was pinned long ago.
+     */
+    val CLIP_PINNED_FOREVER = bool("clip_pinned_forever", false, group = null, portable = false)
 }

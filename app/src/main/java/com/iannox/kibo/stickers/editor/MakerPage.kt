@@ -92,8 +92,9 @@ internal class MakerPage(
     private var untouched: List<Any?>? = null
     private fun made() = listOf(draft.design, draft.clip, draft.collage)
 
-    /** Not while it is being added, which goes on without the screen. */
-    val isUnsaved get() = addButton.isEnabled && (untouched?.let { it != made() } == true || lasting.words.text.toString() != source.draft?.words.orEmpty())
+    /** Not while it is being added, which goes on without the screen. A collage of the pictures is already something made. */
+    val isUnsaved get() = addButton.isEnabled &&
+        (untouched?.let { it != made() } == true || pictures != source.pictures || lasting.words.text.toString() != source.draft?.words.orEmpty())
 
     init {
         placeTop()

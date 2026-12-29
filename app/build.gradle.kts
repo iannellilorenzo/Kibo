@@ -63,8 +63,8 @@ android {
         applicationId = "com.iannox.kibo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 177
-        versionName = "0.91.0"
+        versionCode = 178
+        versionName = "0.92.0"
     }
 
     signingConfigs {

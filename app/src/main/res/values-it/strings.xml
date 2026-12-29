@@ -1075,6 +1075,12 @@
     <string name="corner_char_locked">Sblocca Aspetto e tema per cambiare i caratteri nell\'angolo.</string>
     <string name="clipboard_suggestion">Proponi ciò che hai appena copiato</string>
     <string name="clipboard_suggestion_desc">Per due minuti la barra dei suggerimenti mostra l\'ultimo testo copiato: un tocco e lo incolli. Mai nei campi password, né per i testi che un\'app segna come sensibili</string>
+    <string name="clip_completion">Testi fissati mentre scrivi</string>
+    <string name="clip_completion_desc">Cominci a scrivere un indirizzo, un\'email o altro che hai fissato, e la barra te lo dà intero. Dopo quanti caratteri?</string>
+    <string name="clip_completion_never">Mai</string>
+    <string name="clip_completion_2">2</string>
+    <string name="clip_completion_3">3</string>
+    <string name="clip_completion_5">5</string>
     <string name="clipboard_pieces">Trova quello che serve</string>
     <string name="clipboard_pieces_desc">Di un messaggio copiato Kibo propone da soli il codice, il link, l\'email, il numero di telefono, l\'IBAN o l\'importo, nella barra e nella cronologia</string>
     <string name="clipboard_screenshots">Screenshot negli appunti</string>

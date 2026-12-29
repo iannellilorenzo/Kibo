@@ -134,6 +134,18 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun theTextsPinnedAreThoseOfNow() {
+        ClipboardHistory.recordText(context, "Via Roma 12")
+        assertEquals(emptyList<String>(), ClipboardHistory.pinnedTexts(context))
+        ClipboardHistory.togglePin(context, saved().single().id)
+        ClipboardHistory.recordText(context, "other")
+        assertEquals(listOf("Via Roma 12"), ClipboardHistory.pinnedTexts(context))
+        val old = Entry(1, "gone", pinned = true, createdAtMs = 1_000)
+        KiboPrefs.prefs(context).edit().putString("clipboard_history_v4", ClipboardHistory.encode(listOf(old))).apply()
+        assertEquals("its time is up", emptyList<String>(), ClipboardHistory.pinnedTexts(context))
+    }
+
+    @Test
     fun whatIsForgottenOrCopiedAgainDoesNotComeBack() {
         ClipboardHistory.recordText(context, "old")
         ClipboardHistory.delete(context, saved().single().id)

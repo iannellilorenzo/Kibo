@@ -6,11 +6,13 @@ import android.content.Intent
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipEditActivity
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.clipboard.ClipboardSync
 import com.iannox.kibo.keyboard.ChangeCase
 import com.iannox.kibo.keyboard.CommitText
+import com.iannox.kibo.keyboard.CompleteClip
 import com.iannox.kibo.keyboard.Decorate
 import com.iannox.kibo.keyboard.EditClip
 import com.iannox.kibo.keyboard.EditorCommand
@@ -56,6 +58,7 @@ internal class EditorCommands(
             // A paste replaces the selection, so the anchor and the word being predicted go with it.
             is CommitText -> paste(ic, command.text)
             is PasteCopied -> paste(ic, ClipboardSettings.cleanLinks(context, command.text)).also { onPasted(command.text) }
+            is CompleteClip -> complete(ic, command.completion)
             is Start -> start(command)
             is EditClip -> edit(command)
             is Format -> {
@@ -79,6 +82,17 @@ internal class EditorCommands(
         ic.commitText(text, 1)
         ic.endBatchEdit()
         writer.onPasted()
+        return true
+    }
+
+    private fun complete(ic: InputConnection, clip: ClipCompletion): Boolean {
+        // The app may have changed it since it was offered.
+        val typed = ic.getTextBeforeCursor(clip.typed, 0)?.toString()
+        if (!clip.text.take(clip.typed).equals(typed, ignoreCase = true)) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(clip.typed, 0)
+        paste(ic, ClipboardSettings.cleanLinks(context, clip.text))
+        ic.endBatchEdit()
         return true
     }
 

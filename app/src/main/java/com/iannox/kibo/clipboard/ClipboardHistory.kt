@@ -118,6 +118,22 @@ object ClipboardHistory {
         return normalized
     }
 
+    /** What [pinnedTexts] were read from: the preferences hand out the same string until it changes. */
+    private var pinnedFrom: String? = null
+    private var pinned = emptyList<Entry>()
+
+    /** Those of the pinned clips. For every key typed: the history is only read again once it changed. */
+    @Synchronized
+    internal fun pinnedTexts(context: Context): List<String> {
+        val raw = KiboPrefs.prefs(context).getString(KEY_HISTORY, null)
+        if (raw !== pinnedFrom) {
+            pinnedFrom = raw
+            pinned = raw.orEmpty().split(ENTRY_SEP).mapNotNull { decodeEntry(it) { false } }.filter { it.pinned }
+        }
+        val now = System.currentTimeMillis()
+        return pinned.filter { clip -> expiresAt(context, clip).let { it == null || it > now } }.map { it.text }
+    }
+
     /** Null for a malformed chunk, or an image whose private copy is gone. */
     internal fun decodeEntry(chunk: String, imageExists: (String) -> Boolean): Entry? {
         val parts = chunk.split(SEP, limit = 6)

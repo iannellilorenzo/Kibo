@@ -7,6 +7,7 @@ import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.bar.SuggestionBar
 import com.iannox.kibo.bar.SuggestionBarHost
 import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipOffer
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.panels.Panel
@@ -175,6 +176,10 @@ internal class KeyboardBar(
 
     override fun offerStickers(names: List<String>) {
         if (words.extras.offerStickers(names)) refresh()
+    }
+
+    override fun offerClips(clips: List<ClipCompletion>) {
+        if (words.extras.offerClips(clips)) refresh()
     }
 
     override fun offerReminder(reminder: Reminders.Reminder?) {

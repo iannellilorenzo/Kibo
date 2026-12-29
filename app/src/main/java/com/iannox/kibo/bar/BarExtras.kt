@@ -3,9 +3,12 @@ package com.iannox.kibo.bar
 import android.view.HapticFeedbackConstants
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.clipboard.ClipAction
+import com.iannox.kibo.clipboard.ClipCompletion
+import com.iannox.kibo.keyboard.CompleteClip
 import com.iannox.kibo.keyboard.SendSticker
 import com.iannox.kibo.keyboard.Start
 import com.iannox.kibo.stickers.Stickers
@@ -16,7 +19,7 @@ import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.row
 
-/** What the last words written offer beside other words: the stickers they call, and an alarm or a timer. */
+/** What the last words written offer beside other words: the stickers they call, the pinned clips they start, and an alarm or a timer. */
 internal class BarExtras(private val pieces: BarPieces) {
     private val context get() = pieces.context
     private val host get() = pieces.host
@@ -24,9 +27,10 @@ internal class BarExtras(private val pieces: BarPieces) {
     private var row: LinearLayout? = null
 
     private var stickers: List<String> = emptyList()
+    private var clips: List<ClipCompletion> = emptyList()
     private val reminder = ReminderOffer()
 
-    val hasAny get() = stickers.isNotEmpty() || reminder.shown != null
+    val hasAny get() = stickers.isNotEmpty() || clips.isNotEmpty() || reminder.shown != null
 
     fun build() = context.row {
         isVisible = false
@@ -46,6 +50,14 @@ internal class BarExtras(private val pieces: BarPieces) {
         return true
     }
 
+    /** True when that changes what the bar shows. */
+    fun offerClips(started: List<ClipCompletion>): Boolean {
+        if (started == clips) return false
+        clips = started
+        fill()
+        return true
+    }
+
     /** For the clock: what was just written asks for it. True when that changes what the bar shows. */
     fun offerReminder(asked: Reminders.Reminder?) = reminder.ask(asked).also { if (it) fill() }
 
@@ -53,6 +65,7 @@ internal class BarExtras(private val pieces: BarPieces) {
         val row = row ?: return
         row.removeAllViews()
         reminder.shown?.let { row.addView(reminderChip(it)) }
+        for (clip in clips) row.addView(clipChip(clip))
         for (name in stickers) row.addView(stickerButton(name))
     }
 
@@ -63,10 +76,17 @@ internal class BarExtras(private val pieces: BarPieces) {
                 fill()
                 host.refresh()
             }
-        }.apply {
-            setPadding(context.dp(10), 0, context.dp(10), 0)
-            margins { marginStart = context.dp(4) }
-        }
+        }.besideWords()
+    }
+
+    // Two may start alike, and need some room to tell which is which.
+    private fun clipChip(clip: ClipCompletion) = pieces.chip(clip.text, R.string.paste_copied, R.drawable.ic_tb_clipboard) {
+        host.run(CompleteClip(clip))
+    }.besideWords().apply { maxWidth = context.dp(if (clips.size > 1) 116 else 168) }
+
+    private fun TextView.besideWords() = apply {
+        setPadding(context.dp(10), 0, context.dp(10), 0)
+        margins { marginStart = context.dp(4) }
     }
 
     private fun stickerButton(name: String) = ImageView(context).apply {

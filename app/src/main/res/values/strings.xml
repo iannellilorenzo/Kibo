@@ -1076,6 +1076,12 @@
     <string name="corner_char_locked">Unlock Appearance &amp; Theme to change corner characters.</string>
     <string name="clipboard_suggestion">Offer what you just copied</string>
     <string name="clipboard_suggestion_desc">For two minutes the suggestion bar has the text you copied last, a tap away from being pasted. Never in password fields, nor text an app marks as sensitive</string>
+    <string name="clip_completion">Pinned texts while you type</string>
+    <string name="clip_completion_desc">Start writing an address, an email or anything you pinned, and the bar has all of it. After how many characters?</string>
+    <string name="clip_completion_never">Never</string>
+    <string name="clip_completion_2">2</string>
+    <string name="clip_completion_3">3</string>
+    <string name="clip_completion_5">5</string>
     <string name="clipboard_pieces">Pick out what matters</string>
     <string name="clipboard_pieces_desc">From a copied message Kibo offers the code, link, email, phone number, IBAN or amount by itself, in the suggestion bar and in the history</string>
     <string name="clipboard_screenshots">Screenshots in the clipboard</string>

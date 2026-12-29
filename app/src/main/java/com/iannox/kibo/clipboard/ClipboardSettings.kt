@@ -16,6 +16,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
     val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
 
+    /** After how many characters of a pinned text the suggestion bar offers the rest of it, 0 for never: see [ClipCompletion]. */
+    val CLIP_COMPLETION = int("clip_completion", 3, 0..5, SettingsGroup.CLIPBOARD)
+
     /** Whether [Screenshots] become clips by themselves, where Android lets Kibo see them. */
     val CLIPBOARD_SCREENSHOTS = bool("clipboard_screenshots", true, SettingsGroup.CLIPBOARD)
 

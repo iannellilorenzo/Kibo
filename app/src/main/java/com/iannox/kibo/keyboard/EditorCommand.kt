@@ -3,6 +3,7 @@ package com.iannox.kibo.keyboard
 import com.iannox.kibo.KiboImeService
 import com.iannox.kibo.clipboard.CleanLinks
 import com.iannox.kibo.clipboard.ClipAction
+import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipEditActivity
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.panels.Panel
@@ -69,6 +70,9 @@ data class CommitText(val text: String) : EditorCommand
 
 /** Pastes [text], a clip or a part of one, with the links in it as [CleanLinks] leaves them if the user likes. */
 data class PasteCopied(val text: String) : EditorCommand
+
+/** Writes a clip in place of the start of it that was typed. */
+internal data class CompleteClip(val completion: ClipCompletion) : EditorCommand
 
 /** Tidies the selected lines. */
 internal data class Tidy(val action: TextLines.Action) : EditorCommand

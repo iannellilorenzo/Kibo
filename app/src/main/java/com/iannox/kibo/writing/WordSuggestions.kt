@@ -11,6 +11,9 @@ import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.answers.Sums
 import com.iannox.kibo.answers.TimeZones
 import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.clipboard.ClipCompletion
+import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
@@ -29,6 +32,8 @@ interface WritingBar {
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
     /** Beside the words, by the names of their files. */
     fun offerStickers(names: List<String>)
+    /** The same: the pinned clips that what is written starts. */
+    fun offerClips(clips: List<ClipCompletion>)
     /** Beside them, for the phone's clock. */
     fun offerReminder(reminder: Reminders.Reminder?)
     fun removeSuggestion(word: String)
@@ -98,6 +103,7 @@ internal class WordSuggestions(
         glidedWord.clear()
         keys()?.clearLetterTaps()
         bar()?.offerStickers(emptyList())
+        bar()?.offerClips(emptyList())
         bar()?.offerReminder(null)
         bar()?.updateSuggestions(emptyList())
     }
@@ -184,12 +190,21 @@ internal class WordSuggestions(
     /** What goes beside the words, by what is [before] the cursor. */
     private fun offerBeside(before: String) {
         bar()?.offerStickers(calledStickers(before))
+        bar()?.offerClips(startedClips(before))
         bar()?.offerReminder(reminderEnding(before))
     }
 
     private fun reminderEnding(before: String): Reminders.Reminder? {
         if (field.kind != FieldKind.TEXT || AnswerSettings.ALARMS.get(context) == AnswerSettings.ALARMS_NEVER) return null
         return Reminders.endOf(before, LocalDateTime.now())
+    }
+
+    private fun startedClips(before: String): List<ClipCompletion> {
+        val least = ClipboardSettings.CLIP_COMPLETION.get(context)
+        if (least == 0 || field.kind == FieldKind.PASSWORD) return emptyList()
+        // In the middle of a word nothing is being started. Asked last, for it asks the app.
+        return ClipCompletion.of(before, ClipboardHistory.pinnedTexts(context), least)
+            .takeUnless { it.isNotEmpty() && textAfter().firstOrNull()?.isLetterOrDigit() == true }.orEmpty()
     }
 
     private fun calledStickers(before: String): List<String> {

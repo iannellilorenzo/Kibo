@@ -9,6 +9,9 @@ import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.answers.Dates
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.clipboard.ClipCompletion
+import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
@@ -82,6 +85,7 @@ class WordWriterTest {
         var shown = emptyList<String>()
         var replaces = false
         var stickers = emptyList<String>()
+        var clips = emptyList<ClipCompletion>()
         var reminder: Reminders.Reminder? = null
         var original: String? = null
         var others = emptyList<String>()
@@ -97,6 +101,9 @@ class WordWriterTest {
         }
         override fun offerStickers(names: List<String>) {
             stickers = names
+        }
+        override fun offerClips(clips: List<ClipCompletion>) {
+            this.clips = clips
         }
         override fun offerReminder(reminder: Reminders.Reminder?) {
             this.reminder = reminder
@@ -203,6 +210,28 @@ class WordWriterTest {
         set("writing_stats_enabled", false)
         type("two ")
         assertEquals(listOf(0, 0, 0, 0, 0), counted())
+    }
+
+    @Test
+    fun thePinnedTextBeingWrittenIsOffered() {
+        context = FakeContext(files.root)
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
+        ClipboardHistory.recordText(context, "nome@example.com")
+        ClipboardHistory.togglePin(context, ClipboardHistory.entries(context).single().id)
+        openField()
+        type("no")
+        assertEquals(emptyList<ClipCompletion>(), bar.clips)
+        type("m")
+        assertEquals(listOf(ClipCompletion("nome@example.com", 3)), bar.clips)
+        type("i ")
+        assertEquals(emptyList<ClipCompletion>(), bar.clips)
+        openField("nom|i")
+        assertEquals("inside a word", emptyList<ClipCompletion>(), bar.clips)
+        openField("nom|", WritingField(FieldKind.PASSWORD))
+        assertEquals(emptyList<ClipCompletion>(), bar.clips)
+        ClipboardSettings.CLIP_COMPLETION.set(context, 0)
+        openField("nom|")
+        assertEquals(emptyList<ClipCompletion>(), bar.clips)
     }
 
     @Test

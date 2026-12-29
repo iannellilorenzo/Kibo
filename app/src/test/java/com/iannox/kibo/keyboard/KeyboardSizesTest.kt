@@ -42,6 +42,7 @@ class KeyboardSizesTest {
     @Test
     fun keysAreAsHighAsAskedWhereTheyFit() {
         assertEquals(50, phone.keyHeightDp(50, rows(5), toolbarRows = 1))
+        assertEquals(74, phone.keyHeightDp(100, rows(5), toolbarRows = 1, wordsDp = 40))
     }
 
     @Test
@@ -56,6 +57,7 @@ class KeyboardSizesTest {
     fun keysAreLowerOnTheirSideButNeverTooLowToHit() {
         assertEquals(42, sideways.keyHeightDp(50, rows(4), toolbarRows = 1))
         assertEquals(34, sideways.keyHeightDp(36, rows(4), toolbarRows = 1))
+        assertEquals(34, sideways.keyHeightDp(50, rows(4), toolbarRows = 1, wordsDp = 40))
         assertEquals(31, KeyboardSizes(640f, 200f, splitAllowed = true).keyHeightDp(50, rows(5), toolbarRows = 2))
     }
 }

@@ -73,12 +73,12 @@ internal class KeyboardShape(private val context: Context) {
         return RowsAbove(words, shared, toolRows)
     }
 
-    fun keyHeights(sizes: KeyboardSizes, rows: Int, toolRows: Int): KeyHeights {
+    fun keyHeights(sizes: KeyboardSizes, rows: Int, above: RowsAbove): KeyHeights {
         // Rows are scaled bottom-up, so the space row keeps its setting on every layout page.
         val scales = FloatArray(rows) { rowScales.getOrElse(rows - 1 - it) { 1f } }
         // Narrower keys as tall as ever would look stretched.
         val wantedDp = if (floating) keyHeightDp * (100 + floatingWidthPct) / 200 else keyHeightDp
-        val unscaledDp = sizes.keyHeightDp(wantedDp, scales, toolRows)
+        val unscaledDp = sizes.keyHeightDp(wantedDp, scales, above.toolRows, if (above.words) KeyboardView.SUGGESTION_STRIP_DP else 0)
         return KeyHeights(unscaledDp, IntArray(rows) { context.dp(Math.round(unscaledDp * scales[it])) })
     }
 }

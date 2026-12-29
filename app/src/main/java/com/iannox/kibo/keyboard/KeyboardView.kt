@@ -390,7 +390,7 @@ class KeyboardView(
         val sizes = shape.sizes()
         val rows = pages.rows(sizes.splitGap)
         val above = shape.rowsAbove(sizes, toolbar.tools.size)
-        val heights = shape.keyHeights(sizes, rows.size, above.toolRows)
+        val heights = shape.keyHeights(sizes, rows.size, above)
         addRowsAbove(above, sizes)
 
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.

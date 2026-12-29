@@ -24,11 +24,12 @@ internal class KeyboardSizes(val widthDp: Float, private val heightDp: Float, sp
 
     /**
      * The height of an unscaled row of keys: [wantedDp], or less where rows scaled by [rowScales]
-     * below [toolbarRows] rows of tools would take too much of the window.
+     * below [toolbarRows] rows of tools would take too much of the window. On its side that has no room
+     * to spare: the row of words, [wordsDp] high, is counted too, or the field written in would be covered.
      */
-    fun keyHeightDp(wantedDp: Int, rowScales: FloatArray, toolbarRows: Int): Int {
+    fun keyHeightDp(wantedDp: Int, rowScales: FloatArray, toolbarRows: Int, wordsDp: Int = 0): Int {
         val maxRatio = if (isLandscape) 0.58f else 0.52f
-        val availableDp = (heightDp * maxRatio - toolbarRows * toolbarRowDp).coerceAtLeast(124f)
+        val availableDp = (heightDp * maxRatio - toolbarRows * toolbarRowDp - if (isLandscape) wordsDp else 0).coerceAtLeast(124f)
         val safeDp = (availableDp / rowScales.sum().coerceAtLeast(1f)).toInt().coerceAtLeast(31)
         val desiredDp = if (isLandscape) (wantedDp * 0.85f).toInt().coerceAtLeast(34) else wantedDp
         return min(desiredDp, safeDp)

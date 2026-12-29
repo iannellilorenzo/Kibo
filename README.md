@@ -98,8 +98,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
-  more, in the order you choose, with a different set in the apps you pick. Each button can do a second thing when held:
-  undo and then redo, copy and then cut, after as long a press as suits you. It can share a row with the suggestions to save space.
+  more, in the order you choose, with a different set in the apps you pick. You decide what holding each button does: undo
+  can redo, or paste, or anything else a tool does, after as long a press as suits you. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and, if you like, new screenshots, searchable, with pinned items and automatic expiry.
   A deleted item can be brought back for a few seconds.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
@@ -118,7 +118,7 @@ one each sentence is in. It can also remember a language for each app.
   top.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and
   send them in chats like any other. Sort them into folders; the ones you use most come first, and a search finds the
-  others by what is written on them. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
+  others by what is written on them. A deleted one can be brought back for a few seconds. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger, or rub
   out the background with an eraser as soft as you like, under a magnifying glass, and put back what you took by mistake; lay

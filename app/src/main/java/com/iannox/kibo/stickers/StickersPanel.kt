@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -76,6 +78,17 @@ internal class StickersPanel(private val host: PanelHost) {
     /** Those on show, by the file name of their sticker. */
     private val tiles = LinkedHashMap<String, FrameLayout>()
 
+    /**
+     * Only out of sight, until there is no time left to have them back: with their files, their folder, sound,
+     * words and layers are all still there.
+     */
+    private val deleted = LinkedHashSet<String>()
+    private val handler = Handler(Looper.getMainLooper())
+    private val forgetDeleted = Runnable {
+        deleteForGood()
+        if (mode is Mode.Browsing) fillBar()
+    }
+
     /** The one on show, as it was left. */
     private var folder = StickerFolders.NONE
 
@@ -102,6 +115,28 @@ internal class StickersPanel(private val host: PanelHost) {
     /** Once another panel, or none, takes its place. */
     fun leave() {
         found = null
+        deleteForGood()
+    }
+
+    private fun deleteForGood() {
+        handler.removeCallbacks(forgetDeleted)
+        if (deleted.isEmpty()) return
+        Stickers.delete(context, deleted)
+        deleted.clear()
+    }
+
+    private fun delete(stickers: Set<String>) {
+        deleted += stickers
+        handler.removeCallbacks(forgetDeleted)
+        val seconds = StickerSettings.STICKER_UNDO_SECONDS.get(context)
+        if (seconds > 0) handler.postDelayed(forgetDeleted, seconds * 1000L) else deleteForGood()
+        switchTo(Mode.Browsing)
+    }
+
+    private fun undoDelete() {
+        handler.removeCallbacks(forgetDeleted)
+        deleted.clear()
+        switchTo(Mode.Browsing)
     }
 
     fun detach() {
@@ -146,8 +181,8 @@ internal class StickersPanel(private val host: PanelHost) {
         val bar = bar ?: return
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
-            is Mode.Browsing -> found?.let { modeBar(title(it)) } ?: host.panelBar(
-                folderTabs(), R.string.search_stickers, ::openSearch, across = host.acrossButton(Panel.EMOJI, R.string.emoji, R.drawable.ic_key_emoji)
+            is Mode.Browsing -> found?.let { modeBar(withUndo(title(it))) } ?: host.panelBar(
+                withUndo(folderTabs()), R.string.search_stickers, ::openSearch, across = host.acrossButton(Panel.EMOJI, R.string.emoji, R.drawable.ic_key_emoji)
             )
             is Mode.Drawing -> drawingBar()
             is Mode.Choosing -> chosenBar(mode.chosen)
@@ -156,10 +191,23 @@ internal class StickersPanel(private val host: PanelHost) {
         })
     }
 
+    /** [middle], after the way back for what was just deleted. */
+    private fun withUndo(middle: View): View = if (deleted.isEmpty()) middle else context.row {
+        addView(context.textView(context.getString(R.string.undo_count, deleted.size), 13f, host.labelFont, palette.keyEnterText) {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            contentDescription = resources.getQuantityString(R.plurals.stickers_undo_delete, deleted.size, deleted.size)
+            background = host.keyBackground(KeySpec.STYLE_ENTER)
+            setPadding(dp(10), 0, dp(10), 0)
+            onTap(::undoDelete)
+        }, LayoutParams(WRAP, MATCH).apply { marginEnd = dp(4) })
+        addView(middle, stretched(MATCH))
+    }
+
     private fun stickerGrid() = context.column {
         setPadding(dp(4), dp(4), dp(4), dp(4))
         val found = found
-        val stickers = if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)
+        val stickers = (if (found != null) StickerSearch.find(context, found) else Stickers.all(context, folder)) - deleted
         stickers.associateWithTo(tiles, ::tile)
         val makers = if (found != null) emptyList() else listOfNotNull(addTile(), if (StickerSettings.STICKER_DRAW.get(context)) drawTile() else null)
         for (some in (makers + tiles.values).chunked(PER_ROW)) addView(context.row {
@@ -392,13 +440,12 @@ internal class StickersPanel(private val host: PanelHost) {
             background = host.keyBackground(KeySpec.STYLE_ACTION)
             var asked = emptySet<String>()
             onTap {
-                // One is held and then deleted, two steps already; several at once have no way back.
-                if (chosen.size > 1 && asked != chosen) {
+                // One is held and then deleted, two steps already; several at once may have no way back.
+                if (chosen.size > 1 && asked != chosen && StickerSettings.STICKER_UNDO_SECONDS.get(context) == 0) {
                     asked = chosen.toSet()
                     host.tooltip.flash(this, context.resources.getQuantityString(R.plurals.stickers_delete_again, chosen.size, chosen.size), 2500L)
                 } else {
-                    Stickers.delete(context, chosen)
-                    switchTo(Mode.Browsing)
+                    delete(chosen)
                 }
             }
         }

@@ -31,6 +31,9 @@ internal object StickerSettings : SettingsArea() {
     /** Whether a sticker with a sound is sent as the video that has it. */
     val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.STICKERS)
 
+    /** For how many seconds a sticker just deleted can come back, 0 for never. */
+    val STICKER_UNDO_SECONDS = int("sticker_undo_seconds", 5, 0..10, SettingsGroup.STICKERS)
+
     /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
     val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.STICKERS)
 }

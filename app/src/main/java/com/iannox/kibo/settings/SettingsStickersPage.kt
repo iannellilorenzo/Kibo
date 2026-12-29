@@ -40,6 +40,11 @@ internal fun SettingsActivity.createStickersCard(): View {
         body = column {
             addHeading(R.string.section_panel)
             addGroup(createStickerOrderSection())
+            addGroup(choiceSection(
+                R.string.clip_undo, R.string.sticker_undo_desc, StickerSettings.STICKER_UNDO_SECONDS,
+                0 to R.string.clip_undo_never, 5 to R.string.clip_undo_5, 10 to R.string.clip_undo_10,
+                topDp = 0
+            ))
             addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, StickerSettings.STICKER_SOUND))
 
             addHeading(R.string.section_making)

@@ -279,6 +279,10 @@
         <item quantity="one">%d scelto</item>
         <item quantity="other">%d scelti</item>
     </plurals>
+    <plurals name="stickers_undo_delete">
+        <item quantity="one">Riporta %d sticker eliminato</item>
+        <item quantity="other">Riporta %d sticker eliminati</item>
+    </plurals>
     <plurals name="clips_undo_delete">
         <item quantity="one">Riporta %d elemento eliminato</item>
         <item quantity="other">Riporta %d elementi eliminati</item>
@@ -1061,6 +1065,7 @@
     <string name="clipboard_screenshots_desc">Uno screenshot appena fatto è pronto da incollare, senza copiarlo. Android chiede l\'accesso alle foto</string>
     <string name="clip_undo">Annulla un\'eliminazione</string>
     <string name="clip_undo_desc">Dopo aver eliminato un elemento, o tutti, un pulsante nel pannello li riporta per un po\'</string>
+    <string name="sticker_undo_desc">Dopo aver eliminato uno sticker, un pulsante nel pannello lo riporta per un po\'</string>
     <string name="clip_undo_never">Mai</string>
     <string name="clip_undo_5">5 secondi</string>
     <string name="clip_undo_10">10 secondi</string>

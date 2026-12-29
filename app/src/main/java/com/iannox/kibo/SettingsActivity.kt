@@ -21,7 +21,6 @@ import com.iannox.kibo.clipboard.ClipShareActivity
 import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
-import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.settings.Changeables

@@ -46,7 +46,7 @@ internal class WordMenu(private val host: PanelHost) {
     /** Lists [groups], parted by a line, below the [word] or, if [above], over it. [onLeft] runs if none is picked. */
     fun open(groups: List<List<Row>>, word: Rect, above: Boolean, onLeft: () -> Unit = {}) {
         close()
-        val list = createList(groups.filter { it.isNotEmpty() })
+        val list = createList(groups)
         val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics
         val bars = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
         val room = Rect(screen.bounds).apply {
@@ -129,7 +129,7 @@ internal class WordMenu(private val host: PanelHost) {
             val over = wordTop - height
             val fitsOver = over >= roomTop
             val fitsBelow = wordBottom + height <= roomBottom
-            return if (if (above) fitsOver || !fitsBelow else !fitsBelow) over.coerceAtLeast(roomTop) else wordBottom
+            return if (!fitsBelow || above && fitsOver) over.coerceAtLeast(roomTop) else wordBottom
         }
     }
 }

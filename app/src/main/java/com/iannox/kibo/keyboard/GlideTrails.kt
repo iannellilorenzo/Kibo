@@ -36,7 +36,7 @@ internal object GlideTrails : ThemeLooks<GlideTrail>(GlideTrails.KEY, GlideTrail
 
     override fun reset(context: Context) {
         super.reset(context)
-        setShared(context, GlideTrail(TAPERED, DEFAULT_COLOR))
+        setShared(context, default)
     }
 
     override fun read(fields: List<String>): GlideTrail? {

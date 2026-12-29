@@ -17,7 +17,7 @@ import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
 
 /** A look every theme can have its own of, or all share, kept in the setting [key]. */
-internal abstract class ThemeLooks<T : Any>(private val key: String, private val default: T) {
+internal abstract class ThemeLooks<T : Any>(private val key: String, protected val default: T) {
     protected abstract val perTheme: BoolSetting
 
     /** The look in the fields [write] stored, the first one being whose it is. Null if there is none: it may come from a newer Kibo's backup. */

@@ -12,7 +12,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.R
-import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.IntValue
 
 /** Paints one choice among several: the accent on the picked one, [idle] or nothing on the others. */

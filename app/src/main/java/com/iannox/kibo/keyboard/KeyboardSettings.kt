@@ -20,7 +20,7 @@ internal object KeyboardSettings : SettingsArea() {
         int("row_height_${it}_pct", 100, 60..160, SettingsGroup.LAYOUT)
     }
 
-    private val KEY_SWIPE_UP_CHOICES = kept("swipe_up_choices", SettingsGroup.APPEARANCE)
+    internal val KEY_SWIPE_UP_CHOICES = kept("swipe_up_choices", SettingsGroup.APPEARANCE)
 
     val KEY_HINTS = bool("key_hints", false, SettingsGroup.APPEARANCE)
 

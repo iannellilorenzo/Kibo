@@ -63,9 +63,9 @@ private fun SettingsActivity.addKeyRows(page: LinearLayout, swipeUpPreview: View
 }
 
 private fun SettingsActivity.createCornerCharsRow() = column {
-    changeables.addArranged("swipe_up_choices", SettingsGroup.APPEARANCE.name, getString(R.string.corner_characters), {
+    changeables.addArranged(KeyboardSettings.KEY_SWIPE_UP_CHOICES, SettingsGroup.APPEARANCE, R.string.corner_characters) {
         if (KeyboardSettings.getSwipeUpChoices(context).isEmpty()) null else swipeUpCharsSummary()
-    }) { KeyboardSettings.clearSwipeUpChoices(context) }
+    }
     // Its line goes with it.
     addView(divider())
     addView(tapRow(R.string.corner_characters, ::swipeUpCharsSummary, ::showSwipeUpCharsDialog))

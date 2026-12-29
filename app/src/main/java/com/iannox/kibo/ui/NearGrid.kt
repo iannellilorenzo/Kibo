@@ -21,7 +21,7 @@ internal class NearGrid(
     private val onGone: (View) -> Unit
 ) : ScrollView(context) {
     private val cellsOfRows = cells.chunked(perRow)
-    private val rows = cellsOfRows.map { context.row {} }
+    private val rows = cellsOfRows.map { context.row() }
     private var near = IntRange.EMPTY
 
     /** The rows, and what comes after them. */

@@ -14,7 +14,6 @@ import com.iannox.kibo.clipboard.editClipFolder
 import com.iannox.kibo.pictures.RetouchSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
-import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows

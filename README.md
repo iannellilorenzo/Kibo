@@ -75,8 +75,9 @@ one each sentence is in. It can also remember a language for each app.
 - **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
   fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
   For any letter, digit or symbol you can choose the accents and signs yourself, and their order.
-- **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
-  for what you swipe. Those you never want again are removed from there.
+- **More suggestions:** hold a suggestion to never see it again, to add it to your dictionary if it is new, or to see
+  all the words that did not fit in the bar, for what you type and for what you swipe. If you'd rather, holding goes
+  straight to one of these.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
   line too, as fast as you set. Tap with a second finger to select as you move.
 - **Find and replace:** look for a word in what you are writing and change it everywhere, with the capitals of each place
@@ -204,8 +205,8 @@ signs you choose beside the digits and a space that takes you straight back to t
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
-unless you'd rather have it all in sight. They are searchable, and can be
-backed up to a single file. Kibo works with TalkBack, and its own
+unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
+one thing at a time. They are searchable, and can be backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
 
 ## Privacy

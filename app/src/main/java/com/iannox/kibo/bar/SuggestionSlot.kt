@@ -13,7 +13,9 @@ import android.view.ViewConfiguration
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.iannox.kibo.R
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.onHeld
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.withAlpha
@@ -52,14 +54,13 @@ internal class SuggestionSlot(
         setFittingTextSize(sizeSp)
         showPlain()
         setOnClickListener { onPick(word) }
-        setOnLongClickListener {
+        onHeld(KeyboardSettings.BAR_HOLD_MS.get(context).toLong(), follow = ::drag) {
             val chosen = word
-            if (!isDraggable(chosen)) return@setOnLongClickListener false
+            if (!isDraggable(chosen)) return@onHeld false
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
             if (showsMore) host.showMore(chosen) else notice.askToRemove(chosen)
             true
         }
-        setOnTouchListener { _, event -> drag(event) }
     }
 
     /** The top match, in the middle, is a little larger. */
@@ -134,7 +135,6 @@ internal class SuggestionSlot(
         restingBackground = background
         restingColor = currentTextColor
         background = dragBackground
-        cancelLongPress()
         isPressed = false
         parent?.requestDisallowInterceptTouchEvent(true)
     }

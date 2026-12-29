@@ -74,7 +74,11 @@ enum class SettingsGroup(private val lockKey: String) {
     CLIPBOARD("clipboard_locked"),
     TYPING("typing_locked"),
     GLIDE("glide_locked"),
-    FEEDBACK("feedback_locked");
+    FEEDBACK("feedback_locked"),
+    GESTURES("gestures_locked"),
+    HELPERS("helpers_locked"),
+    EMOJI("emoji_locked"),
+    STICKERS("stickers_locked");
 
     fun isLocked(context: Context): Boolean = KiboPrefs.prefs(context).getBoolean(lockKey, false)
 

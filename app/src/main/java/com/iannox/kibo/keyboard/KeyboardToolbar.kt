@@ -20,6 +20,7 @@ import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.onHeld
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.setFittingTextSize
 import com.iannox.kibo.ui.stretched
@@ -37,6 +38,7 @@ internal class KeyboardToolbar(
     var tools: List<ToolbarTool> = emptyList()
         private set
     private var heldTools: Map<String, ToolbarTool> = emptyMap()
+    private var holdMs = 0L
     private var repeatMs = 0L
 
     /** Whether the selection tool shows as switched on. */
@@ -63,6 +65,7 @@ internal class KeyboardToolbar(
     fun reloadPreferences() {
         tools = ToolbarConfig.visibleTools(context)
         heldTools = ToolbarConfig.heldTools(context)
+        holdMs = KeyboardSettings.BAR_HOLD_MS.get(context).toLong()
         repeatMs = FeedbackSettings.BACKSPACE_CHAR_SPEED_MS.get(context).toLong().coerceAtLeast(35L)
     }
 
@@ -197,15 +200,15 @@ internal class KeyboardToolbar(
 
     /** Runs [tool], or shows the name of the [button] without one. */
     private fun actWhenHeld(button: View, tool: ToolbarTool?) {
-        button.setOnLongClickListener {
-            // Its name tells what was done; one of the keyboard's own tools shows it, and may take the button away.
-            if (tool?.action !is KeyboardTool) host.tooltip.show(it, tool?.let { held -> context.getString(held.title) } ?: it.contentDescription.toString())
-            if (tool == null) host.haptic(HapticFeedbackConstants.LONG_PRESS) else run(tool.action, HapticFeedbackConstants.LONG_PRESS)
-            true
-        }
-        button.setOnTouchListener { _, ev ->
+        val hideName = { ev: MotionEvent ->
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
             false
+        }
+        button.onHeld(holdMs, follow = hideName) {
+            // Its name tells what was done; one of the keyboard's own tools shows it, and may take the button away.
+            if (tool?.action !is KeyboardTool) host.tooltip.show(button, tool?.let { context.getString(it.title) } ?: button.contentDescription.toString())
+            if (tool == null) host.haptic(HapticFeedbackConstants.LONG_PRESS) else run(tool.action, HapticFeedbackConstants.LONG_PRESS)
+            true
         }
     }
 
@@ -217,7 +220,7 @@ internal class KeyboardToolbar(
         repeatingTool = tool
         repeated = false
         handler.removeCallbacks(repeater)
-        handler.postDelayed(repeater, 380L)
+        handler.postDelayed(repeater, holdMs)
     }
 
     fun stopRepeat() {

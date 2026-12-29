@@ -71,6 +71,8 @@ one each sentence is in. It can also remember a language for each app.
   chat where Enter sends.
 - **One slide, one symbol:** go from ?123 to a symbol without lifting and the letters are back as soon as it is
   written. From Shift to a letter, it comes out as a capital.
+- **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
+  fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
 - **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
   for what you swipe. Those you never want again are removed from there.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
@@ -110,7 +112,8 @@ one each sentence is in. It can also remember a language for each app.
   with a name and a color, which can keep it forever, and paste several texts together in the order you tap them.
   Hold a clip to open its link, call its number, write to its address or see the place on a map. Start typing a text you
   pinned, such as an address or an email, and the suggestion bar offers all of it. Hold a text you just copied, in the bar,
-  to pin it or put it in a folder on the spot.
+  to pin it or put it in a folder on the spot; or just select some, with no need to copy it. Hold a pinned clip and drag
+  it to put them in the order you want, and pinned clips can stay forever, if you say so.
 - **Events:** a copied message that tells a day and a time opens your calendar with title, time and place filled in, from the bar or by holding the clip.
 - **Edit before pasting:** hold a text to change it in a small window first. The one you copied stays as it was.
 - **Clean links:** links are pasted without the codes that tell who shared them and from where. They open the same page.
@@ -214,7 +217,7 @@ interface is in English and Italian.
 - **Statistics are only numbers.** They count your words without keeping them, never leave the phone
   and can be turned off.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
-  recording is off until you turn it on. A clipboard folder keeps its content forever only if you
+  recording is off until you turn it on. Clipboard folders and pinned clips stay forever only if you
   confirm it. Backups never include the clipboard, its folders or recorded swipes.
 
 ## Install

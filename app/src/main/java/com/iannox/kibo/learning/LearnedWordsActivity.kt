@@ -244,7 +244,7 @@ internal class LearnedWordsActivity : Activity(), WordRowView.Actions {
                 if (typoCount == 0) bar.isVisible = false
                 else showBar(
                     resources.getQuantityString(R.plurals.likely_typos, typoCount, typoCount),
-                    getString(R.string.forget_them),
+                    resources.getQuantityString(R.plurals.forget_typos, typoCount),
                     ::confirmForgetTypos
                 )
             }

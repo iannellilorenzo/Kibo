@@ -1356,7 +1356,10 @@
     <string name="search_words">Cerca parole</string>
     <string name="clear_search">Cancella ricerca</string>
     <string name="forget_all_learned_words">Dimentica tutte le parole imparate</string>
-    <string name="forget_them">Dimenticale</string>
+    <plurals name="forget_typos">
+        <item quantity="one">Dimenticala</item>
+        <item quantity="other">Dimenticale</item>
+    </plurals>
     <string name="swipes_need_keyboard">Apri la tastiera una volta e poi torna qui: Kibo riproduce gli swipe sui tasti così come sono ora.</string>
     <string name="misread_words_header">Parole i cui swipe Kibo legge male, dalle peggiori</string>
     <string name="show_all">Mostra tutte</string>

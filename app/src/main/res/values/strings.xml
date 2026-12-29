@@ -1357,7 +1357,10 @@
     <string name="search_words">Search words</string>
     <string name="clear_search">Clear search</string>
     <string name="forget_all_learned_words">Forget all learned words</string>
-    <string name="forget_them">Forget them</string>
+    <plurals name="forget_typos">
+        <item quantity="one">Forget it</item>
+        <item quantity="other">Forget them</item>
+    </plurals>
     <string name="swipes_need_keyboard">Open the keyboard once, then come back: Kibo replays swipes on its keys as they are now.</string>
     <string name="misread_words_header">Words whose swipes Kibo misreads, most misread first</string>
     <string name="show_all">Show all</string>

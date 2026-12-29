@@ -76,7 +76,7 @@ dependencies = [
 
 [[package]]
 name = "krust-engine"
-version = "0.89.1"
+version = "0.90.0"
 dependencies = [
  "jni",
 ]

@@ -278,7 +278,7 @@ object ClipboardHistory {
 
         val previous = if (existingIdx != -1) current.removeAt(existingIdx) else null
         current.add(
-            0,
+            placeFor(previous, existingIdx),
             Entry(
                 id = nextId(),
                 text = text,
@@ -292,6 +292,9 @@ object ClipboardHistory {
         persist(context, sp, normalized)
         return true
     }
+
+    /** Of what was copied again: on top, unless it is pinned where the user put it. */
+    private fun placeFor(previous: Entry?, place: Int) = if (previous?.pinned == true) place else 0
 
     fun recordImage(
         context: Context,
@@ -349,7 +352,7 @@ object ClipboardHistory {
         val previous = if (existingIdx != -1) current.removeAt(existingIdx) else null
         previous?.imageFileName?.let { RetouchDrafts.move(context, it, fileName) }
         current.add(
-            0,
+            placeFor(previous, existingIdx),
             Entry(
                 id = newId,
                 text = "",
@@ -504,6 +507,15 @@ object ClipboardHistory {
         if (idx == -1) return
         current.add(0, current.removeAt(idx).change().copy(createdAtMs = System.currentTimeMillis()))
         persist(context, KiboPrefs.prefs(context), normalize(context, current))
+    }
+
+    /** Puts the clips with these [ids] in this order, in the places they have among the others. */
+    @Synchronized
+    internal fun arrange(context: Context, ids: List<Long>) {
+        val current = entries(context)
+        val there = ids.mapNotNull { id -> current.find { it.id == id } }
+        val next = there.iterator()
+        persist(context, KiboPrefs.prefs(context), current.map { if (it in there) next.next() else it })
     }
 
     /** Puts what is in [folder] in [into], with all the time a pinned clip has. */

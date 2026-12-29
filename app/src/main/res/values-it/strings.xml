@@ -252,6 +252,8 @@
     <string name="clip_folder">Raccolta</string>
     <string name="clip_folders">Raccolte</string>
     <string name="clip_folders_desc">Per quello che fissi: tieni premuto un elemento e tocca Raccolta. Una raccolta può tenere tutto per sempre, per un IBAN o un indirizzo che ti serve spesso</string>
+    <string name="clip_drag">Sposta gli elementi fissati</string>
+    <string name="clip_drag_desc">Tieni premuto un elemento fissato e trascinalo dove vuoi, in una raccolta o tra i recenti. Se non lo muovi si apre il solito menu</string>
     <string name="clip_folder_new">Nuova raccolta</string>
     <string name="clip_folder_edit">Modifica raccolta</string>
     <string name="clip_folder_change">Modifica</string>

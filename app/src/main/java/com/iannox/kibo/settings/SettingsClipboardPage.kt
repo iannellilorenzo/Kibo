@@ -98,6 +98,7 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
 /** How clips are kept, and for how long. */
 private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
     addGroup(titledSection(R.string.clip_folders, R.string.clip_folders_desc, createClipFolders(), topDp = 0))
+    addGroup(switchRow(R.string.clip_drag, R.string.clip_drag_desc, ClipboardSettings.CLIP_DRAG))
     addGroup(choiceSection(
         R.string.clip_undo, R.string.clip_undo_desc, ClipboardSettings.CLIP_UNDO_SECONDS,
         0 to R.string.clip_undo_never, 5 to R.string.clip_undo_5, 10 to R.string.clip_undo_10,

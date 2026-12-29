@@ -9,26 +9,30 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * A finger on a clip: a tap, a hold, a scroll of the list it is in, or a swipe sideways that
- * throws the clip away. The view follows the swipe, and comes back if it is let go too early.
+ * throws the clip away. The view follows the swipe, and comes back if it is let go too early. With a
+ * [drag], a held clip can be carried elsewhere: only a finger that lifts without moving asks what to do with it.
  */
-internal class ClipGestures(private val view: View, private val listener: Listener) : View.OnTouchListener {
+internal class ClipGestures(private val view: View, private val listener: Listener, private val drag: ClipDrag? = null) : View.OnTouchListener {
 
     interface Listener {
         fun onTouched()
         /** The finger left without throwing the clip away. */
         fun onReleased()
         fun onTap()
-        fun onHold()
+        /** Held long enough: it is asked what to do with it, or it can be carried. */
+        fun onHeld()
+        fun onAsked()
         /** False to have it come back. */
         fun onThrown(): Boolean
         /** The thrown clip is out of sight. */
         fun onGone()
     }
 
-    private enum class Gesture { PRESS, HOLD, SCROLL, SWIPE }
+    private enum class Gesture { PRESS, HOLD, CARRY, SCROLL, SWIPE }
 
     private val handler = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
@@ -38,7 +42,14 @@ internal class ClipGestures(private val view: View, private val listener: Listen
 
     private val hold = Runnable {
         gesture = Gesture.HOLD
-        listener.onHold()
+        listener.onHeld()
+        if (drag == null) {
+            listener.onAsked()
+        } else {
+            view.isPressed = false
+            view.parent?.requestDisallowInterceptTouchEvent(true)
+            drag.lift(view, downX, downY)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -53,19 +64,27 @@ internal class ClipGestures(private val view: View, private val listener: Listen
                 view.isPressed = true
                 handler.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            MotionEvent.ACTION_MOVE -> follow(dx, event.rawY - downY)
+            MotionEvent.ACTION_MOVE -> if (isLifted) carry(event) else follow(dx, event.rawY - downY)
             MotionEvent.ACTION_UP -> {
                 endPress()
                 lift(dx)
             }
             MotionEvent.ACTION_CANCEL -> {
                 endPress()
+                if (isLifted) drag?.putDown()
                 listener.onReleased()
                 if (gesture == Gesture.SWIPE) comeBack(CANCEL_MS)
             }
             else -> return false
         }
         return true
+    }
+
+    private val isLifted get() = drag != null && (gesture == Gesture.HOLD || gesture == Gesture.CARRY)
+
+    private fun carry(event: MotionEvent) {
+        if (gesture == Gesture.HOLD && hypot(event.rawX - downX, event.rawY - downY) > slop) gesture = Gesture.CARRY
+        if (gesture == Gesture.CARRY) drag?.carry(event.rawX, event.rawY)
     }
 
     private fun follow(dx: Float, dy: Float) {
@@ -91,11 +110,14 @@ internal class ClipGestures(private val view: View, private val listener: Listen
         if (gesture == Gesture.SWIPE && abs(dx) >= view.width.coerceAtLeast(1) * 0.35f) {
             if (listener.onThrown()) return throwAway(toRight = dx > 0)
         }
+        if (gesture == Gesture.CARRY && drag?.drop() == true) return
+        if (isLifted) drag?.putDown()
         listener.onReleased()
         when (gesture) {
             Gesture.SWIPE -> comeBack(SWIPE_MS)
             Gesture.PRESS -> listener.onTap()
-            Gesture.HOLD, Gesture.SCROLL -> {}
+            Gesture.HOLD -> if (drag != null) listener.onAsked()
+            Gesture.CARRY, Gesture.SCROLL -> {}
         }
     }
 

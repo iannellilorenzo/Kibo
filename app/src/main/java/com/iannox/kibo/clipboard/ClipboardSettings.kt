@@ -55,6 +55,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether what was pasted that way becomes a clip as well. */
     val CLIP_EDIT_KEEP = bool("clip_edit_keep", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether holding a pinned clip and moving it puts it somewhere else among them, see [ClipDrag]. */
+    val CLIP_DRAG = bool("clip_drag", true, SettingsGroup.CLIPBOARD)
+
     /** For how many seconds what was deleted can come back, 0 for never. */
     val CLIP_UNDO_SECONDS = int("clip_undo_seconds", 5, 0..10, SettingsGroup.CLIPBOARD)
 

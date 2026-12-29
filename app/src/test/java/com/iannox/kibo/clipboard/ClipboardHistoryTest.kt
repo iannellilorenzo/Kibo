@@ -71,6 +71,23 @@ class ClipboardHistoryTest {
     }
 
     @Test
+    fun pinnedClipsStayWhereTheUserPutsThem() {
+        val context = FakeContext(File("build/tmp/clips"))
+        fun texts() = ClipboardHistory.entries(context).map { it.text }
+        fun ids(vararg texts: String) = texts.map { ClipboardHistory.textClip(context, it)!!.id }
+        val longAgo = System.currentTimeMillis() - minute
+        for (text in listOf("c", "b", "a")) ClipboardHistory.keep(context, text)
+        ClipboardHistory.recordText(context, "copied", longAgo)
+        assertEquals(listOf("a", "b", "c", "copied"), texts())
+        ClipboardHistory.arrange(context, ids("c", "a", "b"))
+        assertEquals(listOf("c", "a", "b", "copied"), texts())
+        ClipboardHistory.recordText(context, "b", System.currentTimeMillis() + minute)
+        assertEquals("copied again", listOf("c", "a", "b", "copied"), texts())
+        ClipboardHistory.arrange(context, ids("b", "c") + 12345L)
+        assertEquals("one is gone, one is new", listOf("b", "a", "c", "copied"), texts())
+    }
+
+    @Test
     fun expiredEntriesGoEachByItsOwnTimer() {
         val kept = normalize(listOf(text(1, "fresh", 9), text(2, "stale", 10), text(3, "pinned", 90, pinned = true)))
         assertEquals(listOf(3L, 1L), kept.map { it.id })

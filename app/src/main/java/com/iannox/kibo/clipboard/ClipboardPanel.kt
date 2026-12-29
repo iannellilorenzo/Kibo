@@ -72,6 +72,9 @@ internal class ClipboardPanel(
     /** Whether it waits for an answer before it deletes them all. */
     private var clearing = false
 
+    /** Null while the pinned clips can not be moved. */
+    private var drag: ClipDrag? = null
+
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
     private var refreshDeferred = false
@@ -259,6 +262,8 @@ internal class ClipboardPanel(
 
         val entries = saved().filter { (folderOf(it)?.id ?: ClipFolders.NONE) == folder }
         if (entries.isEmpty()) clips.addView(createEmptyLabel())
+        val moves = picking == null && ClipboardSettings.CLIP_DRAG.get(context) && entries.count { it.pinned } > 1
+        drag = if (moves) ClipDrag(clips, ::arrange) else null
         for (pair in entries.chunked(2)) {
             clips.addView(LinearLayout(context).apply {
                 layoutParams = fullWidth().apply { bottomMargin = dp(6) }
@@ -267,6 +272,14 @@ internal class ClipboardPanel(
                 addView(pair.getOrNull(1)?.let(::createCard) ?: View(context), stretched().apply { marginStart = dp(3) })
             })
         }
+    }
+
+    private fun arrange(clips: List<Long>) {
+        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+        ClipboardHistory.arrange(context, clips)
+        unfreeze()
+        // Posted: the card let go still has to see its finger leave.
+        handler.post(::refresh)
     }
 
     private fun saved() = orNull(store::entries).orEmpty()
@@ -342,6 +355,7 @@ internal class ClipboardPanel(
             if (!entry.isImage) addView(content.footer(entry, folder), fullWidth().apply { topMargin = dp(4) })
             if (expanded) addView(menu.create(question, entry, folder, folders).also(::showOnce), fullWidth().apply { topMargin = dp(8) })
         }
+        if (entry.pinned) drag?.add(entry.id, card)
         picking?.let { letPick(card, entry, it) } ?: followFinger(card, entry, card) { paste(entry, card) }
         return card
     }
@@ -384,8 +398,8 @@ internal class ClipboardPanel(
             }
             override fun onReleased() = releaseCard()
             override fun onTap() = onTap()
-            override fun onHold() {
-                host.haptic(HapticFeedbackConstants.LONG_PRESS)
+            override fun onHeld() = host.haptic(HapticFeedbackConstants.LONG_PRESS)
+            override fun onAsked() {
                 unfreeze()
                 toggleActions(entry)
             }
@@ -402,7 +416,7 @@ internal class ClipboardPanel(
                 delete(entry.id)
                 refresh()
             }
-        }))
+        }, drag.takeIf { entry.pinned }))
     }
 
     private fun paste(entry: ClipboardHistory.Entry, card: View) {

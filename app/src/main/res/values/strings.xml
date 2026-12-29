@@ -253,6 +253,8 @@
     <string name="clip_folder">Folder</string>
     <string name="clip_folders">Folders</string>
     <string name="clip_folders_desc">For what you pin: hold a clip and tap Folder. One can keep its clips forever, for an IBAN or an address you always need</string>
+    <string name="clip_drag">Move pinned clips</string>
+    <string name="clip_drag_desc">Hold a pinned clip and drag it where you want it, in a folder or among the recent ones. Hold it still for its usual menu</string>
     <string name="clip_folder_new">New folder</string>
     <string name="clip_folder_edit">Change folder</string>
     <string name="clip_folder_change">Change</string>

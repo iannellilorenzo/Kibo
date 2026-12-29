@@ -52,6 +52,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** For how many seconds what was deleted can come back, 0 for never. */
     val CLIP_UNDO_SECONDS = int("clip_undo_seconds", 5, 0..10, SettingsGroup.CLIPBOARD)
 
+    /** Whether the panel asks before it deletes all that is not pinned. */
+    val CLIP_CLEAR_CONFIRM = bool("clip_clear_confirm", true, SettingsGroup.CLIPBOARD)
+
     /** What goes between clips pasted together: one of [CLIPBOARD_JOINTS]. */
     val CLIPBOARD_JOINT = int("clipboard_joint", 0, 0..2, SettingsGroup.CLIPBOARD)
     val CLIPBOARD_JOINTS = listOf("\n", " ", ", ")

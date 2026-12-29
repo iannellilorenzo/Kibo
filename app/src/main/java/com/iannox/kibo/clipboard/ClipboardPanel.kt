@@ -69,6 +69,8 @@ internal class ClipboardPanel(
 
     /** Null while a tap pastes a clip. */
     private var picking: ClipPicking? = null
+    /** Whether it waits for an answer before it deletes them all. */
+    private var clearing = false
 
     // Rebuilding the list under a finger cancels its swipe or long-press, so refreshes wait for the lift.
     private var cardTouched = false
@@ -96,6 +98,7 @@ internal class ClipboardPanel(
         collapse()
         folder = ClipFolders.NONE
         picking = null
+        clearing = false
         pieces.clear()
         handler.removeCallbacks(forgetDeleted)
         store.forgetDeleted()
@@ -137,11 +140,12 @@ internal class ClipboardPanel(
     }
 
     private fun showTop() {
-        top?.show(folder, folders, picking, store.restorable)
+        top?.show(folder, folders, picking, store.restorable, clearing)
     }
 
     override fun pick(several: Boolean) {
         if (several) collapse()
+        clearing = false
         picking = if (several) ClipPicking() else null
         showTop()
         refresh()
@@ -152,9 +156,18 @@ internal class ClipboardPanel(
         host.switchTo(Panel.CLIPBOARD_SEARCH)
     }
 
-    override fun clear() = change {
-        store.clearUnpinned()
-        offerUndo()
+    override fun clear(asked: Boolean) {
+        clearing = !asked && ClipboardSettings.CLIP_CLEAR_CONFIRM.get(context) && saved().any { !it.pinned }
+        if (clearing) return showTop()
+        change {
+            store.clearUnpinned()
+            offerUndo()
+        }
+    }
+
+    override fun keepAll() {
+        clearing = false
+        showTop()
     }
 
     /** Whatever else is deleted meanwhile comes back with it, and gives more time. */
@@ -172,6 +185,7 @@ internal class ClipboardPanel(
 
     override fun open(folder: Int) {
         collapse()
+        clearing = false
         this.folder = folder
         showTop()
         refresh()

@@ -29,7 +29,9 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
         fun search()
         /** To paste several clips together; or not any more. */
         fun pick(several: Boolean)
-        fun clear()
+        /** Deletes all that is not pinned; [asked] once the user was, and said yes. */
+        fun clear(asked: Boolean)
+        fun keepAll()
         fun undoDelete()
         fun open(folder: Int)
         fun askFolder(folder: Int, clip: Long? = null)
@@ -43,10 +45,14 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
 
     val view = context.column()
 
-    /** For the [folder] on show, of the [folders] there are, with [deleted] clips that can still come back. */
-    fun show(folder: Int, folders: List<ClipFolder>, picking: ClipPicking?, deleted: Int) {
+    /** For the [folder] on show, of the [folders] there are, with [deleted] clips that can still come back, or [clearing] them all once the user says so. */
+    fun show(folder: Int, folders: List<ClipFolder>, picking: ClipPicking?, deleted: Int, clearing: Boolean) {
         view.removeAllViews()
-        val bar = if (picking == null) createTools(folder, deleted) else createPickingBar(picking)
+        val bar = when {
+            picking != null -> createPickingBar(picking)
+            clearing -> createClearing()
+            else -> createTools(folder, deleted)
+        }
         view.addView(bar, fullWidth(dp(36)).apply { bottomMargin = dp(6) })
         if (folders.isNotEmpty()) view.addView(createFolderTabs(folder, folders), fullWidth(dp(32)).apply { bottomMargin = dp(6) })
     }
@@ -66,7 +72,7 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
             actions.pick(several = true)
         }, square(dp(32)).apply { marginEnd = dp(6) })
         // What it clears is not on show in a folder.
-        val change = if (folder == ClipFolders.NONE) look.button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10, actions::clear)
+        val change = if (folder == ClipFolders.NONE) look.button(context.getString(R.string.clear), STYLE_ACTION, 12f, 10) { actions.clear(asked = false) }
         else look.button(context.getString(R.string.clip_folder_change), STYLE_ACTION, 12f, 10) { actions.askFolder(folder) }
         addView(change, wrapped(dp(32)).apply { marginEnd = dp(6) })
         addView(look.button("ABC", STYLE_ENTER, 12f, 12) {
@@ -77,6 +83,14 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
     private fun createUndo(deleted: Int) = look.cardButton(
         context.getString(R.string.undo_count, deleted), STYLE_ENTER, actions::undoDelete
     ).apply { contentDescription = context.resources.getQuantityString(R.plurals.clips_undo_delete, deleted, deleted) }
+
+    private fun createClearing() = context.row {
+        addView(look.icon(R.drawable.ic_set_close, R.string.cancel, actions::keepAll), square(dp(32)).apply { marginEnd = dp(6) })
+        addView(title(context.getString(R.string.clip_clear_question)).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }, stretched(MATCH).apply { marginEnd = dp(6) })
+        addView(look.button(context.getString(R.string.clear), STYLE_ENTER, 12f, 14) { actions.clear(asked = true) }, wrapped(dp(32)))
+    }
 
     private fun createPickingBar(picking: ClipPicking) = context.row {
         addView(look.icon(R.drawable.ic_set_close, R.string.cancel) { actions.pick(several = false) }, square(dp(32)).apply { marginEnd = dp(6) })

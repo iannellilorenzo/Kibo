@@ -1101,6 +1101,9 @@
     <string name="clip_undo_never">Never</string>
     <string name="clip_undo_5">5 seconds</string>
     <string name="clip_undo_10">10 seconds</string>
+    <string name="clip_clear_confirm">Ask before clearing</string>
+    <string name="clip_clear_confirm_desc">Clear asks for a second tap before it deletes everything that is not pinned</string>
+    <string name="clip_clear_question">Clear everything? Pinned clips stay</string>
     <string name="undo_count">Undo (%1$d)</string>
     <string name="allow_photos">Allow access to photos</string>
     <string name="no_screenshots">No, without screenshots</string>

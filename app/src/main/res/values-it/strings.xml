@@ -1100,6 +1100,9 @@
     <string name="clip_undo_never">Mai</string>
     <string name="clip_undo_5">5 secondi</string>
     <string name="clip_undo_10">10 secondi</string>
+    <string name="clip_clear_confirm">Chiedi prima di svuotare</string>
+    <string name="clip_clear_confirm_desc">Svuota ti chiede un secondo tocco prima di eliminare tutto quello che non è fissato</string>
+    <string name="clip_clear_question">Svuotare tutto? I fissati restano</string>
     <string name="undo_count">Annulla (%1$d)</string>
     <string name="allow_photos">Consenti l\'accesso alle foto</string>
     <string name="no_screenshots">No, senza screenshot</string>

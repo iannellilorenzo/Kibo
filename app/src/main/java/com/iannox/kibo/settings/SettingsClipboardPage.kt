@@ -97,6 +97,7 @@ private fun SettingsActivity.addKeepingRows(page: LinearLayout) = with(page) {
         0 to R.string.clip_undo_never, 5 to R.string.clip_undo_5, 10 to R.string.clip_undo_10,
         topDp = 0
     ))
+    addGroup(switchRow(R.string.clip_clear_confirm, R.string.clip_clear_confirm_desc, ClipboardSettings.CLIP_CLEAR_CONFIRM))
     addGroup(titledChoice(R.string.clip_joint, R.string.clip_joint_desc, choiceButtons(
         listOf(0 to getString(R.string.clip_joint_line), 1 to getString(R.string.clip_joint_space), 2 to getString(R.string.clip_joint_comma)),
         initial = ClipboardSettings.CLIPBOARD_JOINT.get(this@addKeepingRows),

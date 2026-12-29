@@ -151,6 +151,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeCalibrateGlide(samples: String): String?
     external fun nativeSetGlideCalibration(spec: String)
     external fun nativeReadRecordedSwipes(lines: String): String?
+    external fun nativeMergePersonalWord(word: String, langMask: Int)
     external fun nativeAddPersonalWord(word: String, langMask: Int)
     external fun nativeDecodeGlide(
         xs: FloatArray,
@@ -285,6 +286,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
 
     fun safeSetGlideCalibration(spec: String) = guarded(Unit) { nativeSetGlideCalibration(spec) }
 
+    /** A word of the user's dictionary, for the load under way. */
+    fun safeMergePersonalWord(word: String, langMask: Int) = guarded(Unit) { nativeMergePersonalWord(word, langMask) }
+
+    /** The same, for the engine in use: suggested from now on. */
     override fun safeAddPersonalWord(word: String, langMask: Int) =
         guarded(Unit) { nativeAddPersonalWord(word, langMask) }
 

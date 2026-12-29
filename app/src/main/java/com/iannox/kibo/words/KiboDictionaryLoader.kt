@@ -192,7 +192,7 @@ object KiboDictionaryLoader {
                 KrustBridge.safeMergeLearnedWords(learnedTsv, mask)
             }
         for (personal in PersonalWords.list(context)) {
-            KrustBridge.safeAddPersonalWord(personal.word, Languages.mask(personal.languages))
+            KrustBridge.safeMergePersonalWord(personal.word, Languages.mask(personal.languages))
         }
         KrustBridge.safeLoadWordHistory(LearnedWords.historyTsv(context))
     }

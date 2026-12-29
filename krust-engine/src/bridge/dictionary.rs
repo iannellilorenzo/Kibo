@@ -132,7 +132,7 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeContactNames<
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'local>(
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergePersonalWord<'local>(
     mut env: JNIEnv<'local>,
     _class: JObject<'local>,
     word: JString<'local>,
@@ -143,6 +143,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'l
         if let Some(engine) = shared::loading().as_mut() {
             engine.add_personal_word(&word, lang_mask.max(0) as u8);
         }
+    });
+}
+
+/// Unlike what is merged, it needs no load: the user added the word while writing.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeAddPersonalWord<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+    lang_mask: jint,
+) {
+    guarded((), || {
+        let Some(word) = from_java(&mut env, &word) else { return };
+        shared::add_personal_word(&word, lang_mask.max(0) as u8);
     });
 }
 

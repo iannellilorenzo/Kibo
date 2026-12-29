@@ -46,6 +46,14 @@ pub fn merge<R>(add: impl FnOnce(&mut PredictorEngine) -> R) -> Option<R> {
     })
 }
 
+/// Adds a word to the user's dictionary: to the engine in use and, during a load, to the one that will take its place.
+pub fn add_personal_word(word: &str, lang_mask: u8) {
+    write().add_personal_word(word, lang_mask);
+    if let Some(engine) = loading().as_mut() {
+        engine.add_personal_word(word, lang_mask);
+    }
+}
+
 /// Puts the loaded engine in use. The one it replaces is left to [`end_load`]: freeing it takes a
 /// while, and the caller holds back learning until this returns.
 pub fn commit_load() {
@@ -120,5 +128,14 @@ mod tests {
         assert_eq!(merge(|_| ()), None, "a load that lost a dictionary half way takes no more");
         commit_load();
         assert!(read().lexicon_freqs("gatto").is_some() && read().lexicon_freqs("topo").is_none());
+
+        add_personal_word("Kibo", LANG_IT);
+        assert!(read().lexicon_freqs("kibo").is_some(), "with no load under way it is known at once");
+        begin_load();
+        add_personal_word("Krust", LANG_IT);
+        assert!(read().lexicon_freqs("krust").is_some());
+        commit_load();
+        end_load();
+        assert!(read().lexicon_freqs("krust").is_some(), "a load that had begun does not lose it");
     }
 }

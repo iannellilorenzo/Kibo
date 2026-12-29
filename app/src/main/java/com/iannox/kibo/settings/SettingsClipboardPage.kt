@@ -7,6 +7,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipboardSettings
+import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.clipboard.editClipFolder
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.choiceButton
@@ -15,6 +16,7 @@ import com.iannox.kibo.ui.choiceSection
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
+import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.segmentedSelector
 import com.iannox.kibo.ui.titledChoice
@@ -43,6 +45,15 @@ internal fun SettingsActivity.createClipboardCard(): View {
 private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(switchRow(R.string.clipboard_suggestion, R.string.clipboard_suggestion_desc, ClipboardSettings.CLIPBOARD_SUGGESTION))
     addGroup(switchRow(R.string.clipboard_pieces, R.string.clipboard_pieces_desc, ClipboardSettings.CLIPBOARD_PIECES))
+    addGroup(
+        switchRow(R.string.clipboard_screenshots, R.string.clipboard_screenshots_desc, ClipboardSettings.CLIPBOARD_SCREENSHOTS) { on ->
+            rows.refresh()
+            if (on && Screenshots.needAccess(context)) askForPhotos()
+        },
+        rows.addHidden(choiceButton(getString(R.string.allow_photos), picked = false) { askForPhotos() }.apply {
+            layoutParams = fullWidth(dp(44)).apply { topMargin = dp(8) }
+        }) { Screenshots.needAccess(context) }
+    )
     addGroup(switchRow(R.string.clipboard_codes, R.string.clipboard_codes_desc, ClipboardSettings.CLIPBOARD_CODES))
     addGroup(switchRow(R.string.clean_links, R.string.clean_links_desc, ClipboardSettings.CLEAN_LINKS))
     addGroup(switchRow(R.string.clip_actions, R.string.clip_actions_desc, ClipboardSettings.CLIP_ACTIONS))

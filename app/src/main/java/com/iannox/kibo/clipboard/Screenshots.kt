@@ -28,9 +28,12 @@ internal object Screenshots {
     fun canRead(context: Context): Boolean =
         context.checkSelfPermission(readPermission) == PackageManager.PERMISSION_GRANTED
 
+    /** Whether they are wanted, and only Android's permission is missing. */
+    fun needAccess(context: Context): Boolean = ClipboardSettings.CLIPBOARD_SCREENSHOTS.get(context) && !canRead(context)
+
     /** Whether it brought any in. Not for the main thread. */
     fun sync(context: Context): Boolean {
-        if (!canRead(context) || Incognito.untilMs(context) == Long.MAX_VALUE) return false
+        if (!ClipboardSettings.CLIPBOARD_SCREENSHOTS.get(context) || !canRead(context) || Incognito.untilMs(context) == Long.MAX_VALUE) return false
         return orNull {
             val lastSeen = KiboPrefs.prefs(context).getLong(KEY_LAST_SEEN_ID, -1L).takeIf { it >= 0 }
                 ?: lastBefore(context, System.currentTimeMillis() - FIRST_TIME_MS).also { remember(context, it) }

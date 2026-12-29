@@ -35,16 +35,19 @@ internal fun SettingsActivity.plainCard(title: Int, icon: Int, summary: Int, bod
 
 /** The rows of a page that mean something only while other settings say so. */
 internal class DependentRows {
-    private val rules = ArrayList<Pair<View, () -> Boolean>>()
+    private val rules = ArrayList<() -> Unit>()
 
-    fun <V : View> add(row: V, applies: () -> Boolean): V = row.also { rules += it to applies }
+    fun <V : View> add(row: V, applies: () -> Boolean): V = row.also { rules += { it.setTreeEnabled(applies()) } }
+
+    /** [row] is not even there when it does not apply. */
+    fun <V : View> addHidden(row: V, applies: () -> Boolean): V = row.also { rules += { it.isVisible = applies() } }
 
     /** [row] is of no use without the suggestion bar. */
     fun <V : View> ofSuggestionBar(page: SettingsActivity, row: V, applies: () -> Boolean = { true }) =
         add(row) { SuggestionSettings.SUGGESTIONS_ENABLED.get(page) && applies() }
 
     fun refresh() {
-        for ((row, applies) in rules) row.setTreeEnabled(applies())
+        for (rule in rules) rule()
     }
 }
 

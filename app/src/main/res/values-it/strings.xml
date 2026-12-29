@@ -84,7 +84,7 @@
     <string name="app_language_system">Sistema</string>
     <string name="backup_title">Backup e ripristino</string>
     <string name="backup_settings">Impostazioni</string>
-    <string name="clipboard_header">TOCCA INCOLLA • SCORRI ELIMINA • TIENI FISSA</string>
+    <string name="clipboard_header">TOCCA INCOLLA • SCORRI ELIMINA • TIENI ALTRO</string>
     <string name="recent_color">Colore recente %1$s</string>
     <string name="new_color">Nuovo colore %1$s</string>
     <string name="emoji_smileys">Faccine e persone</string>
@@ -1048,6 +1048,10 @@
     <string name="clipboard_suggestion_desc">Per due minuti la barra dei suggerimenti mostra l\'ultimo testo copiato: un tocco e lo incolli. Mai nei campi password, né per i testi che un\'app segna come sensibili</string>
     <string name="clipboard_pieces">Trova quello che serve</string>
     <string name="clipboard_pieces_desc">Di un messaggio copiato Kibo propone da soli il codice, il link, l\'email, il numero di telefono, l\'IBAN o l\'importo, nella barra e nella cronologia</string>
+    <string name="clipboard_screenshots">Screenshot negli appunti</string>
+    <string name="clipboard_screenshots_desc">Uno screenshot appena fatto è pronto da incollare, senza copiarlo. Android chiede l\'accesso alle foto</string>
+    <string name="allow_photos">Consenti l\'accesso alle foto</string>
+    <string name="no_screenshots">No, senza screenshot</string>
     <string name="clipboard_history_limit">Limite della cronologia</string>
     <string name="clipboard_history_limit_desc">Numero massimo di elementi salvati (i più vecchi non fissati vengono tolti per primi)</string>
     <string name="items">elementi</string>

@@ -85,7 +85,7 @@
     <string name="app_language_system">System</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_settings">Settings</string>
-    <string name="clipboard_header">CLIPBOARD • TAP PASTE • SWIPE DEL • HOLD PIN</string>
+    <string name="clipboard_header">CLIPBOARD • TAP PASTE • SWIPE DEL • HOLD MORE</string>
     <string name="recent_color">Recent color %1$s</string>
     <string name="new_color">New color %1$s</string>
     <string name="emoji_smileys">Smileys &amp; people</string>
@@ -1049,6 +1049,10 @@
     <string name="clipboard_suggestion_desc">For two minutes the suggestion bar has the text you copied last, a tap away from being pasted. Never in password fields, nor text an app marks as sensitive</string>
     <string name="clipboard_pieces">Pick out what matters</string>
     <string name="clipboard_pieces_desc">From a copied message Kibo offers the code, link, email, phone number, IBAN or amount by itself, in the suggestion bar and in the history</string>
+    <string name="clipboard_screenshots">Screenshots in the clipboard</string>
+    <string name="clipboard_screenshots_desc">A screenshot just taken is ready to paste, with no need to copy it. Android asks for access to your photos</string>
+    <string name="allow_photos">Allow access to photos</string>
+    <string name="no_screenshots">No, without screenshots</string>
     <string name="clipboard_history_limit">Clipboard history limit</string>
     <string name="clipboard_history_limit_desc">Maximum number of saved items (oldest unpinned are removed first)</string>
     <string name="items">items</string>

@@ -16,6 +16,9 @@ internal object ClipboardSettings : SettingsArea() {
     /** Whether a copied message offers its codes, links, addresses and numbers by themselves. */
     val CLIPBOARD_PIECES = bool("clipboard_pieces", true, SettingsGroup.CLIPBOARD)
 
+    /** Whether [Screenshots] become clips by themselves, where Android lets Kibo see them. */
+    val CLIPBOARD_SCREENSHOTS = bool("clipboard_screenshots", true, SettingsGroup.CLIPBOARD)
+
     /** Whether copied pictures are looked at for a QR code, to offer what it says. */
     val CLIPBOARD_CODES = bool("clipboard_codes", true, SettingsGroup.CLIPBOARD)
 

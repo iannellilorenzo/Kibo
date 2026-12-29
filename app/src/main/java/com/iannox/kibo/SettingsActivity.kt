@@ -264,10 +264,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun askPhotoAccess(intent: Intent) {
-        if (intent.getBooleanExtra(EXTRA_ASK_PHOTO_ACCESS, false) && !Screenshots.canRead(this)) {
-            requestPermissions(arrayOf(Screenshots.readPermission), REQUEST_MEDIA_PERMISSION)
-        }
+        if (intent.getBooleanExtra(EXTRA_ASK_PHOTO_ACCESS, false) && !Screenshots.canRead(this)) askForPhotos()
     }
+
+    internal fun askForPhotos() = requestPermissions(arrayOf(Screenshots.readPermission), REQUEST_MEDIA_PERMISSION)
 
     internal fun askForContacts() = requestPermissions(arrayOf(ContactNames.PERMISSION), REQUEST_CONTACTS_PERMISSION)
 
@@ -313,6 +313,8 @@ class SettingsActivity : Activity() {
         if (requestCode == REQUEST_CONTACTS_PERMISSION) {
             if (granted) reloadDictionaries() else LanguageSettings.CONTACT_NAMES.set(this, false)
         }
+        // Some rows are there only while a permission is missing.
+        for (refresh in themeDependentRefreshers) refresh()
         // Once denied for good, Android answers without a dialog: what asked for it would look dead.
         val asked = permissions.firstOrNull() ?: return
         if (!granted && !shouldShowRequestPermissionRationale(asked)) {

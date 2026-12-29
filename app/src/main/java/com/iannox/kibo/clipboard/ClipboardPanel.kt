@@ -1,6 +1,7 @@
 package com.iannox.kibo.clipboard
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -61,6 +62,8 @@ internal class ClipboardPanel(
 
     private var expandedId: Long? = null
     private var question = ClipCardMenu.Question.WHAT_TO_DO
+    /** Whether what the open card asks is new, and still has to be scrolled to. */
+    private var justAsked = false
     private var list: LinearLayout? = null
 
     private var top: ClipPanelTop? = null
@@ -207,13 +210,13 @@ internal class ClipboardPanel(
     private fun toggleActions(entry: ClipboardHistory.Entry) {
         val opens = expandedId != entry.id
         collapse()
-        if (opens) expandedId = entry.id
-        refresh()
+        if (opens) ask(entry, ClipCardMenu.Question.WHAT_TO_DO) else refresh()
     }
 
     override fun ask(clip: ClipboardHistory.Entry, question: ClipCardMenu.Question) {
         expandedId = clip.id
         this.question = question
+        justAsked = true
         refresh()
     }
 
@@ -221,7 +224,7 @@ internal class ClipboardPanel(
 
     private fun populate(clips: LinearLayout) {
         clips.removeAllViews()
-        if (folder == ClipFolders.NONE && !Screenshots.canRead(context)) clips.addView(createPhotoAccessButton())
+        if (folder == ClipFolders.NONE && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())
 
         val entries = saved().filter { (folderOf(it)?.id ?: ClipFolders.NONE) == folder }
         if (entries.isEmpty()) clips.addView(createEmptyLabel())
@@ -256,11 +259,14 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun createPhotoAccessButton() = look.button(context.getString(R.string.allow_photo_access), STYLE_ENTER, 12f, 12) {
-        SettingsActivity.open(context, askPhotoAccess = true)
-    }.apply {
-        setPadding(dp(12), dp(8), dp(12), dp(8))
+    private fun createPhotoAccess() = context.row {
         layoutParams = fullWidth().apply { bottomMargin = dp(6) }
+        addView(look.button(context.getString(R.string.allow_photo_access), STYLE_ENTER, 12f, 12) {
+            SettingsActivity.open(context, askPhotoAccess = true)
+        }.apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }, stretched().apply { marginEnd = dp(6) })
+        addView(look.button("✕", STYLE_ACTION, 13f, 8) {
+            change { ClipboardSettings.CLIPBOARD_SCREENSHOTS.set(context, false) }
+        }.apply { contentDescription = context.getString(R.string.no_screenshots) }, LinearLayout.LayoutParams(dp(40), MATCH))
     }
 
     private fun createEmptyLabel(): View {
@@ -303,10 +309,17 @@ internal class ClipboardPanel(
                 }, fullWidth().apply { topMargin = dp(4) })
             }
             if (!entry.isImage) addView(content.footer(entry, folder), fullWidth().apply { topMargin = dp(4) })
-            if (expanded) addView(menu.create(question, entry, folder, folders), fullWidth().apply { topMargin = dp(8) })
+            if (expanded) addView(menu.create(question, entry, folder, folders).also(::showOnce), fullWidth().apply { topMargin = dp(8) })
         }
         picking?.let { letPick(card, entry, it) } ?: followFinger(card, entry, card) { paste(entry, card) }
         return card
+    }
+
+    /** A card low in the panel opens its [menu] out of sight. */
+    private fun showOnce(menu: View) {
+        if (!justAsked) return
+        justAsked = false
+        menu.post { menu.requestRectangleOnScreen(Rect(0, 0, menu.width, menu.height + dp(8))) }
     }
 
     private fun letPick(card: LinearLayout, entry: ClipboardHistory.Entry, picking: ClipPicking) {

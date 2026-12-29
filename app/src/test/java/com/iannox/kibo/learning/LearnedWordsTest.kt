@@ -26,6 +26,7 @@ class LearnedWordsTest {
         override fun safeLearnableWord(word: String) = if (word in knows) word else word.substringAfterLast('\'')
         override fun safeLearnWord(word: String, boost: Int) = add(words, word, boost)
         override fun safeAddPersonalWord(word: String, langMask: Int) = Unit
+        override fun safeIsInDictionary(word: String) = false
         override fun safeUnlearnWord(word: String, boost: Int) = add(words, word, -boost)
         override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = add(pairs, prevWord to word, delta)
         override fun safeSetBlockedWords(words: Collection<String>) = Unit

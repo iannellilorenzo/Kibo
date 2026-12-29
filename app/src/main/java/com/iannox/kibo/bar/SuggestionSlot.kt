@@ -22,9 +22,9 @@ import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.withAlpha
 
 /**
- * One of the three words of the suggestion bar. A tap picks it. A long press, or dragging it up, shows
- * more words; where the user prefers, the first asks whether to remove it and the second does, as on
- * Gboard. [onTouched] is told of the word under the finger as it lands.
+ * One of the three words of the suggestion bar. A tap picks it. A long press opens its menu, and dragging it up shows
+ * more words; where the user prefers, a long press shows them too, or the first asks whether to remove it and the second
+ * does, as on Gboard. [onTouched] is told of the word under the finger as it lands.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class SuggestionSlot(
@@ -60,7 +60,11 @@ internal class SuggestionSlot(
             val chosen = word
             if (!isDraggable(chosen)) return@onHeld false
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            if (showsMore) host.showMore(chosen) else notice.askToRemove(chosen)
+            when (onHold) {
+                SuggestionSettings.HOLD_REMOVES -> notice.askToRemove(chosen)
+                SuggestionSettings.HOLD_SHOWS_MORE -> host.showMore(chosen)
+                else -> host.showMenu(chosen, this)
+            }
             true
         }
     }
@@ -68,9 +72,10 @@ internal class SuggestionSlot(
     /** The top match, in the middle, is a little larger. */
     private val sizeSp get() = if (isPrimary) BarPieces.PRIMARY_SP else BarPieces.SECONDARY_SP
 
-    private val showsMore get() = SuggestionSettings.SUGGESTION_HOLD.get(context) == SuggestionSettings.HOLD_SHOWS_MORE
+    private val onHold get() = SuggestionSettings.SUGGESTION_HOLD.get(context)
+    private val removes get() = onHold == SuggestionSettings.HOLD_REMOVES
 
-    private fun isDraggable(word: String) = if (showsMore) word.isNotEmpty() else isWord(word) && host.canRemoveWords
+    private fun isDraggable(word: String) = if (removes) isWord(word) else word.isNotEmpty()
 
     fun fill(word: String, sizeSp: Float = this.sizeSp, weight: Float = 1f) {
         text = word
@@ -128,7 +133,7 @@ internal class SuggestionSlot(
             endDrag()
             if (wasArmed) {
                 host.haptic(HapticFeedbackConstants.LONG_PRESS)
-                if (showsMore) host.showMore(draggedWord) else notice.remove(draggedWord)
+                if (removes) notice.remove(draggedWord) else host.showMore(draggedWord)
             }
             wasDragging
         }
@@ -174,11 +179,11 @@ internal class SuggestionSlot(
         translationY = 0f
     }
 
-    private val dragColor get() = if (showsMore) host.accentColor else pieces.removalColor
+    private val dragColor get() = if (removes) pieces.removalColor else host.accentColor
 
     private fun showArmed(on: Boolean) {
         setTextColor(if (on) dragColor else restingColor)
-        paintFlags = if (on && !showsMore) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        paintFlags = if (on && removes) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
     }
 
     companion object {

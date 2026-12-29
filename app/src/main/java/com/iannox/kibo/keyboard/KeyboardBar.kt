@@ -7,6 +7,7 @@ import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.bar.CorrectionMenu
 import com.iannox.kibo.bar.SuggestionBar
 import com.iannox.kibo.bar.SuggestionBarHost
+import com.iannox.kibo.bar.SuggestionMenu
 import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipOffer
@@ -17,6 +18,7 @@ import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.writing.CorrectionActions
 import com.iannox.kibo.writing.FancyText
+import com.iannox.kibo.writing.SuggestionActions
 import com.iannox.kibo.writing.TextLines
 import com.iannox.kibo.writing.WritingBar
 
@@ -33,15 +35,10 @@ internal class KeyboardBar(
 
     var onPicked: ((String) -> Unit)? = null
 
-    /** The words there is no room for on the bar, best first. */
-    var moreWords: (() -> List<String>)? = null
-
     /** The text selected in the field. */
     var selectedText: () -> String? = { null }
 
-    /** A suggestion the user chose to remove. */
-    var onRemoved: ((String) -> Unit)? = null
-    var onRemovalUndone: ((String) -> Unit)? = null
+    var suggestions: SuggestionActions? = null
     var corrections: CorrectionActions? = null
 
     private val words = SuggestionBar(context, object : SuggestionBarHost {
@@ -50,7 +47,6 @@ internal class KeyboardBar(
         override val boldFont get() = host.labelFont
         override val accentColor get() = this@KeyboardBar.accentColor
         override val animationsEnabled get() = this@KeyboardBar.animationsEnabled
-        override val canRemoveWords get() = onRemoved != null
         override fun haptic(constant: Int) = host.haptic(constant)
         override fun pick(word: String) {
             finishKeys()
@@ -61,8 +57,11 @@ internal class KeyboardBar(
         }
         override fun selectedText() = this@KeyboardBar.selectedText()
         override fun showMore(held: String) = this@KeyboardBar.showMore(held)
-        override fun remove(word: String) { onRemoved?.invoke(word) }
-        override fun undoRemove(word: String) { onRemovalUndone?.invoke(word) }
+        override fun showMenu(held: String, slot: View) = this@KeyboardBar.showMenu(held, slot)
+        override fun remove(word: String) { suggestions?.removeSuggestion(word) }
+        override fun undoRemove(word: String) { suggestions?.undoRemoving(word) }
+        override fun add(word: String) = suggestions?.addToDictionary(word)
+        override fun undoAdd(word: String) { suggestions?.undoAdding(word) }
         override fun revertAutoCorrect() { corrections?.revertCorrection() }
         override fun dismissAutoCorrect() { corrections?.dismissCorrection() }
         override fun refresh() = this@KeyboardBar.refresh()
@@ -73,9 +72,22 @@ internal class KeyboardBar(
 
     val correctionMenu = CorrectionMenu(host, ::accentColor, ::corrections)
 
+    private val suggestionMenu = SuggestionMenu(host, ::accentColor)
+
+    fun closeMenus() {
+        correctionMenu.close()
+        suggestionMenu.close()
+    }
+
+    private fun showMenu(held: String, slot: View) {
+        finishKeys()
+        val add = { words.notice.add(held) }.takeIf { suggestions?.canAddToDictionary(held) == true }
+        suggestionMenu.open(held, slot, onRemove = { words.notice.remove(held) }, onAdd = add, onMore = { showMore(held) })
+    }
+
     private fun showMore(held: String) {
         finishKeys()
-        val all = (words.shownWords + moreWords?.invoke().orEmpty()).distinct()
+        val all = (words.shownWords + suggestions?.moreSuggestions().orEmpty()).distinct()
         panels.moreWords.open(all, held, onPick = { onPicked?.invoke(it) }, onRemove = words.notice::remove)
     }
 
@@ -190,8 +202,11 @@ internal class KeyboardBar(
     }
 
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
-        // The words listed were for the text as it was.
-        if (panels.open == Panel.MORE_WORDS && candidates != words.candidates) host.switchTo(Panel.NONE)
+        // The words listed, and the one held, were for the text as it was.
+        if (candidates != words.candidates) {
+            suggestionMenu.close()
+            if (panels.open == Panel.MORE_WORDS) host.switchTo(Panel.NONE)
+        }
         // They come after every change of the text.
         panels.undoHistory.refresh()
         words.setCandidates(candidates, willAutoReplace)

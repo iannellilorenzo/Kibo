@@ -1461,7 +1461,8 @@
     <string name="suggestion_strip">Suggestion strip</string>
     <string name="suggestion_strip_desc">Show offline word predictions and corrections above the toolbar</string>
     <string name="suggestion_hold">Hold a suggestion</string>
-    <string name="suggestion_hold_desc">Or drag it up</string>
+    <string name="suggestion_hold_desc">Dragging it up does the same. With the menu, it shows more words at once</string>
+    <string name="suggestion_hold_menu">Opens a menu</string>
     <string name="suggestion_hold_more">Shows more words</string>
     <string name="suggestion_hold_removes">Removes it</string>
     <string name="more_words">More words</string>
@@ -1471,6 +1472,8 @@
     <string name="correction_tap_desc">To get back what you typed, pick another word, or delete it</string>
     <string name="correction_tap_menu">Menu on the word</string>
     <string name="correction_tap_bar">Suggestion bar</string>
+    <string name="remove_suggestion">Remove from suggestions</string>
+    <string name="added_to_dictionary">%1$s is in the dictionary</string>
     <string name="add_to_dictionary">Add to dictionary</string>
     <string name="text_recovery">Recover lost text</string>
     <string name="text_recovery_desc">If an app closes while you write, Kibo offers what you had written when you come back. If it empties the text, Undo puts it back. Kept for 10 minutes and never saved; not in passwords or incognito</string>

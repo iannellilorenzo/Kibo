@@ -41,6 +41,23 @@ interface WritingBar {
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
 }
 
+/** What can be done with a word of the suggestion bar, beyond picking it. */
+interface SuggestionActions {
+    /** The words there is no room for on the bar, best first. */
+    fun moreSuggestions(): List<String>
+    fun removeSuggestion(word: String)
+    fun undoRemoving(word: String)
+
+    /** Whether [word] is one no dictionary has yet. */
+    fun canAddToDictionary(word: String): Boolean
+
+    /** Returns [word] as it was added, without what the sentence put on it. */
+    fun addToDictionary(word: String): String
+
+    /** The engine goes on knowing it until it reads the dictionaries again. */
+    fun undoAdding(word: String)
+}
+
 /** What can be done with the correction the cursor is on. */
 interface CorrectionActions {
     fun revertCorrection()

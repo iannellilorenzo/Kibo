@@ -233,7 +233,7 @@ class KeyboardView internal constructor(
         val hadNumpad = pages.numpadHeld
         pages.numpadHeld = false
         val panelClosed = panels.show(Panel.NONE)
-        bar.correctionMenu.close()
+        bar.closeMenus()
         // Meant for the field before.
         router.forgetWaiting()
         earlyGlide.forget()
@@ -347,7 +347,7 @@ class KeyboardView internal constructor(
 
     override fun onDetachedFromWindow() {
         cancelActiveTouches()
-        bar.correctionMenu.close()
+        bar.closeMenus()
         panels.onDetachedFromWindow()
         super.onDetachedFromWindow()
     }

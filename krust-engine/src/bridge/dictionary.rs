@@ -1,7 +1,7 @@
 //! Loading and inspecting the dictionaries, and the words the user writes, blocks or adds.
 
 use jni::objects::{JByteArray, JObject, JString};
-use jni::sys::{jint, jstring};
+use jni::sys::{jboolean, jint, jstring, JNI_FALSE};
 use jni::JNIEnv;
 
 use super::{from_java, guarded, to_java};
@@ -238,6 +238,18 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnableWord<'loc
         let Some(word) = from_java(&mut env, &word) else { return std::ptr::null_mut() };
         let learnable = shared::read().learnable_form(&word);
         to_java(&env, learnable)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeIsInDictionary<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    word: JString<'local>,
+) -> jboolean {
+    guarded(JNI_FALSE, || {
+        let Some(word) = from_java(&mut env, &word) else { return JNI_FALSE };
+        jboolean::from(shared::read().is_in_dictionary(&word))
     })
 }
 

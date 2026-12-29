@@ -29,6 +29,7 @@ import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.KeyboardTool
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.learning.GlideTuner
+import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.panels.ComingBack
 import com.iannox.kibo.pictures.PictureSender
 import com.iannox.kibo.prefs.Incognito
@@ -55,6 +56,7 @@ import com.iannox.kibo.writing.FieldStarts
 import com.iannox.kibo.writing.FieldText
 import com.iannox.kibo.writing.LostText
 import com.iannox.kibo.writing.RecordingInputConnection
+import com.iannox.kibo.writing.SuggestionActions
 import com.iannox.kibo.writing.TextFormat
 import com.iannox.kibo.writing.TextLines
 import com.iannox.kibo.writing.TextSelection
@@ -224,9 +226,12 @@ class KiboImeService : InputMethodService() {
 
         view.bar.onPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
         view.bar.selectedText = { connection?.getSelectedText(0)?.toString() }
-        view.bar.moreWords = writer::moreSuggestions
-        view.bar.onRemoved = writer::onSuggestionRemoved
-        view.bar.onRemovalUndone = writer::onRemovalUndone
+        view.bar.suggestions = object : SuggestionActions by writer {
+            override fun undoAdding(word: String) {
+                writer.undoAdding(word)
+                LearnedVocabulary.applyToEngine(this@KiboImeService)
+            }
+        }
         view.bar.corrections = writer
         view.bar.correctionMenu.findCursor = cursorPlace::find
 

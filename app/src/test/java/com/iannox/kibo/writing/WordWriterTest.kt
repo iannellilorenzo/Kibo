@@ -80,6 +80,8 @@ class WordWriterTest {
         override fun safeAddPersonalWord(word: String, langMask: Int) {
             personal += word
         }
+        val dictionary = HashSet<String>()
+        override fun safeIsInDictionary(word: String) = word.lowercase() in dictionary
         override fun safeUnlearnWord(word: String, boost: Int) = Unit
         override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = Unit
         override fun safeSetBlockedWords(words: Collection<String>) = Unit
@@ -784,6 +786,43 @@ class WordWriterTest {
     }
 
     @Test
+    fun onlyASingleWordNoDictionaryHasCanBeAdded() {
+        engine.dictionary += "house"
+        type("my ho")
+        assertTrue(writer.canAddToDictionary("Krustino"))
+        assertTrue(writer.canAddToDictionary("l'Krustino"))
+        assertFalse(writer.canAddToDictionary("House"))
+        assertFalse(writer.canAddToDictionary("l'house"))
+        assertFalse(writer.canAddToDictionary("a lot"))
+        assertFalse(writer.canAddToDictionary("🏠"))
+    }
+
+    @Test
+    fun aSuggestionIsAddedAsTheUserSpellsIt() {
+        fun words() = PersonalWords.list(context).map { it.word }
+        type("Krustino")
+        assertEquals("krustino", writer.addToDictionary("Krustino"))
+        assertEquals(listOf("krustino"), words())
+        writer.undoAdding("krustino")
+        assertEquals(emptyList<String>(), words())
+
+        type(" my Iannox")
+        assertEquals("Iannox", writer.addToDictionary("Iannox"))
+        assertEquals("Kibo", writer.addToDictionary("l'Kibo"))
+        assertEquals(listOf("Kibo", "Iannox"), words())
+        assertEquals(listOf("krustino", "Iannox", "Kibo"), engine.personal)
+    }
+
+    @Test
+    fun aRemovedSuggestionAddedToTheDictionaryIsBack() {
+        type("krustino")
+        writer.removeSuggestion("krustino")
+        assertTrue(LearnedVocabulary.isRemoved(context, "krustino"))
+        writer.addToDictionary("krustino")
+        assertFalse(LearnedVocabulary.isRemoved(context, "krustino"))
+    }
+
+    @Test
     fun aCorrectionLeftAloneIsOfferedAgain() {
         type("one teh two ")
         tapAt(5)
@@ -954,9 +993,9 @@ class WordWriterTest {
         FakePreferences.edit().putString("active_language_code", "IT").apply()
         openField("lei e |")
         type("stata")
-        writer.onSuggestionRemoved("è stata")
+        writer.removeSuggestion("è stata")
         assertFalse(bar.replaces)
-        writer.onRemovalUndone("è stata")
+        writer.undoRemoving("è stata")
         assertTrue(bar.replaces)
     }
 
@@ -1423,11 +1462,11 @@ class WordWriterTest {
     @Test
     fun aRemovedSuggestionStaysOutUntilUndoneOrPicked() {
         type("te")
-        writer.onSuggestionRemoved("tea")
+        writer.removeSuggestion("tea")
         assertTrue(LearnedVocabulary.isRemoved(context, "tea"))
-        writer.onRemovalUndone("tea")
+        writer.undoRemoving("tea")
         assertFalse(LearnedVocabulary.isRemoved(context, "tea"))
-        writer.onSuggestionRemoved("tea")
+        writer.removeSuggestion("tea")
         pick("tea")
         assertFalse(LearnedVocabulary.isRemoved(context, "tea"))
     }

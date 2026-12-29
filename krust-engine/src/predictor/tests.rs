@@ -785,6 +785,20 @@ fn vouched_spellings_outrank_word_list_debris() {
 }
 
 #[test]
+fn only_words_of_a_dictionary_are_in_one() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("acqua\t40000\n", LANG_IT);
+    engine.merge_dictionary("lho\t170\n", LANG_IT);
+    engine.merge_learned_words("krustino\t300\n", LANG_IT);
+    engine.add_personal_word("Kibo", LANG_IT);
+    engine.set_active_language_mask(LANG_IT);
+    assert!(engine.is_in_dictionary("Acqua") && engine.is_in_dictionary("kibo"));
+    assert!(!engine.is_in_dictionary("krustino"), "learned, not added");
+    assert!(!engine.is_in_dictionary("lho"), "a list of texts vouches for nothing");
+    assert!(!engine.is_in_dictionary("qzx"));
+}
+
+#[test]
 fn elisions_are_learned_as_the_word_after_the_article() {
     let mut engine = PredictorEngine::new();
     engine.merge_dictionary("l'ho\t300\nacqua\t40000\n", LANG_IT);

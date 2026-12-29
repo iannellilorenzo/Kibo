@@ -47,10 +47,33 @@ internal class WordLearning(
 
     /** The user wants the original of [rec] left as it is from now on, whatever else Kibo may learn here. */
     fun addToDictionary(rec: AutoCorrections.Record) {
+        addToDictionary(rec.original, startsSentence = rec.prevWord.isEmpty())
+    }
+
+    /** Whether [word], shown on the bar, is a single one that no dictionary has. */
+    fun isNew(word: String): Boolean = word.none(Char::isWhitespace) && word.any(Char::isLetter) && !engine.safeIsInDictionary(ownPart(word))
+
+    /** Adds [word], shown on the bar, and returns it as it was added. */
+    fun addSuggested(word: String, startsSentence: Boolean): String {
+        restoreIfRemoved(word)
+        val own = ownPart(word)
+        // Behind an article, a capital is no longer that of the sentence.
+        return addToDictionary(own, startsSentence && own == word)
+    }
+
+    fun takeFromDictionary(word: String) {
+        PersonalWords.list(context).find { it.word.equals(word, ignoreCase = true) }?.let { PersonalWords.delete(context, it.id) }
+    }
+
+    /** "Acqua" of "dell'Acqua": the engine knows the word, not what is elided before it. */
+    private fun ownPart(word: String) = word.takeLast(engine.safeLearnableWord(word).length)
+
+    private fun addToDictionary(written: String, startsSentence: Boolean): String {
         // The capital that starts a sentence is not the word's own.
-        val word = if (rec.prevWord.isEmpty()) rec.original.replaceFirstChar(Char::lowercaseChar) else rec.original
+        val word = if (startsSentence) written.replaceFirstChar(Char::lowercaseChar) else written
         if (PersonalWords.list(context).none { it.word.equals(word, ignoreCase = true) }) PersonalWords.addOrUpdate(context, word)
         engine.safeAddPersonalWord(word, KrustBridge.LANG_MASK_ALL)
+        return word
     }
 
     private fun decline(rec: AutoCorrections.Record) {

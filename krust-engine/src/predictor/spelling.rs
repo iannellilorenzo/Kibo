@@ -40,6 +40,16 @@ impl PredictorEngine {
         })
     }
 
+    /// Whether a dictionary that can be trusted, or the user's own, holds `word`: what Kibo only learned does not count.
+    pub fn is_in_dictionary(&self, word: &str) -> bool {
+        let s = &self.inner;
+        let lower: String = word.chars().map(normalize_apostrophe).flat_map(char::to_lowercase).collect();
+        self.lexicon_freqs(&lower).is_some_and(|f| f.listed && f.vouched != 0)
+            || s.folded_but_right.contains(&lower)
+            || self.is_rare_word(word, LANG_ALL)
+            || s.personal_words.iter().any(|(own, _)| own.to_lowercase() == lower)
+    }
+
     fn has_active_dictionary(&self) -> bool {
         let fullest = self.inner.lang_totals.iter().max().copied().unwrap_or(0) as f32;
         fullest > 0.0 && self.inner.active_total() >= CHECKED_LANGUAGE_SHARE * fullest

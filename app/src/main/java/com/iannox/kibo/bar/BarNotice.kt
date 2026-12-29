@@ -95,6 +95,12 @@ internal class BarNotice(private val pieces: BarPieces) {
         )
     }
 
+    /** Adds [word] to the dictionary; the notice then offers Undo. */
+    fun add(word: String) {
+        val added = host.add(word) ?: return
+        announce(R.string.added_to_dictionary, added) { host.undoAdd(added) }
+    }
+
     /** New suggestions mean the user moved on, unless they come with the notice itself. */
     fun passOn() {
         val showing = notice ?: return

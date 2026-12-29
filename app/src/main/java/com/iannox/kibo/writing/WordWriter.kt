@@ -30,7 +30,7 @@ internal class WordWriter(
     /** Writes back what the last Backspace deleted. */
     private val putBackDeletion: (InputConnection) -> Unit = {},
     styleCorrection: (String, String) -> CharSequence
-) : CorrectionActions {
+) : CorrectionActions, SuggestionActions {
     private val state = WritingState(context, engine, bar, keys, connection, followed)
     private val corrections = state.corrections
     private val glidedWord = state.glidedWord
@@ -335,17 +335,31 @@ internal class WordWriter(
         else picks.write(chosenWord)
     }
 
-    /** The words that did not fit on the bar. */
-    fun moreSuggestions(): List<String> = suggestions.more(corrections.active)
+    override fun moreSuggestions(): List<String> = suggestions.more(corrections.active)
 
-    fun onSuggestionRemoved(word: String) {
+    override fun removeSuggestion(word: String) {
         learning.remove(word)
         bar()?.removeSuggestion(word)
         suggestions.refresh()
     }
 
-    fun onRemovalUndone(word: String) {
+    override fun undoRemoving(word: String) {
         learning.restore(word)
+        suggestions.refresh()
+    }
+
+    override fun canAddToDictionary(word: String): Boolean = learning.isNew(word)
+
+    override fun addToDictionary(word: String): String {
+        val before = state.textBefore()
+        val startsSentence = state.previousWord(TextScan.wordAtEnd(before).length).isEmpty()
+        val added = learning.addSuggested(word, startsSentence)
+        suggestions.refresh()
+        return added
+    }
+
+    override fun undoAdding(word: String) {
+        learning.takeFromDictionary(word)
         suggestions.refresh()
     }
 

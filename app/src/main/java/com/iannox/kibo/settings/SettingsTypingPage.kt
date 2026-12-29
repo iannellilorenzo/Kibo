@@ -49,6 +49,7 @@ private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: Depende
     addMore {
         addGroup(rows.ofSuggestionBar(this@addSuggestionRows, choiceSection(
             R.string.suggestion_hold, R.string.suggestion_hold_desc, SuggestionSettings.SUGGESTION_HOLD,
+            SuggestionSettings.HOLD_OPENS_MENU to R.string.suggestion_hold_menu,
             SuggestionSettings.HOLD_SHOWS_MORE to R.string.suggestion_hold_more,
             SuggestionSettings.HOLD_REMOVES to R.string.suggestion_hold_removes
         )))

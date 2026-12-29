@@ -23,15 +23,19 @@ internal interface SuggestionBarHost {
     val boldFont: Typeface
     val accentColor: Int
     val animationsEnabled: Boolean
-    val canRemoveWords: Boolean
     fun haptic(constant: Int)
     fun pick(word: String)
     fun run(command: EditorCommand)
     fun selectedText(): String?
     /** Opens the words there was no room for, with the one [held]. */
     fun showMore(held: String)
+    /** What can be done with the word [held], by its [slot]. */
+    fun showMenu(held: String, slot: View)
     fun remove(word: String)
     fun undoRemove(word: String)
+    /** Returns the word as the dictionary has it now, or null if nothing was added. */
+    fun add(word: String): String?
+    fun undoAdd(word: String)
     fun revertAutoCorrect()
     fun dismissAutoCorrect()
     /** The bar's own state changed, which may decide whether its row shows it at all. */

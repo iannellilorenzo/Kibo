@@ -11,9 +11,10 @@ internal object SuggestionSettings : SettingsArea() {
 
     const val HOLD_SHOWS_MORE = 0
     const val HOLD_REMOVES = 1
+    const val HOLD_OPENS_MENU = 2
 
-    /** What holding a suggestion does, or dragging it up. */
-    val SUGGESTION_HOLD = int("suggestion_hold", HOLD_SHOWS_MORE, HOLD_SHOWS_MORE..HOLD_REMOVES, SettingsGroup.TYPING)
+    /** What holding a suggestion does. Dragging it up does the same, but for the menu: it shows more words at once. */
+    val SUGGESTION_HOLD = int("suggestion_hold", HOLD_OPENS_MENU, HOLD_SHOWS_MORE..HOLD_OPENS_MENU, SettingsGroup.TYPING)
 
     /** Whether logins and codes from the password manager show in the suggestion bar. */
     val INLINE_AUTOFILL = bool("inline_autofill", true, SettingsGroup.TYPING)

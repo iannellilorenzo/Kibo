@@ -20,6 +20,7 @@ interface LearningEngine {
     fun safeRecordWordHistory(prevWord: String, word: String, delta: Int)
     fun safeSetBlockedWords(words: Collection<String>)
     fun safeAddPersonalWord(word: String, langMask: Int)
+    fun safeIsInDictionary(word: String): Boolean
 }
 
 /** What a touch asks of the engine, which host tests replace too. Most calls answer with a packed command. */
@@ -140,6 +141,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeMergeContactNames(names: String)
     external fun nativeLearnableWord(word: String): String?
+    external fun nativeIsInDictionary(word: String): Boolean
     external fun nativeExplainPrediction(typedWord: String, prevWord: String): String?
     external fun nativeLikelyTypos(words: String): Array<String>?
     external fun nativeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
@@ -329,6 +331,9 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** What learning [word] records: "acqua" for "dell'acqua", "l'ho" as it is. */
     override fun safeLearnableWord(word: String): String =
         guarded(word) { nativeLearnableWord(word) ?: word }
+
+    /** Whether a dictionary, the user's own included, holds [word]. */
+    override fun safeIsInDictionary(word: String): Boolean = guarded(false) { nativeIsInDictionary(word) }
 
     override fun safeLearnWord(word: String, boost: Int) = guarded(Unit) { nativeLearnWord(word, boost) }
     override fun safeUnlearnWord(word: String, boost: Int) = guarded(Unit) { nativeUnlearnWord(word, boost) }

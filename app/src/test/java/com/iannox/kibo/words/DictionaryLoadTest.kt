@@ -33,8 +33,8 @@ class DictionaryLoadTest {
         }
 
         override fun safeMergeDictionary(dictText: String, langMask: Int) = merge(dictText.trim(), langMask)
-        override fun safeMergeVocabulary(wordsText: String, langMask: Int) = merge(wordsText, langMask)
-        override fun safeMergePairs(pairsText: String, langMask: Int) = merge(pairsText, langMask, pairs)
+        override fun safeMergeVocabulary(words: ByteArray, langMask: Int) = merge(String(words), langMask)
+        override fun safeMergePairs(pairs: ByteArray, langMask: Int) = merge(String(pairs), langMask, this.pairs)
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) =
             merge("binary " + String(dictBytes), langMask)
         override fun safeCountBinaryDictionary(dictBytes: ByteArray) = answers["binary " + String(dictBytes)] ?: 1

@@ -11,6 +11,10 @@ use crate::predictor::{self, shared};
 const UNREADABLE: jint = -1;
 const LOAD_LOST: jint = -2;
 
+fn utf8_from_java(env: &JNIEnv, text: &JByteArray) -> Option<String> {
+    String::from_utf8(env.convert_byte_array(text).ok()?).ok()
+}
+
 /// Starts a load: what is merged next reaches the suggestions with nativeCommitLoad, all at once.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeBeginLoad<'local>(
@@ -51,30 +55,30 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeDictionary<'l
     })
 }
 
-/// The common words that come with the app. Returns what nativeMergeDictionary does.
+/// The common words that come with the app, in UTF-8. Returns what nativeMergeDictionary does.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeVocabulary<'local>(
-    mut env: JNIEnv<'local>,
+    env: JNIEnv<'local>,
     _class: JObject<'local>,
-    words_text: JString<'local>,
+    words: JByteArray<'local>,
     lang_mask: jint,
 ) -> jint {
     guarded(UNREADABLE, || {
-        let Some(text) = from_java(&mut env, &words_text) else { return UNREADABLE };
+        let Some(text) = utf8_from_java(&env, &words) else { return UNREADABLE };
         shared::merge(|engine| engine.merge_vocabulary(&text, lang_mask.max(0) as u8)).map_or(LOAD_LOST, |()| 0)
     })
 }
 
-/// The word pairs that come with the app. Returns what nativeMergeDictionary does.
+/// The word pairs that come with the app, in UTF-8. Returns what nativeMergeDictionary does.
 #[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergePairs<'local>(
-    mut env: JNIEnv<'local>,
+    env: JNIEnv<'local>,
     _class: JObject<'local>,
-    pairs_text: JString<'local>,
+    pairs: JByteArray<'local>,
     lang_mask: jint,
 ) -> jint {
     guarded(UNREADABLE, || {
-        let Some(text) = from_java(&mut env, &pairs_text) else { return UNREADABLE };
+        let Some(text) = utf8_from_java(&env, &pairs) else { return UNREADABLE };
         shared::merge(|engine| engine.merge_pairs(&text, lang_mask.max(0) as u8)).map_or(LOAD_LOST, |()| 0)
     })
 }

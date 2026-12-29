@@ -131,10 +131,10 @@ object KiboDictionaryLoader {
                 assets(WORD_PAIRS, engine::safeMergePairs)
         }
 
-        private fun assets(assets: Map<String, Int>, merge: (String, Int) -> Int): Boolean {
+        private fun assets(assets: Map<String, Int>, merge: (ByteArray, Int) -> Int): Boolean {
             for ((asset, langMask) in assets) {
                 if (asset in broken) continue
-                val words = openAsset(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val words = openAsset(asset).use { it.readBytes() }
                 if (merge(words, langMask) == KrustBridge.LOAD_LOST) {
                     Log.w(TAG, "$asset made the engine fail")
                     broken += asset

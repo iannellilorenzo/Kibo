@@ -56,8 +56,8 @@ class BackupRestoreTest {
     private class FakeDictionaries : DictionaryEngine {
         override fun safeBeginLoad() = Unit
         override fun safeMergeDictionary(dictText: String, langMask: Int) = 1
-        override fun safeMergeVocabulary(wordsText: String, langMask: Int) = 1
-        override fun safeMergePairs(pairsText: String, langMask: Int) = 1
+        override fun safeMergeVocabulary(words: ByteArray, langMask: Int) = 1
+        override fun safeMergePairs(pairs: ByteArray, langMask: Int) = 1
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) = 1
         override fun safeCountBinaryDictionary(dictBytes: ByteArray) = if ("bad" in String(dictBytes)) -1 else dictBytes.size
     }

@@ -6,8 +6,8 @@ import android.util.Log
 interface DictionaryEngine {
     fun safeBeginLoad()
     fun safeMergeDictionary(dictText: String, langMask: Int): Int
-    fun safeMergeVocabulary(wordsText: String, langMask: Int): Int
-    fun safeMergePairs(pairsText: String, langMask: Int): Int
+    fun safeMergeVocabulary(words: ByteArray, langMask: Int): Int
+    fun safeMergePairs(pairs: ByteArray, langMask: Int): Int
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int
 }
@@ -134,8 +134,8 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeCommitLoad()
     external fun nativeEndLoad()
     external fun nativeMergeDictionary(dictText: String, langMask: Int): Int
-    external fun nativeMergeVocabulary(wordsText: String, langMask: Int): Int
-    external fun nativeMergePairs(pairsText: String, langMask: Int): Int
+    external fun nativeMergeVocabulary(words: ByteArray, langMask: Int): Int
+    external fun nativeMergePairs(pairs: ByteArray, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeMergeContactNames(names: String)
     external fun nativeLearnableWord(word: String): String?
@@ -185,13 +185,13 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     override fun safeMergeDictionary(dictText: String, langMask: Int): Int =
         guarded(-1) { nativeMergeDictionary(dictText, langMask) }
 
-    /** The words that come with Kibo, trusted like those of an AOSP dictionary. */
-    override fun safeMergeVocabulary(wordsText: String, langMask: Int): Int =
-        guarded(-1) { nativeMergeVocabulary(wordsText, langMask) }
+    /** The words that come with Kibo, trusted like those of an AOSP dictionary. In UTF-8: as a String they would be copied three times. */
+    override fun safeMergeVocabulary(words: ByteArray, langMask: Int): Int =
+        guarded(-1) { nativeMergeVocabulary(words, langMask) }
 
     /** The words that often follow another, to tell apart those written alike. */
-    override fun safeMergePairs(pairsText: String, langMask: Int): Int =
-        guarded(-1) { nativeMergePairs(pairsText, langMask) }
+    override fun safeMergePairs(pairs: ByteArray, langMask: Int): Int =
+        guarded(-1) { nativeMergePairs(pairs, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =

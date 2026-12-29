@@ -22,8 +22,7 @@ internal class NumpadSketchView(context: Context, private val layout: Int) : Vie
     private var rows = readRows()
     private val icons = HashMap<Int, Drawable?>()
 
-    // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-    private val palette = KeyboardPalette.resolve(context.applicationContext, ThemeSlot.current(context).pick(context))
+    private var palette = readPalette()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -36,6 +35,17 @@ internal class NumpadSketchView(context: Context, private val layout: Int) : Vie
     private fun readRows() = KeyRows(imeAction = 0, splitGap = 0f).numpad(
         KrustBridge.KEY_TO_LETTERS, layout = layout, space = KeyboardSettings.NUMPAD_SPACE.get(context) != KeyboardSettings.NUMPAD_SPACE_NONE
     )
+
+    // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
+    private fun readPalette() = KeyboardPalette.resolve(context.applicationContext, ThemeSlot.current(context).pick(context))
+
+    // The theme is chosen in another page, while this one waits out of sight.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!isVisible) return
+        palette = readPalette()
+        invalidate()
+    }
 
     fun refresh() {
         rows = readRows()

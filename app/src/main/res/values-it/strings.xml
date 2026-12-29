@@ -884,6 +884,10 @@
     <string name="learned_removed_held_words">Parole imparate, rimosse e sospese</string>
     <string name="choose_file">Scegli file</string>
     <string name="cancel">Annulla</string>
+    <string name="leave_unsaved">Uscire senza salvare?</string>
+    <string name="leave_unsaved_desc">Quello che hai fatto qui andrà perso</string>
+    <string name="leave_stay">Resta</string>
+    <string name="leave">Esci</string>
     <string name="import_settings">Importa impostazioni</string>
     <string name="kibo_active">✓ \u0020Kibo è la tua tastiera attiva</string>
     <string name="get_started">Per iniziare</string>

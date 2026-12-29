@@ -885,6 +885,10 @@
     <string name="learned_removed_held_words">Learned, removed and on hold words</string>
     <string name="choose_file">Choose file</string>
     <string name="cancel">Cancel</string>
+    <string name="leave_unsaved">Leave without saving?</string>
+    <string name="leave_unsaved_desc">What you did here will be lost</string>
+    <string name="leave_stay">Stay</string>
+    <string name="leave">Leave</string>
     <string name="import_settings">Import settings</string>
     <string name="kibo_active">✓ \u0020Kibo is your active keyboard</string>
     <string name="get_started">Get started</string>

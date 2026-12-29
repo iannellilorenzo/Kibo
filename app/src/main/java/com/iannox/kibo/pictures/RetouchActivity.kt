@@ -1,6 +1,5 @@
 package com.iannox.kibo.pictures
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.Configuration
@@ -16,6 +15,7 @@ import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.stickers.writingField
+import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.choiceButton
 import com.iannox.kibo.ui.choiceButtons
@@ -35,12 +35,14 @@ import com.iannox.kibo.ui.wrapped
 import java.io.File
 
 /** Crops a picture of the clipboard, covers parts of it and writes on it. What is made is another clip: the one it was made of stays. */
-class RetouchActivity : Activity() {
+class RetouchActivity : MakingActivity() {
     private lateinit var view: RetouchView
     private lateinit var undo: View
     private lateinit var save: TextView
     private lateinit var tools: LinearLayout
     private lateinit var looks: LinearLayout
+
+    override val isUnsaved get() = ::save.isInitialized && save.isEnabled
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -81,7 +83,7 @@ class RetouchActivity : Activity() {
         }
         undo = iconButton(R.drawable.ic_tb_undo, getString(R.string.drawing_undo)) { view.undo() }
         save = savePill(::keep)
-        return pictureScreen(pictureHeader(R.string.retouch, undo, save), view, column {
+        return pictureScreen(pictureHeader(R.string.retouch, undo, save, onBack = ::leave), view, column {
             addView(if (isWide) tools else HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(tools)

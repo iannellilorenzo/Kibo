@@ -51,9 +51,9 @@ internal fun Activity.pictureScreen(header: View, picture: View, controls: View)
     }
 }
 
-internal fun Activity.pictureHeader(title: Int, vararg buttons: View) = row {
+internal fun Activity.pictureHeader(title: Int, vararg buttons: View, onBack: () -> Unit = ::finish) = row {
     setPadding(dp(8), dp(8), dp(16), dp(4))
-    addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
+    addView(iconButton(R.drawable.ic_set_back, getString(R.string.back), onBack))
     addView(textView(getString(title), 22f) {
         setPadding(dp(6), 0, dp(6), 0)
         layoutParams = stretched()

@@ -1,6 +1,5 @@
 package com.iannox.kibo.stickers.editor
 
-import android.app.Activity
 import android.net.Uri
 import android.view.View
 import android.widget.Button
@@ -17,6 +16,7 @@ import com.iannox.kibo.stickers.design.Collage
 import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerDesign
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.accentPill
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.detached
@@ -39,7 +39,7 @@ import com.iannox.kibo.ui.uiColor
  * as a collage of them, another page takes its place with nothing left of this one but the [lasting] parts.
  */
 internal class MakerPage(
-    private val activity: Activity,
+    private val activity: MakingActivity,
     private val pictures: List<Uri>,
     private val lasting: Lasting,
     canPlay: () -> Boolean
@@ -83,6 +83,13 @@ internal class MakerPage(
         addView(ScrollView(context).apply { addView(scrolled) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
 
+    /** The sticker as it was opened, before the user changed anything. */
+    private var untouched: List<Any?>? = null
+    private fun made() = listOf(draft.design, draft.clip, draft.collage)
+
+    /** Not while it is being added, which goes on without the screen. */
+    val isUnsaved get() = addButton.isEnabled && (untouched?.let { it != made() } == true || lasting.words.text.isNotBlank())
+
     init {
         placeTop()
     }
@@ -100,6 +107,7 @@ internal class MakerPage(
             video?.isSilenced = opened.soundAdded
             opened.putIn(draft)
             if (opened.isRead) show(opened)
+            untouched = made()
         }
         strip?.let(::fill)
     }
@@ -130,7 +138,7 @@ internal class MakerPage(
     private fun createHeader() = with(activity) {
         row {
             setPadding(dp(8), dp(8), dp(16), dp(8))
-            addView(iconButton(R.drawable.ic_set_back, getString(R.string.back)) { finish() })
+            addView(iconButton(R.drawable.ic_set_back, getString(R.string.back), ::leave))
             addView(textView(resources.getQuantityString(R.plurals.stickers_new, pictures.size, pictures.size), 22f) {
                 setPadding(dp(6), 0, dp(6), 0)
                 layoutParams = stretched()

@@ -1,6 +1,5 @@
 package com.iannox.kibo.stickers.editor
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -11,14 +10,17 @@ import com.iannox.kibo.R
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerPickerActivity
 import com.iannox.kibo.stickers.stickerWordsField
+import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.ScreenTheme
 
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app, on a [MakerPage]. */
-class StickerMakerActivity : Activity() {
+class StickerMakerActivity : MakingActivity() {
     /** Null only if there is nothing to make a sticker of. */
     private var page: MakerPage? = null
     private lateinit var lasting: MakerPage.Lasting
     private var onScreen = false
+
+    override val isUnsaved get() = page?.isUnsaved == true
 
     private val work = LongWork(this, onEnd = { page?.play() })
     private val parts = VideoPart(this, onOpen = { page?.pause() }, onClose = { page?.play() })

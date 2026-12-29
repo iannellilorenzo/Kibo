@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.os.Bundle
 import android.text.InputType
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import com.iannox.kibo.R
@@ -15,6 +14,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.startWriting
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
 
@@ -34,7 +34,7 @@ class StickerWordsActivity : Activity() {
             return
         }
         val input = stickerWordsField(StickerWords.shared(this, stickers).joinToString(", "))
-        val dialog = AlertDialog.Builder(this)
+        AlertDialog.Builder(this)
             .setTitle(getString(R.string.sticker_words))
             .setView(column {
                 setPadding(dp(20), dp(4), dp(20), 0)
@@ -45,9 +45,7 @@ class StickerWordsActivity : Activity() {
             .setNegativeButton(getString(R.string.cancel), null)
             .setOnDismissListener { finish() }
             .showStyled()
-        input.setOnEditorActionListener { _, _, _ -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        input.requestFocus()
+            .startWriting(input)
     }
 
     companion object {

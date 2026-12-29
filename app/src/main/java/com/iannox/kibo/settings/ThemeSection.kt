@@ -56,6 +56,7 @@ import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.shrinkToFit
 import com.iannox.kibo.ui.smallButton
 import com.iannox.kibo.ui.square
+import com.iannox.kibo.ui.startWriting
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledChoice
@@ -322,6 +323,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
+            .startWriting(input)
     }
 
     private fun confirmDelete(theme: OwnTheme) = with(activity) {

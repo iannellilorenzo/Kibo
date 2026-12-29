@@ -10,6 +10,9 @@ import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.text.InputType
+import android.view.WindowManager
+import android.widget.EditText
 import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.themes.isNight
@@ -77,6 +80,15 @@ object ScreenTheme {
 
 /** [AlertDialog.Builder.show] for Kibo's own screens, in their AMOLED colors when that is on. */
 fun AlertDialog.Builder.showStyled(): AlertDialog = show().also(ScreenTheme::styleDialog)
+
+/** For a dialog that is there for its [field]: the keyboard comes up with it, and its Done confirms. */
+fun AlertDialog.startWriting(field: EditText) {
+    window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    field.requestFocus()
+    // On more lines, Enter goes to the next one.
+    if (field.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) return
+    field.setOnEditorActionListener { _, _, _ -> getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+}
 
 /** Material 3 error, which the keyboard also uses for removing suggestions. */
 fun Context.errorColor(): Int = if (isNight()) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()

@@ -19,6 +19,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.startWriting
 import com.iannox.kibo.ui.toggleRow
 
 /** Asks what a [ClipFolder] is like, over the app being written in: in the clipboard panel there are no keys to name it with. */
@@ -79,7 +80,7 @@ internal fun Activity.editClipFolder(folder: ClipFolder?, onClose: () -> Unit = 
         .apply { if (folder != null) setNeutralButton(getString(R.string.clip_folder_delete), null) }
         .setOnDismissListener { onClose() }
         .showStyled()
-    name.setOnEditorActionListener { _, _, _ -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+    dialog.startWriting(name)
     // Set here, or a tap would close this one before the answer.
     if (folder != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
         AlertDialog.Builder(this)

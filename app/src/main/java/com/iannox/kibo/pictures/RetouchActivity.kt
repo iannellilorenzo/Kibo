@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -31,6 +30,7 @@ import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.startWriting
 import com.iannox.kibo.ui.wrapped
 import java.io.File
 
@@ -147,8 +147,7 @@ class RetouchActivity : Activity() {
             .setPositiveButton(getString(R.string.set)) { _, _ -> view.write(words, words.copy(text = field.text.toString().trim())) }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
-            .window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        field.requestFocus()
+            .startWriting(field)
     }
 
     private fun keep() {

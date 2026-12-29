@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.PointF
 import android.graphics.Rect
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -33,8 +34,14 @@ import kotlin.math.roundToInt
 internal class KeyboardFrame(
     context: Context,
     private val keyboard: KeyboardView,
-    private val dock: () -> Unit
+    private val dock: () -> Unit,
+    /** Shows the keyboard as the settings now have it. */
+    private val reload: () -> Unit
 ) : FrameLayout(context) {
+    private var resizer: KeyboardResizer? = null
+
+    /** The left and bottom of the floating card, which stay where they are while it is resized. */
+    private var corner: PointF? = null
     private val grip = View(context)
     private val dockButton = ImageView(context).apply {
         setImageResource(R.drawable.ic_one_handed_exit)
@@ -42,6 +49,7 @@ internal class KeyboardFrame(
         contentDescription = context.getString(R.string.full_width_keyboard)
         setOnClickListener {
             keyboard.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            stopResizing()
             dock()
         }
     }
@@ -51,12 +59,14 @@ internal class KeyboardFrame(
         addView(dockButton, LayoutParams(dp(48), MATCH, Gravity.END))
         setOnTouchListener(Drag())
     }
+    /** The keyboard and, over it, what resizes it. */
+    private val stack = FrameLayout(context).apply { addView(keyboard, LayoutParams(MATCH, WRAP)) }
     private val card = context.column {
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
                 outline.setRoundRect(0, 0, view.width, view.height, dp(RADIUS_DP).toFloat())
         }
-        addView(keyboard, fullWidth())
+        addView(stack, fullWidth())
         addView(handle, fullWidth(dp(HANDLE_DP)))
     }
 
@@ -66,6 +76,29 @@ internal class KeyboardFrame(
         addView(card, LayoutParams(MATCH, WRAP, Gravity.TOP))
         reloadPreferences()
     }
+
+    /** Until the user is [onDone], or [stopResizing]. */
+    fun startResizing(onDone: () -> Unit = {}) {
+        if (resizer != null) return
+        keyboard.resetTransientModes()
+        keyboard.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (isFloating) corner = cardCorner()
+        resizer = KeyboardResizer(keyboard, reload) {
+            stopResizing()
+            onDone()
+        }.also { stack.addView(it, LayoutParams(MATCH, MATCH)) }
+    }
+
+    fun stopResizing() {
+        stack.removeView(resizer ?: return)
+        resizer = null
+        keyboard.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (corner == null) return
+        corner = null
+        keepPlace()
+    }
+
+    private fun cardCorner() = PointF(card.translationX, card.translationY + card.height)
 
     /** Follows the keyboard, which has just read its own. */
     fun reloadPreferences() {
@@ -96,15 +129,20 @@ internal class KeyboardFrame(
         card.systemGestureExclusionRects = if (isFloating) listOf(Rect(0, 0, card.width, card.height)) else emptyList()
         if (!isFloating) return moveTo(0f, 0f)
         val room = room()
+        corner?.let { return moveWithin(room, it.x, it.y - card.height) }
         moveTo(
             room.left + room.width() * KeyboardSettings.FLOATING_X.get(context) / PLACES,
             room.top + room.height() * KeyboardSettings.FLOATING_Y.get(context) / PLACES
         )
     }
 
+    private fun moveWithin(room: Rect, x: Float, y: Float) =
+        moveTo(x.coerceIn(room.left.toFloat(), room.right.toFloat()), y.coerceIn(room.top.toFloat(), room.bottom.toFloat()))
+
     private fun moveTo(x: Float, y: Float) {
-        card.translationX = x
-        card.translationY = y
+        // Between two pixels the app would show through where the parts of the card meet.
+        card.translationX = x.roundToInt().toFloat()
+        card.translationY = y.roundToInt().toFloat()
     }
 
     /** Where the card's top left corner may be, for all of it to stay clear of the system's bars. */
@@ -139,35 +177,35 @@ internal class KeyboardFrame(
                     toCardY = card.translationY - event.rawY
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val room = room()
-                    moveTo(
-                        (event.rawX + toCardX).coerceIn(room.left.toFloat(), room.right.toFloat()),
-                        (event.rawY + toCardY).coerceIn(room.top.toFloat(), room.bottom.toFloat())
-                    )
+                MotionEvent.ACTION_MOVE -> moveWithin(room(), event.rawX + toCardX, event.rawY + toCardY)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (corner != null) corner = cardCorner()
+                    keepPlace()
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> keepPlace()
             }
             return true
         }
-
-        /** As a share of the room there is, which holds when the screen turns. */
-        private fun keepPlace() {
-            val room = room()
-            if (room.width() > 0) {
-                KeyboardSettings.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).roundToInt())
-            }
-            if (room.height() > 0) {
-                KeyboardSettings.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).roundToInt())
-            }
-            // Android asks again where touches are taken.
-            requestLayout()
-        }
     }
 
-    private companion object {
-        const val PLACES = 1000f
-        const val HANDLE_DP = 26
-        const val RADIUS_DP = 18
+    /** As a share of the room there is, which holds when the screen turns. */
+    private fun keepPlace() {
+        val room = room()
+        if (room.width() > 0) {
+            KeyboardSettings.FLOATING_X.set(context, ((card.translationX - room.left) * PLACES / room.width()).roundToInt())
+        }
+        if (room.height() > 0) {
+            KeyboardSettings.FLOATING_Y.set(context, ((card.translationY - room.top) * PLACES / room.height()).roundToInt())
+        }
+        // Android asks again where touches are taken.
+        requestLayout()
+    }
+
+    companion object {
+        /** The private options of the field that asks for the grips as it opens the keyboard. */
+        const val RESIZE_OPTION = "com.iannox.kibo.resize"
+
+        private const val PLACES = 1000f
+        private const val HANDLE_DP = 26
+        private const val RADIUS_DP = 18
     }
 }

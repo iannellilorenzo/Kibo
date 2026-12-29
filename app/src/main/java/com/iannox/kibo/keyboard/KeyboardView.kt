@@ -91,6 +91,12 @@ class KeyboardView(
         KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })
     private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)
 
+    val isOneHanded get() = oneHanded.controls != null
+
+    /** The height of the rows of keys, without what is above and under them. */
+    var keysHeightPx = 0
+        private set
+
     private var pendingHitboxSyncAfterRelease = false
 
     private var toolbarContainer: View? = null
@@ -389,7 +395,8 @@ class KeyboardView(
 
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
         val barPx = if (above.words && !above.shared) dp(SUGGESTION_STRIP_DP) else 0
-        val panel = panels.build(heights.rowsPx.sum() + barPx)
+        keysHeightPx = heights.rowsPx.sum()
+        val panel = panels.build(keysHeightPx + barPx)
         if (panel != null) return addView(panel)
         // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
         val into = if (oneHanded.enabled && !sizes.isSplit && !shape.floating) oneHanded.addTo(this) else this

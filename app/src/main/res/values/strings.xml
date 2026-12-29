@@ -1114,6 +1114,10 @@
     <string name="floating_keyboard_desc">Smaller, over the app: drag it by its bottom edge wherever you want. Also on the toolbar</string>
     <string name="floating_width">Floating keyboard width</string>
     <string name="floating_width_desc">How much of the screen it takes; the keys get shorter with it</string>
+    <string name="tool_resize">Resize the keyboard</string>
+    <string name="tool_resize_desc">Opens the keyboard with grips to drag on its edges. Also on the toolbar, and among the gestures</string>
+    <string name="resize_height">Height of the keys</string>
+    <string name="resize_width">Width of the keys</string>
     <string name="move_keyboard">Move the keyboard</string>
     <string name="emoji_key">Emoji key</string>
     <string name="emoji_key_desc">Which key opens the emoji panel: a long press on the comma, a key of its own beside the space bar, or none. The toolbar\'s emoji button is set on the Toolbar page</string>

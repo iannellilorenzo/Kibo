@@ -224,7 +224,10 @@ class KiboImeService : InputMethodService() {
         view.setFieldKind(fieldKind)
 
         keyboardView = view
-        return KeyboardFrame(view.context, view, dock = { setFloating(false) }).also { keyboardFrame = it }
+        return KeyboardFrame(view.context, view, dock = { setFloating(false) }, reload = {
+            reloadKeyboard()
+            view.renderLayout()
+        }).also { keyboardFrame = it }
     }
 
     private fun setFloating(on: Boolean) {
@@ -273,6 +276,7 @@ class KiboImeService : InputMethodService() {
         when (tool) {
             KeyboardTool.VOICE -> VoiceTyping.start(this)
             KeyboardTool.FLOATING -> setFloating(!KeyboardSettings.FLOATING.get(this))
+            KeyboardTool.RESIZE -> keyboardFrame?.startResizing()
             KeyboardTool.CHANGE_KEYBOARD -> getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             KeyboardTool.NEXT_LANGUAGE -> languages.switchToNext()
             KeyboardTool.HIDE_KEYBOARD -> requestHideSelf(0)
@@ -372,6 +376,7 @@ class KiboImeService : InputMethodService() {
             startField(info, start)
         }
         if (restarting) fieldRestart.finished()
+        if (info?.privateImeOptions == KeyboardFrame.RESIZE_OPTION && info.packageName == packageName) keyboardFrame?.startResizing(onDone = { requestHideSelf(0) })
     }
 
     private fun startField(info: EditorInfo?, start: FieldStart) {
@@ -434,6 +439,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        keyboardFrame?.stopResizing()
         lostText.endField()
         inlineAutofill.clear()
     }

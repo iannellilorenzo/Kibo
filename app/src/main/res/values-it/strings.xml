@@ -1113,6 +1113,10 @@
     <string name="floating_keyboard_desc">Più piccola, sopra l\'app: trascinala dal bordo in basso dove vuoi. È anche nella barra degli strumenti</string>
     <string name="floating_width">Larghezza della tastiera fluttuante</string>
     <string name="floating_width_desc">Quanto schermo occupa; i tasti si accorciano di conseguenza</string>
+    <string name="tool_resize">Ridimensiona la tastiera</string>
+    <string name="tool_resize_desc">Apre la tastiera con delle maniglie da trascinare sui bordi. Anche sulla barra e tra i gesti</string>
+    <string name="resize_height">Altezza dei tasti</string>
+    <string name="resize_width">Larghezza dei tasti</string>
     <string name="move_keyboard">Sposta la tastiera</string>
     <string name="emoji_key">Tasto emoji</string>
     <string name="emoji_key_desc">Quale tasto apre le emoji: una pressione lunga sulla virgola, un tasto dedicato accanto allo spazio, o nessuno. Il pulsante emoji della barra si imposta nella pagina della barra degli strumenti</string>

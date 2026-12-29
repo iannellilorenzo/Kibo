@@ -5,11 +5,14 @@ import android.graphics.Typeface
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
 import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.keyboard.KeyboardFrame
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.stickers.StickerProjects
@@ -44,6 +47,7 @@ internal fun SettingsActivity.createLayoutCard(): View {
     }
 
     val body = column {
+        addGroup(*createResizeRow())
         addGroup(switchRow(R.string.number_row_letters, R.string.number_row_letters_desc, KeyboardSettings.NUMBER_ROW))
         addGroup(switchRow(R.string.number_row_symbols, R.string.number_row_symbols_desc, KeyboardSettings.SYMBOLS_NUMBER_ROW))
         addGroup(switchRow(R.string.split_landscape, R.string.split_landscape_desc, KeyboardSettings.SPLIT_LANDSCAPE))
@@ -124,6 +128,22 @@ private fun SettingsActivity.createStickerOrderSection() = choiceSection(
     StickerSettings.STICKERS_MOST_USED to R.string.stickers_most_used,
     StickerSettings.STICKERS_LAST_USED to R.string.stickers_last_used
 )
+
+/** The keyboard only opens for a field, which nobody needs to see. */
+private fun SettingsActivity.createResizeRow(): Array<View> {
+    val field = EditText(this).apply {
+        privateImeOptions = KeyboardFrame.RESIZE_OPTION
+        alpha = 0f
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        // Nothing smaller takes the focus.
+        layoutParams = LinearLayout.LayoutParams(1, 1)
+    }
+    val row = tapRow(R.string.tool_resize, { getString(R.string.tool_resize_desc) }) {
+        field.requestFocus()
+        getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+    }
+    return arrayOf(row, field)
+}
 
 /** From the top row of the keyboard to the bottom one; [KeyboardSettings.ROW_HEIGHT_PCT] counts the other way. */
 private fun SettingsActivity.createRowHeightSliders(): Array<View> = listOf(

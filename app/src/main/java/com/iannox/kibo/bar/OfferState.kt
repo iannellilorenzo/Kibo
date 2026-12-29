@@ -19,6 +19,7 @@ internal sealed interface BarOffer {
     data class Mark(val style: TextFormat.Style) : BarOffer
     data class Lines(val action: TextLines.Action) : BarOffer
     data class Letters(val style: FancyText.Style) : BarOffer
+    data object PinSelected : BarOffer
 
     /** What was being written here before the app lost it. */
     data class Lost(val text: String) : BarOffer
@@ -45,8 +46,9 @@ internal class OfferState(private val context: Context) {
 
     private var marks = false
     private var letters = false
+    private var pins = false
     private var lines = emptyList<TextLines.Action>()
-    private val isForSelection get() = marks || letters || lines.isNotEmpty()
+    private val isForSelection get() = marks || letters || pins || lines.isNotEmpty()
 
     private var lost: String? = null
 
@@ -56,11 +58,11 @@ internal class OfferState(private val context: Context) {
     private var copiedMoment: ClipAction? = null
     // Written on without pasting it: not what this field was waiting for.
     private var copiedPassed = false
-    /** Asked where to pin it. */
+    /** A text to pin, once the user says where. */
     private var held: String? = null
     private val showsCopied get() = copied != null && !copiedPassed
 
-    private val hasOwn get() = isForSelection || lost != null || showsCopied
+    private val hasOwn get() = isForSelection || lost != null || showsCopied || held != null
     val hasAny get() = hasOwn || inline.isNotEmpty()
 
     /** Whether they take the place of the words, if the bar [hasWords]. */
@@ -76,6 +78,7 @@ internal class OfferState(private val context: Context) {
             copiedMoment?.let { add(BarOffer.Moment(it)) }
             copiedPieces.mapTo(this, BarOffer::Copied)
         }
+        if (pins) add(BarOffer.PinSelected)
         // The many letters come last: text is also selected to paste over it.
         if (letters) FancyText.Style.entries.mapTo(this, BarOffer::Letters)
     }
@@ -98,10 +101,14 @@ internal class OfferState(private val context: Context) {
         wordsFirst = false
     }
 
-    fun setForSelection(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>): Boolean {
-        if (marks == this.marks && letters == this.letters && lines == this.lines) return false
+    fun setForSelection(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>, pins: Boolean): Boolean {
+        val same = marks == this.marks && letters == this.letters && pins == this.pins && lines == this.lines
+        // Another text may be selected by now than the one held.
+        if (same && !(pins && held != null)) return false
         this.marks = marks
         this.letters = letters
+        this.pins = pins
+        held = null
         this.lines = lines
         return true
     }
@@ -134,7 +141,7 @@ internal class OfferState(private val context: Context) {
     /** Something was written. */
     fun passOn(): Boolean {
         wordsFirst = true
-        if (!showsCopied && lost == null) return false
+        if (!showsCopied && lost == null && held == null) return false
         copiedPassed = true
         held = null
         lost = null

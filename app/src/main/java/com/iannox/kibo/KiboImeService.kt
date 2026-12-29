@@ -206,6 +206,7 @@ class KiboImeService : InputMethodService() {
         )
 
         view.bar.onPicked = { word -> fieldRestart.write { writer.onSuggestionPicked(word) } }
+        view.bar.selectedText = { connection?.getSelectedText(0)?.toString() }
         view.bar.moreWords = writer::moreSuggestions
         view.bar.onRemoved = writer::onSuggestionRemoved
         view.bar.onRemovalUndone = writer::onRemovalUndone
@@ -301,7 +302,8 @@ class KiboImeService : InputMethodService() {
             marks = canStyle && WritingSettings.QUICK_FORMAT.get(this) && TextFormat.marksOf(currentInputEditorInfo?.packageName) != null,
             // A field for numbers drops the signs, and the selection with them.
             letters = canStyle && WritingSettings.FANCY_TEXT.get(this) && inputClass == EditorInfo.TYPE_CLASS_TEXT,
-            lines = if (canStyle && selected <= TextLines.MAX_CHARS) linesActions() else emptyList()
+            lines = if (canStyle && selected <= TextLines.MAX_CHARS) linesActions() else emptyList(),
+            pins = selected > 0 && fieldKind != FieldKind.PASSWORD && ClipboardSettings.CLIP_PIN_SELECTED.get(this) && !Incognito.isOn(this)
         )
     }
 

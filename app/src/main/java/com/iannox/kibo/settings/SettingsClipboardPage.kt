@@ -50,6 +50,7 @@ private fun SettingsActivity.addClipRows(page: LinearLayout, rows: DependentRows
             ClipboardSettings.CLIPBOARD_SUGGESTION.get(context)
         }
     )
+    addGroup(switchRow(R.string.clip_pin_selected, R.string.clip_pin_selected_desc, ClipboardSettings.CLIP_PIN_SELECTED))
     addGroup(choiceSection(
         R.string.clip_completion, R.string.clip_completion_desc, ClipboardSettings.CLIP_COMPLETION,
         0 to R.string.clip_completion_never, 2 to R.string.clip_completion_2, 3 to R.string.clip_completion_3, 5 to R.string.clip_completion_5,

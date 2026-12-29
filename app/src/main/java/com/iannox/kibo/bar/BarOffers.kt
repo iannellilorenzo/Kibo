@@ -63,8 +63,8 @@ internal class BarOffers(private val pieces: BarPieces, private val notice: BarN
     }
 
     /** True when that changes what the bar shows. */
-    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) =
-        state.setForSelection(marks, letters, lines).also { if (it) fill() }
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>, pins: Boolean) =
+        state.setForSelection(marks, letters, lines, pins).also { if (it) fill() }
 
     /** A text just copied, a tap away from being pasted; null takes it away. */
     fun offerCopied(next: ClipOffer.Copied?) {
@@ -94,6 +94,7 @@ internal class BarOffers(private val pieces: BarPieces, private val notice: BarN
         is BarOffer.Mark -> markButton(offer.style)
         is BarOffer.Lines -> linesButton(offer.action)
         is BarOffer.Letters -> lettersButton(offer.style)
+        BarOffer.PinSelected -> pieces.textButton(context.getString(R.string.pin), onPick = ::pinSelected)
         is BarOffer.Lost -> textChip(offer.text, CommitText(offer.text), R.string.recover_text, R.drawable.ic_sugg_recover)
         is BarOffer.Inline -> offer.view
         is BarOffer.Moment -> offer.action.let { textChip(it.moment(context), Start(it), it.kind.label, it.kind.icon) }
@@ -109,6 +110,15 @@ internal class BarOffers(private val pieces: BarPieces, private val notice: BarN
         BarOffer.PinNot -> pieces.textButton("✕") { hold(null) }.apply { contentDescription = context.getString(R.string.cancel) }
     }
 
+    private fun pinSelected() {
+        val text = host.selectedText()?.trim()
+        when {
+            text.isNullOrEmpty() -> host.haptic(HapticFeedbackConstants.REJECT)
+            ClipFolders.all(context).isEmpty() -> pin(text, folder = null)
+            else -> hold(text)
+        }
+    }
+
     private fun askWhereToPin(text: String): Boolean {
         host.haptic(HapticFeedbackConstants.LONG_PRESS)
         hold(text)
@@ -122,7 +132,7 @@ internal class BarOffers(private val pieces: BarPieces, private val notice: BarN
 
     private fun pin(text: String, folder: ClipFolder?) {
         hold(null)
-        val undo = ClipboardHistory.keep(context, text, folder?.id ?: ClipFolders.NONE) ?: return
+        val undo = ClipboardHistory.keep(context, text, folder?.id ?: ClipFolders.NONE) ?: return host.haptic(HapticFeedbackConstants.REJECT)
         val shown = BarPieces.startOf(text)
         if (folder == null) notice.announce(R.string.clip_pinned_from_bar, shown, onUndo = undo)
         else notice.announce(R.string.clip_put_in_folder, folder.name, shown, onUndo = undo)

@@ -27,6 +27,7 @@ internal interface SuggestionBarHost {
     fun haptic(constant: Int)
     fun pick(word: String)
     fun run(command: EditorCommand)
+    fun selectedText(): String?
     /** Opens the words there was no room for, with the one [held]. */
     fun showMore(held: String)
     fun remove(word: String)

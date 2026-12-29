@@ -34,6 +34,9 @@ internal class KeyboardBar(
     /** The words there is no room for on the bar, best first. */
     var moreWords: (() -> List<String>)? = null
 
+    /** The text selected in the field. */
+    var selectedText: () -> String? = { null }
+
     /** A suggestion the user chose to remove. */
     var onRemoved: ((String) -> Unit)? = null
     var onRemovalUndone: ((String) -> Unit)? = null
@@ -56,6 +59,7 @@ internal class KeyboardBar(
         override fun run(command: EditorCommand) {
             host.perform(command)
         }
+        override fun selectedText() = this@KeyboardBar.selectedText()
         override fun showMore(held: String) = this@KeyboardBar.showMore(held)
         override fun remove(word: String) { onRemoved?.invoke(word) }
         override fun undoRemove(word: String) { onRemovalUndone?.invoke(word) }
@@ -142,9 +146,9 @@ internal class KeyboardBar(
         if (words.offers.offerLost(text)) refresh()
     }
 
-    /** What there is for selected text: the [marks] for bold and the like if the app reads them, the [letters] of [FancyText] and what to do with its [lines]. */
-    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>) {
-        if (words.offers.offerFormatting(marks, letters, lines)) refresh()
+    /** What there is for selected text: the [marks] for bold and the like if the app reads them, the [letters] of [FancyText], what to do with its [lines], and whether it [pins] it. */
+    fun offerFormatting(marks: Boolean, letters: Boolean, lines: List<TextLines.Action>, pins: Boolean) {
+        if (words.offers.offerFormatting(marks, letters, lines, pins)) refresh()
     }
 
     /** Says once that Kibo stopped writing [held] by itself; [onUndo] puts things back. */

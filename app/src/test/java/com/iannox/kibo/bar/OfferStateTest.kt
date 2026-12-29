@@ -62,6 +62,19 @@ class OfferStateTest {
     }
 
     @Test
+    fun whereToPinTheSelectionIsAskedOnlyWhileItLasts() {
+        state.setForSelection(marks = false, letters = false, emptyList(), pins = true)
+        assertEquals(listOf(BarOffer.PinSelected), state.all())
+        state.hold("some words")
+        assertTrue(BarOffer.Pin("some words") in state.all())
+        assertTrue("other words are", state.setForSelection(marks = false, letters = false, emptyList(), pins = true))
+        assertEquals(listOf(BarOffer.PinSelected), state.all())
+        state.hold("other words")
+        assertTrue(state.setForSelection(marks = false, letters = false, emptyList(), pins = false))
+        assertFalse(state.hasAny)
+    }
+
+    @Test
     fun whatItWasLikelyCopiedForComesBeforeAllOfIt() {
         val text = "Scrivi a mario@example.com"
         state.setCopied(copied(text))
@@ -84,11 +97,11 @@ class OfferStateTest {
     @Test
     fun theManyLettersComeAfterWhatIsToBePasted() {
         val lines = listOf(TextLines.Action.entries.first())
-        assertTrue(state.setForSelection(marks = true, letters = true, lines))
-        assertFalse(state.setForSelection(marks = true, letters = true, lines))
+        assertTrue(state.setForSelection(marks = true, letters = true, lines, pins = true))
+        assertFalse(state.setForSelection(marks = true, letters = true, lines, pins = true))
         state.setCopied(copied("some words"))
         assertEquals(
-            TextFormat.Style.entries.map(BarOffer::Mark) + lines.map(BarOffer::Lines) + BarOffer.Copied("some words") +
+            TextFormat.Style.entries.map(BarOffer::Mark) + lines.map(BarOffer::Lines) + BarOffer.Copied("some words") + BarOffer.PinSelected +
                 FancyText.Style.entries.map(BarOffer::Letters),
             state.all()
         )

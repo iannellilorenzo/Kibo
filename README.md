@@ -67,7 +67,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Gestures:** slide on the space bar to move the cursor and up on a letter for the character in its
   corner. Slide left from Backspace and whole words light up before they go: come back to save some, lift to
   delete the rest. Holding or swiping up on the space bar, Enter and ?123 does what you pick: emoji, clipboard,
-  undo, the next language and more. Holding Enter starts a new line, even in a chat where Enter sends.
+  undo, the next language and more, and so can holding the comma or the period. Holding Enter starts a new line, even in a
+  chat where Enter sends.
 - **One slide, one symbol:** go from ?123 to a symbol without lifting and the letters are back as soon as it is
   written. From Shift to a letter, it comes out as a capital.
 - **More suggestions:** hold a suggestion to see all the words that did not fit in the bar, for what you type and
@@ -95,6 +96,8 @@ one each sentence is in. It can also remember a language for each app.
   strikethrough with a tap. The same three can stay in the toolbar, for the word at the cursor.
 - **Lost text:** if an app closes on what you were writing, Kibo offers it back when you return. It is kept in
   memory for ten minutes and never saved, nor kept at all in passwords and incognito.
+- **Undo history:** the last things you wrote, deleted or had corrected, in a list. Tap one and the text goes back to that
+  point; tap a later one and it comes forward again. It works in every app, web pages included.
 - **Decorated text:** put a word in script, bold, circled or gothic letters that show in any app, for bios and
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
@@ -132,6 +135,7 @@ one each sentence is in. It can also remember a language for each app.
   photo. A drawing can trace itself, stroke after stroke, and a text can type
   itself, come word by word or roll in like a wave, in the time you give it. Drag any layer from where it starts to where
   it lands, and it goes there straight, along a curve or bouncing. Kibo keeps the original and the layers on the phone, so any sticker can be opened again to change just a word.
+  Leave one halfway, even for another app, and it waits among your stickers to be finished.
 - **Effects on any sticker:** snow, confetti, hearts, sparkles or any emoji move over it, even over a still photo. Choose how
   many, how fast, how large and in which colors, and whether they pass over the texts or stay inside the picture. They
   start over without a jump.

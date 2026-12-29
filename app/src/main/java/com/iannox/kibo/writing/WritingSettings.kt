@@ -55,6 +55,12 @@ internal object WritingSettings : SettingsArea() {
 
     val UNDO_AUTOCORRECT = bool("undo_autocorrect_backspace", true, SettingsGroup.TYPING)
 
+    const val CORRECTION_MENU = 0
+    const val CORRECTION_IN_BAR = 1
+
+    /** Where a tap on a corrected word offers what was typed. */
+    val CORRECTION_TAP = int("correction_tap", CORRECTION_MENU, CORRECTION_MENU..CORRECTION_IN_BAR, SettingsGroup.TYPING)
+
     /** Whether a word typed right before a swipe is auto-corrected as Space would do. */
     val CORRECT_BEFORE_GLIDE = bool("correct_before_glide", true, SettingsGroup.TYPING)
 

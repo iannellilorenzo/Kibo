@@ -69,6 +69,11 @@ private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: Depende
 private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(rows.ofSuggestionBar(this@addCorrectionRows, switchRow(R.string.auto_correction, R.string.auto_correction_desc, WritingSettings.AUTO_CORRECT_ENABLED)))
     addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, WritingSettings.UNDO_AUTOCORRECT))
+    addGroup(choiceSection(
+        R.string.correction_tap, R.string.correction_tap_desc, WritingSettings.CORRECTION_TAP,
+        WritingSettings.CORRECTION_MENU to R.string.correction_tap_menu,
+        WritingSettings.CORRECTION_IN_BAR to R.string.correction_tap_bar
+    ))
     addMore {
         addGroup(switchRow(R.string.correct_before_glide, R.string.correct_before_glide_desc, WritingSettings.CORRECT_BEFORE_GLIDE))
         addGroup(switchRow(R.string.split_words, R.string.split_words_desc, WritingSettings.SPLIT_WORDS))

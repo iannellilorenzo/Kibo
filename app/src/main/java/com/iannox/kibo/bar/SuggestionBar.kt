@@ -32,7 +32,7 @@ internal interface SuggestionBarHost {
     fun showMore(held: String)
     fun remove(word: String)
     fun undoRemove(word: String)
-    fun revertAutoCorrect(word: String)
+    fun revertAutoCorrect()
     fun dismissAutoCorrect()
     /** The bar's own state changed, which may decide whether its row shows it at all. */
     fun refresh()

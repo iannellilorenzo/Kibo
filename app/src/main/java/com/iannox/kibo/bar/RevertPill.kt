@@ -20,7 +20,8 @@ import com.iannox.kibo.ui.wrapped
 /** The pill that undoes an autocorrection, beside other readings of the word to pick instead. */
 internal class RevertPill(private val pieces: BarPieces) {
     private val context get() = pieces.context
-    private var original: String? = null
+    var original: String? = null
+        private set
     var alternatives: List<String> = emptyList()
         private set
 
@@ -47,7 +48,7 @@ internal class RevertPill(private val pieces: BarPieces) {
             setPadding(0, 0, context.dp(8), 0)
             // Its weight only takes width away, when a long word would push the ✕ out of the pill.
             layoutParams = LinearLayout.LayoutParams(WRAP, MATCH, 1f)
-            pieces.onTap(this) { original?.let(pieces.host::revertAutoCorrect) }
+            pieces.onTap(this) { pieces.host.revertAutoCorrect() }
         }
         closeButton = pieces.closeButton(BarPieces.PRIMARY_SP, startDp = 10) { pieces.host.dismissAutoCorrect() }
         pill = context.row {

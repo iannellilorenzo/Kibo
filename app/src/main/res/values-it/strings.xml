@@ -1466,6 +1466,11 @@
     <string name="more_words">Altre parole</string>
     <string name="undo_autocorrect">Backspace annulla la correzione</string>
     <string name="undo_autocorrect_desc">Subito dopo una correzione, Backspace rimette quello che avevi scritto</string>
+    <string name="correction_tap">Tocca una parola corretta</string>
+    <string name="correction_tap_desc">Per riavere quella che avevi scritto, sceglierne un\'altra o eliminarla</string>
+    <string name="correction_tap_menu">Menu sulla parola</string>
+    <string name="correction_tap_bar">Riga dei suggerimenti</string>
+    <string name="add_to_dictionary">Aggiungi al dizionario</string>
     <string name="text_recovery">Recupera il testo perso</string>
     <string name="text_recovery_desc">Se un\'app si chiude mentre scrivi, quando torni Kibo ti ripropone quello che avevi scritto. Se svuota il testo, Annulla lo rimette. Resta 10 minuti in memoria e non viene salvato; mai nelle password o in incognito</string>
     <string name="recover_text">Rimetti “%1$s”</string>

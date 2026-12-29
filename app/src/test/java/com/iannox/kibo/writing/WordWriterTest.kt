@@ -76,6 +76,10 @@ class WordWriterTest {
         override fun getImeAction() = action
         override fun safeLearnableWord(word: String) = word.substringAfterLast('\'')
         override fun safeLearnWord(word: String, boost: Int) = Unit
+        val personal = ArrayList<String>()
+        override fun safeAddPersonalWord(word: String, langMask: Int) {
+            personal += word
+        }
         override fun safeUnlearnWord(word: String, boost: Int) = Unit
         override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = Unit
         override fun safeSetBlockedWords(words: Collection<String>) = Unit
@@ -132,6 +136,7 @@ class WordWriterTest {
         TrustStore.corrections.clear(context)
         SwipeTrust.clear(context)
         WritingStats.clear(context)
+        PersonalWords.list(context).forEach { PersonalWords.delete(context, it.id) }
         FakePreferences.edit().putString("active_language_code", "EN").apply()
         set("emoji_suggestions", false)
         writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
@@ -739,6 +744,54 @@ class WordWriterTest {
         assertFalse(bar.replaces)
         type(" ")
         shows("teh |, ")
+    }
+
+    @Test
+    fun aCorrectedWordIsDeletedWithOneOfItsSpaces() {
+        type("one teh two ")
+        tapAt(5)
+        edit { writer.deleteCorrection() }
+        shows("one| two ")
+        openField()
+        type("teh two ")
+        tapAt(1)
+        edit { writer.deleteCorrection() }
+        shows("|two ")
+        openField()
+        type("one teh.")
+        tapAt(5)
+        edit { writer.deleteCorrection() }
+        shows("one|.")
+    }
+
+    @Test
+    fun theSpaceBeforeADeletedLastWordStays() {
+        type("one teh x")
+        backspace()
+        backspace()
+        edit { writer.deleteCorrection() }
+        shows("one |")
+    }
+
+    @Test
+    fun anOriginalAddedToTheDictionaryIsBackAndNeverCorrectedAgain() {
+        type("one teh two ")
+        tapAt(5)
+        edit { writer.keepOriginal() }
+        shows("one teh |two ")
+        assertEquals(listOf("teh"), engine.personal)
+        assertEquals(listOf("teh"), PersonalWords.list(context).map { it.word })
+    }
+
+    @Test
+    fun aCorrectionLeftAloneIsOfferedAgain() {
+        type("one teh two ")
+        tapAt(5)
+        writer.leaveCorrection()
+        assertNull(bar.original)
+        tapAt(1)
+        tapAt(5)
+        assertEquals("teh", bar.original)
     }
 
     @Test

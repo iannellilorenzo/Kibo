@@ -27,6 +27,13 @@ internal object CorrectionSpans {
         return AutoCorrections.Record(original, word, prevWord, separator = "", start = at - beforeLen, end = at + afterLen)
     }
 
+    /** Whether the word at the cursor is underlined as wrong: a tap on it opens the app's own menu, which has the original too. */
+    fun hasMenu(ic: InputConnection): Boolean = listOfNotNull(
+        ic.getTextBeforeCursor(1, InputConnection.GET_TEXT_WITH_STYLES), ic.getTextAfterCursor(1, InputConnection.GET_TEXT_WITH_STYLES)
+    ).any { text ->
+        (text as? Spanned)?.getSpans(0, text.length, SuggestionSpan::class.java).orEmpty().any { it.flags and OPENS_MENU != 0 }
+    }
+
     private fun spanIn(text: CharSequence, touches: (start: Int, end: Int) -> Boolean): SuggestionSpan? {
         val spanned = text as? Spanned ?: return null
         return spanned.getSpans(0, spanned.length, SuggestionSpan::class.java).firstOrNull {
@@ -37,4 +44,5 @@ internal object CorrectionSpans {
     private fun originalOf(span: SuggestionSpan): String? = span.suggestions.firstOrNull()?.takeIf { it.isNotEmpty() }
 
     private const val WINDOW = 64
+    private const val OPENS_MENU = SuggestionSpan.FLAG_EASY_CORRECT or SuggestionSpan.FLAG_MISSPELLED
 }

@@ -41,6 +41,24 @@ interface WritingBar {
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
 }
 
+/** What can be done with the correction the cursor is on. */
+interface CorrectionActions {
+    fun revertCorrection()
+
+    /** Another reading of the word, or any of the suggested ones, is what was meant. */
+    fun onSuggestionPicked(chosenWord: String)
+
+    /** Puts the original back, among the words that are never corrected. */
+    fun keepOriginal()
+    fun deleteCorrection()
+
+    /** It is right, and no longer asked about. */
+    fun dismissCorrection()
+
+    /** Nothing was chosen: it is offered again the next time. */
+    fun leaveCorrection()
+}
+
 /** What writing asks of the keys the words came from. */
 interface TypedKeys {
     val lastGlideTrace: GlideSampleRecorder.Trace?

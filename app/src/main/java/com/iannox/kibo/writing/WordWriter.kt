@@ -30,7 +30,7 @@ internal class WordWriter(
     /** Writes back what the last Backspace deleted. */
     private val putBackDeletion: (InputConnection) -> Unit = {},
     styleCorrection: (String, String) -> CharSequence
-) {
+) : CorrectionActions {
     private val state = WritingState(context, engine, bar, keys, connection, followed)
     private val corrections = state.corrections
     private val glidedWord = state.glidedWord
@@ -330,7 +330,7 @@ internal class WordWriter(
      */
     fun onShiftPressed(): Boolean = picks.offerCase()
 
-    fun onSuggestionPicked(chosenWord: String) {
+    override fun onSuggestionPicked(chosenWord: String) {
         if (corrections.active != null && !suggestions.isCaseOffer(chosenWord)) replaceActiveCorrection(chosenWord, reverting = false)
         else picks.write(chosenWord)
     }
@@ -349,12 +349,33 @@ internal class WordWriter(
         suggestions.refresh()
     }
 
-    fun revertCorrection() {
+    /** Whether the bar has the original of the word the cursor is on. */
+    val isOnCorrection get() = corrections.active != null
+
+    override fun revertCorrection() {
         replaceActiveCorrection(corrections.active?.original ?: return, reverting = true)
     }
 
-    fun dismissCorrection() {
+    override fun keepOriginal() {
+        learning.addToDictionary(corrections.active ?: return)
+        revertCorrection()
+    }
+
+    override fun deleteCorrection() {
+        val ic = connection() ?: return
+        if (!corrections.deleteActive(ic, state.cursorIn(ic))) return dismissCorrection()
+        state.undoArmed = false
+        softSpaces.clear()
+        suggestions.refresh()
+    }
+
+    override fun dismissCorrection() {
         corrections.turnDown()
+        suggestions.refresh()
+    }
+
+    override fun leaveCorrection() {
+        corrections.leave()
         suggestions.refresh()
     }
 

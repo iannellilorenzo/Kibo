@@ -4,6 +4,7 @@ import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.answers.Reminders
+import com.iannox.kibo.bar.CorrectionMenu
 import com.iannox.kibo.bar.SuggestionBar
 import com.iannox.kibo.bar.SuggestionBarHost
 import com.iannox.kibo.bar.SuggestionSettings
@@ -14,6 +15,7 @@ import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.writing.CorrectionActions
 import com.iannox.kibo.writing.FancyText
 import com.iannox.kibo.writing.TextLines
 import com.iannox.kibo.writing.WritingBar
@@ -40,15 +42,13 @@ internal class KeyboardBar(
     /** A suggestion the user chose to remove. */
     var onRemoved: ((String) -> Unit)? = null
     var onRemovalUndone: ((String) -> Unit)? = null
-    var onCorrectionReverted: ((String) -> Unit)? = null
-    var onRevertDismissed: (() -> Unit)? = null
+    var corrections: CorrectionActions? = null
 
     private val words = SuggestionBar(context, object : SuggestionBarHost {
         override val palette get() = host.palette
         override val keyFont get() = host.keyFont
         override val boldFont get() = host.labelFont
-        override val accentColor
-            get() = if (followsTheme) palette.keyEnterBg else SuggestionSettings.SUGGESTION_ACCENT_COLOR.get(context)
+        override val accentColor get() = this@KeyboardBar.accentColor
         override val animationsEnabled get() = this@KeyboardBar.animationsEnabled
         override val canRemoveWords get() = onRemoved != null
         override fun haptic(constant: Int) = host.haptic(constant)
@@ -63,10 +63,15 @@ internal class KeyboardBar(
         override fun showMore(held: String) = this@KeyboardBar.showMore(held)
         override fun remove(word: String) { onRemoved?.invoke(word) }
         override fun undoRemove(word: String) { onRemovalUndone?.invoke(word) }
-        override fun revertAutoCorrect(word: String) { onCorrectionReverted?.invoke(word) }
-        override fun dismissAutoCorrect() { onRevertDismissed?.invoke() }
+        override fun revertAutoCorrect() { corrections?.revertCorrection() }
+        override fun dismissAutoCorrect() { corrections?.dismissCorrection() }
         override fun refresh() = this@KeyboardBar.refresh()
     })
+
+    private val accentColor
+        get() = if (followsTheme) host.palette.keyEnterBg else SuggestionSettings.SUGGESTION_ACCENT_COLOR.get(context)
+
+    val correctionMenu = CorrectionMenu(host, ::accentColor, ::corrections)
 
     private fun showMore(held: String) {
         finishKeys()
@@ -165,8 +170,23 @@ internal class KeyboardBar(
 
     /** Shows the pill that restores [originalWord], beside other readings of it to pick instead. */
     override fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String>) {
+        correctionMenu.close()
         words.revert.set(originalWord, alternatives)
         refresh()
+    }
+
+    /** The user tapped the text: the correction there, if any, gets its menu in place of the pill. */
+    fun onTextTapped() {
+        val original = words.revert.original ?: return
+        val others = words.revert.alternatives
+        fun showPill(word: String?) {
+            words.revert.set(word, others)
+            refresh()
+        }
+        // Those on show were for where the cursor was before.
+        words.setCandidates(emptyList(), autoReplace = false)
+        showPill(null)
+        correctionMenu.openSoon(original, others, onRefused = { showPill(original) })
     }
 
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {

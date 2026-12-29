@@ -1467,6 +1467,11 @@
     <string name="more_words">More words</string>
     <string name="undo_autocorrect">Backspace undoes a correction</string>
     <string name="undo_autocorrect_desc">Right after an auto-correction, Backspace brings back what you typed</string>
+    <string name="correction_tap">Tap a corrected word</string>
+    <string name="correction_tap_desc">To get back what you typed, pick another word, or delete it</string>
+    <string name="correction_tap_menu">Menu on the word</string>
+    <string name="correction_tap_bar">Suggestion bar</string>
+    <string name="add_to_dictionary">Add to dictionary</string>
     <string name="text_recovery">Recover lost text</string>
     <string name="text_recovery_desc">If an app closes while you write, Kibo offers what you had written when you come back. If it empties the text, Undo puts it back. Kept for 10 minutes and never saved; not in passwords or incognito</string>
     <string name="recover_text">Put back “%1$s”</string>

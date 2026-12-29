@@ -1,6 +1,7 @@
 package com.iannox.kibo.writing
 
 import android.content.Context
+import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -10,6 +11,7 @@ import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
 import com.iannox.kibo.learning.WritingStats
 import com.iannox.kibo.learning.WritingStats.Stat
+import com.iannox.kibo.words.PersonalWords
 
 /**
  * What the words written in a field teach Kibo, and what taking them back unteaches. [onHeld] hears
@@ -41,6 +43,14 @@ internal class WordLearning(
 
     fun keepBare(word: String) {
         keptBare += word.lowercase()
+    }
+
+    /** The user wants the original of [rec] left as it is from now on, whatever else Kibo may learn here. */
+    fun addToDictionary(rec: AutoCorrections.Record) {
+        // The capital that starts a sentence is not the word's own.
+        val word = if (rec.prevWord.isEmpty()) rec.original.replaceFirstChar(Char::lowercaseChar) else rec.original
+        if (PersonalWords.list(context).none { it.word.equals(word, ignoreCase = true) }) PersonalWords.addOrUpdate(context, word)
+        engine.safeAddPersonalWord(word, KrustBridge.LANG_MASK_ALL)
     }
 
     private fun decline(rec: AutoCorrections.Record) {

@@ -67,6 +67,7 @@ class BackupRestoreTest {
 
         override fun safeLearnableWord(word: String) = word
         override fun safeLearnWord(word: String, boost: Int) = Unit
+        override fun safeAddPersonalWord(word: String, langMask: Int) = Unit
         override fun safeUnlearnWord(word: String, boost: Int) = Unit
         override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) = Unit
         override fun safeSetBlockedWords(words: Collection<String>) {

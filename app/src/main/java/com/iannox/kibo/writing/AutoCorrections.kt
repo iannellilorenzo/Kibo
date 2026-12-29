@@ -154,10 +154,7 @@ internal class AutoCorrections(
      */
     fun replaceActive(ic: InputConnection, word: String, editorCursor: Int?): Boolean? {
         val rec = active ?: return null
-        val at = editorCursor ?: cursor
-        if (at < rec.start || at > rec.end) return null
-        // A letter typed into it just before may not have been reported yet.
-        if (isIntact(ic, rec, at) == false) return null
+        val at = cursorOn(rec, ic, editorCursor) ?: return null
 
         val beforeLen = at - rec.start
         val afterLen = rec.end - at
@@ -190,6 +187,33 @@ internal class AutoCorrections(
         ownCursor = rec.start + word.length + if (endsWithSpace) 1 else 0
         leave()
         return endsWithSpace
+    }
+
+    /** Deletes the word of the active correction and a space beside it. False, with nothing changed, where [replaceActive] is null. */
+    fun deleteActive(ic: InputConnection, editorCursor: Int?): Boolean {
+        val rec = active ?: return false
+        val at = cursorOn(rec, ic, editorCursor) ?: return false
+        val beforeLen = at - rec.start
+        val afterLen = rec.end - at
+        val nextChar = ic.getTextAfterCursor(afterLen + 1, 0)?.getOrNull(afterLen)
+        val spaced = ic.getTextBeforeCursor(beforeLen + 1, 0)?.let { it.length > beforeLen && it[0] == ' ' } == true
+        // At the end of the text, the space before is for the word that comes next.
+        val spaceBefore = if (spaced && nextChar != null) 1 else 0
+        val spaceAfter = if (!spaced && nextChar == ' ') 1 else 0
+        ic.deleteSurroundingText(beforeLen + spaceBefore, afterLen + spaceAfter)
+
+        records.remove(rec)
+        shiftFrom(rec.end, by = rec.start - rec.end - spaceBefore - spaceAfter)
+        ownCursor = rec.start - spaceBefore
+        leave()
+        return true
+    }
+
+    /** Where on [rec] the cursor is, null if it left it or the word was edited. */
+    private fun cursorOn(rec: Record, ic: InputConnection, editorCursor: Int?): Int? {
+        val at = editorCursor ?: cursor
+        // A letter typed into it just before may not have been reported yet.
+        return at.takeIf { it in rec.start..rec.end && isIntact(ic, rec, it) != false }
     }
 
     /** The original of the active correction is not wanted: it is no longer offered. */

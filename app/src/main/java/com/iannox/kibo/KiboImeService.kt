@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -42,7 +43,9 @@ import com.iannox.kibo.words.AndroidLanguages
 import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.KiboDictionaryLoader
 import com.iannox.kibo.words.LanguageSettings
+import com.iannox.kibo.writing.CorrectionSpans
 import com.iannox.kibo.writing.CursorEditor
+import com.iannox.kibo.writing.CursorPlace
 import com.iannox.kibo.writing.EditHistory
 import com.iannox.kibo.writing.EditorCommands
 import com.iannox.kibo.writing.FieldKey
@@ -138,6 +141,8 @@ class KiboImeService : InputMethodService() {
         writer, cursorEditor, { connection }, { editHistory.selection }, isReadable = { fieldKind != FieldKind.PASSWORD }, ::write
     )
 
+    private val cursorPlace = CursorPlace(HandlerTimer(mainHandler)) { currentInputConnection }
+
     private val languages = AndroidLanguages(this)
     private val pictures = PictureSender(this) { currentInputEditorInfo }
     private val commands =
@@ -157,7 +162,18 @@ class KiboImeService : InputMethodService() {
         offerFormatting()
         lostText.onTextChanged(readNow = newSelStart == 0 && newSelEnd == 0)
         // A silent field reads as an empty one, and the word being written would be forgotten.
-        if (!fieldRestart.isUnderWay()) writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        if (fieldRestart.isUnderWay()) return
+        writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        if (opensCorrectionMenu()) keyboardView?.bar?.onTextTapped()
+    }
+
+    private fun opensCorrectionMenu(): Boolean =
+        writer.isOnCorrection && WritingSettings.CORRECTION_TAP.get(this) == WritingSettings.CORRECTION_MENU &&
+            keyboardView?.isAtRest == true && connection?.let(CorrectionSpans::hasMenu) == false
+
+    override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(info)
+        cursorPlace.onTold(info)
     }
 
     override fun onCreate() {
@@ -211,8 +227,8 @@ class KiboImeService : InputMethodService() {
         view.bar.moreWords = writer::moreSuggestions
         view.bar.onRemoved = writer::onSuggestionRemoved
         view.bar.onRemovalUndone = writer::onRemovalUndone
-        view.bar.onCorrectionReverted = { writer.revertCorrection() }
-        view.bar.onRevertDismissed = writer::dismissCorrection
+        view.bar.corrections = writer
+        view.bar.correctionMenu.findCursor = cursorPlace::find
 
         view.onShiftPressed = { write(writer::onShiftPressed) }
         view.onGlideCandidates = writer::onGlide

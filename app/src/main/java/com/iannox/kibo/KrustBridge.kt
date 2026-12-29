@@ -19,6 +19,7 @@ interface LearningEngine {
     fun safeUnlearnWord(word: String, boost: Int)
     fun safeRecordWordHistory(prevWord: String, word: String, delta: Int)
     fun safeSetBlockedWords(words: Collection<String>)
+    fun safeAddPersonalWord(word: String, langMask: Int)
 }
 
 /** What a touch asks of the engine, which host tests replace too. Most calls answer with a packed command. */
@@ -284,7 +285,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
 
     fun safeSetGlideCalibration(spec: String) = guarded(Unit) { nativeSetGlideCalibration(spec) }
 
-    fun safeAddPersonalWord(word: String, langMask: Int = LANG_MASK_ALL) =
+    override fun safeAddPersonalWord(word: String, langMask: Int) =
         guarded(Unit) { nativeAddPersonalWord(word, langMask) }
 
     fun safeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray) =

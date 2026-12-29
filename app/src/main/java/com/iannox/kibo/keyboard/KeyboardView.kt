@@ -37,6 +37,7 @@ class KeyboardView internal constructor(
 
     companion object {
         const val SUGGESTION_STRIP_DP = 38
+        private const val AT_REST_MS = 400L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -232,6 +233,7 @@ class KeyboardView internal constructor(
         val hadNumpad = pages.numpadHeld
         pages.numpadHeld = false
         val panelClosed = panels.show(Panel.NONE)
+        bar.correctionMenu.close()
         // Meant for the field before.
         router.forgetWaiting()
         earlyGlide.forget()
@@ -345,6 +347,7 @@ class KeyboardView internal constructor(
 
     override fun onDetachedFromWindow() {
         cancelActiveTouches()
+        bar.correctionMenu.close()
         panels.onDetachedFromWindow()
         super.onDetachedFromWindow()
     }
@@ -475,7 +478,15 @@ class KeyboardView internal constructor(
         if (router.hasWaiting) mainHandler.post(router::routeWaiting)
     }
 
+    /** Since when no finger is on the keyboard. */
+    private var restsSince = 0L
+
+    /** Whether what happens in the text now is no doing of the keys: some apps take a moment to tell of it. */
+    val isAtRest get() = SystemClock.uptimeMillis() - AT_REST_MS > restsSince
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val lifted = ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL
+        restsSince = if (lifted) ev.eventTime else Long.MAX_VALUE
         (background as? PhotoBackdrop)?.onTouch()
         return router.onTouch(ev)
     }

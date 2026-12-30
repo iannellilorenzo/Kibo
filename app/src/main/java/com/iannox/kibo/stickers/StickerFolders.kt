@@ -19,6 +19,7 @@ internal object StickerFolders {
     // Not in backups: the pictures are not either.
     private const val KEY_FOLDERS = "sticker_folders"
     private const val KEY_STICKERS = "sticker_uses"
+    private const val KEY_LEFT_OUT = "sticker_folders_not_in_backup"
 
     /** After this long a use counts half. */
     private const val HALF_LIFE_MS = 14.0 * 24 * 60 * 60 * 1000
@@ -50,8 +51,17 @@ internal object StickerFolders {
     @Synchronized
     fun delete(context: Context, id: Int) {
         store(context, all(context).filter { it.id != id })
+        // Its number may go to the next one made.
+        leaveOutOfBackup(context, leftOutOfBackup(context) - id)
         change(context) { entries -> entries.replaceAll { _, entry -> if (entry.folder == id) Place(NONE, entry.rank) else entry } }
     }
+
+    /** The folders whose stickers the backup of the settings goes without, or [NONE] for those in none: a new one is in it. */
+    fun leftOutOfBackup(context: Context): Set<Int> =
+        KiboPrefs.prefs(context).getString(KEY_LEFT_OUT, null).orEmpty().split(',').mapNotNullTo(HashSet()) { it.toIntOrNull() }
+
+    fun leaveOutOfBackup(context: Context, folders: Set<Int>) =
+        KiboPrefs.prefs(context).edit().putString(KEY_LEFT_OUT, folders.joinToString(",")).apply()
 
     private fun store(context: Context, folders: List<StickerFolder>) =
         KiboPrefs.prefs(context).edit().putString(KEY_FOLDERS, folders.joinToString(ENTRY_SEP) { "${it.id}$SEP${it.emoji}" }).apply()

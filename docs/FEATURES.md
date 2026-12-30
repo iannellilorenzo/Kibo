@@ -202,5 +202,5 @@ you opened last. Long descriptions open with a tap, and what is seldom needed wa
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
 one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
 and can be backed up to a single file, with the photos of your themes, your icons, your fonts and your stickers if you like: Kibo
-tells how large it will be before you save it, and what is in it before you bring it back. Kibo works with
-TalkBack, and its own interface is in English and Italian.
+tells how large it will be before you save it, folder by folder for the stickers, and what is in it and how much of that is new
+before you bring it back. Kibo works with TalkBack, and its own interface is in English and Italian.

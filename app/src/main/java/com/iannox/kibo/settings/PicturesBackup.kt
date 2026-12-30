@@ -67,6 +67,13 @@ internal object PicturesBackup {
 
     fun count(pictures: JSONObject): Int = entries(pictures, PHOTOS).size + entries(pictures, ICONS).size
 
+    /** How many are not here yet. */
+    fun countNew(context: Context, pictures: JSONObject): Int {
+        val icons = OwnIcon.all(context)
+        return entries(pictures, PHOTOS).count { (number, _) -> !ThemePhotos.exists(context, number) } +
+            entries(pictures, ICONS).count { (number, _) -> number !in icons }
+    }
+
     private fun entries(pictures: JSONObject, key: String): List<Pair<Long, JSONObject>> {
         val array = pictures.optJSONArray(key) ?: return emptyList()
         return (0 until array.length()).mapNotNull(array::optJSONObject).map { it.optLong(NUMBER) to it }.filter { (number, _) -> number > 0 }

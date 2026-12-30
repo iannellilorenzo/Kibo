@@ -27,6 +27,7 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.settings.SettingsBackup.Part
+import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.themes.OwnTheme
@@ -148,7 +149,7 @@ class BackupRestoreTest {
         assertEquals(listOf("mine.txt", 2, false, setOf("IT", "ES")), imported.run { listOf(displayName, wordCount, enabled, languages) })
         assertEquals(LearnedWord(900, setOf("IT")), LearnedWords.words(context)["ciao"])
 
-        import(backup)
+        assertEquals("nor tells it did", SettingsBackup.Result(6, 0, 0, 1), import(backup))
         assertEquals("importing twice adds nothing", 1, ImportedDictionaries.list(context).size)
         assertEquals(1, PersonalWords.list(context).size)
     }
@@ -166,8 +167,8 @@ class BackupRestoreTest {
         picture("own_icons/22.png", "a bad one")
         ScreenSettings.setOwnIcon(context, 21)
         val backup = export()
-        assertTrue(Part.PICTURES in SettingsBackup.contentsOf(backup)!!.sizes)
-        assertFalse(Part.PICTURES in SettingsBackup.contentsOf(SettingsBackup.export(context, emptySet()))!!.sizes)
+        assertTrue(Part.PICTURES in SettingsBackup.contentsOf(context, backup)!!.sizes)
+        assertFalse(Part.PICTURES in SettingsBackup.contentsOf(context, SettingsBackup.export(context, emptySet()))!!.sizes)
 
         newPhone()
         picture("own_icons/20.png", "already here")
@@ -206,7 +207,7 @@ class BackupRestoreTest {
         File(folder, "200/name").writeText("Mine")
         File(folder, "201/name").writeText("Moving")
         val backup = export()
-        assertTrue(Part.FONTS in SettingsBackup.contentsOf(backup)!!.sizes)
+        assertTrue(Part.FONTS in SettingsBackup.contentsOf(context, backup)!!.sizes)
 
         val fonts = JSONObject(backup).getJSONArray(Part.FONTS.key)
         val kept = HashMap<Int, FontReader.Family>()
@@ -244,7 +245,7 @@ class BackupRestoreTest {
         File(Stickers.folder(context), "a.webp").writeText("a cat")
         File(Stickers.folder(context), "b.webp").writeText("a small dog")
         StickerWords.set(context, mapOf("a.webp" to listOf("miao")))
-        assertFalse(Part.STICKERS in SettingsBackup.contentsOf(SettingsBackup.export(context, DEFAULT_BACKUP_CHOICES))!!.sizes)
+        assertFalse(Part.STICKERS in SettingsBackup.contentsOf(context, SettingsBackup.export(context, DEFAULT_BACKUP_CHOICES))!!.sizes)
         val backup = export()
 
         newPhone()
@@ -273,9 +274,80 @@ class BackupRestoreTest {
         picture("own_icons/21.png", "an icon")
         picture("own_icons/22.png", "another")
         File(Stickers.folder(context), "a.webp").writeText("a cat")
-        val contents = SettingsBackup.contentsOf(export())!!
+        val contents = SettingsBackup.contentsOf(context, export())!!
         assertEquals(SettingsBackup.Result(1, 1, 1, 2, pictures = 2, stickers = 1), contents.counts)
         assertEquals(SettingsBackup.sizeOf(context, Part.PICTURES), contents.sizes[Part.PICTURES])
+        assertEquals("all of it is here", SettingsBackup.Result(0), contents.new)
+    }
+
+    @Test
+    fun aFileTellsWhatIsNotHereYet() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        PersonalWords.addOrUpdate(context, "Kibo")
+        PersonalWords.addOrUpdate(context, "Lorem")
+        importDictionary("mine.txt", "ciao".toByteArray())
+        learn("ciao", "sole")
+        pin("a note")
+        pin("another")
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/22.png", "another")
+        File(Stickers.folder(context), "a.webp").writeText("a cat")
+        File(Stickers.folder(context), "b.webp").writeText("a dog")
+        ClipboardHistory.chooseForBackup(context, ClipboardHistory.entries(context).map { it.id }.toSet())
+        val backup = export()
+
+        newPhone()
+        assertEquals(SettingsBackup.contentsOf(context, backup)!!.run { counts.copy(settings = 1) }, SettingsBackup.contentsOf(context, backup)!!.new)
+        KeyboardSettings.KEY_GAP_DP.set(context, 4)
+        KeyboardSettings.KEY_BORDERS.set(context, false)
+        PersonalWords.addOrUpdate(context, "Kibo")
+        learn("sole")
+        pin("a note")
+        picture("own_icons/22.png", "another")
+        File(Stickers.folder(context), "mine.webp").writeText("a dog")
+        val new = SettingsBackup.contentsOf(context, backup)!!.new
+        assertEquals("the borders would go back too", SettingsBackup.Result(2, 1, 1, 1, clips = 1, pictures = 1, stickers = 1), new)
+        assertEquals("only looked at", listOf("a dog"), Stickers.files(context).map { it.readText() })
+    }
+
+    @Test
+    fun foldersOfStickersCanBeLeftOut() {
+        val folders = listOf("🐱", "🐶").map { StickerFolders.add(context, it) }
+        for (name in listOf("a", "b", "c")) File(Stickers.folder(context), "$name.webp").writeText("sticker $name")
+        StickerFolders.move(context, listOf("a.webp"), folders[0].id)
+        StickerFolders.move(context, listOf("b.webp"), folders[1].id)
+        assertEquals(listOf(folders[0].id, folders[1].id, StickerFolders.NONE), StickersBackup.sizes(context).groups.map { it.folder })
+        StickerFolders.leaveOutOfBackup(context, setOf(folders[0].id, StickerFolders.NONE))
+        val backup = export()
+        StickerFolders.delete(context, folders[1].id)
+        assertEquals(setOf(folders[0].id, StickerFolders.NONE), StickerFolders.leftOutOfBackup(context))
+        StickerFolders.delete(context, folders[0].id)
+        assertEquals("its number may be given again", setOf(StickerFolders.NONE), StickerFolders.leftOutOfBackup(context))
+
+        newPhone()
+        assertEquals(1, import(backup)!!.stickers)
+        assertEquals(listOf("🐶"), StickerFolders.all(context).map { it.emoji })
+        assertEquals(listOf("sticker b"), Stickers.files(context).map { it.readText() })
+    }
+
+    @Test
+    fun theSizeOfTheStickersIsNoLessThanInTheFile() {
+        for (i in 1..20) File(Stickers.folder(context), "$i.webp").writeBytes(kotlin.random.Random(i).nextBytes(5000))
+        val told = StickersBackup.sizes(context).run { StickersBackup.charactersOf(groups.sumOf { it.bytes } + templates) }
+        val taken = SettingsBackup.sizeOf(context, Part.STICKERS)
+        assertTrue("$told for $taken", told in taken..taken * 5 / 4)
+    }
+
+    @Test
+    fun ownIconsStayInTheOrderTheyArePut() {
+        for (icon in 21..24) picture("own_icons/$icon.png", "icon $icon")
+        assertEquals(listOf(21L, 22L, 23L, 24L), OwnIcon.all(context))
+        ScreenSettings.setOwnIconOrder(context, listOf(23, 21, 9))
+        assertEquals("new ones last", listOf(23L, 21L, 22L, 24L), OwnIcon.all(context))
+        val backup = export()
+        newPhone()
+        import(backup)
+        assertEquals(listOf(23L, 21L, 22L, 24L), OwnIcon.all(context))
     }
 
     @Test
@@ -322,9 +394,9 @@ class BackupRestoreTest {
         PersonalWords.addOrUpdate(context, "Kibo")
         learn("ciao")
         val backup = export()
-        assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.contentsOf(backup)!!.sizes.keys.toList())
-        assertEquals(listOf(Part.SETTINGS), SettingsBackup.contentsOf(SettingsBackup.export(context, emptySet()))!!.sizes.keys.toList())
-        assertNull(SettingsBackup.contentsOf("{}"))
+        assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.contentsOf(context, backup)!!.sizes.keys.toList())
+        assertEquals(listOf(Part.SETTINGS), SettingsBackup.contentsOf(context, SettingsBackup.export(context, emptySet()))!!.sizes.keys.toList())
+        assertNull(SettingsBackup.contentsOf(context, "{}"))
 
         newPhone()
         KeyboardSettings.KEY_GAP_DP.set(context, 4)

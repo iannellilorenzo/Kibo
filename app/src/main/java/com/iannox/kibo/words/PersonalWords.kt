@@ -107,13 +107,21 @@ object PersonalWords {
         return words.size
     }
 
-    /** Puts [incoming] first, in place of the words already here that they repeat. */
-    internal fun merge(context: Context, incoming: List<PersonalWord>) {
-        if (incoming.isEmpty()) return
+    /** How many of [words] would change something [here]: also one that is there with other languages or another shortcut. */
+    internal fun countNew(words: List<PersonalWord>, here: List<PersonalWord>): Int {
+        val known = here.mapTo(HashSet()) { it.copy(id = "") }
+        return words.count { it.copy(id = "") !in known }
+    }
+
+    /** Puts [incoming] first, in place of the words already here that they repeat. Returns how many are not as they were here. */
+    internal fun merge(context: Context, incoming: List<PersonalWord>): Int {
+        if (incoming.isEmpty()) return 0
         synchronized(KiboPrefs) {
             val known = HashSet<String>()
             val added = incoming.filter { known.add(it.word.lowercase()) }.map { it.copy(id = nextId().toString()) }
-            save(context, added + list(context).filter { it.word.lowercase() !in known })
+            val here = list(context)
+            save(context, added + here.filter { it.word.lowercase() !in known })
+            return countNew(added, here)
         }
     }
 }

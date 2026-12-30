@@ -2,7 +2,10 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.net.Uri
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.format.Formatter
+import android.text.style.RelativeSizeSpan
 import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
@@ -60,7 +63,7 @@ internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
 }
 
 /** Only some of it may be wanted: the words of a phone, but not how it looked. */
-private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ backup?.let(SettingsBackup::contentsOf) }) { contents ->
+private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ backup?.let { SettingsBackup.contentsOf(this, it) } }) { contents ->
     if (backup == null || contents == null) {
         return@inBackground showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
     }
@@ -68,7 +71,8 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
     val boxes = partBoxes(contents.sizes.keys, wanted)
     for ((part, box) in boxes) {
         val size = Formatter.formatShortFileSize(this, contents.sizes.getValue(part).toLong())
-        box.text = getString(R.string.backup_part_size, getString(part.title), (countsOf(contents.counts, part) + size).joinToString(", "))
+        val details = (countsOf(contents.counts, part) + listOfNotNull(newsOf(contents, part)) + size).joinToString(", ")
+        box.text = SpannableStringBuilder(getString(part.title)).append("\n").append(details, RelativeSizeSpan(0.85f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.import_what))
@@ -79,18 +83,32 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
 }
 
 /** What there is of a [part], in words: nothing for none, but for the settings. */
-private fun SettingsActivity.countsOf(result: SettingsBackup.Result, part: Part): List<String> {
-    val counts = when (part) {
-        Part.SETTINGS -> return listOf(resources.getQuantityString(R.plurals.settings_count, result.settings, result.settings))
-        Part.PERSONAL_WORDS -> listOf(R.plurals.personal_words_count to result.personalWords)
-        Part.DICTIONARIES -> listOf(R.plurals.dictionaries_count to result.dictionaries)
-        Part.LEARNED -> listOf(R.plurals.learned_words_count to result.learnedWords)
-        Part.CLIPS -> listOf(R.plurals.pinned_clips_count to result.clips)
-        Part.PICTURES -> listOf(R.plurals.pictures_count to result.pictures)
-        Part.FONTS -> listOf(R.plurals.fonts_count to result.fonts)
-        Part.STICKERS -> listOf(R.plurals.stickers_count to result.stickers, R.plurals.templates_count to result.templates)
+private fun SettingsActivity.countsOf(result: SettingsBackup.Result, part: Part): List<String> =
+    numbersOf(result, part).filter { (_, n) -> n > 0 || part == Part.SETTINGS }.map { (id, n) -> resources.getQuantityString(id, n, n) }
+
+/** What would come of a [part], next to what is here; null for one with nothing to count. */
+private fun SettingsActivity.newsOf(contents: SettingsBackup.Contents, part: Part): String? {
+    val all = numbersOf(contents.counts, part).sumOf { (_, n) -> n }
+    val new = numbersOf(contents.new, part).sumOf { (_, n) -> n }
+    return when {
+        part == Part.SETTINGS -> if (new == 0) getString(R.string.import_same) else resources.getQuantityString(R.plurals.import_to_change, new, new)
+        all == 0 -> null
+        new == 0 -> getString(R.string.import_here)
+        new >= all -> getString(R.string.import_all_new)
+        else -> resources.getQuantityString(R.plurals.import_to_add, new, new)
     }
-    return counts.filter { (_, n) -> n > 0 }.map { (id, n) -> resources.getQuantityString(id, n, n) }
+}
+
+/** The things in a [part], each with the plural that says how many. */
+private fun numbersOf(result: SettingsBackup.Result, part: Part): List<Pair<Int, Int>> = when (part) {
+    Part.SETTINGS -> listOf(R.plurals.settings_count to result.settings)
+    Part.PERSONAL_WORDS -> listOf(R.plurals.personal_words_count to result.personalWords)
+    Part.DICTIONARIES -> listOf(R.plurals.dictionaries_count to result.dictionaries)
+    Part.LEARNED -> listOf(R.plurals.learned_words_count to result.learnedWords)
+    Part.CLIPS -> listOf(R.plurals.pinned_clips_count to result.clips)
+    Part.PICTURES -> listOf(R.plurals.pictures_count to result.pictures)
+    Part.FONTS -> listOf(R.plurals.fonts_count to result.fonts)
+    Part.STICKERS -> listOf(R.plurals.stickers_count to result.stickers, R.plurals.templates_count to result.templates)
 }
 
 private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) = inBackground({

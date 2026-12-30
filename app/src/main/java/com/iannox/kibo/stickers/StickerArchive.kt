@@ -109,7 +109,8 @@ internal object StickerArchive {
 
     /**
      * All of them, or a pack of one [folder]: that does not tell when and how much each is used. Also the [templates]
-     * the user wants, by their ids, maybe not [withPhotos] of theirs. Returns how many stickers and templates it wrote.
+     * the user wants, by their ids, maybe not [withPhotos] of theirs, and not what is in the folders [without].
+     * Returns how many stickers and templates it wrote.
      */
     fun write(
         context: Context,
@@ -118,11 +119,21 @@ internal object StickerArchive {
         withWords: Boolean = true,
         withSounds: Boolean = true,
         templates: List<String> = emptyList(),
-        withPhotos: Boolean = true
+        withPhotos: Boolean = true,
+        without: Set<Int> = emptySet()
     ): Pair<Int, Int> = ZipOutputStream(output).use { zip ->
         val now = System.currentTimeMillis()
-        val files = if (folder == null) Stickers.files(context) else Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
-        zip.putIndex(index(context, files.map { it.name }, folder, withWords))
+        val files: List<File>
+        val folders: List<StickerFolder>
+        if (folder == null) {
+            val places = StickerFolders.places(context)
+            files = Stickers.files(context).filter { (places[it.name]?.folder ?: StickerFolders.NONE) !in without }
+            folders = StickerFolders.all(context).filter { it.id !in without }
+        } else {
+            files = Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
+            folders = listOf(folder)
+        }
+        zip.putIndex(index(context, files.map { it.name }, folders, isPack = folder != null, withWords))
         for ((i, file) in files.withIndex()) {
             // In a pack only their order is left, a whole second apart as ZIP files count them.
             val usedAt = if (folder == null) file.lastModified() else now - i * 1000L
@@ -148,9 +159,25 @@ internal object StickerArchive {
     private fun exportedTemplates(context: Context) =
         if (StickerSettings.BACKUP_TEMPLATES.get(context)) StickerTemplates.all(context).asReversed() else emptyList()
 
-    /** All of them, with what the user wants of the templates. Returns how many stickers and templates that was. */
-    fun writeAll(context: Context, output: OutputStream) =
-        write(context, output, templates = exportedTemplates(context), withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context))
+    /** All of them but those in the folders [without], with what the user wants of the templates. Returns how many stickers and templates that was. */
+    fun writeAll(context: Context, output: OutputStream, without: Set<Int> = emptySet()) =
+        write(context, output, templates = exportedTemplates(context), withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context), without = without)
+
+    /**
+     * About how much a file of [bytes] takes in the ZIP, with what is said of it there: rather more than less, for a
+     * limit not to come as a surprise. Even as they are, files are cut in blocks of 32 KB or so, each with a few bytes more.
+     */
+    fun sizeInZip(bytes: Long): Long = bytes + bytes / 4096 + 512
+
+    /** How many bytes the templates take in [writeAll]. */
+    fun templatesSize(context: Context): Long {
+        val withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)
+        var total = 0L
+        for (id in exportedTemplates(context)) {
+            StickerTemplates.kept(context, id, withPhotos)?.takeUnless { it.isEmpty }?.write { _, bytes -> total += sizeInZip(bytes.size.toLong()) }
+        }
+        return total
+    }
 
     /**
      * Another text whenever [writeAll] has something else to write, but for when and how much each is used: that
@@ -169,13 +196,13 @@ internal object StickerArchive {
         return listOf(stickers, StickerFolders.all(context), templates, StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)).toString()
     }
 
-    private fun index(context: Context, names: List<String>, only: StickerFolder?, withWords: Boolean): JSONObject {
+    private fun index(context: Context, names: List<String>, folders: List<StickerFolder>, isPack: Boolean, withWords: Boolean): JSONObject {
         val places = StickerFolders.places(context)
         val captions = StickerCaptions.all(context)
         return JSONObject()
-            .put("folders", JSONArray((if (only == null) StickerFolders.all(context) else listOf(only)).map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
+            .put("folders", JSONArray(folders.map { JSONObject().put("id", it.id).put("emoji", it.emoji) }))
             .put("stickers", JSONArray(names.map { name ->
-                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank.takeIf { only == null })
+                JSONObject().put("file", name).put("folder", places[name]?.folder).put("rank", places[name]?.rank.takeUnless { isPack })
                     .put("words", if (withWords) JSONArray(StickerWords.of(context, name)) else null).put("caption", captions[name])
             }))
     }
@@ -241,6 +268,21 @@ internal object StickerArchive {
         }
         index?.let { place(context, it, names, isPack, withWords) }
         return Result(new.size, alreadyHere, templates.keep(fromSomeoneElse = isPack))
+    }
+
+    /** How many stickers and templates of a file [writeAll] made are not here yet. */
+    fun countNew(context: Context, input: InputStream): Pair<Int, Int> = StickerTemplates.Received(context).use { templates ->
+        val here = Stickers.files(context).groupBy { it.length() }
+        var stickers = 0
+        ZipInputStream(input, Charsets.ISO_8859_1).use { zip ->
+            while (true) {
+                val name = zip.nextEntry?.name ?: break
+                if (name == INDEX || name.endsWith(StickerSounds.ENDING) || templates.take(name, zip)) continue
+                val bytes = zip.readUpTo(Stickers.MAX_ANIMATED_BYTES) ?: continue
+                if (here[bytes.size.toLong()].orEmpty().none { it.readBytes().contentEquals(bytes) }) stickers++
+            }
+        }
+        stickers to templates.countNew()
     }
 
     /** Null if [input] is not a file [write] made. Of its pictures, and of its templates, the first [shown]. */

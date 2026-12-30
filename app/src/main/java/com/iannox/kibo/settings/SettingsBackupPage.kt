@@ -14,13 +14,13 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.settings.SettingsBackup.Part
-import com.iannox.kibo.stickers.StickerArchive
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.checkBox
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
@@ -92,34 +92,42 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
     val chosen = choices.toMutableSet()
     val total = rowSubtitle(getString(R.string.backup_size_counting))
     var sizes: Map<Part, Int>? = null
+    var fontsLeftOut = emptyList<String>()
+    lateinit var boxes: Map<Part, CheckBox>
+    lateinit var stickers: StickerBackupChoice
     fun hasClips() = Part.CLIPS in chosen && pinned.isNotEmpty()
-    fun showTotal() {
-        val counted = sizes ?: return
-        val size = sizeInFile((chosen - Part.CLIPS + Part.SETTINGS).sumOf { counted.getValue(it) })
+    fun showSizes() {
+        stickers.view.isVisible = Part.STICKERS in chosen
+        val counted = sizes?.plus(Part.STICKERS to stickers.size) ?: return
+        for ((part, box) in boxes) {
+            val size = counted[part] ?: 0
+            box.text = if (size > 0) getString(R.string.backup_part_size, getString(part.title), sizeInFile(size)) else getString(part.title)
+            if (part == Part.FONTS && fontsLeftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, fontsLeftOut.joinToString(", ")))
+            if (part == Part.STICKERS) stickers.problem?.let { box.append("\n" + getString(it)) }
+        }
+        val size = sizeInFile((chosen + Part.SETTINGS).sumOf { counted[it] ?: 0 })
         total.text = getString(if (hasClips()) R.string.backup_size_and_clips else R.string.backup_size, size)
     }
-    val boxes = partBoxes(parts, chosen, ::showTotal)
+    stickers = StickerBackupChoice(this, ::showSizes)
+    boxes = partBoxes(parts, chosen, ::showSizes)
     // Which clips go is asked later.
     inBackground({
-        val counted = (parts - Part.CLIPS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it) }
-        val hasStickersLeftOut = counted[Part.STICKERS] == 0 && StickerArchive.state(this) != null
-        Triple(counted, FontsBackup.withoutRoom(this), hasStickersLeftOut)
+        val counted = (parts - Part.CLIPS - Part.STICKERS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it) }
+        Triple(counted, FontsBackup.withoutRoom(this), if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
     }) { found ->
         // Without them the choice can still be made.
-        val (counted, fontsLeftOut, hasStickersLeftOut) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
+        val (counted, fonts, ofStickers) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
         sizes = counted
-        for ((part, box) in boxes - Part.CLIPS) {
-            val size = counted.getValue(part)
-            if (size > 0) box.text = getString(R.string.backup_part_size, getString(part.title), sizeInFile(size))
-            if (part == Part.FONTS && fontsLeftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, fontsLeftOut.joinToString(", ")))
-            if (part == Part.STICKERS && hasStickersLeftOut) box.append("\n" + getString(R.string.backup_stickers_left_out))
-        }
-        showTotal()
+        fontsLeftOut = fonts
+        if (ofStickers != null) stickers.show(ofStickers, ::sizeInFile)
+        showSizes()
     }
+    val choicesInOrder: List<View> = boxes.flatMap { (part, box) -> if (part == Part.STICKERS) listOf(box, stickers.view) else listOf(box) }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
-        .setView(listOfBoxes(boxes.values, total.apply { setPadding(0, dp(12), 0, 0) }))
+        .setView(listOfBoxes(choicesInOrder, total.apply { setPadding(0, dp(12), 0, 0) }))
         .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
+            if (Part.STICKERS in chosen) stickers.store()
             if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen) } else onChosen(chosen)
         }
         .setNegativeButton(getString(R.string.cancel), null)
@@ -140,7 +148,7 @@ internal fun SettingsActivity.partBoxes(parts: Collection<Part>, chosen: Mutable
     }
 
 /** For a dialog, with what may go [below]. */
-internal fun SettingsActivity.listOfBoxes(boxes: Collection<CheckBox>, below: View? = null) = ScrollView(this).apply {
+internal fun SettingsActivity.listOfBoxes(boxes: Collection<View>, below: View? = null) = ScrollView(this).apply {
     addView(column {
         setPadding(dp(20), dp(8), dp(20), 0)
         for (box in boxes) addView(box, fullWidth())

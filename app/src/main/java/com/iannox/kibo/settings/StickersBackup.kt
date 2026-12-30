@@ -2,6 +2,9 @@ package com.iannox.kibo.settings
 
 import android.content.Context
 import com.iannox.kibo.stickers.StickerArchive
+import com.iannox.kibo.stickers.StickerFolders
+import com.iannox.kibo.stickers.StickerSounds
+import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.ui.orNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -15,7 +18,7 @@ internal object StickersBackup {
     private const val ZIP = "zip"
 
     // All of the backup is in the memory at once, a few times over: the backup of the stickers alone is not.
-    private const val MAX_BYTES = 12 * 1024 * 1024
+    const val MAX_BYTES = 12 * 1024 * 1024
 
     private class Limited : ByteArrayOutputStream() {
         override fun write(from: ByteArray, at: Int, length: Int) {
@@ -24,16 +27,39 @@ internal object StickersBackup {
         }
     }
 
+    /** The stickers in a [folder], or in [StickerFolders.NONE], and how much they take. */
+    class Group(val folder: Int, val stickers: Int, val bytes: Long)
+
+    class Sizes(val groups: List<Group>, val templates: Long)
+
+    /** Not for the main thread. */
+    fun sizes(context: Context): Sizes {
+        val places = StickerFolders.places(context)
+        val byFolder = Stickers.files(context).groupBy { places[it.name]?.folder ?: StickerFolders.NONE }
+        val groups = (StickerFolders.all(context).map { it.id } + StickerFolders.NONE).mapNotNull { folder ->
+            byFolder[folder]?.let { files -> Group(folder, files.size, files.sumOf { StickerArchive.sizeInZip(it.length() + StickerSounds.of(it).length()) }) }
+        }
+        return Sizes(groups, StickerArchive.templatesSize(context))
+    }
+
+    /** Four for every three bytes, and one of 64 is a slash, which takes two. */
+    fun charactersOf(bytes: Long): Int = (bytes * 4 / 3 * 65 / 64).toInt()
+
     /** Null if there are none, or too many. */
     fun export(context: Context): JSONObject? {
         val zip = Limited()
-        val (stickers, templates) = orNull { StickerArchive.writeAll(context, zip) } ?: return null
+        val (stickers, templates) = orNull { StickerArchive.writeAll(context, zip, StickerFolders.leftOutOfBackup(context)) } ?: return null
         if (stickers + templates == 0) return null
         return JSONObject().put(STICKERS, stickers).put(TEMPLATES, templates).put(ZIP, Base64.getEncoder().encodeToString(zip.toByteArray()))
     }
 
     /** Adds those that are not here yet; [keep] is that of [StickerArchive.read]. Null for a broken one. */
     fun import(context: Context, saved: JSONObject, keep: (ByteArray) -> String?): StickerArchive.Result? = orNull {
-        StickerArchive.read(context, Base64.getDecoder().decode(saved.getString(ZIP)).inputStream(), keep = keep)
+        StickerArchive.read(context, zipOf(saved), keep = keep)
     }
+
+    /** How many stickers and templates are not here yet. */
+    fun countNew(context: Context, saved: JSONObject): Pair<Int, Int> = orNull { StickerArchive.countNew(context, zipOf(saved)) } ?: (0 to 0)
+
+    private fun zipOf(saved: JSONObject) = Base64.getDecoder().decode(saved.getString(ZIP)).inputStream()
 }

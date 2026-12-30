@@ -85,9 +85,13 @@ internal object StickerTemplates {
             StickerProject.read(template) { StickerText.typeface(context, it) }?.takeIf { it.isSound }
         }
 
+        private fun printsHere() = all(context).mapNotNullTo(HashSet()) { kept(context, it)?.let(::print) }
+
+        fun countNew(): Int = if (count == 0) 0 else printsHere().let { here -> read().count { print(it) !in here } }
+
         /** Adds those that are not here yet, and tells how many, until there are [MAX]. */
         fun keep(fromSomeoneElse: Boolean): Kept {
-            val here = all(context).mapNotNull { kept(context, it)?.let(::print) }.toMutableSet()
+            val here = printsHere()
             var room = MAX - all(context).size
             var added = 0
             var alreadyHere = 0

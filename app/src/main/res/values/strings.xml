@@ -1003,6 +1003,8 @@
     <string name="backup_fonts">Your own fonts</string>
     <string name="backup_fonts_left_out">Without %s: the file would be too large</string>
     <string name="backup_stickers_left_out">Too large for this file: save them from the Stickers page</string>
+    <string name="backup_stickers_too_many">Too large for this file: leave some folders out, or save them all from the Stickers page</string>
+    <string name="backup_stickers_no_folder">In no folder</string>
     <string name="backup_part_size">%1$s (%2$s)</string>
     <string name="backup_size">About %s in all</string>
     <string name="backup_size_and_clips">About %s in all, plus the clips you pick next</string>
@@ -1054,6 +1056,9 @@
     <string name="auto_backup_copies_desc">Kibo deletes its oldest ones, and never touches your other files</string>
     <string name="auto_backup_restore">Bring back a copy</string>
     <string name="auto_backup_restore_desc">Pick one by its date, then what to take from it. A copy of how it is now is saved first. On a new phone, choose the same folder to find those of the old one</string>
+    <string name="import_here">already here</string>
+    <string name="import_all_new">all new</string>
+    <string name="import_same">the same as now</string>
     <string name="import_what">What to bring back</string>
     <string name="import_now">Import</string>
     <string name="import_all_here">Everything in it was already here</string>
@@ -1750,6 +1755,14 @@
     <plurals name="fonts_count">
         <item quantity="one">%d font</item>
         <item quantity="other">%d fonts</item>
+    </plurals>
+    <plurals name="import_to_add">
+        <item quantity="one">%d to add</item>
+        <item quantity="other">%d to add</item>
+    </plurals>
+    <plurals name="import_to_change">
+        <item quantity="one">%d to change</item>
+        <item quantity="other">%d to change</item>
     </plurals>
     <plurals name="stickers_count">
         <item quantity="one">%d sticker</item>

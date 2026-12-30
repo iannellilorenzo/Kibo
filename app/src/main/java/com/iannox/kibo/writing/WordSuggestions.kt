@@ -15,6 +15,7 @@ import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.emoji.EmojiData
+import com.iannox.kibo.emoji.EmojiNames
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -186,8 +187,17 @@ internal class WordSuggestions(
         when {
             shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
             word.isEmpty() -> suggestAfterWord(before)
-            else -> suggestFor(word, before, languages)
+            else -> {
+                val emoji = askedEmoji(before)?.let { EmojiData.startingWith(context, languages, it, MAX_ASKED_EMOJI) }
+                if (emoji.isNullOrEmpty()) suggestFor(word, before, languages) else bar()?.updateSuggestions(emoji)
+            }
         }
+    }
+
+    /** The start of the name of an emoji the user asks for at the end of [before], as in ":cuo". */
+    fun askedEmoji(before: String): String? {
+        if (field.kind != FieldKind.TEXT || !SuggestionSettings.EMOJI_BY_NAME.get(context)) return null
+        return EmojiNames.askedAtEnd(before)
     }
 
     private fun suggestAfterWord(before: String) {
@@ -449,6 +459,7 @@ internal class WordSuggestions(
     private companion object {
         /** More would leave the words no room. */
         const val MAX_STICKERS = 2
+        const val MAX_ASKED_EMOJI = 3
         const val MAX_MORE = 18
     }
 }

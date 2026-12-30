@@ -103,46 +103,21 @@ object EmojiData {
         return null
     }
 
-    /** Names and keywords of every emoji in one language, from CLDR, folded for matching. */
-    private class Index(
-        val emoji: List<String>,
-        val terms: List<List<String>>,
-        val exact: Map<String, String>,
-        val names: Map<String, String>,
-    )
-
-    private val indexes = ConcurrentHashMap<String, Index>()
+    private val indexes = ConcurrentHashMap<String, EmojiNames>()
     private val loading = ConcurrentHashMap.newKeySet<String>()
 
-    private fun index(context: Context, lang: String): Index =
+    private fun index(context: Context, lang: String): EmojiNames =
         indexes[lang] ?: synchronized(indexes) {
             indexes.getOrPut(lang) { loadIndex(context.applicationContext, lang) }
         }
 
-    private fun loadIndex(context: Context, lang: String): Index {
+    private fun loadIndex(context: Context, lang: String): EmojiNames {
         val drawable = categories(context).flatMapTo(HashSet()) { cat -> cat.emoji.map { it[0] } }
-        val emoji = ArrayList<String>()
-        val terms = ArrayList<List<String>>()
-        val names = HashMap<String, String>()
-        try {
-            context.assets.open("emoji_keywords/${lang.lowercase()}.txt").bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    val cols = line.split('\t')
-                    if (cols.size != 3) continue
-                    // Skin tone modifiers are named for the tooltips but never offered on their own.
-                    names[cols[0]] = cols[1]
-                    if (cols[0] !in drawable) continue
-                    emoji.add(cols[0])
-                    terms.add((listOf(cols[1]) + cols[2].split('|')).filter { it.isNotEmpty() }.map(SearchQuery::fold))
-                }
-            }
+        return try {
+            context.assets.open("emoji_keywords/${lang.lowercase()}.txt").bufferedReader().useLines { EmojiNames.read(it, drawable::contains) }
         } catch (_: IOException) {
+            EmojiNames.read(emptySequence(), drawable::contains)
         }
-        // A word names an emoji when it is its name; failing that, when it is one of its keywords.
-        val exact = HashMap<String, String>()
-        for (i in emoji.indices) terms[i].firstOrNull()?.let { exact.putIfAbsent(it, emoji[i]) }
-        for (i in emoji.indices) terms[i].drop(1).forEach { exact.putIfAbsent(it, emoji[i]) }
-        return Index(emoji, terms, exact, names)
     }
 
     /** Loads [lang]'s keywords off the main thread, for [emojiFor] to answer from then on. */
@@ -155,14 +130,27 @@ object EmojiData {
         }.start()
     }
 
+    /** [lang]'s keywords if they are loaded; if not they will be, for a later key. */
+    private fun loadedIndex(context: Context, lang: String): EmojiNames? = indexes[lang].also { if (it == null) preload(context, lang) }
+
     /** The emoji a whole typed [word] names, if its language's keywords are loaded yet. */
-    fun emojiFor(context: Context, lang: String, word: String): String? {
-        if (word.length < 3) return null
-        val index = indexes[lang] ?: run {
-            preload(context, lang)
-            return null
+    fun emojiFor(context: Context, lang: String, word: String): String? =
+        if (word.length < 3) null else loadedIndex(context, lang)?.of(word)
+
+    /**
+     * Up to [limit] emoji whose name starts with [start], in one of [languages] or in English: first those
+     * used lately. Like [emojiFor] it never waits for keywords to load.
+     */
+    fun startingWith(context: Context, languages: List<String>, start: String, limit: Int): List<String> {
+        val query = SearchQuery.fold(start)
+        // Not before some keywords are there: the emoji are then loaded too.
+        val used by lazy { EmojiSettings.getRecentEmoji(context).map { formsOf(context, it)[0] } }
+        val found = LinkedHashSet<String>()
+        for (lang in (languages + "EN").distinct()) {
+            loadedIndex(context, lang)?.complete(query, used)?.let(found::addAll)
+            if (found.size >= limit) break
         }
-        return index.exact[SearchQuery.fold(word)]
+        return found.take(limit).map { toned(context, it) }
     }
 
     /**
@@ -174,19 +162,7 @@ object EmojiData {
         if (q.isEmpty()) return emptyList()
         val found = LinkedHashSet<String>()
         for (l in listOf(lang, "EN").distinct()) {
-            val index = index(context, l)
-            val ranked = index.emoji.indices.mapNotNull { i ->
-                val rank = index.terms[i].minOfOrNull { term ->
-                    when {
-                        term == q -> 0
-                        term.startsWith(q) -> 1
-                        term.split(' ').any { it.startsWith(q) } -> 2
-                        else -> 3
-                    }
-                } ?: 3
-                if (rank < 3) rank to i else null
-            }.sortedWith(compareBy({ it.first }, { it.second }))
-            ranked.mapTo(found) { index.emoji[it.second] }
+            found += index(context, l).search(q)
             if (found.size >= limit) break
         }
         return found.take(limit)

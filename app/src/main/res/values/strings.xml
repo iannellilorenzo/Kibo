@@ -1536,6 +1536,8 @@
     <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
+    <string name="emoji_by_name">Emoji by name</string>
+    <string name="emoji_by_name_desc">After a space, write a colon and the start of a name: :hea offers ❤️ and the like, and a tap puts one in its place</string>
     <string name="sticker_suggestions">Sticker suggestions</string>
     <string name="sticker_suggestions_desc">A word you gave to a sticker offers it in the bar, where the app takes stickers. Hold a sticker to pick its words</string>
     <string name="sticker_replaces_word">The sticker replaces the word</string>

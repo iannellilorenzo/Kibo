@@ -148,6 +148,7 @@ class WordWriterTest {
         PersonalWords.list(context).forEach { PersonalWords.delete(context, it.id) }
         FakePreferences.edit().putString("active_language_code", "EN").apply()
         set("emoji_suggestions", false)
+        set("emoji_by_name", false)
         writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
         engine.readings["teh"] = listOf("the", "tea", "ten")
         openField()
@@ -1540,6 +1541,27 @@ class WordWriterTest {
         pick("🍕")
         shows("pizza 🍕 |")
         assertTrue("pizza" in learned())
+    }
+
+    @Test
+    fun anEmojiAskedForByNameTakesItsPlace() {
+        openField(":pizza|")
+        pick("🍕")
+        shows(":pizza 🍕 |")
+
+        // Only now: the names themselves come from the app's files.
+        openField("cat :pi|e now")
+        set("emoji_by_name", true)
+        pick("🍕")
+        shows("cat 🍕 |now")
+        assertFalse("pie" in learned())
+    }
+
+    @Test
+    fun aSignThatIsALetterToUnicodeIsAnEmojiToo() {
+        type("info")
+        pick("ℹ️")
+        shows("info ℹ️ |")
     }
 
     @Test

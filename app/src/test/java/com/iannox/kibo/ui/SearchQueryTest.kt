@@ -10,6 +10,13 @@ class SearchQueryTest {
     private fun edit(query: StringBuilder, action: Int, payload: Int = 0) = SearchQuery.edit(query, action, payload)
 
     @Test
+    fun caseAndAccentsDoNotCount() {
+        assertEquals("perche e' cosi", SearchQuery.fold("Perch\u00E9 E' COS\u00CC"))
+        assertEquals("nino", SearchQuery.fold("nin\u0303o"))
+        assertEquals("\uD83D\uDE00", SearchQuery.fold("\uD83D\uDE00"))
+    }
+
+    @Test
     fun typedCharactersAppend() {
         val query = StringBuilder("ca")
         assertEquals(Edit.CHANGED, edit(query, KrustBridge.ACTION_COMMIT_CHAR, 't'.code))

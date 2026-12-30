@@ -29,6 +29,9 @@ internal object SuggestionSettings : SettingsArea() {
     /** Whether a word that names an emoji offers it in the suggestion bar. */
     val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.EMOJI)
 
+    /** Whether a colon and the start of an emoji's name offer it in the suggestion bar, to take their place. */
+    val EMOJI_BY_NAME = bool("emoji_by_name", true, SettingsGroup.EMOJI)
+
     /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
     val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.STICKERS)
 

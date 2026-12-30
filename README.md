@@ -175,7 +175,8 @@ one each sentence is in. It can also remember a language for each app.
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
   given a sound later, from a song or a video.
-- **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
+- **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
+  name bring them up without leaving the letters. Put two of them together, one
   over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
   of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away. The panel
   takes the room of the toolbar too, and the recent ones keep to one row, two or as many as they need. The tabs

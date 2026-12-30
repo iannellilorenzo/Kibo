@@ -235,6 +235,13 @@ impl PredictorEngine {
             words.iter().map(|w| w.freq).collect()
         };
 
+        if mask & LANG_DE != 0 && source.listed {
+            s.german_nouns.extend(words.iter().filter(|w| w.capitalized && !w.lowercase).map(|w| word_hash(&w.word)));
+            s.german_nouns.sort_unstable();
+            s.german_nouns.dedup();
+            s.german_nouns.shrink_to_fit();
+        }
+
         let mut rare: Vec<u64> = Vec::new();
         let mut staged: HashMap<(char, char), Vec<DictEntry>> = HashMap::new();
         for (ListedWord { word, lowercase, .. }, freq) in words.into_iter().zip(freqs) {
@@ -324,6 +331,14 @@ impl PredictorState {
     /// The frequencies of the word `letters` spell, if the trie holds it.
     pub(super) fn freqs_spelled(&self, letters: impl Iterator<Item = char>) -> Option<&LangFreqs> {
         self.word_freqs_of(self.find_node(letters)?)
+    }
+
+    /// Whether a German dictionary has `word` (lowercase) only with a capital, and no other language in use has
+    /// it without one.
+    pub(super) fn is_german_noun(&self, word: &str) -> bool {
+        self.active_lang_mask & LANG_DE != 0
+            && self.german_nouns.binary_search(&word_hash(word)).is_ok()
+            && self.freqs_spelled(word.chars()).is_none_or(|f| f.lowercase & self.active_lang_mask & !LANG_DE == 0)
     }
 
     /// Adds a word the user wrote or, with `personal`, one of their dictionary.

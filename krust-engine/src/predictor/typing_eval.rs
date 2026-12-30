@@ -221,7 +221,7 @@ fn typing_eval() {
     let examples: usize = std::env::var("KIBO_EVAL_EXAMPLES").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     let together = std::env::var("KIBO_EVAL_TOGETHER").is_ok();
     let inactive = std::env::var("KIBO_EVAL_INACTIVE").is_ok();
-    let languages = [("IT", LANG_IT), ("EN", LANG_EN)];
+    let languages = [("IT", LANG_IT), ("EN", LANG_EN), ("ES", LANG_ES), ("DE", LANG_DE), ("FR", LANG_FR)];
     for (lang, mask) in languages {
         let Ok(path) = std::env::var(format!("KIBO_TEXT_{lang}")) else {
             println!("KIBO_TEXT_{lang} not set, skipping");
@@ -241,7 +241,7 @@ fn typing_eval() {
         let in_use = languages.into_iter().filter(|&(_, m)| together || inactive || m == mask);
         let mut active = 0;
         for (lang, bit) in in_use {
-            let dict = read_dict(&format!("KIBO_DICT_{lang}")).expect("KIBO_DICT_IT and KIBO_DICT_EN");
+            let Some(dict) = read_dict(&format!("KIBO_DICT_{lang}")) else { continue };
             match &dict.aosp {
                 Some(bytes) => {
                     engine.merge_aosp_dictionary(bytes, bit).expect("readable AOSP dictionary");
@@ -253,7 +253,10 @@ fn typing_eval() {
             let assets = std::env::var("KIBO_ASSETS")
                 .unwrap_or_else(|_| format!("{}/../app/src/main/assets", env!("CARGO_MANIFEST_DIR")));
             let bundled = format!("{assets}/kibo_{}.tsv", lang.to_lowercase());
-            engine.merge_vocabulary(&std::fs::read_to_string(bundled).expect("bundled words"), bit);
+            // Only the languages the app comes with have them.
+            if let Ok(words) = std::fs::read_to_string(bundled) {
+                engine.merge_vocabulary(&words, bit);
+            }
             if let Ok(path) = std::env::var(format!("KIBO_PAIRS_{lang}")) {
                 engine.merge_pairs(&std::fs::read_to_string(path).expect("readable word pairs"), bit);
             }

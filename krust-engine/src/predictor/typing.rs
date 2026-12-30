@@ -225,12 +225,14 @@ impl PredictorEngine {
         Some(with_case_of(typed, meant.to_string()))
     }
 
-    /// Offers the letters read as two words: first when that is surely what they are, else second.
+    /// Offers the letters read as two words: first when that is surely what they are, else second. In German
+    /// they are never surely two: it joins words into new ones no dictionary has ("Winternebel").
     fn add_split(&self, prediction: &mut Prediction, typed: &str, to_beat: f32) {
         let Some((split, score)) = self.split_run_together(typed) else { return };
-        let confident = score >= to_beat + SPLIT_AUTOCORRECT_MARGIN;
+        let may_be_two = self.inner.active_lang_mask & LANG_DE == 0;
+        let confident = may_be_two && score >= to_beat + SPLIT_AUTOCORRECT_MARGIN;
         let beats_word = score > prediction.top_score + SPLIT_OVER_WORD_MARGIN;
-        let goes_first = beats_word && (confident || prediction.top_score < to_beat);
+        let goes_first = may_be_two && beats_word && (confident || prediction.top_score < to_beat);
         prediction.words.insert(if goes_first { 0 } else { 1.min(prediction.words.len()) }, split);
         if confident {
             prediction.top_score = prediction.top_score.max(score);
@@ -261,17 +263,23 @@ impl PredictorEngine {
                 }
             }
         }
-        ranked.retain(|(w, _)| !s.blocked_words.contains(*w));
+        let is_blocked = |word: &str| s.blocked_words.contains(&word.to_lowercase());
+        ranked.retain(|(w, _)| !is_blocked(w));
         ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
         if everyones && ranked.len() < max_results {
-            let mut usual: Vec<_> = self.corpus_successors(ANY_WORD).collect();
-            usual.retain(|(word, _)| {
-                *word != prev_word && !s.blocked_words.contains(*word) && ranked.iter().all(|(w, _)| w != word)
-            });
+            let mut usual: Vec<(&str, f32)> = Vec::new();
+            for (word, ln_p) in self.corpus_successors(ANY_WORD) {
+                match ranked.iter_mut().find(|(w, _)| w.eq_ignore_ascii_case(word)) {
+                    Some(entry) => entry.0 = word,
+                    None if word.eq_ignore_ascii_case(prev_word) || is_blocked(word) => {}
+                    None => usual.push((word, ln_p)),
+                }
+            }
             usual.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
             ranked.append(&mut usual);
         }
-        ranked.into_iter().take(max_results).map(|(w, _)| w.to_string()).collect()
+        let spelled = |word: &str| if s.is_german_noun(word) { capitalized(word) } else { word.to_string() };
+        ranked.into_iter().take(max_results).map(|(w, _)| spelled(w)).collect()
     }
 
     /// What follows `prev` in the dictionaries of the languages in use, each with ln P(next | prev).

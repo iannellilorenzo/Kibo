@@ -975,6 +975,62 @@ fn names_of_contacts_are_suggested_with_their_capital_and_stay_as_typed() {
 }
 
 #[test]
+fn german_nouns_are_suggested_with_their_capital() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("Haus\t90000\nessen\t5000\nEssen\t9000\ngehen\t90000\nBand\t40000\n", LANG_DE);
+    engine.merge_vocabulary("band\t40000\n", LANG_EN);
+    engine.set_active_language_mask(LANG_DE);
+    assert_eq!(written(&engine, "haus", ""), "Haus");
+    assert_eq!(written(&engine, "hsus", ""), "Haus");
+    assert_eq!(written(&engine, "HAUS", ""), "HAUS");
+    assert_eq!(written(&engine, "essen", ""), "essen", "a verb too");
+    assert_eq!(written(&engine, "gehen", ""), "gehen");
+    assert_eq!(written(&engine, "band", ""), "Band");
+    let (xs, ys) = synth_swipe(&engine, "haus", STYLES[0]);
+    assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first().map(String::as_str), Some("Haus"));
+
+    engine.merge_learned_words("haus\t600\n", LANG_DE);
+    assert_eq!(written(&engine, "haus", ""), "Haus", "learned in lowercase, as every word");
+    engine.set_active_language_mask(LANG_DE | LANG_EN);
+    assert_eq!(written(&engine, "band", ""), "band", "a word where English is written");
+    engine.set_active_language_mask(LANG_EN);
+    assert_ne!(written(&engine, "haus", ""), "Haus");
+}
+
+#[test]
+fn german_initials_are_no_nouns() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("SMS\t9000\nAS\t500\nAs\t500\n", LANG_DE);
+    engine.set_active_language_mask(LANG_DE);
+    assert_eq!(written(&engine, "sms", ""), "sms");
+    assert_eq!(written(&engine, "as", ""), "As");
+}
+
+#[test]
+fn german_nouns_the_user_wrote_follow_with_their_capital() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("Nacht\t9000\nHaus\t9000\n", LANG_DE);
+    engine.merge_next_words("*\tNacht 30 Haus 40\n", LANG_DE);
+    engine.set_active_language_mask(LANG_DE);
+    engine.record_history("eine", "nacht", 1);
+    assert_eq!(engine.predict_next("eine", 3, true), ["Nacht", "Haus"]);
+    engine.set_blocked_words(["haus"].into_iter());
+    assert_eq!(engine.predict_next("eine", 3, true), ["Nacht"]);
+}
+
+#[test]
+fn a_german_word_made_of_two_is_offered_apart_but_left_as_written() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_vocabulary("winter\t90000\nnebel\t90000\n", LANG_DE | LANG_EN);
+    engine.set_active_language_mask(LANG_EN);
+    assert_eq!(written(&engine, "winternebel", ""), "winter nebel");
+    engine.set_active_language_mask(LANG_DE);
+    let bar = engine.predict("winternebel", &[], &[], "", 3);
+    assert_eq!(bar[0], "winternebel");
+    assert!(bar.iter().any(|w| w == "winter nebel"), "{bar:?}");
+}
+
+#[test]
 fn a_vocabulary_is_trusted_as_the_dictionary_it_comes_from() {
     let mut engine = PredictorEngine::new();
     engine.merge_vocabulary("# comment\nqui\t9000\nquindi\t9500\nXiao\t9000\nciao\t9000\n", LANG_IT);

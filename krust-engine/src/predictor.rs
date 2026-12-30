@@ -86,6 +86,8 @@ struct PredictorState {
     /// `word_hash` of the words too rare to suggest, sorted, by language bit: enough to leave them as
     /// written, at a small part of the memory of a word that can be suggested and swiped.
     rare_words: [Vec<u64>; LANG_COUNT],
+    /// Hashes, sorted, of the words (lowercase) a German dictionary has only with a capital.
+    german_nouns: Vec<u64>,
     /// Whether letters typed without a space may be read as two words ("ciaocome").
     split_words: bool,
     glide_params: GlideParams,
@@ -175,6 +177,7 @@ impl PredictorEngine {
             blocked_words: HashSet::new(),
             folded_but_right: HashSet::new(),
             rare_words: Default::default(),
+            german_nouns: Vec::new(),
             split_words: true,
             glide_params: GlideParams::default(),
             glide_offset: (0.0, 0.0),
@@ -291,7 +294,7 @@ impl PredictorEngine {
     /// Writes the user's own words and contacts as they spelled them, best in the languages in use.
     fn with_personal_spellings(&self, words: Vec<String>, max_results: usize) -> Vec<String> {
         let s = &self.inner;
-        if s.personal_words.is_empty() && s.contact_names.is_empty() {
+        if s.personal_words.is_empty() && s.contact_names.is_empty() && s.active_lang_mask & LANG_DE == 0 {
             return words;
         }
         let mut out: Vec<String> = Vec::with_capacity(max_results);
@@ -302,6 +305,7 @@ impl PredictorEngine {
             let word = match (own, s.contact_name(&word)) {
                 (Some((own, _)), _) => own.clone(),
                 (None, Some(name)) => name.to_string(),
+                _ if s.is_german_noun(&word) => capitalized(&word),
                 _ => word,
             };
             if !out.contains(&word) {

@@ -14,6 +14,8 @@ pub(super) struct ListedWord {
     pub(super) freq: u32,
     /// The list writes it in lowercase somewhere: it is no name.
     pub(super) lowercase: bool,
+    /// The list writes it with a capital on its first letter alone somewhere: it is no "SMS" or "McDonald".
+    pub(super) capitalized: bool,
 }
 
 /// The words of `text`, sorted, each once: lines of `word freq`, `rank word freq` or plain `word`,
@@ -39,7 +41,9 @@ pub(super) fn parse(text: &str) -> Vec<ListedWord> {
             },
             freq_of_count,
         );
-        words.push(ListedWord { word, freq, lowercase: !written.starts_with(char::is_uppercase) });
+        let lowercase = !written.starts_with(char::is_uppercase);
+        let capitalized = !lowercase && !written.chars().skip(1).any(char::is_uppercase);
+        words.push(ListedWord { word, freq, lowercase, capitalized });
     }
     words.sort_unstable_by(|a, b| a.word.cmp(&b.word));
     words.dedup_by(|again, kept| {
@@ -47,6 +51,7 @@ pub(super) fn parse(text: &str) -> Vec<ListedWord> {
         if same {
             kept.freq = kept.freq.saturating_add(again.freq);
             kept.lowercase |= again.lowercase;
+            kept.capitalized |= again.capitalized;
         }
         same
     });

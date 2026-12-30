@@ -138,6 +138,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeUnlearnWord(word: String, boost: Int)
+    external fun nativeLoadKeySounds(samples: ShortArray, lengths: IntArray)
+    external fun nativeWakeKeySounds(): Boolean
+    external fun nativeRestKeySounds()
+    external fun nativePlayKeySound(sound: Int, volume: Float): Boolean
     external fun nativeBeginLoad()
     external fun nativeCommitLoad()
     external fun nativeEndLoad()
@@ -207,6 +211,25 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** The words that follow another most, to suggest before anything is typed. */
     override fun safeMergeNextWords(nextWords: ByteArray, langMask: Int): Int =
         guarded(-1) { nativeMergeNextWords(nextWords, langMask) }
+
+    /** The [sounds] of the keys, in 16 bits and 48000 samples a second. This, waking and resting take a moment: not for the main thread. */
+    fun safeLoadKeySounds(sounds: List<ShortArray>) = guarded(Unit) {
+        val lengths = IntArray(sounds.size) { sounds[it].size }
+        val all = ShortArray(lengths.sum())
+        var at = 0
+        for (sound in sounds) {
+            sound.copyInto(all, at)
+            at += sound.size
+        }
+        nativeLoadKeySounds(all, lengths)
+    }
+
+    /** Has the phone ready to play them at once. False if it can not. */
+    fun safeWakeKeySounds(): Boolean = guarded(false) { nativeWakeKeySounds() }
+    fun safeRestKeySounds() = guarded(Unit) { nativeRestKeySounds() }
+
+    /** False when they have to be woken for it to be heard. */
+    fun safePlayKeySound(sound: Int, volume: Float): Boolean = guarded(false) { nativePlayKeySound(sound, volume) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =

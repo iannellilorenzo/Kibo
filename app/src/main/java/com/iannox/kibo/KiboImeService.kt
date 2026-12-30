@@ -25,6 +25,7 @@ import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.keyboard.ChangeCase
 import com.iannox.kibo.keyboard.EditorCommand
 import com.iannox.kibo.keyboard.FieldKind
+import com.iannox.kibo.keyboard.KeySounds
 import com.iannox.kibo.keyboard.KeyboardFrame
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.KeyboardTool
@@ -492,6 +493,7 @@ class KiboImeService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        KeySounds.rest()
         mainHandler.removeCallbacks(turnTheme)
         // Many apps close the keyboard as they turn: what it showed is for when it opens again.
         turn?.run {

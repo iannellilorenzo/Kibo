@@ -2,5 +2,6 @@
 //! typing and glide.
 
 mod bridge;
+mod key_sounds;
 mod keyboard;
 mod predictor;

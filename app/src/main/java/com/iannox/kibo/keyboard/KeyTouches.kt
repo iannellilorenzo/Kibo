@@ -147,10 +147,11 @@ internal class KeyTouches(
     /** Shows [key] pressed, for [up] to tell what the finger did there. */
     private fun holdForRelease(pointerId: Int, key: Int, x: Float, y: Float, time: Long) {
         val code = keyboard.codeOf(key)
+        // First of all: the ear notices a delay before the eye does.
+        keyboard.click(code)
         held.hold(pointerId, key)
         keyboard.showPressed(key, x, y)
         keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        keyboard.click(code)
         keyboard.hidePreview()
         tools.await(pointerId, key, x, y, time, alone = held.fingers == 1)
         slide.cancel()
@@ -165,6 +166,7 @@ internal class KeyTouches(
     /** Shows [key] pressed and starts what holding it leads to. */
     private fun press(pointerId: Int, key: Int, x: Float, y: Float, deletes: Boolean) {
         val code = keyboard.codeOf(key)
+        keyboard.click(code)
         held.hold(pointerId, key)
         // Apostrophes are taps of the word too ("l'ho"), so taps and letters stay aligned.
         if (code > 0 && KeyboardLayouts.isLetterKey(code.toChar())) {
@@ -180,7 +182,6 @@ internal class KeyTouches(
         if (!(code == KrustBridge.KEY_BACKSPACE && deletes)) {
             keyboard.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
         }
-        keyboard.click(code)
         when {
             code == KrustBridge.KEY_BACKSPACE -> backspace.start()
             code > 0 && code != ' '.code -> {

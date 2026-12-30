@@ -8,6 +8,7 @@ use jni::JNIEnv;
 
 mod dictionary;
 mod glide;
+mod key_sounds;
 mod keyboard;
 mod prediction;
 

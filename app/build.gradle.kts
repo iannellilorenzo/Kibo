@@ -168,7 +168,8 @@ val buildRustJni by tasks.registering(Exec::class) {
         environment.remove("CARGO_ENCODED_RUSTFLAGS")
     }
 
-    val cmd = mutableListOf("cargo", "ndk")
+    // The platform of minSdk: what plays the sounds of the keys came after the oldest one.
+    val cmd = mutableListOf("cargo", "ndk", "--platform", "31")
     for (t in targets) {
         cmd.add("-t")
         cmd.add(t)

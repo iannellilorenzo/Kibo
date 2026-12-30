@@ -33,8 +33,9 @@ internal class KeyFeedback(private val keyboard: View) {
         hapticMuteSilent = FeedbackSettings.HAPTIC_MUTE_SILENT.get(context)
         soundEnabled = FeedbackSettings.KEY_SOUND.get(context)
         soundVolume = FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(context) / 100f
-        // Android's own takes no memory while the sound is off.
-        KeySounds.load(context, if (soundEnabled) KeySounds.of(context, theme) else KeySounds.ANDROID)
+        KeySounds.load(context, if (soundEnabled) KeySounds.of(context, theme) else null)
+        // The keyboard is about to be on show.
+        if (soundEnabled) KeySounds.wake()
         soundModeReadAt = 0L
     }
 

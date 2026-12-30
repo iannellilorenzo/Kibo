@@ -90,8 +90,16 @@ internal object StickerSound {
         return if (backward.size <= 2 * step) whole else whole + backward.copyOfRange(step, backward.size - step)
     }
 
-    /** At [RATE], with one or two channels, whose number comes with them. Faster it is higher too, as from a tape. */
-    private fun decode(extractor: MediaExtractor, format: MediaFormat, fromUs: Long, lengthUs: Long, speedPct: Int): Pair<ShortArray, Int> {
+    /** All of a short sound, at [rate] and with one channel; null if it has none. */
+    fun readSamples(source: AssetFileDescriptor, rate: Int): ShortArray? = MediaExtractor().use { extractor ->
+        extractor.setDataSource(source)
+        val format = extractor.select("audio/") ?: return null
+        val (samples, channels) = decode(extractor, format, 0, MAX_MS * 1000L, speedPct = 100, rate)
+        ShortArray(samples.size / channels) { samples[it * channels] }
+    }
+
+    /** At [toRate], with one or two channels, whose number comes with them. Faster it is higher too, as from a tape. */
+    private fun decode(extractor: MediaExtractor, format: MediaFormat, fromUs: Long, lengthUs: Long, speedPct: Int, toRate: Int = RATE): Pair<ShortArray, Int> {
         val read = ArrayList<ShortArray>()
         var rate = 0
         var channels = 0
@@ -131,7 +139,7 @@ internal object StickerSound {
             piece.copyInto(whole, at)
             at += piece.size
         }
-        return resample(whole, channels, rate * speedPct / 100) to minOf(channels, 2)
+        return resample(whole, channels, rate * speedPct / 100, toRate) to minOf(channels, 2)
     }
 
     private fun bytesOf(encoding: Int) = when (encoding) {
@@ -149,16 +157,16 @@ internal object StickerSound {
         else -> getShort(index * 2)
     }
 
-    /** To [RATE] and the first two of [channels] at most. */
-    internal fun resample(samples: ShortArray, channels: Int, rate: Int): ShortArray {
+    /** To [toRate] and the first two of [channels] at most. */
+    internal fun resample(samples: ShortArray, channels: Int, rate: Int, toRate: Int = RATE): ShortArray {
         val kept = minOf(channels, 2)
-        if (rate == RATE && kept == channels) return samples
+        if (rate == toRate && kept == channels) return samples
         val count = samples.size / channels
-        val result = ShortArray((count.toLong() * RATE / rate).toInt() * kept)
+        val result = ShortArray((count.toLong() * toRate / rate).toInt() * kept)
         for (i in 0 until result.size / kept) {
             val at = i.toLong() * rate
-            val before = (at / RATE).toInt()
-            val part = (at % RATE).toInt() / RATE.toFloat()
+            val before = (at / toRate).toInt()
+            val part = (at % toRate).toInt() / toRate.toFloat()
             for (channel in 0 until kept) {
                 val a = samples[before * channels + channel]
                 val b = samples[minOf(before + 1, count - 1) * channels + channel]

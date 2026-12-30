@@ -6,6 +6,7 @@ import android.text.format.Formatter
 import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.NoticeTone
@@ -13,7 +14,9 @@ import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.words.KiboDictionaryLoader
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -37,6 +40,9 @@ private fun SettingsActivity.nameOf(copy: BackupCopy): String {
     val what = if (copy.kind == BackupKind.SETTINGS) R.string.backup_settings else R.string.page_stickers
     return "${dateAndTime(copy.madeAt)}\n${getString(what)}, ${Formatter.formatShortFileSize(this, copy.bytes)}"
 }
+
+internal fun SettingsActivity.dateAndTime(millis: Long): String =
+    dateAndTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()))
 
 /** In the app's language: DateUtils would use the phone's. */
 internal fun SettingsActivity.dateAndTime(time: LocalDateTime): String =
@@ -69,7 +75,10 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
 }
 
 private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) = inBackground({
-    if (Part.SETTINGS in wanted) AutoBackup.saveBeforeImport(this)
+    if (Part.SETTINGS in wanted) {
+        AutoBackup.saveBeforeImport(this)
+        SettingsCopy.keep(this)
+    }
     SettingsBackup.import(this, backup, parts = wanted)
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
@@ -90,7 +99,28 @@ private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) =
         if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
         if (result.clips > 0) count(R.plurals.pinned_clips_count, result.clips)
     }
-    noticeAfterRecreate = if (brought.isEmpty()) getString(R.string.import_all_here) else getString(R.string.imported_summary, brought.joinToString(", "))
-    // Every row was built from the old values.
+    val done = if (brought.isEmpty()) getString(R.string.import_all_here) else getString(R.string.imported_summary, brought.joinToString(", "))
+    startAgain(done, canGoBack = Part.SETTINGS in wanted)
+}
+
+/** Every row was built from the old values. The notice of what was [done] offers the settings of before, if it [canGoBack] to them. */
+internal fun SettingsActivity.startAgain(done: String, canGoBack: Boolean = true) {
+    noticeAfterRecreate = done
+    offersCopyAfterRecreate = canGoBack && SettingsCopy.madeAt(this) != null
     recreate()
+}
+
+/** Runs [reset], which puts what is called [title] as Kibo came, with the settings of before kept aside. */
+internal fun SettingsActivity.resetAndStartAgain(title: String, reset: () -> Unit) {
+    SettingsCopy.keep(this)
+    reset()
+    EngineSettings.sync(this)
+    startAgain(getString(R.string.changed_cleared, title))
+}
+
+internal fun SettingsActivity.goBackToCopy() {
+    SettingsCopy.swap(this)
+    EngineSettings.sync(this)
+    KiboDictionaryLoader.reloadAllAsync(this)
+    startAgain(getString(R.string.settings_before_back))
 }

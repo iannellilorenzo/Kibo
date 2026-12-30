@@ -8,7 +8,6 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.bar.SuggestionSettings
@@ -84,12 +83,7 @@ internal fun SettingsActivity.lockableCard(
             group.setLocked(this, locked)
             renderLockState()
         },
-        onReset = {
-            group.reset(this)
-            EngineSettings.sync(this)
-            // Every row on screen was built from the old values.
-            recreate()
-        }
+        onReset = { resetAndStartAgain(getString(title)) { group.reset(this) } }
     )
     renderLockState()
     return card(title, body, menu.view)

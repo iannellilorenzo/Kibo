@@ -8,6 +8,7 @@ import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_EXPORT_SETTINGS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
 import com.iannox.kibo.clipboard.ClipboardHistory
+import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.inBackground
@@ -30,6 +31,12 @@ internal fun SettingsActivity.createBackupCard(): SettingsCard = plainCard(
         addGroup(createBackupSection())
         addGroup(switchRow(R.string.backup_locked, getString(R.string.backup_locked_desc), BackupSettings.BACKUP_LOCKED, store = ::lockBackups))
         addGroup(tapRow(R.string.sticker_backup, { getString(R.string.sticker_backup_elsewhere) }) { pages.open(R.string.page_stickers) })
+
+        addHeading(R.string.section_settings_before)
+        addGroup(switchRow(R.string.copy_before_reset, R.string.copy_before_reset_desc, BackupSettings.COPY_BEFORE_RESET))
+        SettingsCopy.madeAt(context)?.let { madeAt ->
+            addGroup(tapRow(R.string.settings_before_restore, { getString(R.string.settings_before_restore_desc, dateAndTime(madeAt)) }) { goBackToCopy() })
+        }
 
         addHeading(R.string.section_backup_automatic)
         addGroup(*createAutoBackupRows())

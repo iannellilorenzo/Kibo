@@ -7,6 +7,9 @@ internal object BackupSettings : SettingsArea() {
     /** Whether they are locked with a password. The one of a backup made by the user is asked for each time and never kept. */
     val BACKUP_LOCKED = bool("backup_locked", false, group = null)
 
+    /** Whether the settings are kept aside before a reset or an import, see [com.iannox.kibo.prefs.SettingsCopy]. */
+    val COPY_BEFORE_RESET = bool("copy_before_reset", true, group = null)
+
     /** Whether Kibo makes some by itself. Not on another phone, which does not have the folder they go in. */
     val AUTO_BACKUP = bool("auto_backup", false, group = null, portable = false)
 

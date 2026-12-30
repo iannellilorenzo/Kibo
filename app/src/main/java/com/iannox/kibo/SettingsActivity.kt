@@ -51,6 +51,7 @@ import com.iannox.kibo.settings.createTestFooter
 import com.iannox.kibo.settings.createToolbarCustomizationCard
 import com.iannox.kibo.settings.exportSettingsTo
 import com.iannox.kibo.settings.exportStickersTo
+import com.iannox.kibo.settings.goBackToCopy
 import com.iannox.kibo.settings.importDictionaryFrom
 import com.iannox.kibo.settings.importPersonalWordsFrom
 import com.iannox.kibo.settings.importSettingsFrom
@@ -106,6 +107,7 @@ class SettingsActivity : Activity() {
 
         private const val STATE_PAGE = "page"
         private const val STATE_NOTICE = "notice"
+        private const val STATE_OFFERS_COPY = "offers_copy"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
         private const val STATE_THEME = "theme_to_open"
         private const val STATE_THEME_SLOT = "theme_slot"
@@ -146,6 +148,7 @@ class SettingsActivity : Activity() {
     internal var openCardMenu: PopupWindow? = null
     // Shown once the screen is rebuilt: a notice goes away with the views recreate() drops.
     internal var noticeAfterRecreate: String? = null
+    internal var offersCopyAfterRecreate = false
     // Pickers whose colors follow the theme, filled in as their cards are built.
     internal val themeDependentRefreshers = ArrayList<() -> Unit>()
     internal var refreshSpellCheckerState: (() -> Unit)? = null
@@ -216,7 +219,11 @@ class SettingsActivity : Activity() {
             savedInstanceState.getInt(STATE_PAGE)
         }
         pages.open(page ?: 0, animate = false)
-        savedInstanceState?.getString(STATE_NOTICE)?.let { showNotice(it, NoticeTone.SUCCESS) }
+        savedInstanceState?.getString(STATE_NOTICE)?.let {
+            if (savedInstanceState.getBoolean(STATE_OFFERS_COPY)) {
+                showNotice(it, NoticeTone.SUCCESS, actionLabel = getString(R.string.settings_before)) { goBackToCopy() }
+            } else showNotice(it, NoticeTone.SUCCESS)
+        }
         if (savedInstanceState == null) openThemeFile(intent)
         else savedInstanceState.getString(STATE_THEME)?.let { askAboutTheme(Uri.parse(it)) }
     }
@@ -291,6 +298,7 @@ class SettingsActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, pages.openTitle)
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
+        outState.putBoolean(STATE_OFFERS_COPY, offersCopyAfterRecreate)
         outState.putBooleanArray(STATE_BACKUP_CHOICES, backupChoices)
         outState.putString(STATE_THEME, themeToOpen?.toString())
         outState.putString(STATE_THEME_SLOT, pickedThemeSlot?.name)

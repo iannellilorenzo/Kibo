@@ -972,6 +972,13 @@
     <string name="backup_clips_desc">Tick a whole folder or single clips. Kibo remembers your choice for the next time</string>
     <string name="backup_clips_readable">The file is not encrypted: whoever opens it can read them, passwords included. To avoid it, turn on Protect with a password</string>
     <string name="backup_clips_locked">The file will be encrypted with your password</string>
+    <string name="section_settings_before">Before a reset</string>
+    <string name="copy_before_reset">Keep a copy before a reset</string>
+    <string name="copy_before_reset_desc">Before you reset a page or import a backup, Kibo keeps the settings of that moment on this phone, to go back to them with a tap</string>
+    <string name="settings_before">Undo settings</string>
+    <string name="settings_before_restore">Go back to the settings of before</string>
+    <string name="settings_before_restore_desc">Copy of %1$s. The settings of now take its place, so you can change your mind</string>
+    <string name="settings_before_back">The settings of before are back</string>
     <string name="backup_locked">Protect with a password</string>
     <string name="backup_locked_desc">When you export, Kibo asks for a password and encrypts the whole file with it. To import it, it asks again. Automatic backups are locked too</string>
     <string name="backup_password_title">Backup password</string>
@@ -1489,6 +1496,7 @@
     <string name="correction_tap_desc">To get back what you typed, pick another word, or delete it</string>
     <string name="correction_tap_menu">Menu on the word</string>
     <string name="correction_tap_bar">Suggestion bar</string>
+    <string name="correction_tap_both">Both</string>
     <string name="remove_suggestion">Remove from suggestions</string>
     <string name="added_to_dictionary">%1$s is in the dictionary</string>
     <string name="add_to_dictionary">Add to dictionary</string>
@@ -1496,7 +1504,6 @@
     <string name="text_recovery_desc">If an app closes while you write, Kibo offers what you had written when you come back. If it empties the text, Undo puts it back. Kept for 10 minutes and never saved; not in passwords or incognito</string>
     <string name="recover_text">Put back “%1$s”</string>
     <string name="correct_before_glide">Correct the word before a swipe</string>
-    <string name="correction_tap_both">Both</string>
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
@@ -1528,7 +1535,7 @@
     <string name="conversions_metric">To metric</string>
     <string name="conversions_both">Both ways</string>
     <string name="shift_word_case">Shift changes the word\'s case</string>
-    <string name="shift_word_case_desc">With the cursor in or beside a word, Shift offers it in the suggestion bar: ciao → Ciao, pressed twice → CIAO, and back to lowercase. A tap changes it</string>
+    <string name="shift_word_case_desc">With text selected, Shift always changes its case. This is for the cursor in or beside a word: Shift offers it in the suggestion bar: ciao → Ciao, pressed twice → CIAO, and back to lowercase. A tap changes it</string>
     <string name="quick_format">Quick formatting</string>
     <string name="quick_format_desc">Select some text and the suggestion bar has buttons for bold, italic and strikethrough: a second tap takes them away. In WhatsApp, Telegram, Slack, Discord and other apps that read these marks</string>
     <string name="fancy_text">Decorated text</string>
@@ -1559,6 +1566,8 @@
     <string name="space_around_glide_desc">A swiped word is parted by itself from the one before and the next. If off, it is written right where the cursor is, to go on with a word too</string>
     <string name="auto_pairs">Close brackets and quotes</string>
     <string name="auto_pairs_desc">Typing an opening one writes its pair with the cursor in between, or wraps the selected text. Typing the closing one steps over it, and Backspace on an empty pair removes both</string>
+    <string name="pair_to_letters">Then back to the letters</string>
+    <string name="pair_to_letters_desc">With both signs written, the symbols or the numpad give way to the letters. A sign typed alone stays there</string>
     <string name="autocorrect_diagnostics">Autocorrect diagnostics</string>
     <string name="autocorrect_diagnostics_desc">Type a word (cjao, say) and the one before it to see the candidates Kibo weighs, with their scores and dictionary counts. A word no dictionary knows stays as typed unless a candidate scores above the bar shown</string>
     <string name="typed_word">Typed word</string>
@@ -1566,8 +1575,6 @@
     <string name="diagnostics_copied">Diagnostics copied</string>
     <string name="custom">Custom</string>
     <string name="enter_a_whole_number">Enter a whole number</string>
-    <string name="pair_to_letters">Then back to the letters</string>
-    <string name="pair_to_letters_desc">With both signs written, the symbols or the numpad give way to the letters. A sign typed alone stays there</string>
     <string name="set">Set</string>
     <string name="remove">Remove</string>
     <string name="search_words">Search words</string>

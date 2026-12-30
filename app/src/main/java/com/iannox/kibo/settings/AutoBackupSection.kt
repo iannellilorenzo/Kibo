@@ -11,9 +11,6 @@ import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.titledSection
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 /** The rows of [AutoBackup]. */
 internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
@@ -112,9 +109,7 @@ private fun SettingsActivity.tellBackup(result: AutoBackup.Result) {
 private fun SettingsActivity.autoBackupState(): String = when {
     BackupSettings.AUTO_BACKUP.get(this) && AutoBackup.needsPassword(this) -> getString(R.string.auto_backup_no_password)
     AutoBackup.hasFailed(this) -> getString(R.string.auto_backup_no_folder)
-    else -> AutoBackup.doneAt(this)?.let {
-        getString(R.string.auto_backup_last, dateAndTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault())))
-    } ?: getString(R.string.auto_backup_never)
+    else -> AutoBackup.doneAt(this)?.let { getString(R.string.auto_backup_last, dateAndTime(it)) } ?: getString(R.string.auto_backup_never)
 }
 
 private fun SettingsActivity.autoBackupFolder(): String {

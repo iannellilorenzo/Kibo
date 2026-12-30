@@ -971,6 +971,13 @@
     <string name="backup_clips_desc">Spunta una raccolta intera o i singoli elementi. Kibo ricorda la scelta per la prossima volta</string>
     <string name="backup_clips_readable">Il file non è cifrato: chi lo apre può leggerli, password comprese. Per evitarlo attiva Proteggi con una password</string>
     <string name="backup_clips_locked">Il file sarà cifrato con la tua password</string>
+    <string name="section_settings_before">Prima di un ripristino</string>
+    <string name="copy_before_reset">Tieni una copia prima di ripristinare</string>
+    <string name="copy_before_reset_desc">Prima di ripristinare una pagina o importare un backup, Kibo mette da parte su questo telefono le impostazioni di quel momento, per tornarci con un tocco</string>
+    <string name="settings_before">Annulla impostazioni</string>
+    <string name="settings_before_restore">Torna alle impostazioni di prima</string>
+    <string name="settings_before_restore_desc">Copia del %1$s. Quelle di adesso prendono il suo posto, così puoi ripensarci</string>
+    <string name="settings_before_back">Sono tornate le impostazioni di prima</string>
     <string name="backup_locked">Proteggi con una password</string>
     <string name="backup_locked_desc">Quando esporti, Kibo chiede una password e cifra con quella tutto il file. Per importarlo la chiede di nuovo. Vale anche per il backup automatico</string>
     <string name="backup_password_title">Password del backup</string>
@@ -1488,6 +1495,7 @@
     <string name="correction_tap_desc">Per riavere quella che avevi scritto, sceglierne un\'altra o eliminarla</string>
     <string name="correction_tap_menu">Menu sulla parola</string>
     <string name="correction_tap_bar">Riga dei suggerimenti</string>
+    <string name="correction_tap_both">Entrambi</string>
     <string name="remove_suggestion">Rimuovi dai suggerimenti</string>
     <string name="added_to_dictionary">%1$s è nel dizionario</string>
     <string name="add_to_dictionary">Aggiungi al dizionario</string>
@@ -1495,7 +1503,6 @@
     <string name="text_recovery_desc">Se un\'app si chiude mentre scrivi, quando torni Kibo ti ripropone quello che avevi scritto. Se svuota il testo, Annulla lo rimette. Resta 10 minuti in memoria e non viene salvato; mai nelle password o in incognito</string>
     <string name="recover_text">Rimetti “%1$s”</string>
     <string name="correct_before_glide">Correggi la parola prima di uno swipe</string>
-    <string name="correction_tap_both">Entrambi</string>
     <string name="correct_before_glide_desc">Uno swipe subito dopo una parola digitata la corregge come farebbe Spazio; se disattivato, resta com\'è</string>
     <string name="split_words">Dividi le parole attaccate</string>
     <string name="split_words_desc">Propone “ciao come” per “ciaocome” e corregge da solo quando è evidente</string>
@@ -1527,7 +1534,7 @@
     <string name="conversions_metric">In metrico</string>
     <string name="conversions_both">Entrambi</string>
     <string name="shift_word_case">Maiusc cambia la parola</string>
-    <string name="shift_word_case_desc">Con il cursore dentro o accanto a una parola, Maiusc la propone nella barra: ciao → Ciao, premuto due volte → CIAO, e di nuovo in minuscolo. Un tocco la cambia</string>
+    <string name="shift_word_case_desc">Con del testo selezionato, Maiusc ne cambia sempre maiuscole e minuscole. Questo vale con il cursore dentro o accanto a una parola: Maiusc la propone nella barra: ciao → Ciao, premuto due volte → CIAO, e di nuovo in minuscolo. Un tocco la cambia</string>
     <string name="quick_format">Formattazione rapida</string>
     <string name="quick_format_desc">Seleziona del testo e la barra ha i tasti per grassetto, corsivo e barrato: un secondo tocco li toglie. In WhatsApp, Telegram, Slack, Discord e nelle altre app che leggono questi segni</string>
     <string name="fancy_text">Testo decorato</string>
@@ -1558,6 +1565,8 @@
     <string name="space_around_glide_desc">Una parola scritta a swipe si stacca da sola da quella prima e dalla prossima. Se disattivato, va dov\'è il cursore, anche per continuare una parola</string>
     <string name="auto_pairs">Chiudi parentesi e virgolette</string>
     <string name="auto_pairs_desc">Quando ne apri una, Kibo scrive anche la chiusura e mette il cursore in mezzo, o racchiude il testo selezionato. Se digiti la chiusura la supera, e Backspace su una coppia vuota le toglie entrambe</string>
+    <string name="pair_to_letters">Poi torna alle lettere</string>
+    <string name="pair_to_letters_desc">Scritti entrambi i segni, i simboli o il tastierino lasciano il posto alle lettere. Con un segno solo resti lì</string>
     <string name="autocorrect_diagnostics">Diagnostica della correzione</string>
     <string name="autocorrect_diagnostics_desc">Scrivi una parola (per esempio cjao) e quella prima per vedere i candidati che Kibo valuta, con punteggi e conteggi dei dizionari. Una parola sconosciuta resta com\'è, a meno che un candidato superi la soglia indicata</string>
     <string name="typed_word">Parola digitata</string>
@@ -1565,8 +1574,6 @@
     <string name="diagnostics_copied">Diagnostica copiata</string>
     <string name="custom">Altro</string>
     <string name="enter_a_whole_number">Inserisci un numero intero</string>
-    <string name="pair_to_letters">Poi torna alle lettere</string>
-    <string name="pair_to_letters_desc">Scritti entrambi i segni, i simboli o il tastierino lasciano il posto alle lettere. Con un segno solo resti lì</string>
     <string name="set">Imposta</string>
     <string name="remove">Rimuovi</string>
     <string name="search_words">Cerca parole</string>

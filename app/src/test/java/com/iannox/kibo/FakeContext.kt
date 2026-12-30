@@ -8,18 +8,23 @@ import java.io.File
 
 /** A [Context] good for stored preferences and files. A new one starts with none stored. */
 internal class FakeContext(private val files: File) : ContextWrapper(null) {
+    private val others = HashMap<String, SharedPreferences>()
+
     init {
         FakePreferences.edit().clear().apply()
     }
 
     override fun createDeviceProtectedStorageContext(): Context = this
-    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = FakePreferences
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        if (name == "kibo_prefs") FakePreferences else others.getOrPut(name, ::FakeStorage)
     override fun getFilesDir(): File = files
     override fun getCacheDir(): File = File(files, "cache")
 }
 
 /** One for every context: [KiboPrefs] keeps the first it is given for the whole process. */
-internal object FakePreferences : SharedPreferences {
+internal object FakePreferences : FakeStorage()
+
+internal open class FakeStorage : SharedPreferences {
     private val values = HashMap<String, Any?>()
 
     override fun getAll(): Map<String, *> = HashMap(values)

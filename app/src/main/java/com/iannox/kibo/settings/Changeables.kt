@@ -2,7 +2,6 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.view.View
-import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.KiboPrefs
@@ -79,13 +78,7 @@ internal class Changeables(private val activity: SettingsActivity) {
         AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(getString(R.string.changed_clear_message))
-            .setPositiveButton(getString(R.string.reset)) { _, _ ->
-                clear()
-                EngineSettings.sync(this)
-                noticeAfterRecreate = getString(R.string.changed_cleared, title)
-                // Its rows were built from what is gone.
-                recreate()
-            }
+            .setPositiveButton(getString(R.string.reset)) { _, _ -> resetAndStartAgain(title, clear) }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()
     }

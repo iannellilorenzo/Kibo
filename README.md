@@ -38,13 +38,18 @@ Slide from letter to letter and the word takes shape in the suggestion bar as yo
 weighs the path of your finger, how common each word is, what you usually write and the word that
 came before. Rest for a moment on a letter and Kibo knows you want that one.
 
+The word that comes next counts too: when it leaves no doubt that a swipe was read wrong, Kibo goes back and puts it right,
+underlined like any other correction. And if you delete a swiped word to draw it again, you get the next best reading instead
+of the same one.
+
 Turn on swipe recording and Kibo can also tune itself to you: it measures where your finger really
 lands and adjusts the decoder. A new tuning is kept only if it reads your swipes better than the one
 in use. Swiping and tapping mix freely, and spaces take care of themselves.
 
 ### Autocorrect you can trust
 
-Kibo knows where every key is, so it can tell a finger that slipped from a word it has never seen.
+Kibo knows where every key is, so it can tell a finger that slipped from a word it has never seen. It also gets to know where
+your finger really lands on each of them, upright, sideways, with one hand or floating, and measures slips from there.
 It restores accents and apostrophes, separates words that ran together, and uses the sentence to
 choose between close candidates.
 
@@ -234,6 +239,8 @@ interface is in English and Italian.
   can't read them.
 - **No microphone.** Voice typing hands over to the voice keyboard you already use, which has its
   own permissions and privacy policy.
+- **Your taps leave only averages.** To learn how you hit the keys, Kibo keeps how far from the middle of each you land on
+  average, and nothing of what you wrote. Turn it off and they are forgotten.
 - **Statistics are only numbers.** They count your words without keeping them, never leave the phone
   and can be turned off.
 - **You decide what is kept.** Learned words can be reviewed and forgotten one by one. Swipe
@@ -293,6 +300,8 @@ has to be fast: touches, predictions and swipes.
 3. **Compare shapes.** Dynamic programming aligns the trace with the ideal path of each remaining
    word and charges for distance, wrong direction, missed letters and misplaced pauses.
 4. **Add context.** Word frequency, your own habits and the previous word complete the score.
+5. **Look back.** Once the next word is there, the swipe before it is weighed again with both its neighbours. Another reading
+   takes its place only if it wins by a wide margin.
 
 Words are visited from the most common down, and the search stops when no remaining one can win. That
 keeps less common words reachable without slowing down the rest.
@@ -300,7 +309,7 @@ keeps less common words reachable without slowing down the rest.
 ### Correcting a word
 
 Dictionaries are stored in a trie, explored with a beam search. The cost of a wrong letter depends on
-how far the tap landed from the right key; missing, extra and swapped letters are considered too. The
+how far the tap landed from where you usually hit the right key; missing, extra and swapped letters are considered too. The
 previous word helps rank the candidates.
 
 Dictionaries load into a second engine, which replaces the one in use when it is ready, so changing

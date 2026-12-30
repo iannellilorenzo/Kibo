@@ -95,8 +95,8 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
     /**
      * [layout] is one of [KeyboardSettings.NUMPAD_LAYOUT]. [exitCode] is the key back to the letters, null
      * where the field takes only numbers and a space stands in its place. [signs] are the one of the first
-     * row and the ones after 6 and 0. A [space] on the way back to the letters has the place of the second,
-     * which goes beside the third: the digits stay where the fingers know them.
+     * row and the ones after 6 and 0. A [space] on the way back to the letters goes beside the 0, where the
+     * letters have theirs, and the third sign beside the second: the digits stay where the fingers know them.
      */
     fun numpad(
         exitCode: Int?,
@@ -108,12 +108,14 @@ internal class KeyRows(private val imeAction: Int, private val splitGap: Float) 
         val movesSign = space && exitCode != null
         return listOf(
             charKeys(if (phoneOrder) "123" else "789") + sign(signs[0]),
-            charKeys("456") + if (movesSign) numpadSpace() else sign(signs[1]),
+            charKeys("456") + if (movesSign) listOf(sign(signs[1], 0.5f), sign(signs[2], 0.5f)) else listOf(sign(signs[1])),
             charKeys(if (phoneOrder) "789" else "123") + backspace(1f),
             listOf(
                 if (exitCode != null) KeySpec("ABC", exitCode, 1f, STYLE_ACTION) else numpadSpace(),
-                KeySpec("0", '0'.code)
-            ) + (if (movesSign) listOf(sign(signs[1], 0.5f), sign(signs[2], 0.5f)) else listOf(sign(signs[2]))) + enter(1f)
+                KeySpec("0", '0'.code),
+                if (movesSign) numpadSpace() else sign(signs[2]),
+                enter(1f)
+            )
         )
     }
 

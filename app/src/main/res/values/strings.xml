@@ -371,6 +371,9 @@
     <string name="find_next">Next</string>
     <string name="find_exact">Match capitals</string>
     <string name="find_whole">Whole words only</string>
+    <string name="find_regex">Regular expression</string>
+    <string name="find_regex_wrong">This expression is unfinished, wrong or too slow</string>
+    <string name="replace_hint_regex">With ($1: group)</string>
     <string name="replace_one">Replace</string>
     <string name="replace_all">All</string>
     <plurals name="replaced">
@@ -1269,6 +1272,9 @@
     <string name="contact_names">Names from your contacts</string>
     <string name="contact_names_desc">Suggested with their capital, and never corrected. Kibo reads only the names, and nothing leaves the phone</string>
     <string name="import_dictionary">+ Import dictionary (.dict / .txt / .tsv)</string>
+    <string name="download_dictionary">Download Spanish, German or French</string>
+    <string name="download_dictionary_desc">Made for Kibo, with more than 190,000 words each, the pairs they form and the ones that come next. Kibo has no internet access: your browser downloads the file, then you import it here</string>
+    <string name="no_browser">No app here can open web pages</string>
     <string name="personal_dictionary">Personal dictionary (highest priority)</string>
     <string name="personal_dictionary_desc">Exact-case words (e.g. \'Something\') that override standard dictionaries for selected languages. The shortcut is optional</string>
     <string name="word_exact_case">Word, exact case</string>
@@ -1397,7 +1403,7 @@
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Phone</string>
     <string name="numpad_space">Space on the numeric pad</string>
-    <string name="numpad_space_desc">A key right of the 6, on the pad that opens by holding ?123: write a number, press it and go on with the words</string>
+    <string name="numpad_space_desc">A key right of the 0, on the pad that opens by holding ?123: write a number, press it and go on with the words</string>
     <string name="numpad_space_returns">Back to letters</string>
     <string name="numpad_space_stays">Stay on the pad</string>
     <string name="numpad_space_none">None</string>

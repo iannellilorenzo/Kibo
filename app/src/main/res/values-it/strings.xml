@@ -370,6 +370,9 @@
     <string name="find_next">Successivo</string>
     <string name="find_exact">Maiuscole come scritte</string>
     <string name="find_whole">Solo parole intere</string>
+    <string name="find_regex">Espressione regolare</string>
+    <string name="find_regex_wrong">Questa espressione è incompleta, sbagliata o troppo lenta</string>
+    <string name="replace_hint_regex">Con ($1: gruppo)</string>
     <string name="replace_one">Cambia</string>
     <string name="replace_all">Tutte</string>
     <plurals name="replaced">
@@ -1268,6 +1271,9 @@
     <string name="contact_names">Nomi dalla rubrica</string>
     <string name="contact_names_desc">Suggeriti con la maiuscola e mai corretti. Kibo legge solo i nomi, e niente esce dal telefono</string>
     <string name="import_dictionary">+ Importa dizionario (.dict / .txt / .tsv)</string>
+    <string name="download_dictionary">Scarica spagnolo, tedesco o francese</string>
+    <string name="download_dictionary_desc">Fatti per Kibo, con più di 190.000 parole ciascuno, le coppie che formano e quelle che vengono dopo. Kibo non ha accesso a internet: il file lo scarica il browser, poi lo importi qui</string>
+    <string name="no_browser">Nessuna app qui può aprire pagine web</string>
     <string name="personal_dictionary">Dizionario personale (priorità massima)</string>
     <string name="personal_dictionary_desc">Parole con maiuscole esatte (es. \'Qualcosa\') che prevalgono sugli altri dizionari nelle lingue scelte. La scorciatoia è facoltativa</string>
     <string name="word_exact_case">Parola, maiuscole esatte</string>
@@ -1396,7 +1402,7 @@
     <string name="numpad_layout_computer">Computer</string>
     <string name="numpad_layout_phone">Telefono</string>
     <string name="numpad_space">Spazio nel tastierino</string>
-    <string name="numpad_space_desc">Un tasto a destra del 6, nel tastierino che si apre tenendo premuto ?123: scrivi il numero, lo premi e continui con le parole</string>
+    <string name="numpad_space_desc">Un tasto a destra dello 0, nel tastierino che si apre tenendo premuto ?123: scrivi il numero, lo premi e continui con le parole</string>
     <string name="numpad_space_returns">Torna alle lettere</string>
     <string name="numpad_space_stays">Resta lì</string>
     <string name="numpad_space_none">Nessuno</string>

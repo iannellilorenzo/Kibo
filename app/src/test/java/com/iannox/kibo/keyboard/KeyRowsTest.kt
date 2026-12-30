@@ -116,10 +116,10 @@ class KeyRowsTest {
             listOf("1 2 3 -", "4 5 6 ,", "7 8 9 ⌫", "ABC 0 . enter"),
             show(whole.numpad(KrustBridge.KEY_TO_LETTERS, layout = KeyboardSettings.NUMPAD_PHONE))
         )
-        val withSpace = listOf("7 8 9 -", "4 5 6 _", "1 2 3 ⌫", "ABC 0 ,*0.5 .*0.5 enter")
+        val withSpace = listOf("7 8 9 -", "4 5 6 ,*0.5 .*0.5", "1 2 3 ⌫", "ABC 0 _ enter")
         assertEquals(withSpace, show(whole.numpad(KrustBridge.KEY_TO_LETTERS, space = true)))
         assertEquals(
-            listOf("7 8 9 €", "4 5 6 _", "1 2 3 ⌫", "ABC 0 /*0.5 .*0.5 enter"),
+            listOf("7 8 9 €", "4 5 6 /*0.5 .*0.5", "1 2 3 ⌫", "ABC 0 _ enter"),
             show(whole.numpad(KrustBridge.KEY_TO_LETTERS, signs = "€/.", space = true))
         )
         assertEquals("it has one already", show(whole.numpad(null)), show(whole.numpad(null, space = true)))

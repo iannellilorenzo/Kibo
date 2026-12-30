@@ -1,7 +1,7 @@
 # The words that follow each other most, from the sentences of tatoeba.org (CC BY 2.0). Made by tools/build_next_words.py
 	non 27 la 34 è 34 il 35
 *	di 35 a 39 la 39 è 39
-a	casa 28 fare 36 scuola 40 un 42
+a	domani 16 dopo 19 casa 28 fare 36
 abbaiando	contro 11
 abbandona	I 6
 abbandonare	la 11 il 15 le 26 I 29
@@ -937,8 +937,8 @@ bugia	è 19
 bugie	sono 19
 buio	fuori 20 quando 23 e 26 per 26
 bullizzato	a 9
-buon	compleanno 15 lavoro 20 viaggio 22 appetito 24
-buona	giornata 15 serata 17 notte 18 fortuna 24
+buon	compleanno 16 lavoro 19 viaggio 22 appetito 25
+buona	giornata 16 serata 19 notte 22 fortuna 25
 buone	amiche 23 notizie 23 maniere 31 vacanze 31
 buoni	amici 16 libri 31 per 31 risultati 31
 buono	per 16 con 23 a 27 che 28
@@ -1203,7 +1203,7 @@ cervo	è 11
 cesta	di 3
 cesto	di 8
 cetriolo	è 13
-che	non 28 è 36 la 36 mi 37
+che	ne 16 fai 19 non 28 è 36
 chef	ha 18 giapponese 22 è 22
 chi	ha 24 è 25 non 35 l'ha 35
 chiacchierare	con 4
@@ -1283,8 +1283,8 @@ chiusa	a 15 per 18 fuori 27 la 27
 chiuse	la 17 il 18 a 25 gli 27
 chiusi	la 18 a 22 il 22 per 24
 chiuso	la 18 il 19 a 24 le 27
-ci	sono 21 ha 27 siamo 31 si 37
-ciao	come 15 a 18 sono 25 ragazzi 28
+ci	vediamo 16 sentiamo 19 sono 21 ha 27
+ciao	come 16 a 19 sono 22 ragazzi 25
 ciascuna	delle 14 di 14 persona 17
 ciascuno	di 14 dei 24
 cibi	che 25 piccanti 25
@@ -1382,7 +1382,7 @@ comando	io 12
 combattere	il 14 contro 23 la 23 con 25
 combattuto	per 14 il 18 contro 20
 combinazione	di 8
-come	un 27 una 32 si 32 la 34
+come	stai 16 va 19 un 27 una 32
 comfort	food 12
 cominceremo	a 17 appena 17
 comincerà	a 10 il 17
@@ -1760,7 +1760,7 @@ cos'hai	fatto 16 mangiato 26 detto 28 in 28
 cos'hanno	fatto 16 detto 19 pensato 22
 cos'ho	fatto 14 trovato 16 detto 24 visto 25
 cos'è	successo 15 la 24 un 25 questo 27
-cosa	che 37 sta 37 ti 39 vuole 39
+cosa	fai 16 ne 19 che 37 sta 37
 cosciente	del 12
 coscienza	è 15 e 23 non 27
 cose	che 21 da 30 non 32 sono 32
@@ -2618,7 +2618,7 @@ fame	e 20 che 25 per 25 in 28
 famiglia	è 18 e 30 ha 30 di 32
 famiglie	italiane 23 sono 23 vivono 25
 familiare	è 14 con 19
-fammi	un 19 sapere 21 vedere 21 provare 28
+fammi	sapere 16 un 19 vedere 21 provare 28
 famosa	per 20 come 22 di 26
 famose	per 17
 famoso	per 27 come 28 in 29 di 34
@@ -3120,7 +3120,7 @@ gravemente	ferito 12
 gravi	danni 12 conseguenze 20 problemi 20
 gravità	della 15
 grazia	e 8
-grazie	per 15 a 18 alla 20 al 23
+grazie	mille 16 a 19 per 22 alla 22
 greca	è 13
 greco	e 17 è 19 antico 21
 grida	di 15
@@ -4420,7 +4420,7 @@ nome	è 24 del 25 di 25 della 26
 nomi	dei 21 di 23 delle 26 degli 29
 nomina	tre 13
 nominato	presidente 15
-non	è 26 sono 35 ha 36 mi 37
+non	lo 16 è 19 ho 22 sono 35
 nonna	ha 18 è 21 mi 32 non 33
 nonno	è 18 ha 21 non 29 era 30
 nonostante	la 15 le 19 il 22 I 30
@@ -7363,7 +7363,7 @@ tutta	la 5 questa 25 una 33 quella 36
 tuttavia	non 19 la 21 sono 25
 tutte	le 6 queste 29 noi 40 quelle 40
 tutti	I 15 gli 29 sono 38 hanno 38
-tutto	il 18 quello 27 ciò 29 questo 29
+tutto	bene 16 ok 19 il 19 quello 27
 tè	è 19 con 28 verde 28 per 29
 ubriaca	per 19
 ubriachi	e 9
@@ -7499,7 +7499,7 @@ utilizzi	il 18 la 22 con 24 di 26
 utilizziamo	I 18
 utilizzo	dei 27 il 27 questo 27 la 29
 utilizzò	il 12 un 22 la 24 una 24
-va	a 18 bene 23 in 24 di 27
+va	bene 16 a 18 in 24 di 27
 vacanza	in 19 a 22 per 31 con 33
 vacanze	estive 15 di 26 in 28 a 30
 vacca	è 12

@@ -25,24 +25,49 @@ MIN_LOWERCASE = 5
 MIN_LOWERCASE_SHARE = 0.02
 ALWAYS_CAPITAL = {"i": "I", "i'm": "I'm", "i'll": "I'll", "i've": "I've", "i'd": "I'd"}
 
-# Greetings and wishes: those sentences set them apart with commas, or have each one only once.
+# What people say to each other every day: those sentences set it apart with commas, or have each phrase only once.
+# It comes before what they tell, likeliest first.
 EVERYDAY = {
     "it": {
-        "ciao": "come 15 a 18 sono 25 ragazzi 28",
-        "buon": "compleanno 15 lavoro 20 viaggio 22 appetito 24",
-        "buona": "giornata 15 serata 17 notte 18 fortuna 24",
+        "a": "domani dopo",
+        "buon": "compleanno lavoro viaggio appetito",
+        "buona": "giornata serata notte fortuna",
+        "che": "ne fai",
+        "ci": "vediamo sentiamo",
+        "ciao": "come a sono ragazzi",
+        "come": "stai va",
+        "cosa": "fai ne",
+        "fammi": "sapere",
+        "grazie": "mille a per",
+        "non": "lo è ho",
+        "tutto": "bene ok",
+        "va": "bene",
     },
     "en": {
-        "hi": "how 18 I 20 there 22 everyone 28",
-        "hello": "how 18 I 20 there 22 everyone 25",
-        "happy": "birthday 10 to 15 with 25 new 28",
+        "good": "morning night luck",
+        "happy": "birthday new",
+        "hello": "how I there everyone",
+        "hi": "how I there everyone",
+        "how": "are is",
+        "see": "you",
+        "sounds": "good great",
+        "talk": "to later",
+        "what": "are do",
     },
 }
+# Tenths of -ln P of the first of them, and how much more each one after it has: about a word in five, then fewer.
+EVERYDAY_FIRST, EVERYDAY_STEP = 16, 3
 
 
-def ranked(counts, total):
-    best = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0]))[:WORDS_KEPT]
-    return " ".join(f"{ALWAYS_CAPITAL.get(word, word)} {round(-10 * math.log(count / total))}" for word, count in best)
+def ranked(counts, total, first=()):
+    """The likeliest words, each with its score, after those that come [first] whatever the sentences tell."""
+    scores = {word: EVERYDAY_FIRST + EVERYDAY_STEP * at for at, word in enumerate(first)}
+    floor = max(scores.values(), default=0)
+    for word, count in sorted(counts.items(), key=lambda entry: (-entry[1], entry[0])):
+        if len(scores) >= WORDS_KEPT:
+            break
+        scores.setdefault(ALWAYS_CAPITAL.get(word, word), max(round(-10 * math.log(count / total)), floor))
+    return " ".join(f"{word} {score}" for word, score in scores.items())
 
 
 def pairs_in(runs):
@@ -96,11 +121,9 @@ def main():
     lines.append("*\t" + ranked(reached, reached.total()))
     everyday = EVERYDAY.get(language, {})
     for prev in sorted(is_word | everyday.keys()):
-        found = usual_after(following[prev]) or usual_after(hurried[prev])
-        if prev in everyday:
-            lines.append(prev + "\t" + everyday[prev])
-        elif found:
-            lines.append(prev + "\t" + ranked(*found))
+        usual, total = usual_after(following[prev]) or usual_after(hurried[prev]) or ({}, 1)
+        if usual or prev in everyday:
+            lines.append(prev + "\t" + ranked(usual, total, everyday.get(prev, "").split()))
     target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"{target.name}: {len(lines) - 1} words, {target.stat().st_size // 1024} KB")
 

@@ -48,6 +48,11 @@ internal object EmojiSettings : SettingsArea() {
         if (!on) KiboPrefs.prefs(context).edit().remove(KEY_EMOJI_NAMED).apply()
     }
 
+    /** Whether the emoji picked most for a word comes before the others the user gave it to. Turned off, it forgets them. */
+    val EMOJI_PICKED_FIRST = bool("emoji_picked_first", true, SettingsGroup.EMOJI) { context, on ->
+        if (!on) EmojiPicks.forget(context)
+    }
+
     /** The skin tone last picked for each emoji, keyed by its default form. */
     fun getEmojiTones(context: Context): Map<String, String> =
         KiboPrefs.prefs(context).getString(KEY_EMOJI_TONES, null).orEmpty().split(' ').mapNotNull { pair ->

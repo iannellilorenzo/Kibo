@@ -21,6 +21,7 @@ import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.TrustStore
+import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.PersonalWords
@@ -187,7 +188,7 @@ internal class WordSuggestions(
         syncedCorrection = null
 
         glidedWord.clear()
-        bar()?.offerEmoji(emptyList())
+        bar()?.offerEmoji(emojiAfterSpace(before, languages))
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         when {
             shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
@@ -261,6 +262,12 @@ internal class WordSuggestions(
         return EmojiWords.emojiFor(context, word, before, languages).take(MAX_EMOJI)
     }
 
+    /** The word is done, but its emoji are still at hand until the next one, beside the words likely to follow. */
+    private fun emojiAfterSpace(before: String, languages: List<String>): List<String> {
+        if (!before.endsWith(' ') || !SuggestionSettings.EMOJI_AFTER_SPACE.get(context)) return emptyList()
+        return emojiFor(TextScan.wordAtEnd(before.dropLast(1)), before, languages)
+    }
+
     /** Beside the swiped word go all of its emoji: each of the other readings is worth its slot. */
     fun offerGlidedEmoji() {
         val before = textBefore()
@@ -292,7 +299,9 @@ internal class WordSuggestions(
         if (field.kind != FieldKind.TEXT || field.pictures.isEmpty() || !SuggestionSettings.STICKER_SUGGESTIONS.get(context)) return emptyList()
         // The start of a longer word is not the word.
         if (textAfter().firstOrNull()?.isLetterOrDigit() == true) return emptyList()
-        return Stickers.calledBy(context, before).filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
+        val asked = StickerWords.askedAtEnd(context, before)
+        val called = if (asked != null) Stickers.startingWith(context, asked) else Stickers.calledBy(context, before)
+        return called.filter { Stickers.kindToSend(it, field.pictures) != null }.take(MAX_STICKERS)
     }
 
     /** The words a swipe reads as, the one it wrote first. */

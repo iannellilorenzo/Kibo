@@ -1536,6 +1536,10 @@
     <string name="languages_together_desc">Pick two or more: on any of them, Kibo also suggests and corrects in the others, following the sentence. All but Italian and English need an imported dictionary</string>
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
+    <string name="emoji_after_space">Keep them after the space</string>
+    <string name="emoji_after_space_desc">The emoji of a word stay in the bar until you start the next one</string>
+    <string name="emoji_picked_first">Most picked first</string>
+    <string name="emoji_picked_first_desc">When a word of yours has several emoji, the one you pick most goes in front. Turning this off forgets your picks</string>
     <string name="emoji_by_name">Emoji by name</string>
     <string name="emoji_by_name_desc">After a space, write a colon and the start of a name, in your language or in English: :hea offers ❤️ and the like, and a tap puts one in its place</string>
     <string name="emoji_closing_colon">Colon to finish</string>
@@ -1551,6 +1555,8 @@
     <string name="emoji_names_learned_desc">The emoji you pick for a name is in the middle the next time. Turning this off forgets them</string>
     <string name="sticker_suggestions">Sticker suggestions</string>
     <string name="sticker_suggestions_desc">A word you gave to a sticker offers it in the bar, where the app takes stickers. Hold a sticker to pick its words</string>
+    <string name="sticker_by_name">Stickers with a colon</string>
+    <string name="sticker_by_name_desc">A colon and the start of a word offer its stickers beside the emoji (:meow); a tap sends one and deletes what you wrote to find it</string>
     <string name="sticker_replaces_word">The sticker replaces the word</string>
     <string name="sticker_replaces_word_desc">Only when nothing else is written: a longer message is left as it is</string>
     <string name="sums">Sums</string>

@@ -43,12 +43,17 @@ internal class PictureSender(private val context: Context, private val field: ()
 
     /**
      * Written only to find the [sticker], the word would be left behind: true once it is gone. In a
-     * longer text it is part of it.
+     * longer text it is part of it, unless a colon asked for the sticker.
      */
     fun dropCallingWord(ic: InputConnection, sticker: String): Boolean {
+        val before = ic.getTextBeforeCursor(WordLists.MAX_LENGTH + 2, 0)?.toString() ?: return false
+        val asked = StickerWords.askedAtEnd(context, before)
+        if (asked != null) {
+            ic.deleteSurroundingText(asked.length + 1, 0)
+            return true
+        }
         if (!SuggestionSettings.STICKER_REPLACES_WORD.get(context)) return false
-        val before = ic.getTextBeforeCursor(WordLists.MAX_LENGTH + 2, 0) ?: return false
-        if (!ic.getTextAfterCursor(1, 0).isNullOrEmpty() || !StickerWords.isOnly(context, sticker, before.toString())) return false
+        if (!ic.getTextAfterCursor(1, 0).isNullOrEmpty() || !StickerWords.isOnly(context, sticker, before)) return false
         ic.deleteSurroundingText(before.length, 0)
         return true
     }

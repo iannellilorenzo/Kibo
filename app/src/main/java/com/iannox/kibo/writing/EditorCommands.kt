@@ -46,7 +46,8 @@ internal class EditorCommands(
         // Every press of Shift asks for it: with nothing selected the last word must not notice.
         if (command is ChangeCase) return cursorEditor.changeCase(ic).also { if (it) writer.interrupt() }
         // A new line ends the word at the cursor, as Enter does: it needs what the last key left.
-        if (command != EditorTool.NEW_LINE) writer.interrupt()
+        // A sticker may take the place of a swiped word, still to be told from the others.
+        if (command != EditorTool.NEW_LINE && command !is SendSticker) writer.interrupt()
         return when (command) {
             ChangeCase -> false
             is EditorTool -> run(ic, command)
@@ -69,10 +70,16 @@ internal class EditorCommands(
             is Tidy -> cursorEditor.tidy(ic, command.action)
             is PasteImage -> pictures.pasteCopied(ic, command.fileName)
             is SendCode -> pictures.sendCode(ic, command.name)
-            is SendSticker -> pictures.sendSticker(ic, command.name).also { sent ->
-                if (sent && command.byWord && pictures.dropCallingWord(ic, command.name)) writer.onPasted()
-            }
+            is SendSticker -> sendSticker(ic, command)
         }
+    }
+
+    private fun sendSticker(ic: InputConnection, sticker: SendSticker): Boolean {
+        val glided = writer.takeGlided(ic)
+        writer.interrupt()
+        val sent = pictures.sendSticker(ic, sticker.name)
+        if (sent && sticker.byWord && pictures.dropCallingWord(ic, sticker.name)) writer.onCallingWordDropped(glided)
+        return sent
     }
 
     fun paste(ic: InputConnection, text: String): Boolean {

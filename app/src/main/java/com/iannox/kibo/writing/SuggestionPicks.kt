@@ -4,6 +4,7 @@ import android.view.inputmethod.InputConnection
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.emoji.EmojiWords
 import com.iannox.kibo.learning.WritingStats.Stat
 
 /** Writes what is picked from the suggestion bar: a word, an answer, an emoji, the same word in another case. */
@@ -95,7 +96,8 @@ internal class SuggestionPicks(private val state: WritingState) {
         val glided = glidedWord.take(ic)
         val typed = TextScan.wordAtEnd(before)
         val after = state.textAfter(ic)
-        val rest = after.take(TextScan.restOfWord(after))
+        // After a space, what follows the cursor is another word.
+        val rest = if (typed.isEmpty()) "" else after.take(TextScan.restOfWord(after))
         val removed = if (bringsSpace && after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         val space = if (bringsSpace) " " else ""
         if (asked != null) {
@@ -110,7 +112,10 @@ internal class SuggestionPicks(private val state: WritingState) {
                     if (word.length >= 2) learning.onWritten(state.previousWord(typed.length), word, WordLearning.TYPED)
                 }
             }
-            ic.replaceAround(0, removed, "$rest $emoji$space")
+            val followsWord = rest.isNotEmpty() || before.isNotEmpty() && !before.last().isWhitespace()
+            val parting = if (followsWord) " " else ""
+            ic.replaceAround(0, removed, "$rest$parting$emoji$space")
+            if (learning.allowed) EmojiWords.onPicked(context, before, emoji)
         }
         EmojiSettings.recordRecentEmoji(context, emoji)
         suggestions.reset()

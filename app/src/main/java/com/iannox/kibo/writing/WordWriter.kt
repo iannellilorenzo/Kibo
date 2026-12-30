@@ -92,6 +92,15 @@ internal class WordWriter(
         glidedWord.clear()
     }
 
+    /** The swiped word at the cursor, if it is one, which stops waiting there. */
+    fun takeGlided(ic: InputConnection): GlidedWord.Glide? = glidedWord.take(ic)
+
+    /** The word that called a sticker is gone: [glided], if it was swiped, taught nothing. */
+    fun onCallingWordDropped(glided: GlidedWord.Glide?) {
+        glided?.let(learning::onGlideDeleted)
+        suggestions.reset()
+    }
+
     /** Text the keys did not write is at the cursor now. */
     fun onPasted() = suggestions.reset()
 

@@ -29,6 +29,9 @@ internal object SuggestionSettings : SettingsArea() {
     /** Whether a word that names an emoji offers it in the suggestion bar. */
     val EMOJI_SUGGESTIONS = bool("emoji_suggestions", true, SettingsGroup.EMOJI)
 
+    /** Whether they stay after the word's space, until the next word. */
+    val EMOJI_AFTER_SPACE = bool("emoji_after_space", true, SettingsGroup.EMOJI)
+
     /** Whether a colon and the start of an emoji's name offer it in the suggestion bar, to take their place. */
     val EMOJI_BY_NAME = bool("emoji_by_name", true, SettingsGroup.EMOJI)
 
@@ -37,6 +40,9 @@ internal object SuggestionSettings : SettingsArea() {
 
     /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
     val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.STICKERS)
+
+    /** Whether a colon and the start of one of those words offer them too, to take their place. */
+    val STICKER_BY_NAME = bool("sticker_by_name", true, SettingsGroup.STICKERS)
 
     /** Whether such a sticker goes in place of its word, when nothing else is written. */
     val STICKER_REPLACES_WORD = bool("sticker_replaces_word", true, SettingsGroup.STICKERS)

@@ -75,6 +75,9 @@ internal fun SettingsActivity.createStickersCard(): SettingsCard {
 private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(
         rows.ofSuggestionBar(this@addSuggestionRows, switchRow(R.string.sticker_suggestions, R.string.sticker_suggestions_desc, SuggestionSettings.STICKER_SUGGESTIONS) { rows.refresh() }),
+        rows.ofSuggestionBar(this@addSuggestionRows, switchRow(R.string.sticker_by_name, R.string.sticker_by_name_desc, SuggestionSettings.STICKER_BY_NAME)) {
+            SuggestionSettings.STICKER_SUGGESTIONS.get(context)
+        },
         rows.ofSuggestionBar(this@addSuggestionRows, switchRow(R.string.sticker_replaces_word, R.string.sticker_replaces_word_desc, SuggestionSettings.STICKER_REPLACES_WORD)) {
             SuggestionSettings.STICKER_SUGGESTIONS.get(context)
         }

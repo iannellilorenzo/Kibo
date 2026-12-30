@@ -37,7 +37,11 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
             addGroup(createEmojiKeySection())
             addGroup(rows.ofSuggestionBar(this@createEmojiCard, switchRow(
                 R.string.emoji_suggestions, R.string.emoji_suggestions_desc, SuggestionSettings.EMOJI_SUGGESTIONS
-            )))
+            ) { rows.refresh() }))
+            fun addByWord(row: View) =
+                addGroup(rows.ofSuggestionBar(this@createEmojiCard, row) { SuggestionSettings.EMOJI_SUGGESTIONS.get(this@createEmojiCard) })
+            addByWord(switchRow(R.string.emoji_after_space, R.string.emoji_after_space_desc, SuggestionSettings.EMOJI_AFTER_SPACE))
+            addByWord(switchRow(R.string.emoji_picked_first, R.string.emoji_picked_first_desc, EmojiSettings.EMOJI_PICKED_FIRST))
             addGroup(rows.ofSuggestionBar(this@createEmojiCard, switchRow(
                 R.string.emoji_by_name, R.string.emoji_by_name_desc, SuggestionSettings.EMOJI_BY_NAME
             ) { rows.refresh() }))

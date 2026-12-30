@@ -13,7 +13,9 @@ import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
+import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.emoji.EmojiWords
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -21,6 +23,7 @@ import com.iannox.kibo.learning.LearnedWords
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
 import com.iannox.kibo.learning.WritingStats
+import com.iannox.kibo.pictures.PictureSender
 import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.stickers.StickerWords
@@ -111,7 +114,10 @@ class WordWriterTest {
         override fun offerStickers(names: List<String>) {
             stickers = names
         }
-        override fun offerEmoji(emoji: List<String>) = Unit
+        var emoji = emptyList<String>()
+        override fun offerEmoji(emoji: List<String>) {
+            this.emoji = emoji
+        }
         override fun offerClips(clips: List<ClipCompletion>) {
             this.clips = clips
         }
@@ -277,6 +283,113 @@ class WordWriterTest {
         openField("ciao|", chat)
         assertEquals(emptyList<String>(), bar.stickers)
     }
+
+    @Test
+    fun aColonOffersTheStickersOfAWordStillBeingWritten() {
+        context = FakeContext(files.root)
+        writer = WordWriter(context, engine, CursorEditor {}, { bar }, { bar }, { text }) { word, _ -> word }
+        for (name in listOf("1.webp", "2.webp")) File(Stickers.folder(context), name).writeText("")
+        StickerWords.set(context, mapOf("1.webp" to listOf("miagolio"), "2.webp" to listOf("gatto miao")))
+        val chat = WritingField(pictures = listOf("image/webp"))
+        openField("ciao |", chat)
+        type("mia")
+        assertEquals("no colon", emptyList<String>(), bar.stickers)
+        openField("ciao |", chat)
+        type(":m")
+        assertEquals("a smiley", emptyList<String>(), bar.stickers)
+        type("ia")
+        assertEquals(listOf("1.webp", "2.webp"), bar.stickers.sorted())
+        type("g")
+        assertEquals(listOf("1.webp"), bar.stickers)
+        set("sticker_by_name", false)
+        openField(":miag|", chat)
+        assertEquals(emptyList<String>(), bar.stickers)
+    }
+
+    @Test
+    fun aStickerAskedForWithAColonTakesItsPlace() {
+        val pictures = PictureSender(context) { null }
+        StickerWords.set(context, mapOf("1.webp" to listOf("miao")))
+        openField("ciao :mia|")
+        assertTrue(pictures.dropCallingWord(text, "1.webp"))
+        shows("ciao |")
+        openField("ciao miao|")
+        assertFalse("part of what is written", pictures.dropCallingWord(text, "1.webp"))
+        openField("miao|")
+        assertTrue(pictures.dropCallingWord(text, "1.webp"))
+        shows("|")
+        set("sticker_replaces_word", false)
+        openField("miao|")
+        assertFalse(pictures.dropCallingWord(text, "1.webp"))
+        openField(":miao|")
+        assertTrue("a colon is there for nothing else", pictures.dropCallingWord(text, "1.webp"))
+    }
+
+    @Test
+    fun aSwipedWordThatOnlyCalledAStickerTeachesNothing() {
+        glide("hello")
+        assertTrue("hello" in learned())
+        val glided = writer.takeGlided(text)
+        writer.interrupt()
+        text.deleteSurroundingText("hello".length, 0)
+        writer.onCallingWordDropped(glided)
+        assertFalse("hello" in learned())
+        assertEquals(listOf(0, 0, 0, 0, 0), counted())
+    }
+
+    @Test
+    fun theEmojiOfAWordStayUntilTheNextOne() {
+        withoutEmojiFiles()
+        set("emoji_suggestions", true)
+        EmojiWords.set(context, mapOf("🤷" to listOf("boh"), "🤔" to listOf("boh")))
+        type("boh ")
+        assertEquals(listOf("🤷", "🤔"), bar.emoji)
+        type("a")
+        assertEquals(emptyList<String>(), bar.emoji)
+        openField("boh |no")
+        pick("🤔")
+        shows("boh 🤔 |no")
+        assertEquals(emptyList<String>(), bar.emoji)
+        set("emoji_after_space", false)
+        openField("boh |")
+        assertEquals(emptyList<String>(), bar.emoji)
+    }
+
+    @Test
+    fun theEmojiPickedMostForAWordComesFirst() {
+        withoutEmojiFiles()
+        set("emoji_suggestions", true)
+        EmojiWords.set(context, mapOf("🤷" to listOf("boh", "mah"), "🤔" to listOf("boh", "mah")))
+        fun pickFor(word: String, emoji: String) {
+            openField()
+            type(word)
+            pick(emoji)
+            shows("$word $emoji |")
+        }
+        fun offered(before: String): List<String> {
+            openField("$before |")
+            return bar.emoji
+        }
+        pickFor("boh", "🤔")
+        assertEquals(listOf("🤔", "🤷"), offered("boh"))
+        assertEquals("each word has its own", listOf("🤷", "🤔"), offered("mah"))
+        pickFor("boh", "🤷")
+        assertEquals("as often: the user's order", listOf("🤷", "🤔"), offered("boh"))
+        repeat(2) { pickFor("boh", "🤔") }
+        assertEquals(listOf("🤔", "🤷"), offered("boh"))
+        Incognito.ON.set(context, true)
+        repeat(9) { pickFor("boh", "🤷") }
+        Incognito.ON.set(context, false)
+        assertEquals("nothing is learned", listOf("🤔", "🤷"), offered("boh"))
+        EmojiSettings.EMOJI_PICKED_FIRST.set(context, false)
+        assertEquals(listOf("🤷", "🤔"), offered("boh"))
+        EmojiSettings.EMOJI_PICKED_FIRST.set(context, true)
+        assertEquals("forgotten", listOf("🤷", "🤔"), offered("boh"))
+    }
+
+    /** The host has no assets to read them from: every emoji is then without tones. */
+    private fun withoutEmojiFiles() =
+        EmojiData::class.java.getDeclaredField("loaded").apply { isAccessible = true }.set(null, emptyList<EmojiData.Category>())
 
     @Test
     fun aSumGetsItsResultInTheBar() {

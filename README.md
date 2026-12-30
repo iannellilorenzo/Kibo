@@ -140,7 +140,7 @@ one each sentence is in. It can also remember a language for each app.
   top.
 - **Stickers:** make them from your own pictures, GIFs and videos, picked from the keyboard or shared from any app, and
   send them in chats like any other. Sort them into folders; the ones you use most come first, and a search finds the
-  others by what is written on them. A deleted one can be brought back for a few seconds. Give one a word, and writing it offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
+  others by what is written on them. A deleted one can be brought back for a few seconds. Give one a word, and writing it, or a colon and its start, offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger, or rub
   out the background with an eraser as soft as you like, under a magnifying glass, and put back what you took by mistake; lay
@@ -178,7 +178,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
   name, in your language or in English, typed or swiped, bring them up without leaving the letters;
   a second colon takes the first, and Kibo remembers which one you like for each name. Hold an emoji to
-  give it words or short phrases of your own, and so for several emoji you keep together. Put two of them together, one
+  give it words or short phrases of your own, and so for several emoji you keep together. Those of a word stay
+  in the bar until the next one, the one you pick most in front. Put two of them together, one
   over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
   of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away. The panel
   takes the room of the toolbar too, and the recent ones keep to one row, two or as many as they need. The tabs

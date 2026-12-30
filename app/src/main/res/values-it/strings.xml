@@ -1535,6 +1535,10 @@
     <string name="languages_together_desc">Scegline almeno due: con una qualsiasi di queste, Kibo suggerisce e corregge anche nelle altre, seguendo la frase. Tutte tranne italiano e inglese richiedono un dizionario importato</string>
     <string name="emoji_suggestions">Suggerimenti emoji</string>
     <string name="emoji_suggestions_desc">Una parola che indica un\'emoji la propone nella barra (pizza → 🍕); un tocco la scrive dopo la parola</string>
+    <string name="emoji_after_space">Tienile dopo lo spazio</string>
+    <string name="emoji_after_space_desc">Le emoji di una parola restano nella barra finché non inizi la successiva</string>
+    <string name="emoji_picked_first">Prima la più scelta</string>
+    <string name="emoji_picked_first_desc">Se una tua parola ha più emoji, quella che scegli più spesso passa davanti. Se lo spegni, dimentica le tue scelte</string>
     <string name="emoji_by_name">Emoji per nome</string>
     <string name="emoji_by_name_desc">Dopo uno spazio, scrivi i due punti e l\'inizio di un nome, anche in inglese: :cuo o :hea propongono ❤️ e simili, e un tocco ne mette una al suo posto</string>
     <string name="emoji_closing_colon">Due punti per finire</string>
@@ -1550,6 +1554,8 @@
     <string name="emoji_names_learned_desc">L\'emoji che scegli per un nome è al centro la volta dopo. Se lo spegni, le dimentica</string>
     <string name="sticker_suggestions">Suggerimenti sticker</string>
     <string name="sticker_suggestions_desc">Una parola che hai dato a uno sticker lo propone nella barra, nelle app che accettano sticker. Tieni premuto uno sticker per scegliere le sue parole</string>
+    <string name="sticker_by_name">Sticker con i due punti</string>
+    <string name="sticker_by_name_desc">I due punti e l\'inizio di una parola propongono i suoi sticker accanto alle emoji (:miao); un tocco ne manda uno e cancella quello che hai scritto per trovarlo</string>
     <string name="sticker_replaces_word">Lo sticker prende il posto della parola</string>
     <string name="sticker_replaces_word_desc">Solo se non c\'è scritto altro: un messaggio più lungo resta com\'è</string>
     <string name="sums">Calcoli</string>

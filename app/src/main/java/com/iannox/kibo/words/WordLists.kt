@@ -50,10 +50,24 @@ internal open class WordLists(val key: String) {
     fun calledBy(context: Context, before: String): List<String> {
         val all = all(context)
         if (all.isEmpty()) return emptyList()
-        // One character more than any word, to tell where it starts.
-        val end = SearchQuery.fold(before.removeSuffix(" ").takeLast(MAX_LENGTH + 1))
+        val end = endOf(before)
         return all.filterValues { words -> words.folded.any { end.endsWithWord(it) } }.keys.toList()
     }
+
+    /** Of the words that end the text [before] the cursor, as in [calledBy], the longest, folded. */
+    fun callingWord(context: Context, before: String): String? {
+        val end = endOf(before)
+        return all(context).values.flatMap { it.folded }.filter { end.endsWithWord(it) }.maxByOrNull { it.length }
+    }
+
+    /** The things with a word, or a part of a phrase, that starts with [start]. */
+    fun startingWith(context: Context, start: String): List<String> {
+        val folded = SearchQuery.fold(start)
+        return all(context).filterValues { words -> words.folded.any { it.startsWith(folded) || " $folded" in it } }.keys.toList()
+    }
+
+    /** The end of [before], folded: one character more than any word, to tell where it starts. */
+    private fun endOf(before: String) = SearchQuery.fold(before.removeSuffix(" ").takeLast(MAX_LENGTH + 1))
 
     private fun String.endsWithWord(word: String) = endsWith(word) && getOrNull(lastIndex - word.length)?.isLetterOrDigit() != true
 

@@ -66,8 +66,15 @@ internal object Stickers {
     }
 
     /** Those the text [before] the cursor offers, by their [StickerWords], in the same order. */
-    fun calledBy(context: Context, before: String): List<String> {
-        val files = StickerWords.calledBy(context, before).map { File(folder(context), it) }.filter(File::exists)
+    fun calledBy(context: Context, before: String): List<String> = inOrder(context, StickerWords.calledBy(context, before))
+
+    /** Those with one of the [StickerWords] that starts with [start]: first the ones it is a whole word of. */
+    fun startingWith(context: Context, start: String): List<String> =
+        (calledBy(context, start) + inOrder(context, StickerWords.startingWith(context, start))).distinct()
+
+    /** Those of [names] still there, in the order the user wants. */
+    private fun inOrder(context: Context, names: List<String>): List<String> {
+        val files = names.map { File(folder(context), it) }.filter(File::exists)
         return StickerFolders.sorted(context, files.associate { it.name to it.lastModified() }, StickerFolders.NONE)
     }
 

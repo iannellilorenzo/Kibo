@@ -31,6 +31,8 @@ internal interface SuggestionBarHost {
     fun showMore(held: String)
     /** What can be done with the word [held], by its [slot]. */
     fun showMenu(held: String, slot: View)
+    /** Lets the user choose the skin tone of the emoji [held]; false if it is none that has any. */
+    fun showTones(held: String, slot: View): Boolean
     fun remove(word: String)
     fun undoRemove(word: String)
     /** Returns the word as the dictionary has it now, or null if nothing was added. */

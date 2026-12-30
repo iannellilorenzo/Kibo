@@ -138,20 +138,19 @@ object EmojiData {
         if (word.length < 3) null else loadedIndex(context, lang)?.of(word)
 
     /**
-     * Up to [limit] emoji whose name starts with [start], in one of [languages] or in English: first those
-     * used lately. Like [emojiFor] it never waits for keywords to load.
+     * Up to [limit] emoji whose name starts with [start], in one of [languages] or in English, the likeliest first.
+     * Like [emojiFor] it never waits for keywords to load: [preloadNames] has them ready.
      */
     fun startingWith(context: Context, languages: List<String>, start: String, limit: Int): List<String> {
-        val query = SearchQuery.fold(start)
-        // Not before some keywords are there: the emoji are then loaded too.
-        val used by lazy { EmojiSettings.getRecentEmoji(context).map { formsOf(context, it)[0] } }
-        val found = LinkedHashSet<String>()
-        for (lang in (languages + "EN").distinct()) {
-            loadedIndex(context, lang)?.complete(query, used)?.let(found::addAll)
-            if (found.size >= limit) break
-        }
-        return found.take(limit).map { toned(context, it) }
+        val names = withEnglish(languages).mapNotNull { loadedIndex(context, it) }.ifEmpty { return emptyList() }
+        val used = EmojiSettings.getRecentEmoji(context).map { formsOf(context, it)[0] }
+        return EmojiNames.complete(names, SearchQuery.fold(start), used).take(limit).map { toned(context, it) }
     }
+
+    fun preloadNames(context: Context, languages: List<String>) = withEnglish(languages).forEach { preload(context, it) }
+
+    /** Many know emoji by their English names, whatever they write in. */
+    private fun withEnglish(languages: List<String>) = (languages + "EN").distinct()
 
     /**
      * Emoji whose name or keywords start with [query], exact matches first, then in keyboard

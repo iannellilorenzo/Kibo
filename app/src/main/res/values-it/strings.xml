@@ -1492,7 +1492,7 @@
     <string name="suggestion_strip">Riga dei suggerimenti</string>
     <string name="suggestion_strip_desc">Mostra previsioni e correzioni, calcolate offline, sopra la barra</string>
     <string name="suggestion_hold">Tieni premuto un suggerimento</string>
-    <string name="suggestion_hold_desc">Trascinarlo in alto fa lo stesso. Con il menu, mostra subito altre parole</string>
+    <string name="suggestion_hold_desc">Trascinarlo in alto fa lo stesso. Con il menu, mostra subito altre parole. Un\'emoji fa scegliere il tono della pelle, se ne ha</string>
     <string name="suggestion_hold_menu">Apre un menu</string>
     <string name="suggestion_hold_more">Mostra altre parole</string>
     <string name="suggestion_hold_removes">Lo rimuove</string>
@@ -1536,7 +1536,7 @@
     <string name="emoji_suggestions">Suggerimenti emoji</string>
     <string name="emoji_suggestions_desc">Una parola che indica un\'emoji la propone nella barra (pizza → 🍕); un tocco la scrive dopo la parola</string>
     <string name="emoji_by_name">Emoji per nome</string>
-    <string name="emoji_by_name_desc">Dopo uno spazio, scrivi i due punti e l\'inizio di un nome: :cuo propone ❤️ e simili, e un tocco ne mette una al suo posto</string>
+    <string name="emoji_by_name_desc">Dopo uno spazio, scrivi i due punti e l\'inizio di un nome, anche in inglese: :cuo o :hea propongono ❤️ e simili, e un tocco ne mette una al suo posto</string>
     <string name="sticker_suggestions">Suggerimenti sticker</string>
     <string name="sticker_suggestions_desc">Una parola che hai dato a uno sticker lo propone nella barra, nelle app che accettano sticker. Tieni premuto uno sticker per scegliere le sue parole</string>
     <string name="sticker_replaces_word">Lo sticker prende il posto della parola</string>

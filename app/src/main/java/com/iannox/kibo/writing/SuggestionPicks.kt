@@ -97,6 +97,7 @@ internal class SuggestionPicks(private val state: WritingState) {
         val removed = if (bringsSpace && after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         val space = if (bringsSpace) " " else ""
         if (asked != null) {
+            glidedWord.take(ic)?.let(learning::onGlideDeleted)
             ic.replaceAround(asked.length + 1, removed, emoji + space)
         } else {
             val word = typed + rest

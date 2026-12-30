@@ -1493,7 +1493,7 @@
     <string name="suggestion_strip">Suggestion strip</string>
     <string name="suggestion_strip_desc">Show offline word predictions and corrections above the toolbar</string>
     <string name="suggestion_hold">Hold a suggestion</string>
-    <string name="suggestion_hold_desc">Dragging it up does the same. With the menu, it shows more words at once</string>
+    <string name="suggestion_hold_desc">Dragging it up does the same. With the menu, it shows more words at once. An emoji lets you choose its skin tone, if it has any</string>
     <string name="suggestion_hold_menu">Opens a menu</string>
     <string name="suggestion_hold_more">Shows more words</string>
     <string name="suggestion_hold_removes">Removes it</string>
@@ -1537,7 +1537,7 @@
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
     <string name="emoji_by_name">Emoji by name</string>
-    <string name="emoji_by_name_desc">After a space, write a colon and the start of a name: :hea offers ❤️ and the like, and a tap puts one in its place</string>
+    <string name="emoji_by_name_desc">After a space, write a colon and the start of a name, in your language or in English: :hea offers ❤️ and the like, and a tap puts one in its place</string>
     <string name="sticker_suggestions">Sticker suggestions</string>
     <string name="sticker_suggestions_desc">A word you gave to a sticker offers it in the bar, where the app takes stickers. Hold a sticker to pick its words</string>
     <string name="sticker_replaces_word">The sticker replaces the word</string>

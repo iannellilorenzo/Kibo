@@ -320,7 +320,8 @@ internal class WordWriter(
 
     private fun writeGlide(top: String, candidates: List<String>, shiftedWords: List<String>) {
         val ic = connection() ?: return
-        val glide = glidedWord.write(ic, top, state.previousWord(0), candidates, parted = WritingSettings.SPACE_AROUND_GLIDE.get(context))
+        val parted = WritingSettings.SPACE_AROUND_GLIDE.get(context) && !suggestions.isAskingEmoji(state.textBefore())
+        val glide = glidedWord.write(ic, top, state.previousWord(0), candidates, parted)
         learning.onGlided(glide, keys()?.lastGlideTrace)
         keys()?.clearLetterTaps()
         suggestions.showGlided(shiftedWords)

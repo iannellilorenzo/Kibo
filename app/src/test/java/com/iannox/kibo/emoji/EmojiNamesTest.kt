@@ -1,7 +1,9 @@
 package com.iannox.kibo.emoji
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EmojiNamesTest {
@@ -18,6 +20,18 @@ class EmojiNamesTest {
         ),
         drawable = { it != "🏽" && it != "🃏" }
     )
+    private val english = EmojiNames.read(
+        sequenceOf(
+            "💙\tblue heart\tblue|heart",
+            "❤️\tred heart\theart|love",
+            "🏠\thouse\tcasa|home",
+            "👍\tthumbs up\t+1|good"
+        ),
+        drawable = { true }
+    )
+
+    private fun complete(query: String, used: List<String> = emptyList(), languages: List<EmojiNames> = listOf(names)) =
+        EmojiNames.complete(languages, query, used)
 
     @Test
     fun aWordNamesAnEmojiByItsNameOrAKeyword() {
@@ -37,10 +51,34 @@ class EmojiNamesTest {
 
     @Test
     fun aStartedNameIsCompletedByUse() {
-        assertEquals("those people use most first", listOf("❤️", "😍", "💙", "💘"), names.complete("cuo", used = emptyList()))
-        assertEquals("before them the user's own", listOf("💘", "❤️", "😍", "💙"), names.complete("cuo", listOf("💘")))
-        assertEquals("then the shortest name", listOf("🐈", "😸"), names.complete("gat", emptyList()))
-        assertEquals("not for a later word", listOf("💙", "💘"), names.complete("blu", listOf("💘")) + names.complete("frec", listOf("💙")))
+        assertEquals("those people use most first", listOf("❤️", "😍", "💙", "💘"), complete("cuo"))
+        assertEquals("before them the user's own", listOf("💘", "❤️", "😍", "💙"), complete("cuo", listOf("💘")))
+        assertEquals("then the shortest name", listOf("🐈", "😸"), complete("gat"))
+        assertEquals("not for a later word", listOf("💙", "💘"), complete("blu", listOf("💘")) + complete("frec", listOf("💙")))
+    }
+
+    @Test
+    fun anEmojiIsFoundByItsNameInAnyOfTheLanguages() {
+        val both = listOf(names, english)
+        assertEquals("in English alone", listOf("❤️", "💙"), complete("hea", languages = both))
+        assertEquals("in one after the other", listOf("💙"), complete("blue", languages = both))
+        assertEquals("a whole name before the start of one", listOf("💙"), complete("blu", listOf("❤️"), both))
+        assertEquals("one emoji once", complete("cuo"), complete("cuo", languages = both))
+        assertEquals("a name of more words written as one", listOf("👍"), complete("thumbsu", languages = both))
+        assertEquals(listOf("❤️"), complete("cuorer", languages = both))
+    }
+
+    @Test
+    fun aWholeNameComesBeforeTheEmojiPeopleUse() {
+        val faces = EmojiNames.read(sequenceOf("😂\tcarino\t", "🚗\tauto\tcar"), drawable = { true })
+        assertEquals(listOf("🚗", "😂"), complete("car", languages = listOf(faces)))
+    }
+
+    @Test
+    fun ofManyWithAKeywordThePlainestIsFirst() {
+        val italian = EmojiNames.read(sequenceOf("🚓\tmacchina della polizia\t", "🚗\tauto\tmacchina"), drawable = { true })
+        val cars = EmojiNames.read(sequenceOf("🚓\tpolice car\tcar", "🚗\tautomobile\tcar"), drawable = { true })
+        assertEquals("known by any name", listOf("🚗", "🚓"), complete("car", languages = listOf(cars, italian)))
     }
 
     @Test
@@ -51,5 +89,8 @@ class EmojiNamesTest {
         for (text in listOf(":D", "nota:cuore", "alle 10:ma", "http://cuo", "a ::cuo", "ciao: cuo", "cuo", ":", "")) {
             assertNull(text, EmojiNames.askedAtEnd(text))
         }
+        assertTrue(EmojiNames.isAsking("ciao :"))
+        assertFalse(EmojiNames.isAsking("ciao:"))
+        assertFalse(EmojiNames.isAsking("ciao: "))
     }
 }

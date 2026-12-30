@@ -22,9 +22,9 @@ import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.withAlpha
 
 /**
- * One of the three words of the suggestion bar. A tap picks it. A long press opens its menu, and dragging it up shows
- * more words; where the user prefers, a long press shows them too, or the first asks whether to remove it and the second
- * does, as on Gboard. [onTouched] is told of the word under the finger as it lands.
+ * One of the three words of the suggestion bar. A tap picks it. A long press opens its menu, or the skin tones of an
+ * emoji, and dragging it up shows more words; where the user prefers, a long press shows them too, or the first asks
+ * whether to remove it and the second does, as on Gboard. [onTouched] is told of the word under the finger as it lands.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class SuggestionSlot(
@@ -58,6 +58,10 @@ internal class SuggestionSlot(
         setOnClickListener { onPick(word) }
         onHeld(KeyboardSettings.BAR_HOLD_MS.get(context).toLong(), follow = ::drag) {
             val chosen = word
+            if (host.showTones(chosen, this)) {
+                host.haptic(HapticFeedbackConstants.LONG_PRESS)
+                return@onHeld true
+            }
             if (!isDraggable(chosen)) return@onHeld false
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
             when (onHold) {

@@ -22,21 +22,6 @@ internal class EmojiNames private constructor(
     /** Emoji with a name or a keyword that starts with [query], folded: exact matches first, then in keyboard order. */
     fun search(query: String): List<String> = matches(query).sortedBy { it.rank }.map { emoji[it.at] }
 
-    /**
-     * As [search], but what is most likely meant comes first: the [used] ones, those people use most, then those
-     * whose own name starts with [query], with the least left to write.
-     */
-    fun complete(query: String, used: List<String>): List<String> {
-        val likely = (used + COMMON).distinct().withIndex().associate { (place, emoji) -> emoji to place }
-        return matches(query).sortedWith(
-            compareBy(
-                { likely[emoji[it.at]].takeIf { _ -> it.rank < LATER_WORD } ?: likely.size },
-                { terms[it.at].first().takeIf { name -> name.startsWith(query) }?.length ?: Int.MAX_VALUE },
-                { it.rank }
-            )
-        ).map { emoji[it.at] }
-    }
-
     private class Match(val at: Int, val rank: Int)
 
     private fun matches(query: String): List<Match> {
@@ -59,12 +44,39 @@ internal class EmojiNames private constructor(
         private const val NO_MATCH = 3
         private const val LEAST_ASKED = 2
 
-        /** The emoji written most around the world, by Unicode's count, most of all first. */
+        /** The emoji written most around the world, about in the order of Unicode's count. */
         private val COMMON = (
             "😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 ☺️ 🤦 🤷 🙄 😆 🤗 😉 🎂 " +
                 "🤔 👏 🙂 😳 🥳 😎 👌 💜 😔 💪 ✨ 💖 👀 😋 😏 😢 👉 💗 😩 💯 🌹 💞 🎈 💙 " +
-                "😃 😡 💐 😜 🙈 🤞 😄 🤤 🙌 🤪 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴"
+                "😃 😡 💐 😜 🙈 🤞 😄 🤤 🙌 🤪 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴 " +
+                "💚 🖤 👑 🎁 🍀 💩 ✅ 🏆 ⭐ 🌈 ☕ 🍻 🍕 ⚽ 🚗 🏠 🐶"
             ).split(' ')
+
+        /**
+         * Emoji with a name or a keyword that starts with [query], folded, in any of [languages]: those it names in full
+         * come first, then the [used] ones, those people use most, and the ones with the least of their name left to write.
+         * Of those only a keyword tells of, the plainest thing has the shortest name: an "auto" before a "police car".
+         */
+        fun complete(languages: List<EmojiNames>, query: String, used: List<String>): List<String> {
+            val likely = (used + COMMON).distinct().withIndex().associate { (place, emoji) -> emoji to place }
+            val ranks = LinkedHashMap<String, Int>()
+            val started = HashMap<String, Int>()
+            for (language in languages) for (match in language.matches(query)) {
+                val emoji = language.emoji[match.at]
+                val name = language.terms[match.at].first()
+                ranks.merge(emoji, match.rank, ::minOf)
+                if (name.startsWith(query)) started.merge(emoji, name.length, ::minOf)
+            }
+            return ranks.keys.sortedWith(
+                compareBy(
+                    { ranks[it] != 0 },
+                    { likely[it].takeIf { _ -> ranks[it] != LATER_WORD } ?: likely.size },
+                    { started[it] ?: Int.MAX_VALUE },
+                    { ranks[it] },
+                    { languages.minOf { language -> language.names[it]?.length ?: Int.MAX_VALUE } }
+                )
+            )
+        }
 
         /** Reads [lines] of an emoji, its name and its keywords; only those [drawable] are offered. */
         fun read(lines: Sequence<String>, drawable: (String) -> Boolean): EmojiNames {
@@ -78,18 +90,24 @@ internal class EmojiNames private constructor(
                 names[cols[0]] = cols[1]
                 if (!drawable(cols[0])) continue
                 emoji.add(cols[0])
-                terms.add((listOf(cols[1]) + cols[2].split('|')).filter { it.isNotEmpty() }.map(SearchQuery::fold))
+                // "thumbsup" too: a name asked for with a colon ends at the first space.
+                val joined = cols[1].replace(" ", "")
+                terms.add((listOf(cols[1]) + cols[2].split('|') + joined).filter { it.isNotEmpty() }.distinct().map(SearchQuery::fold))
             }
             return EmojiNames(emoji, terms, names)
+        }
+
+        /** Whether [before] ends with a colon that asks for an emoji. After a word or a number it is only a colon. */
+        fun isAsking(before: String): Boolean {
+            val last = before.getOrNull(before.length - 2)
+            return before.endsWith(':') && (last == null || !last.isLetterOrDigit() && last !in "/:")
         }
 
         /** The start of an emoji's name [before] the cursor, asked for with a colon: "cuo" of "ciao :cuo". */
         fun askedAtEnd(before: String): String? {
             val name = before.takeLastWhile(Char::isLetter)
-            // Shorter ones are smileys, ":D", and after a word or a number a colon is only a colon.
-            if (name.length < LEAST_ASKED || !before.endsWith(":$name")) return null
-            val last = before.getOrNull(before.length - name.length - 2)
-            return name.takeIf { last == null || !last.isLetterOrDigit() && last !in "/:" }
+            // Shorter ones are smileys, ":D".
+            return name.takeIf { it.length >= LEAST_ASKED && isAsking(before.dropLast(it.length)) }
         }
     }
 }

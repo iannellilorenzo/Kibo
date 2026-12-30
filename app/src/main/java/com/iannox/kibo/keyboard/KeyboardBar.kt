@@ -11,6 +11,8 @@ import com.iannox.kibo.bar.SuggestionMenu
 import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipOffer
+import com.iannox.kibo.emoji.EmojiData
+import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
@@ -58,6 +60,7 @@ internal class KeyboardBar(
         override fun selectedText() = this@KeyboardBar.selectedText()
         override fun showMore(held: String) = this@KeyboardBar.showMore(held)
         override fun showMenu(held: String, slot: View) = this@KeyboardBar.showMenu(held, slot)
+        override fun showTones(held: String, slot: View) = this@KeyboardBar.showTones(held, slot)
         override fun remove(word: String) { suggestions?.removeSuggestion(word) }
         override fun undoRemove(word: String) { suggestions?.undoRemoving(word) }
         override fun add(word: String) = suggestions?.addToDictionary(word)
@@ -83,6 +86,16 @@ internal class KeyboardBar(
         finishKeys()
         val add = { words.notice.add(held) }.takeIf { suggestions?.canAddToDictionary(held) == true }
         suggestionMenu.open(held, slot, onRemove = { words.notice.remove(held) }, onAdd = add, onMore = { showMore(held) })
+    }
+
+    private fun showTones(held: String, slot: View): Boolean {
+        val forms = EmojiData.formsOf(context, held)
+        val shown = suggestionMenu.openTones(forms, slot) { form ->
+            EmojiSettings.setEmojiTone(context, forms[0], form)
+            onPicked?.invoke(form)
+        }
+        if (shown) finishKeys()
+        return shown
     }
 
     private fun showMore(held: String) {

@@ -186,18 +186,31 @@ internal class WordSuggestions(
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         when {
             shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
-            word.isEmpty() -> suggestAfterWord(before)
-            else -> {
-                val emoji = askedEmoji(before)?.let { EmojiData.startingWith(context, languages, it, MAX_ASKED_EMOJI) }
-                if (emoji.isNullOrEmpty()) suggestFor(word, before, languages) else bar()?.updateSuggestions(emoji)
+            word.isEmpty() -> {
+                if (isAskingEmoji(before)) EmojiData.preloadNames(context, languages)
+                suggestAfterWord(before)
             }
+            askedEmoji(before) == null || !suggestEmoji(listOf(word)) -> suggestFor(word, before, languages)
         }
     }
 
+    private val findsEmoji get() = field.kind == FieldKind.TEXT && SuggestionSettings.EMOJI_BY_NAME.get(context)
+
+    /** Whether the name of an emoji may follow [before], as after " :". */
+    fun isAskingEmoji(before: String): Boolean = findsEmoji && EmojiNames.isAsking(before)
+
     /** The start of the name of an emoji the user asks for at the end of [before], as in ":cuo". */
-    fun askedEmoji(before: String): String? {
-        if (field.kind != FieldKind.TEXT || !SuggestionSettings.EMOJI_BY_NAME.get(context)) return null
-        return EmojiNames.askedAtEnd(before)
+    fun askedEmoji(before: String): String? = if (findsEmoji) EmojiNames.askedAtEnd(before) else null
+
+    /** Offers the emoji that [names], the likeliest first, may be the start of; false if there are none. */
+    private fun suggestEmoji(names: List<String>): Boolean {
+        val languages = LanguageSettings.getWritingLanguages(context)
+        val emoji = names.asSequence()
+            .flatMap { EmojiData.startingWith(context, languages, it, MAX_ASKED_EMOJI) }
+            .distinct().take(MAX_ASKED_EMOJI).toList()
+        if (emoji.isEmpty()) return false
+        bar()?.updateSuggestions(emoji)
+        return true
     }
 
     private fun suggestAfterWord(before: String) {
@@ -268,6 +281,7 @@ internal class WordSuggestions(
         offerBeside(before)
         caseOffer = null
         glideReadings = readings
+        if (askedEmoji(before) != null && suggestEmoji(readings)) return
         bar()?.updateSuggestions(conversionSlots(readings.first(), before) ?: readings, willAutoReplace = false)
     }
 

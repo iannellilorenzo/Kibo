@@ -396,13 +396,14 @@ class KeyboardView internal constructor(
         val rows = pages.rows(sizes.splitGap)
         val above = shape.rowsAbove(sizes, toolbar.tools.size)
         val heights = shape.keyHeights(sizes, rows.size, above)
-        addRowsAbove(above, sizes)
+        val withTools = !shape.hidesTools(panels.open)
+        addRowsAbove(above, sizes, withTools)
 
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
         val barPx = if (above.words && !above.shared) dp(SUGGESTION_STRIP_DP) else 0
         keysHeightPx = heights.rowsPx.sum()
         val first = childCount
-        val panel = panels.build(keysHeightPx + barPx)
+        val panel = panels.build(keysHeightPx + barPx + if (withTools) 0 else shape.toolsHeightPx(sizes, above))
         if (panel != null) addView(panel) else addKeys(rows, heights, sizes)
         transition.onShown(panels.open, pages.layoutMode, first)
     }
@@ -413,16 +414,16 @@ class KeyboardView internal constructor(
         keys.build(rows, heights, into, screenReader)
     }
 
-    private fun addRowsAbove(above: KeyboardShape.RowsAbove, sizes: KeyboardSizes) {
+    private fun addRowsAbove(above: KeyboardShape.RowsAbove, sizes: KeyboardSizes, withTools: Boolean) {
         val target = panels.target
         when {
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
             target != null -> addToolbar(target.buildStrip(target.stripDp ?: if (above.shared) SUGGESTION_STRIP_DP else 44))
-            above.shared -> addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), sizes.widthDp)))
+            above.shared -> if (withTools) addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), sizes.widthDp)))
             above.words -> addView(bar.build(tools = null))
         }
         if (target == null && above.words) bar.refresh()
-        if (above.toolRows == 0) return
+        if (above.toolRows == 0 || !withTools) return
         val rowPx = dp(sizes.toolbarRowDp)
         addToolbar(if (shape.toolbarInRows) toolbar.buildRows(rowPx, above.toolRows) else toolbar.buildStrip(rowPx, sizes.widthDp))
     }

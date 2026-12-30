@@ -224,9 +224,26 @@ class EmojiGridView(context: Context) : View(context) {
             invalidate()
         }
 
-    private class Section(val title: String, val emoji: List<List<String>>) {
+    /** How many rows the first section, of the recent ones, may take; 0 for as many as it needs. */
+    var recentRows = 0
+        set(value) {
+            field = value
+            requestLayout()
+        }
+
+    private class Section(val title: String, private val all: List<List<String>>) {
         var top = 0
         var rows = 0
+            private set
+        /** Those on show. */
+        var emoji = all
+            private set
+
+        fun layOut(cols: Int, maxRows: Int) {
+            emoji = if (maxRows > 0) all.take(cols * maxRows) else all
+            // An empty section keeps one row, for the hint saying what will fill it.
+            rows = ((emoji.size + cols - 1) / cols).coerceAtLeast(1)
+        }
     }
 
     private var sections: List<Section> = emptyList()
@@ -282,10 +299,9 @@ class EmojiGridView(context: Context) : View(context) {
         cellPx = (width / cols).coerceAtLeast(1)
         emojiPaint.textSize = cellPx * 0.62f
         var y = 0
-        for (section in sections) {
+        for ((i, section) in sections.withIndex()) {
             section.top = y
-            // An empty section keeps one row, for the hint saying what will fill it.
-            section.rows = ((section.emoji.size + cols - 1) / cols).coerceAtLeast(1)
+            section.layOut(cols, maxRows = if (i == 0) recentRows else 0)
             y += headerPx + section.rows * cellPx
         }
         setMeasuredDimension(width, y)

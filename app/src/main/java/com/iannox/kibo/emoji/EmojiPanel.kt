@@ -106,7 +106,12 @@ internal class EmojiPanel(private val host: PanelHost) {
             onLongPressEnd = { host.tooltip.hideSoon() }
         }
         val (scroller, tabs) = scrolled(grid, sections)
+        val hasFavorites = EmojiSettings.EMOJI_FAVORITES_ROW.get(context)
         scroller.addToHeader(context.row {
+            if (hasFavorites) addView(createHeaderIcon(R.drawable.ic_emoji_favorite, R.string.emoji_favorites_add).apply {
+                favorites.addButton = this
+                onTap(host, favorites::startWriting)
+            }, LayoutParams(dp(44), MATCH).apply { marginEnd = dp(6) })
             host.acrossButton(Panel.STICKERS, R.string.stickers, R.drawable.ic_tb_stickers)?.let {
                 it.background = context.roundedBox(palette.keyBg, 14)
                 addView(it, LayoutParams(dp(44), MATCH))
@@ -114,7 +119,7 @@ internal class EmojiPanel(private val host: PanelHost) {
             if (EmojiSettings.EMOJI_MIX.get(context)) addView(createMixButton(), wrapped(MATCH).apply { marginStart = dp(6) })
         })
         return context.column {
-            if (EmojiSettings.EMOJI_FAVORITES_ROW.get(context)) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
+            if (hasFavorites) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
             addView(scroller, LayoutParams(MATCH, 0, 1f))
             addView(host.panelBar(tabs, R.string.search_emoji, ::openSearch), fullWidth(dp(44)))
         }
@@ -144,6 +149,10 @@ internal class EmojiPanel(private val host: PanelHost) {
         (getChildAt(0) as FrameLayout).addView(buttons, FrameLayout.LayoutParams(WRAP, dp(28), Gravity.TOP or Gravity.END).apply { marginEnd = dp(8) })
     }
 
+    private fun createHeaderIcon(icon: Int, name: Int) = context.panelIcon(icon, name, palette.barText).apply {
+        background = context.roundedBox(palette.keyBg, 14)
+    }
+
     private fun createMixButton() = context.row {
         setPadding(dp(8), 0, dp(12), 0)
         background = context.roundedBox(palette.keyBg, 14)
@@ -156,6 +165,7 @@ internal class EmojiPanel(private val host: PanelHost) {
 
     private fun createGrid(sections: List<EmojiData.Category>) = EmojiGridView(context).apply {
         setContent(sections, palette.barText, palette.keyBg, context.getString(R.string.recent_emoji_empty))
+        recentRows = EmojiSettings.EMOJI_RECENT_ROWS.get(context)
         tones = EmojiSettings.getEmojiTones(context)
         defaultTone = EmojiSettings.EMOJI_DEFAULT_TONE.get(context)
     }

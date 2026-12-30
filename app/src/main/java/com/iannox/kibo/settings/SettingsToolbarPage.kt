@@ -57,10 +57,12 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): SettingsCard {
 
     lateinit var sharedRow: View
     lateinit var holdRow: View
+    val overPanelsRow = switchRow(R.string.toolbar_over_panels, R.string.toolbar_over_panels_desc, KeyboardSettings.TOOLBAR_OVER_PANELS)
     fun refreshRows() {
         val toolbarOn = KeyboardSettings.TOOLBAR_ENABLED.get(this)
         sharedRow.setTreeEnabled(toolbarOn)
         holdRow.setTreeEnabled(toolbarOn)
+        overPanelsRow.setTreeEnabled(toolbarOn)
         undoSlideRow.setTreeEnabled(toolbarOn)
         // Sharing the suggestion row, the toolbar always scrolls on its one row.
         overflow.setTreeEnabled(toolbarOn && !KeyboardSettings.TOOLBAR_SHARED_ROW.get(this))
@@ -75,6 +77,7 @@ internal fun SettingsActivity.createToolbarCustomizationCard(): SettingsCard {
         addGroup(sharedRow)
         addMore {
             addGroup(overflow)
+            addGroup(overPanelsRow)
             addGroup(holdRow)
             addGroup(undoSlideRow)
             addGroup(sliderRow(R.string.bar_hold, R.string.bar_hold_desc, KeyboardSettings.BAR_HOLD_MS, "ms", step = 10))

@@ -35,6 +35,13 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
 
             addHeading(R.string.section_panel)
             addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
+            addGroup(choiceSection(
+                R.string.emoji_recent_rows, R.string.emoji_recent_rows_desc, EmojiSettings.EMOJI_RECENT_ROWS,
+                1 to R.string.emoji_recent_one,
+                2 to R.string.emoji_recent_two,
+                EmojiSettings.RECENT_ALL to R.string.emoji_recent_all,
+                topDp = 0
+            ))
             addGroup(switchRow(R.string.emoji_mix, R.string.emoji_mix_desc, EmojiSettings.EMOJI_MIX))
             addGroup(switchRow(R.string.emoji_stickers_switch, R.string.emoji_stickers_switch_desc, EmojiSettings.EMOJI_STICKERS_SWITCH))
             addGroup(choiceSection(

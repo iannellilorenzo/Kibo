@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.view.WindowManager
 import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.ui.dp
 
 /** How large the user wants the keyboard and which rows above its keys, fitted to the window. */
@@ -21,6 +22,8 @@ internal class KeyboardShape(private val context: Context) {
     var toolbarInRows = false
         private set
     private var toolbarInWordsRow = false
+
+    private var toolbarOverPanels = false
 
     // From the space row up.
     private var rowScales = FloatArray(KeyboardSettings.ROW_HEIGHT_PCT.size) { 1f }
@@ -43,6 +46,7 @@ internal class KeyboardShape(private val context: Context) {
         toolbar = KeyboardSettings.TOOLBAR_ENABLED.get(context)
         toolbarInRows = KeyboardSettings.TOOLBAR_MULTI_ROW.get(context)
         toolbarInWordsRow = KeyboardSettings.TOOLBAR_SHARED_ROW.get(context)
+        toolbarOverPanels = KeyboardSettings.TOOLBAR_OVER_PANELS.get(context)
         rowScales = FloatArray(rowScales.size) { KeyboardSettings.ROW_HEIGHT_PCT[it].get(context) / 100f }
     }
 
@@ -71,6 +75,16 @@ internal class KeyboardShape(private val context: Context) {
             else -> 1
         }
         return RowsAbove(words, shared, toolRows)
+    }
+
+    /** Whether [panel] takes the place of the tools too. */
+    fun hidesTools(panel: Panel) = panel.isForPicking && !toolbarOverPanels
+
+    /** What the tools take of the keyboard's height, on the row of the words or on theirs. */
+    fun toolsHeightPx(sizes: KeyboardSizes, above: RowsAbove): Int = when {
+        above.shared -> context.dp(KeyboardView.SUGGESTION_STRIP_DP)
+        above.toolRows == 0 -> 0
+        else -> context.dp(sizes.toolbarRowDp) * above.toolRows + context.dp(KeyboardToolbar.BOTTOM_MARGIN_DP)
     }
 
     fun keyHeights(sizes: KeyboardSizes, rows: Int, above: RowsAbove): KeyHeights {

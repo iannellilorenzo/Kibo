@@ -117,7 +117,7 @@ internal class KeyboardToolbar(
         return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = fullWidth(heightPx).apply { bottomMargin = dp(2) }
+            layoutParams = fullWidth(heightPx).apply { bottomMargin = dp(BOTTOM_MARGIN_DP) }
             addView(buttons)
             addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -131,7 +131,7 @@ internal class KeyboardToolbar(
 
     fun buildRows(rowHeightPx: Int, rowCount: Int): View {
         val container = context.column {
-            layoutParams = fullWidth().apply { bottomMargin = dp(2) }
+            layoutParams = fullWidth().apply { bottomMargin = dp(BOTTOM_MARGIN_DP) }
         }
         for (r in 0 until rowCount) {
             val rowTools = tools.subList(r * tools.size / rowCount, (r + 1) * tools.size / rowCount)
@@ -287,7 +287,8 @@ internal class KeyboardToolbar(
         handler.removeCallbacks(repeater)
     }
 
-    private companion object {
-        const val EDGE_STEP_MS = 140L
+    companion object {
+        const val BOTTOM_MARGIN_DP = 2
+        private const val EDGE_STEP_MS = 140L
     }
 }

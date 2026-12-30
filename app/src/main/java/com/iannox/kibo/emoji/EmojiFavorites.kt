@@ -18,6 +18,7 @@ import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.roundedBox
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.shrinkToFit
 import com.iannox.kibo.ui.stretched
@@ -74,6 +75,9 @@ internal class EmojiFavoritesRow(private val host: PanelHost) {
     private var mode: Mode = Mode.Browsing
     private var row: LinearLayout? = null
 
+    /** What starts the first favorite, there only while the row has nothing to show. */
+    var addButton: View? = null
+
     fun build(): View {
         mode = Mode.Browsing
         return context.row { setPadding(dp(4), dp(3), dp(4), dp(3)) }.also {
@@ -105,9 +109,13 @@ internal class EmojiFavoritesRow(private val host: PanelHost) {
         show()
     }
 
+    fun startWriting() = switchTo(Mode.Writing(null, ArrayList()))
+
     private fun show() {
         val row = row ?: return
         row.removeAllViews()
+        row.isVisible = mode != Mode.Browsing || EmojiFavorites.all(context).isNotEmpty()
+        addButton?.isVisible = !row.isVisible
         when (val mode = mode) {
             Mode.Browsing -> row.addFavorites()
             is Mode.Writing -> row.addWriting(mode)
@@ -117,8 +125,7 @@ internal class EmojiFavoritesRow(private val host: PanelHost) {
 
     private fun LinearLayout.addFavorites() {
         val favorites = EmojiFavorites.all(context)
-        if (favorites.isEmpty()) addView(hint(R.string.emoji_favorites_empty), stretched(MATCH))
-        else addView(scrolling(favorites.map { favorite ->
+        addView(scrolling(favorites.map { favorite ->
             chip(favorite).apply {
                 background = context.roundedBox(palette.keyBg, 16)
                 onTap(host) { host.perform(CommitText(favorite)) }
@@ -130,7 +137,7 @@ internal class EmojiFavoritesRow(private val host: PanelHost) {
                 }
             }
         }), stretched(MATCH))
-        addIcon(R.drawable.ic_sticker_add, R.string.emoji_favorites_add) { switchTo(Mode.Writing(null, ArrayList())) }
+        addIcon(R.drawable.ic_sticker_add, R.string.emoji_favorites_add, ::startWriting)
     }
 
     private fun LinearLayout.addWriting(writing: Mode.Writing) {

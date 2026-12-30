@@ -254,6 +254,11 @@
     <string name="effect_over_desc">Altrimenti solo sopra la foto</string>
     <string name="effect_inside">Solo dentro la foto</string>
     <string name="effect_inside_desc">Si fermano dove finisce la sua forma</string>
+    <string name="emoji_recent_rows">Emoji recenti</string>
+    <string name="emoji_recent_rows_desc">Quanto spazio prendono nel pannello, prima di tutte le altre</string>
+    <string name="emoji_recent_one">Una riga</string>
+    <string name="emoji_recent_two">Due righe</string>
+    <string name="emoji_recent_all">Tutte</string>
     <string name="emoji_mix">Unisci due emoji</string>
     <string name="emoji_mix_desc">Un pulsante tra le emoji ne mette insieme due in uno sticker</string>
     <string name="emoji_stickers_switch">Dalle emoji agli sticker con un tocco</string>
@@ -377,8 +382,7 @@
     <string name="toolbar_app_desc">Solo in %1$s: quali strumenti, e in che ordine</string>
     <string name="toolbar_forget_app">Usa la barra di sempre anche qui</string>
     <string name="emoji_favorites">Emoji preferite</string>
-    <string name="emoji_favorites_desc">Una riga tua sopra le emoji, sempre in vista: da sole o più insieme, come 🎉🥳🎂, scritte con un tocco. Tienine premuta una per spostarla, cambiarla o toglierla</string>
-    <string name="emoji_favorites_empty">Tocca + per tenere qui le emoji, da sole o più insieme</string>
+    <string name="emoji_favorites_desc">Una riga tua sopra le emoji, in vista appena ne aggiungi una: da sole o più insieme, come 🎉🥳🎂, scritte con un tocco. Tienine premuta una per spostarla, cambiarla o toglierla</string>
     <string name="emoji_favorites_pick">Scegline una o più qui sotto, poi conferma</string>
     <string name="emoji_favorites_add">Aggiungi una preferita</string>
     <string name="emoji_favorites_keep">Tieni tra le preferite</string>
@@ -1455,6 +1459,8 @@
     <string name="toolbar_scrollable">Scorrevole (1 riga)</string>
     <string name="toolbar_multi_row">Su più righe</string>
     <string name="toolbar_reorder_hint">Trascina ⋮⋮ a sinistra per riordinare • Spunta gli strumenti da mostrare • Toccane uno per scegliere cosa fa tenuto premuto</string>
+    <string name="toolbar_over_panels">Strumenti sopra le emoji</string>
+    <string name="toolbar_over_panels_desc">Tiene la barra anche sopra emoji, sticker e simboli. Senza, il suo spazio va a loro</string>
     <string name="toolbar_hold">Uno strumento scelto da te tenendo premuto</string>
     <string name="toolbar_hold_desc">Ogni pulsante può fare altro se lo tieni premuto: Annulla può incollare, Copia può tagliare. Tocca “Tieni premuto” sotto uno strumento qui in basso per scegliere. Se disattivato, compare il suo nome</string>
     <string name="toolbar_undo_slide">Scorri su Annulla</string>

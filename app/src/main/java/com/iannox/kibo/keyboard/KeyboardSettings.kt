@@ -121,6 +121,9 @@ internal object KeyboardSettings : SettingsArea() {
     /** The toolbar sits in the suggestion row, shown while there is nothing to suggest. */
     val TOOLBAR_SHARED_ROW = bool("toolbar_shared_row", false, SettingsGroup.TOOLBAR)
 
+    /** Whether the toolbar stays over the panels that are [com.iannox.kibo.panels.Panel.isForPicking], which else take its room. */
+    val TOOLBAR_OVER_PANELS = bool("toolbar_over_panels", false, SettingsGroup.TOOLBAR)
+
     /** Whether holding a button of the toolbar runs the tool it has for that, see [ToolbarConfig.heldTools]. */
     val TOOLBAR_HOLD = bool("toolbar_hold", true, SettingsGroup.TOOLBAR)
 

@@ -40,8 +40,13 @@ internal object EmojiSettings : SettingsArea() {
         KiboPrefs.prefs(context).edit().putString(KEY_EMOJI_TONES, tones.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
     }
 
-    /** Whether the [EmojiFavorites] are over the emoji grid. */
+    /** Whether the [EmojiFavorites] are over the emoji grid, once there are some. */
     val EMOJI_FAVORITES_ROW = bool("emoji_favorites_row", true, SettingsGroup.EMOJI)
+
+    const val RECENT_ALL = 0
+
+    /** How many rows of recent emoji come before the others, so that these are in sight as well; [RECENT_ALL] for no limit. */
+    val EMOJI_RECENT_ROWS = int("emoji_recent_rows", 1, RECENT_ALL..2, SettingsGroup.EMOJI)
 
     /** Whether two emoji can be put together into a sticker, on an [EmojiMixer]. */
     val EMOJI_MIX = bool("emoji_mix", true, SettingsGroup.EMOJI)

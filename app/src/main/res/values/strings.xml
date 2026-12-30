@@ -255,6 +255,11 @@
     <string name="effect_over_desc">Or only over the picture</string>
     <string name="effect_inside">Only inside the picture</string>
     <string name="effect_inside_desc">They stop at its shape</string>
+    <string name="emoji_recent_rows">Recent emoji</string>
+    <string name="emoji_recent_rows_desc">How much of the panel they take, before all the others</string>
+    <string name="emoji_recent_one">One row</string>
+    <string name="emoji_recent_two">Two rows</string>
+    <string name="emoji_recent_all">All</string>
     <string name="emoji_mix">Combine two emoji</string>
     <string name="emoji_mix_desc">A button among the emoji puts two of them together into a sticker</string>
     <string name="emoji_stickers_switch">From emoji to stickers in a tap</string>
@@ -378,8 +383,7 @@
     <string name="toolbar_app_desc">Only in %1$s: which tools, and in what order</string>
     <string name="toolbar_forget_app">Use the usual toolbar here</string>
     <string name="emoji_favorites">Favorite emoji</string>
-    <string name="emoji_favorites_desc">A row of your own over the emoji, always in sight: single ones or several together, like 🎉🥳🎂, written with a tap. Hold one to move, change or remove it</string>
-    <string name="emoji_favorites_empty">Tap + to keep emoji here, alone or several together</string>
+    <string name="emoji_favorites_desc">A row of your own over the emoji, in sight as soon as you add one: single ones or several together, like 🎉🥳🎂, written with a tap. Hold one to move, change or remove it</string>
     <string name="emoji_favorites_pick">Pick one or more below, then confirm</string>
     <string name="emoji_favorites_add">Add a favorite</string>
     <string name="emoji_favorites_keep">Keep among the favorites</string>
@@ -1456,6 +1460,8 @@
     <string name="toolbar_scrollable">Scrollable (1 row)</string>
     <string name="toolbar_multi_row">Multi-row wrap</string>
     <string name="toolbar_reorder_hint">Drag ⋮⋮ on the left to reorder • Check items to show in toolbar • Tap one for what holding it does</string>
+    <string name="toolbar_over_panels">Tools over the emoji</string>
+    <string name="toolbar_over_panels_desc">Keeps the toolbar over emoji, stickers and symbols too. Without it, they have its room</string>
     <string name="toolbar_hold">Your tool on a held button</string>
     <string name="toolbar_hold_desc">Each button can run another tool when held: Undo can paste, Copy can cut. Tap “Hold” under a tool below to choose which. If off, holding a button shows its name</string>
     <string name="toolbar_undo_slide">Slide on Undo</string>

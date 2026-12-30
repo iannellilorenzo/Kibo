@@ -1,9 +1,7 @@
 package com.iannox.kibo.ui
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import com.iannox.kibo.R
@@ -25,7 +23,12 @@ internal fun Context.slider(
         setPadding(dp(12), dp(6), dp(12), dp(6))
         if (onType != null) contentDescription = getString(R.string.tap_to_type_value, getString(title))
     }
-    val seekBar = accentSeekBar().apply {
+    val seekBar = VolumeBar(this).apply {
+        contentDescription = getString(title)
+        layoutParams = stretched().apply {
+            marginStart = dp(8)
+            marginEnd = dp(8)
+        }
         max = (setting.max - setting.min) / step
         progress = (current - setting.min) / step
     }
@@ -80,30 +83,12 @@ internal class HeldValue(override val min: Int, max: Int, override val default: 
     }
 }
 
-private fun Context.accentSeekBar() = SeekBar(this).apply {
-    val accent = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
-    progressTintList = accent
-    thumbTintList = accent
-    progressBackgroundTintList = ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x40))
-    layoutParams = stretched().apply {
-        marginStart = dp(6)
-        marginEnd = dp(6)
-    }
-    // The page would scroll under a finger that drifts up or down.
-    setOnTouchListener { v, event ->
-        if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
-            v.parent?.requestDisallowInterceptTouchEvent(true)
-        }
-        false
-    }
-}
-
-private fun Context.stepButton(symbol: String, onClick: () -> Unit) = textButton(symbol, 16f, onClick = onClick).apply {
+private fun Context.stepButton(symbol: String, onClick: () -> Unit) = textButton(symbol, 18f, onClick = onClick).apply {
     setTextColor(uiColor(R.color.key_text))
-    background = rippleBackground(18, uiColor(R.color.key_action_bg))
+    background = rippleBackground(14, uiColor(R.color.key_action_bg))
     stateListAnimator = null
     setPadding(0, 0, 0, 0)
-    layoutParams = square(dp(36))
+    layoutParams = square(dp(40))
 }
 
 /** The nearest value a slider can show: steps count from [min], and [max] is in reach even between two of them. */

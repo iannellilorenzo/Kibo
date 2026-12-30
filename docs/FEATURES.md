@@ -202,7 +202,7 @@ size one in the shape of an icon, put it on the home screen, and pass from one t
 recolored again later, or copied to try something else, and dragged into the order you like.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
-you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
+you opened last. Sliders are bars as thick as those of the volume, easy to grab and quiet as you scroll past them. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
 one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
 and can be backed up to a single file, with the photos of your themes, your icons, your fonts and your stickers if you like: Kibo

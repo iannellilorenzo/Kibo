@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -149,4 +150,19 @@ internal class CardGestures(
         const val SWIPE_MS = 140L
         const val CANCEL_MS = 120L
     }
+}
+
+/** Adds a [button] that is clicked with a tap and carried once held: nothing else is asked of it. */
+@SuppressLint("ClickableViewAccessibility")
+internal fun <T> CardDrag<T>.addButton(item: T, button: View) {
+    add(item, button)
+    button.setOnTouchListener(CardGestures(button, object : CardGestures.Listener {
+        override fun onTap() {
+            button.performClick()
+        }
+        override fun onHeld() {
+            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        override fun onAsked() {}
+    }, this))
 }

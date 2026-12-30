@@ -57,9 +57,12 @@ internal object OwnIcon {
         if (only.renameTo(file(context, icon))) ScreenSettings.setOwnIcon(context, icon)
     }
 
-    /** The first made comes first. */
-    fun all(context: Context): List<Long> =
-        folder(context).list().orEmpty().mapNotNull { it.removeSuffix(TYPE).toLongOrNull() }.sorted()
+    /** As the user put them, then the new ones: of those the first made comes first. */
+    fun all(context: Context): List<Long> {
+        val order = ScreenSettings.getOwnIconOrder(context).withIndex().associate { (place, icon) -> icon to place }
+        return folder(context).list().orEmpty().mapNotNull { it.removeSuffix(TYPE).toLongOrNull() }
+            .sortedWith(compareBy({ order[it] ?: Int.MAX_VALUE }, { it }))
+    }
 
     /** The one in use, which settings from another phone may have without its picture. */
     fun current(context: Context): Long? = ScreenSettings.getOwnIcon(context)?.takeIf { file(context, it).exists() }
@@ -136,10 +139,12 @@ internal object OwnIcon {
     private fun forget(context: Context, icon: Long) =
         listOf(file(context, icon), original(context, icon), placing(context, icon)).forEach(File::delete)
 
-    /** Adds another one like [icon], to change it and still have this, and puts it in use. Not for the main thread. */
+    /** Adds another one like [icon] after it, to change it and still have this, and puts it in use. Not for the main thread. */
     fun duplicate(context: Context, icon: Long) {
         val number = System.currentTimeMillis()
         restore(context, number, file(context, icon).readBytes(), readDesign(context, icon))
+        val others = all(context) - number
+        ScreenSettings.setOwnIconOrder(context, others.flatMap { if (it == icon) listOf(it, number) else listOf(it) })
         use(context, number)
     }
 

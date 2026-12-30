@@ -19,8 +19,8 @@ import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.panels.Symbols
 import com.iannox.kibo.stickers.writingField
 import com.iannox.kibo.ui.CardDrag
-import com.iannox.kibo.ui.CardGestures
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.addButton
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -183,16 +183,7 @@ internal class KeySignsEditor(private val activity: SettingsActivity) {
 
         private fun createChosen(sign: String, drag: CardDrag<String>) = createSign(sign) { toggle(sign) }.apply {
             paintChoice(true, radiusDp = 12)
-            drag.add(sign, this)
-            setOnTouchListener(CardGestures(this, object : CardGestures.Listener {
-                override fun onTap() {
-                    performClick()
-                }
-                override fun onHeld() {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                }
-                override fun onAsked() {}
-            }, drag))
+            drag.addButton(sign, this)
         }
     }
 

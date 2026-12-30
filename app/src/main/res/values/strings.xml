@@ -106,7 +106,7 @@
     <string name="app_icon">App icon</string>
     <string name="app_icon_desc">The one Kibo has among your apps. If it goes missing from the home screen after a change, put it back from the list of apps</string>
     <string name="own_icon">Your own icons</string>
-    <string name="own_icon_desc">Pictures of yours for Kibo: tap one to have it on the home screen and over these settings. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>
+    <string name="own_icon_desc">Pictures of yours for Kibo: tap one to have it on the home screen and over these settings, hold it and move it to put them in another order. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>
     <string name="own_icon_pick">Pick a picture</string>
     <string name="own_icon_picture">The picture, in the shape of an icon</string>
     <string name="own_icon_how">Drag to move it, pinch to make it larger or smaller</string>

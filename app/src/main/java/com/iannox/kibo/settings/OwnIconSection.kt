@@ -8,8 +8,11 @@ import android.widget.ImageView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_OWN_ICON
+import com.iannox.kibo.ui.CardDrag
 import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.addButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
@@ -43,9 +46,15 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
         inBackground({ icons.map { OwnIcon.drawable(this, it) } }) { drawn ->
             drawn?.zip(images)?.forEach { (drawable, image) -> image.setImageDrawable(drawable) }
         }
+        val drag = CardDrag<Long>(content) { order ->
+            ScreenSettings.setOwnIconOrder(this, order)
+            // Posted: the icon let go still has to see its finger leave.
+            content.post(::refresh)
+        }
         val cells = icons.mapIndexed { i, icon ->
             iconCell(images[i], isPicked = icon == current) { use(icon) }.apply {
                 contentDescription = getString(R.string.own_icon_number, i + 1)
+                drag.addButton(icon, this)
             }
         }
         val add = iconCell(textView("+", 28f) { gravity = Gravity.CENTER }, isPicked = false, onClick = { make() }).apply {

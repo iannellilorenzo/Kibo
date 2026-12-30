@@ -105,7 +105,7 @@
     <string name="app_icon">Icona dell\'app</string>
     <string name="app_icon_desc">Quella che Kibo ha tra le tue app. Se dopo un cambio sparisce dalla schermata Home, rimettila dall\'elenco delle app</string>
     <string name="own_icon">Le tue icone</string>
-    <string name="own_icon_desc">Immagini tue per Kibo: toccane una per averla sulla schermata Home e in cima alle impostazioni. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>
+    <string name="own_icon_desc">Immagini tue per Kibo: toccane una per averla sulla schermata Home e in cima alle impostazioni, tienila premuta e trascinala per riordinarle. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>
     <string name="own_icon_pick">Scegli un\'immagine</string>
     <string name="own_icon_picture">L\'immagine, nella forma di un\'icona</string>
     <string name="own_icon_how">Trascina per spostarla, usa due dita per ingrandirla o rimpicciolirla</string>

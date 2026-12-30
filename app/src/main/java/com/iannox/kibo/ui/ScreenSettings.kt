@@ -22,8 +22,9 @@ internal object ScreenSettings : SettingsArea() {
     val RECENT_PAGES = bool("recent_pages_shown", true, group = null)
     /** Whether the settings pages show the beginning of a long description, and what few look for behind a row of its own. */
     val BRIEF_PAGES = bool("brief_pages", true, group = null)
-    private val KEY_APP_ICON = kept("app_icon")
+    val KEY_APP_ICON = kept("app_icon")
     private val KEY_OWN_ICON = kept("own_icon")
+    private val KEY_OWN_ICON_ORDER = kept("own_icon_order")
     private val KEY_RECENT_PAGES = kept("recent_pages", portable = false)
     private const val MAX_RECENT_PAGES = 4
 
@@ -36,6 +37,13 @@ internal object ScreenSettings : SettingsArea() {
     fun getOwnIcon(context: Context): Long? = KiboPrefs.prefs(context).getString(KEY_OWN_ICON, null)?.toLongOrNull()
 
     fun setOwnIcon(context: Context, icon: Long?) = KiboPrefs.prefs(context).edit().putString(KEY_OWN_ICON, icon?.toString()).apply()
+
+    /** The numbers of the icons the user made, as they put them: a new one is not there. */
+    fun getOwnIconOrder(context: Context): List<Long> =
+        KiboPrefs.prefs(context).getString(KEY_OWN_ICON_ORDER, null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+
+    fun setOwnIconOrder(context: Context, icons: List<Long>) =
+        KiboPrefs.prefs(context).edit().putString(KEY_OWN_ICON_ORDER, icons.joinToString(",")).apply()
 
     /** The keys of the pages opened last, most recent first. */
     fun getRecentPages(context: Context): List<String> =

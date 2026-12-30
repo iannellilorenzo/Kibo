@@ -74,6 +74,7 @@ internal class CardDrag<T>(
         page?.clipChildren = false
         list.clipChildren = false
         rowOf(card).clipChildren = false
+        rowOf(card).clipToPadding = false
         raise(card, dp = 8)
         card.animate().scaleX(LIFTED).scaleY(LIFTED).setDuration(MOVE_MS).start()
     }

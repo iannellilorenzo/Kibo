@@ -12,7 +12,8 @@ import com.iannox.kibo.ui.SearchQuery
 internal object EmojiSettings : SettingsArea() {
     private const val KEY_RECENT_EMOJI = "recent_emoji"
     private const val KEY_EMOJI_TONES = "emoji_tones"
-    const val DEFAULT_EMOJI_ABC_COLOR = 0xFF202124.toInt()
+    /** In place of a color: the one the theme gives to such keys. */
+    const val AS_THEME = 0
     private const val MAX_RECENT_EMOJI = 32
     private const val KEY_EMOJI_NAMED = "emoji_named"
     private const val MAX_NAMED = 100
@@ -94,8 +95,8 @@ internal object EmojiSettings : SettingsArea() {
     /** Background of the emoji panel's selected category; Material You themes take the wallpaper's accent. */
     val EMOJI_TAB_COLOR = int("emoji_tab_color", SuggestionSettings.DEFAULT_SUGGESTION_ACCENT_COLOR, group = SettingsGroup.EMOJI)
 
-    /** Background of the emoji panel's ABC key, dark in every theme so the way back stands out. */
-    val EMOJI_ABC_COLOR = int("emoji_abc_color", DEFAULT_EMOJI_ABC_COLOR, group = SettingsGroup.EMOJI)
+    /** Background of the ABC key of the panels, or [AS_THEME]. */
+    val EMOJI_ABC_COLOR = int("emoji_abc_color", AS_THEME, group = SettingsGroup.EMOJI)
 
     init {
         kept(EmojiFavorites.KEY)

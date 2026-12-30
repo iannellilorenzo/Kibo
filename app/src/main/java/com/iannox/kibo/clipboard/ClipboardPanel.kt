@@ -14,7 +14,6 @@ import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ACTION
-import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
 import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_NORMAL
 import com.iannox.kibo.keyboard.PasteCopied
 import com.iannox.kibo.keyboard.PasteImage
@@ -35,6 +34,7 @@ import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
+import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.wrapped
@@ -483,12 +483,14 @@ internal class ClipboardPanel(
 
     private fun createPhotoAccess() = context.row {
         layoutParams = fullWidth().apply { bottomMargin = dp(6) }
-        addView(look.button(context.getString(R.string.allow_photo_access), STYLE_ENTER, 12f, 12) {
+        setPadding(dp(6), 0, 0, 0)
+        addView(context.textView(context.getString(R.string.screenshots_here), 12f, color = palette.barText) { alpha = 0.8f }, stretched().apply { marginEnd = dp(8) })
+        addView(look.button(context.getString(R.string.allow), STYLE_ACTION, 12f, 12) {
             SettingsActivity.open(context, askPhotoAccess = true)
-        }.apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }, stretched().apply { marginEnd = dp(6) })
-        addView(look.button("✕", STYLE_ACTION, 13f, 8) {
+        }.apply { contentDescription = context.getString(R.string.allow_photos) }, wrapped(dp(32)))
+        addView(look.icon(R.drawable.ic_set_close, R.string.no_screenshots) {
             change { ClipboardSettings.CLIPBOARD_SCREENSHOTS.set(context, false) }
-        }.apply { contentDescription = context.getString(R.string.no_screenshots) }, LinearLayout.LayoutParams(dp(40), MATCH))
+        }, square(dp(36)))
     }
 
     private fun createEmptyLabel(): View = hint(

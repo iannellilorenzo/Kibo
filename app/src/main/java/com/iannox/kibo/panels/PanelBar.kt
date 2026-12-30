@@ -31,13 +31,13 @@ internal fun PanelHost.panelBar(
     return context.row {
         setPadding(dp(4), dp(3), dp(4), dp(3))
         // The user's color, unless it would be lost on this theme.
-        val abcColor = EmojiSettings.EMOJI_ABC_COLOR.get(context).takeIf { contrast(it, opaque(palette.background)) >= 1.5f } ?: palette.keyEnterBg
-        val abcInk = if (Color.luminance(abcColor) < 0.5f) Color.WHITE else Color.BLACK
-        addView(context.textView("ABC", 13f, labelFont, abcInk) {
+        val abcColor = EmojiSettings.EMOJI_ABC_COLOR.get(context)
+            .takeIf { it != EmojiSettings.AS_THEME && contrast(it, opaque(palette.background)) >= 1.5f }
+        addView(context.textView("ABC", 13f, labelFont, abcColor?.let(::readableOn) ?: palette.keyText) {
             setFittingTextSize(13f)
             contentDescription = context.getString(R.string.letters)
             gravity = Gravity.CENTER
-            background = palette.buildKeyBackground(abcColor, lighten(abcColor), keyCornerRadiusPx, 0)
+            background = abcColor?.let { palette.buildKeyBackground(it, lighten(it), keyCornerRadiusPx, 0) } ?: keyBackground(STYLE_ACTION)
             setOnClickListener { tapTo(Panel.NONE) }
         }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
         if (openSearch != null) {

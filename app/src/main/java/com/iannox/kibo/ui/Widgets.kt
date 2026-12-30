@@ -51,7 +51,7 @@ internal fun Context.titledSection(
     bottomDp: Int = 0
 ) = column {
     setPadding(0, dp(topDp), 0, dp(bottomDp))
-    addView(subsectionTitle(getString(title)))
+    addView(rowTitle(getString(title)))
     addView(subtitle)
     content.forEach(::addView)
 }
@@ -66,9 +66,7 @@ internal fun Context.titledChoice(title: Int, subtitle: Int, buttons: View) = co
     addView(buttons)
 }
 
-internal fun Context.subsectionTitle(label: String) = textView(label, 15f, MEDIUM_FONT)
-
-internal fun Context.subsectionSubtitle(label: String = "") = foldingText(label, 12.5f, bottomDp = 8)
+internal fun Context.subsectionSubtitle(label: String = "") = rowSubtitle(label, bottomDp = 8)
 
 internal fun Context.rowTitle(label: String, font: Typeface = MEDIUM_FONT) = textView(label, 16f, font)
 

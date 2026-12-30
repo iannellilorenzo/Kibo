@@ -83,5 +83,9 @@ internal fun <T> SettingsActivity.settingButtons(title: Int, setting: Setting<T>
 }
 
 /** [colorSwatches] for [setting], which [title] is the name of. */
-internal fun SettingsActivity.settingSwatches(title: Int, dialogTitle: Int, setting: IntSetting, presets: IntArray = PRESET_SWATCH_COLORS): View =
-    boundTo(setting, title, { "#%06X".format(it and 0xFFFFFF) }) { colorSwatches(dialogTitle, setting, presets) }
+internal fun SettingsActivity.settingSwatches(
+    title: Int, dialogTitle: Int, setting: IntSetting, presets: IntArray = PRESET_SWATCH_COLORS, orAsTheme: Boolean = false
+): View {
+    fun name(color: Int) = if (orAsTheme && color == 0) getString(R.string.color_as_theme) else "#%06X".format(color and 0xFFFFFF)
+    return boundTo(setting, title, ::name) { colorSwatches(dialogTitle, setting, presets, orAsTheme) }
+}

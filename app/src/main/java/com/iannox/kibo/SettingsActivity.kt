@@ -13,14 +13,15 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.Gravity
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import com.iannox.kibo.clipboard.ClipShareActivity
 import com.iannox.kibo.clipboard.Screenshots
-import com.iannox.kibo.emoji.EmojiSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsGroup
@@ -48,7 +49,7 @@ import com.iannox.kibo.settings.createLayoutCard
 import com.iannox.kibo.settings.createPreferencesCard
 import com.iannox.kibo.settings.createStatsCard
 import com.iannox.kibo.settings.createStickersCard
-import com.iannox.kibo.settings.createTestFooter
+import com.iannox.kibo.settings.createTestField
 import com.iannox.kibo.settings.createToolbarCustomizationCard
 import com.iannox.kibo.settings.exportSettingsTo
 import com.iannox.kibo.settings.exportStickersTo
@@ -128,7 +129,7 @@ class SettingsActivity : Activity() {
 
         internal val DARK_SWATCH_COLORS = intArrayOf(
             0xFF000000.toInt(),
-            EmojiSettings.DEFAULT_EMOJI_ABC_COLOR,
+            0xFF202124.toInt(),
             0xFF2D2F33.toInt(),
             0xFF3C4043.toInt(),
             0xFF5F6368.toInt()
@@ -196,10 +197,10 @@ class SettingsActivity : Activity() {
             setBackgroundColor(uiColor(R.color.kb_background))
             isFillViewport = true
             clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(MATCH, 0, 1f)
         }
         pages = SettingsPages(this, scroll)
         scroll.addView(createPages())
+        val (openTest, testBar) = createTestField()
         val root = column {
             isFocusable = true
             isFocusableInTouchMode = true
@@ -208,8 +209,11 @@ class SettingsActivity : Activity() {
             defaultFocusHighlightEnabled = false
             setBackgroundColor(uiColor(R.color.kb_background))
             padForSystemBarsAndKeyboard()
-            addView(scroll)
-            addView(createTestFooter())
+            addView(FrameLayout(context).apply {
+                addView(scroll)
+                addView(openTest, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(testBar)
         }
         setContentView(root)
         KiboPrefs.registerChangeListener(this, previewRefresher)
@@ -248,7 +252,8 @@ class SettingsActivity : Activity() {
 
     /** The home page: its header and what lists the pages, which come below it as they are opened. */
     private fun createPages() = column {
-        setPadding(dp(16), dp(12), dp(16), dp(16))
+        // The last row can be scrolled clear of the button over the page.
+        setPadding(dp(16), dp(12), dp(16), dp(88))
         versionSign = addTitle(this)
         setupCard = column { layoutParams = fullWidth().apply { bottomMargin = dp(12) } }
         addView(setupCard)

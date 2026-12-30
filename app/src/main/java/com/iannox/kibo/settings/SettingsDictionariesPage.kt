@@ -21,12 +21,12 @@ import com.iannox.kibo.ui.ifStillOpen
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.materialSwitch
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.smallButton
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
-import com.iannox.kibo.ui.subsectionTitle
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.words.ContactNames
@@ -69,7 +69,7 @@ internal fun SettingsActivity.createLanguagesCard(): SettingsCard {
             })
             addGroup(*PersonalWordsSection(this@createLanguagesCard).also { personalWords = it }.rows)
             addGroup(
-                subsectionTitle(getString(R.string.learned_words)),
+                rowTitle(getString(R.string.learned_words)),
                 subsectionSubtitle(getString(R.string.learned_words_desc)),
                 learned
             )

@@ -28,12 +28,12 @@ import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.searchField
 import com.iannox.kibo.ui.sectionHeading
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
-import com.iannox.kibo.ui.subsectionTitle
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
@@ -99,7 +99,7 @@ private fun SettingsActivity.createSetupStep(number: Int, title: Int, subtitle: 
     })
     addView(column {
         layoutParams = stretched()
-        addView(subsectionTitle(getString(title)))
+        addView(rowTitle(getString(title)))
         addView(subsectionSubtitle(getString(if (done) R.string.done else subtitle)).apply { setPadding(0, dp(2), 0, 0) })
     })
     if (done) {
@@ -163,14 +163,14 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
     val accent = uiColor(R.color.key_enter_bg)
     val ink = uiColor(R.color.key_text)
     contentDescription = getString(R.string.page_content_description, title, summary)
-    minimumHeight = dp(76)
-    setPadding(dp(16), dp(12), dp(12), dp(12))
+    minimumHeight = dp(64)
+    setPadding(dp(16), dp(8), dp(12), dp(8))
     addView(ImageView(context).apply {
         setImageResource(section.icon)
         imageTintList = ColorStateList.valueOf(accent)
         background = oval(withAlpha(accent, 0x26))
-        setPadding(dp(10), dp(10), dp(10), dp(10))
-        layoutParams = square(dp(44)).apply { marginEnd = dp(16) }
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        layoutParams = square(dp(40)).apply { marginEnd = dp(16) }
     })
     addView(column {
         layoutParams = stretched()
@@ -183,8 +183,11 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
     })
 }
 
-/** Always at the bottom: a field to try the keyboard in, and a button that empties it, or puts the keyboard away once it is empty. */
-internal fun SettingsActivity.createTestFooter(): View {
+/**
+ * A button over the page's corner, and what it opens under the page: a field to try the keyboard in, with a button that
+ * empties it, or puts all of it away once it is empty.
+ */
+internal fun SettingsActivity.createTestField(): Pair<View, View> {
     val ink = uiColor(R.color.key_text)
     val input = EditText(this).apply {
         hint = getString(R.string.test_kibo_here)
@@ -205,13 +208,9 @@ internal fun SettingsActivity.createTestFooter(): View {
         background = rippleBackground(24, uiColor(R.color.key_enter_bg))
         contentDescription = getString(R.string.clear)
         layoutParams = square(dp(48))
-        setOnClickListener {
-            if (input.text.isNotEmpty()) return@setOnClickListener input.setText("")
-            input.clearFocus()
-            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
-        }
     }
-    return row {
+    val bar = row {
+        isVisible = false
         // A 1dp line above the bar: the surface below shows through the layer's top inset.
         background = LayerDrawable(arrayOf(
             roundedBox(withAlpha(ink, 0x1F), 0),
@@ -223,4 +222,29 @@ internal fun SettingsActivity.createTestFooter(): View {
         addView(input)
         addView(clear)
     }
+    val open = ImageView(this).apply {
+        setImageResource(R.drawable.ic_set_keyboard)
+        imageTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_text))
+        scaleType = ImageView.ScaleType.CENTER
+        background = rippleBackground(28, uiColor(R.color.key_enter_bg))
+        contentDescription = getString(R.string.try_kibo)
+        elevation = dp(6).toFloat()
+    }
+    fun show(asked: Boolean) {
+        bar.isVisible = asked
+        open.isVisible = !asked
+    }
+    val keyboard = getSystemService(InputMethodManager::class.java)
+    open.setOnClickListener {
+        show(true)
+        input.requestFocus()
+        keyboard.showSoftInput(input, 0)
+    }
+    clear.setOnClickListener {
+        if (input.text.isNotEmpty()) return@setOnClickListener input.setText("")
+        input.clearFocus()
+        keyboard.hideSoftInputFromWindow(input.windowToken, 0)
+        show(false)
+    }
+    return open to bar
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -75,18 +76,24 @@ internal val PRESET_SWATCH_COLORS = intArrayOf(
     0xFF06B6D4.toInt()  // Cyan
 )
 
-/** The [presets] for a color [setting], and a button that opens the full picker. */
+/** The [presets] for a color [setting], after 0 if the theme may choose, and a button that opens the full picker. */
 internal fun Context.colorSwatches(
     dialogTitle: Int,
     setting: IntValue,
-    presets: IntArray = PRESET_SWATCH_COLORS
+    presets: IntArray = PRESET_SWATCH_COLORS,
+    orAsTheme: Boolean = false
 ): LinearLayout {
-    val swatches = presets.map { View(this) }
+    val colors = if (orAsTheme) intArrayOf(0) + presets else presets
+    val swatches = colors.map { View(this) }
+    if (orAsTheme) with(swatches[0]) {
+        contentDescription = getString(R.string.color_as_theme)
+        foreground = InsetDrawable(getDrawable(R.drawable.ic_set_palette)?.mutate()?.apply { setTint(uiColor(R.color.key_text)) }, dp(6))
+    }
 
     fun repaint() {
         val picked = setting.get(this)
-        for ((swatch, color) in swatches.zip(presets.asIterable())) {
-            swatch.background = oval(color).apply {
+        for ((swatch, color) in swatches.zip(colors.asIterable())) {
+            swatch.background = oval(if (color == 0) uiColor(R.color.key_action_bg) else color).apply {
                 if (color == picked) setStroke(dp(3), uiColor(R.color.key_text))
                 else setStroke(dp(1), uiColor(R.color.key_bg))
             }
@@ -101,7 +108,7 @@ internal fun Context.colorSwatches(
     repaint()
     return row {
         // Swatches share what the Custom button leaves, so large fonts never squeeze the button.
-        for ((swatch, color) in swatches.zip(presets.asIterable())) {
+        for ((swatch, color) in swatches.zip(colors.asIterable())) {
             swatch.setOnClickListener { pick(color) }
             addView(FrameLayout(context).apply {
                 layoutParams = stretched()

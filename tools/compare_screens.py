@@ -171,6 +171,10 @@ class Emulator:
         self.run("emu", "event", "send", *(f"3:{event[0]}:{event[1]}" if event else "0:0:0" for event in events))
 
 
+# The button of the field to try Kibo in, in the languages of its settings.
+TRY_KIBO = "Try Kibo", "Prova Kibo"
+
+
 class Walk:
     """One build going through the scenes. Keeps what it saw in [shots] and [texts], by scene and name."""
 
@@ -213,7 +217,10 @@ class Walk:
         """Shows the keyboard with these preferences, under a text field, and finds its keys."""
         self.launch(**prefs)
         if self.landscape not in self.field:
-            self.field[self.landscape] = self._center(self._text_field(self._nodes(keyboard=False)[0])["bounds"])
+            app = self._nodes(keyboard=False)[0]
+            # A button opens the field; up to 0.105.0 it was always there.
+            button = next((node for node in app if node["content-desc"] in TRY_KIBO), None)
+            self.field[self.landscape] = self._center((button or self._text_field(app))["bounds"])
         for _ in range(3):
             self._wait("dumpsys window | grep mCurrentFocus", f"{PACKAGE}/")
             self.tap(self.field[self.landscape])

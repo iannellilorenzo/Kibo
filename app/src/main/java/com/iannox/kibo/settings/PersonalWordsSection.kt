@@ -22,10 +22,10 @@ import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
-import com.iannox.kibo.ui.subsectionTitle
 import com.iannox.kibo.ui.textButton
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.uiColor
@@ -48,7 +48,7 @@ internal class PersonalWordsSection(private val activity: SettingsActivity) {
 
     /** Straight on the page and not in a view of their own, so the search can tell them apart. */
     val rows: Array<View> = arrayOf(
-        activity.subsectionTitle(activity.getString(R.string.personal_dictionary)),
+        activity.rowTitle(activity.getString(R.string.personal_dictionary)),
         activity.subsectionSubtitle(activity.getString(R.string.personal_dictionary_desc)),
         wordInput,
         activity.row {

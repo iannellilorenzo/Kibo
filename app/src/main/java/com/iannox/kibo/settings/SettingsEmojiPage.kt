@@ -75,7 +75,7 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
             addGroup(titledSection(R.string.emoji_category_color, categoryHint, categorySwatches, bottomDp = 4))
             addGroup(titledSection(
                 R.string.emoji_abc_key_color, R.string.emoji_abc_key_color_desc,
-                settingSwatches(R.string.emoji_abc_key_color, R.string.abc_key_color, EmojiSettings.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS),
+                settingSwatches(R.string.emoji_abc_key_color, R.string.abc_key_color, EmojiSettings.EMOJI_ABC_COLOR, DARK_SWATCH_COLORS, orAsTheme = true),
                 bottomDp = 4
             ))
         },

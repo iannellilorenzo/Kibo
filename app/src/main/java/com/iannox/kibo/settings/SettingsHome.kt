@@ -188,7 +188,7 @@ internal fun SettingsActivity.createTestFooter(): View {
         setTextColor(ink)
         setHintTextColor(withAlpha(ink, 0x99))
         textSize = 15f
-        maxLines = 2
+        maxLines = 5
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
         background = roundedBox(uiColor(R.color.kb_background), 24)

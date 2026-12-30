@@ -53,7 +53,8 @@ your finger really lands on each of them, upright, sideways, with one hand or fl
 It restores accents and apostrophes, separates words that ran together, and uses the sentence to
 choose between close candidates.
 
-You keep the last word. Corrections are underlined, and a Backspace brings back what you typed. Later on, tap the
+You keep the last word. Corrections are underlined, and what you typed stays in the suggestion bar until the next key:
+tap it, or press Backspace, and it is back. Later on, tap the
 word: a menu right there has what you typed, other words it may have been, and a way to add yours to the dictionary.
 If you prefer, the suggestion bar has them instead, or as well.
 If you keep refusing a correction, Kibo stops making it. If you like, the names in your contacts are
@@ -214,7 +215,8 @@ trail of a swipe: a line, a neon tube, dots or sparks, in one color or in all th
 particles, as light or as strong as you like.
 
 Adjust key radius, spacing, label size, row heights, accent color and glide trail, or move letters and
-symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode, a floating keyboard to drag where you want, a split
+symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode that brings the
+suggestions, the tools and the panels to your thumb along with the keys, a floating keyboard to drag where you want, a split
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, with the
 signs you choose beside the digits and a space that takes you straight back to the letters.
 

@@ -165,7 +165,7 @@ internal class WordWriter(
         val closedPair = autoPairs.stepOver(ic, text)
         val ch = text[0]
         when {
-            glided != null -> commitAfterGlidedWord(ic, glided, text)
+            glided != null -> commitAfterGlidedWord(ic, glided, text, closedPair)
             text == " " -> commitSpace(ic)
             softSpaces.punctuate(ic, ch) -> suggestions.reset()
             ch in TextScan.WORD_END_PUNCTUATION && endings.end(text) -> {}
@@ -173,12 +173,19 @@ internal class WordWriter(
                 if (justCorrected && Character.isLetterOrDigit(codePoint) && corrections.lastSeparator != " ") {
                     revertLastAutoCorrection(ic, keepSeparator = true)
                 }
-                if (closedPair || !autoPairs.open(ic, text, WritingSettings.getAutoPairs(context))) ic.commitText(text, 1)
+                if (closedPair || !openPair(ic, text)) ic.commitText(text, 1)
                 // An apostrophe continues the word ("l'" -> "l'ho") and keeps its taps.
                 val hasSuggestions = Character.isLetter(codePoint) || ch in TextScan.APOSTROPHES || Sums.mayEndWith(ch)
                 if (hasSuggestions) suggestions.sync() else suggestions.reset()
             }
         }
+    }
+
+    /** With both signs written, what comes next are the words between them. */
+    private fun openPair(ic: InputConnection, text: String): Boolean {
+        if (!autoPairs.open(ic, text, WritingSettings.getAutoPairs(context))) return false
+        if (WritingSettings.PAIR_TO_LETTERS.get(context)) keys()?.backToLetters()
+        return true
     }
 
     private fun deleteBack(ic: InputConnection, glided: GlidedWord.Glide?, justCorrected: Boolean): Boolean {
@@ -246,10 +253,11 @@ internal class WordWriter(
      * space, unless the user writes those, Space writes just the space (the glide already picked the
      * word: nothing to correct), and punctuation sticks to the word.
      */
-    private fun commitAfterGlidedWord(ic: InputConnection, glided: GlidedWord.Glide, text: String) {
-        val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0)) && WritingSettings.SPACE_AROUND_GLIDE.get(context)
-        ic.commitText(if (startsNextWord) " $text" else text, 1)
-        if (Character.isLetterOrDigit(text.codePointAt(0))) {
+    private fun commitAfterGlidedWord(ic: InputConnection, glided: GlidedWord.Glide, text: String, closedPair: Boolean) {
+        val startsNextWord = Character.isLetterOrDigit(text.codePointAt(0))
+        val needsSpace = startsNextWord && WritingSettings.SPACE_AROUND_GLIDE.get(context)
+        if (closedPair || !openPair(ic, text)) ic.commitText(if (needsSpace) " $text" else text, 1)
+        if (startsNextWord) {
             suggestions.refresh()
         } else {
             suggestions.reset()

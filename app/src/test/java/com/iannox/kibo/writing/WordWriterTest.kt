@@ -128,6 +128,10 @@ class WordWriterTest {
         override fun getTapCoordsForWordLength(wordLen: Int) = FloatArray(wordLen) to FloatArray(wordLen)
         override fun clearLetterTaps() = Unit
         override fun updateShiftVisuals() = Unit
+        var timesBackToLetters = 0
+        override fun backToLetters() {
+            timesBackToLetters++
+        }
     }
 
     @Before
@@ -606,6 +610,45 @@ class WordWriterTest {
         openField(field = WritingField.of(InputType.TYPE_CLASS_TEXT, 0, Incognito.ON.get(context)))
         type("teh ")
         assertEquals(setOf("the"), learned())
+    }
+
+    @Test
+    fun onlyAWholePairBringsTheLettersBack() {
+        type("(")
+        shows("(|)")
+        assertEquals(1, bar.timesBackToLetters)
+        type(")")
+        shows("()|")
+        openField("|ciao")
+        type("(")
+        shows("(|ciao")
+        type("<")
+        assertEquals("a sign alone stays on its page", 1, bar.timesBackToLetters)
+        openField()
+        glide("ciao")
+        type("(")
+        shows("ciao(|)")
+        assertEquals("after a swipe too", 2, bar.timesBackToLetters)
+        set("pair_to_letters", false)
+        type("[")
+        assertEquals(2, bar.timesBackToLetters)
+    }
+
+    @Test
+    fun aSwipeGoesRightAgainstAnOpeningQuote() {
+        FakePreferences.edit().putString("auto_pairs", "\"").apply()
+        type("\"")
+        shows("\"|\"")
+        glide("ciao")
+        shows("\"ciao|\"")
+        type("\"")
+        glide("a")
+        shows("\"ciao\" a|")
+        openField()
+        type("\"")
+        glide("po'")
+        type("\"")
+        shows("\"po'\"|")
     }
 
     @Test

@@ -84,6 +84,9 @@ interface TypedKeys {
     fun getTapCoordsForWordLength(wordLen: Int): Pair<FloatArray, FloatArray>
     fun clearLetterTaps()
     fun updateShiftVisuals()
+
+    /** From the symbols or the numpad opened over the letters: a field for numbers keeps its own. */
+    fun backToLetters()
 }
 
 /**

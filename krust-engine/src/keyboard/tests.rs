@@ -212,6 +212,18 @@ fn space_in_symbols_goes_back_to_letters() {
 }
 
 #[test]
+fn only_symbols_give_way_to_the_letters() {
+    let mut kb = keyboard();
+    assert!(!kb.leave_symbols());
+    tap(&mut kb, KEY_TO_SYMBOLS, 0);
+    assert!(kb.leave_symbols());
+    assert_eq!(kb.layout_mode, LAYOUT_LETTERS);
+    kb.start_editing("", 2, 0);
+    assert!(!kb.leave_symbols());
+    assert_eq!(kb.layout_mode, LAYOUT_NUMPAD);
+}
+
+#[test]
 fn a_long_press_drops_the_letter_waiting_for_the_finger() {
     let mut kb = keyboard();
     kb.pointer_down(0, key_x('a' as i32), 20.0, 0);

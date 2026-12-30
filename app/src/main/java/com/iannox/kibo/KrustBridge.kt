@@ -119,6 +119,9 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external override fun getShiftState(): Int
     external override fun setAutoShift(capitalize: Boolean): Boolean
     external override fun getImeAction(): Int
+
+    /** Leaves the symbols for the letters; false on any other page. */
+    external fun leaveSymbols(): Boolean
     external fun nativeUpdateKeyGeometry(chars: String, xs: FloatArray, ys: FloatArray)
     external fun nativePredictWord(
         typedWord: String,

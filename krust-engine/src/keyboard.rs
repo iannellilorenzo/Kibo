@@ -561,6 +561,16 @@ impl KeyboardState {
         }
     }
 
+    /// The letters take the place of the symbols. Returns whether those were on show: a numeric
+    /// field keeps its numpad.
+    pub(crate) fn leave_symbols(&mut self) -> bool {
+        let on_symbols = matches!(self.layout_mode, LAYOUT_SYMBOLS | LAYOUT_SYMBOLS_ALT);
+        if on_symbols {
+            self.layout_mode = LAYOUT_LETTERS;
+        }
+        on_symbols
+    }
+
     fn drop_pending(&mut self, pointer_id: i32) {
         self.pending.take_if(|p| p.pointer_id == pointer_id);
     }

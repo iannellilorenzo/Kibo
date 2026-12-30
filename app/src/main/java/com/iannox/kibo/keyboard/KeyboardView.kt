@@ -217,6 +217,13 @@ class KeyboardView internal constructor(
         override fun historicalTime(index: Int) = event.getHistoricalEventTime(index)
     }
 
+    override fun backToLetters() {
+        val leftSymbols = KrustBridge.leaveSymbols()
+        if (!leftSymbols && !pages.numpadHeld) return
+        pages.numpadHeld = false
+        renderSoon()
+    }
+
     private fun openNumpad() {
         pages.numpadHeld = true
         triggerHaptic(HapticFeedbackConstants.LONG_PRESS)

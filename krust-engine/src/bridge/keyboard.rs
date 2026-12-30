@@ -145,6 +145,18 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getLayoutMode(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_leaveSymbols(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    if state().leave_symbols() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_iannox_kibo_KrustBridge_getShiftState(
     _env: JNIEnv,
     _class: JClass,

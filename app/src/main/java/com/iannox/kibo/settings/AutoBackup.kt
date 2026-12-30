@@ -144,7 +144,7 @@ internal object AutoBackup {
         val key = key(context)
         val backup = SettingsBackup.export(context, choices(context))
         return keep(context, folder, now, BackupKind.SETTINGS, BackupSettings.AUTO_BACKUP_COPIES.get(context), printOf(backup + key?.stored())) {
-            it.write((if (key == null) backup else BackupLock.lock(backup, key)).toByteArray())
+            if (key == null) it.write(backup.toByteArray()) else BackupLock.lock(backup, key).writeTo(it)
         }
     }
 

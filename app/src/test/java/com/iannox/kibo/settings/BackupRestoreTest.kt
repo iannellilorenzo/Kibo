@@ -37,6 +37,7 @@ import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
 import java.io.File
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.io.RandomAccessFile
 import java.util.Base64
 import org.json.JSONObject
@@ -98,6 +99,8 @@ class BackupRestoreTest {
     private fun export() = SettingsBackup.export(context, Part.entries.toSet())
 
     private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning) { "bad" !in String(it) }
+
+    private fun locked(backup: String, key: BackupLock.Key) = ByteArrayOutputStream().also { BackupLock.lock(backup, key).writeTo(it) }.toString()
 
     private fun importDictionary(name: String, content: ByteArray, languages: Set<String> = setOf("IT")) =
         ImportedDictionaries.import(context, content, name, languages, dictionaries)!!
@@ -508,10 +511,10 @@ class BackupRestoreTest {
         ClipboardHistory.chooseForBackup(context, setOf(pin("the password")))
         val backup = export()
         assertNull("not locked", BackupLock.of(backup))
-        val locked = BackupLock.lock(backup, BackupLock.Key.of("perché no? 🔑"))
+        val locked = locked(backup, BackupLock.Key.of("perché no? 🔑"))
         for (left in listOf("the password", "values", "clips")) assertFalse(left, left in locked)
         assertNull("no older Kibo takes it for one of its own", import(locked))
-        assertNotEquals("never the same twice", locked, BackupLock.lock(backup, BackupLock.Key.of("perché no? 🔑")))
+        assertNotEquals("never the same twice", locked, locked(backup, BackupLock.Key.of("perché no? 🔑")))
         val lock = BackupLock.of(locked)!!
         assertNull(lock.open("perche no? 🔑"))
         assertNull(lock.open(""))

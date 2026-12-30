@@ -1,6 +1,8 @@
 package com.iannox.kibo.settings
 
 import com.iannox.kibo.ui.orNull
+import java.io.FilterOutputStream
+import java.io.OutputStream
 import java.text.Normalizer
 import java.util.Base64
 import javax.crypto.Cipher
@@ -24,6 +26,21 @@ internal class BackupLock private constructor(private val salt: ByteArray, priva
             init(Cipher.DECRYPT_MODE, key.secret, GCMParameterSpec(TAG_BITS, nonce))
             doFinal(sealed).toString(Charsets.UTF_8)
         }
+    }
+
+    /** The data goes straight to [output]: as a text it would take the memory of the whole backup twice more. */
+    fun writeTo(output: OutputStream) {
+        val head = JSONObject()
+            .put("format", FORMAT).put("version", 1)
+            .put("rounds", rounds).put("salt", text(salt)).put("nonce", text(nonce))
+            .toString(2).removeSuffix("\n}")
+        output.write("$head,\n  \"data\": \"".toByteArray())
+        // Closed only to have it write the last characters.
+        Base64.getEncoder().wrap(object : FilterOutputStream(output) {
+            override fun write(from: ByteArray, at: Int, length: Int) = out.write(from, at, length)
+            override fun close() = Unit
+        }).use { it.write(sealed) }
+        output.write("\"\n}".toByteArray())
     }
 
     /** What a password comes to. Backups made with nobody there to write it need this, which does not tell it. */
@@ -64,16 +81,13 @@ internal class BackupLock private constructor(private val salt: ByteArray, priva
         private fun bytes(text: String) = Base64.getDecoder().decode(text)
 
         /** Not for the main thread. */
-        fun lock(backup: String, key: Key): String {
+        fun lock(backup: String, key: Key): BackupLock {
             val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key.secret) }
             val sealed = cipher.doFinal(backup.toByteArray())
-            return JSONObject()
-                .put("format", FORMAT).put("version", 1)
-                .put("rounds", key.rounds).put("salt", text(key.salt)).put("nonce", text(cipher.iv)).put("data", text(sealed))
-                .toString(2)
+            return BackupLock(key.salt, cipher.iv, key.rounds, sealed)
         }
 
-        /** Null if [file] is not one from [lock]. */
+        /** Null if [file] is not one from [writeTo]. */
         fun of(file: String): BackupLock? {
             val root = try {
                 JSONObject(file)

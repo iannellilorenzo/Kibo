@@ -146,7 +146,8 @@ private fun SettingsActivity.writeBackup(uri: Uri, password: String?) {
     val choices = backupChoices
     inBackground({
         val backup = SettingsBackup.export(this, choices)
-        val written = if (password == null) backup else BackupLock.lock(backup, BackupLock.Key.of(password))
-        contentResolver.openOutputStream(uri, OVERWRITE)?.use { it.write(written.toByteArray()) }
+        // Before the file is opened, which empties it.
+        val locked = password?.let { BackupLock.lock(backup, BackupLock.Key.of(it)) }
+        contentResolver.openOutputStream(uri, OVERWRITE)?.use { if (locked == null) it.write(backup.toByteArray()) else locked.writeTo(it) }
     }) { noticeSaved(it != null, getString(R.string.settings_exported)) }
 }

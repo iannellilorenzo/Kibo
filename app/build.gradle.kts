@@ -127,8 +127,6 @@ android {
         disable += "TrimLambda"
         // Kibo is published as an APK, with all its languages in it.
         disable += "AppBundleLocaleChanges"
-        // Kibo has no icon of its own yet, only the one Android Studio starts a project with.
-        disable += "MissingApplicationIcon"
         // Moving to a new phone by cable is left to Android, as it is without rules.
         disable += "DataExtractionRules"
     }

@@ -26,6 +26,7 @@
     </queries>
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Kibo">
@@ -36,10 +37,6 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             tools:targetApi="33">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- A theme someone shared. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -179,6 +176,200 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Kibo.OverApp" />
+
+        <!-- The icons to choose from, one enabled at a time: see AppIcon. Phones remember which by these names, so none can
+             be renamed or taken away: whoever uses it would be left with no icon to open Kibo from. -->
+        <activity-alias
+            android:name=".IconKibo"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconGlideK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_glide_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPrivateKey"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_private_key"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconThreeKeys"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_three_keys"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSwooshK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_swoosh_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconBlocksK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_blocks_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconAuroraK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_aurora_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconRibbonK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_ribbon_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconGlassK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_glass_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconBronzeK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_bronze_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNeonOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_neon_orbit"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconForgeK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_forge_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconVaultK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_vault_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconCircuitK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_circuit_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPixelK"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_pixel_k"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconCrab"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/icon_crab"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Apart from the screens they open, to be turned off in the settings. -->
         <activity-alias

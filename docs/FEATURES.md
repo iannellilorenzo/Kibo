@@ -192,6 +192,9 @@ suggestions, the tools and the panels to your thumb along with the keys, a float
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, with the
 signs you choose beside the digits and a space next to the 0 that takes you straight back to the letters.
 
+Kibo's own icon is yours to pick too, out of sixteen: from a plain key with a sprout to a crab with a keyboard on its head.
+They follow the shape and, if you use them, the themed colors of your phone.
+
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back

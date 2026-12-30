@@ -79,7 +79,7 @@
     <string name="stats_clear">Azzera le statistiche</string>
     <string name="stats_clear_message">Kibo ricomincia a contare da zero.</string>
     <string name="page_preferences">Preferenze</string>
-    <string name="page_preferences_summary">Lingua dell\'app, incognito</string>
+    <string name="page_preferences_summary">Lingua e icona dell\'app, incognito</string>
     <string name="page_changed">Impostazioni modificate</string>
     <string name="page_changed_summary">Solo quello che hai cambiato</string>
     <string name="changed_none">È tutto come in origine</string>
@@ -102,6 +102,8 @@
     <string name="app_language">Lingua dell\'app</string>
     <string name="app_language_desc">Per queste schermate e per i pulsanti e i messaggi della tastiera. Sistema segue il telefono. Le lingue in cui scrivi non cambiano</string>
     <string name="app_language_system">Sistema</string>
+    <string name="app_icon">Icona dell\'app</string>
+    <string name="app_icon_desc">Quella che Kibo ha tra le tue app. Se dopo un cambio sparisce dalla schermata Home, rimettila dall\'elenco delle app</string>
     <string name="backup_title">Backup e ripristino</string>
     <string name="backup_settings">Impostazioni</string>
     <string name="recent_color">Colore recente %1$s</string>

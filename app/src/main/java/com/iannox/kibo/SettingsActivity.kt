@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -291,6 +292,17 @@ class SettingsActivity : Activity() {
         askPhotoAccess(intent)
         openThemeFile(intent)
         if (intent.hasExtra(EXTRA_PAGE)) pages.open(intent.getIntExtra(EXTRA_PAGE, 0))
+    }
+
+    /** Closes the settings and opens them from another of Kibo's [icons][icon], on the same page. */
+    internal fun startAgainFrom(icon: ComponentName) {
+        // A task of its own: Android closes the whole of one that has anything from an icon no longer there.
+        startActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(icon)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                .putExtra(EXTRA_PAGE, pages.openTitle)
+        )
+        finishAndRemoveTask()
     }
 
     private fun askPhotoAccess(intent: Intent) {

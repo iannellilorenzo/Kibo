@@ -3,13 +3,12 @@ package com.iannox.kibo.clipboard
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.iannox.kibo.R
-import com.iannox.kibo.keyboard.KeySpec.Companion.STYLE_ENTER
-import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.panels.onTap
-import com.iannox.kibo.panels.tapTo
+import com.iannox.kibo.panels.panelBar
 import com.iannox.kibo.ui.CardDrag
 import com.iannox.kibo.ui.CardGestures
 import com.iannox.kibo.ui.MATCH
@@ -21,10 +20,9 @@ import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.shrinkToFit
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
-import com.iannox.kibo.ui.wrapped
 
-/** What is over the list of the clipboard panel: the folders and its tools, or what to do with the clips picked so far. */
-internal class ClipPanelTop(private val host: PanelHost, private val look: ClipLook, private val actions: Actions) {
+/** What is around the list of the clipboard panel: the folders under it, as in the other panels, or what to do with the clips picked so far over it. */
+internal class ClipPanelBars(private val host: PanelHost, private val look: ClipLook, private val actions: Actions) {
     interface Actions {
         fun search()
         /** To do something with several clips together; or not any more. */
@@ -46,25 +44,22 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
     private val palette get() = host.palette
     private fun dp(value: Int) = context.dp(value)
 
-    val view = context.column()
+    val top = context.column()
+    val bottom = FrameLayout(context)
 
     /** For the [folder] on show, of the [folders] there are. */
     fun showFolders(folder: Int, folders: List<ClipFolder>) {
-        view.removeAllViews()
-        view.addView(context.row {
-            addView(createTabs(folder, folders), stretched(MATCH).apply { marginEnd = dp(4) })
-            addView(look.icon(R.drawable.ic_key_enter_search, R.string.search_clipboard, actions::search), square(dp(34)).apply { marginEnd = dp(4) })
-            addView(look.button("ABC", STYLE_ENTER, 12f, 12) {
-                host.tapTo(Panel.NONE)
-            }.apply { contentDescription = context.getString(R.string.letters) }, wrapped(dp(34)))
-        }, fullWidth(dp(34)).apply { bottomMargin = dp(4) })
+        top.removeAllViews()
+        bottom.removeAllViews()
+        bottom.addView(host.panelBar(createTabs(folder, folders), R.string.search_clipboard, actions::search, deletes = false), FrameLayout.LayoutParams(MATCH, dp(44)))
     }
 
     /** For those picked; [choosesFolder] while it is asked which of the [folders] they go to. */
     fun showPicking(picking: ClipPicking, folders: List<ClipFolder>, choosesFolder: Boolean) {
-        view.removeAllViews()
+        bottom.removeAllViews()
+        top.removeAllViews()
         val count = picking.ids.size
-        view.addView(context.row {
+        top.addView(context.row {
             addView(look.icon(R.drawable.ic_set_close, R.string.cancel) { actions.pick(several = false) }, square(dp(34)).apply { marginEnd = dp(4) })
             addView(look.boldText(
                 if (count == 0) context.getString(R.string.clip_pick_several_desc) else context.resources.getQuantityString(R.plurals.clips_picked, count, count), 13f
@@ -74,7 +69,7 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
                 setTextColor(palette.barText)
             }, stretched(MATCH))
         }, fullWidth(dp(34)).apply { bottomMargin = dp(4) })
-        view.addView(if (choosesFolder) createPlaces(picking, folders) else createPickedTools(picking), fullWidth(dp(if (choosesFolder) 34 else 44)).apply { bottomMargin = dp(4) })
+        top.addView(if (choosesFolder) createPlaces(picking, folders) else createPickedTools(picking), fullWidth(dp(if (choosesFolder) 34 else 44)).apply { bottomMargin = dp(4) })
     }
 
     private fun createPickedTools(picking: ClipPicking) = context.row {
@@ -110,7 +105,7 @@ internal class ClipPanelTop(private val host: PanelHost, private val look: ClipL
         val drag = CardDrag(strip.getChildAt(0) as LinearLayout, across = true) { order ->
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             // Posted: the tab let go still has to see its finger leave.
-            view.post { actions.arrangeFolders(order) }
+            top.post { actions.arrangeFolders(order) }
         }
         for ((folder, tab) in folders.zip(names)) {
             if (folders.size > 1) drag.add(folder.id, tab)

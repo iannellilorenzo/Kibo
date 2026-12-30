@@ -48,7 +48,7 @@ import com.iannox.kibo.ui.wrapped
 internal class ClipboardPanel(
     private val host: PanelHost,
     private val store: ClipStore
-) : ClipPanelTop.Actions, ClipCardMenu.Actions {
+) : ClipPanelBars.Actions, ClipCardMenu.Actions {
     private val context = host.view.context
     private val palette get() = host.palette
     private val handler = Handler(Looper.getMainLooper())
@@ -86,7 +86,7 @@ internal class ClipboardPanel(
         added++
     }
 
-    private var top: ClipPanelTop? = null
+    private var bars: ClipPanelBars? = null
     private var notice: ClipPanelNotice? = null
     /** Null while the panel is closed. */
     private var folder: Int? = null
@@ -154,32 +154,32 @@ internal class ClipboardPanel(
         stopTicker()
         toCome.clear()
         list = null
-        top = null
+        bars = null
         notice = null
     }
 
     fun build(totalHeightPx: Int): View {
         val clips = context.column()
-        val top = ClipPanelTop(host, look, this)
+        val bars = ClipPanelBars(host, look, this)
         val notice = ClipPanelNotice(host, look)
         list = clips
-        this.top = top
+        this.bars = bars
         this.notice = notice
         folders = ClipFolders.all(context)
         if (folder == null) folder = ClipFolders.first(context)
-        showTop()
+        showBars()
         showNotice()
         populate(clips)
         stopTicker()
         handler.postDelayed(expiryTicker, TICK_MS)
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(top.view)
+            addView(bars.top, fullWidth().apply { setMargins(dp(4), dp(4), dp(4), 0) })
             addView(FrameLayout(context).apply {
                 addView(scrollerOf(clips), FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(notice.view, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            addView(bars.bottom, fullWidth())
         }
     }
 
@@ -190,9 +190,9 @@ internal class ClipboardPanel(
         clips.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> content.showPicturesNear(this) }
     }
 
-    private fun showTop() {
-        val top = top ?: return
-        picking?.let { top.showPicking(it, folders, choosesFolder) } ?: top.showFolders(folder ?: ClipFolders.NONE, folders)
+    private fun showBars() {
+        val bars = bars ?: return
+        picking?.let { bars.showPicking(it, folders, choosesFolder) } ?: bars.showFolders(folder ?: ClipFolders.NONE, folders)
     }
 
     private fun showNotice() {
@@ -219,14 +219,14 @@ internal class ClipboardPanel(
         asked = null
         choosesFolder = false
         picking = if (several) ClipPicking() else null
-        showTop()
+        showBars()
         showNotice()
         refresh()
     }
 
     override fun chooseFolder(on: Boolean) {
         choosesFolder = on
-        showTop()
+        showBars()
     }
 
     /** Does [change] to the clips picked, and is done with them. */
@@ -290,7 +290,7 @@ internal class ClipboardPanel(
         ClipFolders.onOpened(context, folder)
         added = 0
         (list?.parent as? ScrollView)?.scrollTo(0, 0)
-        showTop()
+        showBars()
         refresh()
     }
 
@@ -322,7 +322,7 @@ internal class ClipboardPanel(
         if (now != folders) {
             folders = now
             if (folder != null && now.none { it.id == folder }) folder = ClipFolders.NONE
-            showTop()
+            showBars()
         }
         populate(list)
     }
@@ -376,7 +376,7 @@ internal class ClipboardPanel(
         shown = all
         picking?.let {
             it.keepOnly(all)
-            showTop()
+            showBars()
         }
         val entries = all.filter { folderOf(it) == inFolder }
         val moves = picking == null && ClipboardSettings.CLIP_DRAG.get(context) && entries.count { it.pinned } > 1

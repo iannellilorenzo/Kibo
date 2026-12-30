@@ -44,7 +44,7 @@ words around it. When the next word leaves no doubt that a swipe was misread, it
 until the next key, one tap away. Refuse a correction a few times, and Kibo stops making it.
 
 **Several languages at once.** Italian and English are built in, with more than 160,000 words each. Spanish, German and French
-have their layouts, and take a dictionary you import. Mix languages in one message, and Kibo follows.
+have dictionaries to download beside the app. Mix languages in one message, and Kibo follows.
 
 **A bar that helps.** Dates, conversions, time zones, sums, alarms and timers are worked out as you write them.
 
@@ -119,7 +119,7 @@ cd krust-engine && cargo test --lib # Rust tests
 ```
 
 The app is in `app/src/main/java/com/iannox/kibo/`, with a package for each area, the engine in `krust-engine/src/`, and the
-scripts that build the vocabularies in `tools/`.
+scripts that build the vocabularies and the `dictionaries/` in `tools/`.
 
 ## License
 
@@ -127,7 +127,7 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
 
 - emoji order, names and keywords from Unicode and its CLDR project, under the
   [Unicode License](LICENSES/Unicode-3.0.txt);
-- built-in words from the word lists of the Android Open Source Project, under the
+- built-in and downloadable words from the word lists of the Android Open Source Project, under the
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
 - everyday words those lists lack, their weight, which words go together and which come next, estimated from the sentences of
   [Tatoeba](https://tatoeba.org), under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);

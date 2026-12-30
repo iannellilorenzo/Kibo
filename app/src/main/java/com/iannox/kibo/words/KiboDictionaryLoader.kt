@@ -42,6 +42,9 @@ object KiboDictionaryLoader {
     /** Words one imported dictionary must hold for its languages to do without [COMMON_WORDS]: a short list only adds to them. */
     private const val FULL_DICTIONARY_WORDS = 10_000
 
+    /** What the engine answers for a file it cannot read. */
+    private const val UNREADABLE = -1
+
     private val initialLoaded = AtomicBoolean(false)
     private val loaderExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "kibo-dict-loader").apply { isDaemon = true }
@@ -160,12 +163,12 @@ object KiboDictionaryLoader {
                 return true
             }
             val langMask = Languages.mask(dict.languages)
-            val words = if (dict.isBinaryDict) {
-                engine.safeMergeBinaryDictionary(bytes, langMask).also {
+            val words = when {
+                dict.isKiboDictionary -> KiboDictionary.read(bytes)?.let { merge(it, langMask) } ?: UNREADABLE
+                dict.isBinaryDict -> engine.safeMergeBinaryDictionary(bytes, langMask).also {
                     ImportedDictionaries.setWordCount(context, dict.id, it.coerceAtLeast(0))
                 }
-            } else {
-                engine.safeMergeDictionary(decodeText(bytes), langMask)
+                else -> engine.safeMergeDictionary(decodeText(bytes), langMask)
             }
             if (words < 0) {
                 Log.w(TAG, "${dict.fileName} could not be loaded: $words")
@@ -174,6 +177,14 @@ object KiboDictionaryLoader {
                 covered = covered or langMask
             }
             return words != KrustBridge.LOAD_LOST
+        }
+
+        private fun merge(dict: KiboDictionary, langMask: Int): Int {
+            val words = engine.safeMergeVocabulary(dict.words, langMask)
+            if (words < 0) return words
+            val pairs = engine.safeMergePairs(dict.pairs, langMask)
+            if (pairs < 0) return pairs
+            return engine.safeMergeNextWords(dict.nextWords, langMask)
         }
     }
 

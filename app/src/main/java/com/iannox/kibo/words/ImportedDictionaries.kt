@@ -20,6 +20,8 @@ data class ImportedDictionary(
     val enabled: Boolean,
     val languages: Set<String> = Languages.ALL
 ) {
+    /** One of the [KiboDictionary] files. */
+    val isKiboDictionary: Boolean get() = fileName.endsWith(".${KiboDictionary.EXTENSION}")
     val isBinaryDict: Boolean get() = fileName.endsWith(".dict", ignoreCase = true) || wordCount < 0
 }
 
@@ -94,7 +96,10 @@ object ImportedDictionaries {
                 (b0 == 0x78 && b1 == 0xB1)
     }
 
-    /** Keeps a copy of a dictionary file; null if it holds no words. Off the main thread: it may be large. */
+    /**
+     * Keeps a copy of a dictionary file; null if it holds no words. Off the main thread: it may be large.
+     * A [KiboDictionary] is for its own language, and takes the place of the one there was.
+     */
     fun import(
         context: Context,
         rawBytes: ByteArray,
@@ -102,28 +107,42 @@ object ImportedDictionaries {
         languages: Set<String>,
         engine: DictionaryEngine = KrustBridge
     ): ImportedDictionary? = orNull {
-        val binary = isBinaryLatinImeDict(displayName, rawBytes)
-        val (content, words) = if (binary) {
-            rawBytes to engine.safeCountBinaryDictionary(rawBytes)
-        } else {
-            val lines = KiboDictionaryLoader.wordLines(KiboDictionaryLoader.decodeText(rawBytes)).toList()
-            lines.joinToString("\n", postfix = "\n").toByteArray() to lines.size
+        val kibo = KiboDictionary.read(rawBytes)
+        // Half a download, or any other zip: read as text, it would be a list of noise.
+        if (kibo == null && KiboDictionary.isZip(rawBytes)) return null
+        val binary = kibo == null && isBinaryLatinImeDict(displayName, rawBytes)
+        val (content, words) = when {
+            kibo != null -> rawBytes to KiboDictionaryLoader.wordLines(String(kibo.words)).count()
+            binary -> rawBytes to engine.safeCountBinaryDictionary(rawBytes)
+            else -> {
+                val lines = KiboDictionaryLoader.wordLines(KiboDictionaryLoader.decodeText(rawBytes)).toList()
+                lines.joinToString("\n", postfix = "\n").toByteArray() to lines.size
+            }
         }
         if (words <= 0) {
             null
         } else {
             // Unique even for several imports in the same millisecond, as a settings restore does.
             val id = nextId().toString()
+            val extension = when {
+                kibo != null -> KiboDictionary.EXTENSION
+                binary -> "dict"
+                else -> "txt"
+            }
             val entry = ImportedDictionary(
                 id = id,
                 displayName = cleanEntryField(displayName).ifEmpty { "Dictionary $id" },
-                fileName = "dict_$id." + if (binary) "dict" else "txt",
+                fileName = "dict_$id.$extension",
                 wordCount = words,
                 enabled = true,
-                languages = languages.ifEmpty { Languages.ALL }
+                languages = kibo?.let { setOf(it.language) } ?: languages.ifEmpty { Languages.ALL }
             )
             File(dir(context), entry.fileName).writeBytes(content)
-            synchronized(KiboPrefs) { save(context, list(context) + entry) }
+            synchronized(KiboPrefs) {
+                val (replaced, others) = list(context).partition { kibo != null && it.isKiboDictionary && it.languages == entry.languages }
+                save(context, others + entry)
+                replaced.forEach { File(dir(context), it.fileName).delete() }
+            }
             entry
         }
     }

@@ -41,34 +41,33 @@ def sentences(path):
             yield line.rstrip("\n").split("\t")[-1].replace("’", "'")
 
 
-def runs_of_words(sentence):
-    """The words with nothing but spaces between them, in lowercase; names are None."""
+def runs_of_words(sentence, nouns=()):
+    """The words with nothing but spaces between them, in lowercase; names, all with a capital but the [nouns], are None."""
     run, end, first = [], None, True
     for match in WORD.finditer(sentence):
         if end is not None and sentence[end:match.start()].strip(" "):
             yield run
             run = []
         word = match[0]
-        run.append(word.lower() if first or word.islower() or word == "I" or word.startswith("I'") else None)
+        run.append(word.lower() if first or word.islower() or word in nouns or word == "I" or word.startswith("I'") else None)
         end, first = match.end(), False
     yield run
 
 
 def elisions_apart(run):
-    """The same words with what Italian shortens before a vowel on its own: "dell'acqua" is "dell'" and "acqua"."""
+    """The same words with what Italian and French shorten before a vowel on its own: "dell'acqua" is "dell'" and "acqua"."""
     apart = []
     for word in run:
         apart += re.findall(r"[^']+'?", word) if word else [word]
     return apart
 
 
-def main():
-    language, path = sys.argv[1:3]
-    target = Path(sys.argv[3]) if len(sys.argv) > 3 else ASSETS / f"pairs_{language}.tsv"
+def pair_lines(language, texts, nouns=()):
+    """The file for those sentences, line by line."""
     contexts = defaultdict(set)
-    for sentence in set(sentences(path)):
-        runs = list(runs_of_words(sentence))
-        if language == "it":
+    for sentence in texts:
+        runs = list(runs_of_words(sentence, nouns))
+        if language in ("it", "fr"):
             runs += [elisions_apart(run) for run in runs]
         for run in runs:
             for before, prev, word, after in zip([""] + run, run, run[1:], run[2:] + [""]):
@@ -97,8 +96,15 @@ def main():
     lines = ["# Words that go together, from the sentences of tatoeba.org (CC BY 2.0). Made by tools/build_pairs.py"]
     for prev in sorted(lists):
         lines.append(prev + "\t" + " ".join(f"{word} {lift}" for lift, word in sorted(lists[prev], reverse=True)))
+    return lines
+
+
+def main():
+    language, path = sys.argv[1:3]
+    target = Path(sys.argv[3]) if len(sys.argv) > 3 else ASSETS / f"pairs_{language}.tsv"
+    lines = pair_lines(language, set(sentences(path)))
     target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{target.name}: {min(len(kept), PAIRS_KEPT)} of {len(kept)} pairs, {target.stat().st_size // 1024} KB")
+    print(f"{target.name}: {len(lines) - 1} words, {target.stat().st_size // 1024} KB")
 
 
 if __name__ == "__main__":

@@ -3,9 +3,13 @@ package com.iannox.kibo.words
 import com.iannox.kibo.DictionaryEngine
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.KrustBridge
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -184,6 +188,70 @@ class DictionaryLoadTest {
         load()
         assertEquals(emptyList<Pair<String, Int>>(), engine.pairs)
         assertEquals(emptyList<Pair<String, Int>>(), engine.nextWords)
+    }
+
+    private fun kiboDictionary(language: String, words: String, left: String? = null): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            val files = mapOf("LANGUAGE" to "$language\n", "words.tsv" to words, "pairs.tsv" to "pairs", "next.tsv" to "next", "LICENSE.txt" to "")
+            for ((name, text) in files - setOfNotNull(left)) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray())
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test
+    fun aDictionaryOfKibosBringsAllItHasForItsLanguage() {
+        val file = kiboDictionary("es", "# note\nhola\t9\nadiós\t8\n")
+        val dict = ImportedDictionaries.import(context, file, "download (1)", setOf("IT"), engine)!!
+        assertEquals(setOf("ES"), dict.languages)
+        assertEquals(2, dict.wordCount)
+        assertEquals(emptySet<String>(), load())
+        assertEquals(bundled + ("# note\nhola\t9\nadiós\t8\n" to 4) + common, engine.merged)
+        assertEquals("pairs" to 4, engine.pairs.first())
+        assertEquals("next" to 4, engine.nextWords.first())
+
+        engine.answers["pairs"] = KrustBridge.LOAD_LOST
+        assertEquals(setOf(dict.fileName), load())
+        assertEquals(bundled + common, engine.merged)
+    }
+
+    @Test
+    fun aNewerDictionaryOfKibosTakesThePlaceOfTheOldOne() {
+        val list = import("hola", setOf("ES"))
+        ImportedDictionaries.import(context, kiboDictionary("es", "hola\t9"), "Kibo", emptySet(), engine)
+        val german = ImportedDictionaries.import(context, kiboDictionary("de", "hallo\t9"), "Kibo", emptySet(), engine)!!
+        val newer = ImportedDictionaries.import(context, kiboDictionary("es", "hola\t9\nadiós\t8"), "Kibo", emptySet(), engine)!!
+        assertEquals(listOf(list, german, newer), ImportedDictionaries.list(context))
+        assertEquals(3, ImportedDictionaries.dir(context).list()!!.size)
+    }
+
+    @Test
+    fun anotherZipIsNoDictionaryOfKibos() {
+        assertNull(KiboDictionary.read(kiboDictionary("es", "hola\t9", left = "pairs.tsv")))
+        assertNull(KiboDictionary.read(kiboDictionary("xx", "hola\t9")))
+        assertNull(KiboDictionary.read("PK, a word".toByteArray()))
+        assertNull(KiboDictionary.read(ByteArray(0)))
+    }
+
+    @Test
+    fun halfADownloadIsNotImportedAsAListOfWords() {
+        val whole = kiboDictionary("es", "hola\t9")
+        assertNull(ImportedDictionaries.import(context, whole.copyOf(whole.size / 2), "kibo-spanish.kibodict", setOf("ES"), engine))
+        assertEquals(emptyList<ImportedDictionary>(), ImportedDictionaries.list(context))
+    }
+
+    /** What the app offers to download is in the repository, for the release to carry. */
+    @Test
+    fun everyDictionaryToDownloadIsThere() {
+        for (language in KiboDictionary.LANGUAGES) {
+            val file = File("../dictionaries", KiboDictionary.address(language).substringAfterLast('/'))
+            val dictionary = KiboDictionary.read(file.readBytes())!!
+            assertEquals(language, dictionary.language)
+            assertTrue(KiboDictionaryLoader.wordLines(String(dictionary.words)).count() > 190_000)
+        }
     }
 
     @Test

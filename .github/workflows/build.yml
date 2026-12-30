@@ -147,3 +147,4 @@ jobs:
           files: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
+            dictionaries/*.kibodict

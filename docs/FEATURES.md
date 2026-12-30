@@ -34,8 +34,10 @@ spell checker, with the same dictionaries in every app.
 ## Several languages at once
 
 Italian, English, Spanish, German and French, each with its own layout and accents. Italian and
-English come with a vocabulary of more than 160,000 words each; the others need an imported dictionary, either an
-AOSP `.dict` file or a plain word list.
+English come with a vocabulary of more than 160,000 words each. For the others there are
+[dictionaries made for Kibo](https://github.com/iannellilorenzo/Kibo/releases/latest), with more than 190,000 words each,
+which ones go together and which come next: the settings open the download in your browser, then you import the file. German
+nouns are suggested with their capital. You can also import an AOSP `.dict` file or a plain word list, for any language.
 
 If you mix languages, Kibo can suggest and correct in all of them without switching, following the
 one each sentence is in. It can also remember a language for each app.
@@ -61,7 +63,7 @@ one each sentence is in. It can also remember a language for each app.
 - **Trackpad:** hold the space bar and all the keys become a trackpad that moves the cursor in every direction, line by
   line too, as fast as you set. Tap with a second finger to select as you move.
 - **Find and replace:** look for a word in what you are writing and change it everywhere, with the capitals of each place
-  kept, as a single step to undo.
+  kept, as a single step to undo. Regular expressions work too, with the groups they find at hand in the replacement.
 - **QR codes:** turn a link, a text or a Wi-Fi network into a code and send it as a picture, or keep it among your
   stickers. Kibo makes it on the phone, from what you selected, wrote or copied last. Give it your colors, round dots
   and an emoji or a photo in the middle: Kibo offers only what a camera can still read.
@@ -188,7 +190,7 @@ Adjust key radius, spacing, label size, row heights, accent color and glide trai
 symbols to other keys. To size the keyboard, drag its edges. There is a one-handed mode that brings the
 suggestions, the tools and the panels to your thumb along with the keys, a floating keyboard to drag where you want, a split
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, with the
-signs you choose beside the digits and a space that takes you straight back to the letters.
+signs you choose beside the digits and a space next to the 0 that takes you straight back to the letters.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,

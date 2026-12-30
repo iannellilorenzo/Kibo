@@ -93,5 +93,6 @@ internal object EmojiSettings : SettingsArea() {
 
     init {
         kept(EmojiFavorites.KEY)
+        kept(EmojiWords.key)
     }
 }

@@ -8,7 +8,6 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -60,10 +59,9 @@ internal class EmojiPanel(private val host: PanelHost) {
         if (host.perform(CommitText(emoji))) EmojiSettings.recordRecentEmoji(context, emoji)
     }
 
-    private fun commitForm(grid: EmojiGridView, forms: List<String>, form: String) {
+    private fun commitForm(forms: List<String>, form: String) {
         commit(form)
-        EmojiSettings.setEmojiTone(context, forms[0], form)
-        grid.tones = EmojiSettings.getEmojiTones(context)
+        if (forms.size > 1) EmojiSettings.setEmojiTone(context, forms[0], form)
     }
 
     fun build(totalHeightPx: Int): View = FrameLayout(context).apply {
@@ -99,11 +97,11 @@ internal class EmojiPanel(private val host: PanelHost) {
         val sections = sections()
         val grid = createGrid(sections).apply {
             onPick = { commit(it) }
-            onPickForm = { forms, form -> commitForm(this, forms, form) }
-            onLongPress = { forms, cell ->
-                if (forms.size > 1) showVariants(this, forms, cell) else showName(this, cell, forms[0])
+            onPickForm = { forms, form ->
+                commitForm(forms, form)
+                tones = EmojiSettings.getEmojiTones(context)
             }
-            onLongPressEnd = { host.tooltip.hideSoon() }
+            onLongPress = { forms, cell -> showForms(this, forms, cell) { onPickForm?.invoke(forms, it) } }
         }
         val (scroller, tabs) = scrolled(grid, sections)
         val hasFavorites = EmojiSettings.EMOJI_FAVORITES_ROW.get(context)
@@ -180,8 +178,8 @@ internal class EmojiPanel(private val host: PanelHost) {
         gravity = Gravity.CENTER
     }
 
-    /** The forms of a held emoji, one per row with its name, above it; a tap writes one. */
-    private fun showVariants(grid: EmojiGridView, forms: List<String>, cell: Rect) {
+    /** The forms of an emoji held at [cell] of [anchor], one per row with its name, for [onPick], and the words the user gave it. */
+    private fun showForms(anchor: View, forms: List<String>, cell: Rect, onPick: (String) -> Unit) {
         dismissVariants()
         val rowHeight = cell.height().coerceAtMost(dp(44))
         val list = context.column {
@@ -193,20 +191,18 @@ internal class EmojiPanel(private val host: PanelHost) {
             }
             elevation = dp(4).toFloat()
             for (form in forms) {
-                addView(createVariantRow(form, rowHeight).apply {
-                    setOnClickListener {
-                        host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-                        commitForm(grid, forms, form)
-                        dismissVariants()
-                    }
-                }, fullWidth(rowHeight))
+                val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), form).orEmpty()
+                addView(createFormRow(emojiView(form, (rowHeight * 0.55f).toInt()), name, rowHeight) { onPick(form) }, fullWidth(rowHeight))
             }
+            val words = EmojiWords.of(context, forms[0]).joinToString(", ").ifEmpty { context.getString(R.string.emoji_words_add) }
+            val icon = context.panelIcon(R.drawable.ic_sticker_words, R.string.emoji_words, palette.barText)
+            addView(createFormRow(icon, words, rowHeight) { EmojiWordsActivity.open(context, forms[0]) }, fullWidth(rowHeight))
         }
         list.measure(
             View.MeasureSpec.makeMeasureSpec(host.view.width - dp(8), View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val at = placeAbove(grid, cell, list.measuredWidth, list.measuredHeight)
+        val at = placeAbove(anchor, cell, list.measuredWidth, list.measuredHeight)
         variantPopup = PopupWindow(list, list.measuredWidth, list.measuredHeight, false).apply {
             isTouchable = true
             isOutsideTouchable = true
@@ -215,7 +211,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         }
     }
 
-    private fun createVariantRow(form: String, height: Int) = context.row {
+    private fun createFormRow(icon: View, name: String, height: Int, onTap: () -> Unit) = context.row {
         setPadding(0, 0, dp(12), 0)
         background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
@@ -223,18 +219,22 @@ internal class EmojiPanel(private val host: PanelHost) {
                 setColor(palette.keyBg)
             })
         }
-        addView(emojiView(form, (height * 0.55f).toInt()), square(height))
-        val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), form).orEmpty()
+        addView(icon, square(height))
         addView(context.textView(name, 13f, color = palette.keyText) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
+        setOnClickListener {
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            onTap()
+            dismissVariants()
+        }
     }
 
     /** Where a popup of this size goes in the window: over the middle of [cell], within the keyboard's sides. */
-    private fun placeAbove(grid: View, cell: Rect, width: Int, height: Int): Point {
+    private fun placeAbove(anchor: View, cell: Rect, width: Int, height: Int): Point {
         val keyboard = IntArray(2).also(host.view::getLocationInWindow)
-        val origin = IntArray(2).also(grid::getLocationInWindow)
+        val origin = IntArray(2).also(anchor::getLocationInWindow)
         val minX = keyboard[0] + dp(4)
         val maxX = (keyboard[0] + host.view.width - width - dp(4)).coerceAtLeast(minX)
         return Point(
@@ -244,15 +244,9 @@ internal class EmojiPanel(private val host: PanelHost) {
         )
     }
 
-    private fun showName(anchor: View, area: Rect, emoji: String) {
-        val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), emoji) ?: return
-        host.tooltip.show(anchor, name, area)
-    }
-
     fun dismissVariants() {
         variantPopup?.dismiss()
         variantPopup = null
-        host.tooltip.hide()
     }
 
     private fun openSearch() {
@@ -282,12 +276,9 @@ internal class EmojiPanel(private val host: PanelHost) {
         }
         setOnLongClickListener {
             host.haptic(HapticFeedbackConstants.LONG_PRESS)
-            showName(it, Rect(0, 0, it.width, it.height), emoji)
+            val forms = EmojiData.formsOf(context, emoji)
+            showForms(it, forms, Rect(0, 0, it.width, it.height)) { form -> commitForm(forms, form) }
             true
-        }
-        setOnTouchListener { _, ev ->
-            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) host.tooltip.hideSoon()
-            false
         }
     }
 }

@@ -142,11 +142,12 @@ object EmojiData {
      * Like [emojiFor] it never waits for keywords to load: [preloadNames] has them ready.
      */
     fun startingWith(context: Context, languages: List<String>, start: String, limit: Int): List<String> {
-        val names = withEnglish(languages).mapNotNull { loadedIndex(context, it) }.ifEmpty { return emptyList() }
+        val own = EmojiWords.names(context)
+        val names = withEnglish(languages).mapNotNull { loadedIndex(context, it) } + own
         val used = EmojiSettings.getRecentEmoji(context).map { formsOf(context, it)[0] }
         val query = SearchQuery.fold(start)
         val chosen = EmojiNames.chosenFor(query, EmojiSettings.getNamedEmoji(context)).map { formsOf(context, it)[0] }
-        return EmojiNames.complete(names, query, used, chosen).take(limit).map { toned(context, it) }
+        return EmojiNames.complete(names, query, used, EmojiNames.first(query, own, chosen)).take(limit).map { toned(context, it) }
     }
 
     fun preloadNames(context: Context, languages: List<String>) = withEnglish(languages).forEach { preload(context, it) }
@@ -156,12 +157,12 @@ object EmojiData {
 
     /**
      * Emoji whose name or keywords start with [query], exact matches first, then in keyboard
-     * order. English keywords follow the language's own, as many people search in English.
+     * order, after those the user gave such a word to. English keywords follow the language's own, as many people search in English.
      */
     fun search(context: Context, lang: String, query: String, limit: Int = 48): List<String> {
         val q = SearchQuery.fold(query.trim())
         if (q.isEmpty()) return emptyList()
-        val found = LinkedHashSet<String>()
+        val found = LinkedHashSet(EmojiWords.names(context).search(q))
         for (l in listOf(lang, "EN").distinct()) {
             found += index(context, l).search(q)
             if (found.size >= limit) break
@@ -183,9 +184,6 @@ class EmojiGridView(context: Context) : View(context) {
 
     /** Long press on an emoji: its forms (just itself without skin tones) and the cell, in this view's coordinates. */
     var onLongPress: ((List<String>, Rect) -> Unit)? = null
-
-    /** The finger that long pressed an emoji is lifted. */
-    var onLongPressEnd: (() -> Unit)? = null
 
     /** The skin tone last picked for an emoji, shown and written in place of its default form. */
     var tones: Map<String, String> = emptyMap()
@@ -335,13 +333,9 @@ class EmojiGridView(context: Context) : View(context) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onPick?.invoke(toned(emoji))
                 }
-                if (longPressFired) onLongPressEnd?.invoke()
                 clearPressed()
             }
-            MotionEvent.ACTION_CANCEL -> {
-                if (longPressFired) onLongPressEnd?.invoke()
-                clearPressed()
-            }
+            MotionEvent.ACTION_CANCEL -> clearPressed()
         }
         return true
     }

@@ -91,6 +91,15 @@ class EmojiNamesTest {
     }
 
     @Test
+    fun theUsersOwnWordsGoFirst() {
+        val own = EmojiNames.given(mapOf("😘" to listOf("Cuoricino", "un bacio"), "💙" to listOf("cuo")))
+        assertEquals("the very word, whatever was picked before", listOf("💙", "😍", "😘"), EmojiNames.first("cuo", own, listOf("😍")))
+        assertEquals("the start of one", listOf("😍", "😘"), EmojiNames.first("cuor", own, listOf("😍")))
+        assertEquals("a phrase, all in one after a colon", "😘", own.of("unbacio"))
+        assertEquals(listOf("💙", "😘"), EmojiNames.complete(listOf(names, own), "cuo", emptyList(), EmojiNames.first("cuo", own, emptyList())).take(2))
+    }
+
+    @Test
     fun aColonAndLettersAskForAnEmoji() {
         assertEquals("cuo", EmojiNames.askedAtEnd("ciao :cuo"))
         assertEquals("cuo", EmojiNames.askedAtEnd(":cuo"))

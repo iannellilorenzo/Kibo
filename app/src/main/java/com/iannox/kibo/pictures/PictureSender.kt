@@ -13,6 +13,7 @@ import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
+import com.iannox.kibo.words.WordLists
 import java.io.File
 
 /** Hands pictures and stickers over to the app written in. False when it takes none: the panel tells on what was tapped. */
@@ -46,7 +47,7 @@ internal class PictureSender(private val context: Context, private val field: ()
      */
     fun dropCallingWord(ic: InputConnection, sticker: String): Boolean {
         if (!SuggestionSettings.STICKER_REPLACES_WORD.get(context)) return false
-        val before = ic.getTextBeforeCursor(StickerWords.MAX_LENGTH + 2, 0) ?: return false
+        val before = ic.getTextBeforeCursor(WordLists.MAX_LENGTH + 2, 0) ?: return false
         if (!ic.getTextAfterCursor(1, 0).isNullOrEmpty() || !StickerWords.isOnly(context, sticker, before.toString())) return false
         ic.deleteSurroundingText(before.length, 0)
         return true

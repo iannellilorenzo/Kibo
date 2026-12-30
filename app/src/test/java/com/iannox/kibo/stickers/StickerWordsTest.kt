@@ -1,6 +1,7 @@
 package com.iannox.kibo.stickers
 
 import com.iannox.kibo.FakeContext
+import com.iannox.kibo.words.WordLists
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,7 @@ class StickerWordsTest {
         give("a" to "buona notte", "b" to "notte")
         assertEquals(listOf("b"), called("la notte"))
         assertEquals(listOf("a", "b"), called("allora buona notte"))
-        val longest = "x".repeat(StickerWords.MAX_LENGTH)
+        val longest = "x".repeat(WordLists.MAX_LENGTH)
         give("c" to longest)
         assertEquals(listOf("c"), called(longest))
         assertEquals(emptyList<String>(), called("x$longest"))

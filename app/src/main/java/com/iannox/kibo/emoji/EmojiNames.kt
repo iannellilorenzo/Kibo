@@ -99,6 +99,20 @@ internal class EmojiNames private constructor(
             return EmojiNames(emoji, terms, names)
         }
 
+        /** Those the user [gave][words] to some emoji. */
+        fun given(words: Map<String, List<String>>) = EmojiNames(
+            words.keys.toList(),
+            words.values.map { some -> some.flatMap { listOf(it, it.replace(" ", "")) }.map(SearchQuery::fold).distinct() },
+            names = emptyMap()
+        )
+
+        /** What goes before the rest for [query]: what the user gave that very word to, then those [chosen] for it, then what they gave a longer one to. */
+        fun first(query: String, own: EmojiNames, chosen: List<String>): List<String> {
+            val given = own.matches(query)
+            val inFull = given.filter { it.rank == 0 }.map { own.emoji[it.at] }
+            return (chosen + given.map { own.emoji[it.at] }).distinct().sortedBy { it !in inFull }
+        }
+
         /** Of the emoji [named] before, the latest first, those for [query], or for more or less of the same name. */
         fun chosenFor(query: String, named: List<Pair<String, String>>): List<String> = named
             .filter { (name) -> name.startsWith(query) || query.startsWith(name) }

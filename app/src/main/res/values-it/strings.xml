@@ -1539,6 +1539,13 @@
     <string name="emoji_by_name_desc">Dopo uno spazio, scrivi i due punti e l\'inizio di un nome, anche in inglese: :cuo o :hea propongono ❤️ e simili, e un tocco ne mette una al suo posto</string>
     <string name="emoji_closing_colon">Due punti per finire</string>
     <string name="emoji_closing_colon_desc">I due punti alla fine scrivono l\'emoji al centro della barra: :cuore: diventa ❤️</string>
+    <string name="emoji_words">Le tue parole</string>
+    <string name="emoji_words_of">Parole per %1$s</string>
+    <string name="emoji_words_desc">Si aggiungono ai nomi che ha già: scrivine una, o iniziala dopo i due punti, e l\'emoji compare nella barra. Separale con una virgola</string>
+    <string name="emoji_words_hint">boh, non lo so</string>
+    <string name="emoji_words_add">Aggiungi parole</string>
+    <string name="emoji_words_none">Dai a un\'emoji le parole con cui la chiami tu. Puoi farlo anche tenendola premuta nel pannello</string>
+    <string name="emoji_words_pick">Scegli un\'emoji</string>
     <string name="emoji_names_learned">Ricorda le mie emoji</string>
     <string name="emoji_names_learned_desc">L\'emoji che scegli per un nome è al centro la volta dopo. Se lo spegni, le dimentica</string>
     <string name="sticker_suggestions">Suggerimenti sticker</string>

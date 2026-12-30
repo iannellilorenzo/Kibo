@@ -10,7 +10,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.stickers.StickerDrafts
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerPickerActivity
-import com.iannox.kibo.stickers.stickerWordsField
+import com.iannox.kibo.stickers.wordsField
 import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.inBackground
@@ -55,7 +55,7 @@ class StickerMakerActivity : MakingActivity() {
             CollageMaker(this, separate = source.pictures, work, parts, draft = { page?.draft }, ::startWith),
             layers,
             FolderChoice(this, source.draft?.folder ?: intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)),
-            words = stickerWordsField(source.draft?.words.orEmpty(), fill = R.color.key_bg)
+            words = wordsField(R.string.sticker_words_hint, source.draft?.words.orEmpty(), fill = R.color.key_bg)
         )
         startWith(source.pictures)
     }

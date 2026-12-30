@@ -33,19 +33,9 @@ class StickerWordsActivity : Activity() {
             finish()
             return
         }
-        val input = stickerWordsField(StickerWords.shared(this, stickers).joinToString(", "))
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.sticker_words))
-            .setView(column {
-                setPadding(dp(20), dp(4), dp(20), 0)
-                addView(rowSubtitle(getString(R.string.sticker_words_desc), bottomDp = 10))
-                addView(input)
-            })
-            .setPositiveButton(getString(R.string.set)) { _, _ -> StickerWords.replaceShared(this, stickers, StickerWords.parse(input.text.toString())) }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setOnDismissListener { finish() }
-            .showStyled()
-            .startWriting(input)
+        wordsDialog(getString(R.string.sticker_words), R.string.sticker_words_desc, R.string.sticker_words_hint, StickerWords.shared(this, stickers)) {
+            StickerWords.replaceShared(this, stickers, StickerWords.parse(it))
+        }.setOnDismissListener { finish() }
     }
 
     companion object {
@@ -54,8 +44,24 @@ class StickerWordsActivity : Activity() {
     }
 }
 
-internal fun Context.stickerWordsField(words: String = "", fill: Int = R.color.key_action_bg) =
-    writingField(R.string.sticker_words_hint, words, fill).apply {
+/** Asks for a list of words, starting from [words]; [onSet] gets it as it was written. */
+internal fun Activity.wordsDialog(title: String, desc: Int, hint: Int, words: List<String>, onSet: (String) -> Unit): AlertDialog {
+    val input = wordsField(hint, words.joinToString(", "))
+    return AlertDialog.Builder(this)
+        .setTitle(title)
+        .setView(column {
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(rowSubtitle(getString(desc), bottomDp = 10))
+            addView(input)
+        })
+        .setPositiveButton(getString(R.string.set)) { _, _ -> onSet(input.text.toString()) }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
+        .also { it.startWriting(input) }
+}
+
+internal fun Context.wordsField(hint: Int, words: String = "", fill: Int = R.color.key_action_bg) =
+    writingField(hint, words, fill).apply {
         inputType = InputType.TYPE_CLASS_TEXT
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }

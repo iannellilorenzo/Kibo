@@ -16,6 +16,7 @@ import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
 import com.iannox.kibo.emoji.EmojiData
 import com.iannox.kibo.emoji.EmojiNames
+import com.iannox.kibo.emoji.EmojiWords
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -246,7 +247,8 @@ internal class WordSuggestions(
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
         val emoji = if (field.kind == FieldKind.TEXT && SuggestionSettings.EMOJI_SUGGESTIONS.get(context)) {
-            languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) }?.let { EmojiData.toned(context, it) }
+            (EmojiWords.emojiFor(context, before) ?: languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) })
+                ?.let { EmojiData.toned(context, it) }
         } else {
             null
         }

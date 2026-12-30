@@ -1,16 +1,21 @@
 package com.iannox.kibo.settings
 
+import android.app.AlertDialog
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
 import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.emoji.EmojiWords
+import com.iannox.kibo.emoji.askEmoji
+import com.iannox.kibo.emoji.askEmojiWords
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.setTreeEnabled
+import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.titledSection
 
@@ -40,6 +45,8 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
                 addGroup(rows.ofSuggestionBar(this@createEmojiCard, row) { SuggestionSettings.EMOJI_BY_NAME.get(this@createEmojiCard) })
             addByName(switchRow(R.string.emoji_closing_colon, R.string.emoji_closing_colon_desc, SuggestionSettings.EMOJI_CLOSING_COLON))
             addByName(switchRow(R.string.emoji_names_learned, R.string.emoji_names_learned_desc, EmojiSettings.EMOJI_NAMES_LEARNED))
+
+            addGroup(createEmojiWordsRow())
 
             addHeading(R.string.section_panel)
             addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))
@@ -79,6 +86,22 @@ private fun SettingsActivity.createEmojiKeySection() = choiceSection(
     KeyboardSettings.EMOJI_KEY_OWN to R.string.emoji_key_own,
     KeyboardSettings.EMOJI_KEY_NONE to R.string.emoji_key_none
 )
+
+private fun SettingsActivity.createEmojiWordsRow(): View {
+    fun edit(emoji: String) = askEmojiWords(emoji) { settingRowRefreshers.forEach { it() } }
+    fun addNew() = askEmoji(R.string.emoji_words_pick, onPick = ::edit)
+    fun written() = EmojiWords.written(this).map { (emoji, words) -> "$emoji  ${words.joinToString(", ")}" }
+    return tapRow(R.string.emoji_words, { written().joinToString("\n").ifEmpty { getString(R.string.emoji_words_none) } }) {
+        val emoji = EmojiWords.written(this).keys.toList()
+        if (emoji.isEmpty()) return@tapRow addNew()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.emoji_words))
+            .setItems(written().toTypedArray()) { _, i -> edit(emoji[i]) }
+            .setPositiveButton(getString(R.string.emoji_words_pick)) { _, _ -> addNew() }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
+}
 
 private fun SettingsActivity.createSkinToneSection() = titledSection(
     R.string.default_skin_tone, R.string.default_skin_tone_desc,

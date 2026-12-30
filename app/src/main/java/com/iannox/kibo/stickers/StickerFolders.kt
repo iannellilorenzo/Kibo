@@ -47,6 +47,11 @@ internal object StickerFolders {
     fun rename(context: Context, id: Int, emoji: String) =
         store(context, all(context).map { if (it.id == id) it.copy(emoji = emoji) else it })
 
+    /** Puts them in the [order] of their ids; one that is not there, made meanwhile, goes last. */
+    @Synchronized
+    fun arrange(context: Context, order: List<Int>) =
+        store(context, all(context).sortedBy { folder -> order.indexOf(folder.id).takeIf { it != -1 } ?: order.size })
+
     /** Its stickers stay, in no folder. */
     @Synchronized
     fun delete(context: Context, id: Int) {

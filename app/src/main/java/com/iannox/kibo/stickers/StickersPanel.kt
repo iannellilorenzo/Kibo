@@ -35,6 +35,8 @@ import com.iannox.kibo.stickers.design.Drawing
 import com.iannox.kibo.stickers.editor.DrawingSheet
 import com.iannox.kibo.stickers.editor.MakerSource
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
+import com.iannox.kibo.ui.CardDrag
+import com.iannox.kibo.ui.CardGestures
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.NearGrid
 import com.iannox.kibo.ui.Thumbnails
@@ -442,12 +444,30 @@ internal class StickersPanel(private val host: PanelHost) {
 
     private fun LinearLayout.addFolderTabs(folders: List<StickerFolder>) {
         addView(folderTab(ALL_ICON, context.getString(R.string.stickers_all), StickerFolders.NONE), tabSize())
-        for (one in folders) addView(folderTab(one.emoji, folderName(one), one.id).apply {
-            onHold {
+        val drag = if (folders.size > 1) CardDrag<Int>(this, across = true) { order ->
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            StickerFolders.arrange(context, order)
+            // Posted: the tab let go still has to see its finger leave.
+            post { show(folder) }
+        } else null
+        for (one in folders) {
+            val tab = folderTab(one.emoji, folderName(one), one.id)
+            fun edit() {
                 folder = one.id
                 switchTo(Mode.Editing(one))
             }
-        }, tabSize())
+            drag?.add(one.id, tab)
+            // For the screen readers: fingers go through the gestures.
+            tab.onHold(::edit)
+            tab.setOnTouchListener(CardGestures(tab, object : CardGestures.Listener {
+                override fun onTap() {
+                    tab.performClick()
+                }
+                override fun onHeld() = host.haptic(HapticFeedbackConstants.LONG_PRESS)
+                override fun onAsked() = edit()
+            }, drag))
+            addView(tab, tabSize())
+        }
         addView(newFolderButton(emptySet()), tabSize())
     }
 

@@ -233,6 +233,10 @@ internal class KeyboardBar(
         if (words.extras.offerStickers(names)) refresh()
     }
 
+    override fun offerEmoji(emoji: List<String>) {
+        if (words.extras.offerEmoji(emoji)) refresh()
+    }
+
     override fun offerClips(clips: List<ClipCompletion>) {
         if (words.extras.offerClips(clips)) refresh()
     }

@@ -1,5 +1,6 @@
 package com.iannox.kibo.bar
 
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -9,17 +10,22 @@ import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.clipboard.ClipAction
 import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.keyboard.CompleteClip
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.SendSticker
 import com.iannox.kibo.keyboard.Start
+import com.iannox.kibo.stickers.StickerWordsActivity
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.Thumbnails
+import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.margins
+import com.iannox.kibo.ui.onHeld
 import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.textView
 
-/** What the last words written offer beside other words: the stickers they call, the pinned clips they start, and an alarm or a timer. */
+/** What the last words written offer beside other words: the stickers and the emoji they call, the pinned clips they start, and an alarm or a timer. */
 internal class BarExtras(private val pieces: BarPieces) {
     private val context get() = pieces.context
     private val host get() = pieces.host
@@ -27,10 +33,11 @@ internal class BarExtras(private val pieces: BarPieces) {
     private var row: LinearLayout? = null
 
     private var stickers: List<String> = emptyList()
+    private var emoji: List<String> = emptyList()
     private var clips: List<ClipCompletion> = emptyList()
     private val reminder = ReminderOffer()
 
-    val hasAny get() = stickers.isNotEmpty() || clips.isNotEmpty() || reminder.shown != null
+    val hasAny get() = stickers.isNotEmpty() || emoji.isNotEmpty() || clips.isNotEmpty() || reminder.shown != null
 
     fun build() = context.row {
         isVisible = false
@@ -51,6 +58,14 @@ internal class BarExtras(private val pieces: BarPieces) {
     }
 
     /** True when that changes what the bar shows. */
+    fun offerEmoji(called: List<String>): Boolean {
+        if (called == emoji) return false
+        emoji = called
+        fill()
+        return true
+    }
+
+    /** True when that changes what the bar shows. */
     fun offerClips(started: List<ClipCompletion>): Boolean {
         if (started == clips) return false
         clips = started
@@ -66,6 +81,7 @@ internal class BarExtras(private val pieces: BarPieces) {
         row.removeAllViews()
         reminder.shown?.let { row.addView(reminderChip(it)) }
         for (clip in clips) row.addView(clipChip(clip))
+        for (one in emoji) row.addView(emojiButton(one))
         for (name in stickers) row.addView(stickerButton(name))
     }
 
@@ -89,6 +105,21 @@ internal class BarExtras(private val pieces: BarPieces) {
         margins { marginStart = context.dp(4) }
     }
 
+    /** As large as among the words, or as several in a row need. */
+    private fun emojiButton(emoji: String) = context.textView(emoji, BarPieces.SECONDARY_SP, color = pieces.palette.barText) {
+        gravity = Gravity.CENTER
+        maxLines = 1
+        minimumWidth = context.dp(40)
+        layoutParams = LinearLayout.LayoutParams(WRAP, MATCH).apply { marginStart = context.dp(4) }
+        setOnClickListener {
+            host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+            host.pick(emoji)
+        }
+        onHeld(KeyboardSettings.BAR_HOLD_MS.get(context).toLong()) {
+            host.showEmojiMenu(emoji, this).also { if (it) host.haptic(HapticFeedbackConstants.LONG_PRESS) }
+        }
+    }
+
     private fun stickerButton(name: String) = ImageView(context).apply {
         contentDescription = context.getString(R.string.sticker)
         thumbnails.show(name, this)
@@ -96,6 +127,11 @@ internal class BarExtras(private val pieces: BarPieces) {
         setOnClickListener {
             host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
             host.run(SendSticker(name, byWord = true))
+        }
+        onHeld(KeyboardSettings.BAR_HOLD_MS.get(context).toLong()) {
+            host.haptic(HapticFeedbackConstants.LONG_PRESS)
+            StickerWordsActivity.open(context, listOf(name))
+            true
         }
     }
 }

@@ -483,9 +483,9 @@ internal class StickersPanel(private val host: PanelHost) {
                 .apply { clipData = ClipData.newRawUri(null, KiboClipboardProvider.getUriForSticker(context, File(sticker))) })
         } else null,
         actionKey(R.drawable.ic_sticker_words, R.string.sticker_words) {
-            val stickers = chosen.toTypedArray()
+            val stickers = chosen.toList()
             keepStickersIn(Mode.Browsing)
-            open(Intent(context, StickerWordsActivity::class.java).putExtra(StickerWordsActivity.EXTRA_STICKERS, stickers))
+            StickerWordsActivity.open(context, stickers)
         },
         context.panelIcon(R.drawable.ic_sugg_remove, R.string.sticker_delete, palette.keyText).apply {
             background = host.keyBackground(KeySpec.STYLE_ACTION)

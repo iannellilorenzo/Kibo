@@ -304,6 +304,7 @@ internal class WordWriter(
             // The bar now shows the swipe's words: a word typed before it must not be corrected
             // from them (it would become the glided word, written twice).
             suggestions.forget()
+            bar()?.offerEmoji(emptyList())
             bar()?.updateSuggestions(shiftedWords.take(3), willAutoReplace = shiftedWords.isNotEmpty())
             return
         }

@@ -36,6 +36,7 @@ internal class SuggestionPicks(private val state: WritingState) {
         val ic = state.connection() ?: return
         if (glidedWord.isAtCursor(ic)) {
             glidedWord.swap(ic, chosenWord)?.let { learning.onGlideSwapped(it, chosenWord) }
+            suggestions.offerGlidedEmoji()
             return
         }
         writePicked(ic, before, chosenWord)
@@ -91,17 +92,24 @@ internal class SuggestionPicks(private val state: WritingState) {
         val ic = state.connection() ?: return
         val before = state.textBefore()
         val asked = suggestions.askedEmoji(before)
+        val glided = glidedWord.take(ic)
         val typed = TextScan.wordAtEnd(before)
         val after = state.textAfter(ic)
         val rest = after.take(TextScan.restOfWord(after))
         val removed = if (bringsSpace && after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         val space = if (bringsSpace) " " else ""
         if (asked != null) {
-            replaceName(ic, asked, glidedWord.take(ic), emoji, space, removed)
+            replaceName(ic, asked, glided, emoji, space, removed)
         } else {
             val word = typed + rest
-            if (word.isNotEmpty()) learning.count(Stat.WORDS)
-            if (word.length >= 2) learning.onWritten(state.previousWord(typed.length), word, WordLearning.TYPED)
+            when {
+                // Counted and learned as it was swiped.
+                glided != null -> learning.settleDeletedGlide(glided.prevWord, glided.word)
+                word.isNotEmpty() -> {
+                    learning.count(Stat.WORDS)
+                    if (word.length >= 2) learning.onWritten(state.previousWord(typed.length), word, WordLearning.TYPED)
+                }
+            }
             ic.replaceAround(0, removed, "$rest $emoji$space")
         }
         EmojiSettings.recordRecentEmoji(context, emoji)

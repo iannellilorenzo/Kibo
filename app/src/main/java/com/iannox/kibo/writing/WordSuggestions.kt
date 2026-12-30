@@ -34,6 +34,8 @@ interface WritingBar {
     fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean = false)
     /** Beside the words, by the names of their files. */
     fun offerStickers(names: List<String>)
+    /** The same: those there was no room for among the words. */
+    fun offerEmoji(emoji: List<String>)
     /** The same: the pinned clips that what is written starts. */
     fun offerClips(clips: List<ClipCompletion>)
     /** Beside them, for the phone's clock. */
@@ -143,6 +145,7 @@ internal class WordSuggestions(
         glidedWord.clear()
         keys()?.clearLetterTaps()
         bar()?.offerStickers(emptyList())
+        bar()?.offerEmoji(emptyList())
         bar()?.offerClips(emptyList())
         bar()?.offerReminder(null)
         bar()?.updateSuggestions(emptyList())
@@ -184,6 +187,7 @@ internal class WordSuggestions(
         syncedCorrection = null
 
         glidedWord.clear()
+        bar()?.offerEmoji(emptyList())
         val shortcutMatch = PersonalWords.matchShortcut(context, token, languages)
         when {
             shortcutMatch != null -> bar()?.updateSuggestions(listOf(shortcutMatch.word, token), willAutoReplace = true)
@@ -246,14 +250,22 @@ internal class WordSuggestions(
             predictions
         }
         // An emoji the word names takes the right slot, as Gboard's emoji suggestions do.
-        val emoji = if (field.kind == FieldKind.TEXT && SuggestionSettings.EMOJI_SUGGESTIONS.get(context)) {
-            (EmojiWords.emojiFor(context, before) ?: languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) })
-                ?.let { EmojiData.toned(context, it) }
-        } else {
-            null
-        }
-        val slots = if (emoji == null) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji
+        val emoji = emojiFor(word, before, languages)
+        val slots = if (emoji.isEmpty()) finalSlots else List(2) { finalSlots.getOrElse(it) { "" } } + emoji.first()
+        bar()?.offerEmoji(emoji.drop(1))
         bar()?.updateSuggestions(slots, willAutoReplace = correction != null)
+    }
+
+    private fun emojiFor(word: String, before: String, languages: List<String>): List<String> {
+        if (field.kind != FieldKind.TEXT || !SuggestionSettings.EMOJI_SUGGESTIONS.get(context)) return emptyList()
+        return EmojiWords.emojiFor(context, word, before, languages).take(MAX_EMOJI)
+    }
+
+    /** Beside the swiped word go all of its emoji: each of the other readings is worth its slot. */
+    fun offerGlidedEmoji() {
+        val before = textBefore()
+        val word = TextScan.wordAtEnd(before)
+        bar()?.offerEmoji(if (word.isEmpty()) emptyList() else emojiFor(word, before, LanguageSettings.getWritingLanguages(context)))
     }
 
     /** What goes beside the words, by what is [before] the cursor. */
@@ -290,6 +302,7 @@ internal class WordSuggestions(
         caseOffer = null
         glideReadings = readings
         if (askedEmoji(before) != null && suggestEmoji(readings)) return
+        offerGlidedEmoji()
         bar()?.updateSuggestions(conversionSlots(readings.first(), before) ?: readings, willAutoReplace = false)
     }
 
@@ -482,6 +495,7 @@ internal class WordSuggestions(
         /** More would leave the words no room. */
         const val MAX_STICKERS = 2
         const val MAX_ASKED_EMOJI = 3
+        const val MAX_EMOJI = 3
         const val MAX_MORE = 18
     }
 }

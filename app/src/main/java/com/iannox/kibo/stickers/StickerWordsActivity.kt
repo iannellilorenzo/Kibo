@@ -2,7 +2,9 @@ package com.iannox.kibo.stickers
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -39,8 +41,17 @@ class StickerWordsActivity : Activity() {
     }
 
     companion object {
-        /** The names of their files. */
-        const val EXTRA_STICKERS = "stickers"
+        private const val EXTRA_STICKERS = "stickers"
+
+        /** For [stickers], by the names of their files. */
+        fun open(context: Context, stickers: Collection<String>) = try {
+            context.startActivity(
+                Intent(context, StickerWordsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    .putExtra(EXTRA_STICKERS, stickers.toTypedArray())
+            )
+        } catch (_: ActivityNotFoundException) {
+            // This screen is not there until the phone is first unlocked.
+        }
     }
 }
 

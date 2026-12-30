@@ -111,6 +111,7 @@ class WordWriterTest {
         override fun offerStickers(names: List<String>) {
             stickers = names
         }
+        override fun offerEmoji(emoji: List<String>) = Unit
         override fun offerClips(clips: List<ClipCompletion>) {
             this.clips = clips
         }
@@ -1541,6 +1542,16 @@ class WordWriterTest {
         pick("🍕")
         shows("pizza 🍕 |")
         assertTrue("pizza" in learned())
+    }
+
+    @Test
+    fun anEmojiForASwipedWordCountsTheWordOnce() {
+        glide("pizza")
+        val (words, asSwiped) = LearnedWords.words(context)["pizza"] to counted()
+        pick("🍕")
+        shows("pizza 🍕 |")
+        assertEquals(words, LearnedWords.words(context)["pizza"])
+        assertEquals(asSwiped, counted())
     }
 
     @Test

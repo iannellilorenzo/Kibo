@@ -22,6 +22,8 @@ internal object EmojiWords : WordLists("emoji_words") {
         set(context, mapOf(old to emptyList(), base to of(context, base) + words))
     }
 
-    /** The emoji that what is [before] the cursor ends with a word of. */
-    fun emojiFor(context: Context, before: String): String? = calledBy(context, before).firstOrNull()
+    /** The emoji for the [word] that ends what is [before] the cursor, in their tones: all those the user gave it to, or else the one [languages] know it by. */
+    fun emojiFor(context: Context, word: String, before: String, languages: List<String>): List<String> = calledBy(context, before)
+        .ifEmpty { listOfNotNull(languages.firstNotNullOfOrNull { EmojiData.emojiFor(context, it, word) }) }
+        .map { EmojiData.toned(context, it) }
 }

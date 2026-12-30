@@ -33,7 +33,7 @@ class EmojiFavoritesTest {
         assertEquals(mapOf("😀" to listOf("ah"), "🎉🥳" to listOf("festa")), words())
         EmojiFavorites.put(context, "👍", old = "😀")
         assertEquals("one alone keeps its own", listOf("ah"), words()["😀"])
-        assertEquals("🎉🥳", EmojiWords.emojiFor(context, "che festa"))
+        assertEquals(listOf("🎉🥳"), EmojiWords.calledBy(context, "che festa"))
         EmojiSettings.recordRecentEmoji(context, "🎉🥳")
         EmojiSettings.recordRecentEmoji(context, "👍")
         assertEquals("no cell of the grid holds two", listOf("👍"), EmojiSettings.getRecentEmoji(context))

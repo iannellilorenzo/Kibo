@@ -77,7 +77,7 @@ internal object OwnIcon {
         original(context, icon).takeIf { it.exists() }?.let { it.readBytes() to JSONObject(placing(context, icon).readText()) }
     }
 
-    /** One that came with a backup, with its [design] if it had any. */
+    /** One that is not here yet, with its [design] if it has any. */
     fun restore(context: Context, icon: Long, picture: ByteArray, design: Pair<ByteArray, JSONObject>?) {
         try {
             if (design != null) {
@@ -135,6 +135,13 @@ internal object OwnIcon {
 
     private fun forget(context: Context, icon: Long) =
         listOf(file(context, icon), original(context, icon), placing(context, icon)).forEach(File::delete)
+
+    /** Adds another one like [icon], to change it and still have this, and puts it in use. Not for the main thread. */
+    fun duplicate(context: Context, icon: Long) {
+        val number = System.currentTimeMillis()
+        restore(context, number, file(context, icon).readBytes(), readDesign(context, icon))
+        use(context, number)
+    }
 
     /** What is on the home screen can not be taken away from here: it goes back to the icon Kibo has among the apps. */
     fun delete(context: Context, icon: Long) {

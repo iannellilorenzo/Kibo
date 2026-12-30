@@ -115,6 +115,7 @@
     <string name="own_icon_back">Colore dietro</string>
     <string name="own_icon_number">La tua icona %d</string>
     <string name="own_icon_edit">Modifica</string>
+    <string name="own_icon_duplicate">Duplica</string>
     <string name="own_icon_stop">Non usarla</string>
     <string name="own_icon_to_home">Metti sulla Home</string>
     <string name="own_icon_no_home">Il tuo launcher non permette alle app di aggiungere icone alla schermata Home</string>

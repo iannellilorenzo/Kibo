@@ -58,7 +58,11 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
         })
         content.addView(row {
             addView(smallButton(getString(R.string.own_icon_edit)) { make(current) })
-            addView(smallButton(getString(R.string.own_icon_stop)) { use(null) }.margins { marginStart = dp(8) })
+            addView(smallButton(getString(R.string.own_icon_duplicate)) { duplicate(current) }.margins { marginStart = dp(8) })
+        })
+        content.addView(row {
+            setPadding(0, dp(8), 0, 0)
+            addView(smallButton(getString(R.string.own_icon_stop)) { use(null) })
             addView(smallButton(getString(R.string.delete)) { confirmDelete(current) }.margins { marginStart = dp(8) })
         })
     }
@@ -72,6 +76,12 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
     private fun use(icon: Long?) {
         OwnIcon.use(activity, icon)
         activity.showOwnIcon()
+    }
+
+    private fun duplicate(icon: Long) = with(activity) {
+        inBackground({ OwnIcon.duplicate(this, icon) }) { made ->
+            if (made == null) showNotice(getString(R.string.file_not_written), NoticeTone.ERROR) else showOwnIcon()
+        }
     }
 
     private fun confirmDelete(icon: Long) = with(activity) {

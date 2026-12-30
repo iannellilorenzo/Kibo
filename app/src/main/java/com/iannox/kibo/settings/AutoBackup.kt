@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.UserManager
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerArchive
 import com.iannox.kibo.ui.offMainThread
 import com.iannox.kibo.ui.orNull
@@ -40,14 +41,11 @@ internal object AutoBackup {
 
     private val running = AtomicBoolean()
 
-    /** What goes in them, as [DEFAULT_BACKUP_CHOICES]. */
-    fun choices(context: Context): BooleanArray {
-        val stored = KiboPrefs.prefs(context).getString(KEY_CHOICES, null) ?: return DEFAULT_BACKUP_CHOICES
-        return DEFAULT_BACKUP_CHOICES.also { for (i in it.indices) it[i] = stored.getOrNull(i) == '1' }
-    }
+    /** What goes in them besides the settings. */
+    fun choices(context: Context): Set<Part> = backupChoicesFrom(KiboPrefs.prefs(context).getString(KEY_CHOICES, null).orEmpty())
 
-    fun setChoices(context: Context, choices: BooleanArray) =
-        KiboPrefs.prefs(context).edit().putString(KEY_CHOICES, choices.joinToString("") { if (it) "1" else "0" }).apply()
+    fun setChoices(context: Context, choices: Set<Part>) =
+        KiboPrefs.prefs(context).edit().putString(KEY_CHOICES, storedBackupChoices(choices)).apply()
 
     /** Null for none. On the phone it guards nothing that is not there to read anyway: it is for the files. */
     fun setKey(context: Context, key: BackupLock.Key?) = KiboPrefs.prefs(context).edit().putString(KEY_LOCK, key?.stored()).apply()
@@ -144,8 +142,7 @@ internal object AutoBackup {
 
     private fun saveSettings(context: Context, folder: BackupFolder, now: Long): Result {
         val key = key(context)
-        val (withWords, withDictionaries, withLearned, withClips) = choices(context).toList()
-        val backup = SettingsBackup.export(context, withWords, withDictionaries, withLearned, withClips)
+        val backup = SettingsBackup.export(context, choices(context))
         return keep(context, folder, now, BackupKind.SETTINGS, BackupSettings.AUTO_BACKUP_COPIES.get(context), printOf(backup + key?.stored())) {
             it.write((if (key == null) backup else BackupLock.lock(backup, key)).toByteArray())
         }

@@ -119,7 +119,6 @@ private fun SettingsActivity.autoBackupFolder(): String {
 }
 
 private fun SettingsActivity.autoBackupContent(): String {
-    val choices = AutoBackup.choices(this)
-    val also = BACKUP_CHOICES.filterIndexed { i, _ -> choices[i] }.joinToString(", ") { getString(it.title) }
+    val also = AutoBackup.choices(this).joinToString(", ") { getString(it.title) }
     return if (also.isEmpty()) getString(R.string.auto_backup_only_settings) else getString(R.string.auto_backup_settings_and, also)
 }

@@ -37,6 +37,7 @@ import com.iannox.kibo.settings.PersonalWordsSection
 import com.iannox.kibo.settings.SettingsPages
 import com.iannox.kibo.settings.ThemeSection
 import com.iannox.kibo.settings.addTitle
+import com.iannox.kibo.settings.backupChoicesFrom
 import com.iannox.kibo.settings.createAppearanceCard
 import com.iannox.kibo.settings.createBackupCard
 import com.iannox.kibo.settings.createClipboardCard
@@ -66,6 +67,7 @@ import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshLearnedCount
 import com.iannox.kibo.settings.refreshSetup
 import com.iannox.kibo.settings.reloadDictionaries
+import com.iannox.kibo.settings.storedBackupChoices
 import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
 import com.iannox.kibo.themes.ThemeSlot
@@ -193,7 +195,7 @@ class SettingsActivity : Activity() {
         AppIcon.noteDown(this)
 
         if (state == null) askPhotoAccess(intent)
-        state?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
+        state?.getString(STATE_BACKUP_CHOICES)?.let { backupChoices = backupChoicesFrom(it) }
         state?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         EngineSettings.sync(this)
@@ -323,7 +325,7 @@ class SettingsActivity : Activity() {
         outState.putInt(STATE_PAGE, pages.openTitle)
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
         outState.putBoolean(STATE_OFFERS_COPY, offersCopyAfterRecreate)
-        outState.putBooleanArray(STATE_BACKUP_CHOICES, backupChoices)
+        outState.putString(STATE_BACKUP_CHOICES, storedBackupChoices(backupChoices))
         outState.putString(STATE_THEME, themeToOpen?.toString())
         outState.putString(STATE_THEME_SLOT, pickedThemeSlot?.name)
     }

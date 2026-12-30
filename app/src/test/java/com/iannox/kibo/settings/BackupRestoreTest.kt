@@ -86,7 +86,7 @@ class BackupRestoreTest {
         LearnedVocabulary.forgetAll(context)
     }
 
-    private fun export() = SettingsBackup.export(context, true, true, true, true)
+    private fun export() = SettingsBackup.export(context, Part.entries.toSet())
 
     private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning)
 
@@ -144,7 +144,7 @@ class BackupRestoreTest {
         learn("ciao")
         val backup = export()
         assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.partsOf(backup))
-        assertEquals(listOf(Part.SETTINGS), SettingsBackup.partsOf(SettingsBackup.export(context, false, false, false, false)))
+        assertEquals(listOf(Part.SETTINGS), SettingsBackup.partsOf(SettingsBackup.export(context, emptySet())))
         assertNull(SettingsBackup.partsOf("{}"))
 
         newPhone()
@@ -160,7 +160,7 @@ class BackupRestoreTest {
     fun userDataStaysOutOfABackupUnlessAsked() {
         PersonalWords.addOrUpdate(context, "Kibo")
         learn("ciao")
-        val backup = SettingsBackup.export(context, false, false, false, false)
+        val backup = SettingsBackup.export(context, emptySet())
         assertFalse(backup.contains("Kibo"))
         assertFalse(backup.contains("ciao"))
     }
@@ -338,7 +338,7 @@ class BackupRestoreTest {
         ClipboardHistory.recordText(context, "just copied")
         val copied = ClipboardHistory.textClip(context, "just copied")!!.id
         ClipboardHistory.chooseForBackup(context, setOf(password, copied))
-        assertFalse("not asked for", "the password" in SettingsBackup.export(context, true, true, true, false))
+        assertFalse("not asked for", "the password" in SettingsBackup.export(context, Part.entries.toSet() - Part.CLIPS))
         val backup = export()
         for (left in listOf("the iban", "just copied", "Private")) assertFalse(left, left in backup)
 

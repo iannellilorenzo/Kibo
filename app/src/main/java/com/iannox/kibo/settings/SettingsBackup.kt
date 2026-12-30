@@ -41,15 +41,9 @@ object SettingsBackup {
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
-     * Personal words, imported dictionaries, what Kibo learned and the pinned clips the user chose ride along only when asked for.
+     * The other parts ride along only when asked for, of the pinned clips those the user chose.
      */
-    fun export(
-        context: Context,
-        includePersonalWords: Boolean,
-        includeDictionaries: Boolean,
-        includeLearned: Boolean,
-        includeClips: Boolean
-    ): String {
+    fun export(context: Context, also: Set<Part>): String {
         CustomLayouts.migrateLegacyLetters(context)
         val stored = KiboPrefs.prefs(context).all
         val values = JSONObject()
@@ -60,14 +54,14 @@ object SettingsBackup {
             .put("format", FORMAT)
             .put("version", 2)
             .put("values", values)
-        if (includePersonalWords) root.put("personalWords", personalWords(context))
-        if (includeDictionaries) root.put("dictionaries", dictionaries(context))
-        if (includeLearned) {
+        if (Part.PERSONAL_WORDS in also) root.put("personalWords", personalWords(context))
+        if (Part.DICTIONARIES in also) root.put("dictionaries", dictionaries(context))
+        if (Part.LEARNED in also) {
             root.put(LEARNED, JSONObject().apply {
                 for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
             })
         }
-        if (includeClips) root.putOpt(CLIPS, ClipBackup.export(context))
+        if (Part.CLIPS in also) root.putOpt(CLIPS, ClipBackup.export(context))
         return root.toString(2)
     }
 

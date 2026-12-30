@@ -5,6 +5,7 @@ import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.settings.AutoBackup.Result
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.Stickers
 import java.io.ByteArrayOutputStream
@@ -173,8 +174,8 @@ class AutoBackupTest {
         ClipboardHistory.chooseForBackup(context, setOf(ClipboardHistory.textClip(context, "the password")!!.id))
         save()
         assertFalse("the password" in folder.files.values.last())
-        AutoBackup.setChoices(context, booleanArrayOf(false, false, false, true))
-        assertEquals(listOf(false, false, false, true), AutoBackup.choices(context).toList())
+        AutoBackup.setChoices(context, setOf(Part.CLIPS))
+        assertEquals(setOf(Part.CLIPS), AutoBackup.choices(context))
         assertEquals(Result.SAVED, save())
         assertTrue("the password" in folder.files.values.last())
         for (own in listOf("auto_backup_", "personalWords")) assertFalse(own, own in folder.files.values.last().replace("auto_backup_copies", ""))

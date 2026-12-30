@@ -41,8 +41,8 @@ internal interface WrittenText {
 }
 
 /**
- * Finds words in what is written and changes them, one at a time or all at once. The keys write in
- * its two fields ([Panel.FIND_REPLACE]), and the place found is selected in the app.
+ * Finds words in what is written, or what a pattern describes, and changes them, one at a time or all at once.
+ * The keys write in its two fields ([Panel.FIND_REPLACE]), and the place found is selected in the app.
  */
 internal class FindReplace(private val host: PanelHost, private val written: () -> WrittenText?) : KeysTarget {
     private val context = host.view.context
@@ -57,8 +57,11 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
     /** Where the search goes on from, in the whole text. */
     private var from = 0
     private var part: WrittenText.Part? = null
-    private var places = emptyList<Int>()
+    private var places = emptyList<TextFind.Place>()
     private var current = -1
+
+    /** Whether what is written to find is a pattern that says nothing, or not in time. */
+    private var isWrong = false
 
     private var wordsField: TextView? = null
     private var replacementField: TextView? = null
@@ -75,14 +78,16 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
         val read = written()?.read()
         val selected = read?.run { this.text.substring(selection.start - start, selection.end - start) }.orEmpty()
         words.append(text.ifEmpty { selected.takeIf { it.length <= MAX_SELECTED && '\n' !in it }.orEmpty() })
+        // They are words, not a pattern.
+        if (words.isNotEmpty()) options = options.copy(regex = false)
         from = read?.selection?.start ?: 0
         find()
     }
 
     /** Leaves the cursor after the place on show. */
     fun finish() {
-        val at = placeShown() ?: return
-        written()?.select(at + words.length, at + words.length)
+        val shown = placeShown() ?: return
+        written()?.select(shown.last + 1, shown.last + 1)
     }
 
     override fun edit(action: Int, payload: Int): Boolean {
@@ -95,17 +100,23 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
         return true
     }
 
-    private fun placeShown() = part?.let { part -> places.getOrNull(current)?.let { it + part.start } }
+    /** In the whole text. */
+    private fun placeShown(): IntRange? {
+        val part = part ?: return null
+        return places.getOrNull(current)?.let { part.start + it.start until part.start + it.end }
+    }
 
     /** Looks again, as the text may have changed, and shows the first place [from] there on. */
     private fun find() {
         val read = written()?.read()
         part = read
-        places = if (read == null) emptyList() else TextFind.places(read.text, query, options)
-        current = if (read == null || places.isEmpty()) -1 else places.indexOfFirst { it + read.start >= from }.coerceAtLeast(0)
-        val at = placeShown()
+        val found = if (read == null) emptyList() else TextFind.places(read.text, query, options)
+        isWrong = found == null
+        places = found.orEmpty()
+        current = if (read == null || places.isEmpty()) -1 else places.indexOfFirst { it.start + read.start >= from }.coerceAtLeast(0)
+        val shown = placeShown()
         when {
-            at != null -> written()?.select(at, at + words.length)
+            shown != null -> written()?.select(shown.first, shown.last + 1)
             // Or the last thing found would still look so.
             read != null && read.selection.cursor == null -> written()?.select(from, from)
         }
@@ -115,24 +126,24 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
     private fun step(by: Int) {
         val shown = placeShown()
         // Beyond the one on show, wherever it is once looked for again.
-        if (shown != null) from = shown
+        if (shown != null) from = shown.first
         find()
         val part = part
         if (part == null || places.isEmpty()) return host.haptic(HapticFeedbackConstants.REJECT)
         if (shown == placeShown()) {
-            from = part.start + places[(current + by).mod(places.size)]
+            from = part.start + places[(current + by).mod(places.size)].start
             find()
         }
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
     private fun replaceOne() {
-        val shown = placeShown() ?: return host.haptic(HapticFeedbackConstants.REJECT)
+        val place = places.getOrNull(current) ?: return host.haptic(HapticFeedbackConstants.REJECT)
         val part = part ?: return
-        val found = part.text.substring(shown - part.start, shown - part.start + words.length)
-        val put = TextFind.fitting(found, replacement.toString(), options)
-        val done = written()?.replace(shown, found, put) == true
-        if (done) from = shown + put.length
+        val start = part.start + place.start
+        val put = TextFind.put(part.text, place, replacement.toString(), options)
+        val done = written()?.replace(start, part.text.substring(place.start, place.end), put) == true
+        if (done) from = start + put.length
         find()
         host.haptic(if (done) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.REJECT)
     }
@@ -143,9 +154,9 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
         val part = part
         if (part == null || places.isEmpty()) return host.haptic(HapticFeedbackConstants.REJECT)
         val changed = places.size
-        val first = places.first()
-        val put = TextFind.replaced(part.text, places, words.length, replacement.toString(), options)
-        val done = written()?.replace(part.start + first, part.text.substring(first, places.last() + words.length), put) == true
+        val first = places.first().start
+        val put = TextFind.replaced(part.text, places, replacement.toString(), options)
+        val done = written()?.replace(part.start + first, part.text.substring(first, places.last().end), put) == true
         if (done) from = part.start + first + put.length
         find()
         host.haptic(if (done) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.REJECT)
@@ -158,6 +169,7 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
         addView(context.row {
             setPadding(dp(4), dp(3), dp(6), dp(3))
             addView(icon(R.drawable.ic_set_close, R.string.done) { host.switchTo(Panel.NONE) }, square(dp(36)))
+            addView(option(".*", R.string.find_regex, { it.regex }) { copy(regex = !regex) }, square(dp(36)).apply { marginEnd = dp(4) })
             addView(field(replaces = false).also { wordsField = it }, stretched(MATCH))
             count = context.textView("", 12f, host.labelFont, palette.barText) {
                 setFittingTextSize(12f)
@@ -223,8 +235,15 @@ internal class FindReplace(private val host: PanelHost, private val written: () 
 
     private fun showFields() {
         wordsField?.show(words, R.string.find_hint, isActive = !replacing)
-        replacementField?.show(replacement, R.string.replace_hint, isActive = replacing)
-        count?.text = if (words.isEmpty()) "" else "${current + 1}/${places.size}"
+        replacementField?.show(replacement, if (options.regex) R.string.replace_hint_regex else R.string.replace_hint, isActive = replacing)
+        count?.run {
+            text = when {
+                words.isEmpty() -> ""
+                isWrong -> "!"
+                else -> "${current + 1}/${places.size}"
+            }
+            contentDescription = if (isWrong) context.getString(R.string.find_regex_wrong) else null
+        }
     }
 
     private fun TextView.show(typed: CharSequence, hint: Int, isActive: Boolean) {

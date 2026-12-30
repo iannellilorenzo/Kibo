@@ -144,7 +144,9 @@ object EmojiData {
     fun startingWith(context: Context, languages: List<String>, start: String, limit: Int): List<String> {
         val names = withEnglish(languages).mapNotNull { loadedIndex(context, it) }.ifEmpty { return emptyList() }
         val used = EmojiSettings.getRecentEmoji(context).map { formsOf(context, it)[0] }
-        return EmojiNames.complete(names, SearchQuery.fold(start), used).take(limit).map { toned(context, it) }
+        val query = SearchQuery.fold(start)
+        val chosen = EmojiNames.chosenFor(query, EmojiSettings.getNamedEmoji(context)).map { formsOf(context, it)[0] }
+        return EmojiNames.complete(names, query, used, chosen).take(limit).map { toned(context, it) }
     }
 
     fun preloadNames(context: Context, languages: List<String>) = withEnglish(languages).forEach { preload(context, it) }

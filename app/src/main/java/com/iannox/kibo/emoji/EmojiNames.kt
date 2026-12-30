@@ -55,9 +55,10 @@ internal class EmojiNames private constructor(
         /**
          * Emoji with a name or a keyword that starts with [query], folded, in any of [languages]: those it names in full
          * come first, then the [used] ones, those people use most, and the ones with the least of their name left to write.
+         * Before them all go those [chosen] for this name.
          * Of those only a keyword tells of, the plainest thing has the shortest name: an "auto" before a "police car".
          */
-        fun complete(languages: List<EmojiNames>, query: String, used: List<String>): List<String> {
+        fun complete(languages: List<EmojiNames>, query: String, used: List<String>, chosen: List<String> = emptyList()): List<String> {
             val likely = (used + COMMON).distinct().withIndex().associate { (place, emoji) -> emoji to place }
             val ranks = LinkedHashMap<String, Int>()
             val started = HashMap<String, Int>()
@@ -69,6 +70,7 @@ internal class EmojiNames private constructor(
             }
             return ranks.keys.sortedWith(
                 compareBy(
+                    { chosen.indexOf(it).takeIf { at -> at >= 0 } ?: chosen.size },
                     { ranks[it] != 0 },
                     { likely[it].takeIf { _ -> ranks[it] != LATER_WORD } ?: likely.size },
                     { started[it] ?: Int.MAX_VALUE },
@@ -96,6 +98,13 @@ internal class EmojiNames private constructor(
             }
             return EmojiNames(emoji, terms, names)
         }
+
+        /** Of the emoji [named] before, the latest first, those for [query], or for more or less of the same name. */
+        fun chosenFor(query: String, named: List<Pair<String, String>>): List<String> = named
+            .filter { (name) -> name.startsWith(query) || query.startsWith(name) }
+            .sortedBy { (name) -> name != query }
+            .map { (_, emoji) -> emoji }
+            .distinct()
 
         /** Whether [before] ends with a colon that asks for an emoji. After a word or a number it is only a colon. */
         fun isAsking(before: String): Boolean {

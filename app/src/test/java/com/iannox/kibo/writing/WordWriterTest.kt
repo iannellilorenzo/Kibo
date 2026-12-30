@@ -1555,6 +1555,28 @@ class WordWriterTest {
         pick("🍕")
         shows("cat 🍕 |now")
         assertFalse("pie" in learned())
+        assertEquals(listOf("pi" to "🍕"), EmojiSettings.getNamedEmoji(context))
+
+        set("suggestions_enabled", false)
+        openField("cat :pie|")
+        type(":")
+        shows("cat :pie:|")
+    }
+
+    @Test
+    fun theEmojiPickedForANameIsRemembered() {
+        fun name(asked: String, emoji: String) = EmojiSettings.recordNamedEmoji(context, asked, emoji)
+        name("Cuo", "💙")
+        name("gat", "🐈")
+        name("cuo", "❤️")
+        assertEquals("the latest first, one for each name", listOf("cuo" to "❤️", "gat" to "🐈"), EmojiSettings.getNamedEmoji(context))
+        Incognito.ON.set(context, true)
+        name("piz", "🍕")
+        Incognito.ON.set(context, false)
+        assertEquals(2, EmojiSettings.getNamedEmoji(context).size)
+        EmojiSettings.EMOJI_NAMES_LEARNED.set(context, false)
+        name("piz", "🍕")
+        assertEquals("forgotten", emptyList<Pair<String, String>>(), EmojiSettings.getNamedEmoji(context))
     }
 
     @Test

@@ -90,6 +90,18 @@ class SoftSpacesTest {
     }
 
     @Test
+    fun aColonAfterAnEmojiAsksForAnother() {
+        val field = FakeTextField("ciao ❤️ |")
+        spaces.inserted("❤️")
+        nextKey()
+        assertFalse(spaces.punctuate(field, ':'))
+        spaces.inserted("❤️")
+        nextKey()
+        assertTrue(spaces.punctuate(field, '!'))
+        assertEquals("ciao ❤️! |", field.toString())
+    }
+
+    @Test
     fun aCursorJumpOrAnotherKeyEndsTheSoftSpace() {
         val field = FakeTextField("ciao |")
         spaces.typed("ciao")

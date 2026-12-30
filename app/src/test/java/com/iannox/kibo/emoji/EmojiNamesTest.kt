@@ -82,6 +82,15 @@ class EmojiNamesTest {
     }
 
     @Test
+    fun whatWasChosenForANameComesFirst() {
+        val named = listOf("cuore" to "💙", "gat" to "😸", "cuo" to "😍", "cu" to "💙")
+        assertEquals("for the same name first", listOf("😍", "💙"), EmojiNames.chosenFor("cuo", named))
+        assertEquals("more of the name", listOf("💙", "😍"), EmojiNames.chosenFor("cuor", named))
+        assertEquals(emptyList<String>(), EmojiNames.chosenFor("tre", named))
+        assertEquals(listOf("💙", "❤️", "😍", "💘"), EmojiNames.complete(listOf(names), "cuo", emptyList(), listOf("💙", "😸")))
+    }
+
+    @Test
     fun aColonAndLettersAskForAnEmoji() {
         assertEquals("cuo", EmojiNames.askedAtEnd("ciao :cuo"))
         assertEquals("cuo", EmojiNames.askedAtEnd(":cuo"))

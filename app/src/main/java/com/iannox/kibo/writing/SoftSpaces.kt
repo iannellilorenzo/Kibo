@@ -78,6 +78,8 @@ internal class SoftSpaces(private val now: () -> Long = SystemClock::uptimeMilli
         if (ch !in INSERTED_SWAPS) return false
         val (soft, tail) = softBeforeCursor(ic) ?: return false
         if (!soft.inserted && ch !in TYPED_SWAPS) return false
+        // After an emoji a colon asks for another by name.
+        if (ch == ':' && !tail[tail.length - 2].isLetterOrDigit()) return false
         replaceSpaceWith(ic, "$ch ")
         inserted(tail.dropLast(1) + ch)
         return true

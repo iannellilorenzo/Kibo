@@ -1538,6 +1538,10 @@
     <string name="emoji_suggestions_desc">A word that names an emoji offers it in the suggestion bar (pizza → 🍕); a tap writes it after the word</string>
     <string name="emoji_by_name">Emoji by name</string>
     <string name="emoji_by_name_desc">After a space, write a colon and the start of a name, in your language or in English: :hea offers ❤️ and the like, and a tap puts one in its place</string>
+    <string name="emoji_closing_colon">Colon to finish</string>
+    <string name="emoji_closing_colon_desc">A second colon writes the emoji in the middle of the bar: :heart: becomes ❤️</string>
+    <string name="emoji_names_learned">Remember my emoji</string>
+    <string name="emoji_names_learned_desc">The emoji you pick for a name is in the middle the next time. Turning this off forgets them</string>
     <string name="sticker_suggestions">Sticker suggestions</string>
     <string name="sticker_suggestions_desc">A word you gave to a sticker offers it in the bar, where the app takes stickers. Hold a sticker to pick its words</string>
     <string name="sticker_replaces_word">The sticker replaces the word</string>

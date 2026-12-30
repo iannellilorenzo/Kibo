@@ -32,6 +32,9 @@ internal object SuggestionSettings : SettingsArea() {
     /** Whether a colon and the start of an emoji's name offer it in the suggestion bar, to take their place. */
     val EMOJI_BY_NAME = bool("emoji_by_name", true, SettingsGroup.EMOJI)
 
+    /** Whether a second colon, after the name, writes the emoji in the middle of the bar. */
+    val EMOJI_CLOSING_COLON = bool("emoji_closing_colon", true, SettingsGroup.EMOJI)
+
     /** Whether the [StickerWords] offer their stickers in the suggestion bar. */
     val STICKER_SUGGESTIONS = bool("sticker_suggestions", true, SettingsGroup.STICKERS)
 

@@ -1,5 +1,6 @@
 package com.iannox.kibo.settings
 
+import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.DARK_SWATCH_COLORS
@@ -34,7 +35,11 @@ internal fun SettingsActivity.createEmojiCard(): SettingsCard {
             )))
             addGroup(rows.ofSuggestionBar(this@createEmojiCard, switchRow(
                 R.string.emoji_by_name, R.string.emoji_by_name_desc, SuggestionSettings.EMOJI_BY_NAME
-            )))
+            ) { rows.refresh() }))
+            fun addByName(row: View) =
+                addGroup(rows.ofSuggestionBar(this@createEmojiCard, row) { SuggestionSettings.EMOJI_BY_NAME.get(this@createEmojiCard) })
+            addByName(switchRow(R.string.emoji_closing_colon, R.string.emoji_closing_colon_desc, SuggestionSettings.EMOJI_CLOSING_COLON))
+            addByName(switchRow(R.string.emoji_names_learned, R.string.emoji_names_learned_desc, EmojiSettings.EMOJI_NAMES_LEARNED))
 
             addHeading(R.string.section_panel)
             addGroup(switchRow(R.string.emoji_favorites, R.string.emoji_favorites_desc, EmojiSettings.EMOJI_FAVORITES_ROW))

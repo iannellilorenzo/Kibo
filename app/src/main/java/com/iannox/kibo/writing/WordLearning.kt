@@ -22,7 +22,8 @@ internal class WordLearning(
     private val engine: LearningEngine,
     private val onHeld: (LearnedVocabulary.Held) -> Unit
 ) {
-    private var allowed = true
+    var allowed = true
+        private set
 
     /** The words written since the field was entered. */
     private val written = HashSet<String>()

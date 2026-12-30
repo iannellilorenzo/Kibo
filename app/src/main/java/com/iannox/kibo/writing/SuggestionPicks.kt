@@ -97,8 +97,7 @@ internal class SuggestionPicks(private val state: WritingState) {
         val removed = if (bringsSpace && after.getOrNull(rest.length) == ' ') rest.length + 1 else rest.length
         val space = if (bringsSpace) " " else ""
         if (asked != null) {
-            glidedWord.take(ic)?.let(learning::onGlideDeleted)
-            ic.replaceAround(asked.length + 1, removed, emoji + space)
+            replaceName(ic, asked, glidedWord.take(ic), emoji, space, removed)
         } else {
             val word = typed + rest
             if (word.isNotEmpty()) learning.count(Stat.WORDS)
@@ -108,6 +107,28 @@ internal class SuggestionPicks(private val state: WritingState) {
         EmojiSettings.recordRecentEmoji(context, emoji)
         suggestions.reset()
         if (bringsSpace) softSpaces.inserted(emoji) else softSpaces.clear()
+    }
+
+    /**
+     * A second colon, as in ":cuore:", takes the emoji in the middle of the bar. False if none was asked for.
+     * [glided] is the name, if it was swiped.
+     */
+    fun closeName(ic: InputConnection, glided: GlidedWord.Glide?): Boolean {
+        if (!SuggestionSettings.EMOJI_CLOSING_COLON.get(context)) return false
+        val asked = suggestions.askedEmoji(state.textBefore()) ?: return false
+        val emoji = suggestions.emojiNamed(asked) ?: return false
+        replaceName(ic, asked, glided, emoji)
+        EmojiSettings.recordRecentEmoji(context, emoji)
+        suggestions.reset()
+        softSpaces.clear()
+        return true
+    }
+
+    /** Writes [emoji] over the name [asked] with and its colon, and [removed] chars after the cursor. */
+    private fun replaceName(ic: InputConnection, asked: String, glided: GlidedWord.Glide?, emoji: String, space: String = "", removed: Int = 0) {
+        glided?.let(learning::onGlideDeleted)
+        ic.replaceAround(asked.length + 1, removed, emoji + space)
+        if (learning.allowed) EmojiSettings.recordNamedEmoji(context, asked, emoji)
     }
 
     /**

@@ -162,6 +162,7 @@ internal class WordWriter(
             ic.commitText(text, 1)
             return
         }
+        if (text == ":" && picks.closeName(ic, glided)) return
         val closedPair = autoPairs.stepOver(ic, text)
         val ch = text[0]
         when {

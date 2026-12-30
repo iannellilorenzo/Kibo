@@ -194,13 +194,19 @@ internal class WordSuggestions(
         }
     }
 
-    private val findsEmoji get() = field.kind == FieldKind.TEXT && SuggestionSettings.EMOJI_BY_NAME.get(context)
+    // Never without the bar: a second colon takes what it shows.
+    private val findsEmoji
+        get() = field.kind == FieldKind.TEXT && SuggestionSettings.SUGGESTIONS_ENABLED.get(context) && SuggestionSettings.EMOJI_BY_NAME.get(context)
 
     /** Whether the name of an emoji may follow [before], as after " :". */
     fun isAskingEmoji(before: String): Boolean = findsEmoji && EmojiNames.isAsking(before)
 
     /** The start of the name of an emoji the user asks for at the end of [before], as in ":cuo". */
     fun askedEmoji(before: String): String? = if (findsEmoji) EmojiNames.askedAtEnd(before) else null
+
+    /** The first of those offered for [name]. */
+    fun emojiNamed(name: String): String? =
+        EmojiData.startingWith(context, LanguageSettings.getWritingLanguages(context), name, limit = 1).firstOrNull()
 
     /** Offers the emoji that [names], the likeliest first, may be the start of; false if there are none. */
     private fun suggestEmoji(names: List<String>): Boolean {

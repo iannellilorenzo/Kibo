@@ -172,7 +172,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     }
 
     private fun renderWords(accentColor: Int) {
-        for (divider in dividers) divider.isVisible = true
+        // Between nothing and nothing they would only look like something missing.
+        for (divider in dividers) divider.isVisible = hasWords
         val places = WordPlaces.of(candidates)
         for ((i, slot) in slots.withIndex()) {
             slot.isVisible = true

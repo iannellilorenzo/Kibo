@@ -1598,6 +1598,8 @@
     <string name="space_after_pick_desc">A word or an emoji picked from the bar is followed by its space. If off, you write it</string>
     <string name="swipe_again">Swipe again for another word</string>
     <string name="swipe_again_desc">If you delete a swiped word and swipe it again right away, Kibo writes its next guess. The first stays in the bar</string>
+    <string name="revise_glide">Check a swipe with the next word</string>
+    <string name="revise_glide_desc">If the next word makes it clear that a swipe was read wrong, Kibo corrects it and underlines it. Works with auto-correction on</string>
     <string name="space_around_glide">Space around swiped words</string>
     <string name="space_around_glide_desc">A swiped word is parted by itself from the one before and the next. If off, it is written right where the cursor is, to go on with a word too</string>
     <string name="auto_pairs">Close brackets and quotes</string>

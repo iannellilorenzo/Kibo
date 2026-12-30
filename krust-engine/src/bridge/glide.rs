@@ -24,6 +24,29 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeDecodeGlide<'local
     })
 }
 
+/// The word a swipe read as `written` should have been, now that `next` follows it: one of its other
+/// readings, a line each, or null to leave it.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeReviseGlide<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    xs: JFloatArray<'local>,
+    ys: JFloatArray<'local>,
+    prev_word: JString<'local>,
+    written: JString<'local>,
+    others: JString<'local>,
+    next: JString<'local>,
+) -> jstring {
+    guarded(std::ptr::null_mut(), || {
+        let mut text = |s: &JString| from_java(&mut env, s).unwrap_or_default();
+        let (prev, written, others, next) = (text(&prev_word), text(&written), text(&others), text(&next));
+        let others: Vec<&str> = others.lines().collect();
+        let (xs, ys) = points_from_java(&env, &xs, &ys);
+        let revised = shared::read().revise_glide(&xs, &ys, &prev, &written, &others, &next);
+        revised.map_or(std::ptr::null_mut(), |word| to_java(&env, word))
+    })
+}
+
 /// Fits glide decoding to the recorded swipes: "changed\tbefore\tcurrent\tafter\tswipes\tspec"
 /// (changed is 1 or 0), or null when too few were drawn on the current keys. Takes a minute on a
 /// phone, so it works on a clone of the engine, which shares the dictionaries: the lock is held

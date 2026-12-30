@@ -12,9 +12,13 @@ internal class WordEndings(private val state: WritingState, private val styleCor
     private val context = state.context
     private val corrections = state.corrections
     private val glidedWord = state.glidedWord
+    private val glideReview = state.glideReview
     private val softSpaces = state.softSpaces
     private val learning = state.learning
     private val suggestions = state.suggestions
+
+    /** The swiped word that revised the one before it: a Backspace takes back both. */
+    private var revisedFor: GlidedWord.Glide? = null
 
     /**
      * Ends the word before the cursor with [separator] (a space, punctuation, or "" where Enter
@@ -37,6 +41,7 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         val correction = if (correct && corrections.active == null) suggestions.correctionOf(before, separator) else null
         val insideToken = TextScan.isInsideToken(typed, token)
         if (insideToken) learning.dropUndoneCorrection() else learning.settleUndoneCorrection(typed)
+        if (correct && !insideToken && corrections.active == null && reviseSwipe(ic, before, typed, correction, separator)) return true
         if (correction != null) {
             val wordBefore = if (correction.original == typed) prevWord else state.previousWord(correction.original.length)
             writeCorrection(ic, correction, separator, wordBefore)
@@ -46,6 +51,51 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         if (!insideToken && typed != suggestions.picked) learnTyped(typed, prevWord, insisted)
         suggestions.reset()
         return false
+    }
+
+    /** [typed], or the [correction] of it, may show that the word swiped before it was read wrong: both are then written together. */
+    private fun reviseSwipe(
+        ic: InputConnection, before: String, typed: String, correction: WordSuggestions.Correction?, separator: String
+    ): Boolean {
+        if (correction != null && correction.original != typed) return false
+        val next = correction?.text ?: typed
+        val revision = glideReview.revise(before, typed, next) ?: return false
+        learning.onGlideRevised(revision.glide)
+        val both = WordSuggestions.Correction("${revision.glide.word} $typed", "${revision.meant} $next")
+        writeCorrection(ic, both, separator, revision.glide.prevWord)
+        return true
+    }
+
+    /** [glide], just written, may show the same of the swipe before it. Returns it as it now stands. */
+    fun reviseBefore(ic: InputConnection, glide: GlidedWord.Glide): GlidedWord.Glide {
+        val revision = glideReview.revise(state.textBefore(), glide.word, glide.word) ?: return glide
+        val cursor = state.cursorIn(ic) ?: return glide
+        val wrong = revision.glide.word
+        val rest = " ${glide.word}"
+        val styled = styleCorrection(revision.meant, wrong)
+        ic.inBatch {
+            ic.deleteSurroundingText(wrong.length + rest.length, 0)
+            ic.commitText(styled, 1)
+            ic.commitText(rest, 1)
+        }
+        corrections.add(wrong, revision.meant, revision.glide.prevWord, rest, start = cursor - rest.length - wrong.length)
+        learning.onGlideRevised(revision.glide)
+        learning.count(Stat.CORRECTED)
+        return (glidedWord.follow(revision.meant) ?: glide).also { revisedFor = it }
+    }
+
+    /**
+     * Takes [glide] away, and with it what it changed in the word before. False if it changed nothing. Either may
+     * be what the user is after: that [glide] followed the other word, drawn again it is not taken for misread.
+     */
+    fun takeBackRevision(ic: InputConnection, glide: GlidedWord.Glide): Boolean {
+        if (glide !== revisedFor || !WritingSettings.UNDO_AUTOCORRECT.get(context)) return false
+        revisedFor = null
+        corrections.revertLast(ic, keepSeparator = false) ?: return false
+        // As after any swiped word deleted, the next one goes where this was.
+        ic.commitText(" ", 1)
+        learning.count(Stat.UNDONE)
+        return true
     }
 
     private fun expandShortcut(ic: InputConnection, token: String, word: String, separator: String, prevWord: String) {

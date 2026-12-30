@@ -72,6 +72,11 @@ class WordWriterTest {
         override fun safeFollowSentence(recent: String) {
             followed += recent
         }
+        /** What a swiped word should have been, by it and the word after it. */
+        val revised = HashMap<String, String>()
+        override fun safeReviseGlide(
+            xs: FloatArray, ys: FloatArray, prevWord: String, written: String, others: List<String>, next: String
+        ) = revised["${written.lowercase()} ${next.lowercase()}"]?.takeIf { it in others }
         /** Each word whose taps were learned, after what was typed for it. */
         val tapped = ArrayList<String>()
         override fun safeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray) {
@@ -109,7 +114,7 @@ class WordWriterTest {
         var held: LearnedVocabulary.Held? = null
         lateinit var undoHeld: () -> Unit
 
-        override val lastGlideTrace: GlideSampleRecorder.Trace? = null
+        override val lastGlideTrace = GlideSampleRecorder.Trace(FloatArray(2), FloatArray(2), "", FloatArray(0), FloatArray(0))
         var lastSwipe = emptyList<String>()
         override fun readLastGlide(prevWord: String, max: Int) = lastSwipe.take(max)
         override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {
@@ -1653,6 +1658,122 @@ class WordWriterTest {
         assertEquals(listOf("hells", "hello"), bar.shown)
         edit { writer.onGlide(listOf("hello", "hells"), initialCharCommitted = true, shiftState = KrustBridge.SHIFT_OFF, isFinal = true) }
         shows("say hells|")
+    }
+
+    @Test
+    fun theNextSwipePutsTheOneBeforeRight() {
+        engine.revised["hell world"] = "hello"
+        glide("Hell", "hello")
+        glide("world", "word")
+        shows("Hello world|")
+        assertEquals("the bar is still for the last swipe", listOf("world", "word"), bar.shown)
+        tapAt(2)
+        assertEquals("Hell", bar.original)
+        writer.revertCorrection()
+        shows("Hell |world")
+    }
+
+    @Test
+    fun backspaceTakesASwipeAndWhatItChangedBeforeIt() {
+        engine.revised["hell world"] = "hello"
+        glide("oh")
+        glide("hell", "hello")
+        glide("world")
+        shows("oh hello world|")
+        backspace()
+        shows("oh hell |")
+        glide("no")
+        shows("oh hell no|")
+        backspace()
+        shows("oh hell |")
+    }
+
+    @Test
+    fun aTypedWordPutsTheSwipeBeforeItRight() {
+        engine.revised["hell the"] = "hello"
+        glide("hell", "hello")
+        type(" teh ")
+        shows("hello the |")
+        backspace()
+        shows("hell teh|")
+        type(" ")
+        shows("hell teh |")
+    }
+
+    @Test
+    fun aSwipedWordTypedAgainIsTheUsers() {
+        engine.revised["hell world"] = "hello"
+        glide("hell", "hello")
+        backspace()
+        type("hell world ")
+        shows("hell world |")
+
+        openField()
+        glide("hell", "hello")
+        type(" wr")
+        backspace()
+        type("orld ")
+        shows("hello world |")
+
+        openField()
+        type("shell ")
+        glide("hell", "hello")
+        backspace()
+        type("he")
+        pick("hell")
+        type("world ")
+        shows("shell hell world |")
+    }
+
+    @Test
+    fun aSwipeTakenBackWithWhatItRevisedMayBeDrawnAgain() {
+        engine.revised["hell world"] = "hello"
+        glide("hell", "hello")
+        glide("world", "word")
+        backspace()
+        glide("world", "word")
+        shows("hell world|")
+    }
+
+    @Test
+    fun aRevisedSwipeCountsAsOneCorrection() {
+        engine.revised["hell world"] = "hello"
+        glide("hell", "hello")
+        glide("world")
+        assertEquals("swiped", listOf(2, 2, 0, 1, 0), counted())
+        openField()
+        glide("hell", "hello")
+        type(" world ")
+        assertEquals("typed", listOf(4, 3, 0, 2, 0), counted())
+        assertFalse("a guess teaches nothing", "hell" in learned() || "hello" in learned())
+    }
+
+    @Test
+    fun aSwipeStaysOnceTheUserHadASayInIt() {
+        engine.revised["hell world"] = "hello"
+        glide("hello", "hell")
+        pick("hell")
+        glide("world")
+        shows("hell world|")
+
+        openField()
+        glide("hello", "hell")
+        backspace()
+        glide("hello", "hell")
+        glide("world")
+        shows("hell world|")
+
+        openField()
+        glide("hell", "hello")
+        type(", ")
+        glide("world")
+        shows("hell, world|")
+
+        set("revise_glide", false)
+        openField()
+        glide("hell", "hello")
+        glide("world")
+        shows("hell world|")
     }
 
     @Test

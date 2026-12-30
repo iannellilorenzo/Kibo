@@ -60,6 +60,12 @@ interface WritingEngine : LearningEngine {
 
     /** Learns from the taps that wrote [typed] where the keys of [meant] are aimed at, both of as many letters. */
     fun safeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray)
+
+    /**
+     * What a swipe read as [written] should have been now that [next] follows it: one of the [others] it fitted,
+     * or null to leave it.
+     */
+    fun safeReviseGlide(xs: FloatArray, ys: FloatArray, prevWord: String, written: String, others: List<String>, next: String): String?
     fun getShiftState(): Int
     fun setAutoShift(capitalize: Boolean): Boolean
     fun getImeAction(): Int
@@ -185,6 +191,14 @@ object KrustBridge : DictionaryEngine, WritingEngine, TapEngine, TouchEngine, Pa
         prevWord: String,
         maxResults: Int = 3
     ): Array<String>?
+    external fun nativeReviseGlide(
+        xs: FloatArray,
+        ys: FloatArray,
+        prevWord: String,
+        written: String,
+        others: String,
+        next: String
+    ): String?
     external fun nativeRecordWordHistory(prevWord: String, word: String, delta: Int)
     external fun nativeLoadWordHistory(historyTsv: String)
 
@@ -398,6 +412,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TapEngine, TouchEngine, Pa
         prevWord: String = "",
         maxResults: Int = 3
     ): Array<String> = guarded(null) { nativeDecodeGlide(xs, ys, prevWord, maxResults) } ?: emptyArray()
+
+    override fun safeReviseGlide(
+        xs: FloatArray, ys: FloatArray, prevWord: String, written: String, others: List<String>, next: String
+    ): String? = guarded(null) { nativeReviseGlide(xs, ys, prevWord, written, others.joinToString("\n"), next) }
 
     override fun safeRecordWordHistory(prevWord: String, word: String, delta: Int) =
         guarded(Unit) { nativeRecordWordHistory(prevWord, word, delta) }

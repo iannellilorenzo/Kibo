@@ -6,9 +6,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
-import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.answers.Sums
 import com.iannox.kibo.keyboard.FieldKind
+import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.learning.SwipeTrust
 import kotlin.math.abs
 
@@ -56,6 +56,7 @@ internal class WordWriter(
         state.field = field
         if (!sameText) {
             glidedWord.clear()
+            state.glideReview.clear()
             softSpaces.clear()
         }
         autoPairs.clear()
@@ -147,7 +148,7 @@ internal class WordWriter(
         if (glided != null && (action == KrustBridge.ACTION_COMMIT_CHAR || action == KrustBridge.ACTION_ENTER)) {
             learning.settleDeletedGlide(glided.prevWord, glided.word)
         }
-        return when (action) {
+        val changed = when (action) {
             KrustBridge.ACTION_COMMIT_CHAR -> {
                 writeChar(ic, payload, glided, justCorrected)
                 true
@@ -163,6 +164,8 @@ internal class WordWriter(
             }
             else -> false
         }
+        if (action in DELETING) state.glideReview.onDeleted { state.textBefore() }
+        return changed
     }
 
     private fun writeChar(ic: InputConnection, codePoint: Int, glided: GlidedWord.Glide?, justCorrected: Boolean) {
@@ -212,7 +215,7 @@ internal class WordWriter(
         // Backspace right after a glide takes its whole word. The space in front stays, so the
         // next swipe or word lands where this one was.
         if (glided != null) {
-            ic.deleteSurroundingText(glided.word.length, 0)
+            if (!endings.takeBackRevision(ic, glided)) ic.deleteSurroundingText(glided.word.length, 0)
             learning.onGlideDeleted(glided)
             suggestions.reset()
             return true
@@ -342,8 +345,13 @@ internal class WordWriter(
     private fun writeGlide(top: String, candidates: List<String>, shiftedWords: List<String>) {
         val ic = connection() ?: return
         val parted = WritingSettings.SPACE_AROUND_GLIDE.get(context) && !suggestions.isAskingEmoji(state.textBefore())
-        val glide = glidedWord.write(ic, top, state.previousWord(0), candidates, parted)
-        learning.onGlided(glide, keys()?.lastGlideTrace)
+        val prevWord = state.previousWord(0)
+        val again = learning.isSwipedAgain { prevWord }
+        val glide = endings.reviseBefore(ic, glidedWord.write(ic, top, prevWord, candidates, parted))
+        val trace = keys()?.lastGlideTrace
+        // Drawn again, it is what the user settled for.
+        state.glideReview.await(glide, trace.takeUnless { again })
+        learning.onGlided(glide, trace)
         keys()?.clearLetterTaps()
         suggestions.showGlided(shiftedWords)
     }
@@ -441,5 +449,7 @@ internal class WordWriter(
     private companion object {
         /** What Enter does in fields that may have more than one line. */
         val WITH_LINES = setOf(0, EditorInfo.IME_ACTION_SEND)
+
+        val DELETING = setOf(KrustBridge.ACTION_BACKSPACE, KrustBridge.ACTION_DELETE_WORD, KrustBridge.ACTION_END_MARK)
     }
 }

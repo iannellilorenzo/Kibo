@@ -36,6 +36,7 @@ internal class SuggestionPicks(private val state: WritingState) {
         }
         val ic = state.connection() ?: return
         if (glidedWord.isAtCursor(ic)) {
+            state.glideReview.clear()
             glidedWord.swap(ic, chosenWord)?.let { learning.onGlideSwapped(it, chosenWord) }
             suggestions.offerGlidedEmoji()
             return

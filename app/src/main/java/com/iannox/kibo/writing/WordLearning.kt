@@ -141,12 +141,12 @@ internal class WordLearning(
     /** The word tapped as [typed] at [taps], its xs and ys, ended as [meant]. */
     fun onTapped(typed: String, meant: String, taps: Pair<FloatArray, FloatArray>?) {
         settleTaps()
-        if (!allowed || taps == null || typed.length != meant.length || !LearningSettings.TAP_HABITS_LEARNED.get(context)) return
+        if (!allowed || taps == null || typed.length != meant.length) return
         tapped = Tapped(typed, meant, taps.first, taps.second)
     }
 
     private fun settleTaps() {
-        tapped?.run { engine.safeLearnTaps(typed, meant, xs, ys) }
+        if (LearningSettings.TAP_HABITS_LEARNED.get(context)) tapped?.run { engine.safeLearnTaps(typed, meant, xs, ys) }
         tapped = null
     }
 
@@ -209,6 +209,12 @@ internal class WordLearning(
         if (!allowed) return
         recordPair(glide.prevWord, glide.word, -1)
         LearnedWords.unlearn(context, glide.word, GLIDED, engine)
+    }
+
+    /** Kibo put another word in place of [glide]: only a guess, so neither of the two teaches anything. */
+    fun onGlideRevised(glide: GlidedWord.Glide) {
+        unlearnGlide(glide)
+        GlideSampleRecorder.discard()
     }
 
     /** [word] was written and kept after [prevWord], perhaps where glided words were deleted. */

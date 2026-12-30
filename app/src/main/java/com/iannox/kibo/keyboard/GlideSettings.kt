@@ -13,6 +13,9 @@ internal object GlideSettings : SettingsArea() {
     /** Whether a swipe drawn again where its word was just deleted reads as another one. */
     val SWIPE_AGAIN = bool("swipe_again", true, SettingsGroup.GLIDE)
 
+    /** Whether the word after a swiped one may show that it was read wrong, and put it right. */
+    val REVISE_GLIDE = bool("revise_glide", true, SettingsGroup.GLIDE)
+
     val GLIDE_TRAIL_ENABLED = bool("glide_trail_enabled", true, SettingsGroup.GLIDE)
 
     // The one every theme shares: see [GlideTrails].

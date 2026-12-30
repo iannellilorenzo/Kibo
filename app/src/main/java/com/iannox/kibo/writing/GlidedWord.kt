@@ -42,6 +42,10 @@ internal class GlidedWord {
         return replaced
     }
 
+    /** The word before the one waiting is [prevWord] now. */
+    fun follow(prevWord: String): Glide? =
+        waiting?.let { Glide(prevWord, it.word, it.readings) }.also { waiting = it }
+
     /** The text at the cursor now reads [text], the same in another case: the word goes on waiting. */
     fun onRecased(text: String) {
         waiting = waiting?.let { Glide(it.prevWord, text.takeLast(it.word.length), it.readings) }

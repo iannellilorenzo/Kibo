@@ -11,6 +11,7 @@
 //! finger follows a blended constant-velocity/minimum-jerk profile between targets, a temporal
 //! moving average rounds the corners and the trace is sampled at the touch frame rate.
 
+use super::glide::REVISION_MARGIN;
 use super::glide_calibration::{parse_recorded, parse_spec, RecordedSwipe};
 use super::*;
 use std::time::Instant;
@@ -609,4 +610,116 @@ fn calibration_eval() {
             cal.spec
         );
     }
+}
+
+/// How often the word after a swipe puts its reading right, by how much better another one must be.
+/// `KIBO_DICT_IT`, `KIBO_TEXT_IT` and `KIBO_PAIRS_IT` (and `_EN`) are those of `typing_eval`: the pairs have
+/// to come from other sentences than the text.
+#[test]
+#[ignore]
+fn glide_revision_eval() {
+    let sentences: usize = std::env::var("KIBO_EVAL_SENTENCES").ok().and_then(|n| n.parse().ok()).unwrap_or(3000);
+    for (lang, mask) in [("IT", LANG_IT), ("EN", LANG_EN)] {
+        let read = |what: &str| std::fs::read_to_string(std::env::var(format!("KIBO_{what}_{lang}")).ok()?).ok();
+        let (Some(dict), Some(text), Some(pairs)) = (read_dict(&format!("KIBO_DICT_{lang}")), read("TEXT"), read("PAIRS")) else {
+            println!("KIBO_DICT_{lang}, KIBO_TEXT_{lang} or KIBO_PAIRS_{lang} not set, skipping");
+            continue;
+        };
+        let mut engine = PredictorEngine::new();
+        match &dict.aosp {
+            Some(bytes) => {
+                engine.merge_aosp_dictionary(bytes, mask).expect("readable AOSP dictionary");
+            }
+            None => engine.merge_dictionary(&dict.text, mask),
+        }
+        engine.merge_pairs(&pairs, mask);
+        engine.set_active_language_mask(mask);
+        let lines: Vec<&str> = text.lines().take(sentences).collect();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        for style in STYLES {
+            let (mut words, mut wrong) = (0, 0);
+            let mut weighed: Vec<Weighed> = Vec::new();
+            std::thread::scope(|scope| {
+                let workers: Vec<_> = lines
+                    .chunks(lines.len().div_ceil(threads).max(1))
+                    .enumerate()
+                    .map(|(i, chunk)| {
+                        let engine = &engine;
+                        scope.spawn(move || revisions(engine, chunk, style, 0xAB1E + i as u64))
+                    })
+                    .collect();
+                for worker in workers {
+                    let (swiped, misread, revisions) = worker.join().expect("eval thread");
+                    words += swiped;
+                    wrong += misread;
+                    weighed.extend(revisions);
+                }
+            });
+            println!("{lang} {:<8} words {words}, read wrong {wrong}", style.name);
+            for margin in [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0] {
+                let made = || weighed.iter().filter(|w| w.margin >= margin);
+                let fixed = made().filter(|w| w.fixes).count();
+                let broken = made().filter(|w| w.breaks).count();
+                println!("  from {margin:.1}: fixed {fixed:>4}  broken {broken:>4}  wrong either way {:>4}", made().count() - fixed - broken);
+            }
+            let broken = weighed.iter().filter(|w| w.breaks && w.margin >= REVISION_MARGIN);
+            let broken: Vec<&str> = broken.take(8).map(|w| w.example.as_str()).collect();
+            println!("  broken: {}", broken.join(" | "));
+        }
+    }
+}
+
+/// Another reading of a swipe, once the word after it is known.
+struct Weighed {
+    margin: f32,
+    /// Whether the word written was the one meant, which a revision would spoil.
+    breaks: bool,
+    fixes: bool,
+    example: String,
+}
+
+/// The words of `sentences` swiped, how many were read wrong, and what the word after each made of it.
+fn revisions(engine: &PredictorEngine, sentences: &[&str], style: Style, seed: u64) -> (usize, usize, Vec<Weighed>) {
+    struct Swiped {
+        meant: String,
+        readings: Vec<String>,
+        prev: String,
+        xs: Vec<f32>,
+        ys: Vec<f32>,
+    }
+    let mut rng = Rng(seed);
+    let (mut words, mut wrong, mut weighed) = (0, 0, Vec::new());
+    for sentence in sentences {
+        let mut last: Option<Swiped> = None;
+        let mut prev = String::new();
+        for token in sentence.split_whitespace() {
+            let token: String = token.chars().map(normalize_apostrophe).collect();
+            let word = token.trim_matches(|c: char| !c.is_alphabetic()).to_lowercase();
+            let stroke = if word.chars().all(char::is_alphabetic) { synth(engine, &word, style, &mut rng) } else { None };
+            let Some((xs, ys)) = stroke else {
+                (last, prev) = (None, word);
+                continue;
+            };
+            let readings = engine.decode_glide(&xs, &ys, &prev, 3);
+            let Some(next) = readings.first().cloned() else {
+                (last, prev) = (None, word);
+                continue;
+            };
+            words += 1;
+            wrong += (next != word) as usize;
+            if let Some(before) = &last {
+                let others: Vec<&str> = before.readings[1..].iter().map(String::as_str).collect();
+                let written = &before.readings[0];
+                if let Some((margin, other)) = engine.weigh_revision(&before.xs, &before.ys, &before.prev, written, &others, &next) {
+                    let example = format!("{} {written}->{other} {next}", before.prev);
+                    weighed.push(Weighed { margin, breaks: *written == before.meant, fixes: other == before.meant, example });
+                }
+            }
+            // Past a comma or a full stop the words no longer go together.
+            let goes_on = token.ends_with(char::is_alphabetic);
+            last = goes_on.then(|| Swiped { meant: word, readings, prev: std::mem::take(&mut prev), xs, ys });
+            prev = if goes_on { next } else { String::new() };
+        }
+    }
+    (words, wrong, weighed)
 }

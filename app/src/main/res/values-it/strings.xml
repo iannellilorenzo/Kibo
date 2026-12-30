@@ -1597,6 +1597,8 @@
     <string name="space_after_pick_desc">Una parola o un\'emoji scelta dalla barra porta con sé lo spazio. Se disattivato, lo scrivi tu</string>
     <string name="swipe_again">Rifai lo swipe per un\'altra parola</string>
     <string name="swipe_again_desc">Se cancelli una parola a swipe e la rifai subito, Kibo scrive l\'altra che poteva essere. La prima resta nella barra</string>
+    <string name="revise_glide">Ricontrolla lo swipe con la parola dopo</string>
+    <string name="revise_glide_desc">Se la parola dopo fa capire che uno swipe era stato letto male, Kibo lo corregge e lo sottolinea. Funziona con la correzione automatica attiva</string>
     <string name="space_around_glide">Spazio attorno alle parole a swipe</string>
     <string name="space_around_glide_desc">Una parola scritta a swipe si stacca da sola da quella prima e dalla prossima. Se disattivato, va dov\'è il cursore, anche per continuare una parola</string>
     <string name="auto_pairs">Chiudi parentesi e virgolette</string>

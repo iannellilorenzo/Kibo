@@ -20,6 +20,7 @@ internal class WritingState(
         if (rec != null) showRevertOptions(rec) else bar()?.setAutoCorrectRevertCandidate(null)
     }
     val glidedWord = GlidedWord()
+    val glideReview = GlideReview(context, engine)
     val softSpaces = SoftSpaces()
     val lists = ListLines()
     val learning = WordLearning(context, engine, ::announce)

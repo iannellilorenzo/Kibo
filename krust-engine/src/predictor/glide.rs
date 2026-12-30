@@ -22,6 +22,10 @@ const BAR_SLOTS: usize = 3;
 /// A rarer word on the keys of the one swiped does not deserve one of the `BAR_SLOTS`.
 const TWIN_MIN_FREQ: u32 = 300;
 
+/// How much better another reading must be, in nats, to take the place of a word already written. Measured
+/// with `glide_revision_eval`.
+pub(super) const REVISION_MARGIN: f32 = 1.5;
+
 /// Weights of the glide likelihood, in key units. `*_w` terms are 1/(2σ²) of a Gaussian.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct GlideParams {
@@ -81,6 +85,20 @@ impl PredictorEngine {
         p: &GlideParams,
         offset: Point,
     ) -> Vec<String> {
+        let top = self.search_glide(raw_xs, raw_ys, prev_word, max_results, p, offset);
+        self.with_personal_spellings(self.with_twin(&top, max_results), max_results)
+    }
+
+    /// The words the swipe fits best, with their scores.
+    fn search_glide(
+        &self,
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        prev_word: &str,
+        max_results: usize,
+        p: &GlideParams,
+        offset: Point,
+    ) -> Vec<(f32, &DictEntry)> {
         let s = &self.inner;
         if max_results == 0 || s.key_coords.iter().all(Option::is_none) {
             return Vec::new();
@@ -93,7 +111,7 @@ impl PredictorEngine {
         let starts = nearest_keys(&key_pos, trace.pts[0], START_KEYS);
         let ends = nearest_keys(&key_pos, trace.pts[trace.pts.len() - 1], END_KEYS);
 
-        let mut search = GlideSearch::new(self, p, trace, key_pos, &prev_word.trim().to_lowercase(), max_results);
+        let mut search = GlideSearch::new(self, *p, trace, key_pos, &prev_word.trim().to_lowercase(), max_results);
         for &(start, start_d) in &starts {
             for &(end, end_d) in &ends {
                 if let Some(entries) = s.glide_buckets.get(&(slot_bucket_char(start), slot_bucket_char(end))) {
@@ -101,7 +119,71 @@ impl PredictorEngine {
                 }
             }
         }
-        self.with_personal_spellings(self.with_twin(&search.top, max_results), max_results)
+        search.top
+    }
+
+    /// What a swipe read as `written` should have been, now that `next` came after it: one of the `others`
+    /// it also fitted, if that goes with `next` so much better that it leaves no doubt.
+    pub fn revise_glide(
+        &self,
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        prev_word: &str,
+        written: &str,
+        others: &[&str],
+        next: &str,
+    ) -> Option<String> {
+        self.weigh_revision(raw_xs, raw_ys, prev_word, written, others, next)
+            .filter(|&(margin, _)| margin >= REVISION_MARGIN)
+            .map(|(_, word)| word)
+    }
+
+    /// The best of `others` once `next` counts too, and by how much it beats `written`.
+    pub(super) fn weigh_revision(
+        &self,
+        raw_xs: &[f32],
+        raw_ys: &[f32],
+        prev_word: &str,
+        written: &str,
+        others: &[&str],
+        next: &str,
+    ) -> Option<(f32, String)> {
+        let next = next.to_lowercase();
+        let written = written.to_lowercase();
+        let others: Vec<String> = others.iter().map(|other| other.to_lowercase()).collect();
+        let of_written = self.gain_before(&written, &next);
+        // Nearly always nothing goes with `next` better: no need to read the swipe again.
+        if !others.iter().any(|other| self.gain_before(other, &next) > of_written) {
+            return None;
+        }
+        let s = &self.inner;
+        let read = self.search_glide(raw_xs, raw_ys, prev_word, others.len().max(BAR_SLOTS), &s.glide_params, s.glide_offset);
+        let mut best: Option<(f32, &str)> = None;
+        let mut own = None;
+        for (score, entry) in read {
+            let word = s.words.spelling(entry.word);
+            if word == written {
+                own = Some(score + of_written);
+            } else if others.iter().any(|other| other == word) {
+                let score = score + self.gain_before(word, &next);
+                if best.is_none_or(|(top, _)| score > top) {
+                    best = Some((score, word));
+                }
+            }
+        }
+        let (score, word) = best?;
+        Some((score - own?, word.to_string()))
+    }
+
+    /// How much likelier `word` is for being followed by `next`, both in lowercase.
+    fn gain_before(&self, word: &str, next: &str) -> f32 {
+        let s = &self.inner;
+        let pair = self
+            .pairs_after(word)
+            .and_then(|pairs| self.lift_of(next, pairs))
+            .map_or(0.0, |lift| (s.glide_params.bigram_w * lift).min(CORPUS_BIGRAM_MAX_BONUS));
+        let p_corpus = self.lexicon_freqs(next).map_or(0.0, |f| f.max_in(s.active_lang_mask) as f32 / s.active_total());
+        pair + self.history.after(word, s.active_lang_mask).map_or(0.0, |after| after.bonus(next, p_corpus))
     }
 
     /// The words of `top`, with the twin of the best one among those the bar shows.
@@ -148,7 +230,7 @@ fn nearest_keys(key_pos: &[Point; KEY_SLOTS], point: Point, limit: usize) -> Vec
 /// One swipe being decoded: what every candidate is scored against, and the best ones so far.
 struct GlideSearch<'a> {
     engine: &'a PredictorEngine,
-    p: &'a GlideParams,
+    p: GlideParams,
     trace: GlideTrace,
     key_pos: [Point; KEY_SLOTS],
     history: HistoryContext<'a>,
@@ -165,7 +247,7 @@ struct GlideSearch<'a> {
 impl<'a> GlideSearch<'a> {
     fn new(
         engine: &'a PredictorEngine,
-        p: &'a GlideParams,
+        p: GlideParams,
         trace: GlideTrace,
         key_pos: [Point; KEY_SLOTS],
         prev_word: &str,
@@ -236,7 +318,7 @@ impl<'a> GlideSearch<'a> {
     /// The word's score, or None when it does not beat `worst`: bounds of what is left to pay are
     /// tried from the cheapest to compute to the dearest.
     fn score(&mut self, entry: &DictEntry, anchor_cost: f32, worst: f32) -> Option<f32> {
-        let (engine, p, trace) = (self.engine, self.p, &self.trace);
+        let (engine, p, trace) = (self.engine, &self.p, &self.trace);
         let s = &engine.inner;
         let active_freq = s.active_freq(entry).max(1) as f32;
         let likely_freq = if entry.is_personal {

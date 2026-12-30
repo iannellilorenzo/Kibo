@@ -358,6 +358,22 @@ fn ambiguous_tutto_tutti() -> (PredictorEngine, Vec<f32>, Vec<f32>) {
 }
 
 #[test]
+fn the_word_after_puts_a_swipe_right_only_when_it_leaves_no_doubt() {
+    let (mut engine, xs, ys) = ambiguous_tutto_tutti();
+    engine.merge_pairs("tutti\ti 30 quanti 5\ntutto\tquesto 30\n", LANG_IT);
+    let revised = |engine: &PredictorEngine, next: &str| engine.revise_glide(&xs, &ys, "", "Tutto", &["Tutti"], next);
+    assert_eq!(revised(&engine, "i").as_deref(), Some("tutti"));
+    assert_eq!(revised(&engine, "quanti"), None, "a little likelier is not enough");
+    assert_eq!(revised(&engine, "questo"), None);
+    assert_eq!(revised(&engine, "che"), None, "nothing tells the two apart");
+    assert_eq!(engine.revise_glide(&xs, &ys, "", "tutto", &[], "i"), None);
+    for _ in 0..20 {
+        engine.record_history("tutto", "i", 1);
+    }
+    assert_eq!(revised(&engine, "i"), None, "the user does write it so");
+}
+
+#[test]
 fn glide_uses_word_pairs_from_binary_dictionaries() {
     let (plain, xs, ys) = ambiguous_tutto_tutti();
     let without_context = plain.decode_glide(&xs, &ys, "", 3);

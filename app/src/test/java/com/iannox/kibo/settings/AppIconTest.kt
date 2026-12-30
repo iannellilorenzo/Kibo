@@ -28,6 +28,13 @@ class AppIconTest {
         assertEquals(AppIcon.entries.associate { ".${it.alias}" to names[it.image] }, inManifest.mapValues { it.value.icon })
     }
 
+    /** The one that took the place of another in the manifest is offered once. */
+    @Test
+    fun noIconIsOfferedTwice() {
+        assertEquals(AppIcon.choices.size, AppIcon.choices.map { it.image }.toSet().size)
+        assertEquals(AppIcon.choices, AppIcon.entries.map { it.offered }.distinct())
+    }
+
     /** Two would be two Kibos among the apps, none would be no way in. */
     @Test
     fun onlyTheDefaultStartsEnabled() {

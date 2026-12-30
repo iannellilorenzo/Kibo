@@ -21,16 +21,16 @@ internal const val ICONS_PER_ROW = 4
 
 /** Every [AppIcon] to choose from, in the shape this phone gives them. */
 internal fun SettingsActivity.createAppIconSection(): View {
-    val current = AppIcon.current(this)
+    val current = AppIcon.current(this).offered
     changeables.add(
         "app_icon", "PREFERENCES", getString(R.string.app_icon), AppIcon.DEFAULT,
-        get = { AppIcon.current(this) }, show = { it.label }, pick = { it.use(this) }
+        get = { AppIcon.current(this).offered }, show = { it.label }, pick = { it.use(this) }
     )
-    val images = AppIcon.entries.map { ImageView(this) }
-    inBackground({ AppIcon.entries.map { getDrawable(it.image) } }) { drawn ->
+    val images = AppIcon.choices.map { ImageView(this) }
+    inBackground({ AppIcon.choices.map { getDrawable(it.image) } }) { drawn ->
         drawn?.zip(images)?.forEach { (drawable, image) -> image.setImageDrawable(drawable) }
     }
-    val cells = AppIcon.entries.zip(images) { icon, image ->
+    val cells = AppIcon.choices.zip(images) { icon, image ->
         iconCell(image, isPicked = icon == current) { icon.use(this) }.apply {
             addView(textView(icon.label, 12f) {
                 gravity = Gravity.CENTER
@@ -42,15 +42,14 @@ internal fun SettingsActivity.createAppIconSection(): View {
     return titledSection(R.string.app_icon, R.string.app_icon_desc, *evenRows(cells, ICONS_PER_ROW, heightDp = 88).toTypedArray())
 }
 
+/** Behind the one of several pictures that is in use. */
+internal fun SettingsActivity.pickedBox() = roundedBox(uiColor(R.color.key_action_bg), 16).apply { setStroke(dp(2), uiColor(R.color.key_enter_bg)) }
+
 internal fun SettingsActivity.iconCell(image: View, isPicked: Boolean, onClick: () -> Unit) = column {
     gravity = Gravity.CENTER
     setPadding(dp(4), dp(4), dp(4), dp(4))
     isSelected = isPicked
-    background = if (isPicked) {
-        roundedBox(uiColor(R.color.key_action_bg), 16).apply { setStroke(dp(2), uiColor(R.color.key_enter_bg)) }
-    } else {
-        rippleBackground(16)
-    }
+    background = if (isPicked) pickedBox() else rippleBackground(16)
     addView(image, square(dp(52)))
     setOnClickListener { if (!isPicked) onClick() }
 }

@@ -192,7 +192,7 @@ suggestions, the tools and the panels to your thumb along with the keys, a float
 layout for landscape, an optional number row and a numeric pad laid out like a computer's or a phone's, with the
 signs you choose beside the digits and a space next to the 0 that takes you straight back to the letters.
 
-Kibo's own icon is yours to pick too, out of sixteen: from a plain key with a sprout to a crab with a keyboard on its head.
+Kibo's own icon is yours to pick too, out of sixteen: from a K drawn like a swipe to a crab with a keyboard on its head.
 They follow the shape and, if you use them, the themed colors of your phone. Or make some of your own pictures: move and
 size one in the shape of an icon, put it on the home screen, and pass from one to another with a tap. Each can be moved, sized and
 recolored again later, or copied to try something else, and dragged into the order you like.

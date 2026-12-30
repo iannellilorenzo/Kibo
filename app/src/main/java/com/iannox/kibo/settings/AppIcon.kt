@@ -12,8 +12,8 @@ import com.iannox.kibo.ui.ScreenSettings
  * there for backups to carry, and [toSwitchTo] tells when the two disagree.
  */
 internal enum class AppIcon(val alias: String, val label: String, val image: Int) {
-    KIBO("IconKibo", "Kibo", R.mipmap.ic_launcher),
-    GLIDE_K("IconGlideK", "Glide K", R.mipmap.icon_glide_k),
+    GLIDE_K("IconKibo", "Glide K", R.mipmap.icon_glide_k),
+    SPROUT("IconSprout", "Kibo", R.mipmap.icon_sprout),
     PRIVATE_KEY("IconPrivateKey", "Private Key", R.mipmap.icon_private_key),
     THREE_KEYS("IconThreeKeys", "Three Keys", R.mipmap.icon_three_keys),
     SWOOSH_K("IconSwooshK", "Swoosh K", R.mipmap.icon_swoosh_k),
@@ -27,7 +27,13 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
     VAULT_K("IconVaultK", "Vault K", R.mipmap.icon_vault_k),
     CIRCUIT_K("IconCircuitK", "Circuit K", R.mipmap.icon_circuit_k),
     PIXEL_K("IconPixelK", "Pixel K", R.mipmap.icon_pixel_k),
-    CRAB("IconCrab", "Crab", R.mipmap.icon_crab);
+    CRAB("IconCrab", "Crab", R.mipmap.icon_crab),
+
+    /** What [GLIDE_K] was before it became the [DEFAULT]: still on for those who had picked it, and offered to nobody. */
+    OLD_GLIDE_K("IconGlideK", "Glide K", R.mipmap.icon_glide_k);
+
+    /** The one to show it as. */
+    val offered: AppIcon get() = if (this == OLD_GLIDE_K) GLIDE_K else this
 
     /** Android closes whatever was opened from an icon it no longer has: the settings start again from this one first. */
     fun use(activity: SettingsActivity) {
@@ -52,7 +58,9 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
 
     companion object {
         /** The only one the manifest has enabled. */
-        val DEFAULT = KIBO
+        val DEFAULT = GLIDE_K
+
+        val choices = entries - OLD_GLIDE_K
 
         fun current(context: Context): AppIcon = entries.find {
             context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -62,10 +70,10 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
 
         /** For the backups of those who picked theirs before it was a setting. */
         fun noteDown(context: Context) {
-            if (wanted(context) == null) ScreenSettings.setAppIcon(context, current(context).alias)
+            if (wanted(context) == null) ScreenSettings.setAppIcon(context, current(context).offered.alias)
         }
 
         /** The one a backup or the settings of before brought, if it is not on yet. */
-        fun toSwitchTo(context: Context): AppIcon? = wanted(context)?.takeIf { it != current(context) }
+        fun toSwitchTo(context: Context): AppIcon? = wanted(context)?.offered?.takeIf { it != current(context).offered }
     }
 }

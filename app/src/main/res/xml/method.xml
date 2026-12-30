@@ -5,35 +5,35 @@
     android:supportsSwitchingToNextInputMethod="true">
 
     <subtype
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_glide_k"
         android:imeSubtypeLocale="it_IT"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="Italiano (IT)" />
 
     <subtype
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_glide_k"
         android:imeSubtypeLocale="en_US"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="English (EN)" />
 
     <subtype
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_glide_k"
         android:imeSubtypeLocale="es_ES"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="Español (ES)" />
 
     <subtype
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_glide_k"
         android:imeSubtypeLocale="de_DE"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="Deutsch (DE)" />
 
     <subtype
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/icon_glide_k"
         android:imeSubtypeLocale="fr_FR"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"

@@ -93,6 +93,7 @@ impl PredictorEngine {
             }
             same
         });
+        list.shrink_to_fit();
     }
 
     /// Merges the words that follow others most: lines of a word, a tab, and what follows it, each with tenths
@@ -142,6 +143,7 @@ impl PredictorEngine {
             langs_in(langs).for_each(|bit| kept[bit] += 1);
             is_wanted
         });
+        list.shrink_to_fit();
     }
 
     /// Keeps each previous word's `CORPUS_SUCCESSORS_KEPT` likeliest next words, by

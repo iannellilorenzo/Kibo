@@ -5,10 +5,13 @@ import java.text.Normalizer
 
 /** How keys typed into a panel's search change its query. */
 internal object SearchQuery {
-    private val MARKS = Regex("\\p{Mn}+")
-
     /** [text] as it is compared: whatever its case and accents. */
-    fun fold(text: String): String = MARKS.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), "")
+    fun fold(text: String): String {
+        val lower = text.lowercase()
+        if (lower.all { it.code < 0x80 }) return lower
+        // No Regex: on Android each use of one takes memory outside the heap, and thousands of words are folded in a row.
+        return Normalizer.normalize(lower, Normalizer.Form.NFD).filter { it.category != CharCategory.NON_SPACING_MARK }
+    }
 
     enum class Edit {
         CHANGED,

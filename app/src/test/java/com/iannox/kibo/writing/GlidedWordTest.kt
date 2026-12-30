@@ -22,6 +22,16 @@ class GlidedWordTest {
     }
 
     @Test
+    fun aQuoteIsPartedFromTheWordOnlyIfItCloses() {
+        assertEquals("\"come|", glide("\"|", "come").toString())
+        assertEquals("ciao \"come|\"", glide("ciao \"|\"", "come").toString())
+        assertEquals("disse:\"come|", glide("disse:\"|", "come").toString())
+        assertEquals("(\"come|", glide("(\"|", "come").toString())
+        assertEquals("\"ciao\" come|", glide("\"ciao\"|", "come").toString())
+        assertEquals("\"Ciao!\" come|", glide("\"Ciao!\"|", "come").toString())
+    }
+
+    @Test
     fun theNextKeyTakesTheWordOnce() {
         val field = glide("ciao|", "come", prevWord = "ciao")
         val taken = glided.take(field)

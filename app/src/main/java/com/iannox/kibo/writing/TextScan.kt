@@ -10,6 +10,18 @@ internal object TextScan {
     /** Apostrophes that may sit inside a word ("l'ho"): the keyboard's and the typographic one. */
     const val APOSTROPHES = "'\u2019"
 
+    /** Whether the straight quote that ends [before] opens what comes next, which then goes right against it. */
+    fun endsWithOpeningQuote(before: String): Boolean {
+        if (!before.endsWith('"')) return false
+        val previous = before.getOrNull(before.length - 2) ?: return true
+        return when {
+            previous.isWhitespace() || previous in "([{<«“" -> true
+            previous.isLetterOrDigit() -> false
+            // Next to other signs only its place tells: the first of two opens.
+            else -> before.substringAfterLast('\n').count { it == '"' } % 2 == 1
+        }
+    }
+
     /** What follows the apostrophe of an English contraction. */
     private val ENGLISH_ENDINGS = setOf("t", "s", "d", "m", "ll", "re", "ve")
 

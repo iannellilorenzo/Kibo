@@ -18,8 +18,10 @@ internal class GlidedWord {
 
     /** Writes [word] after [prevWord], with the space the text before it still lacks if it is to be [parted] from it. */
     fun write(ic: InputConnection, word: String, prevWord: String, readings: List<String> = listOf(word), parted: Boolean = true): Glide {
-        val before = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
-        val needsSpace = parted && before != null && (before.isLetterOrDigit() || before in TextScan.WORD_END_PUNCTUATION)
+        val before = ic.getTextBeforeCursor(LINE_CHARS, 0)?.toString().orEmpty()
+        val last = before.lastOrNull()
+        val needsSpace = parted && last != null && (last.isLetterOrDigit() || last in TextScan.WORD_END_PUNCTUATION) &&
+            !TextScan.endsWithOpeningQuote(before)
         // A batch of its own: each glided word is one undo step.
         ic.inBatch { ic.commitText(if (needsSpace) " $word" else word, 1) }
         return Glide(prevWord, word, readings).also { waiting = it }
@@ -54,4 +56,9 @@ internal class GlidedWord {
 
     private fun atCursor(ic: InputConnection): Glide? =
         waiting?.takeIf { ic.getTextBeforeCursor(it.word.length, 0)?.toString() == it.word }
+
+    private companion object {
+        /** Enough to tell which of its quotes open. */
+        const val LINE_CHARS = 256
+    }
 }

@@ -39,6 +39,7 @@ internal interface SuggestionBarHost {
     fun add(word: String): String?
     fun undoAdd(word: String)
     fun revertAutoCorrect()
+    fun undoLastCorrection()
     fun dismissAutoCorrect()
     /** The bar's own state changed, which may decide whether its row shows it at all. */
     fun refresh()
@@ -46,7 +47,8 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle, with its [extras] beside them. In their
- * place it shows its [notice], the [revert] pill or the [offers], in this order.
+ * place it shows its [notice], the [revert] pill or the [offers], in this order. The pill also leads the words
+ * right after a correction.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val pieces = BarPieces(context, host)
@@ -64,6 +66,10 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         private set
     private var willAutoReplace = false
 
+    /** What the correction just made took away. */
+    private var undoable: String? = null
+    private var writtenAlready: String? = null
+
     /**
      * The word under the finger as it landed: the letter another finger still held may be written,
      * and change the slot, before this one lifts.
@@ -72,7 +78,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
 
     /** Whether there is anything to show: words, offers, the undo pill or a notice. */
     val hasContent: Boolean
-        get() = notice.isShowing || revert.isShowing || offers.hasAny || hasWords || extras.hasAny
+        get() = notice.isShowing || revert.isShowing || undoable != null || offers.hasAny || hasWords || extras.hasAny
 
     /** The words on show, best first. */
     val shownWords: List<String> get() = if (revert.isShowing) revert.alternatives else candidates.filter { it.isNotBlank() }
@@ -84,6 +90,14 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         if (words != candidates) notice.passOn()
         candidates = words
         willAutoReplace = autoReplace
+    }
+
+    /** Leads the words with a pill that puts [original] back; [written] leaves them its place. True when that changes what the bar shows. */
+    fun offerUndo(original: String?, written: String?): Boolean {
+        if (original == undoable && written == writtenAlready) return false
+        undoable = original
+        writtenAlready = written
+        return true
     }
 
     fun build(visible: Boolean): LinearLayout {
@@ -133,7 +147,8 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
     fun render() {
         val bar = view ?: return
         val accentColor = host.accentColor
-        val showsOffers = !notice.isShowing && !revert.isShowing && offers.replaceWords(hasWords)
+        val undoable = undoable
+        val showsOffers = !notice.isShowing && !revert.isShowing && undoable == null && offers.replaceWords(hasWords)
         offers.setVisible(showsOffers)
         extras.setVisible(extras.hasAny && !notice.isShowing && !revert.isShowing && !showsOffers)
         notice.render(accentColor)
@@ -146,7 +161,12 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             revert.isShowing -> {
                 bar.gravity = if (revert.alternatives.isEmpty()) Gravity.CENTER else Gravity.CENTER_VERTICAL
                 revert.render(accentColor)
-                renderAlternatives()
+                renderBesidePill(revert.alternatives)
+            }
+            undoable != null -> {
+                bar.gravity = Gravity.CENTER_VERTICAL
+                revert.renderUndo(undoable, accentColor)
+                renderBesidePill(candidates.filter { it.isNotBlank() && it != writtenAlready }.take(2))
             }
             else -> {
                 bar.gravity = Gravity.CENTER_VERTICAL
@@ -161,16 +181,15 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
         for (divider in dividers) divider.isVisible = false
     }
 
-    // The pill leads; the two slots after it hold the alternatives, when there are any.
-    private fun renderAlternatives() {
-        val alternatives = revert.alternatives
+    // The pill leads; the two slots after it hold the words, when there are any.
+    private fun renderBesidePill(words: List<String>) {
         for ((i, slot) in slots.withIndex()) {
-            val alternative = if (i == 0) null else alternatives.getOrNull(i - 1)
-            slot.isVisible = alternative != null
-            slot.fill(alternative.orEmpty())
+            val word = if (i == 0) null else words.getOrNull(i - 1)
+            slot.isVisible = word != null
+            slot.fill(word.orEmpty())
             slot.showPlain()
         }
-        for ((i, divider) in dividers.withIndex()) divider.isVisible = alternatives.size > 1 && i == 1
+        for ((i, divider) in dividers.withIndex()) divider.isVisible = words.size > 1 && i == 1
     }
 
     private fun renderWords(accentColor: Int) {

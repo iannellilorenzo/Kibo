@@ -3,6 +3,7 @@ package com.iannox.kibo.writing
 import android.content.Context
 import android.view.inputmethod.InputConnection
 import com.iannox.kibo.WritingEngine
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.PersonalWords
@@ -37,6 +38,32 @@ internal class WritingState(
 
     // Set by a correction and cleared by the next key, so only an immediate Backspace undoes it.
     var undoArmed = false
+        set(value) {
+            field = value
+            if (!value) dropUndo()
+        }
+
+    /** The correction the bar offers to undo. */
+    private var offeredUndo: AutoCorrections.Record? = null
+
+    /** The bar offers the original of the correction just made, until the next key. [written] is the swiped word after it, if any. */
+    fun offerUndo(written: String? = null) {
+        if (!SuggestionSettings.UNDO_IN_BAR.get(context)) return
+        offeredUndo = corrections.last
+        bar()?.offerUndo(offeredUndo?.original, written)
+    }
+
+    private fun dropUndo() {
+        if (offeredUndo == null) return
+        offeredUndo = null
+        bar()?.offerUndo(null)
+    }
+
+    /** The cursor moved: the app may only be telling of the keys before the correction, so the text decides. */
+    fun dropUndoIfLeft() {
+        val rec = offeredUndo ?: return
+        if (!textBefore().endsWith(rec.replacement + rec.separator)) dropUndo()
+    }
 
     /** Asked of the field: as a tap opens the keyboard, EditorInfo still has the cursor from before it. */
     fun cursorIn(ic: InputConnection): Int? = TextSelection.of(ic, followed())?.end

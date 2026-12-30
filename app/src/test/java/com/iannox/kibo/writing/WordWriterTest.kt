@@ -141,6 +141,13 @@ class WordWriterTest {
             original = originalWord
             others = alternatives
         }
+        /** What the bar offers to put back, and what of its words is in the text already. */
+        var undo: String? = null
+        var written: String? = null
+        override fun offerUndo(original: String?, written: String?) {
+            undo = original
+            this.written = written
+        }
         override fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit) {
             this.held = held
             undoHeld = onUndo
@@ -1698,6 +1705,57 @@ class WordWriterTest {
         shows("hell teh|")
         type(" ")
         shows("hell teh |")
+    }
+
+    @Test
+    fun theBarOffersToUndoTheCorrectionJustMade() {
+        type("teh ")
+        assertEquals("teh", bar.undo)
+        writer.undoLastCorrection()
+        shows("teh |")
+        assertEquals(null, bar.undo)
+        assertTrue("kept on purpose, it is a word", "teh" in learned())
+        type("cat ")
+        shows("teh cat |")
+    }
+
+    @Test
+    fun theOfferToUndoGoesWithTheNextKeyOrTheCursor() {
+        type("teh ")
+        type("c")
+        assertEquals("typed on", null, bar.undo)
+        writer.undoLastCorrection()
+        shows("the c|")
+
+        openField()
+        type("teh ")
+        tapAt(1)
+        assertEquals("cursor moved", null, bar.undo)
+
+        openField()
+        type("teh ")
+        backspace()
+        assertEquals("undone already", null, bar.undo)
+        shows("teh|")
+
+        set("undo_in_bar", false)
+        openField()
+        type("teh ")
+        assertEquals("turned off", null, bar.undo)
+    }
+
+    @Test
+    fun theBarPutsBackASwipeRevisedByTheNextOne() {
+        engine.revised["hell world"] = "hello"
+        glide("hell", "hello")
+        glide("world", "word")
+        assertEquals("hell" to "world", bar.undo to bar.written)
+        writer.undoLastCorrection()
+        shows("hell world|")
+        pick("word")
+        shows("hell word|")
+        backspace()
+        shows("hell |")
     }
 
     @Test

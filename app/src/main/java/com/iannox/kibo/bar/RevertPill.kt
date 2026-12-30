@@ -48,7 +48,6 @@ internal class RevertPill(private val pieces: BarPieces) {
             setPadding(0, 0, context.dp(8), 0)
             // Its weight only takes width away, when a long word would push the ✕ out of the pill.
             layoutParams = LinearLayout.LayoutParams(WRAP, MATCH, 1f)
-            pieces.onTap(this) { pieces.host.revertAutoCorrect() }
         }
         closeButton = pieces.closeButton(BarPieces.PRIMARY_SP, startDp = 10) { pieces.host.dismissAutoCorrect() }
         pill = context.row {
@@ -65,9 +64,17 @@ internal class RevertPill(private val pieces: BarPieces) {
         pill.isVisible = false
     }
 
-    @SuppressLint("SetTextI18n") // The user's own word, in any language.
+    /** On the correction the cursor is on. */
     fun render(accentColor: Int) {
         val word = original ?: return
+        show(word, accentColor, isAlone = alternatives.isEmpty(), closes = true, pieces.host::revertAutoCorrect)
+    }
+
+    /** On the one just made, which took [word] away: the next key is enough to dismiss it. */
+    fun renderUndo(word: String, accentColor: Int) = show(word, accentColor, isAlone = false, closes = false, pieces.host::undoLastCorrection)
+
+    @SuppressLint("SetTextI18n") // The user's own word, in any language.
+    private fun show(word: String, accentColor: Int, isAlone: Boolean, closes: Boolean, onTap: () -> Unit) {
         pill.apply {
             isVisible = true
             background = context.roundedBox(withAlpha(accentColor, 0.15f), 16).apply { setStroke(context.dp(1), accentColor) }
@@ -75,11 +82,13 @@ internal class RevertPill(private val pieces: BarPieces) {
         label.apply {
             text = "\"$word\""
             pieces.setLeadingIcon(this, R.drawable.ic_tb_undo, accentColor)
-            maxWidth = if (alternatives.isEmpty()) Int.MAX_VALUE else context.dp(BESIDE_OTHERS_DP)
+            maxWidth = if (isAlone) Int.MAX_VALUE else context.dp(BESIDE_OTHERS_DP)
             contentDescription = context.getString(R.string.restore_word, word)
             setTextColor(accentColor)
+            pieces.onTap(this, onTap)
         }
         closeButton.setTextColor(accentColor)
+        closeButton.isVisible = closes
     }
 
     private companion object {

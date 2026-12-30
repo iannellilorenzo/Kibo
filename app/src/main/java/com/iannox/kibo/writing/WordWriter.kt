@@ -121,6 +121,7 @@ internal class WordWriter(
         if (isMarking) return
         if (newStart == newEnd) state.updateAutoShift()
         autoPairs.onSelectionChanged(connection())
+        state.dropUndoIfLeft()
         val typed = keyPressed && abs(newStart - oldStart) <= 1
         keyPressed = false
         if (corrections.onSelectionChanged(connection(), oldStart, oldEnd, newStart, newEnd, typed)) suggestions.sync()
@@ -184,7 +185,7 @@ internal class WordWriter(
             softSpaces.punctuate(ic, ch) -> suggestions.reset()
             ch in TextScan.WORD_END_PUNCTUATION && endings.end(text) -> {}
             else -> {
-                if (justCorrected && Character.isLetterOrDigit(codePoint) && corrections.lastSeparator != " ") {
+                if (justCorrected && Character.isLetterOrDigit(codePoint) && corrections.last?.separator != " ") {
                     revertLastAutoCorrection(ic, keepSeparator = true)
                 }
                 if (closedPair || !openPair(ic, text)) ic.commitText(text, 1)
@@ -311,6 +312,7 @@ internal class WordWriter(
         isFinal: Boolean
     ) {
         connection()?.let(lists::keyPressed)
+        state.undoArmed = false
         val candidates = readingsOf(decoded, initialCharCommitted)
         val shiftedWords = candidates.map { applyShiftToWord(it, shiftState) }
         if (!isFinal) {
@@ -406,6 +408,13 @@ internal class WordWriter(
 
     override fun revertCorrection() {
         replaceActiveCorrection(corrections.active?.original ?: return, reverting = true)
+    }
+
+    override fun undoLastCorrection() {
+        val undone = connection()?.let { corrections.revertLast(it, keepSeparator = true) }
+        state.undoArmed = false
+        if (undone != null) learning.onCorrectionReplaced(undone, undone.original, reverting = true)
+        suggestions.refresh()
     }
 
     override fun keepOriginal() {

@@ -81,6 +81,7 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         corrections.add(wrong, revision.meant, revision.glide.prevWord, rest, start = cursor - rest.length - wrong.length)
         learning.onGlideRevised(revision.glide)
         learning.count(Stat.CORRECTED)
+        state.offerUndo(written = glide.word)
         return (glidedWord.follow(revision.meant) ?: glide).also { revisedFor = it }
     }
 
@@ -123,6 +124,7 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         learning.settleDeletedGlide(wordBefore, correction.text)
         learning.onChosenWritten(wordBefore, correction.text, WordLearning.CORRECTED)
         suggestions.reset()
+        if (state.undoArmed) state.offerUndo()
     }
 
     private fun tapsOf(word: String) = state.keys()?.getTapCoordsForWordLength(word.length)

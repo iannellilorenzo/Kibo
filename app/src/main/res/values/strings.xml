@@ -1513,6 +1513,8 @@
     <string name="recover_text">Put back “%1$s”</string>
     <string name="tap_habits">Learn how you tap</string>
     <string name="tap_habits_desc">Autocorrect gets to know where your finger lands on each key, and tells slips better. Kibo keeps only averages, on this phone, never what you write. Turning this off forgets them</string>
+    <string name="undo_in_bar">Undo a correction from the bar</string>
+    <string name="undo_in_bar_desc">After a correction, what you had written stays on the left of the bar until the next key. Tap it to put it back</string>
     <string name="correct_before_glide">Correct the word before a swipe</string>
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>

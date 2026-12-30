@@ -66,6 +66,7 @@ internal class KeyboardBar(
         override fun add(word: String) = suggestions?.addToDictionary(word)
         override fun undoAdd(word: String) { suggestions?.undoAdding(word) }
         override fun revertAutoCorrect() { corrections?.revertCorrection() }
+        override fun undoLastCorrection() { corrections?.undoLastCorrection() }
         override fun dismissAutoCorrect() { corrections?.dismissCorrection() }
         override fun refresh() = this@KeyboardBar.refresh()
     })
@@ -199,6 +200,10 @@ internal class KeyboardBar(
         correctionMenu.close()
         words.revert.set(originalWord, alternatives)
         refresh()
+    }
+
+    override fun offerUndo(original: String?, written: String?) {
+        if (words.offerUndo(original, written)) refresh()
     }
 
     /** The cursor landed on a correction, if any: it gets its menu in place of the pill, or [withPill] too. */

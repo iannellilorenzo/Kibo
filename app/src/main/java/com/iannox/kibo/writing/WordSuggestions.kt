@@ -43,6 +43,8 @@ interface WritingBar {
     fun offerReminder(reminder: Reminders.Reminder?)
     fun removeSuggestion(word: String)
     fun setAutoCorrectRevertCandidate(originalWord: String?, alternatives: List<String> = emptyList())
+    /** Beside the words, the [original] of the correction just made; null once it is too late. [written] is on the bar but in the text already. */
+    fun offerUndo(original: String?, written: String? = null)
     fun announceHeld(held: LearnedVocabulary.Held, onUndo: () -> Unit)
 }
 
@@ -66,6 +68,9 @@ interface SuggestionActions {
 /** What can be done with the correction the cursor is on. */
 interface CorrectionActions {
     fun revertCorrection()
+
+    /** The same for the correction just made, with the cursor still right after it. */
+    fun undoLastCorrection()
 
     /** Another reading of the word, or any of the suggested ones, is what was meant. */
     fun onSuggestionPicked(chosenWord: String)

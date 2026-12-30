@@ -76,6 +76,7 @@ private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: Depende
     addGroup(rows.ofSuggestionBar(this@addCorrectionRows, switchRow(R.string.auto_correction, R.string.auto_correction_desc, WritingSettings.AUTO_CORRECT_ENABLED)))
     addGroup(switchRow(R.string.tap_habits, R.string.tap_habits_desc, LearningSettings.TAP_HABITS_LEARNED))
     addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, WritingSettings.UNDO_AUTOCORRECT))
+    addGroup(rows.ofSuggestionBar(this@addCorrectionRows, switchRow(R.string.undo_in_bar, R.string.undo_in_bar_desc, SuggestionSettings.UNDO_IN_BAR)))
     addGroup(choiceSection(
         R.string.correction_tap, R.string.correction_tap_desc, WritingSettings.CORRECTION_TAP,
         WritingSettings.CORRECTION_MENU to R.string.correction_tap_menu,

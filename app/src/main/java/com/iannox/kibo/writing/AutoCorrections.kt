@@ -47,7 +47,7 @@ internal class AutoCorrections(
     // Where our own edit left the cursor: getting there is no landing on a correction.
     private var ownCursor = -1
 
-    val lastSeparator: String? get() = records.lastOrNull()?.separator
+    val last: Record? get() = records.lastOrNull()
 
     /** [replacement] now stands at [start] in place of [original], followed by [separator]. */
     fun add(original: String, replacement: String, prevWord: String, separator: String, start: Int) {

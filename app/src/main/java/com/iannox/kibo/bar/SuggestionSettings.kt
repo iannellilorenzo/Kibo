@@ -9,6 +9,9 @@ import com.iannox.kibo.stickers.StickerWords
 internal object SuggestionSettings : SettingsArea() {
     val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
 
+    /** Whether what a correction just took away stays in the suggestion bar, to be put back at a tap. */
+    val UNDO_IN_BAR = bool("undo_in_bar", true, SettingsGroup.TYPING)
+
     const val NEXT_WORDS_NEVER = 0
     const val NEXT_WORDS_OWN = 1
     const val NEXT_WORDS_EVERYONES = 2

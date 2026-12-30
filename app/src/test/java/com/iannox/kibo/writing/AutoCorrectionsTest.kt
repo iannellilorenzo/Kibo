@@ -35,7 +35,7 @@ class AutoCorrectionsTest {
     fun textTypedAfterPunctuationKeepsTheSeparator() {
         val field = FakeTextField("the.|")
         corrected(field, 0, separator = ".")
-        assertEquals(".", corrections.lastSeparator)
+        assertEquals(".", corrections.last?.separator)
         corrections.revertLast(field, keepSeparator = true)
         assertEquals("teh.|", field.toString())
     }

@@ -233,7 +233,6 @@ class KeyboardView internal constructor(
     init {
         orientation = VERTICAL
         reloadPreferences()
-        renderLayout()
     }
 
     fun resetTransientModes() {
@@ -350,6 +349,12 @@ class KeyboardView internal constructor(
         super.onAttachedToWindow()
         refreshInsets()
         edges.matchNavigationIcons(palette.background, shape.floating)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // The keys wait for the field, which almost always starts first, not to be made twice.
+        if (childCount == 0) renderLayout()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onDetachedFromWindow() {

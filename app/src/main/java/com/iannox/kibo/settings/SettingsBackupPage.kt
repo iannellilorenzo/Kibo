@@ -2,6 +2,8 @@ package com.iannox.kibo.settings
 
 import android.app.AlertDialog
 import android.net.Uri
+import android.text.format.Formatter
+import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.OVERWRITE
@@ -11,8 +13,12 @@ import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.checkBox
 import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
+import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
 
@@ -20,7 +26,7 @@ import com.iannox.kibo.ui.titledSection
  * What a backup carries besides the settings, unless the user chooses otherwise. Not what Kibo learned nor the pinned clips:
  * they are what the user wrote or keeps, which they may not want in a file they pass around.
  */
-internal val DEFAULT_BACKUP_CHOICES = setOf(Part.PERSONAL_WORDS, Part.DICTIONARIES, Part.PICTURES)
+internal val DEFAULT_BACKUP_CHOICES = setOf(Part.PERSONAL_WORDS, Part.DICTIONARIES, Part.PICTURES, Part.FONTS)
 
 // Stored by their place: a new one goes last.
 private val BACKUP_CHOICES = Part.entries - Part.SETTINGS
@@ -78,17 +84,55 @@ internal fun SettingsActivity.askWhatToInclude(choices: Set<Part>, confirm: Int,
     val pinned = ClipboardHistory.entries(this).filter { it.pinned }
     val parts = if (pinned.isEmpty()) BACKUP_CHOICES - Part.CLIPS else BACKUP_CHOICES
     val chosen = choices.toMutableSet()
+    val total = rowSubtitle(getString(R.string.backup_size_counting))
+    var sizes: Map<Part, Int>? = null
+    fun hasClips() = Part.CLIPS in chosen && pinned.isNotEmpty()
+    fun showTotal() {
+        val counted = sizes ?: return
+        val size = sizeInFile((chosen - Part.CLIPS + Part.SETTINGS).sumOf { counted.getValue(it) })
+        total.text = getString(if (hasClips()) R.string.backup_size_and_clips else R.string.backup_size, size)
+    }
+    val boxes = parts.associateWith { part ->
+        checkBox(getString(part.title)).apply {
+            maxLines = 4
+            isChecked = part in chosen
+            setOnClickListener {
+                if (isChecked) chosen += part else chosen -= part
+                showTotal()
+            }
+        }
+    }
+    // Which clips go is asked later.
+    inBackground({ (Part.entries - Part.CLIPS).associateWith { SettingsBackup.sizeOf(this, it) } to FontsBackup.withoutRoom(this) }) { found ->
+        // Without them the choice can still be made.
+        val (counted, leftOut) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
+        sizes = counted
+        for ((part, box) in boxes - Part.CLIPS) {
+            val size = counted.getValue(part)
+            if (size > 0) box.text = getString(R.string.backup_part_size, getString(part.title), sizeInFile(size))
+            if (part == Part.FONTS && leftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, leftOut.joinToString(", ")))
+        }
+        showTotal()
+    }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
-        .setMultiChoiceItems(parts.map { getString(it.title) }.toTypedArray(), BooleanArray(parts.size) { parts[it] in choices }) { _, i, isWanted ->
-            if (isWanted) chosen += parts[i] else chosen -= parts[i]
-        }
+        .setView(ScrollView(this).apply {
+            addView(column {
+                setPadding(dp(20), dp(8), dp(20), 0)
+                for (box in boxes.values) addView(box, fullWidth())
+                addView(total.apply { setPadding(0, dp(12), 0, 0) })
+            })
+        })
         .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
-            if (Part.CLIPS in chosen && pinned.isNotEmpty()) askClipsToExport(pinned, confirm) { onChosen(chosen) } else onChosen(chosen)
+            if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen) } else onChosen(chosen)
         }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
+
+/** A locked file writes four characters for every three. */
+private fun SettingsActivity.sizeInFile(characters: Int): String =
+    Formatter.formatShortFileSize(this, if (BackupSettings.BACKUP_LOCKED.get(this)) characters * 4L / 3 else characters.toLong())
 
 internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
     if (!BackupSettings.BACKUP_LOCKED.get(this)) return writeBackup(uri, null)

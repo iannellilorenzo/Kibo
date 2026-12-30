@@ -993,11 +993,18 @@
     <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, i tuoi font, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
     <string name="backup_clips">Elementi fissati</string>
     <string name="backup_pictures">Foto dei temi e le tue icone</string>
+    <string name="backup_fonts">I tuoi font</string>
+    <string name="backup_fonts_left_out">Senza %s: il file peserebbe troppo</string>
+    <string name="backup_part_size">%1$s (%2$s)</string>
+    <string name="backup_size">In tutto circa %s</string>
+    <string name="backup_size_and_clips">In tutto circa %s, più gli elementi fissati che scegli dopo</string>
+    <string name="backup_size_counting">Calcolo quanto pesa…</string>
+    <string name="backup_size_unknown">Kibo non è riuscito a calcolare quanto pesa</string>
     <string name="backup_clips_desc">Spunta una raccolta intera o i singoli elementi. Kibo ricorda la scelta per la prossima volta</string>
     <string name="backup_clips_readable">Il file non è cifrato: chi lo apre può leggerli, password comprese. Per evitarlo attiva Proteggi con una password</string>
     <string name="backup_clips_locked">Il file sarà cifrato con la tua password</string>
@@ -1736,6 +1743,10 @@
     <plurals name="pictures_count">
         <item quantity="one">%d immagine</item>
         <item quantity="other">%d immagini</item>
+    </plurals>
+    <plurals name="fonts_count">
+        <item quantity="one">%d font</item>
+        <item quantity="other">%d font</item>
     </plurals>
     <plurals name="pinned_clips_count">
         <item quantity="one">%d elemento fissato</item>

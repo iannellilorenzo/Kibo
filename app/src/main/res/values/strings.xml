@@ -994,11 +994,18 @@
     <string name="stickers_all_here">All these stickers were already here</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
-    <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries, the photos of your themes, your own icons, the words Kibo learned and pinned clips come along, clip by clip; the rest of the clipboard and recorded swipes always stay out.</string>
+    <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries, the photos of your themes, your own icons and fonts, the words Kibo learned and pinned clips come along, clip by clip; the rest of the clipboard and recorded swipes always stay out.</string>
     <string name="export_settings">Export settings</string>
     <string name="also_include">Also include</string>
     <string name="backup_clips">Pinned clips</string>
     <string name="backup_pictures">Theme photos and your own icons</string>
+    <string name="backup_fonts">Your own fonts</string>
+    <string name="backup_fonts_left_out">Without %s: the file would be too large</string>
+    <string name="backup_part_size">%1$s (%2$s)</string>
+    <string name="backup_size">About %s in all</string>
+    <string name="backup_size_and_clips">About %s in all, plus the clips you pick next</string>
+    <string name="backup_size_counting">Working out the size…</string>
+    <string name="backup_size_unknown">Kibo could not work out the size</string>
     <string name="backup_clips_desc">Tick a whole folder or single clips. Kibo remembers your choice for the next time</string>
     <string name="backup_clips_readable">The file is not encrypted: whoever opens it can read them, passwords included. To avoid it, turn on Protect with a password</string>
     <string name="backup_clips_locked">The file will be encrypted with your password</string>
@@ -1737,6 +1744,10 @@
     <plurals name="pictures_count">
         <item quantity="one">%d picture</item>
         <item quantity="other">%d pictures</item>
+    </plurals>
+    <plurals name="fonts_count">
+        <item quantity="one">%d font</item>
+        <item quantity="other">%d fonts</item>
     </plurals>
     <plurals name="pinned_clips_count">
         <item quantity="one">%d pinned clip</item>

@@ -201,5 +201,6 @@ Settings are sorted into pages, each about one thing, from gestures to stickers,
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
 one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
-and can be backed up to a single file, with the photos of your themes and your icons if you like. Kibo works with
+and can be backed up to a single file, with the photos of your themes, your icons and your fonts if you like: Kibo tells how large
+it will be before you save it. Kibo works with
 TalkBack, and its own interface is in English and Italian.

@@ -10,6 +10,7 @@ import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.words.ImportedDictionaries
@@ -25,48 +26,64 @@ import org.json.JSONObject
 /** The settings file: written by one phone, read by another. */
 object SettingsBackup {
     private const val FORMAT = "kibo-settings"
-    private const val LEARNED = "learned"
-    private const val CLIPS = "clips"
-    private const val PICTURES = "pictures"
 
-    /** What a file may have, each with its name. All but the settings are added to what is already here. */
-    enum class Part(val title: Int) {
-        SETTINGS(R.string.backup_settings),
-        PERSONAL_WORDS(R.string.personal_dictionary_and_shortcuts),
-        DICTIONARIES(R.string.imported_dictionaries),
-        LEARNED(R.string.learned_removed_held_words),
-        CLIPS(R.string.backup_clips),
-        PICTURES(R.string.backup_pictures)
+    /** What a file may have, each with its name and its [key] there. All but the settings are added to what is already here. */
+    enum class Part(val title: Int, val key: String) {
+        SETTINGS(R.string.backup_settings, "values"),
+        PERSONAL_WORDS(R.string.personal_dictionary_and_shortcuts, "personalWords"),
+        DICTIONARIES(R.string.imported_dictionaries, "dictionaries"),
+        LEARNED(R.string.learned_removed_held_words, "learned"),
+        CLIPS(R.string.backup_clips, "clips"),
+        PICTURES(R.string.backup_pictures, "pictures"),
+        FONTS(R.string.backup_fonts, "fonts")
     }
 
     /** What a file brought in, by kind. */
-    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int, val clips: Int, val pictures: Int)
+    data class Result(
+        val settings: Int,
+        val personalWords: Int = 0,
+        val dictionaries: Int = 0,
+        val learnedWords: Int = 0,
+        val clips: Int = 0,
+        val pictures: Int = 0,
+        val fonts: Int = 0
+    )
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
      * The other parts ride along only when asked for, of the pinned clips those the user chose.
      */
     fun export(context: Context, also: Set<Part>): String {
-        CustomLayouts.migrateLegacyLetters(context)
-        val stored = KiboPrefs.prefs(context).all
-        val values = JSONObject()
-        for (key in KiboPrefs.portableSettings().keys) {
-            stored[key]?.let { values.put(key, it) }
-        }
-        val root = JSONObject()
-            .put("format", FORMAT)
-            .put("version", 2)
-            .put("values", values)
-        if (Part.PERSONAL_WORDS in also) root.put("personalWords", personalWords(context))
-        if (Part.DICTIONARIES in also) root.put("dictionaries", dictionaries(context))
-        if (Part.LEARNED in also) {
-            root.put(LEARNED, JSONObject().apply {
-                for (key in LearnedVocabulary.storedIn) stored[key]?.let { put(key, it) }
-            })
-        }
-        if (Part.CLIPS in also) root.putOpt(CLIPS, ClipBackup.export(context))
-        if (Part.PICTURES in also) root.putOpt(PICTURES, PicturesBackup.export(context))
+        val root = JSONObject().put("format", FORMAT).put("version", 2)
+        for (part in Part.entries) if (part == Part.SETTINGS || part in also) root.putOpt(part.key, contentOf(context, part))
         return root.toString(2)
+    }
+
+    /** How many characters [part] takes in a file, 0 if there is nothing of it. Not for the main thread. */
+    fun sizeOf(context: Context, part: Part): Int = when (val content = contentOf(context, part)) {
+        is JSONObject -> if (content.length() == 0) 0 else content.toString(2).length
+        is JSONArray -> if (content.length() == 0) 0 else content.toString(2).length
+        else -> 0
+    }
+
+    private fun contentOf(context: Context, part: Part): Any? = when (part) {
+        Part.SETTINGS -> settings(context)
+        Part.PERSONAL_WORDS -> personalWords(context)
+        Part.DICTIONARIES -> dictionaries(context)
+        Part.LEARNED -> stored(context, LearnedVocabulary.storedIn)
+        Part.CLIPS -> ClipBackup.export(context)
+        Part.PICTURES -> PicturesBackup.export(context)
+        Part.FONTS -> FontsBackup.export(context)
+    }
+
+    private fun settings(context: Context): JSONObject {
+        CustomLayouts.migrateLegacyLetters(context)
+        return stored(context, KiboPrefs.portableSettings().keys)
+    }
+
+    private fun stored(context: Context, keys: Collection<String>) = JSONObject().apply {
+        val stored = KiboPrefs.prefs(context).all
+        for (key in keys) stored[key]?.let { put(key, it) }
     }
 
     private fun personalWords(context: Context) = JSONArray().apply {
@@ -93,7 +110,7 @@ object SettingsBackup {
     /**
      * Applies the [parts] wanted of a file from [export], or returns null if it is not one. Settings the file leaves out
      * were at their default when exported, so they are reset too; personal words, dictionaries,
-     * learned words, clips and pictures are added to the ones already here.
+     * learned words, clips, pictures and fonts are added to the ones already here.
      */
     fun import(
         context: Context,
@@ -104,11 +121,13 @@ object SettingsBackup {
         isPicture: (ByteArray) -> Boolean = PicturesBackup::isPicture
     ): Result? {
         val root = parseRoot(json) ?: return null
-        val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject("values")) else emptyMap()
+        val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject(Part.SETTINGS.key)) else emptyMap()
         val themes = if (OwnThemes.KEY in parsed) parsed[OwnThemes.KEY] as? String else OwnThemes.stored(context)
         // Before the settings, which have the keyboard look for them.
-        val pictures = root.optJSONObject(PICTURES)?.takeIf { Part.PICTURES in parts }
+        val pictures = root.optJSONObject(Part.PICTURES.key)?.takeIf { Part.PICTURES in parts }
             ?.let { PicturesBackup.import(context, it, OwnThemes.photosIn(themes), isPicture) } ?: 0
+        val fonts = root.optJSONArray(Part.FONTS.key)?.takeIf { Part.FONTS in parts }
+            ?.let { FontsBackup.import(it) { number, font -> orNull { KeyFonts.restore(context, number, font) } == true } } ?: 0
         val editor = KiboPrefs.prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -126,8 +145,9 @@ object SettingsBackup {
             words.size,
             if (Part.DICTIONARIES in parts) importDictionaries(context, root, dictionaries) else 0,
             if (Part.LEARNED in parts) LearnedVocabulary.merge(context, parseLearned(root), learning) else 0,
-            root.optJSONObject(CLIPS)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0,
-            pictures
+            root.optJSONObject(Part.CLIPS.key)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0,
+            pictures,
+            fonts
         )
     }
 
@@ -138,10 +158,9 @@ object SettingsBackup {
             when (part) {
                 Part.SETTINGS -> true
                 Part.PERSONAL_WORDS -> parsePersonalWords(root).isNotEmpty()
-                Part.DICTIONARIES -> (root.optJSONArray("dictionaries")?.length() ?: 0) > 0
+                Part.DICTIONARIES -> (root.optJSONArray(Part.DICTIONARIES.key)?.length() ?: 0) > 0
                 Part.LEARNED -> parseLearned(root).isNotEmpty()
-                Part.CLIPS -> root.has(CLIPS)
-                Part.PICTURES -> root.has(PICTURES)
+                Part.CLIPS, Part.PICTURES, Part.FONTS -> root.has(part.key)
             }
         }
     }
@@ -152,7 +171,7 @@ object SettingsBackup {
         } catch (_: JSONException) {
             return null
         }
-        return root.takeIf { it.optString("format") == FORMAT && it.optJSONObject("values") != null }
+        return root.takeIf { it.optString("format") == FORMAT && it.optJSONObject(Part.SETTINGS.key) != null }
     }
 
     /**
@@ -160,7 +179,7 @@ object SettingsBackup {
      * (reset), and no entry for a wrongly typed value, which keeps the current one.
      */
     internal fun parseSettings(json: String): Map<String, Any?>? =
-        parseRoot(json)?.let { parseValues(it.getJSONObject("values")) }
+        parseRoot(json)?.let { parseValues(it.getJSONObject(Part.SETTINGS.key)) }
 
     private fun parseValues(values: JSONObject): Map<String, Any?> {
         val parsed = HashMap<String, Any?>()
@@ -183,7 +202,7 @@ object SettingsBackup {
         parseRoot(json)?.let(::parsePersonalWords).orEmpty()
 
     private fun parsePersonalWords(root: JSONObject): List<PersonalWord> {
-        val array = root.optJSONArray("personalWords") ?: return emptyList()
+        val array = root.optJSONArray(Part.PERSONAL_WORDS.key) ?: return emptyList()
         return (0 until array.length()).mapNotNull { i ->
             val obj = array.optJSONObject(i) ?: return@mapNotNull null
             val word = cleanEntryField(obj.optString("word"))
@@ -200,7 +219,7 @@ object SettingsBackup {
     internal fun parseLearned(json: String): Map<String, String> = parseRoot(json)?.let(::parseLearned).orEmpty()
 
     private fun parseLearned(root: JSONObject): Map<String, String> {
-        val learned = root.optJSONObject(LEARNED) ?: return emptyMap()
+        val learned = root.optJSONObject(Part.LEARNED.key) ?: return emptyMap()
         return LearnedVocabulary.storedIn.mapNotNull { key -> (learned.opt(key) as? String)?.let { key to it } }.toMap()
     }
 
@@ -209,7 +228,7 @@ object SettingsBackup {
      * same name inside the file are two dictionaries: nothing stops the user from importing both.
      */
     private fun importDictionaries(context: Context, root: JSONObject, engine: DictionaryEngine): Int {
-        val array = root.optJSONArray("dictionaries") ?: return 0
+        val array = root.optJSONArray(Part.DICTIONARIES.key) ?: return 0
         val existing = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
         var imported = 0
         for (i in 0 until array.length()) {

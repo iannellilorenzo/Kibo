@@ -51,7 +51,7 @@ internal object KeyFonts {
 
     fun isOwn(id: Int) = id >= FIRST_OWN
 
-    private fun own(context: Context): List<Int> =
+    fun own(context: Context): List<Int> =
         folder(context).list().orEmpty().mapNotNull { it.toIntOrNull() }.filter(::isOwn).sorted()
 
     /** Every font there is, by its number, with its name. */
@@ -60,7 +60,7 @@ internal object KeyFonts {
         return system.map { (id, _, name) -> id to context.getString(name) } + own(context).mapNotNull { id -> nameOf(context, id)?.let { id to it } }
     }
 
-    private fun nameOf(context: Context, id: Int) = File(folder(context, id), NAME).takeIf { it.isFile }?.readText()
+    fun nameOf(context: Context, id: Int) = File(folder(context, id), NAME).takeIf { it.isFile }?.readText()
 
     /** The font of [theme], or else the one for the whole keyboard. */
     fun of(context: Context, theme: ThemePick): KeyFont {
@@ -109,6 +109,16 @@ internal object KeyFonts {
         own(context).find { nameOf(context, it) == font.name && files(context, it)?.sameAs(font.files) == true }?.let { return it }
         // Numbered by the clock: a theme brought here from another phone must not find another font under its number.
         val id = maxOf((System.currentTimeMillis() / 1000).toInt(), (own(context).lastOrNull() ?: 0) + 1)
+        return if (keep(context, id, font)) id else null
+    }
+
+    /** One that came with a backup, whose themes know it by its [id]. Returns whether it is one more. */
+    fun restore(context: Context, id: Int, font: FontReader.Family): Boolean = synchronized(adding) {
+        !folder(context, id).exists() && keep(context, id, font)
+    }
+
+    /** Returns false for one without letters. */
+    private fun keep(context: Context, id: Int, font: FontReader.Family): Boolean {
         val unfinished = File(folder(context), "new")
         // Kibo may have been closed halfway through the last one.
         unfinished.deleteRecursively()
@@ -117,9 +127,9 @@ internal object KeyFonts {
             val names = if (font.files.isVariable) listOf(VARIABLE) else WEIGHTS.map { "$it" }
             for ((name, bytes) in names.zip(font.files.files)) File(unfinished, name).writeBytes(bytes)
             File(unfinished, NAME).writeText(font.name)
-            if (!hasLetters(unfinished)) return null
+            if (!hasLetters(unfinished)) return false
             if (!unfinished.renameTo(folder(context, id))) throw IOException("Font not kept")
-            return id
+            return true
         } finally {
             unfinished.deleteRecursively()
         }
@@ -135,6 +145,8 @@ internal object KeyFonts {
     /** One of the user's own as it is kept, for a theme to take along. */
     fun export(context: Context, id: Int): FontReader.Family? =
         if (isOwn(id)) nameOf(context, id)?.let { name -> files(context, id)?.let { FontReader.Family(name, it) } } else null
+
+    fun bytesOf(context: Context, id: Int): Long = folder(context, id).listFiles().orEmpty().sumOf { it.length() }
 
     private fun files(context: Context, id: Int): FontFiles? {
         val folder = folder(context, id)

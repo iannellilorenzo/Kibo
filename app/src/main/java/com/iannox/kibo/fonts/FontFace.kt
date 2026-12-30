@@ -130,7 +130,7 @@ internal class FontFace(private val flavor: Int, private val tables: Map<String,
 
     companion object {
         private const val ENGLISH = 0x409
-        private const val MAX_NAME = 60
+        const val MAX_NAME = 60
         private val UNPRINTABLE = Regex("\\p{C}+")
         private val NAMES = setOf(1, 4, 16, 17)
         private const val NORMAL_WIDTH = 5

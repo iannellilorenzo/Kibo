@@ -38,10 +38,11 @@ internal object ThemeFile {
         .put("motion", motion?.let(Base64.getEncoder()::encodeToString))
         .put("sound", theme.sound)
         .put("androidFont", theme.font.takeUnless(KeyFonts::isOwn))
-        .put("font", font?.let {
-            JSONObject().put("name", it.name).put("files", JSONArray(it.files.files.map(Base64.getEncoder()::encodeToString)))
-        })
+        .put("font", font?.let(::write))
         .toString(2)
+
+    fun write(font: FontReader.Family): JSONObject =
+        JSONObject().put("name", font.name).put("files", JSONArray(font.files.files.map(Base64.getEncoder()::encodeToString)))
 
     /** Null for what is not a theme. */
     fun read(json: String): Content? {
@@ -74,14 +75,14 @@ internal object ThemeFile {
         return Content(theme, bytes("photo"), root.optJSONObject("font")?.let(::readFont), bytes("motion"))
     }
 
-    private fun name(of: JSONObject) = cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(MAX_NAME)
+    private fun name(of: JSONObject, longest: Int = MAX_NAME) = cleanEntryField(of.optString("name").replace(UNPRINTABLE, "")).take(longest)
 
-    private fun readFont(font: JSONObject): FontReader.Family? = orNull {
-        // Broken in any way a file can be: the theme does without it.
+    fun readFont(font: JSONObject): FontReader.Family? = orNull {
+        // Broken in any way a file can be: the theme or the backup does without it.
         val files = font.getJSONArray("files")
         // A font takes no more than two: any others would only fill the memory.
         val faces = List(minOf(files.length(), 2)) { FontFace.read(Base64.getDecoder().decode(files.getString(it))).single() }
-        FontReader.Family(name(font).ifEmpty { faces[0].fullName }, FontFiles(faces.map { it.toFile() }, faces[0].isVariable))
+        FontReader.Family(name(font, FontFace.MAX_NAME).ifEmpty { faces[0].fullName }, FontFiles(faces.map { it.toFile() }, faces[0].isVariable))
     }
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "shared_themes")

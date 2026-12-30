@@ -184,7 +184,7 @@ class AutoBackupTest {
     /** Written by a Kibo that had no pictures to choose. */
     @Test
     fun aPartThatCameLaterIsAsForWhoNeverChose() {
-        assertEquals(setOf(Part.DICTIONARIES, Part.PICTURES), backupChoicesFrom("0100"))
+        assertEquals(setOf(Part.DICTIONARIES, Part.PICTURES, Part.FONTS), backupChoicesFrom("0100"))
         assertEquals(DEFAULT_BACKUP_CHOICES, backupChoicesFrom(""))
         assertEquals(setOf(Part.CLIPS), backupChoicesFrom(storedBackupChoices(setOf(Part.CLIPS))))
     }

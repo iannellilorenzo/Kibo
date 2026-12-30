@@ -99,6 +99,7 @@ private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) =
         if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
         if (result.clips > 0) count(R.plurals.pinned_clips_count, result.clips)
         if (result.pictures > 0) count(R.plurals.pictures_count, result.pictures)
+        if (result.fonts > 0) count(R.plurals.fonts_count, result.fonts)
     }
     val done = if (brought.isEmpty()) getString(R.string.import_all_here) else getString(R.string.imported_summary, brought.joinToString(", "))
     startAgain(done, canGoBack = Part.SETTINGS in wanted)

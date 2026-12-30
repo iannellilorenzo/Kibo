@@ -9,6 +9,8 @@ import com.iannox.kibo.clipboard.ClipFolders
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.emoji.EmojiSettings
+import com.iannox.kibo.fonts.FontFace
+import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.keyboard.KeyboardSettings
@@ -35,6 +37,7 @@ import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.Base64
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -123,7 +126,7 @@ class BackupRestoreTest {
 
         newPhone()
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(6, 1, 1, 1, 0, 0), import(backup))
+        assertEquals(SettingsBackup.Result(6, 1, 1, 1), import(backup))
 
         assertTrue(KeyboardSettings.KEY_BORDERS.get(context))
         assertEquals(10, KeyboardSettings.KEY_GAP_DP.get(context))
@@ -167,6 +170,66 @@ class BackupRestoreTest {
         assertEquals(listOf(20L, 21L), OwnIcon.all(context))
         assertEquals(21L, OwnIcon.current(context))
         assertEquals("importing twice adds nothing", 0, import(backup)!!.pictures)
+    }
+
+    @Test
+    fun anIconCanStillBeChangedOnAnotherPhone() {
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/21.original", "its picture")
+        picture("own_icons/21.placing", """{"zoom":2,"x":0.1,"y":0,"back":-1}""")
+        picture("own_icons/22.png", "without")
+        val backup = export()
+
+        newPhone()
+        assertEquals(2, import(backup)!!.pictures)
+        val (original, placing) = OwnIcon.readDesign(context, 21)!!
+        assertEquals("its picture", original.decodeToString())
+        assertEquals(listOf(2, -1), listOf(placing.getInt("zoom"), placing.getInt("back")))
+        assertNull(OwnIcon.readDesign(context, 22))
+        assertEquals("only the icons are listed", listOf(21L, 22L), OwnIcon.all(context))
+    }
+
+    @Test
+    fun fontsComeBackUnderTheirNumbers() {
+        fun font(name: String) = FontFace.read(javaClass.getResourceAsStream("/fonts/$name")!!.readBytes()).single().toFile()
+        val folder = file("key_fonts")
+        for ((path, bytes) in mapOf("200/500" to font("500.ttf"), "201/variable" to font("variable.ttf"))) {
+            File(folder, path).apply { parentFile!!.mkdirs() }.writeBytes(bytes)
+        }
+        File(folder, "200/name").writeText("Mine")
+        File(folder, "201/name").writeText("Moving")
+        val backup = export()
+        assertTrue(Part.FONTS in SettingsBackup.partsOf(backup)!!)
+
+        val fonts = JSONObject(backup).getJSONArray(Part.FONTS.key)
+        val kept = HashMap<Int, FontReader.Family>()
+        assertEquals(2, FontsBackup.import(fonts) { number, font -> kept.put(number, font) == null })
+        assertEquals(mapOf(200 to "Mine", 201 to "Moving"), kept.mapValues { it.value.name })
+        assertEquals(listOf(false, true), kept.toSortedMap().values.map { it.files.isVariable })
+        assertArrayEquals(font("500.ttf"), kept.getValue(200).files.files.single())
+        fonts.getJSONObject(0).put("number", 2)
+        assertEquals("a number of Android's fonts", 1, FontsBackup.import(fonts) { _, _ -> true })
+    }
+
+    @Test
+    fun fontsTooLargeTogetherLeaveOutTheLargest() {
+        for ((number, megabytes) in mapOf(200 to 10L, 201 to 4L, 202 to 5L)) {
+            file("key_fonts/$number").mkdirs()
+            RandomAccessFile(file("key_fonts/$number/500"), "rw").use { it.setLength(megabytes * 1024 * 1024) }
+            file("key_fonts/$number/name").writeText("Font $number")
+        }
+        assertEquals(2, FontsBackup.export(context)!!.length())
+        assertEquals(listOf("Font 200"), FontsBackup.withoutRoom(context))
+    }
+
+    @Test
+    fun theSizesOfThePartsAreThoseOfTheFile() {
+        assertEquals(0, SettingsBackup.sizeOf(context, Part.PICTURES))
+        assertEquals(0, SettingsBackup.sizeOf(context, Part.PERSONAL_WORDS))
+        picture("own_icons/21.png", "an icon".repeat(2000))
+        PersonalWords.addOrUpdate(context, "Kibo")
+        val told = Part.entries.sumOf { SettingsBackup.sizeOf(context, it) }
+        assertEquals(export().length.toDouble(), told.toDouble(), 500.0)
     }
 
     @Test
@@ -220,7 +283,7 @@ class BackupRestoreTest {
         newPhone()
         KeyboardSettings.KEY_GAP_DP.set(context, 4)
         val result = SettingsBackup.import(context, backup, dictionaries, learning, setOf(Part.PERSONAL_WORDS))
-        assertEquals(SettingsBackup.Result(0, 1, 0, 0, 0, 0), result)
+        assertEquals(SettingsBackup.Result(0, personalWords = 1), result)
         assertEquals("neither replaced nor reset", 4, KeyboardSettings.KEY_GAP_DP.get(context))
         assertEquals("Kibo", PersonalWords.list(context).single().word)
         assertTrue(LearnedWords.words(context).isEmpty())
@@ -358,7 +421,7 @@ class BackupRestoreTest {
             """{"name":"bad.dict","data":"YmFk"},{"name":"good.txt","languages":"IT","data":"$good"}],""" +
             """"learned":{"learned_words_v1":"ciao\u001f900\u001fIT\u001ebroken\u001fmany\u001e7up\u001f900","blocked_words":7}}"""
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(1, 1, 1, 1, 0, 0), import(json))
+        assertEquals(SettingsBackup.Result(1, 1, 1, 1), import(json))
         assertEquals(ThemeSettings.THEME_LIGHT, ThemeSettings.THEME_MODE.get(context))
         assertEquals(listOf("good.txt"), ImportedDictionaries.list(context).map { it.displayName })
         assertEquals(1, ImportedDictionaries.dir(context).list()!!.size)

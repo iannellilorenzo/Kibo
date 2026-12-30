@@ -5,25 +5,19 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
-import android.widget.EditText
 import android.widget.ScrollView
-import android.widget.TextView
 import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
-import com.iannox.kibo.keyboard.KeyboardLayouts
-import com.iannox.kibo.learning.FuzzyMatcher
-import com.iannox.kibo.ui.DIVIDER_TAG
 import com.iannox.kibo.ui.FoldingText
-import com.iannox.kibo.ui.HEADING_TAG
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.emptyListLabel
 import com.iannox.kibo.ui.isVisible
-import com.iannox.kibo.words.Languages
-import java.util.Locale
 
 /**
  * A settings page: listed on the home page with [icon] and [summary], opened alone, and
@@ -52,6 +46,8 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
 
     companion object {
         const val BACK_TAG = "back"
+        private const val SEARCH_PAUSE_MS = 80L
+
         // Material 3's "emphasized decelerate": quick to start, long to settle.
         private val EMPHASIZED_DECELERATE = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
     }
@@ -59,8 +55,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     private val sections = ArrayList<SettingsSection>()
     // The home page lists them under these titles.
     private val groups = LinkedHashMap<Int, MutableList<SettingsSection>>()
-    // Visibility each view had before the search changed it, restored when the query changes.
-    private val hiddenBySearch = HashMap<View, Int>()
+    private val search = SettingsSearch(activity)
     // The header, setup card, search bar and category list: the home page around the pages.
     private var homeViews: List<View> = emptyList()
     private var openSection: SettingsSection? = null
@@ -68,11 +63,16 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     // Registered only while a page or search is open, so Back leaves the app from the home page.
     private var backToHome: OnBackInvokedCallback? = null
 
-    private val searchBar = activity.createSettingsSearchBar(::search).apply {
-        setOnFocusChangeListener { _, focused -> if (focused) makeAhead() }
+    private val searchBar = activity.createSettingsSearchBar(::onQuery).apply {
+        setOnFocusChangeListener { _, focused -> if (focused) makeAhead(::findSoon) }
     }
+    private val findAnew = Runnable { find(anew = true) }
+    private val findAgain = Runnable { find(anew = false) }
+    private val nothingFound = activity.emptyListLabel(activity.getString(R.string.no_clip_found)).apply { isVisible = false }
     private lateinit var categoryList: ViewGroup
     private val recentPages = activity.column()
+    // Told of each page made ahead, until there are no more to make.
+    private val waitingForPages = LinkedHashSet<() -> Unit>()
 
     /** The title resource of the page on screen, 0 on the home page. */
     val openTitle get() = openSection?.title ?: 0
@@ -83,6 +83,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
     }
 
     val all: List<SettingsSection> get() = sections
+    private val madeSections get() = sections.filter { it.isMade }
 
     /** The page whose views are being made. */
     var making: SettingsSection? = null
@@ -107,15 +108,20 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         sections.find { it.title == title }?.card
     }
 
-    /**
-     * Makes the pages never opened one by one, whenever there is nothing else to do: the search reads them all.
-     * [onMade] runs once more with none left: the last one may have been made for someone else who asked.
-     */
-    fun makeAhead(onMade: () -> Unit = {}) = Looper.myQueue().addIdleHandler {
+    /** Makes the pages never opened one by one, whenever there is nothing else to do, and runs [onMade] after each. */
+    fun makeAhead(onMade: () -> Unit) {
+        if (sections.all { it.isMade }) return
+        val isUnderWay = waitingForPages.isNotEmpty()
+        waitingForPages += onMade
+        if (!isUnderWay) Looper.myQueue().addIdleHandler(::makeNext)
+    }
+
+    private fun makeNext(): Boolean {
         val next = if (activity.isDestroyed) null else sections.find { !it.isMade }
         next?.card
-        onMade()
-        next != null
+        for (tell in waitingForPages) tell()
+        if (next == null) waitingForPages.clear()
+        return next != null
     }
 
     private fun foldTexts(view: View) {
@@ -127,7 +133,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
 
     /** Shows or hides [row], at the end of the search if that is what hides it. */
     fun setShown(row: View, shown: Boolean) {
-        if (row in hiddenBySearch) hiddenBySearch[row] = if (shown) View.VISIBLE else View.GONE else row.isVisible = shown
+        if (!search.setShownLater(row, shown)) row.isVisible = shown
     }
 
     /** Puts the search and the list of the pages added so far in [container], at [index], below the home page's header. */
@@ -136,6 +142,8 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         categoryList = activity.createCategoryList(groups) { show(it) }
         categoryList.addView(recentPages, 0)
         container.addView(categoryList, index + 1)
+        container.addView(nothingFound, index + 2)
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> showMoreIfNear() }
         homeViews = (0..index + 1).map(container::getChildAt)
         show(null, animate = false)
     }
@@ -173,7 +181,7 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         val home = section == null
         for (view in homeViews) view.visibility = if (home) View.VISIBLE else View.GONE
         section?.card
-        val made = sections.filter { it.isMade }
+        val made = madeSections
         for (s in made) {
             s.card.view.isVisible = s === section
             s.card.view.findViewWithTag<View>(BACK_TAG)?.isVisible = !home
@@ -236,45 +244,43 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         }
     }
 
-    /** Hides every row whose text does not contain all query words; a page with them in its title stays whole, before the others. */
-    private fun search(query: String) {
-        for ((view, visibility) in hiddenBySearch) view.visibility = visibility
-        hiddenBySearch.clear()
-        if (query.isBlank()) {
-            show(null)
+    /** Not at each letter: the keyboard typing them would wait for the results of the one before. */
+    private fun onQuery(query: String) {
+        searchBar.removeCallbacks(findAnew)
+        searchBar.removeCallbacks(findAgain)
+        if (query.isNotBlank()) {
+            makeAhead(::findSoon)
+            searchBar.postDelayed(findAnew, SEARCH_PAUSE_MS)
             return
         }
-        categoryList.visibility = View.GONE
-        for (section in sections) section.card.view.isVisible = true
-        setBackToHome(true)
+        search.end()
+        nothingFound.isVisible = false
+        show(null)
+    }
 
-        fun show(view: View, visibility: Int) {
-            hiddenBySearch.putIfAbsent(view, view.visibility)
-            view.visibility = visibility
-        }
-        fun hide(view: View) = show(view, View.GONE)
-        val wanted = SettingsQuery(query)
-        val (named, others) = sections.partition { wanted.matches(activity.getString(it.title)) }
-        arrange(named + others)
-        for (section in named) section.onShown?.invoke()
-        for (section in others) {
-            if (section.onShown != null) {
-                hide(section.card.view)
-                continue
-            }
-            var anyVisible = false
-            val rows = (0 until section.card.body.childCount).map(section.card.body::getChildAt)
-            for (more in rows) if (more is MoreRow) {
-                more.rows.forEach { show(it, View.VISIBLE) }
-                hide(more)
-            }
-            for (row in rows) {
-                if (row.visibility == View.GONE) continue
-                if (row.tag == DIVIDER_TAG || row.tag == HEADING_TAG || !wanted.matches(collectText(row))) hide(row) else anyVisible = true
-            }
-            if (!anyVisible) hide(section.card.view)
-        }
-        scroll.scrollTo(0, 0)
+    /** There is one more page to look in. */
+    private fun findSoon() {
+        if (!isSearching() || searchBar.handler?.hasCallbacks(findAnew) == true) return
+        searchBar.removeCallbacks(findAgain)
+        searchBar.postDelayed(findAgain, SEARCH_PAUSE_MS)
+    }
+
+    /** Shows only the rows with every word of the query; a page with them in its title stays whole, before the others. */
+    private fun find(anew: Boolean) {
+        categoryList.isVisible = false
+        setBackToHome(true)
+        val made = madeSections
+        arrange(search.find(searchBar.text.toString(), made))
+        search.show(made)
+        nothingFound.isVisible = !search.hasFound && made.size == sections.size
+        if (anew) scroll.scrollTo(0, 0)
+        scroll.post(::showMoreIfNear)
+    }
+
+    private fun showMoreIfNear() {
+        if (!isSearching() || !search.hasMore) return
+        val below = (scroll.getChildAt(0)?.height ?: 0) - scroll.scrollY - scroll.height
+        if (below < scroll.height / 2) scroll.post { if (isSearching()) search.showMore(madeSections) }
     }
 
     /** Puts the pages on screen in the order of [wanted]. */
@@ -287,34 +293,5 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
             container.removeView(card)
             container.addView(card, first + i)
         }
-    }
-
-    private fun collectText(view: View): String = when (view) {
-        is EditText -> view.hint?.toString().orEmpty()
-        is FoldingText -> view.whole.toString()
-        is TextView -> withLanguageNames(view.text?.toString().orEmpty(), activity.resources.configuration.locales[0])
-        is ViewGroup -> (0 until view.childCount).joinToString(" ") { collectText(view.getChildAt(it)) }
-        else -> ""
-    }
-}
-
-/** A language's code with the names it is looked for by: its own, and the one in [locale]. Any other [text] as it is. */
-internal fun withLanguageNames(text: String, locale: Locale): String {
-    if (text !in Languages.ALL) return text
-    return "$text ${KeyboardLayouts.spaceLabel(text)} ${Locale.forLanguageTag(text).getDisplayLanguage(locale)}"
-}
-
-/** What was typed in the search: a text matches when it has every word, or one close to it. */
-internal class SettingsQuery(query: String) {
-    private val wanted = query.split(' ').filter { it.isNotBlank() }.map(FuzzyMatcher::Key)
-
-    fun matches(text: String): Boolean {
-        val words = text.split(NON_WORD).filter { it.isNotEmpty() }.map(FuzzyMatcher::Key)
-        // Below 400 FuzzyMatcher only finds scattered letters, too loose for labels.
-        return wanted.all { t -> words.any { (FuzzyMatcher.score(t, it) ?: 0) >= 400 } }
-    }
-
-    private companion object {
-        val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     }
 }

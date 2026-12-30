@@ -9,6 +9,8 @@
 //! `KIBO_EVAL_INACTIVE=1` loads both but types in one, as with languages that are not in use.
 //! `KIBO_EVAL_MIX=1` also drops a few words of the other language into every third sentence or so
 //! ("ho un meeting domani") and counts them apart.
+//! `KIBO_EVAL_BIAS=0.15` has the typist miss every key by about as much of a key, each its own way, and
+//! `KIBO_EVAL_HABITS=1` has the engine learn it as they type.
 //!
 //! Each tap lands around its key with Gaussian noise, now and then a letter is left out, doubled
 //! or swapped, and accents are never typed. A word then ends with Space, which writes the first
@@ -24,6 +26,15 @@ struct Typist {
     sigma: (f32, f32),
     /// Chance per letter of each slip of the fingers: left out, doubled, swapped with the next.
     slip: f32,
+}
+
+/// How far from the center of each key a typist lands on average, in key units.
+type Habit = [Point; KEY_SLOTS];
+
+/// A shift down and to the right for all the keys, as of a right thumb, and a smaller one of each.
+fn habit_of(bias: f32) -> Habit {
+    let mut rng = Rng(0xF1A9E5);
+    std::array::from_fn(|_| (bias * (1.0 + 0.6 * rng.gauss()), bias * (0.7 + 0.6 * rng.gauss())))
 }
 
 const TYPISTS: [Typist; 2] = [
@@ -76,7 +87,7 @@ struct Typed {
     ys: Vec<f32>,
 }
 
-fn type_word(s: &PredictorState, word: &str, typist: Typist, rng: &mut Rng) -> Typed {
+fn type_word(s: &PredictorState, word: &str, typist: Typist, habit: &Habit, rng: &mut Rng) -> Typed {
     let mut letters: Vec<char> = word.chars().collect();
     let mut i = 0;
     while i < letters.len() {
@@ -97,14 +108,15 @@ fn type_word(s: &PredictorState, word: &str, typist: Typist, rng: &mut Rng) -> T
     }
     let mut out = Typed { text: String::new(), xs: Vec::new(), ys: Vec::new() };
     for ch in letters {
-        let Some((kx, ky)) = PredictorEngine::letter_index(&s.key_coords, ch).and_then(|k| s.key_coords[k]) else {
+        let key = PredictorEngine::letter_index(&s.key_coords, ch);
+        let Some((k, (kx, ky))) = key.and_then(|k| Some((k, s.key_coords[k]?))) else {
             out.text.push(ch);
             out.xs.push(-1.0);
             out.ys.push(-1.0);
             continue;
         };
-        let x = kx + rng.gauss() * typist.sigma.0 * s.scale_x;
-        let y = ky + rng.gauss() * typist.sigma.1 * s.scale_y;
+        let x = kx + (habit[k].0 + rng.gauss() * typist.sigma.0) * s.scale_x;
+        let y = ky + (habit[k].1 + rng.gauss() * typist.sigma.1) * s.scale_y;
         let hit = (0..26)
             .filter_map(|k| s.key_coords[k].map(|(cx, cy)| (k, ((cx - x) / s.scale_x).powi(2) + ((cy - y) / s.scale_y).powi(2))))
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -136,6 +148,8 @@ fn run(engine: &PredictorEngine, sentences: &[&str], others: &[&str], typist: Ty
     let mut guest_rng = Rng(seed ^ 0xD1CE);
     let mut tallies = [Tally::default(), Tally::default()];
     let mut engine = engine.clone();
+    let habit = habit_of(std::env::var("KIBO_EVAL_BIAS").ok().and_then(|b| b.parse().ok()).unwrap_or(0.0));
+    let learns = std::env::var("KIBO_EVAL_HABITS").is_ok();
     let mut text = String::new();
     for (i, sentence) in sentences.iter().enumerate() {
         let mut prev = String::new();
@@ -153,12 +167,16 @@ fn run(engine: &PredictorEngine, sentences: &[&str], others: &[&str], typist: Ty
                 prev = if ends_sentence { String::new() } else { word.to_lowercase() };
                 continue;
             }
-            let typed = type_word(&engine.inner, word, typist, &mut rng);
+            let typed = type_word(&engine.inner, word, typist, &habit, &mut rng);
             let bar = engine.predict(&typed.text, &typed.xs, &typed.ys, &prev, 3);
             // What the app writes: a word ending in an apostrophe is never touched.
             let top = bar.first().filter(|top| !typed.text.ends_with('\'') && top.to_lowercase() != typed.text.to_lowercase());
             let written = top.map_or(typed.text.clone(), Clone::clone).to_lowercase();
             let meant = word.to_lowercase();
+            if learns {
+                // What was written, right or not: the app knows no better.
+                engine.learn_taps(&typed.text, &written, &typed.xs, &typed.ys);
+            }
             let letters = typed.text.chars().count();
             if letters >= 5 && typed.text.to_lowercase() == meant {
                 let prefix: String = typed.text.chars().take(letters - 2).collect();

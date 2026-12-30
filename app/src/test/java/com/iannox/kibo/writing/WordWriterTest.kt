@@ -72,6 +72,11 @@ class WordWriterTest {
         override fun safeFollowSentence(recent: String) {
             followed += recent
         }
+        /** Each word whose taps were learned, after what was typed for it. */
+        val tapped = ArrayList<String>()
+        override fun safeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray) {
+            tapped += "$typed>$meant"
+        }
         override fun getShiftState() = shift
         override fun setAutoShift(capitalize: Boolean): Boolean {
             if (capitalize || shift != KrustBridge.SHIFT_ONCE) return false
@@ -1648,6 +1653,30 @@ class WordWriterTest {
         assertEquals(listOf("hells", "hello"), bar.shown)
         edit { writer.onGlide(listOf("hello", "hells"), initialCharCommitted = true, shiftState = KrustBridge.SHIFT_OFF, isFinal = true) }
         shows("say hells|")
+    }
+
+    @Test
+    fun tapsTeachOnceTheirWordIsSureToStay() {
+        type("cat teh ")
+        assertEquals("the last word may still be taken back", listOf("cat>cat"), engine.tapped)
+        backspace()
+        type(" dog. ")
+        assertEquals("the correction was undone", listOf("cat>cat", "teh>teh"), engine.tapped)
+        type("teh ")
+        writer.startField(WritingField())
+        assertEquals(listOf("cat>cat", "teh>teh", "dog>dog", "teh>the"), engine.tapped)
+    }
+
+    @Test
+    fun tapsTeachNothingWhereNothingIsLearnedOrWhenTurnedOff() {
+        openField(field = WritingField(learningAllowed = false))
+        type("one two ")
+        openField()
+        set("tap_habits_learned", false)
+        type("one two ")
+        glide("cat")
+        type(" ")
+        assertEquals(emptyList<String>(), engine.tapped)
     }
 
     @Test

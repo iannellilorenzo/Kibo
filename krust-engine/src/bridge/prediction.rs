@@ -139,3 +139,45 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLikelyTypos<'local
         to_java_strings(&mut env, &found)
     })
 }
+
+/// Learns where the keys of `meant` are aimed at from the taps that wrote `typed`.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeLearnTaps<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    typed: JString<'local>,
+    meant: JString<'local>,
+    tap_xs: JFloatArray<'local>,
+    tap_ys: JFloatArray<'local>,
+) {
+    guarded((), || {
+        let (Some(typed), Some(meant)) = (from_java(&mut env, &typed), from_java(&mut env, &meant)) else { return };
+        let (xs, ys) = points_from_java(&env, &tap_xs, &tap_ys);
+        shared::write().learn_taps(&typed, &meant, &xs, &ys);
+    });
+}
+
+/// What was learned from the taps, for nativeSetTapHabits.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeTapHabits<'local>(
+    env: JNIEnv<'local>,
+    _class: JObject<'local>,
+) -> jstring {
+    guarded(std::ptr::null_mut(), || {
+        let habits = shared::read().tap_habits();
+        to_java(&env, habits)
+    })
+}
+
+/// "" forgets them.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeSetTapHabits<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    habits: JString<'local>,
+) {
+    guarded((), || {
+        let habits = from_java(&mut env, &habits).unwrap_or_default();
+        shared::write().set_tap_habits(&habits);
+    });
+}

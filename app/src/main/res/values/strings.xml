@@ -1511,6 +1511,8 @@
     <string name="text_recovery">Recover lost text</string>
     <string name="text_recovery_desc">If an app closes while you write, Kibo offers what you had written when you come back. If it empties the text, Undo puts it back. Kept for 10 minutes and never saved; not in passwords or incognito</string>
     <string name="recover_text">Put back “%1$s”</string>
+    <string name="tap_habits">Learn how you tap</string>
+    <string name="tap_habits_desc">Autocorrect gets to know where your finger lands on each key, and tells slips better. Kibo keeps only averages, on this phone, never what you write. Turning this off forgets them</string>
     <string name="correct_before_glide">Correct the word before a swipe</string>
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>

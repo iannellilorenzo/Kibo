@@ -98,6 +98,7 @@ mod tests {
         // Changed by the user while the dictionaries load.
         write().set_active_language_mask(LANG_EN);
         write().set_blocked_words(["gatto"].into_iter());
+        write().set_tap_habits("c:3:0.5000:0.0000");
         let (xs, ys): (Vec<f32>, Vec<f32>) = (0..26).map(|i| ((i % 9) as f32 * 0.11, (i / 9) as f32 * 0.4)).unzip();
         write().update_key_geometry("abcdefghijklmnopqrstuvwxyz", &xs, &ys);
         commit_load();
@@ -107,6 +108,7 @@ mod tests {
         assert!(engine.lexicon_freqs("canestro").is_none(), "only what was loaded is left");
         assert_eq!(engine.inner.active_lang_mask, LANG_EN);
         assert!(engine.inner.blocked_words.contains("gatto"));
+        assert_eq!(engine.tap_habits(), "c:3:0.5000:0.0000");
         let cane = engine.inner.glide_buckets[&('c', 'e')].iter().find(|e| engine.inner.words.spelling(e.word) == "cane").unwrap();
         let mut measured_before = PredictorEngine::new();
         measured_before.merge_dictionary("cane\t900\n", LANG_IT);

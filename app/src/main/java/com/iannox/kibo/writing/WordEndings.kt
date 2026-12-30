@@ -69,14 +69,18 @@ internal class WordEndings(private val state: WritingState, private val styleCor
             corrections.add(original, correction.text, wordBefore, separator, start = cursorBefore - original.length)
             state.undoArmed = true
         }
+        learning.onTapped(original, correction.text, tapsOf(original))
         learning.settleDeletedGlide(wordBefore, correction.text)
         learning.onChosenWritten(wordBefore, correction.text, WordLearning.CORRECTED)
         suggestions.reset()
     }
 
+    private fun tapsOf(word: String) = state.keys()?.getTapCoordsForWordLength(word.length)
+
     /** [insisted]: kept after undoing its correction. It is no slip, so one use is enough to know it by. */
     private fun learnTyped(typed: String, prevWord: String, insisted: Boolean) {
         if (typed.isNotEmpty()) learning.count(Stat.WORDS)
+        learning.onTapped(typed, typed, tapsOf(typed))
         if (typed.length < 2) return
         learning.settleDeletedGlide(prevWord, typed)
         learning.onWritten(prevWord, typed, if (insisted) WordLearning.INSISTED else WordLearning.TYPED)

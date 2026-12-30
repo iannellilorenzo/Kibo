@@ -27,6 +27,7 @@ mod keys;
 mod sentence;
 pub mod shared;
 mod spelling;
+mod tap_habits;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -39,6 +40,7 @@ mod words;
 use glide::GlideParams;
 use history::UserHistory;
 use keys::*;
+use tap_habits::TapHabits;
 use text::*;
 use words::*;
 
@@ -150,6 +152,8 @@ pub struct PredictorEngine {
     history: UserHistory,
     /// How far the last words written speak for each language: 1 for the likeliest, less for others.
     lang_weights: [f32; LANG_COUNT],
+    /// Outside `inner`, like the history: learning at every word must not copy the dictionaries.
+    tap_habits: TapHabits,
 }
 
 impl PredictorEngine {
@@ -180,6 +184,7 @@ impl PredictorEngine {
             inner: Arc::new(state),
             history: UserHistory::default(),
             lang_weights: [1.0; LANG_COUNT],
+            tap_habits: TapHabits::default(),
         }
     }
 
@@ -249,6 +254,7 @@ impl PredictorEngine {
     fn adopt_settings(&mut self, current: &Self) {
         self.set_key_coords(current.inner.key_coords);
         self.lang_weights = current.lang_weights;
+        self.tap_habits.clone_from(&current.tap_habits);
         let from = &current.inner;
         let s = Arc::make_mut(&mut self.inner);
         s.active_lang_mask = from.active_lang_mask;

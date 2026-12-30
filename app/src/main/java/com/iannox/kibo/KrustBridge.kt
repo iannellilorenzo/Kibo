@@ -24,6 +24,13 @@ interface LearningEngine {
     fun safeIsInDictionary(word: String): Boolean
 }
 
+/** Where the user taps each key, which host tests replace too. */
+interface TapEngine {
+    /** What [WritingEngine.safeLearnTaps] learned so far, "" for nothing. */
+    fun safeTapHabits(): String
+    fun safeSetTapHabits(habits: String)
+}
+
 /** What a touch asks of the engine, which host tests replace too. Most calls answer with a packed command. */
 interface TouchEngine {
     fun onPointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Long
@@ -50,6 +57,9 @@ interface WritingEngine : LearningEngine {
     /** The words the user writes after [prevWord] and, with [everyones], those that usually come after it. */
     fun safePredictNextWords(prevWord: String, maxResults: Int = 3, everyones: Boolean = true): Array<String>
     fun safeFollowSentence(recent: String)
+
+    /** Learns from the taps that wrote [typed] where the keys of [meant] are aimed at, both of as many letters. */
+    fun safeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray)
     fun getShiftState(): Int
     fun setAutoShift(capitalize: Boolean): Boolean
     fun getImeAction(): Int
@@ -63,7 +73,7 @@ interface PageEngine {
     fun getAlternates(code: Int): String
 }
 
-object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
+object KrustBridge : DictionaryEngine, WritingEngine, TapEngine, TouchEngine, PageEngine {
     const val LAYOUT_LETTERS = 0
     const val LAYOUT_SYMBOLS = 1
     const val LAYOUT_SYMBOLS_ALT = 2
@@ -135,6 +145,9 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     ): Array<String>?
     external fun nativeMisspelled(word: String, prevWord: String, maxResults: Int): Array<String>?
     external fun nativeFollowSentence(recent: String)
+    external fun nativeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray)
+    external fun nativeTapHabits(): String?
+    external fun nativeSetTapHabits(habits: String)
     external fun nativePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeUnlearnWord(word: String, boost: Int)
@@ -342,6 +355,13 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
 
     /** Tells the languages written together apart by [recent], the text before the word at the cursor. */
     override fun safeFollowSentence(recent: String) = guarded(Unit) { nativeFollowSentence(recent) }
+
+    override fun safeLearnTaps(typed: String, meant: String, tapXs: FloatArray, tapYs: FloatArray) =
+        guarded(Unit) { nativeLearnTaps(typed, meant, tapXs, tapYs) }
+
+    override fun safeTapHabits(): String = guarded("") { nativeTapHabits().orEmpty() }
+
+    override fun safeSetTapHabits(habits: String) = guarded(Unit) { nativeSetTapHabits(habits) }
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
     override fun safePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean): Array<String> =

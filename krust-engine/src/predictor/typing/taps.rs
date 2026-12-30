@@ -43,9 +43,9 @@ impl PredictorEngine {
             return 0.0;
         }
         let s = &self.inner;
-        let Some(meant) = s.key_of(target).map(|key| s.in_keys(key)) else { return 1.85 };
-        let hit = s.key_of(typed).map(|key| s.in_keys(key));
         if let Some(tap) = tap.map(|tap| s.in_keys(tap)) {
+            let Some(meant) = self.aimed_at(target) else { return 1.85 };
+            let hit = self.aimed_at(typed);
             let dist = dist_sq(tap, meant).sqrt();
             if dist > NEIGHBOUR_KEY_DIST {
                 return 1.35 + dist * 0.4;
@@ -53,9 +53,19 @@ impl PredictorEngine {
             let strayed = |key: Point| (tap.0 - key.0).powi(2) + ROW_W * (tap.1 - key.1).powi(2);
             return NEIGHBOUR_TAP_W * (strayed(meant) - hit.map_or(0.0, strayed)).max(0.0);
         }
-        let Some(hit) = hit else { return 1.85 };
+        let center = |letter: char| s.key_of(letter).map(|key| s.in_keys(key));
+        let (Some(meant), Some(hit)) = (center(target), center(typed)) else { return 1.85 };
         let dist = dist_sq(hit, meant).sqrt();
         if dist > NEIGHBOUR_KEY_DIST { 1.40 + dist * 0.4 } else { dist * 0.55 }
+    }
+
+    /// Where the user's finger lands for `letter`, in key units.
+    fn aimed_at(&self, letter: char) -> Option<Point> {
+        let s = &self.inner;
+        let key = Self::letter_index(&s.key_coords, letter)?;
+        let center = s.in_keys(s.key_coords[key]?);
+        let aim = self.tap_habits.aim(key);
+        Some((center.0 + aim.0, center.1 + aim.1))
     }
 
     /// How little the taps tell which keys were meant: 0 when each is clearly on its own, 1 when one is on
@@ -64,10 +74,12 @@ impl PredictorEngine {
         let s = &self.inner;
         let mut smallest_gap = CLEAR_TAP_GAP;
         for (i, &letter) in letters.iter().enumerate() {
-            let Some((x, y)) = taps.at(i) else { continue };
+            let Some(tap) = taps.at(i).map(|tap| s.in_keys(tap)) else { continue };
             let Some(hit) = Self::letter_index(&s.key_coords, letter) else { continue };
             let dist_to = |key: usize| {
-                s.key_coords[key].map(|(kx, ky)| ((kx - x) / s.scale_x).powi(2) + ((ky - y) / s.scale_y).powi(2))
+                let center = s.in_keys(s.key_coords[key]?);
+                let aim = self.tap_habits.aim(key);
+                Some(dist_sq((center.0 + aim.0, center.1 + aim.1), tap))
             };
             let Some(own) = dist_to(hit) else { continue };
             let nearest_other =

@@ -6,6 +6,7 @@ import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.bar.SuggestionSettings
+import com.iannox.kibo.learning.LearningSettings
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.ToggleChip
@@ -73,6 +74,7 @@ private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: Depende
 /** What happens to a word once written. */
 private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: DependentRows) = with(page) {
     addGroup(rows.ofSuggestionBar(this@addCorrectionRows, switchRow(R.string.auto_correction, R.string.auto_correction_desc, WritingSettings.AUTO_CORRECT_ENABLED)))
+    addGroup(switchRow(R.string.tap_habits, R.string.tap_habits_desc, LearningSettings.TAP_HABITS_LEARNED))
     addGroup(switchRow(R.string.undo_autocorrect, R.string.undo_autocorrect_desc, WritingSettings.UNDO_AUTOCORRECT))
     addGroup(choiceSection(
         R.string.correction_tap, R.string.correction_tap_desc, WritingSettings.CORRECTION_TAP,

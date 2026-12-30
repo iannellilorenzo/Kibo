@@ -48,20 +48,22 @@ fn median(mut values: Vec<f32>) -> Option<f32> {
 
 /// The slot of a key labeled `ch` (lowercase), if it is one the engine tracks.
 #[inline]
-fn key_slot(ch: char) -> Option<usize> {
+pub(super) fn key_slot(ch: char) -> Option<usize> {
     if ch.is_ascii_lowercase() {
         return Some((ch as u8 - b'a') as usize);
     }
     EXTRA_KEYS.iter().position(|&e| e == ch).map(|i| 26 + i)
 }
 
+/// The label [`key_slot`] finds `slot` by.
+pub(super) fn slot_char(slot: usize) -> char {
+    slot.checked_sub(26).map_or((b'a' + slot as u8) as char, |extra| EXTRA_KEYS[extra])
+}
+
 /// Glide buckets are keyed by base letters, so a ñ key opens the same bucket as n.
 #[inline]
 pub(super) fn slot_bucket_char(slot: u8) -> char {
-    match (slot as usize).checked_sub(26) {
-        Some(extra) => base_char(EXTRA_KEYS[extra]),
-        None => (b'a' + slot) as char,
-    }
+    base_char(slot_char(slot as usize))
 }
 
 impl PredictorState {

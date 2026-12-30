@@ -11,6 +11,13 @@ internal object LearningSettings : SettingsArea() {
     /** Whether [WritingStats] counts what is written. No page of settings to reset holds it. */
     val WRITING_STATS = bool("writing_stats_enabled", true, group = null)
 
+    internal val KEY_TAP_HABITS = kept("tap_habits", SettingsGroup.TYPING)
+
+    /** Whether autocorrect learns where the user taps each key, see [TapHabits]. Turned off, it forgets it. */
+    val TAP_HABITS_LEARNED = bool("tap_habits_learned", true, SettingsGroup.TYPING) { context, on ->
+        if (!on) TapHabits.forget(context)
+    }
+
     // No group: a reset would stop a recording the user started on purpose.
     val GLIDE_RECORDING = bool("glide_recording_enabled", false, group = null)
 

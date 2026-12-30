@@ -31,6 +31,7 @@ import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.keyboard.KeyboardTool
 import com.iannox.kibo.keyboard.KeyboardView
 import com.iannox.kibo.learning.GlideTuner
+import com.iannox.kibo.learning.TapHabits
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.panels.ComingBack
 import com.iannox.kibo.pictures.PictureSender
@@ -502,6 +503,7 @@ class KiboImeService : InputMethodService() {
         }
         keyboardView?.resetTransientModes()
         GlideTuner.retuneIfDue(this)
+        TapHabits.save(this)
         ContactNames.reloadIfChanged(applicationContext)
         AutoBackup.runIfDue(this)
     }

@@ -1006,6 +1006,62 @@ fn a_tap_between_two_keys_leaves_the_likelier_word_a_chance() {
     assert_eq!(written(ix + (ux - ix) * 0.49), "un");
 }
 
+/// The taps of someone who lands `off` keys to the right of each letter of `word`.
+fn taps_off(engine: &PredictorEngine, word: &str, off: f32) -> (Vec<f32>, Vec<f32>) {
+    word.chars().map(|c| engine.inner.key_of(c).unwrap()).map(|(x, y)| (x + off * engine.inner.scale_x, y)).unzip()
+}
+
+#[test]
+fn taps_teach_where_the_keys_are_aimed_at() {
+    let mut engine = engine_with("casa\t50000\n", LANG_IT);
+    // Two thirds of the way from "a" to "s": nearer to "s", unless the finger always lands to the right.
+    let tap = |engine: &PredictorEngine| {
+        let ((ax, y), (sx, _)) = (engine.inner.key_of('a').unwrap(), engine.inner.key_of('s').unwrap());
+        engine.spatial_cost(Some((ax + (sx - ax) * 0.66, y)), 's', 'a')
+    };
+    let before = tap(&engine);
+    let (xs, ys) = taps_off(&engine, "casa", 0.3);
+    for _ in 0..20 {
+        engine.learn_taps("casa", "casa", &xs, &ys);
+    }
+    assert_eq!(tap(&engine), before, "too few taps to tell");
+    for _ in 0..200 {
+        engine.learn_taps("casa", "casa", &xs, &ys);
+    }
+    assert!(tap(&engine) < before * 0.5, "{} from {before}", tap(&engine));
+
+    let mut again = engine_with("casa\t50000\n", LANG_IT);
+    again.set_tap_habits(&engine.tap_habits());
+    assert!((tap(&again) - tap(&engine)).abs() < 0.01);
+    again.set_tap_habits("");
+    assert_eq!(tap(&again), before);
+}
+
+#[test]
+fn only_words_surely_meant_teach_where_the_keys_are() {
+    let mut engine = engine_with("casa\t50000\nstanza\t40000\n", LANG_IT);
+    let (xs, ys) = taps_off(&engine, "xasa", 0.1);
+    engine.learn_taps("xasa", "xasa", &xs, &ys);
+    engine.learn_taps("xasa", "stanza", &xs, &ys);
+    engine.learn_taps("xasa", "casa", &xs[1..], &ys[1..]);
+    engine.learn_taps("casa", "casa", &[-1.0; 4], &[-1.0; 4]);
+    assert_eq!(engine.tap_habits(), "", "unknown words, others than those tapped, or no taps");
+    engine.learn_taps("xasa", "casa", &xs, &ys);
+    assert!(engine.tap_habits().contains("c:1:") && !engine.tap_habits().contains("x:"), "the key meant learns");
+
+    let far: Vec<f32> = xs.iter().map(|x| x + 0.4).collect();
+    let learned = engine.tap_habits();
+    engine.learn_taps("casa", "casa", &far, &ys);
+    assert_eq!(engine.tap_habits(), learned, "no finger lands four keys away");
+}
+
+#[test]
+fn broken_tap_habits_are_left_out() {
+    let mut engine = engine_with("casa\t50000\n", LANG_IT);
+    engine.set_tap_habits("a:NaN:0:0,?:3:1:1,,b:5,c:9999:99:-0.1");
+    assert_eq!(engine.tap_habits(), "c:400:1.2000:-0.1000");
+}
+
 #[test]
 fn a_tap_is_likelier_off_to_the_side_than_onto_another_row() {
     let engine = engine_with("casa\t50000\n", LANG_IT);

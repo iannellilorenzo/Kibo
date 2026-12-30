@@ -17,6 +17,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.clipboard.ClipStore
 import com.iannox.kibo.learning.GlideSampleRecorder
+import com.iannox.kibo.learning.TapHabits
 import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.prefs.Incognito
@@ -410,6 +411,7 @@ class KeyboardView internal constructor(
         val first = childCount
         val panel = panels.build(keysHeightPx + barPx + if (withTools) 0 else shape.toolsHeightPx(sizes, above))
         if (panel != null) addView(panel) else addKeys(rows, heights, sizes)
+        TapHabits.use(context, gripFor(sizes))
         transition.onShown(panels.open, pages.layoutMode, first)
     }
 
@@ -417,6 +419,14 @@ class KeyboardView internal constructor(
         // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
         val into = if (oneHanded.enabled && !sizes.isSplit && !shape.floating) oneHanded.addTo(this) else this
         keys.build(rows, heights, into, screenReader)
+    }
+
+    private fun gripFor(sizes: KeyboardSizes): TapHabits.Grip = when {
+        shape.floating -> TapHabits.Grip.FLOATING
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE -> TapHabits.Grip.SIDEWAYS
+        !oneHanded.enabled || sizes.isSplit -> TapHabits.Grip.UPRIGHT
+        oneHanded.onRight -> TapHabits.Grip.RIGHT_HAND
+        else -> TapHabits.Grip.LEFT_HAND
     }
 
     private fun addRowsAbove(above: KeyboardShape.RowsAbove, sizes: KeyboardSizes, withTools: Boolean) {

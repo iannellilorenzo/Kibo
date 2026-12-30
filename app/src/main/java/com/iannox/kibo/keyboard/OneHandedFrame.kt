@@ -15,7 +15,8 @@ import com.iannox.kibo.ui.dp
 /** One-handed mode: the keys on one side, buttons to change side or leave it on the other. */
 internal class OneHandedFrame(private val host: PanelHost, private val rebuild: () -> Unit) {
     private val context = host.view.context
-    private var onRight = true
+    var onRight = true
+        private set
     private var widthPct = 82
 
     var enabled = false

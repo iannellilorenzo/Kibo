@@ -1510,6 +1510,8 @@
     <string name="text_recovery">Recupera il testo perso</string>
     <string name="text_recovery_desc">Se un\'app si chiude mentre scrivi, quando torni Kibo ti ripropone quello che avevi scritto. Se svuota il testo, Annulla lo rimette. Resta 10 minuti in memoria e non viene salvato; mai nelle password o in incognito</string>
     <string name="recover_text">Rimetti “%1$s”</string>
+    <string name="tap_habits">Impara come tocchi i tasti</string>
+    <string name="tap_habits_desc">La correzione capisce dove cade il tuo dito su ogni tasto, e riconosce meglio gli errori. Kibo tiene solo delle medie, su questo telefono, mai quello che scrivi. Se disattivato, le dimentica</string>
     <string name="correct_before_glide">Correggi la parola prima di uno swipe</string>
     <string name="correct_before_glide_desc">Uno swipe subito dopo una parola digitata la corregge come farebbe Spazio; se disattivato, resta com\'è</string>
     <string name="split_words">Dividi le parole attaccate</string>

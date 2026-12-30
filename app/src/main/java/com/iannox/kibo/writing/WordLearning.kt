@@ -2,7 +2,7 @@ package com.iannox.kibo.writing
 
 import android.content.Context
 import com.iannox.kibo.KrustBridge
-import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.WritingEngine
 import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
@@ -20,7 +20,7 @@ import com.iannox.kibo.words.PersonalWords
  */
 internal class WordLearning(
     private val context: Context,
-    private val engine: LearningEngine,
+    private val engine: WritingEngine,
     private val onHeld: (LearnedVocabulary.Held) -> Unit
 ) {
     var allowed = true
@@ -32,6 +32,12 @@ internal class WordLearning(
     /** Deleted whole by the user, all in the same place; the word written there may tell what the swipes meant. */
     private val deletedGlides = ArrayList<GlidedWord.Glide>()
     private var deletedAt = 0L
+
+    /** The taps of [typed], written or corrected to [meant]. */
+    private class Tapped(val typed: String, val meant: String, val xs: FloatArray, val ys: FloatArray)
+
+    /** Those of the last word, which teach once the next one shows that it stays. */
+    private var tapped: Tapped? = null
 
     /** Undone by Backspace right after it was made, so the next Space keeps its original. */
     private var undoneCorrection: AutoCorrections.Record? = null
@@ -95,6 +101,7 @@ internal class WordLearning(
     }
 
     fun startField(allowed: Boolean) {
+        settleTaps()
         this.allowed = allowed
         written.clear()
         keptBare.clear()
@@ -129,6 +136,18 @@ internal class WordLearning(
 
     private fun recordPair(prevWord: String, word: String, delta: Int) {
         if (knows(prevWord)) LearnedWords.recordPair(context, prevWord, word, delta, engine)
+    }
+
+    /** The word tapped as [typed] at [taps], its xs and ys, ended as [meant]. */
+    fun onTapped(typed: String, meant: String, taps: Pair<FloatArray, FloatArray>?) {
+        settleTaps()
+        if (!allowed || taps == null || typed.length != meant.length || !LearningSettings.TAP_HABITS_LEARNED.get(context)) return
+        tapped = Tapped(typed, meant, taps.first, taps.second)
+    }
+
+    private fun settleTaps() {
+        tapped?.run { engine.safeLearnTaps(typed, meant, xs, ys) }
+        tapped = null
     }
 
     /** A correction Kibo made, or a word picked from the bar, was written: trust in it grows. */
@@ -204,6 +223,7 @@ internal class WordLearning(
 
     /** Backspace right after [rec]: whether it was wrong shows once the word is written. */
     fun onCorrectionUndone(rec: AutoCorrections.Record) {
+        tapped = null
         unlearnCorrection(rec)
         count(Stat.UNDONE)
         // Being written again, it counts once it ends.
@@ -228,6 +248,7 @@ internal class WordLearning(
 
     /** The user put [word] in place of [rec] later on: its original if [reverting], or another reading. */
     fun onCorrectionReplaced(rec: AutoCorrections.Record, word: String, reverting: Boolean) {
+        tapped = null
         unlearnCorrection(rec)
         count(Stat.UNDONE)
         if (reverting) decline(rec)

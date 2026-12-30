@@ -55,13 +55,17 @@ internal object WritingSettings : SettingsArea() {
     fun setAutoPairs(context: Context, pairs: List<String>) =
         KiboPrefs.prefs(context).edit().putString(KEY_AUTO_PAIRS, pairs.joinToString("") { it.take(1) }).apply()
 
+    /** Whether the letters come back once an opening bracket or quote has its closing one too. */
+    val PAIR_TO_LETTERS = bool("pair_to_letters", true, SettingsGroup.TYPING)
+
     val UNDO_AUTOCORRECT = bool("undo_autocorrect_backspace", true, SettingsGroup.TYPING)
 
     const val CORRECTION_MENU = 0
     const val CORRECTION_IN_BAR = 1
+    const val CORRECTION_BOTH = 2
 
     /** Where a tap on a corrected word offers what was typed. */
-    val CORRECTION_TAP = int("correction_tap", CORRECTION_MENU, CORRECTION_MENU..CORRECTION_IN_BAR, SettingsGroup.TYPING)
+    val CORRECTION_TAP = int("correction_tap", CORRECTION_MENU, CORRECTION_MENU..CORRECTION_BOTH, SettingsGroup.TYPING)
 
     /** Whether a word typed right before a swipe is auto-corrected as Space would do. */
     val CORRECT_BEFORE_GLIDE = bool("correct_before_glide", true, SettingsGroup.TYPING)

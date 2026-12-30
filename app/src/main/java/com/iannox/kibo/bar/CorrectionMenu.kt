@@ -1,7 +1,6 @@
 package com.iannox.kibo.bar
 
 import android.graphics.Rect
-import android.view.ViewConfiguration
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.dp
@@ -19,18 +18,22 @@ internal class CorrectionMenu(private val host: PanelHost, private val accentCol
     /** Tells where the cursor is on the screen, or null. */
     var findCursor: (onFound: (Rect?) -> Unit) -> Unit = { it(null) }
 
-    /** [onRefused] runs if it can not open: the app does not say where the word is. */
-    fun openSoon(original: String, others: List<String>, onRefused: () -> Unit) {
+    /**
+     * At once after a tap: a second one, which selects the word, closes it. A cursor being [dragged] has to stop first.
+     * [onLeft] runs if nothing is picked, [onRefused] if it can not open: the app does not say where the word is.
+     */
+    fun open(original: String, others: List<String>, dragged: Boolean, onLeft: () -> Unit, onRefused: () -> Unit) {
         close()
         if (!menu.isOfUse) return onRefused()
-        // A second tap selects the word instead.
-        opening = object : Runnable {
+        val attempt = object : Runnable {
             override fun run() = findCursor { cursor ->
                 if (opening !== this) return@findCursor
                 opening = null
-                if (cursor != null && host.view.isShown) show(original, others, cursor) else onRefused()
+                if (cursor != null && host.view.isShown) show(original, others, cursor, onLeft) else onRefused()
             }
-        }.also { host.view.postDelayed(it, ViewConfiguration.getDoubleTapTimeout().toLong()) }
+        }
+        opening = attempt
+        if (dragged) host.view.postDelayed(attempt, DRAG_END_MS) else attempt.run()
     }
 
     fun close() {
@@ -39,10 +42,10 @@ internal class CorrectionMenu(private val host: PanelHost, private val accentCol
         menu.close()
     }
 
-    private fun show(original: String, others: List<String>, cursor: Rect) {
+    private fun show(original: String, others: List<String>, cursor: Rect, onLeft: () -> Unit) {
         // Android draws the handle of the cursor over it, right below the line.
         val word = Rect(cursor).apply { bottom += context.dp(HANDLE_DP) }
-        menu.open(listOf(readings(original, others), whatElse(original)), word, above = false) { actions()?.leaveCorrection() }
+        menu.open(listOf(readings(original, others), whatElse(original)), word, above = false, onLeft)
     }
 
     private fun readings(original: String, others: List<String>) = buildList {
@@ -57,7 +60,10 @@ internal class CorrectionMenu(private val host: PanelHost, private val accentCol
         add(WordMenu.Row(context.getString(R.string.del), accentColor(), isAction = true) { actions()?.deleteCorrection() })
     }
 
-    private companion object {
-        const val HANDLE_DP = 24
+    companion object {
+        /** A cursor that moves again within this long is being dragged. */
+        const val DRAG_END_MS = 300L
+
+        private const val HANDLE_DP = 24
     }
 }

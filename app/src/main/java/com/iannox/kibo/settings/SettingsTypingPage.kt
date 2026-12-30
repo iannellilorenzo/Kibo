@@ -71,7 +71,8 @@ private fun SettingsActivity.addCorrectionRows(page: LinearLayout, rows: Depende
     addGroup(choiceSection(
         R.string.correction_tap, R.string.correction_tap_desc, WritingSettings.CORRECTION_TAP,
         WritingSettings.CORRECTION_MENU to R.string.correction_tap_menu,
-        WritingSettings.CORRECTION_IN_BAR to R.string.correction_tap_bar
+        WritingSettings.CORRECTION_IN_BAR to R.string.correction_tap_bar,
+        WritingSettings.CORRECTION_BOTH to R.string.correction_tap_both
     ))
     addMore {
         addGroup(switchRow(R.string.correct_before_glide, R.string.correct_before_glide_desc, WritingSettings.CORRECT_BEFORE_GLIDE))
@@ -89,7 +90,7 @@ private fun SettingsActivity.addWritingRows(page: LinearLayout, rows: DependentR
     )
     addGroup(switchRow(R.string.double_space_period, R.string.double_space_period_desc, WritingSettings.DOUBLE_SPACE_PERIOD))
     addMore {
-        addGroup(createAutoPairSection())
+        addGroup(createAutoPairSection(), switchRow(R.string.pair_to_letters, R.string.pair_to_letters_desc, WritingSettings.PAIR_TO_LETTERS))
         addGroup(choiceSection(
             R.string.lists, R.string.lists_desc, WritingSettings.LISTS,
             WritingSettings.LISTS_NEVER to R.string.lists_off,

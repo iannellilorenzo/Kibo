@@ -1496,6 +1496,7 @@
     <string name="text_recovery_desc">If an app closes while you write, Kibo offers what you had written when you come back. If it empties the text, Undo puts it back. Kept for 10 minutes and never saved; not in passwords or incognito</string>
     <string name="recover_text">Put back “%1$s”</string>
     <string name="correct_before_glide">Correct the word before a swipe</string>
+    <string name="correction_tap_both">Both</string>
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
@@ -1565,6 +1566,8 @@
     <string name="diagnostics_copied">Diagnostics copied</string>
     <string name="custom">Custom</string>
     <string name="enter_a_whole_number">Enter a whole number</string>
+    <string name="pair_to_letters">Then back to the letters</string>
+    <string name="pair_to_letters_desc">With both signs written, the symbols or the numpad give way to the letters. A sign typed alone stays there</string>
     <string name="set">Set</string>
     <string name="remove">Remove</string>
     <string name="search_words">Search words</string>

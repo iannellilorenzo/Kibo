@@ -16,6 +16,7 @@ import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import com.iannox.kibo.bar.CorrectionMenu
 import com.iannox.kibo.bar.InlineAutofill
 import com.iannox.kibo.clipboard.ClipEditActivity
 import com.iannox.kibo.clipboard.ClipboardSettings
@@ -150,6 +151,8 @@ class KiboImeService : InputMethodService() {
     private val commands =
         EditorCommands(this, writer, cursorEditor, editHistory, lostText, clipboardSync, pictures, { currentInputEditorInfo }, ::onPasted)
 
+    private var cursorMovedAt = 0L
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -166,11 +169,18 @@ class KiboImeService : InputMethodService() {
         // A silent field reads as an empty one, and the word being written would be forgotten.
         if (fieldRestart.isUnderWay()) return
         writer.onSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
-        if (opensCorrectionMenu()) keyboardView?.bar?.onTextTapped()
+        val now = SystemClock.uptimeMillis()
+        if (opensCorrectionMenu()) {
+            keyboardView?.bar?.onTextTapped(
+                dragged = now - cursorMovedAt < CorrectionMenu.DRAG_END_MS,
+                withPill = WritingSettings.CORRECTION_TAP.get(this) == WritingSettings.CORRECTION_BOTH
+            )
+        }
+        cursorMovedAt = now
     }
 
     private fun opensCorrectionMenu(): Boolean =
-        writer.isOnCorrection && WritingSettings.CORRECTION_TAP.get(this) == WritingSettings.CORRECTION_MENU &&
+        writer.isOnCorrection && WritingSettings.CORRECTION_TAP.get(this) != WritingSettings.CORRECTION_IN_BAR &&
             keyboardView?.isAtRest == true && connection?.let(CorrectionSpans::hasMenu) == false
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {

@@ -187,10 +187,11 @@ internal class KeyboardBar(
         refresh()
     }
 
-    /** The user tapped the text: the correction there, if any, gets its menu in place of the pill. */
-    fun onTextTapped() {
+    /** The cursor landed on a correction, if any: it gets its menu in place of the pill, or [withPill] too. */
+    fun onTextTapped(dragged: Boolean, withPill: Boolean) {
         val original = words.revert.original ?: return
         val others = words.revert.alternatives
+        if (withPill) return correctionMenu.open(original, others, dragged, onLeft = {}, onRefused = {})
         fun showPill(word: String?) {
             words.revert.set(word, others)
             refresh()
@@ -198,7 +199,7 @@ internal class KeyboardBar(
         // Those on show were for where the cursor was before.
         words.setCandidates(emptyList(), autoReplace = false)
         showPill(null)
-        correctionMenu.openSoon(original, others, onRefused = { showPill(original) })
+        correctionMenu.open(original, others, dragged, onLeft = { corrections?.leaveCorrection() }, onRefused = { showPill(original) })
     }
 
     override fun updateSuggestions(candidates: List<String>, willAutoReplace: Boolean) {

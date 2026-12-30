@@ -1495,6 +1495,7 @@
     <string name="text_recovery_desc">Se un\'app si chiude mentre scrivi, quando torni Kibo ti ripropone quello che avevi scritto. Se svuota il testo, Annulla lo rimette. Resta 10 minuti in memoria e non viene salvato; mai nelle password o in incognito</string>
     <string name="recover_text">Rimetti “%1$s”</string>
     <string name="correct_before_glide">Correggi la parola prima di uno swipe</string>
+    <string name="correction_tap_both">Entrambi</string>
     <string name="correct_before_glide_desc">Uno swipe subito dopo una parola digitata la corregge come farebbe Spazio; se disattivato, resta com\'è</string>
     <string name="split_words">Dividi le parole attaccate</string>
     <string name="split_words_desc">Propone “ciao come” per “ciaocome” e corregge da solo quando è evidente</string>
@@ -1564,6 +1565,8 @@
     <string name="diagnostics_copied">Diagnostica copiata</string>
     <string name="custom">Altro</string>
     <string name="enter_a_whole_number">Inserisci un numero intero</string>
+    <string name="pair_to_letters">Poi torna alle lettere</string>
+    <string name="pair_to_letters_desc">Scritti entrambi i segni, i simboli o il tastierino lasciano il posto alle lettere. Con un segno solo resti lì</string>
     <string name="set">Imposta</string>
     <string name="remove">Rimuovi</string>
     <string name="search_words">Cerca parole</string>

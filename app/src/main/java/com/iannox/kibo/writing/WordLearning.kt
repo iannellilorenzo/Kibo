@@ -3,6 +3,7 @@ package com.iannox.kibo.writing
 import android.content.Context
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.LearningEngine
+import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
@@ -28,8 +29,9 @@ internal class WordLearning(
     /** The words written since the field was entered. */
     private val written = HashSet<String>()
 
-    /** Deleted whole by the user; the word written in its place may tell what the swipe meant. */
-    private var deletedGlide: GlidedWord.Glide? = null
+    /** Deleted whole by the user, all in the same place; the word written there may tell what the swipes meant. */
+    private val deletedGlides = ArrayList<GlidedWord.Glide>()
+    private var deletedAt = 0L
 
     /** Undone by Backspace right after it was made, so the next Space keeps its original. */
     private var undoneCorrection: AutoCorrections.Record? = null
@@ -98,7 +100,7 @@ internal class WordLearning(
         keptBare.clear()
         undoneCorrection = null
         declined = null
-        deletedGlide = null
+        deletedGlides.clear()
         GlideSampleRecorder.flush(context)
     }
 
@@ -148,14 +150,29 @@ internal class WordLearning(
         }
     }
 
-    /** The user deleted the word a glide wrote: what it taught and its sample go too. */
-    fun onGlideDeleted(glide: GlidedWord.Glide) {
+    /** The word a glide wrote is gone, having served its purpose: what it taught and its sample go too. */
+    fun onGlideDropped(glide: GlidedWord.Glide) {
         unlearnGlide(glide)
         count(Stat.WORDS, by = -1)
         count(Stat.SWIPED, by = -1)
-        deletedGlide = glide
         GlideSampleRecorder.discard()
     }
+
+    /** The user deleted the word a glide wrote, perhaps because it was read wrong. */
+    fun onGlideDeleted(glide: GlidedWord.Glide) {
+        onGlideDropped(glide)
+        if (deletedGlides.any { it.prevWord != glide.prevWord }) deletedGlides.clear()
+        deletedGlides += glide
+        deletedAt = System.currentTimeMillis()
+    }
+
+    /** Whether a swipe after the word [before] is likely another try at one just deleted. */
+    fun isSwipedAgain(before: () -> String): Boolean =
+        deletedGlides.isNotEmpty() && System.currentTimeMillis() - deletedAt < SWIPED_AGAIN_MS && deletedGlides[0].prevWord == before()
+
+    /** The [readings] of a swipe drawn again: those deleted were not meant, and go behind the others. */
+    fun untriedFirst(readings: List<String>): List<String> =
+        readings.sortedBy { reading -> deletedGlides.any { it.word.equals(reading, ignoreCase = true) } }
 
     /** The user picked [word] from the bar in place of the one a glide wrote. */
     fun onGlideSwapped(replaced: GlidedWord.Glide, word: String) {
@@ -175,11 +192,10 @@ internal class WordLearning(
         LearnedWords.unlearn(context, glide.word, GLIDED, engine)
     }
 
-    /** [word] was written and kept after [prevWord], perhaps where a glided word was deleted. */
+    /** [word] was written and kept after [prevWord], perhaps where glided words were deleted. */
     fun settleDeletedGlide(prevWord: String, word: String) {
-        val deleted = deletedGlide ?: return
-        deletedGlide = null
-        if (allowed && deleted.prevWord == prevWord) onSwipeReplaced(deleted, word)
+        if (allowed) deletedGlides.filter { it.prevWord == prevWord }.forEach { onSwipeReplaced(it, word) }
+        deletedGlides.clear()
     }
 
     private fun onSwipeReplaced(wrong: GlidedWord.Glide, meant: String) {
@@ -258,5 +274,8 @@ internal class WordLearning(
         const val GLIDED = 200
         const val PICKED = 250
         const val INSISTED = 500
+
+        /** Later than this after deleting a word, the same one may well be wanted again. */
+        private const val SWIPED_AGAIN_MS = 20_000L
     }
 }

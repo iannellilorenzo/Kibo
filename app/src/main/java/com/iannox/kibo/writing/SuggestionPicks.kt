@@ -139,7 +139,7 @@ internal class SuggestionPicks(private val state: WritingState) {
 
     /** Writes [emoji] over the name [asked] with and its colon, and [removed] chars after the cursor. */
     private fun replaceName(ic: InputConnection, asked: String, glided: GlidedWord.Glide?, emoji: String, space: String = "", removed: Int = 0) {
-        glided?.let(learning::onGlideDeleted)
+        glided?.let(learning::onGlideDropped)
         ic.replaceAround(asked.length + 1, removed, emoji + space)
         if (learning.allowed) EmojiSettings.recordNamedEmoji(context, asked, emoji)
     }

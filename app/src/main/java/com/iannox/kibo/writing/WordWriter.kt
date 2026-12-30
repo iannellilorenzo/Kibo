@@ -6,6 +6,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.WritingEngine
+import com.iannox.kibo.keyboard.GlideSettings
 import com.iannox.kibo.answers.Sums
 import com.iannox.kibo.keyboard.FieldKind
 import com.iannox.kibo.learning.SwipeTrust
@@ -97,7 +98,7 @@ internal class WordWriter(
 
     /** The word that called a sticker is gone: [glided], if it was swiped, taught nothing. */
     fun onCallingWordDropped(glided: GlidedWord.Glide?) {
-        glided?.let(learning::onGlideDeleted)
+        glided?.let(learning::onGlideDropped)
         suggestions.reset()
     }
 
@@ -307,7 +308,7 @@ internal class WordWriter(
         isFinal: Boolean
     ) {
         connection()?.let(lists::keyPressed)
-        val candidates = SwipeTrust.bestFirst(context, decoded)
+        val candidates = readingsOf(decoded, initialCharCommitted)
         val shiftedWords = candidates.map { applyShiftToWord(it, shiftState) }
         if (!isFinal) {
             // The bar now shows the swipe's words: a word typed before it must not be corrected
@@ -327,6 +328,15 @@ internal class WordWriter(
         }
         inTurn(endings::endBeforeGlide)
         inTurn { writeGlide(top, candidates, shiftedWords) }
+    }
+
+    /** What a swipe [decoded] as these words means, best first, going by what the user did with those before it. */
+    private fun readingsOf(decoded: List<String>, initialCharCommitted: Boolean): List<String> {
+        val likeliest = SwipeTrust.bestFirst(context, decoded)
+        if (!GlideSettings.SWIPE_AGAIN.get(context)) return likeliest
+        // The letter the swipe started on may still be there.
+        val again = learning.isSwipedAgain { state.previousWord(if (initialCharCommitted) 1 else 0) }
+        return if (again) learning.untriedFirst(likeliest) else likeliest
     }
 
     private fun writeGlide(top: String, candidates: List<String>, shiftedWords: List<String>) {

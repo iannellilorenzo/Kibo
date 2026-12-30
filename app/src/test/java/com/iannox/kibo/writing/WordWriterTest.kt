@@ -1602,6 +1602,55 @@ class WordWriterTest {
     }
 
     @Test
+    fun aSwipeDrawnAgainReadsAsTheNextWord() {
+        type("say ")
+        glide("hello", "hells", "hallo")
+        backspace()
+        glide("hello", "hells", "hallo")
+        shows("say hells|")
+        assertEquals("the first is still at hand", listOf("hells", "hallo", "hello"), bar.shown)
+        backspace()
+        glide("hello", "hells", "hallo")
+        shows("say hallo|")
+        backspace()
+        glide("hello", "hells", "hallo")
+        shows("say hello|")
+        backspace()
+        glide("cat", "car")
+        shows("say cat|")
+    }
+
+    @Test
+    fun aSwipeElsewhereOrAfterAnotherWordIsNoSecondTry() {
+        glide("hello", "hells")
+        backspace()
+        type("oh ")
+        glide("hello", "hells")
+        shows("oh hello|")
+        backspace()
+        type("my ")
+        glide("hello", "hells")
+        shows("oh my hello|")
+        backspace()
+        set("swipe_again", false)
+        glide("hello", "hells")
+        shows("oh my hello|")
+    }
+
+    @Test
+    fun aSwipeDrawnAgainShowsItsWordWhileTheFingerMoves() {
+        type("say ")
+        glide("hello", "hells")
+        backspace()
+        // The letter it starts on is typed until the finger moves.
+        type("h")
+        writer.onGlide(listOf("hello", "hells"), initialCharCommitted = true, shiftState = KrustBridge.SHIFT_OFF, isFinal = false)
+        assertEquals(listOf("hells", "hello"), bar.shown)
+        edit { writer.onGlide(listOf("hello", "hells"), initialCharCommitted = true, shiftState = KrustBridge.SHIFT_OFF, isFinal = true) }
+        shows("say hells|")
+    }
+
+    @Test
     fun aSwipeCorrectsTheWordTypedBeforeItUnlessTurnedOff() {
         type("teh")
         glide("cat")

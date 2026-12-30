@@ -72,12 +72,15 @@ private class NoticeView(
 
         card.addView(createBadge(tone), square(dp(28)).apply { marginEnd = dp(12) })
         val texts = createTexts(title, message).apply { layoutParams = stretched() }
-        val body =
-            if (actionLabel == null || action == null) texts
-            else context.withButton(texts, createAction(actionLabel, action))
+        val maxWidth = minOf(resources.displayMetrics.widthPixels - 2 * margin, dp(560))
+        val body = if (actionLabel == null || action == null) texts else {
+            val button = createAction(actionLabel, action)
+            val room = maxWidth - card.paddingLeft - card.paddingRight - dp(28 + 12 + 40)
+            // Side by side, a longer one is left so little that its words are broken.
+            context.withButton(texts, button, isUnder = widthOf(texts) + widthOf(button) + dp(4) > room)
+        }
         card.addView(body, stretched())
         card.addView(createCloseButton(), square(dp(40)))
-        val maxWidth = minOf(resources.displayMetrics.widthPixels - 2 * margin, dp(560))
         addView(card, LayoutParams(maxWidth, WRAP, Gravity.CENTER_HORIZONTAL))
 
         // Above the navigation bar and the keyboard, which the screen behind may be drawn under.
@@ -89,6 +92,12 @@ private class NoticeView(
             setPadding(margin, 0, margin, margin + bottom)
             insets
         }
+    }
+
+    /** On one line. */
+    private fun widthOf(view: View): Int {
+        view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        return view.measuredWidth
     }
 
     private fun timeToRead(chars: Int, tone: NoticeTone, hasAction: Boolean): Long {

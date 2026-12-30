@@ -36,9 +36,9 @@ internal fun Context.row(init: LinearLayout.() -> Unit = {}) = LinearLayout(this
     init()
 }
 
-/** [text] with [button] at its end, or under it in a large font. */
-internal fun Context.withButton(text: View, button: View) = row {
-    if (hasLargeFont) {
+/** [text] with [button] at its end, or [under][isUnder] it, as in a large font. */
+internal fun Context.withButton(text: View, button: View, isUnder: Boolean = hasLargeFont) = row {
+    if (isUnder) {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
         text.layoutParams = fullWidth()

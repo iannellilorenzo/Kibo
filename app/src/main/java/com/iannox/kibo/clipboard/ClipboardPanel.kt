@@ -177,10 +177,17 @@ internal class ClipboardPanel(
             setPadding(dp(4), dp(4), dp(4), dp(4))
             addView(top.view)
             addView(FrameLayout(context).apply {
-                addView(ScrollView(context).apply { addView(clips) }, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(scrollerOf(clips), FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(notice.view, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
             }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         }
+    }
+
+    private fun scrollerOf(clips: LinearLayout) = ScrollView(context).apply {
+        addView(clips)
+        setOnScrollChangeListener { _, _, _, _, _ -> content.showPicturesNear(this) }
+        // Before it is drawn: laid out again, a picture kept in memory is there from the first frame.
+        clips.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> content.showPicturesNear(this) }
     }
 
     private fun showTop() {
@@ -360,7 +367,7 @@ internal class ClipboardPanel(
         clips.removeCallbacks(addMore)
         clips.removeAllViews()
         toCome.clear()
-        content.forgetTimes()
+        content.forgetCards()
         hasPicker = false
         val inFolder = folders.find { it.id == folder }
         if (inFolder == null && Screenshots.needAccess(context)) clips.addView(createPhotoAccess())

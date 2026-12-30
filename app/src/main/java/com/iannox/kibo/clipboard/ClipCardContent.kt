@@ -2,11 +2,14 @@ package com.iannox.kibo.clipboard
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.pictures.RetouchDrafts
@@ -24,13 +27,14 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
     private val times = ArrayList<() -> Unit>()
     private val context = host.view.context
     private val palette get() = host.palette
-    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), ClipboardSettings.CLIPBOARD_MAX_ITEMS.max, forWideViews = true)
+    private val thumbnails = Thumbnails(KiboClipboardProvider.getImagesDir(context), MAX_CACHED, forWideViews = true)
+    private val pictures = HashMap<ImageView, String>()
     private fun dp(value: Int) = context.dp(value)
 
     fun picture(clip: ClipboardHistory.Entry, fileName: String): View = FrameLayout(context).apply {
         addView(ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            thumbnails.show(fileName, this)
+            pictures[this] = fileName
             contentDescription = context.getString(R.string.image)
             background = context.roundedBox(palette.background, 6)
             clipToOutline = true
@@ -74,7 +78,32 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
         for (update in times) update()
     }
 
-    fun forgetTimes() = times.clear()
+    /** The cards are about to go. */
+    fun forgetCards() {
+        times.clear()
+        pictures.keys.forEach(thumbnails::forget)
+        pictures.clear()
+    }
+
+    /** Reads the pictures within a screenful of what [scroller] shows, and lets go of the others. */
+    fun showPicturesNear(scroller: ScrollView) {
+        val list = scroller.getChildAt(0) as? ViewGroup ?: return
+        if (scroller.height == 0) return
+        val top = scroller.scrollY - scroller.height
+        val bottom = scroller.scrollY + 2 * scroller.height
+        for ((picture, fileName) in pictures) {
+            if (!picture.isLaidOut) continue
+            val place = Rect(0, 0, picture.width, picture.height).also { list.offsetDescendantRectToMyCoords(picture, it) }
+            val isNear = place.top <= bottom && place.bottom >= top
+            if (isNear == (picture.tag == fileName)) continue
+            if (isNear) {
+                thumbnails.show(fileName, picture)
+            } else {
+                thumbnails.forget(picture)
+                picture.setImageDrawable(null)
+            }
+        }
+    }
 
     /** Which one it is of those picked, or null for one that can be. */
     fun place(number: Int?): View = look.boldText(number?.toString().orEmpty(), 12f).apply {
@@ -91,6 +120,9 @@ internal class ClipCardContent(private val host: PanelHost, private val look: Cl
 
     companion object {
         private const val DAY_MS = 24 * 60 * 60_000L
+
+        /** At least those near sight, or a list built again would blink. */
+        private const val MAX_CACHED = 24
 
         /** Rounded up to the minute, so a clip still there never says zero. */
         fun timeLeft(ms: Long): String {

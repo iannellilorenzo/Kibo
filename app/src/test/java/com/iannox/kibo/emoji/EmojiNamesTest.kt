@@ -36,7 +36,7 @@ class EmojiNamesTest {
     @Test
     fun aWordNamesAnEmojiByItsNameOrAKeyword() {
         assertEquals("💘", names.of("Cupido"))
-        assertEquals("😍", names.of("amore"))
+        assertEquals("the one people use most", "❤️", names.of("amore"))
         assertNull("only the start", names.of("cuo"))
         assertNull("not in the font", names.of("carte"))
         assertEquals("carnagione olivastra", names.names["🏽"])

@@ -10,10 +10,10 @@ internal class EmojiNames private constructor(
     /** As CLDR writes them; skin tones have one too. */
     val names: Map<String, String>
 ) {
-    // A word names an emoji when it is its name; failing that, when it is one of its keywords.
+    // A word names an emoji when it is its name; failing that, when it is one of its keywords, the most used emoji first.
     private val exact = HashMap<String, String>().apply {
         for (i in emoji.indices) terms[i].firstOrNull()?.let { putIfAbsent(it, emoji[i]) }
-        for (i in emoji.indices) terms[i].drop(1).forEach { putIfAbsent(it, emoji[i]) }
+        for (i in emoji.indices.sortedBy { PLACES[emoji[it]] ?: PLACES.size }) terms[i].drop(1).forEach { putIfAbsent(it, emoji[i]) }
     }
 
     /** The emoji a whole [word] names. */
@@ -51,6 +51,7 @@ internal class EmojiNames private constructor(
                 "😃 😡 💐 😜 🙈 🤞 😄 🤤 🙌 🤪 😀 💋 💀 👇 💔 😌 💓 🤩 🙃 😬 😱 😴 " +
                 "💚 🖤 👑 🎁 🍀 💩 ✅ 🏆 ⭐ 🌈 ☕ 🍻 🍕 ⚽ 🚗 🏠 🐶"
             ).split(' ')
+        private val PLACES = COMMON.withIndex().associate { (place, emoji) -> emoji to place }
 
         /**
          * Emoji with a name or a keyword that starts with [query], folded, in any of [languages]: those it names in full

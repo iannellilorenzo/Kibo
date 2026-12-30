@@ -1734,6 +1734,11 @@ class WordWriterTest {
 
         openField()
         type("teh ")
+        pick("cat")
+        assertEquals("a word picked", null, bar.undo)
+
+        openField()
+        type("teh ")
         backspace()
         assertEquals("undone already", null, bar.undo)
         shows("teh|")

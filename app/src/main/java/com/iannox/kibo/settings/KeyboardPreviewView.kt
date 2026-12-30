@@ -61,7 +61,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var sharedToggleIcon: Drawable? = null
     private var oneHandedFraction = 1f
     private var oneHandedRight = true
-    /** The same for the rows above the keys. */
+    /** What the rows above the keys take of the width: as much as the keys, or all of it. */
     private var stripsFraction = 1f
     private var sideIcons: List<Drawable> = emptyList()
     private var trailEnabled = true

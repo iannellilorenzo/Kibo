@@ -119,12 +119,12 @@ internal class WordEndings(private val state: WritingState, private val styleCor
         if (cursorBefore >= original.length) {
             corrections.add(original, correction.text, wordBefore, separator, start = cursorBefore - original.length)
             state.undoArmed = true
+            state.offerUndo()
         }
         learning.onTapped(original, correction.text, tapsOf(original))
         learning.settleDeletedGlide(wordBefore, correction.text)
         learning.onChosenWritten(wordBefore, correction.text, WordLearning.CORRECTED)
         suggestions.reset()
-        if (state.undoArmed) state.offerUndo()
     }
 
     private fun tapsOf(word: String) = state.keys()?.getTapCoordsForWordLength(word.length)

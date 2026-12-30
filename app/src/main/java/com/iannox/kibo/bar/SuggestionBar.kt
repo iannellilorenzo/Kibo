@@ -47,8 +47,8 @@ internal interface SuggestionBarHost {
 
 /**
  * The row of three suggestions, top match in the middle, with its [extras] beside them. In their
- * place it shows its [notice], the [revert] pill or the [offers], in this order. The pill also leads the words
- * right after a correction.
+ * place it shows its [notice], the [revert] pill or the [offers], in this order. The pill also
+ * leads the words right after a correction.
  */
 internal class SuggestionBar(private val context: Context, private val host: SuggestionBarHost) {
     private val pieces = BarPieces(context, host)
@@ -166,7 +166,7 @@ internal class SuggestionBar(private val context: Context, private val host: Sug
             undoable != null -> {
                 bar.gravity = Gravity.CENTER_VERTICAL
                 revert.renderUndo(undoable, accentColor)
-                renderBesidePill(candidates.filter { it.isNotBlank() && it != writtenAlready }.take(2))
+                renderBesidePill(shownWords.filter { it != writtenAlready })
             }
             else -> {
                 bar.gravity = Gravity.CENTER_VERTICAL

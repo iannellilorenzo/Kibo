@@ -28,6 +28,7 @@ import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.ui.HandlerTimer
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.writing.TypedKeys
+import kotlin.math.roundToInt
 
 class KeyboardView internal constructor(
     context: Context,
@@ -60,7 +61,7 @@ class KeyboardView internal constructor(
     private val tooltip = KeyboardTooltip(this) { palette }
     private val panelHost = object : PanelHost {
         override val view: View get() = this@KeyboardView
-        override val panelWidth: Int get() = if (keepsToSide) oneHanded.columnOf(width.toFloat()).toInt() else width
+        override val panelWidth: Int get() = contentWidthPx
         override val palette: KeyboardPalette get() = this@KeyboardView.palette
         override val tooltip: KeyboardTooltip get() = this@KeyboardView.tooltip
         override val keyFont: Typeface get() = font.text
@@ -92,6 +93,9 @@ class KeyboardView internal constructor(
     /** Where all goes but the buttons beside it: the keyboard itself, or its column for one hand. */
     private var content: LinearLayout = this
     private var keepsToSide = false
+
+    /** Known before the layout: as the phone turns, a panel is built in a keyboard with no width yet. */
+    private var contentWidthPx = 0
 
     /** The height of the rows of keys, without what is above and under them. */
     var keysHeightPx = 0
@@ -405,10 +409,11 @@ class KeyboardView internal constructor(
 
         val sizes = shape.sizes()
         // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
-        val isOneHanded = oneHanded.enabled && !sizes.isSplit && !shape.floating
-        keepsToSide = isOneHanded && oneHanded.takesAll
+        val hasSide = oneHanded.enabled && !sizes.isSplit && !shape.floating
+        keepsToSide = hasSide && oneHanded.takesAll
         content = if (keepsToSide) oneHanded.addTo(this) else this
         val contentWidthDp = if (keepsToSide) oneHanded.columnOf(sizes.widthDp) else sizes.widthDp
+        contentWidthPx = (contentWidthDp * resources.displayMetrics.density).roundToInt()
 
         val rows = pages.rows(sizes.splitGap)
         val above = shape.rowsAbove(sizes, toolbar.tools.size, contentWidthDp)
@@ -421,9 +426,11 @@ class KeyboardView internal constructor(
         keysHeightPx = heights.rowsPx.sum()
         val first = content.childCount
         val panel = panels.build(keysHeightPx + barPx + if (withTools) 0 else shape.toolsHeightPx(sizes, above))
-        when {
-            panel != null -> content.addView(panel)
-            else -> keys.build(rows, heights, if (isOneHanded && !keepsToSide) oneHanded.addTo(this) else content, screenReader)
+        if (panel != null) {
+            content.addView(panel)
+        } else {
+            val keysColumn = if (hasSide && !keepsToSide) oneHanded.addTo(this) else content
+            keys.build(rows, heights, keysColumn, screenReader)
         }
         TapHabits.use(context, gripFor(sizes))
         transition.onShown(content, panels.open, pages.layoutMode, first)
@@ -529,6 +536,7 @@ class KeyboardView internal constructor(
     }
 
     private fun isOnKeys(x: Float, y: Float): Boolean {
+        // The rows of the column are placed from its own top, which is under the keyboard's padding.
         val yInContent = if (keepsToSide) y - paddingTop else y
         if (bar.covers(yInContent)) return false
         if (toolbarContainer?.let { yInContent <= it.bottom } == true) return false

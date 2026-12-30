@@ -371,6 +371,7 @@ internal class WordWriter(
     fun onShiftPressed(): Boolean = picks.offerCase()
 
     override fun onSuggestionPicked(chosenWord: String) {
+        state.undoArmed = false
         if (corrections.active != null && !suggestions.isCaseOffer(chosenWord)) replaceActiveCorrection(chosenWord, reverting = false)
         else picks.write(chosenWord)
     }

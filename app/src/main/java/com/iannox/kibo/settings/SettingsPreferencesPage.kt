@@ -12,6 +12,7 @@ internal fun SettingsActivity.createPreferencesCard(): SettingsCard = plainCard(
     body = column {
         addGroup(createAppLanguageSection())
         addGroup(createAppIconSection())
+        addGroup(createOwnIconSection())
         addGroup(switchRow(R.string.amoled_settings, R.string.amoled_settings_desc, ScreenSettings.SETTINGS_AMOLED) {
             // Every color on screen was resolved under the old theme.
             recreate()

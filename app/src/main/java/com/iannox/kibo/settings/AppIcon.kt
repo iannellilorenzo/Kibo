@@ -5,10 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.ui.ScreenSettings
 
 /**
- * The icons Kibo can have among the apps, each an [alias] of the manifest. Which one is on is known by Android alone: kept
- * in a setting too, the two could disagree.
+ * The icons Kibo can have among the apps, each an [alias] of the manifest. Which one is on is up to Android: the setting is
+ * there for backups to carry, and [toSwitchTo] tells when the two disagree.
  */
 internal enum class AppIcon(val alias: String, val label: String, val image: Int) {
     KIBO("IconKibo", "Kibo", R.mipmap.ic_launcher),
@@ -30,7 +31,9 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
 
     /** Android closes whatever was opened from an icon it no longer has: the settings start again from this one first. */
     fun use(activity: SettingsActivity) {
+        ScreenSettings.setAppIcon(activity, alias)
         turn(activity, isOn = true)
+        OwnIcon.follow(activity, this)
         activity.startAgainFrom(component(activity))
         for (other in entries) if (other != this) other.turn(activity, isOn = false)
     }
@@ -45,7 +48,7 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
     }
 
     // Its name in the manifest, which does not follow the application id.
-    private fun component(context: Context) = ComponentName(context, "com.iannox.kibo.$alias")
+    fun component(context: Context) = ComponentName(context, "com.iannox.kibo.$alias")
 
     companion object {
         /** The only one the manifest has enabled. */
@@ -54,5 +57,15 @@ internal enum class AppIcon(val alias: String, val label: String, val image: Int
         fun current(context: Context): AppIcon = entries.find {
             context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         } ?: DEFAULT
+
+        private fun wanted(context: Context) = entries.find { it.alias == ScreenSettings.getAppIcon(context) }
+
+        /** For the backups of those who picked theirs before it was a setting. */
+        fun noteDown(context: Context) {
+            if (wanted(context) == null) ScreenSettings.setAppIcon(context, current(context).alias)
+        }
+
+        /** The one a backup or the settings of before brought, if it is not on yet. */
+        fun toSwitchTo(context: Context): AppIcon? = wanted(context)?.takeIf { it != current(context) }
     }
 }

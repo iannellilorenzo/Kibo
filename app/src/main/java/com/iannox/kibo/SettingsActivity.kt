@@ -26,6 +26,7 @@ import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.learning.GlideSampleRecorder
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.settings.AppIcon
 import com.iannox.kibo.settings.Changeables
 import com.iannox.kibo.settings.ChangedSection
 import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
@@ -104,6 +105,10 @@ class SettingsActivity : Activity() {
         private const val REQUEST_MEDIA_PERMISSION = 209
         private const val REQUEST_CONTACTS_PERMISSION = 215
         private const val REQ_BACKUP_FOLDER = 216
+        internal const val REQ_OWN_ICON = 217
+
+        /** What the settings had on screen, for those that take their place in [startAgainFrom]. */
+        private var handedOver: Bundle? = null
 
         /** Plain "w" may leave the end of a longer file in place. */
         internal const val OVERWRITE = "wt"
@@ -183,9 +188,13 @@ class SettingsActivity : Activity() {
         // Hide redundant system ActionBar so the custom Kibo header sits flush at the top
         actionBar?.hide()
 
-        if (savedInstanceState == null) askPhotoAccess(intent)
-        savedInstanceState?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
-        savedInstanceState?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
+        val state = savedInstanceState ?: handedOver
+        handedOver = null
+        AppIcon.noteDown(this)
+
+        if (state == null) askPhotoAccess(intent)
+        state?.getBooleanArray(STATE_BACKUP_CHOICES)?.let { backupChoices = it }
+        state?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         EngineSettings.sync(this)
         // A reset or an import, which lead here, may have changed them.
@@ -220,19 +229,15 @@ class SettingsActivity : Activity() {
         KiboPrefs.registerChangeListener(this, previewRefresher)
         root.requestApplyInsets()
         // A reset or an import recreates the activity: stay on the page it happened on, even home.
-        val page = if (savedInstanceState == null) {
-            intent?.getIntExtra(EXTRA_PAGE, 0)
-        } else {
-            savedInstanceState.getInt(STATE_PAGE)
-        }
+        val page = if (state == null) intent?.getIntExtra(EXTRA_PAGE, 0) else state.getInt(STATE_PAGE)
         pages.open(page ?: 0, animate = false)
-        savedInstanceState?.getString(STATE_NOTICE)?.let {
-            if (savedInstanceState.getBoolean(STATE_OFFERS_COPY)) {
+        state?.getString(STATE_NOTICE)?.let {
+            if (state.getBoolean(STATE_OFFERS_COPY)) {
                 showNotice(it, NoticeTone.SUCCESS, actionLabel = getString(R.string.settings_before)) { goBackToCopy() }
             } else showNotice(it, NoticeTone.SUCCESS)
         }
-        if (savedInstanceState == null) openThemeFile(intent)
-        else savedInstanceState.getString(STATE_THEME)?.let { askAboutTheme(Uri.parse(it)) }
+        if (state == null) openThemeFile(intent)
+        else state.getString(STATE_THEME)?.let { askAboutTheme(Uri.parse(it)) }
     }
 
     /** A theme touched in another app, as a chat it was sent in. */
@@ -294,13 +299,13 @@ class SettingsActivity : Activity() {
         if (intent.hasExtra(EXTRA_PAGE)) pages.open(intent.getIntExtra(EXTRA_PAGE, 0))
     }
 
-    /** Closes the settings and opens them from another of Kibo's [icons][icon], on the same page. */
+    /** Closes the settings and opens them from another of Kibo's [icons][icon], as they are left. */
     internal fun startAgainFrom(icon: ComponentName) {
+        handedOver = Bundle().also(::onSaveInstanceState)
         // A task of its own: Android closes the whole of one that has anything from an icon no longer there.
         startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(icon)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                .putExtra(EXTRA_PAGE, pages.openTitle)
         )
         finishAndRemoveTask()
     }
@@ -407,6 +412,8 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
+        // It is over the home page too.
+        if (requestCode == REQ_OWN_ICON) return recreate()
         val uri = data?.data ?: return
         // Picked from the search, and the screen was built again meanwhile without that page.
         if (requestCode in REQ_THEME_PHOTO..REQ_FONT) pages.make(R.string.page_appearance)

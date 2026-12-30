@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.webp" width="112" alt="">
+
 # Kibo
 
 ### A fast, private keyboard for Android.

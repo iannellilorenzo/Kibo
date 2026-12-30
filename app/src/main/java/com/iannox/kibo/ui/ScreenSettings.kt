@@ -22,8 +22,14 @@ internal object ScreenSettings : SettingsArea() {
     val RECENT_PAGES = bool("recent_pages_shown", true, group = null)
     /** Whether the settings pages show the beginning of a long description, and what few look for behind a row of its own. */
     val BRIEF_PAGES = bool("brief_pages", true, group = null)
+    private val KEY_APP_ICON = kept("app_icon")
     private val KEY_RECENT_PAGES = kept("recent_pages", portable = false)
     private const val MAX_RECENT_PAGES = 4
+
+    /** The alias of the icon the user wants Kibo to have, or null if it was never written down. */
+    fun getAppIcon(context: Context): String? = KiboPrefs.prefs(context).getString(KEY_APP_ICON, null)
+
+    fun setAppIcon(context: Context, alias: String) = KiboPrefs.prefs(context).edit().putString(KEY_APP_ICON, alias).apply()
 
     /** The keys of the pages opened last, most recent first. */
     fun getRecentPages(context: Context): List<String> =

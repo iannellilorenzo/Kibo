@@ -107,7 +107,8 @@ private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) =
 internal fun SettingsActivity.startAgain(done: String, canGoBack: Boolean = true) {
     noticeAfterRecreate = done
     offersCopyAfterRecreate = canGoBack && SettingsCopy.madeAt(this) != null
-    recreate()
+    val icon = AppIcon.toSwitchTo(this)
+    if (icon == null) recreate() else icon.use(this)
 }
 
 /** Runs [reset], which puts what is called [title] as Kibo came, with the settings of before kept aside. */

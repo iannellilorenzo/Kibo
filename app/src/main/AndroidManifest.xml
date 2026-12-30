@@ -55,6 +55,12 @@
             tools:targetApi="33" />
 
         <activity
+            android:name=".settings.OwnIconActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:directBootAware="true"
+            android:exported="false" />
+
+        <activity
             android:name=".stickers.StickerPickerActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"

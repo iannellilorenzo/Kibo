@@ -193,7 +193,8 @@ layout for landscape, an optional number row and a numeric pad laid out like a c
 signs you choose beside the digits and a space next to the 0 that takes you straight back to the letters.
 
 Kibo's own icon is yours to pick too, out of sixteen: from a plain key with a sprout to a crab with a keyboard on its head.
-They follow the shape and, if you use them, the themed colors of your phone.
+They follow the shape and, if you use them, the themed colors of your phone. Or make one of a picture of yours: move it and
+size it in the shape of an icon, and put it on the home screen. Backups bring back the one you picked, not your picture.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,

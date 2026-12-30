@@ -77,6 +77,8 @@ one each sentence is in. It can also remember a language for each app.
 - **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
   fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
   For any letter, digit or symbol you can choose the accents and signs yourself, and their order.
+- **The next word:** after a space the bar already has the words you usually write next, then the ones most people do.
+  Kibo learns yours on the phone, and you can keep only those, or none.
 - **More suggestions:** hold a suggestion to never see it again, to add it to your dictionary if it is new, or to see
   all the words that did not fit in the bar, for what you type and for what you swipe. If you'd rather, holding goes
   straight to one of these.
@@ -110,7 +112,8 @@ one each sentence is in. It can also remember a language for each app.
   posts.
 - **Toolbar:** undo and redo, cursor and selection tools, clipboard, voice typing, incognito and
   more, in the order you choose, with a different set in the apps you pick. You decide what holding each button does: undo
-  can redo, or paste, or anything else a tool does, after as long a press as suits you. It can share a row with the suggestions to save space.
+  can redo, or paste, or anything else a tool does, after as long a press as suits you. It starts short: one button opens
+  all the other tools, each with its name. It can share a row with the suggestions to save space.
 - **Clipboard:** text, images and, if you like, new screenshots, searchable, with pinned items and automatic expiry.
   A deleted item can be brought back for a few seconds.
   Copy a message and its code, link, email or number is ready to paste by itself. Sort what you need often into folders
@@ -174,7 +177,8 @@ one each sentence is in. It can also remember a language for each app.
   given a sound later, from a song or a video.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. Put two of them together, one
   over or behind the other, as large and as turned as you like, and send the result as a sticker. A row
-  of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away. The tabs
+  of your own stays over the others, with single emoji or several together, written with one tap. The stickers are a tap away. The panel
+  takes the room of the toolbar too, and the recent ones keep to one row, two or as many as they need. The tabs
   of the categories are wide enough to hit, or all in sight, as you prefer.
 - **Statistics:** how many words you write, how many with a swipe, and which corrections you keep.
 - **Text shortcuts:** a personal dictionary for your own spellings and abbreviations.
@@ -328,7 +332,7 @@ cd krust-engine && cargo test --lib # Rust tests
 | `… learning/` | Learned words, recorded swipes and tuning |
 | `krust-engine/src/` | Touch state machine, word engine and JNI entry points |
 | `app/src/main/assets/` | Built-in words and emoji data |
-| `tools/` | Vocabulary and word pair builders, and visual comparison between builds |
+| `tools/` | Vocabulary, word pair and next word builders, and visual comparison between builds |
 
 ## License
 
@@ -338,7 +342,7 @@ Kibo is released under the [MIT License](LICENSE). It includes work by others, u
   [Unicode License](LICENSES/Unicode-3.0.txt);
 - built-in words from the word lists of the Android Open Source Project, under the
   [Apache License 2.0](LICENSES/Apache-2.0.txt);
-- everyday words those lists lack, their weight and which words go together, estimated from the sentences of
+- everyday words those lists lack, their weight, which words go together and which come next, estimated from the sentences of
   [Tatoeba](https://tatoeba.org), under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/);
 - most icons from Google's Material Icons, under the [Apache License 2.0](LICENSES/Apache-2.0.txt);
 - the dictionary WOFF2 fonts are packed with, from [Brotli](https://github.com/google/brotli), under the

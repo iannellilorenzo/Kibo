@@ -105,8 +105,8 @@
     <string name="app_language_system">System</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_desc">The one Kibo has among your apps. If it goes missing from the home screen after a change, put it back from the list of apps</string>
-    <string name="own_icon">Your own icon</string>
-    <string name="own_icon_desc">A picture of yours for Kibo, on the home screen and over these settings. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>
+    <string name="own_icon">Your own icons</string>
+    <string name="own_icon_desc">Pictures of yours for Kibo: tap one to have it on the home screen and over these settings. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>
     <string name="own_icon_pick">Pick a picture</string>
     <string name="own_icon_picture">The picture, in the shape of an icon</string>
     <string name="own_icon_how">Drag to move it, pinch to make it larger or smaller</string>
@@ -114,9 +114,11 @@
     <string name="own_icon_whole">Show all</string>
     <string name="own_icon_other">Another picture</string>
     <string name="own_icon_back">Color behind it</string>
+    <string name="own_icon_number">Your icon %d</string>
+    <string name="own_icon_stop">Stop using it</string>
     <string name="own_icon_to_home">Put on the home screen</string>
     <string name="own_icon_no_home">Your launcher does not let apps add icons to the home screen</string>
-    <string name="own_icon_delete">Delete your icon?</string>
+    <string name="own_icon_delete">Delete this icon?</string>
     <string name="own_icon_delete_desc">If it is on the home screen, it turns into the one Kibo has among your apps. To take it away, drag it off the screen</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_settings">Settings</string>
@@ -991,10 +993,11 @@
     <string name="stickers_all_here">All these stickers were already here</string>
     <string name="import_failed">Can\'t import</string>
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
-    <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries, the words Kibo learned and pinned clips come along, clip by clip; the rest of the clipboard and recorded swipes always stay out.</string>
+    <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries, the photos of your themes, your own icons, the words Kibo learned and pinned clips come along, clip by clip; the rest of the clipboard and recorded swipes always stay out.</string>
     <string name="export_settings">Export settings</string>
     <string name="also_include">Also include</string>
     <string name="backup_clips">Pinned clips</string>
+    <string name="backup_pictures">Theme photos and your own icons</string>
     <string name="backup_clips_desc">Tick a whole folder or single clips. Kibo remembers your choice for the next time</string>
     <string name="backup_clips_readable">The file is not encrypted: whoever opens it can read them, passwords included. To avoid it, turn on Protect with a password</string>
     <string name="backup_clips_locked">The file will be encrypted with your password</string>
@@ -1729,6 +1732,10 @@
     <plurals name="learned_words_count">
         <item quantity="one">%d learned word</item>
         <item quantity="other">%d learned words</item>
+    </plurals>
+    <plurals name="pictures_count">
+        <item quantity="one">%d picture</item>
+        <item quantity="other">%d pictures</item>
     </plurals>
     <plurals name="pinned_clips_count">
         <item quantity="one">%d pinned clip</item>

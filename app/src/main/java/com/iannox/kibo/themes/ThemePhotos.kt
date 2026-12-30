@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.net.Uri
 import com.iannox.kibo.media.MovingGif
+import com.iannox.kibo.media.writeWhole
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerClip
@@ -75,12 +76,19 @@ internal object ThemePhotos {
         return fits
     }
 
+    /** One that came with a backup, whose themes know it by its number. */
+    fun restore(context: Context, photo: Long, picture: ByteArray, motion: ByteArray?) {
+        if (motion != null && canPlay(motion)) motionFile(context, photo).writeWhole { it.write(motion) }
+        file(context, photo).writeWhole { it.write(picture) }
+    }
+
     private fun save(context: Context, picture: Bitmap, motion: ByteArray?): Long {
         val photo = System.currentTimeMillis()
-        folder(context).mkdirs()
         // First, for the photo never to be seen without it.
-        if (motion != null) motionFile(context, photo).writeBytes(motion)
-        file(context, photo).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        if (motion != null) motionFile(context, photo).writeWhole { it.write(motion) }
+        file(context, photo).writeWhole {
+            if (!picture.compress(Bitmap.CompressFormat.JPEG, 90, it)) throw IOException("Photo not written")
+        }
         return photo
     }
 

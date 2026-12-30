@@ -20,8 +20,9 @@ import com.iannox.kibo.ui.titledSection
  * What a backup carries besides the settings, unless the user chooses otherwise. Not what Kibo learned nor the pinned clips:
  * they are what the user wrote or keeps, which they may not want in a file they pass around.
  */
-internal val DEFAULT_BACKUP_CHOICES = setOf(Part.PERSONAL_WORDS, Part.DICTIONARIES)
+internal val DEFAULT_BACKUP_CHOICES = setOf(Part.PERSONAL_WORDS, Part.DICTIONARIES, Part.PICTURES)
 
+// Stored by their place: a new one goes last.
 private val BACKUP_CHOICES = Part.entries - Part.SETTINGS
 
 internal fun storedBackupChoices(choices: Set<Part>) = BACKUP_CHOICES.joinToString("") { if (it in choices) "1" else "0" }

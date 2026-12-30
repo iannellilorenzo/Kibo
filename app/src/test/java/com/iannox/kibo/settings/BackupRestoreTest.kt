@@ -18,17 +18,23 @@ import com.iannox.kibo.learning.LearnedWord
 import com.iannox.kibo.learning.LearnedWords
 import com.iannox.kibo.learning.SwipeTrust
 import com.iannox.kibo.learning.TrustStore
+import com.iannox.kibo.media.writeWhole
 import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.settings.SettingsBackup.Part
+import com.iannox.kibo.themes.OwnTheme
+import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeSettings
+import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
 import java.io.File
+import java.io.IOException
 import java.util.Base64
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -88,7 +94,7 @@ class BackupRestoreTest {
 
     private fun export() = SettingsBackup.export(context, Part.entries.toSet())
 
-    private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning)
+    private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning) { "bad" !in String(it) }
 
     private fun importDictionary(name: String, content: ByteArray, languages: Set<String> = setOf("IT")) =
         ImportedDictionaries.import(context, content, name, languages, dictionaries)!!
@@ -117,7 +123,7 @@ class BackupRestoreTest {
 
         newPhone()
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(6, 1, 1, 1, 0), import(backup))
+        assertEquals(SettingsBackup.Result(6, 1, 1, 1, 0, 0), import(backup))
 
         assertTrue(KeyboardSettings.KEY_BORDERS.get(context))
         assertEquals(10, KeyboardSettings.KEY_GAP_DP.get(context))
@@ -137,6 +143,70 @@ class BackupRestoreTest {
         assertEquals(1, PersonalWords.list(context).size)
     }
 
+    private fun file(name: String) = File(context.filesDir, name)
+
+    private fun picture(name: String, content: String) = file(name).apply { parentFile!!.mkdirs() }.writeText(content)
+
+    @Test
+    fun picturesComeBackUnderTheirNumbers() {
+        OwnThemes.add(context, ThemeSlot.entries.first(), OwnTheme(0, "Mine", 1, 2, 3, 4, photo = 11))
+        picture("theme_photos/11.jpg", "a photo")
+        picture("theme_photos/12.jpg", "of no theme")
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/22.png", "a bad one")
+        ScreenSettings.setOwnIcon(context, 21)
+        val backup = export()
+        assertTrue(Part.PICTURES in SettingsBackup.partsOf(backup)!!)
+        assertFalse(Part.PICTURES in SettingsBackup.partsOf(SettingsBackup.export(context, emptySet()))!!)
+
+        newPhone()
+        picture("own_icons/20.png", "already here")
+        assertEquals(2, import(backup)!!.pictures)
+        assertEquals("a photo", file("theme_photos/11.jpg").readText())
+        assertFalse(file("theme_photos/12.jpg").exists())
+        assertEquals(listOf(20L, 21L), OwnIcon.all(context))
+        assertEquals(21L, OwnIcon.current(context))
+        assertEquals("importing twice adds nothing", 0, import(backup)!!.pictures)
+    }
+
+    @Test
+    fun aPictureThatCanNotBeWrittenLeavesNoTrace() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        picture("own_icons/21.png", "an icon")
+        val backup = export()
+        newPhone()
+        picture("own_icons", "in the way of the folder")
+        val result = import(backup)!!
+        assertEquals(listOf(1, 0), listOf(result.settings, result.pictures))
+        assertEquals(10, KeyboardSettings.KEY_GAP_DP.get(context))
+
+        val photo = file("photo.jpg")
+        runCatching { photo.writeWhole { it.write(1); throw IOException("no room") } }
+        assertTrue(context.filesDir.list()!!.none { it.startsWith("photo") })
+    }
+
+    @Test
+    fun aBackupWithoutPicturesLeavesNoIconInUse() {
+        picture("own_icons/21.png", "an icon")
+        ScreenSettings.setOwnIcon(context, 21)
+        val backup = SettingsBackup.export(context, emptySet())
+        newPhone()
+        import(backup)
+        assertNull(OwnIcon.current(context))
+    }
+
+    @Test
+    fun theOnlyIconOfTheFirstVersionIsKept() {
+        picture("own_icon.png", "an icon")
+        OwnIcon.moveOnlyOne(context)
+        val icon = OwnIcon.all(context).single()
+        assertEquals(icon, OwnIcon.current(context))
+        assertEquals("an icon", OwnIcon.read(context, icon)!!.decodeToString())
+        ScreenSettings.setOwnIcon(context, null)
+        OwnIcon.moveOnlyOne(context)
+        assertNull("done once", OwnIcon.current(context))
+    }
+
     @Test
     fun onlyThePartsWantedAreBroughtBack() {
         KeyboardSettings.KEY_GAP_DP.set(context, 10)
@@ -150,7 +220,7 @@ class BackupRestoreTest {
         newPhone()
         KeyboardSettings.KEY_GAP_DP.set(context, 4)
         val result = SettingsBackup.import(context, backup, dictionaries, learning, setOf(Part.PERSONAL_WORDS))
-        assertEquals(SettingsBackup.Result(0, 1, 0, 0, 0), result)
+        assertEquals(SettingsBackup.Result(0, 1, 0, 0, 0, 0), result)
         assertEquals("neither replaced nor reset", 4, KeyboardSettings.KEY_GAP_DP.get(context))
         assertEquals("Kibo", PersonalWords.list(context).single().word)
         assertTrue(LearnedWords.words(context).isEmpty())
@@ -288,7 +358,7 @@ class BackupRestoreTest {
             """{"name":"bad.dict","data":"YmFk"},{"name":"good.txt","languages":"IT","data":"$good"}],""" +
             """"learned":{"learned_words_v1":"ciao\u001f900\u001fIT\u001ebroken\u001fmany\u001e7up\u001f900","blocked_words":7}}"""
         ThemeSettings.THEME_MODE.set(context, ThemeSettings.THEME_LIGHT)
-        assertEquals(SettingsBackup.Result(1, 1, 1, 1, 0), import(json))
+        assertEquals(SettingsBackup.Result(1, 1, 1, 1, 0, 0), import(json))
         assertEquals(ThemeSettings.THEME_LIGHT, ThemeSettings.THEME_MODE.get(context))
         assertEquals(listOf("good.txt"), ImportedDictionaries.list(context).map { it.displayName })
         assertEquals(1, ImportedDictionaries.dir(context).list()!!.size)

@@ -98,6 +98,7 @@ private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) =
         if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
         if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
         if (result.clips > 0) count(R.plurals.pinned_clips_count, result.clips)
+        if (result.pictures > 0) count(R.plurals.pictures_count, result.pictures)
     }
     val done = if (brought.isEmpty()) getString(R.string.import_all_here) else getString(R.string.imported_summary, brought.joinToString(", "))
     startAgain(done, canGoBack = Part.SETTINGS in wanted)
@@ -108,7 +109,9 @@ internal fun SettingsActivity.startAgain(done: String, canGoBack: Boolean = true
     noticeAfterRecreate = done
     offersCopyAfterRecreate = canGoBack && SettingsCopy.madeAt(this) != null
     val icon = AppIcon.toSwitchTo(this)
-    if (icon == null) recreate() else icon.use(this)
+    if (icon != null) return icon.use(this)
+    OwnIcon.follow(this)
+    recreate()
 }
 
 /** Runs [reset], which puts what is called [title] as Kibo came, with the settings of before kept aside. */

@@ -1,7 +1,6 @@
 package com.iannox.kibo.themes
 
 import android.content.Context
-import android.content.SharedPreferences
 import com.iannox.kibo.keyboard.GlideTrails
 import com.iannox.kibo.keyboard.KeyEffects
 import com.iannox.kibo.keyboard.KeyLights
@@ -98,10 +97,14 @@ internal object OwnThemes {
         }
     }
 
-    fun all(context: Context): List<OwnTheme> = themesIn(KiboPrefs.prefs(context))
+    fun all(context: Context): List<OwnTheme> = themesIn(stored(context))
 
-    private fun themesIn(storage: SharedPreferences) =
-        storage.getString(KEY, null)?.split(ENTRY_SEP)?.mapNotNull(::parse).orEmpty()
+    fun stored(context: Context): String? = KiboPrefs.prefs(context).getString(KEY, null)
+
+    private fun themesIn(stored: String?) = stored?.split(ENTRY_SEP)?.mapNotNull(::parse).orEmpty()
+
+    /** Those of [ThemePhotos] that [stored] themes have. */
+    fun photosIn(stored: String?): Set<Long> = themesIn(stored).mapTo(LinkedHashSet()) { it.photo } - 0L
 
     fun find(context: Context, id: Int): OwnTheme? = all(context).find { it.id == id }
 
@@ -154,7 +157,7 @@ internal object OwnThemes {
 
     /** Also those of themes an imported backup replaced, or picked as Settings closed; not those the user can still go back to. */
     fun dropUnusedPhotos(context: Context) =
-        ThemePhotos.keepOnly(context, (all(context) + themesIn(SettingsCopy.storage(context))).map { it.photo })
+        ThemePhotos.keepOnly(context, (all(context) + themesIn(SettingsCopy.storage(context).getString(KEY, null))).map { it.photo })
 
     /** A theme may come from a Kibo that has more sounds. */
     fun soundOf(number: Int?) = number?.takeIf { it in KeySounds.USUAL..KeySounds.LAST } ?: KeySounds.USUAL

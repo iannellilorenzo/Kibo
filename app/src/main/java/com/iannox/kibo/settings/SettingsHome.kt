@@ -48,9 +48,7 @@ internal fun SettingsActivity.addTitle(container: LinearLayout): TextView {
     }
     container.addView(row {
         setPadding(dp(4), dp(12), dp(4), 0)
-        addView(ImageView(context).apply {
-            setImageDrawable(OwnIcon.drawable(context) ?: getDrawable(AppIcon.current(context).image))
-        }, square(dp(44)).apply { marginEnd = dp(12) })
+        addView(titleIcon, square(dp(44)).apply { marginEnd = dp(12) })
         addView(textView("Kibo", 36f, Typeface.create("sans-serif", Typeface.NORMAL)) { layoutParams = stretched() })
         addView(sign)
     })
@@ -58,6 +56,7 @@ internal fun SettingsActivity.addTitle(container: LinearLayout): TextView {
         alpha = 0.7f
         setPadding(dp(4), dp(2), dp(4), dp(16))
     })
+    showOwnIcon()
     return sign
 }
 

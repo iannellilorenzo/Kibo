@@ -10,6 +10,7 @@ import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
@@ -26,6 +27,7 @@ object SettingsBackup {
     private const val FORMAT = "kibo-settings"
     private const val LEARNED = "learned"
     private const val CLIPS = "clips"
+    private const val PICTURES = "pictures"
 
     /** What a file may have, each with its name. All but the settings are added to what is already here. */
     enum class Part(val title: Int) {
@@ -33,11 +35,12 @@ object SettingsBackup {
         PERSONAL_WORDS(R.string.personal_dictionary_and_shortcuts),
         DICTIONARIES(R.string.imported_dictionaries),
         LEARNED(R.string.learned_removed_held_words),
-        CLIPS(R.string.backup_clips)
+        CLIPS(R.string.backup_clips),
+        PICTURES(R.string.backup_pictures)
     }
 
     /** What a file brought in, by kind. */
-    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int, val clips: Int)
+    data class Result(val settings: Int, val personalWords: Int, val dictionaries: Int, val learnedWords: Int, val clips: Int, val pictures: Int)
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
@@ -62,6 +65,7 @@ object SettingsBackup {
             })
         }
         if (Part.CLIPS in also) root.putOpt(CLIPS, ClipBackup.export(context))
+        if (Part.PICTURES in also) root.putOpt(PICTURES, PicturesBackup.export(context))
         return root.toString(2)
     }
 
@@ -89,17 +93,22 @@ object SettingsBackup {
     /**
      * Applies the [parts] wanted of a file from [export], or returns null if it is not one. Settings the file leaves out
      * were at their default when exported, so they are reset too; personal words, dictionaries,
-     * learned words and clips are added to the ones already here.
+     * learned words, clips and pictures are added to the ones already here.
      */
     fun import(
         context: Context,
         json: String,
         dictionaries: DictionaryEngine = KrustBridge,
         learning: LearningEngine = KrustBridge,
-        parts: Set<Part> = Part.entries.toSet()
+        parts: Set<Part> = Part.entries.toSet(),
+        isPicture: (ByteArray) -> Boolean = PicturesBackup::isPicture
     ): Result? {
         val root = parseRoot(json) ?: return null
         val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject("values")) else emptyMap()
+        val themes = if (OwnThemes.KEY in parsed) parsed[OwnThemes.KEY] as? String else OwnThemes.stored(context)
+        // Before the settings, which have the keyboard look for them.
+        val pictures = root.optJSONObject(PICTURES)?.takeIf { Part.PICTURES in parts }
+            ?.let { PicturesBackup.import(context, it, OwnThemes.photosIn(themes), isPicture) } ?: 0
         val editor = KiboPrefs.prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -117,7 +126,8 @@ object SettingsBackup {
             words.size,
             if (Part.DICTIONARIES in parts) importDictionaries(context, root, dictionaries) else 0,
             if (Part.LEARNED in parts) LearnedVocabulary.merge(context, parseLearned(root), learning) else 0,
-            root.optJSONObject(CLIPS)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0
+            root.optJSONObject(CLIPS)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0,
+            pictures
         )
     }
 
@@ -131,6 +141,7 @@ object SettingsBackup {
                 Part.DICTIONARIES -> (root.optJSONArray("dictionaries")?.length() ?: 0) > 0
                 Part.LEARNED -> parseLearned(root).isNotEmpty()
                 Part.CLIPS -> root.has(CLIPS)
+                Part.PICTURES -> root.has(PICTURES)
             }
         }
     }

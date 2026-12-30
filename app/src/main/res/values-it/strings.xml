@@ -104,8 +104,8 @@
     <string name="app_language_system">Sistema</string>
     <string name="app_icon">Icona dell\'app</string>
     <string name="app_icon_desc">Quella che Kibo ha tra le tue app. Se dopo un cambio sparisce dalla schermata Home, rimettila dall\'elenco delle app</string>
-    <string name="own_icon">La tua icona</string>
-    <string name="own_icon_desc">Un\'immagine tua per Kibo, sulla schermata Home e in cima alle impostazioni. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>
+    <string name="own_icon">Le tue icone</string>
+    <string name="own_icon_desc">Immagini tue per Kibo: toccane una per averla sulla schermata Home e in cima alle impostazioni. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>
     <string name="own_icon_pick">Scegli un\'immagine</string>
     <string name="own_icon_picture">L\'immagine, nella forma di un\'icona</string>
     <string name="own_icon_how">Trascina per spostarla, usa due dita per ingrandirla o rimpicciolirla</string>
@@ -113,9 +113,11 @@
     <string name="own_icon_whole">Mostra tutta</string>
     <string name="own_icon_other">Un\'altra immagine</string>
     <string name="own_icon_back">Colore dietro</string>
+    <string name="own_icon_number">La tua icona %d</string>
+    <string name="own_icon_stop">Non usarla</string>
     <string name="own_icon_to_home">Metti sulla Home</string>
     <string name="own_icon_no_home">Il tuo launcher non permette alle app di aggiungere icone alla schermata Home</string>
-    <string name="own_icon_delete">Eliminare la tua icona?</string>
+    <string name="own_icon_delete">Eliminare questa icona?</string>
     <string name="own_icon_delete_desc">Se è sulla schermata Home, diventa quella che Kibo ha tra le tue app. Per toglierla, trascinala via dalla schermata</string>
     <string name="backup_title">Backup e ripristino</string>
     <string name="backup_settings">Impostazioni</string>
@@ -990,10 +992,11 @@
     <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
     <string name="backup_clips">Elementi fissati</string>
+    <string name="backup_pictures">Foto dei temi e le tue icone</string>
     <string name="backup_clips_desc">Spunta una raccolta intera o i singoli elementi. Kibo ricorda la scelta per la prossima volta</string>
     <string name="backup_clips_readable">Il file non è cifrato: chi lo apre può leggerli, password comprese. Per evitarlo attiva Proteggi con una password</string>
     <string name="backup_clips_locked">Il file sarà cifrato con la tua password</string>
@@ -1728,6 +1731,10 @@
     <plurals name="learned_words_count">
         <item quantity="one">%d parola imparata</item>
         <item quantity="other">%d parole imparate</item>
+    </plurals>
+    <plurals name="pictures_count">
+        <item quantity="one">%d immagine</item>
+        <item quantity="other">%d immagini</item>
     </plurals>
     <plurals name="pinned_clips_count">
         <item quantity="one">%d elemento fissato</item>

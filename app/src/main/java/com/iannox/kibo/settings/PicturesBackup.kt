@@ -1,0 +1,73 @@
+package com.iannox.kibo.settings
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.ThemePhotos
+import com.iannox.kibo.ui.orNull
+import java.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The photos of the themes and the [icons][OwnIcon] of the user in a backup, under the numbers the settings know them by. */
+internal object PicturesBackup {
+    private const val PHOTOS = "photos"
+    private const val ICONS = "icons"
+    private const val NUMBER = "number"
+    private const val PICTURE = "picture"
+    private const val MOTION = "motion"
+
+    // More than any of those Kibo saves.
+    private const val MAX_PIXELS = 8_000_000L
+
+    /** Null if there are none. */
+    fun export(context: Context): JSONObject? {
+        val photos = JSONArray()
+        for (photo in OwnThemes.photosIn(OwnThemes.stored(context))) {
+            val picture = ThemePhotos.read(context, photo) ?: continue
+            photos.put(entry(photo, picture).put(MOTION, ThemePhotos.readMotion(context, photo)?.let(::encoded)))
+        }
+        val icons = JSONArray()
+        for (icon in OwnIcon.all(context)) icons.put(entry(icon, OwnIcon.read(context, icon) ?: continue))
+        if (photos.length() + icons.length() == 0) return null
+        return JSONObject().put(PHOTOS, photos).put(ICONS, icons)
+    }
+
+    private fun entry(number: Long, picture: ByteArray) = JSONObject().put(NUMBER, number).put(PICTURE, encoded(picture))
+
+    private fun encoded(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+
+    /**
+     * Adds the ones that are not here yet, of the photos only those [wanted] by a theme. Returns how many: one
+     * the phone has no room for does not keep the rest of the backup out.
+     */
+    fun import(context: Context, pictures: JSONObject, wanted: Set<Long>, isPicture: (ByteArray) -> Boolean): Int {
+        val photos = entries(pictures, PHOTOS).count { (number, entry) ->
+            if (number !in wanted || ThemePhotos.exists(context, number)) return@count false
+            val picture = bytes(entry, PICTURE)?.takeIf(isPicture) ?: return@count false
+            orNull { ThemePhotos.restore(context, number, picture, bytes(entry, MOTION)) } != null
+        }
+        val here = OwnIcon.all(context)
+        val icons = entries(pictures, ICONS).count { (number, entry) ->
+            if (number in here) return@count false
+            val picture = bytes(entry, PICTURE)?.takeIf(isPicture) ?: return@count false
+            orNull { OwnIcon.restore(context, number, picture) } != null
+        }
+        return photos + icons
+    }
+
+    private fun entries(pictures: JSONObject, key: String): List<Pair<Long, JSONObject>> {
+        val array = pictures.optJSONArray(key) ?: return emptyList()
+        return (0 until array.length()).mapNotNull(array::optJSONObject).map { it.optLong(NUMBER) to it }.filter { (number, _) -> number > 0 }
+    }
+
+    private fun bytes(entry: JSONObject, key: String): ByteArray? =
+        entry.optString(key).takeIf { it.isNotEmpty() }?.let { orNull { Base64.getDecoder().decode(it) } }
+
+    /** Looks only at its size: the file may have been edited by hand, and the keyboard would open it each time. */
+    fun isPicture(bytes: ByteArray): Boolean {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        return size.outWidth > 0 && size.outHeight > 0 && size.outWidth.toLong() * size.outHeight <= MAX_PIXELS
+    }
+}

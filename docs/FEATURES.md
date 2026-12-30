@@ -193,12 +193,12 @@ layout for landscape, an optional number row and a numeric pad laid out like a c
 signs you choose beside the digits and a space next to the 0 that takes you straight back to the letters.
 
 Kibo's own icon is yours to pick too, out of sixteen: from a plain key with a sprout to a crab with a keyboard on its head.
-They follow the shape and, if you use them, the themed colors of your phone. Or make one of a picture of yours: move it and
-size it in the shape of an icon, and put it on the home screen. Backups bring back the one you picked, not your picture.
+They follow the shape and, if you use them, the themed colors of your phone. Or make some of your own pictures: move and
+size one in the shape of an icon, put it on the home screen, and pass from one to another with a tap.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
 one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
-and can be backed up to a single file. Kibo works with TalkBack, and its own
-interface is in English and Italian.
+and can be backed up to a single file, with the photos of your themes and your icons if you like. Kibo works with
+TalkBack, and its own interface is in English and Italian.

@@ -180,4 +180,12 @@ class AutoBackupTest {
         assertTrue("the password" in folder.files.values.last())
         for (own in listOf("auto_backup_", "personalWords")) assertFalse(own, own in folder.files.values.last().replace("auto_backup_copies", ""))
     }
+
+    /** Written by a Kibo that had no pictures to choose. */
+    @Test
+    fun aPartThatCameLaterIsAsForWhoNeverChose() {
+        assertEquals(setOf(Part.DICTIONARIES, Part.PICTURES), backupChoicesFrom("0100"))
+        assertEquals(DEFAULT_BACKUP_CHOICES, backupChoicesFrom(""))
+        assertEquals(setOf(Part.CLIPS), backupChoicesFrom(storedBackupChoices(setOf(Part.CLIPS))))
+    }
 }

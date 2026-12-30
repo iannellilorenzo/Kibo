@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -33,6 +34,8 @@ import com.iannox.kibo.settings.DEFAULT_BACKUP_CHOICES
 import com.iannox.kibo.settings.FontSection
 import com.iannox.kibo.settings.GlideTuningSection
 import com.iannox.kibo.settings.KeyboardPreviewView
+import com.iannox.kibo.settings.OwnIcon
+import com.iannox.kibo.settings.OwnIconSection
 import com.iannox.kibo.settings.PersonalWordsSection
 import com.iannox.kibo.settings.SettingsPages
 import com.iannox.kibo.settings.ThemeSection
@@ -149,6 +152,8 @@ class SettingsActivity : Activity() {
     internal val changeables = Changeables(this)
     private lateinit var setupCard: LinearLayout
     private lateinit var versionSign: TextView
+    internal val titleIcon by lazy { ImageView(this) }
+    internal var ownIconSection: OwnIconSection? = null
 
     internal val keyboardPreviews = ArrayList<KeyboardPreviewView>()
     // Rows that restate a saved setting, which a dialog, the preview or the keyboard may change.
@@ -193,6 +198,7 @@ class SettingsActivity : Activity() {
         val state = savedInstanceState ?: handedOver
         handedOver = null
         AppIcon.noteDown(this)
+        OwnIcon.moveOnlyOne(this)
 
         if (state == null) askPhotoAccess(intent)
         state?.getString(STATE_BACKUP_CHOICES)?.let { backupChoices = backupChoicesFrom(it) }
@@ -405,6 +411,12 @@ class SettingsActivity : Activity() {
 
     private fun pickFile(picker: Intent, request: Int) = pick(picker.addCategory(Intent.CATEGORY_OPENABLE), request)
 
+    /** Wherever the settings have the icon in use, once it is another. */
+    internal fun showOwnIcon() {
+        titleIcon.setImageDrawable(OwnIcon.current(this)?.let { OwnIcon.drawable(this, it) } ?: getDrawable(AppIcon.current(this).image))
+        ownIconSection?.refresh()
+    }
+
     internal fun pickBackupFolder() = pick(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_BACKUP_FOLDER)
 
     @Suppress("DEPRECATION")
@@ -414,8 +426,7 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
-        // It is over the home page too.
-        if (requestCode == REQ_OWN_ICON) return recreate()
+        if (requestCode == REQ_OWN_ICON) return showOwnIcon()
         val uri = data?.data ?: return
         // Picked from the search, and the screen was built again meanwhile without that page.
         if (requestCode in REQ_THEME_PHOTO..REQ_FONT) pages.make(R.string.page_appearance)

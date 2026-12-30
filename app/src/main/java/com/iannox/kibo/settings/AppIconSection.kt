@@ -17,7 +17,7 @@ import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.uiColor
 
-private const val PER_ROW = 4
+internal const val ICONS_PER_ROW = 4
 
 /** Every [AppIcon] to choose from, in the shape this phone gives them. */
 internal fun SettingsActivity.createAppIconSection(): View {
@@ -30,11 +30,19 @@ internal fun SettingsActivity.createAppIconSection(): View {
     inBackground({ AppIcon.entries.map { getDrawable(it.image) } }) { drawn ->
         drawn?.zip(images)?.forEach { (drawable, image) -> image.setImageDrawable(drawable) }
     }
-    val cells = AppIcon.entries.zip(images) { icon, image -> iconCell(icon, image, isPicked = icon == current) }
-    return titledSection(R.string.app_icon, R.string.app_icon_desc, *evenRows(cells, PER_ROW, heightDp = 88).toTypedArray())
+    val cells = AppIcon.entries.zip(images) { icon, image ->
+        iconCell(image, isPicked = icon == current) { icon.use(this) }.apply {
+            addView(textView(icon.label, 12f) {
+                gravity = Gravity.CENTER
+                shrinkToFit()
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+    }
+    return titledSection(R.string.app_icon, R.string.app_icon_desc, *evenRows(cells, ICONS_PER_ROW, heightDp = 88).toTypedArray())
 }
 
-private fun SettingsActivity.iconCell(icon: AppIcon, image: ImageView, isPicked: Boolean) = column {
+internal fun SettingsActivity.iconCell(image: View, isPicked: Boolean, onClick: () -> Unit) = column {
     gravity = Gravity.CENTER
     setPadding(dp(4), dp(4), dp(4), dp(4))
     isSelected = isPicked
@@ -44,10 +52,5 @@ private fun SettingsActivity.iconCell(icon: AppIcon, image: ImageView, isPicked:
         rippleBackground(16)
     }
     addView(image, square(dp(52)))
-    addView(textView(icon.label, 12f) {
-        gravity = Gravity.CENTER
-        shrinkToFit()
-        setPadding(0, dp(4), 0, 0)
-    })
-    setOnClickListener { if (!isPicked) icon.use(this@iconCell) }
+    setOnClickListener { if (!isPicked) onClick() }
 }

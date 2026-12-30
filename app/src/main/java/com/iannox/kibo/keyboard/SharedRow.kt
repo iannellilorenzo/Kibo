@@ -66,7 +66,7 @@ internal class SharedRow(
             scaleType = ImageView.ScaleType.CENTER
             minimumWidth = 0
             minimumHeight = 0
-            layoutParams = LayoutParams(dp(34), dp(30)).apply { marginStart = dp(4) }
+            layoutParams = LayoutParams(dp(TOGGLE_DP - 4), dp(30)).apply { marginStart = dp(4) }
             setOnClickListener { flip() }
             setOnLongClickListener {
                 host.haptic(HapticFeedbackConstants.LONG_PRESS)
@@ -209,9 +209,11 @@ internal class SharedRow(
         }
     }
 
-    private companion object {
-        const val FADE_MS = 150L
-        const val TIP_MS = 6000L
-        const val TIP_MIN_MS = 1500L
+    companion object {
+        /** What the button that brings up the tools takes of the row. */
+        const val TOGGLE_DP = 38
+        private const val FADE_MS = 150L
+        private const val TIP_MS = 6000L
+        private const val TIP_MIN_MS = 1500L
     }
 }

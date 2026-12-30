@@ -44,7 +44,9 @@ FORM = "com.iannox.kibo.form"
 FORM_APP = ROOT / "tools" / "form_app"
 
 # Every scene starts from these, so nothing depends on a first run. The emulator types in English.
-BASE_PREFS = {"app_language": 1, "active_language_code": "EN", "shared_row_tip_shown": True}
+BASE_PREFS = {"app_language": 1, "active_language_code": "EN", "shared_row_tip_shown": True,
+              # Chosen before there was a button for the others: every tool that used to start on stays.
+              "toolbar_items_v1": "emoji:1"}
 DARK, AMOLED, LIGHT, DYNAMIC = range(4)
 
 # Without animations a screen is ready as soon as it stops changing.

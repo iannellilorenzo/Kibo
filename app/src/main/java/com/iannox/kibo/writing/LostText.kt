@@ -79,9 +79,13 @@ internal class LostText(
 
     /** Undo in a field its app emptied: there is nothing else to take back. */
     fun putBackEmptied(ic: InputConnection): Boolean {
-        val text = field?.let(recovery::emptiedFrom)?.takeIf { ic.isEmpty() } ?: return false
+        val text = emptiedText(ic) ?: return false
         return ic.commitText(text, 1)
     }
+
+    val canPutBackEmptied: Boolean get() = connection()?.let(::emptiedText) != null
+
+    private fun emptiedText(ic: InputConnection) = field?.let(recovery::emptiedFrom)?.takeIf { ic.isEmpty() }
 
     /** The keyboard closes. */
     fun endField() {

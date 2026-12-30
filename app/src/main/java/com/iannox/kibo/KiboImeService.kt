@@ -254,6 +254,7 @@ class KiboImeService : InputMethodService() {
         val undoSteps = { if (fieldKind == FieldKind.PASSWORD) null else editHistory.steps }
         view.panels.undoSteps = undoSteps
         view.toolbar.undoSteps = undoSteps
+        view.toolbar.canPutBackEmptied = lostText::canPutBackEmptied
         view.setFieldKind(fieldKind)
 
         keyboardView = view

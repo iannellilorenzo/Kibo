@@ -25,7 +25,7 @@ import com.iannox.kibo.writing.WritingBar
 /** The row above the keys: the words to pick and what else is offered there, or the tools where they share it. */
 internal class KeyboardBar(
     private val host: PanelHost,
-    toolbar: KeyboardToolbar,
+    private val toolbar: KeyboardToolbar,
     private val panels: KeyboardPanels,
     private val finishKeys: () -> Unit
 ) : WritingBar {
@@ -210,6 +210,7 @@ internal class KeyboardBar(
         }
         // They come after every change of the text.
         panels.undoHistory.refresh()
+        toolbar.refreshUndo()
         words.setCandidates(candidates, willAutoReplace)
         refresh()
     }

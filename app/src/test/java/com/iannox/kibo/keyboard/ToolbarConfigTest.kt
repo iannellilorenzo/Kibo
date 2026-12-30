@@ -17,7 +17,7 @@ class ToolbarConfigTest {
     @Test
     fun anAppHasToolsOfItsOwn() {
         val everywhere = visible()
-        assertTrue("find_replace" in everywhere)
+        assertTrue("more" in everywhere)
         assertFalse("bold" in everywhere)
         val bold = ToolbarConfig.items(context).filter { it.tool.id == "bold" || it.tool.id == "emoji" }.sortedBy { it.tool.id }.onEach { it.enabled = true }
         val rest = ToolbarConfig.items(context).filterNot { it.tool.id == "bold" || it.tool.id == "emoji" }.onEach { it.enabled = false }
@@ -33,6 +33,26 @@ class ToolbarConfigTest {
         PerApp.onEntered(context, "com.chat")
         assertEquals(everywhere, visible())
         assertEquals(setOf("com.notes"), ToolbarConfig.apps(context))
+    }
+
+    @Test
+    fun aShortToolbarHasTheOthersBehindOneButton() {
+        assertEquals(listOf("emoji", "clipboard", "voice", "undo", "redo", "select_all", "copy", "more"), visible())
+        val others = ToolbarConfig.moreTools(context).map { it.id }
+        assertEquals((ToolbarConfig.ALL_TOOLS.map { it.id } - "more").toSet(), others.toSet())
+        assertEquals("those in sight come last", visible() - "more", others.takeLast(7))
+    }
+
+    @Test
+    fun whoChoseTheirToolsBeforeThatButtonLosesNone() {
+        FakePreferences.edit().putString(ToolbarConfig.KEY, "undo:1,emoji:0,bold:0").apply()
+        val now = visible()
+        assertEquals("undo", now.first())
+        assertEquals("more", now.last())
+        assertTrue(now.containsAll(listOf("find_replace", "qr_code", "settings")))
+        assertFalse("emoji" in now || "bold" in now || "resize" in now)
+        ToolbarConfig.save(context, ToolbarConfig.items(context).onEach { if (it.tool.id != "undo") it.enabled = false })
+        assertEquals(listOf("undo"), visible())
     }
 
     private fun tool(id: String) = ToolbarConfig.ALL_TOOLS.first { it.id == id }

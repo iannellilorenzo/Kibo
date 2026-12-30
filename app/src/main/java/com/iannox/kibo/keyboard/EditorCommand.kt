@@ -25,6 +25,8 @@ enum class KeyboardTool(
 ) : ToolAction {
     CLIPBOARD(Panel.CLIPBOARD), EMOJI(Panel.EMOJI), STICKERS(Panel.STICKERS), SYMBOLS(Panel.SYMBOLS),
     FIND_REPLACE(Panel.FIND_REPLACE), QR_CODE(Panel.QR_CODE), UNDO_HISTORY(Panel.UNDO_HISTORY),
+    /** All the others, by name. */
+    MORE(Panel.TOOLS),
     VOICE, ONE_HANDED, FLOATING, RESIZE, INCOGNITO, SETTINGS, CHANGE_KEYBOARD, NEXT_LANGUAGE, HIDE_KEYBOARD,
     /** Only while a key is held: see [KeysTrackpad]. */
     TRACKPAD

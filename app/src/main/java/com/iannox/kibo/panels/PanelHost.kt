@@ -27,6 +27,7 @@ internal enum class Panel(
     SYMBOLS(R.string.tool_symbols),
     MORE_WORDS(R.string.more_words),
     UNDO_HISTORY(R.string.tool_undo_history),
+    TOOLS(R.string.tool_more),
 
     /** The letter keys stay, typing into the search instead of the app. */
     EMOJI_SEARCH(R.string.search_emoji),
@@ -40,10 +41,10 @@ internal enum class Panel(
     QR_CODE(R.string.tool_qr);
 
     val coversKeys: Boolean
-        get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS || this == MORE_WORDS || this == UNDO_HISTORY
+        get() = this == CLIPBOARD || this == EMOJI || this == STICKERS || this == SYMBOLS || this == MORE_WORDS || this == UNDO_HISTORY || this == TOOLS
 
     /** One to look for something in, where every row counts; over the clips the tools still serve the text. */
-    val isForPicking: Boolean get() = this == EMOJI || this == STICKERS || this == SYMBOLS
+    val isForPicking: Boolean get() = this == EMOJI || this == STICKERS || this == SYMBOLS || this == TOOLS
     val isSearch: Boolean get() = this == EMOJI_SEARCH || this == CLIPBOARD_SEARCH || this == STICKER_SEARCH || this == FIND_REPLACE || this == QR_CODE
 }
 

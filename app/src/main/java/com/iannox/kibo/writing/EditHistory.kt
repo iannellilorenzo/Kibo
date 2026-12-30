@@ -200,7 +200,8 @@ class EditHistory {
         return true
     }
 
-    val steps get() = Steps(undoSteps.toList(), redoSteps.toList())
+    /** They follow the text as it is written. */
+    val steps = Steps(undoSteps, redoSteps)
 
     /** Undoes or redoes one, for [step] to be the last one done in the end, or none if it is null. False once it is, or if it is gone. */
     fun moveTowards(ic: InputConnection, step: Step?): Boolean = when {

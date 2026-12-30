@@ -17,7 +17,7 @@ import com.iannox.kibo.writing.FindReplace
 import com.iannox.kibo.writing.WrittenText
 
 /** What is open in the keys' place, or has them write in it instead of the app. */
-internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
+internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, private val buildTools: (heightPx: Int) -> View) {
     val clipboard = ClipboardPanel(host, clips)
     private val emoji = EmojiPanel(host)
     private val stickers = StickersPanel(host)
@@ -84,6 +84,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore) {
         Panel.SYMBOLS -> symbols.build(heightPx)
         Panel.MORE_WORDS -> moreWords.build(heightPx)
         Panel.UNDO_HISTORY -> undoHistory.build(heightPx)
+        Panel.TOOLS -> buildTools(heightPx)
         else -> null
     }
 

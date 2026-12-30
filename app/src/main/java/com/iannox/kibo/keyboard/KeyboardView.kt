@@ -79,7 +79,7 @@ class KeyboardView internal constructor(
         }
         override fun releaseBackspace() = touches.stopBackspaceRepeat()
     }
-    internal val panels: KeyboardPanels = KeyboardPanels(panelHost, clips)
+    internal val panels: KeyboardPanels = KeyboardPanels(panelHost, clips) { ToolsPanel(panelHost, toolbar).build(it) }
     internal val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
         KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })
@@ -419,7 +419,7 @@ class KeyboardView internal constructor(
         when {
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
             target != null -> addToolbar(target.buildStrip(target.stripDp ?: if (above.shared) SUGGESTION_STRIP_DP else 44))
-            above.shared -> if (withTools) addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), sizes.widthDp)))
+            above.shared -> if (withTools) addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), sizes.widthDp - SharedRow.TOGGLE_DP)))
             above.words -> addView(bar.build(tools = null))
         }
         if (target == null && above.words) bar.refresh()
@@ -459,14 +459,20 @@ class KeyboardView internal constructor(
         touches.finishKeys()
         (action as? KeyboardTool)?.panel?.let { return togglePanel(it, haptic) }
         when (action) {
-            is EditorTool -> if (onEditorCommand(action)) triggerHaptic(haptic)
+            is EditorTool -> {
+                if (onEditorCommand(action)) triggerHaptic(haptic)
+                toolbar.refreshUndo()
+            }
             is KeyboardTool -> {
                 triggerHaptic(haptic)
+                val page = panels.open.settingsPage
+                // Those of the text are often used one after the other; these are what the user came for.
+                if (panels.open == Panel.TOOLS) panelHost.switchTo(Panel.NONE)
                 when (action) {
                     KeyboardTool.ONE_HANDED -> oneHanded.toggle()
                     // The service hears of the change, wherever it is made, and shows it.
                     KeyboardTool.INCOGNITO -> Incognito.toggle(context)
-                    KeyboardTool.SETTINGS -> SettingsActivity.open(context, panels.open.settingsPage)
+                    KeyboardTool.SETTINGS -> SettingsActivity.open(context, page)
                     else -> onServiceTool?.invoke(action)
                 }
             }

@@ -803,6 +803,8 @@
     <string name="tool_word_right">Next word</string>
     <string name="tool_line_start">Start of line</string>
     <string name="tool_line_end">End of line</string>
+    <string name="tool_more">More tools</string>
+    <string name="tools_choose">Choose what the toolbar shows</string>
     <string name="tool_settings">Kibo settings</string>
     <string name="manage_words_count">Manage learned and removed words (%1$d)</string>
     <string name="imported_summary">Imported %1$s</string>
@@ -1461,7 +1463,7 @@
     <string name="toolbar_multi_row">Multi-row wrap</string>
     <string name="toolbar_reorder_hint">Drag ⋮⋮ on the left to reorder • Check items to show in toolbar • Tap one for what holding it does</string>
     <string name="toolbar_over_panels">Tools over the emoji</string>
-    <string name="toolbar_over_panels_desc">Keeps the toolbar over emoji, stickers and symbols too. Without it, they have its room</string>
+    <string name="toolbar_over_panels_desc">Keeps the toolbar over emoji, stickers, symbols and the other tools too. Without it, they have its room</string>
     <string name="toolbar_hold">Your tool on a held button</string>
     <string name="toolbar_hold_desc">Each button can run another tool when held: Undo can paste, Copy can cut. Tap “Hold” under a tool below to choose which. If off, holding a button shows its name</string>
     <string name="toolbar_undo_slide">Slide on Undo</string>

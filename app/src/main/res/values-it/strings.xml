@@ -802,6 +802,8 @@
     <string name="tool_word_right">Parola successiva</string>
     <string name="tool_line_start">Inizio riga</string>
     <string name="tool_line_end">Fine riga</string>
+    <string name="tool_more">Altri strumenti</string>
+    <string name="tools_choose">Scegli quali tenere nella barra</string>
     <string name="tool_settings">Impostazioni di Kibo</string>
     <string name="manage_words_count">Parole imparate e rimosse (%1$d)</string>
     <string name="imported_summary">Importati: %1$s</string>
@@ -1460,7 +1462,7 @@
     <string name="toolbar_multi_row">Su più righe</string>
     <string name="toolbar_reorder_hint">Trascina ⋮⋮ a sinistra per riordinare • Spunta gli strumenti da mostrare • Toccane uno per scegliere cosa fa tenuto premuto</string>
     <string name="toolbar_over_panels">Strumenti sopra le emoji</string>
-    <string name="toolbar_over_panels_desc">Tiene la barra anche sopra emoji, sticker e simboli. Senza, il suo spazio va a loro</string>
+    <string name="toolbar_over_panels_desc">Tiene la barra anche sopra emoji, sticker, simboli e gli altri strumenti. Senza, il suo spazio va a loro</string>
     <string name="toolbar_hold">Uno strumento scelto da te tenendo premuto</string>
     <string name="toolbar_hold_desc">Ogni pulsante può fare altro se lo tieni premuto: Annulla può incollare, Copia può tagliare. Tocca “Tieni premuto” sotto uno strumento qui in basso per scegliere. Se disattivato, compare il suo nome</string>
     <string name="toolbar_undo_slide">Scorri su Annulla</string>

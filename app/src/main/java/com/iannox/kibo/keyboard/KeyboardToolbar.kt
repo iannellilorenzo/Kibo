@@ -49,18 +49,21 @@ internal class KeyboardToolbar(
     var selecting = false
         set(value) {
             field = value
-            selectButton?.let { paint(it, value) }
+            for ((action, face) in changing) if (action == EditorTool.TOGGLE_SELECT) paint(face, value)
         }
-    private var selectButton: View? = null
+
+    /** The buttons on show that look different as the text changes. */
+    private val changing = ArrayList<Pair<ToolAction, View>>()
 
     private var repeatingTool: EditorTool? = null
+    private var repeatingButton: View? = null
     private var repeated = false
     private val repeater = object : Runnable {
         override fun run() {
             val tool = repeatingTool ?: return
             repeated = true
-            // The finger stays on the tool from now on, instead of scrolling the bar.
-            strip?.requestDisallowInterceptTouchEvent(true)
+            // The finger stays on the tool from now on, instead of scrolling what it is in.
+            repeatingButton?.parent?.requestDisallowInterceptTouchEvent(true)
             perform(tool)
             handler.postDelayed(this, repeatMs)
         }
@@ -68,6 +71,9 @@ internal class KeyboardToolbar(
 
     /** What there is to undo and to redo, null where it is not told. */
     var undoSteps: () -> EditHistory.Steps? = { null }
+
+    /** Whether undoing gives back what the app took away, with no step of the user's to undo. */
+    var canPutBackEmptied: () -> Boolean = { false }
     private var slidesUndo = false
     private val slide = UndoSlide(
         stepPx = context.dp(16).toFloat(), slopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(), edgePx = context.dp(20).toFloat()
@@ -96,7 +102,7 @@ internal class KeyboardToolbar(
     /** The buttons on show are about to go. */
     fun detach() {
         endSlide()
-        selectButton = null
+        changing.clear()
         strip?.let { if (it.isLaidOut) scrolledTo = it.scrollX }
         strip = null
     }
@@ -111,7 +117,7 @@ internal class KeyboardToolbar(
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = wrapped(MATCH)
         }
-        val width = context.dp(if (contentWidthDp < 360f) 38 else 42)
+        val width = context.dp(slotDp(contentWidthDp).toInt() - 2 * BUTTON_MARGIN_DP)
         for (tool in tools) buttons.addView(button(tool, LayoutParams(width, buttonHeight(heightPx))))
 
         return HorizontalScrollView(context).apply {
@@ -127,6 +133,13 @@ internal class KeyboardToolbar(
             })
             strip = this
         }
+    }
+
+    /** A little less than usual where that is enough to have all the tools in sight, the last one whole. */
+    private fun slotDp(contentWidthDp: Float): Float {
+        val usual = if (contentWidthDp < 360f) 42f else 46f
+        val even = (contentWidthDp - 8f) / tools.size.coerceAtLeast(1)
+        return if (even in MIN_SLOT_DP..usual) even else usual
     }
 
     fun buildRows(rowHeightPx: Int, rowCount: Int): View {
@@ -167,22 +180,48 @@ internal class KeyboardToolbar(
         button.isSelected = active
     }
 
-    private fun button(tool: ToolbarTool, params: LayoutParams): View {
-        val action = tool.action
-        val button = if (tool.textLabel != null) labelButton(tool.textLabel) else iconButton(tool.iconRes)
-        button.contentDescription = context.getString(tool.title)
-        button.layoutParams = params.apply { setMargins(context.dp(2), 0, context.dp(2), 0) }
-        if (action == EditorTool.TOGGLE_SELECT) {
-            selectButton = button
-            paint(button, selecting)
-        } else {
-            paint(button, isActive(action))
+    /**
+     * Undo and redo are dimmed with nothing to go back or forward to. Only dimmed: the app may have
+     * steps of its own, which they ask it for.
+     */
+    fun refreshUndo() {
+        if (changing.isEmpty()) return
+        val steps = undoSteps()
+        for ((action, face) in changing) face.alpha = when {
+            steps == null -> 1f
+            action == EditorTool.UNDO && steps.done.isEmpty() && !canPutBackEmptied() -> DIMMED
+            action == EditorTool.REDO && steps.undone.isEmpty() -> DIMMED
+            else -> 1f
         }
+    }
+
+    private fun button(tool: ToolbarTool, params: LayoutParams): View {
+        val button = face(tool)
+        button.layoutParams = params.apply { setMargins(context.dp(BUTTON_MARGIN_DP), 0, context.dp(BUTTON_MARGIN_DP), 0) }
+        bind(button, tool)
+        return button
+    }
+
+    /** The icon of [tool], or its short label, lit up while it is on. */
+    fun face(tool: ToolbarTool): View {
+        val action = tool.action
+        val face = if (tool.textLabel != null) labelButton(tool.textLabel) else iconButton(tool.iconRes)
+        paint(face, if (action == EditorTool.TOGGLE_SELECT) selecting else isActive(action))
+        if (action == EditorTool.TOGGLE_SELECT || action == EditorTool.UNDO || action == EditorTool.REDO) {
+            changing += action to face
+            refreshUndo()
+        }
+        return face
+    }
+
+    /** Has [button] do what [tool] does, tapped or held. */
+    fun bind(button: View, tool: ToolbarTool) {
+        val action = tool.action
+        button.contentDescription = context.getString(tool.title)
         // On a tool that repeats this only serves screen readers, whose taps are no touches.
         button.setOnClickListener { run(action, HapticFeedbackConstants.KEYBOARD_TAP) }
         val held = heldTools[tool.id]
         if (held == null && action is EditorTool && action.repeats) repeatWhileHeld(button, action) else actWhenHeld(button, held, slides = action == EditorTool.UNDO)
-        return button
     }
 
     private fun labelButton(label: String) = TextView(context).apply {
@@ -206,7 +245,7 @@ internal class KeyboardToolbar(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 v.isPressed = true
-                startRepeat(tool)
+                startRepeat(tool, v)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 v.isPressed = false
@@ -241,8 +280,8 @@ internal class KeyboardToolbar(
                 endSlide()
                 if (!slidesUndo || undoSteps()?.run { done.isEmpty() && undone.isEmpty() } != false) return false
                 slide.start(event.rawX, event.rawY)
-                // The strip would scroll before the button could tell.
-                strip?.requestDisallowInterceptTouchEvent(true)
+                // What it is in would scroll before the button could tell.
+                button.parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
                 val began = !slide.isActive
@@ -275,8 +314,9 @@ internal class KeyboardToolbar(
         if (host.perform(tool)) host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
-    private fun startRepeat(tool: EditorTool) {
+    private fun startRepeat(tool: EditorTool, button: View) {
         repeatingTool = tool
+        repeatingButton = button
         repeated = false
         handler.removeCallbacks(repeater)
         handler.postDelayed(repeater, holdMs)
@@ -284,11 +324,15 @@ internal class KeyboardToolbar(
 
     fun stopRepeat() {
         repeatingTool = null
+        repeatingButton = null
         handler.removeCallbacks(repeater)
     }
 
     companion object {
         const val BOTTOM_MARGIN_DP = 2
+        private const val BUTTON_MARGIN_DP = 2
+        private const val MIN_SLOT_DP = 38f
+        private const val DIMMED = 0.35f
         private const val EDGE_STEP_MS = 140L
     }
 }

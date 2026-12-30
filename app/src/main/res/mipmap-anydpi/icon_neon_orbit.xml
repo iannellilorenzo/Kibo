@@ -2,5 +2,5 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@android:color/black" />
     <foreground android:drawable="@drawable/icon_neon_orbit_art" />
-    <monochrome android:drawable="@drawable/icon_k_mono" />
+    <monochrome android:drawable="@drawable/icon_neon_orbit_mono" />
 </adaptive-icon>

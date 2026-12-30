@@ -35,12 +35,17 @@ internal object EmojiFavorites {
     fun all(context: Context): List<String> =
         KiboPrefs.prefs(context).getString(KEY, null).orEmpty().split(SEP).filter { it.isNotEmpty() }
 
-    /** Puts [new] in the place of [old], or after all the others for a null one. */
+    /** Puts [new] in the place of [old], or after all the others for a null one. The words of several in a row go with them. */
     fun put(context: Context, new: String, old: String? = null) {
         val others = all(context) - new
         val at = if (old == null) -1 else others.indexOf(old)
         store(context, if (at == -1) others.takeLast(MAX - 1) + new else others.map { if (it == old) new else it })
+        // An emoji alone keeps its words, in this row or not.
+        if (old != null && old != new && isSeveral(old)) EmojiWords.move(context, old, new)
     }
+
+    /** Whether [emoji] is more than one. */
+    fun isSeveral(emoji: String): Boolean = TextScan.characters(emoji).size > 1
 
     fun remove(context: Context, emoji: String) = store(context, all(context) - emoji)
 
@@ -165,6 +170,7 @@ internal class EmojiFavoritesRow(private val host: PanelHost) {
             EmojiFavorites.moveEarlier(context, favorite)
             switchTo(Mode.Browsing)
         }
+        addIcon(R.drawable.ic_sticker_words, R.string.emoji_words) { EmojiWordsActivity.open(context, favorite, backToPanel = true) }
         addIcon(R.drawable.ic_sticker_edit, R.string.emoji_favorites_change) { switchTo(Mode.Writing(favorite, TextScan.characters(favorite).toMutableList())) }
         addIcon(R.drawable.ic_sugg_remove, R.string.emoji_favorites_remove) {
             EmojiFavorites.remove(context, favorite)

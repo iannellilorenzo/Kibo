@@ -382,7 +382,7 @@
     <string name="toolbar_app_desc">Solo in %1$s: quali strumenti, e in che ordine</string>
     <string name="toolbar_forget_app">Usa la barra di sempre anche qui</string>
     <string name="emoji_favorites">Emoji preferite</string>
-    <string name="emoji_favorites_desc">Una riga tua sopra le emoji, in vista appena ne aggiungi una: da sole o più insieme, come 🎉🥳🎂, scritte con un tocco. Tienine premuta una per spostarla, cambiarla o toglierla</string>
+    <string name="emoji_favorites_desc">Una riga tua sopra le emoji, in vista appena ne aggiungi una: da sole o più insieme, come 🎉🥳🎂, scritte con un tocco. Tienine premuta una per spostarla, cambiarla, toglierla o darle delle parole</string>
     <string name="emoji_favorites_pick">Scegline una o più qui sotto, poi conferma</string>
     <string name="emoji_favorites_add">Aggiungi una preferita</string>
     <string name="emoji_favorites_keep">Tieni tra le preferite</string>

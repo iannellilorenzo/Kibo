@@ -23,7 +23,8 @@ internal object EmojiSettings : SettingsArea() {
 
     @Synchronized
     fun recordRecentEmoji(context: Context, emoji: String) {
-        if (Incognito.isOn(context)) return
+        // Several in a row, called by a word of theirs, have no cell in the grid.
+        if (Incognito.isOn(context) || EmojiFavorites.isSeveral(emoji)) return
         val recent = (listOf(emoji) + getRecentEmoji(context).filter { it != emoji }).take(MAX_RECENT_EMOJI)
         KiboPrefs.prefs(context).edit().putString(KEY_RECENT_EMOJI, recent.joinToString(" ")).apply()
     }

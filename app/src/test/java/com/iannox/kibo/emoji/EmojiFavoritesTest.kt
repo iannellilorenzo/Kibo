@@ -25,6 +25,21 @@ class EmojiFavoritesTest {
     }
 
     @Test
+    fun theWordsOfSeveralInARowGoWithThem() {
+        fun words() = EmojiWords.written(context)
+        for (emoji in listOf("😀", "🎉🥳🎂")) EmojiFavorites.put(context, emoji)
+        EmojiWords.set(context, mapOf("😀" to listOf("ah"), "🎉🥳🎂" to listOf("festa")))
+        EmojiFavorites.put(context, "🎉🥳", old = "🎉🥳🎂")
+        assertEquals(mapOf("😀" to listOf("ah"), "🎉🥳" to listOf("festa")), words())
+        EmojiFavorites.put(context, "👍", old = "😀")
+        assertEquals("one alone keeps its own", listOf("ah"), words()["😀"])
+        assertEquals("🎉🥳", EmojiWords.emojiFor(context, "che festa"))
+        EmojiSettings.recordRecentEmoji(context, "🎉🥳")
+        EmojiSettings.recordRecentEmoji(context, "👍")
+        assertEquals("no cell of the grid holds two", listOf("👍"), EmojiSettings.getRecentEmoji(context))
+    }
+
+    @Test
     fun aRowOfEmojiComesApart() {
         assertEquals(listOf("🎉", "🥳", "🎂"), TextScan.characters("🎉🥳🎂"))
         assertEquals(emptyList<String>(), TextScan.characters(""))

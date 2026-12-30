@@ -3,7 +3,7 @@ package com.iannox.kibo.emoji
 import android.content.Context
 import com.iannox.kibo.words.WordLists
 
-/** Those the user gave to some emoji, in their default form, beside the names each has in every language. */
+/** Those the user gave to some emoji, in their default form, or to several in a row, beside the names each has in every language. */
 internal object EmojiWords : WordLists("emoji_words") {
     @Volatile
     private var read = emptyMap<String, List<String>>() to EmojiNames.given(emptyMap())
@@ -13,6 +13,13 @@ internal object EmojiWords : WordLists("emoji_words") {
         val words = written(context)
         read.let { (from, names) -> if (from == words) return names }
         return EmojiNames.given(words).also { read = words to it }
+    }
+
+    /** What was said of [old] is now said of [new]. */
+    fun move(context: Context, old: String, new: String) {
+        val words = of(context, old).ifEmpty { return }
+        val base = if (EmojiFavorites.isSeveral(new)) new else EmojiData.formsOf(context, new)[0]
+        set(context, mapOf(old to emptyList(), base to of(context, base) + words))
     }
 
     /** The emoji that what is [before] the cursor ends with a word of. */

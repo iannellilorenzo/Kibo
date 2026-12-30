@@ -60,7 +60,7 @@ internal class KeyboardBar(
         override fun selectedText() = this@KeyboardBar.selectedText()
         override fun showMore(held: String) = this@KeyboardBar.showMore(held)
         override fun showMenu(held: String, slot: View) = this@KeyboardBar.showMenu(held, slot)
-        override fun showTones(held: String, slot: View) = this@KeyboardBar.showTones(held, slot)
+        override fun showEmojiMenu(held: String, slot: View) = this@KeyboardBar.showEmojiMenu(held, slot)
         override fun remove(word: String) { suggestions?.removeSuggestion(word) }
         override fun undoRemove(word: String) { suggestions?.undoRemoving(word) }
         override fun add(word: String) = suggestions?.addToDictionary(word)
@@ -88,12 +88,13 @@ internal class KeyboardBar(
         suggestionMenu.open(held, slot, onRemove = { words.notice.remove(held) }, onAdd = add, onMore = { showMore(held) })
     }
 
-    private fun showTones(held: String, slot: View): Boolean {
+    private fun showEmojiMenu(held: String, slot: View): Boolean {
+        if (!EmojiData.isEmoji(held)) return false
         val forms = EmojiData.formsOf(context, held)
-        val shown = suggestionMenu.openTones(forms, slot) { form ->
+        val shown = suggestionMenu.openEmoji(forms, slot, onPick = { form ->
             EmojiSettings.setEmojiTone(context, forms[0], form)
             onPicked?.invoke(form)
-        }
+        }, onMore = { showMore(held) })
         if (shown) finishKeys()
         return shown
     }

@@ -383,7 +383,7 @@
     <string name="toolbar_app_desc">Only in %1$s: which tools, and in what order</string>
     <string name="toolbar_forget_app">Use the usual toolbar here</string>
     <string name="emoji_favorites">Favorite emoji</string>
-    <string name="emoji_favorites_desc">A row of your own over the emoji, in sight as soon as you add one: single ones or several together, like 🎉🥳🎂, written with a tap. Hold one to move, change or remove it</string>
+    <string name="emoji_favorites_desc">A row of your own over the emoji, in sight as soon as you add one: single ones or several together, like 🎉🥳🎂, written with a tap. Hold one to move, change or remove it, or to give it words of its own</string>
     <string name="emoji_favorites_pick">Pick one or more below, then confirm</string>
     <string name="emoji_favorites_add">Add a favorite</string>
     <string name="emoji_favorites_keep">Keep among the favorites</string>

@@ -34,7 +34,6 @@ import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.setFittingTextSize
-import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.wrapped
 import com.iannox.kibo.words.LanguageSettings
@@ -194,9 +193,9 @@ internal class EmojiPanel(private val host: PanelHost) {
                 val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), form).orEmpty()
                 addView(createFormRow(emojiView(form, (rowHeight * 0.55f).toInt()), name, rowHeight) { onPick(form) }, fullWidth(rowHeight))
             }
-            val words = EmojiWords.of(context, forms[0]).joinToString(", ").ifEmpty { context.getString(R.string.emoji_words_add) }
             val icon = context.panelIcon(R.drawable.ic_sticker_words, R.string.emoji_words, palette.barText)
-            addView(createFormRow(icon, words, rowHeight) { EmojiWordsActivity.open(context, forms[0]) }, fullWidth(rowHeight))
+            val words = EmojiWords.of(context, forms[0]).joinToString(", ").ifEmpty { context.getString(R.string.emoji_words_add) }
+            addView(createFormRow(icon, words, rowHeight) { EmojiWordsActivity.open(context, forms[0], backToPanel = true) }, fullWidth(rowHeight))
         }
         list.measure(
             View.MeasureSpec.makeMeasureSpec(host.view.width - dp(8), View.MeasureSpec.AT_MOST),
@@ -219,7 +218,9 @@ internal class EmojiPanel(private val host: PanelHost) {
                 setColor(palette.keyBg)
             })
         }
-        addView(icon, square(height))
+        // Several emoji in a row are wider.
+        icon.minimumWidth = height
+        addView(icon, wrapped(height))
         addView(context.textView(name, 13f, color = palette.keyText) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -265,7 +266,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val toned = found.map { EmojiData.toned(context, it) }
         // Two recent emoji can come out as one in the tone they now take.
         for (emoji in if (query.isBlank()) toned.distinct() else toned) {
-            results.addView(createResult(emoji), LayoutParams(dp(42), MATCH))
+            results.addView(createResult(emoji).apply { minimumWidth = dp(42) }, wrapped(MATCH))
         }
     }
 

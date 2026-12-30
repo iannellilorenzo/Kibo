@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -86,6 +88,14 @@ object EmojiData {
 
     fun toned(context: Context, emoji: String): String =
         toned(formsOf(context, emoji), EmojiSettings.getEmojiTones(context), EmojiSettings.EMOJI_DEFAULT_TONE.get(context))
+
+    /** Whether [text] has emoji in it. Digits and a few signs are emoji too to Unicode, but not to anyone reading them. */
+    fun isEmoji(text: String): Boolean = text.codePoints().anyMatch {
+        UCharacter.hasBinaryProperty(it, UProperty.EXTENDED_PICTOGRAPHIC) || UCharacter.hasBinaryProperty(it, UProperty.REGIONAL_INDICATOR) || it == KEYCAP
+    }
+
+    /** What makes an emoji of the digit before it. */
+    private const val KEYCAP = 0x20E3
 
     private val toneModifiers = 0x1F3FB..0x1F3FF
 

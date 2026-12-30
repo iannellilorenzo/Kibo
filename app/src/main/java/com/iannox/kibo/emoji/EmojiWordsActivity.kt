@@ -11,7 +11,7 @@ import com.iannox.kibo.panels.Panel
 import com.iannox.kibo.stickers.wordsDialog
 import com.iannox.kibo.ui.ScreenTheme
 
-/** Asks for the [EmojiWords] of an emoji, over the app being written in: in the emoji panel there are no keys to write them with. */
+/** Asks for the [EmojiWords] of an emoji, over the app being written in: the keyboard can not write in itself. */
 class EmojiWordsActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) {
@@ -22,15 +22,17 @@ class EmojiWordsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val emoji = intent.getStringExtra(EXTRA_EMOJI) ?: return finish()
-        askEmojiWords(emoji) { ComingBack.to(Panel.EMOJI) }.setOnDismissListener { finish() }
+        askEmojiWords(emoji) { if (intent.getBooleanExtra(EXTRA_BACK, false)) ComingBack.to(Panel.EMOJI) }.setOnDismissListener { finish() }
     }
 
     companion object {
         private const val EXTRA_EMOJI = "emoji"
+        private const val EXTRA_BACK = "back"
 
-        fun open(context: Context, emoji: String) = context.startActivity(
+        /** The emoji panel opens again once done if asked to go [backToPanel]. */
+        fun open(context: Context, emoji: String, backToPanel: Boolean) = context.startActivity(
             Intent(context, EmojiWordsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra(EXTRA_EMOJI, emoji)
+                .putExtra(EXTRA_EMOJI, emoji).putExtra(EXTRA_BACK, backToPanel)
         )
     }
 }

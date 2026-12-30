@@ -23,6 +23,7 @@ class DictionaryLoadTest {
     private class FakeEngine : DictionaryEngine {
         val merged = ArrayList<Pair<String, Int>>()
         val pairs = ArrayList<Pair<String, Int>>()
+        val nextWords = ArrayList<Pair<String, Int>>()
         val answers = HashMap<String, Int>()
         var loads = 0
 
@@ -30,11 +31,13 @@ class DictionaryLoadTest {
             loads++
             merged.clear()
             pairs.clear()
+            nextWords.clear()
         }
 
         override fun safeMergeDictionary(dictText: String, langMask: Int) = merge(dictText.trim(), langMask)
         override fun safeMergeVocabulary(words: ByteArray, langMask: Int) = merge(String(words), langMask)
         override fun safeMergePairs(pairs: ByteArray, langMask: Int) = merge(String(pairs), langMask, this.pairs)
+        override fun safeMergeNextWords(nextWords: ByteArray, langMask: Int) = merge(String(nextWords), langMask, this.nextWords)
         override fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int) =
             merge("binary " + String(dictBytes), langMask)
         override fun safeCountBinaryDictionary(dictBytes: ByteArray) = answers["binary " + String(dictBytes)] ?: 1
@@ -171,6 +174,7 @@ class DictionaryLoadTest {
         engine.answers["binary full"] = 170_000
         load()
         assertEquals(wordPairs, engine.pairs)
+        assertEquals(listOf("next_it.tsv" to 1, "next_en.tsv" to 2), engine.nextWords)
 
         engine.answers["pairs_it.tsv"] = KrustBridge.LOAD_LOST
         assertEquals(setOf("pairs_it.tsv"), load())
@@ -179,6 +183,7 @@ class DictionaryLoadTest {
         LanguageSettings.BASE_DICT_ENABLED.set(context, false)
         load()
         assertEquals(emptyList<Pair<String, Int>>(), engine.pairs)
+        assertEquals(emptyList<Pair<String, Int>>(), engine.nextWords)
     }
 
     @Test

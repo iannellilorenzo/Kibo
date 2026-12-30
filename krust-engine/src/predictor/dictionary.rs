@@ -12,7 +12,7 @@ const AOSP_NATS_PER_CLASS: f32 = 16.118 / 255.0;
 const SUGGESTED_WORDS: usize = 60_000;
 /// As common as a usual first name in the built-in lists: a contact's never beats an everyday word.
 const CONTACT_NAME_FREQ: u32 = 3_000;
-/// Likeliest next words kept per previous word of a binary dictionary.
+/// Likeliest next words kept per previous word and language.
 const CORPUS_SUCCESSORS_KEPT: usize = 4;
 /// Times more frequent an accented word may be than its unaccented twin for that to be a word as well,
 /// rather than the same one written carelessly ("perche").
@@ -95,6 +95,55 @@ impl PredictorEngine {
         });
     }
 
+    /// Merges the words that follow others most: lines of a word, a tab, and what follows it, each with tenths
+    /// of -ln P(next | word). The word is "" at the start of a sentence, and `ANY_WORD` for those with no line.
+    pub fn merge_next_words(&mut self, raw_text: &str, lang_mask: u8) {
+        let s = Arc::make_mut(&mut self.inner);
+        let mut ids = Self::successor_ids(s);
+        for line in raw_text.lines().filter(|line| !line.starts_with('#')) {
+            let Some((prev, nexts)) = line.split_once('\t') else { continue };
+            let mut cols = nexts.split_whitespace();
+            let nexts = std::iter::from_fn(|| Some((cols.next()?, cols.next()?.parse::<f32>().ok()? / -10.0)));
+            Self::add_successors(s, &mut ids, prev, nexts, lang_mask);
+        }
+    }
+
+    /// Where each of the `successor_words` is.
+    fn successor_ids(s: &PredictorState) -> HashMap<Box<str>, u32> {
+        s.successor_words.iter().enumerate().map(|(i, w)| (w.clone(), i as u32)).collect()
+    }
+
+    /// Adds the words that follow `prev`, each with ln P(next | prev), and keeps the likeliest of each language.
+    fn add_successors<'a>(
+        s: &mut PredictorState,
+        ids: &mut HashMap<Box<str>, u32>,
+        prev: &str,
+        nexts: impl Iterator<Item = (&'a str, f32)>,
+        mask: u8,
+    ) {
+        let list = s.corpus_successors.entry(prev.to_string()).or_default();
+        for (word, ln_p) in nexts {
+            let id = *ids.entry(word.into()).or_insert_with(|| {
+                s.successor_words.push(word.into());
+                (s.successor_words.len() - 1) as u32
+            });
+            match list.iter_mut().find(|e| e.0 == id) {
+                Some(entry) => {
+                    entry.1 = entry.1.max(ln_p);
+                    entry.2 |= mask;
+                }
+                None => list.push((id, ln_p, mask)),
+            }
+        }
+        list.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        let mut kept = [0; LANG_COUNT];
+        list.retain(|&(_, _, langs)| {
+            let is_wanted = langs_in(langs).any(|bit| kept[bit] < CORPUS_SUCCESSORS_KEPT);
+            langs_in(langs).for_each(|bit| kept[bit] += 1);
+            is_wanted
+        });
+    }
+
     /// Keeps each previous word's `CORPUS_SUCCESSORS_KEPT` likeliest next words, by
     /// ln P(next | prev) = lift + ln P(next).
     fn merge_corpus_successors(s: &mut PredictorState, dict: &aosp_dict::AospDict, lower: &[String], mask: u8) {
@@ -105,8 +154,7 @@ impl PredictorEngine {
             .sum::<f64>()
             .max(1.0)
             .ln() as f32;
-        let mut ids: HashMap<Box<str>, u32> =
-            s.successor_words.iter().enumerate().map(|(i, w)| (w.clone(), i as u32)).collect();
+        let mut ids = Self::successor_ids(s);
         let mut nexts: Vec<(u32, f32)> = Vec::new();
         for pairs in dict.bigrams.chunk_by(|a, b| a.0 == b.0) {
             nexts.clear();
@@ -115,23 +163,8 @@ impl PredictorEngine {
                 (next, lift * AOSP_NATS_PER_CLASS + ln_next)
             }));
             nexts.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
-            let list = s.corpus_successors.entry(lower[pairs[0].0 as usize].clone()).or_default();
-            for &(next, ln_p) in nexts.iter().take(CORPUS_SUCCESSORS_KEPT) {
-                let word = lower[next as usize].as_str();
-                let id = *ids.entry(word.into()).or_insert_with(|| {
-                    s.successor_words.push(word.into());
-                    (s.successor_words.len() - 1) as u32
-                });
-                match list.iter_mut().find(|e| e.0 == id) {
-                    Some(entry) => {
-                        entry.1 = entry.1.max(ln_p);
-                        entry.2 |= mask;
-                    }
-                    None => list.push((id, ln_p, mask)),
-                }
-            }
-            list.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
-            list.truncate(CORPUS_SUCCESSORS_KEPT);
+            let kept = nexts.iter().take(CORPUS_SUCCESSORS_KEPT).map(|&(next, ln_p)| (lower[next as usize].as_str(), ln_p));
+            Self::add_successors(s, &mut ids, &lower[pairs[0].0 as usize], kept, mask);
         }
     }
 

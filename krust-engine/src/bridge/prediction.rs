@@ -78,10 +78,11 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativePredictNextWords<'
     _class: JObject<'local>,
     prev_word: JString<'local>,
     max_results: jint,
+    everyones: jboolean,
 ) -> jobjectArray {
     guarded(std::ptr::null_mut(), || {
         let prev = from_java(&mut env, &prev_word).unwrap_or_default();
-        let words = shared::read().predict_next(&prev, max_results.max(0) as usize);
+        let words = shared::read().predict_next(&prev, max_results.max(0) as usize, everyones != JNI_FALSE);
         to_java_strings(&mut env, &words)
     })
 }

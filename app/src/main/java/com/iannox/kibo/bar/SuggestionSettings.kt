@@ -9,6 +9,13 @@ import com.iannox.kibo.stickers.StickerWords
 internal object SuggestionSettings : SettingsArea() {
     val SUGGESTIONS_ENABLED = bool("suggestions_enabled", true, SettingsGroup.TYPING)
 
+    const val NEXT_WORDS_NEVER = 0
+    const val NEXT_WORDS_OWN = 1
+    const val NEXT_WORDS_EVERYONES = 2
+
+    /** Which words are offered after a space: none, those the user wrote there before, or those people usually do too. */
+    val NEXT_WORDS = int("next_words", NEXT_WORDS_EVERYONES, NEXT_WORDS_NEVER..NEXT_WORDS_EVERYONES, SettingsGroup.TYPING)
+
     const val HOLD_SHOWS_MORE = 0
     const val HOLD_REMOVES = 1
     const val HOLD_OPENS_MENU = 2

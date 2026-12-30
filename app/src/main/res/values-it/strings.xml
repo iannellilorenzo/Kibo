@@ -1506,6 +1506,11 @@
     <string name="correct_before_glide_desc">Uno swipe subito dopo una parola digitata la corregge come farebbe Spazio; se disattivato, resta com\'è</string>
     <string name="split_words">Dividi le parole attaccate</string>
     <string name="split_words_desc">Propone “ciao come” per “ciaocome” e corregge da solo quando è evidente</string>
+    <string name="next_words">Parola successiva</string>
+    <string name="next_words_desc">Dopo uno spazio propone le parole che possono seguire: solo quelle che hai già scritto lì, o anche le più comuni. Le comuni ci sono in italiano e in inglese</string>
+    <string name="next_words_never">Mai</string>
+    <string name="next_words_own">Le mie</string>
+    <string name="next_words_everyones">Anche comuni</string>
     <string name="inline_autofill">Password e codici nella barra</string>
     <string name="inline_autofill_desc">Mostra ciò che il gestore di password propone per il campo; Kibo lo posiziona senza poterlo leggere</string>
     <string name="spell_checker">Correttore ortografico di sistema</string>

@@ -83,6 +83,20 @@ pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergePairs<'local>
     })
 }
 
+/// The likeliest next words that come with the app, in UTF-8. Returns what nativeMergeDictionary does.
+#[no_mangle]
+pub extern "system" fn Java_com_iannox_kibo_KrustBridge_nativeMergeNextWords<'local>(
+    env: JNIEnv<'local>,
+    _class: JObject<'local>,
+    next_words: JByteArray<'local>,
+    lang_mask: jint,
+) -> jint {
+    guarded(UNREADABLE, || {
+        let Some(text) = utf8_from_java(&env, &next_words) else { return UNREADABLE };
+        shared::merge(|engine| engine.merge_next_words(&text, lang_mask.max(0) as u8)).map_or(LOAD_LOST, |()| 0)
+    })
+}
+
 /// Returns the number of words read, `UNREADABLE` if the file is not an AOSP dictionary, or
 /// `LOAD_LOST` if it made the engine fail: the load then has to begin again without it.
 #[no_mangle]

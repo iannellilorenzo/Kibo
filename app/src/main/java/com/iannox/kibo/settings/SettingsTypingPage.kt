@@ -43,6 +43,12 @@ internal fun SettingsActivity.createCorrectionCard(): SettingsCard {
 /** What the bar offers, and how the word about to be written stands out in it. */
 private fun SettingsActivity.addSuggestionRows(page: LinearLayout, rows: DependentRows, accentHint: TextView) = with(page) {
     addGroup(switchRow(R.string.suggestion_strip, R.string.suggestion_strip_desc, SuggestionSettings.SUGGESTIONS_ENABLED) { rows.refresh() })
+    addGroup(rows.ofSuggestionBar(this@addSuggestionRows, choiceSection(
+        R.string.next_words, R.string.next_words_desc, SuggestionSettings.NEXT_WORDS,
+        SuggestionSettings.NEXT_WORDS_NEVER to R.string.next_words_never,
+        SuggestionSettings.NEXT_WORDS_OWN to R.string.next_words_own,
+        SuggestionSettings.NEXT_WORDS_EVERYONES to R.string.next_words_everyones
+    )))
     addGroup(switchRow(R.string.inline_autofill, R.string.inline_autofill_desc, SuggestionSettings.INLINE_AUTOFILL))
     addMore {
         addGroup(rows.ofSuggestionBar(this@addSuggestionRows, choiceSection(

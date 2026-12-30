@@ -33,6 +33,12 @@ object KiboDictionaryLoader {
         "pairs_en.tsv" to KrustBridge.LANG_MASK_EN
     )
 
+    /** Which words follow another most, to suggest them once it is written. */
+    private val NEXT_WORDS = mapOf(
+        "next_it.tsv" to KrustBridge.LANG_MASK_IT,
+        "next_en.tsv" to KrustBridge.LANG_MASK_EN
+    )
+
     /** Words one imported dictionary must hold for its languages to do without [COMMON_WORDS]: a short list only adds to them. */
     private const val FULL_DICTIONARY_WORDS = 10_000
 
@@ -128,7 +134,8 @@ object KiboDictionaryLoader {
             if (!ImportedDictionaries.list(context).filter { it.enabled && it.fileName !in broken }.all(::imported)) return false
             if (!builtIn) return true
             return assets(COMMON_WORDS.filterValues { it and covered == 0 }, engine::safeMergeVocabulary) &&
-                assets(WORD_PAIRS, engine::safeMergePairs)
+                assets(WORD_PAIRS, engine::safeMergePairs) &&
+                assets(NEXT_WORDS, engine::safeMergeNextWords)
         }
 
         private fun assets(assets: Map<String, Int>, merge: (ByteArray, Int) -> Int): Boolean {

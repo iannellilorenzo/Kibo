@@ -436,8 +436,12 @@ internal class WordSuggestions(
     private fun nextWords(before: String, max: Int = 3): List<String> {
         if (!field.learningAllowed || field.kind != FieldKind.TEXT || field.isNumeric) return emptyList()
         if (before.isNotEmpty() && !before.last().isWhitespace()) return emptyList()
+        val wanted = SuggestionSettings.NEXT_WORDS.get(context)
+        if (wanted == SuggestionSettings.NEXT_WORDS_NEVER) return emptyList()
+        // An empty field has nothing to go by, and in the shared row the tools are worth more there.
+        val everyones = wanted == SuggestionSettings.NEXT_WORDS_EVERYONES && before.isNotBlank()
         val capitalize = engine.getShiftState() > KrustBridge.SHIFT_OFF
-        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), max).map {
+        return engine.safePredictNextWords(TextScan.previousWord(before, skip = 0), max, everyones).map {
             if (capitalize) it.replaceFirstChar(Char::uppercaseChar) else it
         }
     }

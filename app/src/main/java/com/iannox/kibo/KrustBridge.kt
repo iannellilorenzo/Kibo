@@ -8,6 +8,7 @@ interface DictionaryEngine {
     fun safeMergeDictionary(dictText: String, langMask: Int): Int
     fun safeMergeVocabulary(words: ByteArray, langMask: Int): Int
     fun safeMergePairs(pairs: ByteArray, langMask: Int): Int
+    fun safeMergeNextWords(nextWords: ByteArray, langMask: Int): Int
     fun safeMergeBinaryDictionary(dictBytes: ByteArray, langMask: Int): Int
     fun safeCountBinaryDictionary(dictBytes: ByteArray): Int
 }
@@ -45,7 +46,9 @@ interface WritingEngine : LearningEngine {
         prevWord: String,
         maxResults: Int = 3
     ): Array<String>
-    fun safePredictNextWords(prevWord: String, maxResults: Int = 3): Array<String>
+
+    /** The words the user writes after [prevWord] and, with [everyones], those that usually come after it. */
+    fun safePredictNextWords(prevWord: String, maxResults: Int = 3, everyones: Boolean = true): Array<String>
     fun safeFollowSentence(recent: String)
     fun getShiftState(): Int
     fun setAutoShift(capitalize: Boolean): Boolean
@@ -132,7 +135,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     ): Array<String>?
     external fun nativeMisspelled(word: String, prevWord: String, maxResults: Int): Array<String>?
     external fun nativeFollowSentence(recent: String)
-    external fun nativePredictNextWords(prevWord: String, maxResults: Int): Array<String>?
+    external fun nativePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean): Array<String>?
     external fun nativeLearnWord(word: String, boost: Int = 250)
     external fun nativeUnlearnWord(word: String, boost: Int)
     external fun nativeBeginLoad()
@@ -141,6 +144,7 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     external fun nativeMergeDictionary(dictText: String, langMask: Int): Int
     external fun nativeMergeVocabulary(words: ByteArray, langMask: Int): Int
     external fun nativeMergePairs(pairs: ByteArray, langMask: Int): Int
+    external fun nativeMergeNextWords(nextWords: ByteArray, langMask: Int): Int
     external fun nativeMergeLearnedWords(wordsText: String, langMask: Int)
     external fun nativeMergeContactNames(names: String)
     external fun nativeLearnableWord(word: String): String?
@@ -199,6 +203,10 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     /** The words that often follow another, to tell apart those written alike. */
     override fun safeMergePairs(pairs: ByteArray, langMask: Int): Int =
         guarded(-1) { nativeMergePairs(pairs, langMask) }
+
+    /** The words that follow another most, to suggest before anything is typed. */
+    override fun safeMergeNextWords(nextWords: ByteArray, langMask: Int): Int =
+        guarded(-1) { nativeMergeNextWords(nextWords, langMask) }
 
     /** Words the user wrote, as `word\tfreq` lines: their spellings outrank word-list debris. */
     fun safeMergeLearnedWords(wordsText: String, langMask: Int) =
@@ -313,8 +321,8 @@ object KrustBridge : DictionaryEngine, WritingEngine, TouchEngine, PageEngine {
     override fun safeFollowSentence(recent: String) = guarded(Unit) { nativeFollowSentence(recent) }
 
     /** Words likely to follow [prevWord] (lowercase; "" at a sentence start). */
-    override fun safePredictNextWords(prevWord: String, maxResults: Int): Array<String> =
-        guarded(null) { nativePredictNextWords(prevWord, maxResults) } ?: emptyArray()
+    override fun safePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean): Array<String> =
+        guarded(null) { nativePredictNextWords(prevWord, maxResults, everyones) } ?: emptyArray()
 
     /** Better spellings of a word already written, best first; none when it may well be right. */
     fun safeMisspelled(word: String, prevWord: String, maxResults: Int): Array<String> =

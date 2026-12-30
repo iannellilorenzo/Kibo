@@ -43,6 +43,8 @@ const SPLIT_OVER_WORD_MARGIN: f32 = 1.0;
 const USER_SUCCESSOR_BONUS: f32 = 2.0;
 /// A next word both the user and the dictionary pairs back is likelier than either says alone.
 const AGREED_SUCCESSOR_BONUS: f32 = 0.5;
+/// Stands for any word in the lists of next words: what follows it, follows those that have no list.
+const ANY_WORD: &str = "*";
 /// Misspellings so common that they are known by heart, where another word is nearer to the letters.
 const EVERYDAY_SLIPS: [(u8, &str, &str); 11] = [
     (LANG_IT, "pò", "po'"),
@@ -235,9 +237,9 @@ impl PredictorEngine {
         }
     }
 
-    /// Words likely to follow `prev_word` (lowercase; "" at the start of a sentence): the ones
-    /// the user wrote after it, then the dictionaries' pairs.
-    pub fn predict_next(&self, prev_word: &str, max_results: usize) -> Vec<String> {
+    /// Words likely to follow `prev_word` (lowercase; "" at the start of a sentence): the ones the user wrote
+    /// after it and, with `everyones`, those that follow it in the dictionaries, or any word if they are too few.
+    pub fn predict_next(&self, prev_word: &str, max_results: usize, everyones: bool) -> Vec<String> {
         let s = &self.inner;
         let mask = s.active_lang_mask;
         let mut ranked: Vec<(&str, f32)> = Vec::new();
@@ -250,20 +252,38 @@ impl PredictorEngine {
                 }
             }
         }
-        for &(id, ln_p, langs) in s.corpus_successors.get(prev_word).into_iter().flatten() {
-            if langs & mask == 0 {
-                continue;
-            }
-            let ln_p = ln_p + self.lang_weight(langs & mask).ln();
-            let word = &*s.successor_words[id as usize];
-            match ranked.iter_mut().find(|(w, _)| *w == word) {
-                Some(entry) => entry.1 = entry.1.max(ln_p) + AGREED_SUCCESSOR_BONUS,
-                None => ranked.push((word, ln_p)),
+        if everyones {
+            for (word, ln_p) in self.corpus_successors(prev_word) {
+                match ranked.iter_mut().find(|(w, _)| w.eq_ignore_ascii_case(word)) {
+                    // Spelled as the dictionaries do: the user's own are all in lowercase, "i" too.
+                    Some(entry) => *entry = (word, entry.1.max(ln_p) + AGREED_SUCCESSOR_BONUS),
+                    None => ranked.push((word, ln_p)),
+                }
             }
         }
         ranked.retain(|(w, _)| !s.blocked_words.contains(*w));
         ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        if everyones && ranked.len() < max_results {
+            let mut usual: Vec<_> = self.corpus_successors(ANY_WORD).collect();
+            usual.retain(|(word, _)| {
+                *word != prev_word && !s.blocked_words.contains(*word) && ranked.iter().all(|(w, _)| w != word)
+            });
+            usual.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+            ranked.append(&mut usual);
+        }
         ranked.into_iter().take(max_results).map(|(w, _)| w.to_string()).collect()
+    }
+
+    /// What follows `prev` in the dictionaries of the languages in use, each with ln P(next | prev).
+    /// After "dell'acqua" what follows "acqua", if it has nothing itself.
+    fn corpus_successors(&self, prev: &str) -> impl Iterator<Item = (&str, f32)> {
+        let s = &self.inner;
+        let mask = s.active_lang_mask;
+        let known = &s.corpus_successors;
+        let list = known.get(prev).or_else(|| known.get(prev.split_once('\'').filter(|(_, word)| !word.is_empty())?.1));
+        list.into_iter().flatten().filter(move |(_, _, langs)| langs & mask != 0).map(move |&(id, ln_p, langs)| {
+            (&*s.successor_words[id as usize], ln_p + self.lang_weight(langs & mask).ln())
+        })
     }
 
     /// Learned words that look like slips: listed in no dictionary, one key or letter away from

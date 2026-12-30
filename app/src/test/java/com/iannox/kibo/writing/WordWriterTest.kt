@@ -9,6 +9,7 @@ import com.iannox.kibo.answers.AnswerSettings
 import com.iannox.kibo.answers.Dates
 import com.iannox.kibo.answers.Reminders
 import com.iannox.kibo.answers.TimeZones
+import com.iannox.kibo.bar.SuggestionSettings
 import com.iannox.kibo.clipboard.ClipCompletion
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.clipboard.ClipboardSettings
@@ -60,8 +61,10 @@ class WordWriterTest {
 
         override fun safePredictWord(typedWord: String, tapXs: FloatArray, tapYs: FloatArray, prevWord: String, maxResults: Int) =
             (readings["$prevWord ${typedWord.lowercase()}"] ?: readings[typedWord.lowercase()] ?: listOf(typedWord)).take(maxResults).toTypedArray()
-        override fun safePredictNextWords(prevWord: String, maxResults: Int) =
-            next[prevWord].orEmpty().take(maxResults).toTypedArray()
+        /** Those everyone writes, after the user's in [next]. */
+        val everyones = HashMap<String, List<String>>()
+        override fun safePredictNextWords(prevWord: String, maxResults: Int, everyones: Boolean) =
+            (next[prevWord].orEmpty() + if (everyones) this.everyones[prevWord].orEmpty() else emptyList()).take(maxResults).toTypedArray()
         val followed = ArrayList<String>()
         override fun safeFollowSentence(recent: String) {
             followed += recent
@@ -1391,6 +1394,23 @@ class WordWriterTest {
         openField(field = WritingField(isNumeric = true))
         assertEquals(emptyList<String>(), bar.shown)
         openField(field = WritingField(learningAllowed = false))
+        assertEquals(emptyList<String>(), bar.shown)
+    }
+
+    @Test
+    fun theWordsEveryoneWritesNextAreOnlyOfferedIfWantedAndNotInAnEmptyField() {
+        engine.next["good"] = listOf("morning")
+        engine.everyones["good"] = listOf("night")
+        engine.everyones[""] = listOf("the")
+        openField()
+        assertEquals(emptyList<String>(), bar.shown)
+        type("good ")
+        assertEquals(listOf("morning", "night"), bar.shown)
+        SuggestionSettings.NEXT_WORDS.set(context, SuggestionSettings.NEXT_WORDS_OWN)
+        type("good ")
+        assertEquals(listOf("morning"), bar.shown)
+        SuggestionSettings.NEXT_WORDS.set(context, SuggestionSettings.NEXT_WORDS_NEVER)
+        type("good ")
         assertEquals(emptyList<String>(), bar.shown)
     }
 

@@ -372,7 +372,7 @@ fn glide_uses_word_pairs_from_binary_dictionaries() {
     assert_eq!(engine.decode_glide(&xs, &ys, "", 3).first(), without_context.first());
     assert_eq!(engine.decode_glide(&xs, &ys, "Siamo", 3).first(), Some(&runner_up));
     engine.set_active_language_mask(LANG_IT);
-    assert_eq!(engine.predict_next("siamo", 3), vec![runner_up.clone()]);
+    assert_eq!(engine.predict_next("siamo", 3, true), vec![runner_up.clone()]);
 
     engine.set_active_language_mask(LANG_EN);
     engine.merge_dictionary("tutto\t1000\ntutti\t1000\n", LANG_EN);
@@ -542,10 +542,32 @@ fn next_words_come_from_the_user_and_the_dictionary_pairs() {
     engine.set_active_language_mask(LANG_IT);
     engine.record_history("buona", "notte", 3);
     engine.record_history("buona", "sera", 1);
-    assert_eq!(engine.predict_next("buona", 3), vec!["notte", "sera"]);
-    assert!(engine.predict_next("ciao", 3).is_empty());
+    assert_eq!(engine.predict_next("buona", 3, true), vec!["notte", "sera"]);
+    assert!(engine.predict_next("ciao", 3, true).is_empty());
     engine.set_blocked_words(["notte"].into_iter());
-    assert_eq!(engine.predict_next("buona", 3), vec!["sera"]);
+    assert_eq!(engine.predict_next("buona", 3, true), vec!["sera"]);
+}
+
+#[test]
+fn everyones_next_words_come_after_the_users_and_fill_the_bar() {
+    let mut engine = PredictorEngine::new();
+    engine.merge_next_words("# next\n\tnon 27 la 34\n*\tdi 35 a 39 la 39\nbuona\tnotte 18 sera 30\n", LANG_IT);
+    engine.merge_next_words("*\tthe 30\ngood\tI 8 and 20\n", LANG_EN);
+    engine.set_active_language_mask(LANG_IT);
+    engine.record_history("buona", "fortuna", 1);
+    assert_eq!(engine.predict_next("buona", 3, true), vec!["fortuna", "notte", "sera"]);
+    assert_eq!(engine.predict_next("buona", 3, false), vec!["fortuna"]);
+    assert_eq!(engine.predict_next("", 1, true), vec!["non"]);
+    // No list of its own: what follows any word does, but never the word itself.
+    assert_eq!(engine.predict_next("zaino", 2, true), vec!["di", "a"]);
+    assert_eq!(engine.predict_next("di", 2, true), vec!["a", "la"]);
+    assert_eq!(engine.predict_next("dell'buona", 4, true)[0], "notte");
+    engine.set_blocked_words(["di"].into_iter());
+    assert_eq!(engine.predict_next("zaino", 1, true), vec!["a"]);
+    // The user's words are all in lowercase.
+    engine.set_active_language_mask(LANG_EN);
+    engine.record_history("good", "i", 1);
+    assert_eq!(engine.predict_next("good", 3, true), vec!["I", "and", "the"]);
 }
 
 #[test]

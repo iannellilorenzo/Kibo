@@ -1507,6 +1507,11 @@
     <string name="correct_before_glide_desc">Swiping right after a typed word fixes that word as Space would; off, it stays as typed</string>
     <string name="split_words">Split words typed together</string>
     <string name="split_words_desc">Offer “ciao come” for “ciaocome”, and correct to it when it is clear</string>
+    <string name="next_words">Next word</string>
+    <string name="next_words_desc">After a space, offers the words that may come next: only those you have written there before, or the most common ones too. The common ones are in Italian and English</string>
+    <string name="next_words_never">Never</string>
+    <string name="next_words_own">Mine</string>
+    <string name="next_words_everyones">Common too</string>
     <string name="inline_autofill">Passwords and codes in the bar</string>
     <string name="inline_autofill_desc">Shows what your password manager offers for a field; Kibo places it without being able to read it</string>
     <string name="spell_checker">System spell checker</string>

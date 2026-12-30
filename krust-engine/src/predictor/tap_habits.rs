@@ -50,10 +50,10 @@ impl TapHabits {
             self.aims = Default::default();
             return;
         }
-        let shared = |of: fn(&Point) -> f32| {
+        let average = |of: fn(&Point) -> f32| {
             self.keys.iter().map(|k| k.count * of(&k.mean)).sum::<f32>() / (count + SHARED_PRIOR)
         };
-        let shared = (shared(|p| p.0), shared(|p| p.1));
+        let shared = (average(|p| p.0), average(|p| p.1));
         for (aim, key) in self.aims.iter_mut().zip(&self.keys) {
             let blend = |own: f32, shared: f32| {
                 ((key.count * own + KEY_PRIOR * shared) / (key.count + KEY_PRIOR)).clamp(-MAX_AIM, MAX_AIM)

@@ -61,6 +61,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private var sharedToggleIcon: Drawable? = null
     private var oneHandedFraction = 1f
     private var oneHandedRight = true
+    /** The same for the rows above the keys. */
+    private var stripsFraction = 1f
     private var sideIcons: List<Drawable> = emptyList()
     private var trailEnabled = true
     private val trail = TrailPainter(resources.displayMetrics.density)
@@ -106,9 +108,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val config = resources.configuration
         val sizes = KeyboardSizes(config.screenWidthDp.toFloat(), config.screenHeightDp.toFloat(), splitAllowed = KeyboardSettings.SPLIT_LANDSCAPE.get(context))
         readSuggestions()
-        readToolbar(sizes)
         // Like the keyboard, a split layout wins over one-handed mode.
         readOneHanded(sizes.isSplit)
+        readToolbar(sizes)
         readKeys()
         trailEnabled = GlideSettings.GLIDE_TYPING_ENABLED.get(context) && GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
         trail.setLook(GlideTrails.of(context, theme), theme, palette.keyEnterBg, GlideSettings.GLIDE_TRAIL_WIDTH_PCT.get(context))
@@ -136,7 +138,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         toolbarRows = when {
             tools.isEmpty() || toolbarShared -> 0
             // For the screen the keyboard spans, and not this card.
-            toolbarMultiRow -> sizes.toolbarRows(tools.size)
+            toolbarMultiRow -> sizes.toolbarRows(tools.size, sizes.widthDp * stripsFraction)
             else -> 1
         }
         sharedToggleIcon = tintedForBar(R.drawable.ic_set_toolbar)
@@ -148,6 +150,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val isOn = !split && KeyboardSettings.ONE_HANDED.get(context)
         oneHandedFraction = if (isOn) KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context) / 100f else 1f
         oneHandedRight = KeyboardSettings.ONE_HANDED_RIGHT.get(context)
+        stripsFraction = if (KeyboardSettings.ONE_HANDED_WHOLE.get(context)) oneHandedFraction else 1f
         sideIcons = listOfNotNull(
             context.getDrawable(if (oneHandedRight) R.drawable.ic_tb_left else R.drawable.ic_tb_right),
             context.getDrawable(R.drawable.ic_one_handed_exit)
@@ -190,7 +193,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val left = dp(4) + if (oneHandedRight) fullWidth - usableWidth else 0f
         keyCenters.clear()
 
-        val keysTop = drawStrips(canvas, dp(4))
+        val stripsWidth = fullWidth * stripsFraction
+        val keysTop = drawStrips(canvas, dp(4), dp(4) + if (oneHandedRight) fullWidth - stripsWidth else 0f, stripsWidth)
         var top = keysTop
         for ((rowIdx, row) in rows.withIndex()) {
             val rowHeight = rowHeights[rowIdx]
@@ -224,7 +228,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         }
 
         if (oneHandedFraction < 1f) {
-            drawOneHandedControls(canvas, if (oneHandedRight) dp(4) else left + usableWidth, fullWidth - usableWidth, keysTop)
+            drawOneHandedControls(canvas, if (oneHandedRight) dp(4) else left + usableWidth, fullWidth - usableWidth, if (stripsFraction < 1f) dp(4) else keysTop)
         }
         if (trailEnabled) drawTrail(canvas)
     }
@@ -232,19 +236,19 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private fun stripsHeight(): Float =
         (if (suggestionWords.isEmpty()) 0f else dp(KeyboardView.SUGGESTION_STRIP_DP)) + toolbarRows * dp(TOOLBAR_ROW_DP)
 
-    /** The suggestions' strip, shared with the toolbar's toggle when set so, then the toolbar's rows. */
-    private fun drawStrips(canvas: Canvas, top: Float): Float {
+    /** The suggestions' strip, shared with the toolbar's toggle when set so, then the toolbar's rows, all [across] wide from [left]. */
+    private fun drawStrips(canvas: Canvas, top: Float, left: Float, across: Float): Float {
         var y = top
         toolbarArea.setEmpty()
         if (suggestionWords.isNotEmpty()) {
             val h = dp(KeyboardView.SUGGESTION_STRIP_DP)
-            var x = dp(4)
+            var x = left
             if (toolbarShared) {
                 drawCentered(canvas, sharedToggleIcon, null, x + dp(21), y + h / 2f)
                 toolbarArea.set(x, y, x + dp(38), y + h)
                 x += dp(38)
             }
-            val cell = (width - dp(4) - x) / suggestionWords.size
+            val cell = (left + across - x) / suggestionWords.size
             textPaint.textSize = sp(15f)
             textPaint.color = palette.barText
             dividerPaint.color = palette.barText
@@ -260,15 +264,15 @@ class KeyboardPreviewView(context: Context) : View(context) {
         for (r in 0 until toolbarRows) {
             val rowTools = tools.subList(r * tools.size / toolbarRows, (r + 1) * tools.size / toolbarRows)
             // The scrolling row is cut at the edge; wrapped rows, even a lone one, share the width.
-            val slot = if (toolbarMultiRow) (width - dp(8)) / rowTools.size else dp(46)
+            val slot = if (toolbarMultiRow) across / rowTools.size else dp(46)
             for ((i, tool) in rowTools.withIndex()) {
-                val cx = dp(4) + slot * (i + 0.5f)
-                if (cx > width) break
+                val cx = left + slot * (i + 0.5f)
+                if (cx > left + across) break
                 drawCentered(canvas, tool.icon, tool.label, cx, y + dp(TOOLBAR_ROW_DP) / 2f)
             }
             y += dp(TOOLBAR_ROW_DP)
         }
-        if (toolbarRows > 0) toolbarArea.set(0f, y - toolbarRows * dp(TOOLBAR_ROW_DP), width.toFloat(), y)
+        if (toolbarRows > 0) toolbarArea.set(left, y - toolbarRows * dp(TOOLBAR_ROW_DP), left + across, y)
         return y
     }
 

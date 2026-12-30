@@ -44,7 +44,7 @@ class KeyboardView internal constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val shape = KeyboardShape(context)
     private val edges = SystemEdges(this)
-    private val transition = PageTransition(this)
+    private val transition = PageTransition()
     private val pages = KeyPages(context, KrustBridge)
 
     private var theme = ThemePick.current(context)
@@ -60,6 +60,7 @@ class KeyboardView internal constructor(
     private val tooltip = KeyboardTooltip(this) { palette }
     private val panelHost = object : PanelHost {
         override val view: View get() = this@KeyboardView
+        override val panelWidth: Int get() = if (keepsToSide) oneHanded.columnOf(width.toFloat()).toInt() else width
         override val palette: KeyboardPalette get() = this@KeyboardView.palette
         override val tooltip: KeyboardTooltip get() = this@KeyboardView.tooltip
         override val keyFont: Typeface get() = font.text
@@ -84,9 +85,13 @@ class KeyboardView internal constructor(
     internal val toolbar = KeyboardToolbar(panelHost, ::isToolActive, ::runTool)
     internal val bar: KeyboardBar =
         KeyboardBar(panelHost, toolbar, panels, finishKeys = { touches.finishKeys() })
-    private val oneHanded = OneHandedFrame(panelHost, ::renderSoon)
+    private val oneHanded: OneHandedFrame = OneHandedFrame(panelHost, ::renderSoon)
 
     val isOneHanded get() = oneHanded.controls != null
+
+    /** Where all goes but the buttons beside it: the keyboard itself, or its column for one hand. */
+    private var content: LinearLayout = this
+    private var keepsToSide = false
 
     /** The height of the rows of keys, without what is above and under them. */
     var keysHeightPx = 0
@@ -399,26 +404,29 @@ class KeyboardView internal constructor(
         accessibilityPaneTitle = context.getString(nameOfPage())
 
         val sizes = shape.sizes()
+        // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
+        val isOneHanded = oneHanded.enabled && !sizes.isSplit && !shape.floating
+        keepsToSide = isOneHanded && oneHanded.takesAll
+        content = if (keepsToSide) oneHanded.addTo(this) else this
+        val contentWidthDp = if (keepsToSide) oneHanded.columnOf(sizes.widthDp) else sizes.widthDp
+
         val rows = pages.rows(sizes.splitGap)
-        val above = shape.rowsAbove(sizes, toolbar.tools.size)
+        val above = shape.rowsAbove(sizes, toolbar.tools.size, contentWidthDp)
         val heights = shape.keyHeights(sizes, rows.size, above)
         val withTools = !shape.hidesTools(panels.open)
-        addRowsAbove(above, sizes, withTools)
+        addRowsAbove(above, sizes, contentWidthDp, withTools)
 
         // Takes the hidden suggestion bar's height too, so the keyboard keeps its size.
         val barPx = if (above.words && !above.shared) dp(SUGGESTION_STRIP_DP) else 0
         keysHeightPx = heights.rowsPx.sum()
-        val first = childCount
+        val first = content.childCount
         val panel = panels.build(keysHeightPx + barPx + if (withTools) 0 else shape.toolsHeightPx(sizes, above))
-        if (panel != null) addView(panel) else addKeys(rows, heights, sizes)
+        when {
+            panel != null -> content.addView(panel)
+            else -> keys.build(rows, heights, if (isOneHanded && !keepsToSide) oneHanded.addTo(this) else content, screenReader)
+        }
         TapHabits.use(context, gripFor(sizes))
-        transition.onShown(panels.open, pages.layoutMode, first)
-    }
-
-    private fun addKeys(rows: List<List<KeySpec>>, heights: KeyboardShape.KeyHeights, sizes: KeyboardSizes) {
-        // A split keyboard already puts the keys under both thumbs, and a floating one where they are.
-        val into = if (oneHanded.enabled && !sizes.isSplit && !shape.floating) oneHanded.addTo(this) else this
-        keys.build(rows, heights, into, screenReader)
+        transition.onShown(content, panels.open, pages.layoutMode, first)
     }
 
     private fun gripFor(sizes: KeyboardSizes): TapHabits.Grip = when {
@@ -429,18 +437,18 @@ class KeyboardView internal constructor(
         else -> TapHabits.Grip.LEFT_HAND
     }
 
-    private fun addRowsAbove(above: KeyboardShape.RowsAbove, sizes: KeyboardSizes, withTools: Boolean) {
+    private fun addRowsAbove(above: KeyboardShape.RowsAbove, sizes: KeyboardSizes, widthDp: Float, withTools: Boolean) {
         val target = panels.target
         when {
             // With no toolbar below it, only counting as one keeps the strip's taps from being read as keys.
             target != null -> addToolbar(target.buildStrip(target.stripDp ?: if (above.shared) SUGGESTION_STRIP_DP else 44))
-            above.shared -> if (withTools) addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), sizes.widthDp - SharedRow.TOGGLE_DP)))
-            above.words -> addView(bar.build(tools = null))
+            above.shared -> if (withTools) addToolbar(bar.build(tools = toolbar.buildStrip(dp(SUGGESTION_STRIP_DP), widthDp - SharedRow.TOGGLE_DP)))
+            above.words -> content.addView(bar.build(tools = null))
         }
         if (target == null && above.words) bar.refresh()
         if (above.toolRows == 0 || !withTools) return
         val rowPx = dp(sizes.toolbarRowDp)
-        addToolbar(if (shape.toolbarInRows) toolbar.buildRows(rowPx, above.toolRows) else toolbar.buildStrip(rowPx, sizes.widthDp))
+        addToolbar(if (shape.toolbarInRows) toolbar.buildRows(rowPx, above.toolRows) else toolbar.buildStrip(rowPx, widthDp))
     }
 
     /** Drops every view, and what the parts of the keyboard keep of theirs. */
@@ -459,7 +467,7 @@ class KeyboardView internal constructor(
     /** Touches down to the end of [view] are its own, not the keys'. */
     private fun addToolbar(view: View) {
         toolbarContainer = view
-        addView(view)
+        content.addView(view)
     }
 
     private fun isToolActive(action: ToolAction): Boolean = when (action) {
@@ -521,8 +529,9 @@ class KeyboardView internal constructor(
     }
 
     private fun isOnKeys(x: Float, y: Float): Boolean {
-        if (bar.covers(y)) return false
-        if (toolbarContainer?.let { y <= it.bottom } == true) return false
+        val yInContent = if (keepsToSide) y - paddingTop else y
+        if (bar.covers(yInContent)) return false
+        if (toolbarContainer?.let { yInContent <= it.bottom } == true) return false
         val controls = oneHanded.controls
         return controls == null || !grid.boundsOf(controls).contains(x.toInt(), y.toInt())
     }

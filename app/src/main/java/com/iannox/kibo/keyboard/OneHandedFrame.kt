@@ -12,12 +12,16 @@ import com.iannox.kibo.R
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.dp
 
-/** One-handed mode: the keys on one side, buttons to change side or leave it on the other. */
+/** One-handed mode: the keys on one side, with what is above them if the user wants, and buttons to change side or leave it on the other. */
 internal class OneHandedFrame(private val host: PanelHost, private val rebuild: () -> Unit) {
     private val context = host.view.context
     var onRight = true
         private set
     private var widthPct = 82
+
+    /** What is above the keys goes in the column too, and so do the panels. */
+    var takesAll = false
+        private set
 
     var enabled = false
         private set
@@ -29,8 +33,12 @@ internal class OneHandedFrame(private val host: PanelHost, private val rebuild: 
     fun reloadPreferences() {
         enabled = KeyboardSettings.ONE_HANDED.get(context)
         onRight = KeyboardSettings.ONE_HANDED_RIGHT.get(context)
+        takesAll = KeyboardSettings.ONE_HANDED_WHOLE.get(context)
         widthPct = KeyboardSettings.ONE_HANDED_WIDTH_PCT.get(context)
     }
+
+    /** How much of [width] is left to the column. */
+    fun columnOf(width: Float) = width * widthPct / 100
 
     fun toggle() = enable(!enabled)
 

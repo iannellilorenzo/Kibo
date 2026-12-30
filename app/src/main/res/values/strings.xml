@@ -1374,6 +1374,8 @@
     <string name="one_handed_mode_desc">Narrower keys on one side; the buttons beside them switch sides or go back to full width. Also on the toolbar. A landscape split layout takes precedence</string>
     <string name="one_handed_width">One-handed width</string>
     <string name="one_handed_width_desc">How much of the screen the keys take in one-handed mode</string>
+    <string name="one_handed_whole">Bar and panels on that side too</string>
+    <string name="one_handed_whole_desc">In one-handed mode, suggestions, tools, emoji and clipboard stay under the thumb with the keys</string>
     <string name="floating_keyboard">Floating keyboard</string>
     <string name="floating_keyboard_desc">Smaller, over the app: drag it by its bottom edge wherever you want. Also on the toolbar</string>
     <string name="floating_width">Floating keyboard width</string>

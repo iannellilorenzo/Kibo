@@ -57,6 +57,9 @@ internal object KeyboardSettings : SettingsArea() {
 
     val ONE_HANDED_RIGHT = bool("one_handed_right", true, SettingsGroup.LAYOUT)
 
+    /** Whether the words, the tools and the panels keep to the side of the keys too. */
+    val ONE_HANDED_WHOLE = bool("one_handed_whole", true, SettingsGroup.LAYOUT)
+
     val FLOATING = bool("floating", false, SettingsGroup.LAYOUT)
 
     /** Of the screen's shorter side. */

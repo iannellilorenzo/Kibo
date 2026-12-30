@@ -113,7 +113,11 @@ internal class EmojiPanel(private val host: PanelHost) {
                 it.background = context.roundedBox(palette.keyBg, 14)
                 addView(it, LayoutParams(dp(44), MATCH))
             }
-            if (EmojiSettings.EMOJI_MIX.get(context)) addView(createMixButton(), wrapped(MATCH).apply { marginStart = dp(6) })
+            if (EmojiSettings.EMOJI_MIX.get(context)) {
+                // Beside one hand its name would cover the title.
+                val named = host.panelWidth >= dp(NAMED_MIX_FROM_DP)
+                addView(createMixButton(named), (if (named) wrapped(MATCH) else LayoutParams(dp(44), MATCH)).apply { marginStart = dp(6) })
+            }
         })
         return context.column {
             if (hasFavorites) addView(favorites.build(), fullWidth(dp(EmojiFavoritesRow.HEIGHT_DP)))
@@ -150,7 +154,11 @@ internal class EmojiPanel(private val host: PanelHost) {
         background = context.roundedBox(palette.keyBg, 14)
     }
 
-    private fun createMixButton() = context.row {
+    private fun createMixButton(named: Boolean) = if (named) createNamedMixButton() else {
+        createHeaderIcon(R.drawable.ic_emoji_mix, R.string.emoji_mix).apply { onTap(host) { switchTo(mixing = true) } }
+    }
+
+    private fun createNamedMixButton() = context.row {
         setPadding(dp(8), 0, dp(12), 0)
         background = context.roundedBox(palette.keyBg, 14)
         val name = context.getString(R.string.emoji_mix)
@@ -281,5 +289,9 @@ internal class EmojiPanel(private val host: PanelHost) {
             showForms(it, forms, Rect(0, 0, it.width, it.height)) { form -> commitForm(forms, form) }
             true
         }
+    }
+
+    private companion object {
+        const val NAMED_MIX_FROM_DP = 330
     }
 }

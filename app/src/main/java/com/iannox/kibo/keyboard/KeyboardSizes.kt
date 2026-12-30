@@ -15,10 +15,10 @@ internal class KeyboardSizes(val widthDp: Float, private val heightDp: Float, sp
 
     val toolbarRowDp = if (isLandscape) 30 else 34
 
-    /** The rows it takes to show all of [tools] at once. */
-    fun toolbarRows(tools: Int): Int {
-        val slotDp = if (widthDp < 360f) 40f else 44f
-        val perRow = ((widthDp - 8f) / slotDp).toInt().coerceAtLeast(4)
+    /** The rows [acrossDp] wide it takes to show all of [tools] at once. */
+    fun toolbarRows(tools: Int, acrossDp: Float = widthDp): Int {
+        val slotDp = if (acrossDp < 360f) 40f else 44f
+        val perRow = ((acrossDp - 8f) / slotDp).toInt().coerceAtLeast(4)
         return ceil(tools.toDouble() / perRow).toInt().coerceAtLeast(1)
     }
 

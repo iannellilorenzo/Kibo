@@ -52,6 +52,8 @@ internal enum class Panel(
 internal interface PanelHost {
     /** The keyboard itself: popups anchor to it and stay within its width. */
     val view: View
+    /** What a panel has of its width: less where one hand holds it. */
+    val panelWidth: Int
     val palette: KeyboardPalette
     val tooltip: KeyboardTooltip
     val keyFont: Typeface

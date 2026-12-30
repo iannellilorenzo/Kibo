@@ -450,7 +450,7 @@ internal class ClipboardPanel(
 
     private val isList get() = ClipboardSettings.CLIP_VIEW.get(context) == ClipboardSettings.VIEW_LIST
 
-    private fun columns() = if (isList) 1 else (host.view.width / dp(COLUMN_DP)).coerceIn(2, 4)
+    private fun columns() = if (isList) 1 else (host.panelWidth / dp(COLUMN_DP)).coerceIn(2, 4)
 
     private fun arrange(clips: List<Long>) {
         host.haptic(HapticFeedbackConstants.KEYBOARD_TAP)

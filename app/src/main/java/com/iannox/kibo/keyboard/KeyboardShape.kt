@@ -64,14 +64,15 @@ internal class KeyboardShape(private val context: Context) {
         return KeyboardSizes(widthPx / density, window.height() / density, splitLandscape && !floating)
     }
 
-    fun rowsAbove(sizes: KeyboardSizes, tools: Int): RowsAbove {
+    /** For as many [tools], in a row [widthDp] wide. */
+    fun rowsAbove(sizes: KeyboardSizes, tools: Int, widthDp: Float): RowsAbove {
         val words = SuggestionSettings.SUGGESTIONS_ENABLED.get(context)
         val hasTools = toolbar && tools > 0
         // A search takes the shared row whole, so the keyboard keeps its height while searching.
         val shared = hasTools && toolbarInWordsRow && words
         val toolRows = when {
             !hasTools || shared -> 0
-            toolbarInRows -> sizes.toolbarRows(tools)
+            toolbarInRows -> sizes.toolbarRows(tools, widthDp)
             else -> 1
         }
         return RowsAbove(words, shared, toolRows)

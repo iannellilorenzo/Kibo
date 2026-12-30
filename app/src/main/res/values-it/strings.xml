@@ -1373,6 +1373,8 @@
     <string name="one_handed_mode_desc">Tasti più stretti su un lato; i pulsanti accanto cambiano lato o tornano a tutta larghezza. È anche nella barra degli strumenti. La tastiera divisa in orizzontale ha la precedenza</string>
     <string name="one_handed_width">Larghezza a una mano</string>
     <string name="one_handed_width_desc">Quanto schermo occupano i tasti in modalità a una mano</string>
+    <string name="one_handed_whole">Anche barra e pannelli da quel lato</string>
+    <string name="one_handed_whole_desc">In modalità a una mano, suggerimenti, strumenti, emoji e appunti restano sotto il pollice insieme ai tasti</string>
     <string name="floating_keyboard">Tastiera fluttuante</string>
     <string name="floating_keyboard_desc">Più piccola, sopra l\'app: trascinala dal bordo in basso dove vuoi. È anche nella barra degli strumenti</string>
     <string name="floating_width">Larghezza della tastiera fluttuante</string>

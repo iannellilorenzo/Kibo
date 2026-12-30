@@ -25,7 +25,7 @@ internal class ToolsPanel(private val host: PanelHost, private val toolbar: Keyb
     private fun dp(value: Int) = context.dp(value)
 
     fun build(totalHeightPx: Int): View {
-        val perRow = (host.view.width / dp(CELL_WIDTH_DP)).coerceIn(4, 9)
+        val perRow = (host.panelWidth / dp(CELL_WIDTH_DP)).coerceIn(4, 9)
         val grid = context.column { setPadding(dp(4), dp(6), dp(4), dp(4)) }
         for (tools in ToolbarConfig.moreTools(context).chunked(perRow)) grid.addView(context.row {
             tools.forEach { addView(cell(it), stretched(dp(CELL_HEIGHT_DP))) }

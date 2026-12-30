@@ -35,6 +35,7 @@ class KeyboardSizesTest {
         assertEquals(1, phone.toolbarRows(0))
         assertEquals(1, phone.toolbarRows(8))
         assertEquals(2, phone.toolbarRows(9))
+        assertEquals("beside one hand", 2, phone.toolbarRows(8, acrossDp = 288f))
         assertEquals(1, KeyboardSizes(359f, 780f, splitAllowed = true).toolbarRows(8))
         assertEquals(2, KeyboardSizes(120f, 200f, splitAllowed = true).toolbarRows(8))
     }

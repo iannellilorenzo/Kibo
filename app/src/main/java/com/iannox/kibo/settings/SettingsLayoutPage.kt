@@ -33,7 +33,8 @@ internal fun SettingsActivity.createLayoutCard() = lockableCard(
         addHeading(R.string.section_modes)
         addGroup(
             switchRow(R.string.one_handed_mode, R.string.one_handed_mode_desc, KeyboardSettings.ONE_HANDED),
-            sliderRow(R.string.one_handed_width, R.string.one_handed_width_desc, KeyboardSettings.ONE_HANDED_WIDTH_PCT, "%")
+            sliderRow(R.string.one_handed_width, R.string.one_handed_width_desc, KeyboardSettings.ONE_HANDED_WIDTH_PCT, "%"),
+            switchRow(R.string.one_handed_whole, R.string.one_handed_whole_desc, KeyboardSettings.ONE_HANDED_WHOLE)
         )
         addGroup(
             switchRow(R.string.floating_keyboard, R.string.floating_keyboard_desc, KeyboardSettings.FLOATING),

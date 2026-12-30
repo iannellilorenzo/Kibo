@@ -1,6 +1,9 @@
 //! The sounds of the keys, on an audio stream of Kibo's own that stays awake while the user types.
 //! Android's players let the audio hardware sleep between two words, and the next key is heard late.
 
+// The stream that uses most of this is only there on Android.
+#![cfg_attr(not(target_os = "android"), allow(dead_code))]
+
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
@@ -95,7 +98,7 @@ impl Mixer {
         for voice in self.voices.iter_mut().filter(|voice| voice.playing) {
             let rest = sounds.samples.get(voice.sound).and_then(|samples| samples.get(voice.at..)).unwrap_or_default();
             let gain = voice.volume / 32768.0;
-            for (frame, &sample) in out.chunks_exact_mut(CHANNELS).zip(rest) {
+            for (frame, &sample) in out.as_chunks_mut::<CHANNELS>().0.iter_mut().zip(rest) {
                 frame.iter_mut().for_each(|out| *out += f32::from(sample) * gain);
             }
             voice.at += out.len() / CHANNELS;
@@ -167,7 +170,7 @@ mod tests {
     fn mixed(mixer: &mut Mixer, sounds: &Sounds, frames: usize) -> Vec<f32> {
         let mut out = vec![9.0; frames * CHANNELS];
         mixer.mix(sounds, &mut out);
-        assert!(out.chunks_exact(CHANNELS).all(|frame| frame[0] == frame[1]));
+        assert!(out.as_chunks::<CHANNELS>().0.iter().all(|frame| frame[0] == frame[1]));
         out.into_iter().step_by(CHANNELS).collect()
     }
 

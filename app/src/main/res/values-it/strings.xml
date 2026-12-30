@@ -1067,6 +1067,10 @@
     <string name="import_here">già qui</string>
     <string name="import_all_new">tutto nuovo</string>
     <string name="import_same">come adesso</string>
+    <string name="import_broken">non si riescono a leggere</string>
+    <string name="import_see">Vedi</string>
+    <string name="import_see_desc">Vedi cosa arriva con: %1$s</string>
+    <string name="import_from_to">Da %1$s a %2$s</string>
     <string name="import_what">Cosa riprendere</string>
     <string name="import_now">Importa</string>
     <string name="import_all_here">Era già tutto qui</string>
@@ -1766,6 +1770,14 @@
     <plurals name="fonts_count">
         <item quantity="one">%d font</item>
         <item quantity="other">%d font</item>
+    </plurals>
+    <plurals name="import_more">
+        <item quantity="one">E %d altro</item>
+        <item quantity="other">E altri %d</item>
+    </plurals>
+    <plurals name="import_unnamed">
+        <item quantity="one">E %d cosa che Kibo tiene da sé, come l\'ordine di un elenco</item>
+        <item quantity="other">E %d cose che Kibo tiene da sé, come l\'ordine di un elenco</item>
     </plurals>
     <plurals name="import_to_add">
         <item quantity="one">%d da aggiungere</item>

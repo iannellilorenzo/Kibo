@@ -6,6 +6,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.format.Formatter
 import android.text.style.RelativeSizeSpan
+import android.view.View
 import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
@@ -15,8 +16,11 @@ import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.inBackground
+import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.smallButton
+import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.words.KiboDictionaryLoader
 import java.time.Instant
 import java.time.LocalDateTime
@@ -76,10 +80,20 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
     }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.import_what))
-        .setView(listOfBoxes(boxes.values))
+        .setView(listOfBoxes(boxes.map { (part, box) -> if (hasNews(contents, part)) withNews(box, backup, part) else box }))
         .setPositiveButton(getString(R.string.import_now)) { _, _ -> if (wanted.isNotEmpty()) importSettings(backup, wanted) }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
+}
+
+private fun hasNews(contents: SettingsBackup.Contents, part: Part) = numbersOf(contents.new, part).any { (_, n) -> n > 0 }
+
+/** The [box] of a [part] with a button that lists what it would bring. */
+private fun SettingsActivity.withNews(box: View, backup: String, part: Part) = row {
+    addView(box, stretched())
+    addView(smallButton(getString(R.string.import_see)) { showNews(backup, part) }.apply {
+        contentDescription = getString(R.string.import_see_desc, getString(part.title))
+    })
 }
 
 /** What there is of a [part], in words: nothing for none, but for the settings. */
@@ -91,6 +105,7 @@ private fun SettingsActivity.newsOf(contents: SettingsBackup.Contents, part: Par
     val all = numbersOf(contents.counts, part).sumOf { (_, n) -> n }
     val new = numbersOf(contents.new, part).sumOf { (_, n) -> n }
     return when {
+        part == Part.STICKERS && contents.hasBrokenStickers -> getString(R.string.import_broken)
         part == Part.SETTINGS -> if (new == 0) getString(R.string.import_same) else resources.getQuantityString(R.plurals.import_to_change, new, new)
         all == 0 -> null
         new == 0 -> getString(R.string.import_here)

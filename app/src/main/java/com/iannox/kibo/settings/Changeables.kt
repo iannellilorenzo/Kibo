@@ -9,6 +9,7 @@ import com.iannox.kibo.prefs.Setting
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.column
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 
@@ -19,7 +20,9 @@ internal class Changeable(
     val title: String,
     val isChanged: () -> Boolean,
     val describe: () -> String,
-    val restore: () -> Unit
+    val restore: () -> Unit,
+    /** From how it is to a value it could be stored as, null for the one Kibo came with; null if that is not told in words. */
+    val describeChange: (Any?) -> String? = { null }
 )
 
 /** What the pages made so far let change, by the setting it is kept in: a row made again takes the place of the one before. */
@@ -29,14 +32,23 @@ internal class Changeables(private val activity: SettingsActivity) {
     /** By the [SettingsSection.key] of their page. */
     fun changed(): Map<String, List<Changeable>> = found.values.filter { it.isChanged() }.groupBy { it.page }
 
+    fun find(key: String): Changeable? = found[key]
+
     /** [pick] does all that the user's own choice of a value would, the row on its page included. */
     fun <T> add(setting: Setting<T>, title: String, show: (T) -> String, pick: (T) -> Unit) {
         // No reset touches a setting without a group, but it still is on a page.
         val page = setting.group?.name ?: activity.pages.making?.key ?: return
-        add(setting.key, page, title, setting.default, { setting.get(activity) }, show, pick)
+        add(setting.key, page, title, setting.default, { setting.get(activity) }, show, pick) { stored ->
+            // Of the same type as the default, as the backup has checked, but one of a later Kibo may have no name here.
+            @Suppress("UNCHECKED_CAST")
+            orNull { activity.getString(R.string.import_from_to, show(setting.get(activity)), show(stored as T? ?: setting.default)) }
+        }
     }
 
-    fun <T> add(key: String, page: String, title: String, default: T, get: () -> T, show: (T) -> String, pick: (T) -> Unit) {
+    fun <T> add(
+        key: String, page: String, title: String, default: T, get: () -> T, show: (T) -> String, pick: (T) -> Unit,
+        describeChange: (Any?) -> String? = { null }
+    ) {
         fun pickHere(value: T) {
             pick(value)
             // What depends on it, and the locks.
@@ -53,7 +65,8 @@ internal class Changeables(private val activity: SettingsActivity) {
                     activity.getString(R.string.changed_restored, title, show(default)), NoticeTone.SUCCESS,
                     actionLabel = activity.getString(R.string.undo)
                 ) { pickHere(before) }
-            }
+            },
+            describeChange
         )
     }
 

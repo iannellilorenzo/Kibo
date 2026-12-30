@@ -107,10 +107,10 @@ object PersonalWords {
         return words.size
     }
 
-    /** How many of [words] would change something [here]: also one that is there with other languages or another shortcut. */
-    internal fun countNew(words: List<PersonalWord>, here: List<PersonalWord>): Int {
+    /** Those of [words] that would change something [here]: also one that is there with other languages or another shortcut. */
+    internal fun newOf(words: List<PersonalWord>, here: List<PersonalWord>): List<PersonalWord> {
         val known = here.mapTo(HashSet()) { it.copy(id = "") }
-        return words.count { it.copy(id = "") !in known }
+        return words.filter { it.copy(id = "") !in known }
     }
 
     /** Puts [incoming] first, in place of the words already here that they repeat. Returns how many are not as they were here. */
@@ -121,7 +121,7 @@ object PersonalWords {
             val added = incoming.filter { known.add(it.word.lowercase()) }.map { it.copy(id = nextId().toString()) }
             val here = list(context)
             save(context, added + here.filter { it.word.lowercase() !in known })
-            return countNew(added, here)
+            return newOf(added, here).size
         }
     }
 }

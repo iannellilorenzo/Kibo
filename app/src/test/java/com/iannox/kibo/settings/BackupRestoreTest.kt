@@ -299,7 +299,8 @@ class BackupRestoreTest {
         newPhone()
         assertEquals(SettingsBackup.contentsOf(context, backup)!!.run { counts.copy(settings = 1) }, SettingsBackup.contentsOf(context, backup)!!.new)
         KeyboardSettings.KEY_GAP_DP.set(context, 4)
-        KeyboardSettings.KEY_BORDERS.set(context, false)
+        KeyboardSettings.KEY_BORDERS.set(context, !KeyboardSettings.KEY_BORDERS.default)
+        KeyboardSettings.KEY_HINTS.set(context, KeyboardSettings.KEY_HINTS.default)
         PersonalWords.addOrUpdate(context, "Kibo")
         learn("sole")
         pin("a note")
@@ -307,7 +308,42 @@ class BackupRestoreTest {
         File(Stickers.folder(context), "mine.webp").writeText("a dog")
         val new = SettingsBackup.contentsOf(context, backup)!!.new
         assertEquals("the borders would go back too", SettingsBackup.Result(2, 1, 1, 1, clips = 1, pictures = 1, stickers = 1), new)
+        fun newIn(part: Part) = SettingsBackup.newIn(context, backup, part)
+        assertEquals("from the words here", listOf("Lorem"), newIn(Part.PERSONAL_WORDS).names)
+        assertEquals(listOf("mine.txt"), newIn(Part.DICTIONARIES).names)
+        assertEquals(listOf("ciao"), newIn(Part.LEARNED).names)
+        assertEquals(listOf("another"), newIn(Part.CLIPS).names)
+        assertEquals(listOf("an icon"), newIn(Part.PICTURES).pictures.map { String(it) })
+        assertEquals(listOf("a cat"), newIn(Part.STICKERS).pictures.map { String(it) })
+        assertEquals(
+            mapOf(KeyboardSettings.KEY_GAP_DP.key to 10, KeyboardSettings.KEY_BORDERS.key to null), SettingsBackup.changesIn(context, backup)
+        )
         assertEquals("only looked at", listOf("a dog"), Stickers.files(context).map { it.readText() })
+    }
+
+    @Test
+    fun whatStaysTheSameIsNoChange() {
+        ScreenSettings.setAppIcon(context, AppIcon.OLD_GLIDE_K.alias)
+        val backup = export()
+        ScreenSettings.setAppIcon(context, AppIcon.GLIDE_K.alias)
+        KiboPrefs.prefs(context).edit().putBoolean(SettingsGroup.lockKeys.first(), false).apply()
+        assertEquals(emptyMap<String, Any?>(), SettingsBackup.changesIn(context, backup))
+    }
+
+    @Test
+    fun brokenStickersAreNotToldToBeHere() {
+        File(Stickers.folder(context), "a.webp").writeText("a cat")
+        val backup = JSONObject(export())
+        assertFalse(SettingsBackup.contentsOf(context, backup.toString())!!.hasBrokenStickers)
+        backup.getJSONObject("stickers").put("zip", "%%%")
+        assertTrue(SettingsBackup.contentsOf(context, backup.toString())!!.hasBrokenStickers)
+    }
+
+    @Test
+    fun foldersOfStickersGoInAnyOrder() {
+        val (cat, dog, bird) = listOf("🐱", "🐶", "🐦").map { StickerFolders.add(context, it).id }
+        StickerFolders.arrange(context, listOf(dog, cat))
+        assertEquals("one made meanwhile goes last", listOf(dog, cat, bird), StickerFolders.all(context).map { it.id })
     }
 
     @Test

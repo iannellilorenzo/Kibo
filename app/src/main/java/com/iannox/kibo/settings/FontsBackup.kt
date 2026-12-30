@@ -32,10 +32,10 @@ internal object FontsBackup {
     fun withoutRoom(context: Context): List<String> =
         (KeyFonts.own(context) - withRoom(context)).mapNotNull { KeyFonts.nameOf(context, it) }
 
-    /** How many are not here yet. */
-    fun countNew(context: Context, fonts: JSONArray): Int {
+    /** The names of those not here yet. */
+    fun newOf(context: Context, fonts: JSONArray): List<String> {
         val here = KeyFonts.own(context)
-        return (0 until fonts.length()).count { fonts.optJSONObject(it)?.optInt(NUMBER) !in here }
+        return (0 until fonts.length()).mapNotNull(fonts::optJSONObject).filter { it.optInt(NUMBER) !in here }.map { it.optString("name") }
     }
 
     /** Has each one handed to [keep], which tells whether it was not here yet. Returns how many. */

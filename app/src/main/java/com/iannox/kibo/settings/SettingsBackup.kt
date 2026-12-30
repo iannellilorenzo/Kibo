@@ -10,6 +10,7 @@ import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWords
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.prefs.cleanEntryField
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.themes.KeyFonts
@@ -61,7 +62,14 @@ object SettingsBackup {
      * What a file has: each part with how many characters it takes, how many things there are in it, and how many of them
      * are not here yet or, of the settings, would change.
      */
-    class Contents(val sizes: Map<Part, Int>, val counts: Result, val new: Result)
+    class Contents(val sizes: Map<Part, Int>, val counts: Result, val new: Result, val hasBrokenStickers: Boolean)
+
+    /** What a part of a file would add, in words or in [pictures], and how many [more] of them are not told. */
+    class News(val names: List<String> = emptyList(), val pictures: List<ByteArray> = emptyList(), val templates: Int = 0, val more: Int = 0)
+
+    // As many as anyone would look through, and the memory hold.
+    private const val MAX_NAMES = 300
+    private const val MAX_PICTURES = 60
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
@@ -195,21 +203,17 @@ object SettingsBackup {
             stickers = stickers?.optInt(StickersBackup.STICKERS) ?: 0,
             templates = stickers?.optInt(StickersBackup.TEMPLATES) ?: 0
         )
-        val stored = KiboPrefs.prefs(context).all
-        val dictionariesHere = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
-        val learnedHere = LearnedWords.words(context).keys
-        val (newStickers, newTemplates) = stickers?.let { StickersBackup.countNew(context, it) } ?: (0 to 0)
+        val newStickers = stickers?.let { StickersBackup.findNew(context, it) }
         val new = Result(
-            // Kibo notes down the icon by itself: a file without it leaves the one there is.
-            settings = settings.count { (key, value) -> value != stored[key] && (value != null || key != ScreenSettings.KEY_APP_ICON) },
-            personalWords = PersonalWords.countNew(words, PersonalWords.list(context)),
-            dictionaries = (0 until dictionaries.length()).count { dictionaries.optJSONObject(it)?.optString("name") !in dictionariesHere },
-            learnedWords = learnedWords.count { it !in learnedHere },
-            clips = clips?.let { ClipBackup.countNew(context, it) } ?: 0,
-            pictures = pictures?.let { PicturesBackup.countNew(context, it) } ?: 0,
-            fonts = fonts?.let { FontsBackup.countNew(context, it) } ?: 0,
-            stickers = newStickers,
-            templates = newTemplates
+            settings = changesTo(context, settings).size,
+            personalWords = PersonalWords.newOf(words, PersonalWords.list(context)).size,
+            dictionaries = newDictionaries(context, root).size,
+            learnedWords = newLearned(context, root).size,
+            clips = clips?.let { ClipBackup.newOf(context, it).size } ?: 0,
+            pictures = pictures?.let { PicturesBackup.newOf(context, it).size } ?: 0,
+            fonts = fonts?.let { FontsBackup.newOf(context, it).size } ?: 0,
+            stickers = newStickers?.first ?: 0,
+            templates = newStickers?.second ?: 0
         )
         val parts = Part.entries.filter { part ->
             when (part) {
@@ -221,8 +225,61 @@ object SettingsBackup {
                 Part.CLIPS, Part.PICTURES, Part.FONTS, Part.STICKERS -> root.has(part.key)
             }
         }
-        return Contents(parts.associateWith { sizeOf(root.opt(it.key)) }, counts, new)
+        return Contents(parts.associateWith { sizeOf(root.opt(it.key)) }, counts, new, stickers != null && newStickers == null)
     }
+
+    /** The settings of a file from [export] that are not as here, with what each would be: null for how Kibo came. Not for the main thread. */
+    fun changesIn(context: Context, json: String): Map<String, Any?> = parseSettings(json)?.let { changesTo(context, it) }.orEmpty()
+
+    private fun changesTo(context: Context, settings: Map<String, Any?>): Map<String, Any?> {
+        val stored = KiboPrefs.prefs(context).all
+        // One put back by hand is stored as it came.
+        val defaults = KiboPrefs.areas.flatMap { it.settings }.associate { it.key to it.default } + SettingsGroup.lockKeys.associateWith { false }
+        // Two of them may be one icon.
+        fun meaning(key: String, value: Any?) =
+            if (key == ScreenSettings.KEY_APP_ICON) AppIcon.entries.find { it.alias == value }?.offered else value ?: defaults[key]
+        fun changes(key: String, value: Any?) = meaning(key, value) != meaning(key, stored[key])
+        // Kibo notes down the icon by itself: a file without it leaves the one there is.
+        return settings.filter { (key, value) -> changes(key, value) && (value != null || key != ScreenSettings.KEY_APP_ICON) }
+    }
+
+    private fun newDictionaries(context: Context, root: JSONObject): List<String> {
+        val dictionaries = root.optJSONArray(Part.DICTIONARIES.key) ?: return emptyList()
+        val here = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
+        return (0 until dictionaries.length()).mapNotNull { dictionaries.optJSONObject(it)?.optString("name") }.filter { it !in here }
+    }
+
+    private fun newLearned(context: Context, root: JSONObject): Set<String> =
+        LearnedVocabulary.wordsIn(parseLearned(root)) - LearnedWords.words(context).keys
+
+    /** What the [part] of a file from [export] has that is not here yet; of the settings see [changesIn]. Not for the main thread. */
+    fun newIn(context: Context, json: String, part: Part): News {
+        val root = parseRoot(json) ?: return News()
+        return when (part) {
+            Part.SETTINGS -> News()
+            Part.PERSONAL_WORDS -> named(PersonalWords.newOf(parsePersonalWords(root), PersonalWords.list(context)).map {
+                if (it.shortcut.isEmpty()) it.word else "${it.word}  ·  ${it.shortcut}"
+            })
+            Part.DICTIONARIES -> named(newDictionaries(context, root))
+            Part.LEARNED -> named(newLearned(context, root).sorted())
+            Part.CLIPS -> {
+                val (texts, pictures) = root.optJSONObject(part.key)?.let { ClipBackup.newOf(context, it) }.orEmpty().partition { (_, picture) -> picture == null }
+                pictured(pictures.mapNotNull { (_, picture) -> picture }, named(texts.map { (text, _) -> text }))
+            }
+            Part.PICTURES -> pictured(root.optJSONObject(part.key)?.let { PicturesBackup.newOf(context, it) }.orEmpty())
+            Part.FONTS -> named(root.optJSONArray(part.key)?.let { FontsBackup.newOf(context, it) }.orEmpty())
+            Part.STICKERS -> {
+                val pictures = ArrayList<ByteArray>()
+                val found = root.optJSONObject(part.key)?.let { StickersBackup.findNew(context, it) { new -> if (pictures.size < MAX_PICTURES) pictures += new } }
+                News(pictures = pictures, templates = found?.second ?: 0, more = (found?.first ?: 0) - pictures.size)
+            }
+        }
+    }
+
+    private fun named(names: List<String>) = News(names.take(MAX_NAMES), more = (names.size - MAX_NAMES).coerceAtLeast(0))
+
+    private fun pictured(pictures: List<() -> ByteArray?>, names: News = News()) =
+        News(names.names, pictures.take(MAX_PICTURES).mapNotNull { it() }, more = names.more + (pictures.size - MAX_PICTURES).coerceAtLeast(0))
 
     private fun parseRoot(json: String): JSONObject? {
         val root = try {

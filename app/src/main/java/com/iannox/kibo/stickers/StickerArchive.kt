@@ -274,8 +274,8 @@ internal object StickerArchive {
         return Result(new.size, alreadyHere, templates.keep(fromSomeoneElse = isPack))
     }
 
-    /** How many stickers and templates of a file [writeAll] made are not here yet. */
-    fun countNew(context: Context, input: InputStream): Pair<Int, Int> = StickerTemplates.Received(context).use { templates ->
+    /** Hands [onNew] each sticker of a file [writeAll] made that is not here yet. Returns how many of them there are, and of the templates. */
+    fun findNew(context: Context, input: InputStream, onNew: (ByteArray) -> Unit): Pair<Int, Int> = StickerTemplates.Received(context).use { templates ->
         val here = Stickers.files(context).groupBy { it.length() }
         var stickers = 0
         ZipInputStream(input, Charsets.ISO_8859_1).use { zip ->
@@ -283,7 +283,10 @@ internal object StickerArchive {
                 val name = zip.nextEntry?.name ?: break
                 if (name == INDEX || name.endsWith(StickerSounds.ENDING) || templates.take(name, zip)) continue
                 val bytes = zip.readUpTo(Stickers.MAX_ANIMATED_BYTES) ?: continue
-                if (here[bytes.size.toLong()].orEmpty().none { it.readBytes().contentEquals(bytes) }) stickers++
+                if (here[bytes.size.toLong()].orEmpty().none { it.readBytes().contentEquals(bytes) }) {
+                    stickers++
+                    onNew(bytes)
+                }
             }
         }
         stickers to templates.countNew()

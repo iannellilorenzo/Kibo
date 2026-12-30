@@ -48,10 +48,15 @@ internal object ClipBackup {
 
     fun count(saved: JSONObject): Int = objects(saved, "items").size
 
-    /** How many are not pinned here yet. */
-    fun countNew(context: Context, saved: JSONObject): Int {
+    /** Those not pinned here yet: what each says, or its picture, read as it is asked for. */
+    fun newOf(context: Context, saved: JSONObject): List<Pair<String, (() -> ByteArray?)?>> {
         val here = ClipboardHistory.entries(context).filter { it.pinned }.mapTo(HashSet()) { it.dedupeKey }
-        return objects(saved, "items").count { here.add(if (it.has("picture")) "IMG:${it.optString("fingerprint")}" else "TXT:${it.optString("text")}") }
+        return objects(saved, "items")
+            .filter { here.add(if (it.has("picture")) "IMG:${it.optString("fingerprint")}" else "TXT:${it.optString("text")}") }
+            .map { item ->
+                val picture = item.optString("picture").ifEmpty { null }
+                item.optString("text") to picture?.let { { orNull { Base64.getDecoder().decode(it) } } }
+            }
     }
 
     private fun objects(saved: JSONObject, key: String): List<JSONObject> =

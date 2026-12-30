@@ -58,8 +58,9 @@ internal object StickersBackup {
         StickerArchive.read(context, zipOf(saved), keep = keep)
     }
 
-    /** How many stickers and templates are not here yet. */
-    fun countNew(context: Context, saved: JSONObject): Pair<Int, Int> = orNull { StickerArchive.countNew(context, zipOf(saved)) } ?: (0 to 0)
+    /** See [StickerArchive.findNew]; null if they can not be read. */
+    fun findNew(context: Context, saved: JSONObject, onNew: (ByteArray) -> Unit = {}): Pair<Int, Int>? =
+        orNull { StickerArchive.findNew(context, zipOf(saved), onNew) }
 
     private fun zipOf(saved: JSONObject) = Base64.getDecoder().decode(saved.getString(ZIP)).inputStream()
 }

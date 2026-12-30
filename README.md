@@ -50,6 +50,7 @@ choose between close candidates.
 
 You keep the last word. Corrections are underlined, and a Backspace brings back what you typed. Later on, tap the
 word: a menu right there has what you typed, other words it may have been, and a way to add yours to the dictionary.
+If you prefer, the suggestion bar has them instead, or as well.
 If you keep refusing a correction, Kibo stops making it. If you like, the names in your contacts are
 suggested with their capital and never corrected. You can also use it as Android's
 spell checker, with the same dictionaries in every app.
@@ -71,7 +72,8 @@ one each sentence is in. It can also remember a language for each app.
   undo, the next language and more, and so can holding the comma or the period. Holding Enter starts a new line, even in a
   chat where Enter sends.
 - **One slide, one symbol:** go from ?123 to a symbol without lifting and the letters are back as soon as it is
-  written. From Shift to a letter, it comes out as a capital.
+  written. From Shift to a letter, it comes out as a capital. Open a bracket and Kibo closes it too, puts the cursor inside
+  and brings the letters back.
 - **Powers and fractions:** hold a digit, in the number row, among the symbols or on the number pad, for its power, its
   fractions and its small form below the line: m², 1½, H₂O. The other symbols hold their relatives too, from ≠ to ∞.
   For any letter, digit or symbol you can choose the accents and signs yourself, and their order.
@@ -206,7 +208,8 @@ signs you choose beside the digits and a space that takes you straight back to t
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
-one thing at a time. They are searchable, and can be backed up to a single file. Kibo works with TalkBack, and its own
+one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
+and can be backed up to a single file. Kibo works with TalkBack, and its own
 interface is in English and Italian.
 
 ## Privacy

@@ -16,6 +16,8 @@ internal object PicturesBackup {
     private const val NUMBER = "number"
     private const val PICTURE = "picture"
     private const val MOTION = "motion"
+    private const val ORIGINAL = "original"
+    private const val PLACING = "placing"
 
     // More than any of those Kibo saves.
     private const val MAX_PIXELS = 8_000_000L
@@ -28,7 +30,11 @@ internal object PicturesBackup {
             photos.put(entry(photo, picture).put(MOTION, ThemePhotos.readMotion(context, photo)?.let(::encoded)))
         }
         val icons = JSONArray()
-        for (icon in OwnIcon.all(context)) icons.put(entry(icon, OwnIcon.read(context, icon) ?: continue))
+        for (icon in OwnIcon.all(context)) {
+            val entry = entry(icon, OwnIcon.read(context, icon) ?: continue)
+            OwnIcon.readDesign(context, icon)?.let { (original, placing) -> entry.put(ORIGINAL, encoded(original)).put(PLACING, placing) }
+            icons.put(entry)
+        }
         if (photos.length() + icons.length() == 0) return null
         return JSONObject().put(PHOTOS, photos).put(ICONS, icons)
     }
@@ -51,7 +57,10 @@ internal object PicturesBackup {
         val icons = entries(pictures, ICONS).count { (number, entry) ->
             if (number in here) return@count false
             val picture = bytes(entry, PICTURE)?.takeIf(isPicture) ?: return@count false
-            orNull { OwnIcon.restore(context, number, picture) } != null
+            val original = bytes(entry, ORIGINAL)?.takeIf(isPicture)
+            val placing = entry.optJSONObject(PLACING)
+            val design = if (original != null && placing != null) original to placing else null
+            orNull { OwnIcon.restore(context, number, picture, design) } != null
         }
         return photos + icons
     }

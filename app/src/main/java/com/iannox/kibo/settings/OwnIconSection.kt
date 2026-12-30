@@ -35,7 +35,7 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
         content.removeAllViews()
         val icons = OwnIcon.all(this)
         if (icons.isEmpty()) {
-            content.addView(actionButton(getString(R.string.own_icon_pick), accent = false, onClick = ::make))
+            content.addView(actionButton(getString(R.string.own_icon_pick), accent = false, onClick = { make() }))
             return
         }
         val current = OwnIcon.current(this)
@@ -48,7 +48,7 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
                 contentDescription = getString(R.string.own_icon_number, i + 1)
             }
         }
-        val add = iconCell(textView("+", 28f) { gravity = Gravity.CENTER }, isPicked = false, onClick = ::make).apply {
+        val add = iconCell(textView("+", 28f) { gravity = Gravity.CENTER }, isPicked = false, onClick = { make() }).apply {
             contentDescription = getString(R.string.own_icon_pick)
         }
         evenRows(cells + add, ICONS_PER_ROW, heightDp = 64).forEach(content::addView)
@@ -57,14 +57,16 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
             if (!OwnIcon.putOnHome(this)) showNotice(getString(R.string.own_icon_no_home), NoticeTone.ERROR)
         })
         content.addView(row {
-            addView(smallButton(getString(R.string.own_icon_stop)) { use(null) })
+            addView(smallButton(getString(R.string.own_icon_edit)) { make(current) })
+            addView(smallButton(getString(R.string.own_icon_stop)) { use(null) }.margins { marginStart = dp(8) })
             addView(smallButton(getString(R.string.delete)) { confirmDelete(current) }.margins { marginStart = dp(8) })
         })
     }
 
-    private fun make() {
+    /** A new one, or again [icon]. */
+    private fun make(icon: Long? = null) {
         @Suppress("DEPRECATION")
-        activity.startActivityForResult(Intent(activity, OwnIconActivity::class.java), REQ_OWN_ICON)
+        activity.startActivityForResult(Intent(activity, OwnIconActivity::class.java).putExtra(OwnIconActivity.EXTRA_ICON, icon ?: 0L), REQ_OWN_ICON)
     }
 
     private fun use(icon: Long?) {

@@ -7,6 +7,7 @@ import android.graphics.Paint
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import org.json.JSONObject
 
 /**
  * Where a picture of [width] by [height] goes in an icon, measured in sides of the square the icon is cut from: its middle
@@ -50,9 +51,19 @@ internal data class IconCrop(val width: Int, val height: Int, val zoom: Float = 
         canvas.drawBitmap(picture, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
-    private companion object {
-        const val WHOLE_SIZE = 0.75f
-        const val MIN_ZOOM = 0.4f
-        const val MAX_ZOOM = 8f
+    fun write(): JSONObject = JSONObject().put("zoom", zoom.toDouble()).put("x", x.toDouble()).put("y", y.toDouble())
+
+    companion object {
+        /** What [write] made, for a picture of [width] by [height]; null for what does not make sense. */
+        fun read(json: JSONObject, width: Int, height: Int): IconCrop? {
+            fun number(key: String) = json.optDouble(key).toFloat().takeIf(Float::isFinite)
+            val zoom = number("zoom")?.takeIf { it > 0 } ?: return null
+            // Changed by nothing, it stays within its limits.
+            return IconCrop(width, height, zoom, number("x") ?: return null, number("y") ?: return null).changed(0f, 0f)
+        }
+
+        private const val WHOLE_SIZE = 0.75f
+        private const val MIN_ZOOM = 0.4f
+        private const val MAX_ZOOM = 8f
     }
 }

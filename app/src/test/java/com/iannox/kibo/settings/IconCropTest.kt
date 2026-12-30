@@ -1,6 +1,8 @@
 package com.iannox.kibo.settings
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,17 @@ class IconCropTest {
         assertEquals(2f, grown.zoom, 0.001f)
         assertEquals(-0.25f, grown.x, 0.001f)
         assertEquals(0.25f, grown.y, 0.001f)
+    }
+
+    /** Kept as the user left it, whatever the size of the picture. */
+    @Test
+    fun itIsReadAsItWasWritten() {
+        val crop = wide.changed(0.3f, 0f, factor = 2f)
+        assertEquals(crop, IconCrop.read(crop.write(), 400, 200))
+        assertEquals(crop.copy(width = 800, height = 400), IconCrop.read(crop.write(), 800, 400))
+        assertNull(IconCrop.read(JSONObject("{}"), 400, 200))
+        assertNull(IconCrop.read(crop.write().put("zoom", 0), 400, 200))
+        assertEquals("edited by hand", 8f, IconCrop.read(crop.write().put("zoom", 1e9), 400, 200)!!.zoom, 0.001f)
     }
 
     @Test

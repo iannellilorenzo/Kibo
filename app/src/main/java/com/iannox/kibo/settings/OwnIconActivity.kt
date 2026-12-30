@@ -30,10 +30,15 @@ import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showNotice
 
-/** Has the user pick a picture and move it about until it makes a good [OwnIcon]. */
+/** Has the user pick a picture and move it about until it makes a good [OwnIcon], or change the [one][EXTRA_ICON] they made. */
 class OwnIconActivity : Activity() {
     private lateinit var view: IconCropView
     private lateinit var save: TextView
+
+    private val icon by lazy { intent.getLongExtra(EXTRA_ICON, 0L).takeIf { it > 0 } }
+
+    /** Whether the picture is not kept with the icon yet. */
+    private var isNewPicture = false
 
     /** Whether a picture was asked for and has not come yet. */
     private var isPicking = false
@@ -61,7 +66,15 @@ class OwnIconActivity : Activity() {
         actionBar?.hide()
         // Android may have closed Kibo meanwhile: the one being picked is on its way, one being moved about is lost.
         isPicking = savedInstanceState?.getBoolean(STATE_PICKING) == true
-        if (!isPicking) pickPicture()
+        if (isPicking) return
+        val icon = icon ?: return pickPicture()
+        inBackground({ OwnIcon.design(this, icon)?.let { it to colorOfEdges(it.picture) } }) { found ->
+            val (design, color) = found ?: return@inBackground giveUpPicture()
+            edges = color
+            // Without what it was made of, the finished icon takes its place.
+            isNewPicture = design.back == null
+            show(design)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -96,11 +109,16 @@ class OwnIconActivity : Activity() {
             }
             val (picture, color) = found
             edges = color
-            view = IconCropView(this, picture, IconCrop(picture.width, picture.height), color).apply {
-                contentDescription = getString(R.string.own_icon_picture)
-            }
-            showContent()
+            isNewPicture = true
+            show(OwnIcon.Design(picture, IconCrop(picture.width, picture.height), color))
         }
+    }
+
+    private fun show(design: OwnIcon.Design) {
+        view = IconCropView(this, design.picture, design.crop, design.back ?: edges).apply {
+            contentDescription = getString(R.string.own_icon_picture)
+        }
+        showContent()
     }
 
     private fun showContent() {
@@ -124,14 +142,14 @@ class OwnIconActivity : Activity() {
         val picture = view.picture
         val crop = view.crop
         val back = view.back
-        inBackground({ OwnIcon.save(this, picture, crop, back) }) { saved ->
+        inBackground({ OwnIcon.save(this, picture, crop, back, icon, isNewPicture) }) { saved ->
             if (saved == null) {
                 save.isEnabled = true
                 return@inBackground showNotice(getString(R.string.file_not_written), NoticeTone.ERROR)
             }
             setResult(RESULT_OK)
             // Android lets only a screen in front ask for it.
-            if (!OwnIcon.isOnHome(this)) OwnIcon.putOnHome(this)
+            if (icon == null && !OwnIcon.isOnHome(this)) OwnIcon.putOnHome(this)
             finish()
         }
     }
@@ -160,11 +178,14 @@ class OwnIconActivity : Activity() {
         return Color.rgb(average(Color::red), average(Color::green), average(Color::blue))
     }
 
-    private companion object {
-        const val REQ_PICTURE = 1
-        const val STATE_PICKING = "picking"
-        const val MAX_SIDE_PX = 2048
-        const val EDGE_STEPS = 32
-        val BACKS = intArrayOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFE3E3EF.toInt(), 0xFF4E5B91.toInt(), 0xFF649E6C.toInt())
+    companion object {
+        /** The number of the icon to change. */
+        const val EXTRA_ICON = "icon"
+        private const val REQ_PICTURE = 1
+        private const val STATE_PICKING = "picking"
+        // It is kept with the icon, and goes in the backups.
+        private const val MAX_SIDE_PX = 1440
+        private const val EDGE_STEPS = 32
+        private val BACKS = intArrayOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFE3E3EF.toInt(), 0xFF4E5B91.toInt(), 0xFF649E6C.toInt())
     }
 }

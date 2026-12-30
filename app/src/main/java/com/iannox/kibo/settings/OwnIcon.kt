@@ -7,6 +7,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -17,6 +18,7 @@ import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.io.IOException
+import org.json.JSONObject
 
 /**
  * The icons the user made of pictures, each with a number. Android has an app wear only those it was installed with, see
@@ -25,6 +27,7 @@ import java.io.IOException
 internal object OwnIcon {
     private const val SHORTCUT = "own_icon"
     private const val TYPE = ".png"
+    private const val BACK = "back"
 
     /** Of an adaptive icon, which is 108 dp wide but shows the middle 72: the rest is for the launcher to move it about. */
     private const val SIDE_PX = 432
@@ -36,6 +39,14 @@ internal object OwnIcon {
     private fun folder(context: Context) = File(storage(context), "own_icons")
 
     private fun file(context: Context, icon: Long) = File(folder(context), "$icon$TYPE")
+
+    /** The picture an icon was made of, and how it was put in it, to change it later. The first ones came without. */
+    private fun original(context: Context, icon: Long) = File(folder(context), "$icon.original")
+
+    private fun placing(context: Context, icon: Long) = File(folder(context), "$icon.placing")
+
+    /** A [picture] on its way to be an icon; a finished one has no [back], and the color of its edges goes behind it. */
+    class Design(val picture: Bitmap, val crop: IconCrop, val back: Int?)
 
     /** The first Kibo that had them kept just one, always in use. */
     fun moveOnlyOne(context: Context) {
@@ -61,8 +72,35 @@ internal object OwnIcon {
 
     fun read(context: Context, icon: Long): ByteArray? = orNull { file(context, icon).readBytes() }
 
-    /** One that came with a backup. */
-    fun restore(context: Context, icon: Long, picture: ByteArray) = file(context, icon).writeWhole { it.write(picture) }
+    /** The picture it was made of, and how it was put in it. */
+    fun readDesign(context: Context, icon: Long): Pair<ByteArray, JSONObject>? = orNull {
+        original(context, icon).takeIf { it.exists() }?.let { it.readBytes() to JSONObject(placing(context, icon).readText()) }
+    }
+
+    /** One that came with a backup, with its [design] if it had any. */
+    fun restore(context: Context, icon: Long, picture: ByteArray, design: Pair<ByteArray, JSONObject>?) {
+        try {
+            if (design != null) {
+                val (original, placing) = design
+                original(context, icon).writeWhole { it.write(original) }
+                placing(context, icon).writeWhole { it.write(placing.toString().toByteArray()) }
+            }
+            file(context, icon).writeWhole { it.write(picture) }
+        } catch (e: IOException) {
+            forget(context, icon)
+            throw e
+        }
+    }
+
+    /** What [icon] was made of or, failing that, the icon itself as it is. Not for the main thread. */
+    fun design(context: Context, icon: Long): Design? {
+        readDesign(context, icon)?.let { (original, placing) ->
+            val picture = BitmapFactory.decodeByteArray(original, 0, original.size)
+            val crop = picture?.let { IconCrop.read(placing, it.width, it.height) }
+            if (crop != null) return Design(picture, crop, placing.optInt(BACK, Color.WHITE))
+        }
+        return bitmap(context, icon)?.let { Design(it, IconCrop(it.width, it.height, zoom = SIDE_PX / SEEN_PX), null) }
+    }
 
     private fun shortcuts(context: Context): ShortcutManager = context.getSystemService(ShortcutManager::class.java)
 
@@ -72,22 +110,35 @@ internal object OwnIcon {
 
     private fun bitmap(context: Context, icon: Long): Bitmap? = orNull { BitmapFactory.decodeFile(file(context, icon).path) }
 
-    /** Adds one and puts it in use. Not for the main thread. */
-    fun save(context: Context, picture: Bitmap, crop: IconCrop, back: Int) {
-        val icon = Bitmap.createBitmap(SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(icon)
+    /** Adds one, or takes the place of [icon], and puts it in use; [isNewPicture] if it is not kept with it yet. Not for the main thread. */
+    fun save(context: Context, picture: Bitmap, crop: IconCrop, back: Int, icon: Long?, isNewPicture: Boolean) {
+        val made = Bitmap.createBitmap(SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(made)
         canvas.drawColor(back)
         crop.draw(canvas, picture, SEEN_PX)
-        val number = System.currentTimeMillis()
-        file(context, number).writeWhole {
-            if (!icon.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("Icon not written")
+        val number = icon ?: System.currentTimeMillis()
+        try {
+            // Written again each time, it would lose a little each time.
+            if (isNewPicture) write(original(context, number), picture, Bitmap.CompressFormat.WEBP_LOSSY, 90)
+            placing(context, number).writeWhole { it.write(crop.write().put(BACK, back).toString().toByteArray()) }
+            write(file(context, number), made, Bitmap.CompressFormat.PNG, 100)
+        } catch (e: IOException) {
+            if (icon == null) forget(context, number)
+            throw e
         }
         use(context, number)
     }
 
+    private fun write(file: File, picture: Bitmap, format: Bitmap.CompressFormat, quality: Int) = file.writeWhole {
+        if (!picture.compress(format, quality, it)) throw IOException("Icon not written")
+    }
+
+    private fun forget(context: Context, icon: Long) =
+        listOf(file(context, icon), original(context, icon), placing(context, icon)).forEach(File::delete)
+
     /** What is on the home screen can not be taken away from here: it goes back to the icon Kibo has among the apps. */
     fun delete(context: Context, icon: Long) {
-        file(context, icon).delete()
+        forget(context, icon)
         follow(context)
     }
 

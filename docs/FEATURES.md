@@ -194,7 +194,8 @@ signs you choose beside the digits and a space next to the 0 that takes you stra
 
 Kibo's own icon is yours to pick too, out of sixteen: from a plain key with a sprout to a crab with a keyboard on its head.
 They follow the shape and, if you use them, the themed colors of your phone. Or make some of your own pictures: move and
-size one in the shape of an icon, put it on the home screen, and pass from one to another with a tap.
+size one in the shape of an icon, put it on the home screen, and pass from one to another with a tap. Each can be moved, sized and
+recolored again later.
 
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Long descriptions open with a tap, and what is seldom needed waits under *More options*,

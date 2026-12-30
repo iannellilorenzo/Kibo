@@ -72,7 +72,8 @@ internal fun SettingsActivity.refreshSetup(card: LinearLayout, sign: TextView) {
     val inUse = enabled && selected
     val version = "v${resolveVersionName()}"
     sign.text = if (inUse) getString(R.string.kibo_active, version) else version
-    card.isVisible = !inUse
+    // It belongs to the home page, which gets it back once the page over it is closed.
+    card.isVisible = !inUse && pages.openTitle == 0
     card.removeAllViews()
     if (inUse) return
     card.background = roundedBox(uiColor(R.color.key_bg), 24)

@@ -108,7 +108,7 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
         val size = sizeInFile((chosen + Part.SETTINGS).sumOf { counted[it] ?: 0 })
         total.text = getString(if (hasClips()) R.string.backup_size_and_clips else R.string.backup_size, size)
     }
-    stickers = StickerBackupChoice(this, ::showSizes)
+    stickers = StickerBackupChoice(this, onChange = ::showSizes)
     boxes = partBoxes(parts, chosen, ::showSizes)
     // Which clips go is asked later.
     inBackground({
@@ -119,7 +119,7 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
         val (counted, fonts, ofStickers) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
         sizes = counted
         fontsLeftOut = fonts
-        if (ofStickers != null) stickers.show(ofStickers, ::sizeInFile)
+        if (ofStickers != null) stickers.show(ofStickers) { sizeInFile(StickersBackup.charactersOf(it)) }
         showSizes()
     }
     val choicesInOrder: List<View> = boxes.flatMap { (part, box) -> if (part == Part.STICKERS) listOf(box, stickers.view) else listOf(box) }

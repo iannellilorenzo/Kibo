@@ -8,6 +8,7 @@ import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerArchive
+import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.ui.offMainThread
 import com.iannox.kibo.ui.orNull
 import java.io.OutputStream
@@ -150,10 +151,11 @@ internal object AutoBackup {
 
     private fun saveStickers(context: Context, folder: BackupFolder, now: Long): Result {
         if (!BackupSettings.AUTO_BACKUP_STICKERS.get(context)) return Result.NOTHING_NEW
+        val without = StickerFolders.leftOutOf(context, StickerFolders.Backup.AUTOMATIC)
         // Once all are gone, a copy with none would only push out those that had them.
-        val state = StickerArchive.state(context) ?: return Result.NOTHING_NEW
+        val state = StickerArchive.state(context, without) ?: return Result.NOTHING_NEW
         return keep(context, folder, now, BackupKind.STICKERS, BackupSettings.AUTO_BACKUP_STICKER_COPIES.get(context), printOf(state)) {
-            StickerArchive.writeAll(context, it)
+            StickerArchive.writeAll(context, it, without)
         }
     }
 

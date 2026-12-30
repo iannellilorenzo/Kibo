@@ -1,15 +1,19 @@
 package com.iannox.kibo.settings
 
+import android.app.AlertDialog
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.text.format.Formatter
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerSettings
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.showNotice
+import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
 
 /** The rows of [AutoBackup]. */
@@ -36,6 +40,9 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
             R.string.auto_backup_copies, BackupSettings.AUTO_BACKUP_COPIES, listOf(3, 5, 10).map { it to it.toString() }
         ))),
         add(switchRow(R.string.auto_backup_stickers, R.string.auto_backup_stickers_desc, BackupSettings.AUTO_BACKUP_STICKERS) { rows.refresh() }),
+        addOfStickers(tapRow(R.string.auto_backup_sticker_folders, ::autoBackupStickerFolders, ::askStickerFolders)) {
+            StickerFolders.all(this).isNotEmpty() || StickerFolders.leftOutOf(this, StickerFolders.Backup.AUTOMATIC).isNotEmpty()
+        },
         addOfStickers(switchRow(R.string.backup_templates, R.string.backup_templates_desc, StickerSettings.BACKUP_TEMPLATES) { rows.refresh() }),
         addOfStickers(switchRow(R.string.backup_template_photos, R.string.backup_template_photos_desc, StickerSettings.BACKUP_TEMPLATE_PHOTOS)) {
             StickerSettings.BACKUP_TEMPLATES.get(this)
@@ -47,6 +54,27 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
     rows.refresh()
     settingRowRefreshers += rows::refresh
     return all
+}
+
+private fun SettingsActivity.autoBackupStickerFolders(): String {
+    val leftOut = StickerFolders.leftOutOf(this, StickerFolders.Backup.AUTOMATIC)
+    if (leftOut.isEmpty()) return getString(R.string.auto_backup_sticker_folders_all)
+    val names = leftOut.map { StickerFolders.find(this, it)?.emoji ?: getString(R.string.backup_stickers_no_folder) }
+    return getString(R.string.auto_backup_sticker_folders_without, names.joinToString(", "))
+}
+
+private fun SettingsActivity.askStickerFolders() = inBackground({ StickersBackup.sizes(this) }) { sizes ->
+    if (sizes == null || sizes.groups.isEmpty()) return@inBackground showNotice(getString(R.string.no_stickers_yet))
+    val choice = StickerBackupChoice(this, StickerFolders.Backup.AUTOMATIC)
+    choice.show(sizes) { Formatter.formatShortFileSize(this, it) }
+    // All in one place, there is nothing to tell apart.
+    if (choice.view.childCount == 0) return@inBackground showNotice(getString(R.string.auto_backup_sticker_folders_all))
+    AlertDialog.Builder(this)
+        .setTitle(getString(R.string.auto_backup_sticker_folders))
+        .setView(listOfBoxes(listOf(choice.view.apply { setPadding(0, 0, 0, 0) })))
+        .setPositiveButton(getString(R.string.set)) { _, _ -> choice.store() }
+        .setNegativeButton(getString(R.string.cancel), null)
+        .showStyled()
 }
 
 /** The switch goes back by itself, and is on once all that has to be asked was answered. */

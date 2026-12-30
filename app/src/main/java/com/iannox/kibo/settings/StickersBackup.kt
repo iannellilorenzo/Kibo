@@ -48,7 +48,7 @@ internal object StickersBackup {
     /** Null if there are none, or too many. */
     fun export(context: Context): JSONObject? {
         val zip = Limited()
-        val (stickers, templates) = orNull { StickerArchive.writeAll(context, zip, StickerFolders.leftOutOfBackup(context)) } ?: return null
+        val (stickers, templates) = orNull { StickerArchive.writeAll(context, zip, StickerFolders.leftOutOf(context, StickerFolders.Backup.SETTINGS)) } ?: return null
         if (stickers + templates == 0) return null
         return JSONObject().put(STICKERS, stickers).put(TEMPLATES, templates).put(ZIP, Base64.getEncoder().encodeToString(zip.toByteArray()))
     }

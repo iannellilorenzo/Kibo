@@ -1072,6 +1072,9 @@
     <string name="import_all_here">Era già tutto qui</string>
     <string name="auto_backup_stickers">Anche gli sticker</string>
     <string name="auto_backup_stickers_desc">Con raccolte, parole e suoni, in un file ZIP a parte. La password non lo protegge</string>
+    <string name="auto_backup_sticker_folders">Cartelle di sticker</string>
+    <string name="auto_backup_sticker_folders_all">Ci sono tutti gli sticker</string>
+    <string name="auto_backup_sticker_folders_without">Tutte tranne: %1$s</string>
     <string name="auto_backup_sticker_copies">Copie degli sticker</string>
     <string name="auto_backup_sticker_copies_desc">Ognuna occupa quanto tutti i tuoi sticker</string>
     <string name="personal_dictionary_and_shortcuts">Dizionario personale e scorciatoie</string>

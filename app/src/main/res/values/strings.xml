@@ -1073,6 +1073,9 @@
     <string name="import_all_here">Everything in it was already here</string>
     <string name="auto_backup_stickers">Also the stickers</string>
     <string name="auto_backup_stickers_desc">With their folders, words and sounds, in a ZIP file of their own. The password does not lock it</string>
+    <string name="auto_backup_sticker_folders">Sticker folders</string>
+    <string name="auto_backup_sticker_folders_all">All the stickers are in it</string>
+    <string name="auto_backup_sticker_folders_without">All but: %1$s</string>
     <string name="auto_backup_sticker_copies">Copies of the stickers</string>
     <string name="auto_backup_sticker_copies_desc">Each takes as much space as all your stickers</string>
     <string name="personal_dictionary_and_shortcuts">Personal dictionary and shortcuts</string>

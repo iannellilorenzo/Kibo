@@ -127,7 +127,7 @@ internal object StickerArchive {
         val folders: List<StickerFolder>
         if (folder == null) {
             val places = StickerFolders.places(context)
-            files = Stickers.files(context).filter { (places[it.name]?.folder ?: StickerFolders.NONE) !in without }
+            files = Stickers.files(context).filter { isIn(it, places, without) }
             folders = StickerFolders.all(context).filter { it.id !in without }
         } else {
             files = Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
@@ -154,6 +154,9 @@ internal object StickerArchive {
         }
         files.size to templatesWritten
     }
+
+    private fun isIn(sticker: File, places: Map<String, StickerFolders.Place>, without: Set<Int>) =
+        (places[sticker.name]?.folder ?: StickerFolders.NONE) !in without
 
     // The last ones made come first, also where they are added one by one.
     private fun exportedTemplates(context: Context) =
@@ -183,17 +186,18 @@ internal object StickerArchive {
      * Another text whenever [writeAll] has something else to write, but for when and how much each is used: that
      * changes with every one sent. Null if there is nothing.
      */
-    fun state(context: Context): String? {
-        val files = Stickers.files(context).sortedBy { it.name }
+    fun state(context: Context, without: Set<Int> = emptySet()): String? {
+        val places = StickerFolders.places(context)
+        val files = Stickers.files(context).filter { isIn(it, places, without) }.sortedBy { it.name }
         val templates = exportedTemplates(context)
         if (files.isEmpty() && templates.isEmpty()) return null
-        val places = StickerFolders.places(context)
         val captions = StickerCaptions.all(context)
         val stickers = files.map {
             val sound = StickerSounds.of(it)
             listOf(it.name, it.length(), sound.length(), sound.lastModified(), places[it.name]?.folder ?: StickerFolders.NONE, StickerWords.of(context, it.name), captions[it.name])
         }
-        return listOf(stickers, StickerFolders.all(context), templates, StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)).toString()
+        val folders = StickerFolders.all(context).filter { it.id !in without }
+        return listOf(stickers, folders, templates, StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)).toString()
     }
 
     private fun index(context: Context, names: List<String>, folders: List<StickerFolder>, isPack: Boolean, withWords: Boolean): JSONObject {

@@ -141,6 +141,23 @@ class AutoBackupTest {
     }
 
     @Test
+    fun stickersOfAFolderCanBeLeftOut() {
+        BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
+        sticker("a.webp", "first")
+        sticker("b.webp", "second")
+        val cat = StickerFolders.add(context, "🐱").id
+        StickerFolders.move(context, listOf("a.webp"), cat)
+        StickerFolders.leaveOutOf(context, StickerFolders.Backup.AUTOMATIC, setOf(cat))
+        save()
+        assertFalse("a.webp" in stickerCopies().last())
+        assertTrue("b.webp" in stickerCopies().last())
+        sticker("c.webp", "third")
+        StickerFolders.move(context, listOf("c.webp"), cat)
+        assertEquals("nothing of what goes in it", Result.NOTHING_NEW, save())
+        assertEquals("a choice of its own", emptySet<Int>(), StickerFolders.leftOutOf(context, StickerFolders.Backup.SETTINGS))
+    }
+
+    @Test
     fun aStickerThatWasOnlyUsedIsNothingNew() {
         BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
         sticker("a.webp", "first")

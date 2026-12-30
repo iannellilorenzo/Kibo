@@ -5,10 +5,13 @@ import com.iannox.kibo.panels.Symbols
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsArea
 import com.iannox.kibo.prefs.SettingsGroup
+import com.iannox.kibo.ui.UiStyle
 
 /** How the keyboard looks, how large it is and what it is made of. */
 internal object KeyboardSettings : SettingsArea() {
     val KEY_CORNER_RADIUS_DP = int("key_corner_radius_dp", 8, 0..24, SettingsGroup.APPEARANCE)
+    /** A [UiStyle], by its place. */
+    val KEY_STYLE = int("key_style", 0, 0..UiStyle.entries.lastIndex, SettingsGroup.APPEARANCE)
     val KEY_GAP_DP = int("key_gap_dp", 6, 0..16, SettingsGroup.APPEARANCE)
     val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
     val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)

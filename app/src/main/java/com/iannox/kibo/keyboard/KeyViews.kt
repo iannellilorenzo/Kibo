@@ -73,6 +73,7 @@ internal class KeyViews(
         val style = if (spec.code == KrustBridge.KEY_SHIFT && upper) STYLE_ENTER else spec.style
         val view = if (spec.iconRes != 0) iconKey(spec.iconRes, textColor(style)) else labelKey(spec, style, heightDp, layoutMode, lang, upper)
         view.background = background(style)
+        palette().style.center(view)
         view.layoutParams = LinearLayout.LayoutParams(0, MATCH, spec.weight).apply {
             setMargins(marginPx, marginPx, marginPx, marginPx)
         }

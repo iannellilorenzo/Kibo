@@ -175,6 +175,10 @@ can be shared as a file, background and font included. Pick two, and they take t
 light to dark, at the hours you want, or at sunrise and sunset, worked out from the time zone without asking where you
 are. Or give a single app a theme of its own.
 
+What the keys are made of is a choice too, whatever their colors: flat as Material You has them, clear as liquid glass over
+a soft light, only outlined, raised like buttons to press, or cut out in bold blocks. The settings can have
+one of these styles as well, the same or another.
+
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive
 it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone
 or in a ZIP or TAR.GZ, and evens out their height so that letters sit in the middle of the keys.

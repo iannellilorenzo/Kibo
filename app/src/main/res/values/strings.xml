@@ -106,6 +106,15 @@
     <string name="app_icon">App icon</string>
     <string name="app_icon_desc">The one Kibo has among your apps. If it goes missing from the home screen after a change, put it back from the list of apps</string>
     <string name="own_icon">Your own icons</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_glass">Liquid Glass</string>
+    <string name="ui_style_outline">Outline</string>
+    <string name="ui_style_raised">Raised</string>
+    <string name="ui_style_blocks">Blocks</string>
+    <string name="screen_style">Style of these screens</string>
+    <string name="screen_style_desc">What boxes, buttons and sliders are made of. The keyboard has a style of its own, on the Appearance &amp; Theme page</string>
+    <string name="key_style">Style of the keys</string>
+    <string name="key_style_desc">What keys and panels are made of, with the colors of any theme. These screens have a style of their own, in Preferences</string>
     <string name="own_icon_desc">Pictures of yours for Kibo: tap one to have it on the home screen and over these settings, hold it and move it to put them in another order. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>
     <string name="own_icon_pick">Pick a picture</string>
     <string name="own_icon_picture">The picture, in the shape of an icon</string>

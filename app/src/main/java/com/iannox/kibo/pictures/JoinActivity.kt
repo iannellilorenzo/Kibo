@@ -21,8 +21,8 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.rowSubtitle
-import com.iannox.kibo.ui.uiColor
 import java.io.File
 
 /** Joins pictures of the clipboard in one, and screenshots of a page scrolled from one to the next without what they repeat. They stay as they are. */
@@ -52,7 +52,7 @@ class JoinActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
-        setContentView(column { setBackgroundColor(uiColor(R.color.kb_background)) })
+        setContentView(column { paintPage() })
         val folder = KiboClipboardProvider.getImagesDir(this)
         val files = intent.getStringArrayExtra(EXTRA_PICTURES).orEmpty().map { File(folder, it) }
         inBackground({

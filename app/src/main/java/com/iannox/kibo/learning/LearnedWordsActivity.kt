@@ -34,6 +34,7 @@ import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.paintChoice
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.searchField
@@ -93,7 +94,7 @@ internal class LearnedWordsActivity : Activity(), WordRowView.Actions {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
         setContentView(column {
-            setBackgroundColor(uiColor(R.color.kb_background))
+            paintPage()
             padForSystemBarsAndKeyboard()
             addView(createContent(), LinearLayout.LayoutParams(MATCH, 0, 1f))
         })

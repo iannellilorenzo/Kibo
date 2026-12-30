@@ -157,7 +157,7 @@ private class CardMenu(
     private fun showMenu(anchor: View) {
         val list = activity.column { setPadding(0, dp(6), 0, dp(6)) }
         val popup = PopupWindow(list, WRAP, WRAP, true).apply {
-            setBackgroundDrawable(activity.roundedBox(activity.uiColor(R.color.key_action_bg), 16))
+            setBackgroundDrawable(activity.roundedBox(activity.uiColor(R.color.key_action_bg), 16, isFloating = true))
             elevation = activity.dp(8).toFloat()
         }
         fun item(label: Int, enabled: Boolean = true, action: () -> Unit) {

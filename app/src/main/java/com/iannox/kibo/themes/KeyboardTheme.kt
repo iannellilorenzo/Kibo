@@ -4,8 +4,11 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import com.iannox.kibo.ui.GlowBackdrop
+import com.iannox.kibo.ui.UiStyle
+import com.iannox.kibo.ui.styledBox
+import com.iannox.kibo.ui.withAlpha
 
 data class KeyboardPalette(
     val background: Int,
@@ -23,31 +26,39 @@ data class KeyboardPalette(
     val barText: Int = keyText,
     /** Whether the whole space bar is faded, or its label alone: between colors far apart it would turn gray. */
     val fadesSpace: Boolean = true,
-    val photo: Photo? = null
+    val photo: Photo? = null,
+    val style: UiStyle = UiStyle.MATERIAL
 ) {
     /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
     data class Photo(val number: Long, val veil: Int, val position: Float)
 
-    /** What a strip over the keyboard is filled with, for the photo to show through. */
-    val strip: Int get() = if (photo == null) background else Color.TRANSPARENT
+    /** What a strip over the keyboard is filled with, for the photo or the glow to show through. */
+    val strip: Int get() = if (photo == null && style != UiStyle.GLASS) background else Color.TRANSPARENT
 
     /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
     fun backdrop(context: Context, current: Drawable?): Drawable {
         if (photo != null && current is PhotoBackdrop && current.look.number == photo.number) return current.apply { change(photo) }
-        val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return ColorDrawable(background)
+        val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return plainBackdrop(current)
         return PhotoBackdrop(context.applicationContext, picture, photo)
+    }
+
+    private fun plainBackdrop(current: Drawable?): Drawable = when {
+        style != UiStyle.GLASS -> ColorDrawable(background)
+        current is GlowBackdrop && current.isOf(background, keyEnterBg) -> current
+        else -> GlowBackdrop(background, keyEnterBg)
     }
 
     companion object {
         fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {
             val night = theme.night ?: context.isNight()
-            return when (theme.mode) {
+            val palette = when (theme.mode) {
                 ThemeSettings.THEME_AMOLED -> amoled()
                 ThemeSettings.THEME_LIGHT -> light()
                 ThemeSettings.THEME_DARK -> dark()
                 ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
+            return palette.copy(style = UiStyle.ofKeys(context))
         }
 
         fun dark() = KeyboardPalette(
@@ -131,23 +142,30 @@ data class KeyboardPalette(
         radiusPx: Float,
         borderWidthPx: Int
     ): Drawable {
-        val pressed = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setColor(pressedColor)
+        fun box(color: Int, isPressed: Boolean) = styledBox(style, keyFill(color), radiusPx, radiusPx, keyText, isPressed).apply {
             if (borderWidthPx > 0) setStroke(borderWidthPx, borderColor)
         }
-        val normal = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusPx
-            setColor(normalColor)
-            if (borderWidthPx > 0) setStroke(borderWidthPx, borderColor)
-        }
+        val pressed = box(pressedColor, isPressed = true)
+        val normal = box(normalColor, isPressed = false)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), normal)
             // Press shows at once; release eases back instead of snapping.
             setExitFadeDuration(140)
+        }
+    }
+
+    private fun keyFill(color: Int): Int {
+        val isPressed = color == keyPressed || color == keyActionPressed
+        return when {
+            color == keyEnterBg || color == keyEnterPressed -> color
+            // One of the user's, with letters made to be read on it.
+            color != keyBg && color != keyActionBg && !isPressed -> color
+            // With no fill to change, only this tells that it is pressed.
+            style == UiStyle.OUTLINE && isPressed -> color
+            // Some of the photo, but not all of it: letters have to be read.
+            style == UiStyle.OUTLINE && photo != null -> withAlpha(background, 0x66)
+            else -> style.surface(color, background)
         }
     }
 }

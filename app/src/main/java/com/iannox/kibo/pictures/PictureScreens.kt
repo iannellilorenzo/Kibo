@@ -19,10 +19,10 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.iconButton
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
-import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.wrapped
 import java.io.ByteArrayOutputStream
 
@@ -34,7 +34,7 @@ internal val Activity.isWide get() = resources.configuration.orientation == Conf
 
 /** [picture] has the whole height of a [wide][isWide] screen, with the rest beside it. */
 internal fun Activity.pictureScreen(header: View, picture: View, controls: View): View = (if (isWide) row() else column()).apply {
-    setBackgroundColor(uiColor(R.color.kb_background))
+    paintPage()
     padForSystemBarsAndKeyboard()
     if (isWide) {
         addView(picture, stretched(MATCH))

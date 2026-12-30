@@ -34,7 +34,7 @@ Swipe or tap, make it look the way you like, and keep every word on your phone.
 Four themes to start from, and as many as you want to make: pick the colors, or put a photo, a GIF or a piece of video under
 the keys. Themes can take turns between day and night, change with the app you are in, and be shared as a file.
 
-Then choose the font, the shape and size of the keys, their sound, the light they give off and the trail of your swipes. Move
+Then choose what the keys are made of, from flat Material You to liquid glass, their font, shape and size, their sound, the light they give off and the trail of your swipes. Move
 letters and symbols where you want them, add a number row, or drag the edges to resize it all.
 
 ## Writing that keeps up

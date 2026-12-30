@@ -15,6 +15,9 @@ internal object ScreenSettings : SettingsArea() {
 
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
     val SETTINGS_AMOLED = bool("settings_amoled", false, group = null)
+
+    /** A [UiStyle], by its place. */
+    val SCREEN_STYLE = int("screen_style", 0, 0..UiStyle.entries.lastIndex, group = null)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

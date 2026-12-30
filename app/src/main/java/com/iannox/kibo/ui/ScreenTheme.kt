@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.text.InputType
 import android.view.WindowManager
@@ -67,14 +66,11 @@ object ScreenTheme {
             isSingleLine = false
             maxLines = MAX_TITLE_LINES
         }
-        if (!ScreenSettings.SETTINGS_AMOLED.get(context)) return
-        val density = context.resources.displayMetrics.density
-        val shape = GradientDrawable().apply {
-            cornerRadius = 28 * density
-            setColor(AMOLED_CARD)
-            setStroke(density.toInt().coerceAtLeast(1), AMOLED_CONTROL)
-        }
-        dialog.window?.setBackgroundDrawable(InsetDrawable(shape, (16 * density).toInt()))
+        val isAmoled = ScreenSettings.SETTINGS_AMOLED.get(context)
+        if (!isAmoled && UiStyle.of(context) == UiStyle.MATERIAL) return
+        val shape = context.roundedBox(context.uiColor(R.color.key_bg), 28, isFloating = true)
+        if (isAmoled) shape.setStroke(context.dp(1), AMOLED_CONTROL)
+        dialog.window?.setBackgroundDrawable(InsetDrawable(shape, context.dp(16)))
     }
 }
 

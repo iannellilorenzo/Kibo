@@ -193,7 +193,7 @@ private class NoticeView(
             // AMOLED keeps it near-black like its dialogs, set apart from the black screen by an
             // outline: the control grey other themes use would read as plain dark mode there.
             val amoled = ScreenSettings.SETTINGS_AMOLED.get(context)
-            background = context.roundedBox(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg), 20).apply {
+            background = context.roundedBox(context.uiColor(if (amoled) R.color.key_bg else R.color.key_action_bg), 20, isFloating = true).apply {
                 setStroke(
                     dp(1),
                     if (amoled) context.uiColor(R.color.key_action_bg) else withAlpha(context.uiColor(R.color.key_text), 0x1F)

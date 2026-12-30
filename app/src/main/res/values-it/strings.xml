@@ -105,6 +105,15 @@
     <string name="app_icon">Icona dell\'app</string>
     <string name="app_icon_desc">Quella che Kibo ha tra le tue app. Se dopo un cambio sparisce dalla schermata Home, rimettila dall\'elenco delle app</string>
     <string name="own_icon">Le tue icone</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_glass">Liquid Glass</string>
+    <string name="ui_style_outline">Contorni</string>
+    <string name="ui_style_raised">Rilievo</string>
+    <string name="ui_style_blocks">Blocchi</string>
+    <string name="screen_style">Stile di queste schermate</string>
+    <string name="screen_style_desc">Di cosa sono fatti riquadri, pulsanti e barre. La tastiera ha uno stile suo, nella pagina Aspetto e tema</string>
+    <string name="key_style">Stile dei tasti</string>
+    <string name="key_style_desc">Di cosa sono fatti tasti e pannelli, con i colori di qualsiasi tema. Queste schermate hanno uno stile loro, in Preferenze</string>
     <string name="own_icon_desc">Immagini tue per Kibo: toccane una per averla sulla schermata Home e in cima alle impostazioni, tienila premuta e trascinala per riordinarle. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>
     <string name="own_icon_pick">Scegli un\'immagine</string>
     <string name="own_icon_picture">L\'immagine, nella forma di un\'icona</string>

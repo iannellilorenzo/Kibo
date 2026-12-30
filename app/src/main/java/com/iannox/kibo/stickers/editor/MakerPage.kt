@@ -29,13 +29,13 @@ import com.iannox.kibo.ui.iconButton
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.toggleRow
-import com.iannox.kibo.ui.uiColor
 
 /**
  * Makes stickers of [pictures], all of them in the ways of a [draft] at once. When others are to be made instead,
@@ -83,7 +83,7 @@ internal class MakerPage(
     private val shown = createShown()
     private val scrolled = createChoices()
     val view: LinearLayout = activity.column {
-        setBackgroundColor(activity.uiColor(R.color.kb_background))
+        paintPage()
         padForSystemBarsAndKeyboard()
         addView(ScrollView(context).apply { addView(scrolled) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
     }
@@ -166,7 +166,7 @@ internal class MakerPage(
 
     private fun createPreview() = StickerPreview(activity, draft, onPick = { tabs.pick(it) }, onSettled = { tabs.refresh() }).apply {
         // Over the video, which only it is there to show.
-        setBackgroundColor(activity.uiColor(R.color.kb_background))
+        paintPage()
         contentDescription = activity.getString(R.string.sticker_preview)
     }
 

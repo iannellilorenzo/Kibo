@@ -83,8 +83,8 @@ import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.showNotice
-import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.KiboDictionaryLoader
 import com.iannox.kibo.words.LanguageSettings
@@ -212,7 +212,6 @@ class SettingsActivity : Activity() {
         KiboDictionaryLoader.ensureLoadedAsync(this)
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(uiColor(R.color.kb_background))
             isFillViewport = true
             clipToPadding = false
         }
@@ -225,7 +224,7 @@ class SettingsActivity : Activity() {
             // It only holds the focus so no field opens the keyboard: with a hardware keyboard the
             // highlight would grey out the whole screen.
             defaultFocusHighlightEnabled = false
-            setBackgroundColor(uiColor(R.color.kb_background))
+            paintPage()
             padForSystemBarsAndKeyboard()
             addView(FrameLayout(context).apply {
                 addView(scroll)

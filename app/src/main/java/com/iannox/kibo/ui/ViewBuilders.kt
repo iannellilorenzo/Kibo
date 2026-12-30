@@ -118,13 +118,30 @@ internal fun oval(color: Int) = GradientDrawable().apply {
     setColor(color)
 }
 
-internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp) = GradientDrawable().apply {
+/** In the [style][UiStyle] of where it is. One that [floats][isFloating] over other things does not let them through. */
+internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp, isFloating: Boolean = false): GradientDrawable {
     val top = dp(radiusDp).toFloat()
     val bottom = dp(bottomRadiusDp).toFloat()
+    // Neither a thin bar nor a tint has anything to be made of.
+    if (maxOf(radiusDp, bottomRadiusDp) < 4 || Color.alpha(color) < 255) return plainBox(color, top, bottom)
+    val style = UiStyle.of(this)
+    if (!isScreen()) return styledBox(style, color, top, bottom, inkOver(color))
+    val fill = if (isSurface(color) && !isFloating) style.surface(color, uiColor(R.color.kb_background)) else color
+    return styledBox(style, fill, top, bottom, uiColor(R.color.key_text))
+}
+
+internal fun styledBox(style: UiStyle, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false): GradientDrawable =
+    if (style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(style, fill, top, bottom, ink, isPressed)
+
+private fun plainBox(color: Int, top: Float, bottom: Float) = GradientDrawable().apply {
+    roundCorners(top, bottom)
+    setColor(color)
+}
+
+internal fun GradientDrawable.roundCorners(top: Float, bottom: Float) {
     // Views clip to the outline of a single radius only, before Android 13.
     if (top == bottom) cornerRadius = top
     else cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-    setColor(color)
 }
 
 internal fun Context.rippleBackground(
@@ -134,7 +151,7 @@ internal fun Context.rippleBackground(
 ) = RippleDrawable(
     ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)),
     roundedBox(fill, radiusDp, bottomRadiusDp),
-    roundedBox(Color.WHITE, radiusDp, bottomRadiusDp)
+    plainBox(Color.WHITE, dp(radiusDp).toFloat(), dp(bottomRadiusDp).toFloat())
 )
 
 /** Out of where it is, to go elsewhere. */

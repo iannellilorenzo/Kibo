@@ -1036,7 +1036,7 @@
     <string name="leave_stay">Stay</string>
     <string name="leave">Leave</string>
     <string name="import_settings">Import settings</string>
-    <string name="kibo_active">✓ \u0020Kibo is your active keyboard</string>
+    <string name="kibo_active">✓ \u0020Active · %1$s</string>
     <string name="get_started">Get started</string>
     <string name="enable_kibo">Enable Kibo</string>
     <string name="enable_kibo_desc">Turn it on in the system keyboard list</string>

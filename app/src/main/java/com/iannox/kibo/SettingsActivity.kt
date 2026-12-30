@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
+import android.widget.TextView
 import com.iannox.kibo.clipboard.ClipShareActivity
 import com.iannox.kibo.clipboard.Screenshots
 import com.iannox.kibo.emoji.EmojiSettings
@@ -60,7 +61,7 @@ import com.iannox.kibo.settings.onBackupFolderPicked
 import com.iannox.kibo.settings.plainCard
 import com.iannox.kibo.settings.refreshImportedDictionaries
 import com.iannox.kibo.settings.refreshLearnedCount
-import com.iannox.kibo.settings.refreshSetupCard
+import com.iannox.kibo.settings.refreshSetup
 import com.iannox.kibo.settings.reloadDictionaries
 import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
@@ -138,6 +139,7 @@ class SettingsActivity : Activity() {
         private set
     internal val changeables = Changeables(this)
     private lateinit var setupCard: LinearLayout
+    private lateinit var versionSign: TextView
 
     internal val keyboardPreviews = ArrayList<KeyboardPreviewView>()
     // Rows that restate a saved setting, which a dialog, the preview or the keyboard may change.
@@ -247,7 +249,7 @@ class SettingsActivity : Activity() {
     /** The home page: its header and what lists the pages, which come below it as they are opened. */
     private fun createPages() = column {
         setPadding(dp(16), dp(12), dp(16), dp(16))
-        addTitle(this)
+        versionSign = addTitle(this)
         setupCard = column { layoutParams = fullWidth().apply { bottomMargin = dp(12) } }
         addView(setupCard)
         refreshSetupCard()
@@ -367,7 +369,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun refreshSetupCard() = refreshSetupCard(setupCard)
+    private fun refreshSetupCard() = refreshSetup(setupCard, versionSign)
 
     /** Any file: managers give the types Kibo reads all sorts of names, and some of them none. */
     internal fun openFile(request: Int, vararg types: String = arrayOf("*/*")) = pickFile(

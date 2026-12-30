@@ -1035,7 +1035,7 @@
     <string name="leave_stay">Resta</string>
     <string name="leave">Esci</string>
     <string name="import_settings">Importa impostazioni</string>
-    <string name="kibo_active">✓ \u0020Kibo è la tua tastiera attiva</string>
+    <string name="kibo_active">✓ \u0020Attiva · %1$s</string>
     <string name="get_started">Per iniziare</string>
     <string name="enable_kibo">Attiva Kibo</string>
     <string name="enable_kibo_desc">Accendila nell\'elenco delle tastiere di sistema</string>

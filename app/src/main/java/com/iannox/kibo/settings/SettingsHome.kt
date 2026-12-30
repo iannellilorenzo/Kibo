@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.ui.MEDIUM_FONT
@@ -21,6 +22,7 @@ import com.iannox.kibo.ui.cardTitle
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.rippleBackground
@@ -37,20 +39,23 @@ import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
 import com.iannox.kibo.ui.wrapped
 
-internal fun SettingsActivity.addTitle(container: LinearLayout) {
+/** Returns the sign with the version, which tells too whether Kibo is in use. */
+internal fun SettingsActivity.addTitle(container: LinearLayout): TextView {
     val accent = uiColor(R.color.key_enter_bg)
+    val sign = textView("", 12f, Typeface.DEFAULT_BOLD, accent) {
+        background = roundedBox(withAlpha(accent, 0x26), 12)
+        setPadding(dp(12), dp(5), dp(12), dp(5))
+    }
     container.addView(row {
         setPadding(dp(4), dp(12), dp(4), 0)
         addView(textView("Kibo", 36f, Typeface.create("sans-serif", Typeface.NORMAL)) { layoutParams = stretched() })
-        addView(textView("v${resolveVersionName()}", 12f, Typeface.DEFAULT_BOLD, accent) {
-            background = roundedBox(withAlpha(accent, 0x26), 12)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-        })
+        addView(sign)
     })
     container.addView(textView(getString(R.string.tagline), 14f) {
         alpha = 0.7f
         setPadding(dp(4), dp(2), dp(4), dp(16))
     })
+    return sign
 }
 
 private fun SettingsActivity.resolveVersionName(): String =
@@ -58,20 +63,18 @@ private fun SettingsActivity.resolveVersionName(): String =
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     }.orEmpty()
 
-/** The steps that make Kibo the keyboard in use, and a line that says so once they are done. */
-internal fun SettingsActivity.refreshSetupCard(card: LinearLayout) {
+/** The steps that make Kibo the keyboard in use, until the [sign] can say that it is. */
+internal fun SettingsActivity.refreshSetup(card: LinearLayout, sign: TextView) {
     val imm = getSystemService(InputMethodManager::class.java)
     val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
     val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         ?.startsWith("$packageName/") == true
+    val inUse = enabled && selected
+    val version = "v${resolveVersionName()}"
+    sign.text = if (inUse) getString(R.string.kibo_active, version) else version
+    card.isVisible = !inUse
     card.removeAllViews()
-    if (enabled && selected) {
-        val accent = uiColor(R.color.key_enter_bg)
-        card.background = roundedBox(withAlpha(accent, 0x1F), 20)
-        card.setPadding(dp(16), dp(12), dp(16), dp(12))
-        card.addView(textView(getString(R.string.kibo_active), 14f, Typeface.DEFAULT_BOLD, accent))
-        return
-    }
+    if (inUse) return
     card.background = roundedBox(uiColor(R.color.key_bg), 24)
     card.setPadding(dp(18), dp(16), dp(18), dp(10))
     card.addView(cardTitle(getString(R.string.get_started)), wrapped().apply { bottomMargin = dp(4) })

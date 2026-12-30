@@ -994,13 +994,14 @@
     <string name="stickers_all_here">Questi sticker c\'erano già tutti</string>
     <string name="import_failed">Importazione non riuscita</string>
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
-    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, i tuoi font, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
+    <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, i tuoi font, gli sticker, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
     <string name="also_include">Includi anche</string>
     <string name="backup_clips">Elementi fissati</string>
     <string name="backup_pictures">Foto dei temi e le tue icone</string>
     <string name="backup_fonts">I tuoi font</string>
     <string name="backup_fonts_left_out">Senza %s: il file peserebbe troppo</string>
+    <string name="backup_stickers_left_out">Troppo pesanti per questo file: salvali dalla pagina Sticker</string>
     <string name="backup_part_size">%1$s (%2$s)</string>
     <string name="backup_size">In tutto circa %s</string>
     <string name="backup_size_and_clips">In tutto circa %s, più gli elementi fissati che scegli dopo</string>
@@ -1748,6 +1749,14 @@
     <plurals name="fonts_count">
         <item quantity="one">%d font</item>
         <item quantity="other">%d font</item>
+    </plurals>
+    <plurals name="stickers_count">
+        <item quantity="one">%d sticker</item>
+        <item quantity="other">%d sticker</item>
+    </plurals>
+    <plurals name="templates_count">
+        <item quantity="one">%d modello</item>
+        <item quantity="other">%d modelli</item>
     </plurals>
     <plurals name="pinned_clips_count">
         <item quantity="one">%d elemento fissato</item>

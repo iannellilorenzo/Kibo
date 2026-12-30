@@ -88,6 +88,9 @@ object LearnedVocabulary {
         return saved[LearnedWords.KEY_WORDS]?.let { LearnedWords.mergeWords(context, it) } ?: 0
     }
 
+    /** How many learned words there are in what another phone [saved]. */
+    internal fun count(saved: Map<String, String>): Int = saved[LearnedWords.KEY_WORDS]?.let { LearnedWords.wordsIn(it).size } ?: 0
+
     /** Rebuilds the engine, which still holds the boosts of forgotten words. */
     fun applyToEngine(context: Context, onComplete: (() -> Unit)? = null) =
         KiboDictionaryLoader.reloadAllAsync(context, onComplete)

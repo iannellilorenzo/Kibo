@@ -10,6 +10,7 @@ import com.iannox.kibo.keyboard.CustomLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.orNull
@@ -35,10 +36,11 @@ object SettingsBackup {
         LEARNED(R.string.learned_removed_held_words, "learned"),
         CLIPS(R.string.backup_clips, "clips"),
         PICTURES(R.string.backup_pictures, "pictures"),
-        FONTS(R.string.backup_fonts, "fonts")
+        FONTS(R.string.backup_fonts, "fonts"),
+        STICKERS(R.string.page_stickers, "stickers")
     }
 
-    /** What a file brought in, by kind. */
+    /** What a file has or brought in, by kind. */
     data class Result(
         val settings: Int,
         val personalWords: Int = 0,
@@ -46,8 +48,15 @@ object SettingsBackup {
         val learnedWords: Int = 0,
         val clips: Int = 0,
         val pictures: Int = 0,
-        val fonts: Int = 0
+        val fonts: Int = 0,
+        val stickers: Int = 0,
+        val templates: Int = 0,
+        /** For which there was no room. */
+        val templatesLeftOut: Int = 0
     )
+
+    /** What a file has: each part with how many characters it takes, and how many things there are in it. */
+    class Contents(val sizes: Map<Part, Int>, val counts: Result)
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
@@ -60,7 +69,9 @@ object SettingsBackup {
     }
 
     /** How many characters [part] takes in a file, 0 if there is nothing of it. Not for the main thread. */
-    fun sizeOf(context: Context, part: Part): Int = when (val content = contentOf(context, part)) {
+    fun sizeOf(context: Context, part: Part): Int = sizeOf(contentOf(context, part))
+
+    private fun sizeOf(content: Any?): Int = when (content) {
         is JSONObject -> if (content.length() == 0) 0 else content.toString(2).length
         is JSONArray -> if (content.length() == 0) 0 else content.toString(2).length
         else -> 0
@@ -74,6 +85,7 @@ object SettingsBackup {
         Part.CLIPS -> ClipBackup.export(context)
         Part.PICTURES -> PicturesBackup.export(context)
         Part.FONTS -> FontsBackup.export(context)
+        Part.STICKERS -> StickersBackup.export(context)
     }
 
     private fun settings(context: Context): JSONObject {
@@ -110,7 +122,7 @@ object SettingsBackup {
     /**
      * Applies the [parts] wanted of a file from [export], or returns null if it is not one. Settings the file leaves out
      * were at their default when exported, so they are reset too; personal words, dictionaries,
-     * learned words, clips, pictures and fonts are added to the ones already here.
+     * learned words, clips, pictures, fonts and stickers are added to the ones already here.
      */
     fun import(
         context: Context,
@@ -118,6 +130,7 @@ object SettingsBackup {
         dictionaries: DictionaryEngine = KrustBridge,
         learning: LearningEngine = KrustBridge,
         parts: Set<Part> = Part.entries.toSet(),
+        keepSticker: (ByteArray) -> String? = { Stickers.restore(context, it) },
         isPicture: (ByteArray) -> Boolean = PicturesBackup::isPicture
     ): Result? {
         val root = parseRoot(json) ?: return null
@@ -128,6 +141,8 @@ object SettingsBackup {
             ?.let { PicturesBackup.import(context, it, OwnThemes.photosIn(themes), isPicture) } ?: 0
         val fonts = root.optJSONArray(Part.FONTS.key)?.takeIf { Part.FONTS in parts }
             ?.let { FontsBackup.import(it) { number, font -> orNull { KeyFonts.restore(context, number, font) } == true } } ?: 0
+        // After the fonts, which the templates are written in.
+        val stickers = root.optJSONObject(Part.STICKERS.key)?.takeIf { Part.STICKERS in parts }?.let { StickersBackup.import(context, it, keepSticker) }
         val editor = KiboPrefs.prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -147,22 +162,40 @@ object SettingsBackup {
             if (Part.LEARNED in parts) LearnedVocabulary.merge(context, parseLearned(root), learning) else 0,
             root.optJSONObject(Part.CLIPS.key)?.takeIf { Part.CLIPS in parts }?.let { ClipBackup.import(context, it) } ?: 0,
             pictures,
-            fonts
+            fonts,
+            stickers = stickers?.added ?: 0,
+            templates = stickers?.templates?.added ?: 0,
+            templatesLeftOut = stickers?.templates?.leftOut ?: 0
         )
     }
 
     /** What a file from [export] has, or null if it is not one. */
-    fun partsOf(json: String): List<Part>? {
+    fun contentsOf(json: String): Contents? {
         val root = parseRoot(json) ?: return null
-        return Part.entries.filter { part ->
+        val learned = parseLearned(root)
+        val stickers = root.optJSONObject(Part.STICKERS.key)
+        val counts = Result(
+            settings = parseValues(root.getJSONObject(Part.SETTINGS.key)).values.count { it != null },
+            personalWords = parsePersonalWords(root).size,
+            dictionaries = root.optJSONArray(Part.DICTIONARIES.key)?.length() ?: 0,
+            learnedWords = LearnedVocabulary.count(learned),
+            clips = root.optJSONObject(Part.CLIPS.key)?.let(ClipBackup::count) ?: 0,
+            pictures = root.optJSONObject(Part.PICTURES.key)?.let(PicturesBackup::count) ?: 0,
+            fonts = root.optJSONArray(Part.FONTS.key)?.length() ?: 0,
+            stickers = stickers?.optInt(StickersBackup.STICKERS) ?: 0,
+            templates = stickers?.optInt(StickersBackup.TEMPLATES) ?: 0
+        )
+        val parts = Part.entries.filter { part ->
             when (part) {
                 Part.SETTINGS -> true
-                Part.PERSONAL_WORDS -> parsePersonalWords(root).isNotEmpty()
-                Part.DICTIONARIES -> (root.optJSONArray(Part.DICTIONARIES.key)?.length() ?: 0) > 0
-                Part.LEARNED -> parseLearned(root).isNotEmpty()
-                Part.CLIPS, Part.PICTURES, Part.FONTS -> root.has(part.key)
+                Part.PERSONAL_WORDS -> counts.personalWords > 0
+                Part.DICTIONARIES -> counts.dictionaries > 0
+                // Those removed or held are no learned words, but come along.
+                Part.LEARNED -> learned.isNotEmpty()
+                Part.CLIPS, Part.PICTURES, Part.FONTS, Part.STICKERS -> root.has(part.key)
             }
         }
+        return Contents(parts.associateWith { sizeOf(root.opt(it.key)) }, counts)
     }
 
     private fun parseRoot(json: String): JSONObject? {

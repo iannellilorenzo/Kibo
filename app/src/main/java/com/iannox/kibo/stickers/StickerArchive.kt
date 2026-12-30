@@ -109,7 +109,7 @@ internal object StickerArchive {
 
     /**
      * All of them, or a pack of one [folder]: that does not tell when and how much each is used. Also the [templates]
-     * the user wants, by their ids, maybe not [withPhotos] of theirs.
+     * the user wants, by their ids, maybe not [withPhotos] of theirs. Returns how many stickers and templates it wrote.
      */
     fun write(
         context: Context,
@@ -119,7 +119,7 @@ internal object StickerArchive {
         withSounds: Boolean = true,
         templates: List<String> = emptyList(),
         withPhotos: Boolean = true
-    ) = ZipOutputStream(output).use { zip ->
+    ): Pair<Int, Int> = ZipOutputStream(output).use { zip ->
         val now = System.currentTimeMillis()
         val files = if (folder == null) Stickers.files(context) else Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
         zip.putIndex(index(context, files.map { it.name }, folder, withWords))
@@ -135,18 +135,20 @@ internal object StickerArchive {
                 sound.inputStream().use { it.copyTo(zip) }
             }
         }
-        for ((n, id) in templates.withIndex()) {
+        val templatesWritten = templates.withIndex().count { (n, id) ->
             // One made only of photos has nothing left without them.
-            val template = StickerTemplates.kept(context, id, withPhotos)?.takeUnless { it.isEmpty } ?: continue
+            val template = StickerTemplates.kept(context, id, withPhotos)?.takeUnless { it.isEmpty } ?: return@count false
             zip.putTemplate(n, template)
+            true
         }
+        files.size to templatesWritten
     }
 
     // The last ones made come first, also where they are added one by one.
     private fun exportedTemplates(context: Context) =
         if (StickerSettings.BACKUP_TEMPLATES.get(context)) StickerTemplates.all(context).asReversed() else emptyList()
 
-    /** All of them, with what the user wants of the templates. */
+    /** All of them, with what the user wants of the templates. Returns how many stickers and templates that was. */
     fun writeAll(context: Context, output: OutputStream) =
         write(context, output, templates = exportedTemplates(context), withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context))
 

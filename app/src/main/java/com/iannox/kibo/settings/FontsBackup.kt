@@ -10,8 +10,8 @@ import org.json.JSONArray
 internal object FontsBackup {
     private const val NUMBER = "number"
 
-    // All of the backup is in the memory at once, a few times over.
-    private const val MAX_BYTES = 16 * 1024 * 1024L
+    // All of the backup is in the memory at once, a few times over: more so behind a password.
+    private const val MAX_BYTES = 10 * 1024 * 1024L
 
     /** The small ones first, for as many as possible to have room. */
     private fun withRoom(context: Context): Set<Int> {

@@ -1,0 +1,39 @@
+package com.iannox.kibo.settings
+
+import android.content.Context
+import com.iannox.kibo.stickers.StickerArchive
+import com.iannox.kibo.ui.orNull
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.Base64
+import org.json.JSONObject
+
+/** The stickers in the backup of the settings: the ZIP of a [StickerArchive], with how many it has for who opens the backup. */
+internal object StickersBackup {
+    const val STICKERS = "stickers"
+    const val TEMPLATES = "templates"
+    private const val ZIP = "zip"
+
+    // All of the backup is in the memory at once, a few times over: the backup of the stickers alone is not.
+    private const val MAX_BYTES = 12 * 1024 * 1024
+
+    private class Limited : ByteArrayOutputStream() {
+        override fun write(from: ByteArray, at: Int, length: Int) {
+            if (count + length > MAX_BYTES) throw IOException("Too many stickers")
+            super.write(from, at, length)
+        }
+    }
+
+    /** Null if there are none, or too many. */
+    fun export(context: Context): JSONObject? {
+        val zip = Limited()
+        val (stickers, templates) = orNull { StickerArchive.writeAll(context, zip) } ?: return null
+        if (stickers + templates == 0) return null
+        return JSONObject().put(STICKERS, stickers).put(TEMPLATES, templates).put(ZIP, Base64.getEncoder().encodeToString(zip.toByteArray()))
+    }
+
+    /** Adds those that are not here yet; [keep] is that of [StickerArchive.read]. Null for a broken one. */
+    fun import(context: Context, saved: JSONObject, keep: (ByteArray) -> String?): StickerArchive.Result? = orNull {
+        StickerArchive.read(context, Base64.getDecoder().decode(saved.getString(ZIP)).inputStream(), keep = keep)
+    }
+}

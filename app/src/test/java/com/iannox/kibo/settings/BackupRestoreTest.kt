@@ -27,6 +27,8 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.settings.SettingsBackup.Part
+import com.iannox.kibo.stickers.StickerWords
+import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeSettings
@@ -35,9 +37,9 @@ import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.words.ImportedDictionaries
 import com.iannox.kibo.words.Languages
 import com.iannox.kibo.words.PersonalWords
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.io.ByteArrayOutputStream
 import java.io.RandomAccessFile
 import java.util.Base64
 import org.json.JSONObject
@@ -98,7 +100,9 @@ class BackupRestoreTest {
 
     private fun export() = SettingsBackup.export(context, Part.entries.toSet())
 
-    private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning) { "bad" !in String(it) }
+    private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning, keepSticker = ::keepSticker) { "bad" !in String(it) }
+
+    private fun keepSticker(bytes: ByteArray) = "came${bytes.size}.webp".also { File(Stickers.folder(context), it).writeBytes(bytes) }
 
     private fun locked(backup: String, key: BackupLock.Key) = ByteArrayOutputStream().also { BackupLock.lock(backup, key).writeTo(it) }.toString()
 
@@ -162,8 +166,8 @@ class BackupRestoreTest {
         picture("own_icons/22.png", "a bad one")
         ScreenSettings.setOwnIcon(context, 21)
         val backup = export()
-        assertTrue(Part.PICTURES in SettingsBackup.partsOf(backup)!!)
-        assertFalse(Part.PICTURES in SettingsBackup.partsOf(SettingsBackup.export(context, emptySet()))!!)
+        assertTrue(Part.PICTURES in SettingsBackup.contentsOf(backup)!!.sizes)
+        assertFalse(Part.PICTURES in SettingsBackup.contentsOf(SettingsBackup.export(context, emptySet()))!!.sizes)
 
         newPhone()
         picture("own_icons/20.png", "already here")
@@ -202,7 +206,7 @@ class BackupRestoreTest {
         File(folder, "200/name").writeText("Mine")
         File(folder, "201/name").writeText("Moving")
         val backup = export()
-        assertTrue(Part.FONTS in SettingsBackup.partsOf(backup)!!)
+        assertTrue(Part.FONTS in SettingsBackup.contentsOf(backup)!!.sizes)
 
         val fonts = JSONObject(backup).getJSONArray(Part.FONTS.key)
         val kept = HashMap<Int, FontReader.Family>()
@@ -233,6 +237,45 @@ class BackupRestoreTest {
         PersonalWords.addOrUpdate(context, "Kibo")
         val told = Part.entries.sumOf { SettingsBackup.sizeOf(context, it) }
         assertEquals(export().length.toDouble(), told.toDouble(), 500.0)
+    }
+
+    @Test
+    fun stickersComeAlongIfWanted() {
+        File(Stickers.folder(context), "a.webp").writeText("a cat")
+        File(Stickers.folder(context), "b.webp").writeText("a small dog")
+        StickerWords.set(context, mapOf("a.webp" to listOf("miao")))
+        assertFalse(Part.STICKERS in SettingsBackup.contentsOf(SettingsBackup.export(context, DEFAULT_BACKUP_CHOICES))!!.sizes)
+        val backup = export()
+
+        newPhone()
+        File(Stickers.folder(context), "here.webp").writeText("a small dog")
+        assertEquals("the other one was here", 1, import(backup)!!.stickers)
+        val cat = Stickers.files(context).single { it.readText() == "a cat" }
+        assertEquals(listOf("miao"), StickerWords.of(context, cat.name))
+        assertEquals(0, import(backup)!!.stickers)
+        val broken = JSONObject(backup).apply { getJSONObject(Part.STICKERS.key).put("zip", "?") }.toString()
+        assertEquals("the rest comes in", 0, import(broken)!!.stickers)
+    }
+
+    @Test
+    fun stickersTooLargeStayOut() {
+        assertEquals(0, SettingsBackup.sizeOf(context, Part.STICKERS))
+        RandomAccessFile(File(Stickers.folder(context), "a.webp"), "rw").use { it.setLength(17L * 1024 * 1024) }
+        assertNull(StickersBackup.export(context))
+    }
+
+    @Test
+    fun aFileTellsWhatIsInIt() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        PersonalWords.addOrUpdate(context, "Kibo")
+        importDictionary("mine.txt", "ciao".toByteArray())
+        learn("ciao", "sole")
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/22.png", "another")
+        File(Stickers.folder(context), "a.webp").writeText("a cat")
+        val contents = SettingsBackup.contentsOf(export())!!
+        assertEquals(SettingsBackup.Result(1, 1, 1, 2, pictures = 2, stickers = 1), contents.counts)
+        assertEquals(SettingsBackup.sizeOf(context, Part.PICTURES), contents.sizes[Part.PICTURES])
     }
 
     @Test
@@ -279,9 +322,9 @@ class BackupRestoreTest {
         PersonalWords.addOrUpdate(context, "Kibo")
         learn("ciao")
         val backup = export()
-        assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.partsOf(backup))
-        assertEquals(listOf(Part.SETTINGS), SettingsBackup.partsOf(SettingsBackup.export(context, emptySet())))
-        assertNull(SettingsBackup.partsOf("{}"))
+        assertEquals(listOf(Part.SETTINGS, Part.PERSONAL_WORDS, Part.LEARNED), SettingsBackup.contentsOf(backup)!!.sizes.keys.toList())
+        assertEquals(listOf(Part.SETTINGS), SettingsBackup.contentsOf(SettingsBackup.export(context, emptySet()))!!.sizes.keys.toList())
+        assertNull(SettingsBackup.contentsOf("{}"))
 
         newPhone()
         KeyboardSettings.KEY_GAP_DP.set(context, 4)

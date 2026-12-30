@@ -26,7 +26,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
         add(tapRow(R.string.auto_backup_restore, { getString(R.string.auto_backup_restore_desc) }) { askCopyToRestore() }),
         add(tapRow(R.string.auto_backup_folder, ::autoBackupFolder) { pickBackupFolder() }),
         add(tapRow(R.string.auto_backup_content, ::autoBackupContent) {
-            askWhatToInclude(AutoBackup.choices(this), R.string.set) { AutoBackup.setChoices(this, it) }
+            askWhatToInclude(AUTO_BACKUP_CHOICES, AutoBackup.choices(this), R.string.set) { AutoBackup.setChoices(this, it) }
         }),
         add(choiceSection(
             R.string.auto_backup_every, R.string.auto_backup_every_desc, BackupSettings.AUTO_BACKUP_DAYS,
@@ -53,7 +53,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
 private fun SettingsActivity.startAutoBackup() {
     showSettingsAsStored()
     val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
-    askWhatToInclude(AutoBackup.choices(this), if (isLocked) R.string.enter_next else R.string.auto_backup_pick) { choices ->
+    askWhatToInclude(AUTO_BACKUP_CHOICES, AutoBackup.choices(this), if (isLocked) R.string.enter_next else R.string.auto_backup_pick) { choices ->
         AutoBackup.setChoices(this, choices)
         if (isLocked) askAutoBackupPassword(R.string.auto_backup_pick, ::pickBackupFolder) else {
             AutoBackup.setKey(this, null)

@@ -65,6 +65,8 @@ internal object PicturesBackup {
         return photos + icons
     }
 
+    fun count(pictures: JSONObject): Int = entries(pictures, PHOTOS).size + entries(pictures, ICONS).size
+
     private fun entries(pictures: JSONObject, key: String): List<Pair<Long, JSONObject>> {
         val array = pictures.optJSONArray(key) ?: return emptyList()
         return (0 until array.length()).mapNotNull(array::optJSONObject).map { it.optLong(NUMBER) to it }.filter { (number, _) -> number > 0 }

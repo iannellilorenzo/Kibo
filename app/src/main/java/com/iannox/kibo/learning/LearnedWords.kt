@@ -109,10 +109,12 @@ object LearnedWords {
         }
     }
 
+    /** What [mergeWords] would take of what another phone [saved]. */
+    fun wordsIn(saved: String): Map<String, LearnedWord> = parseWords(saved).filterKeys(::isWordSpelling)
+
     /** Adds the words another phone [saved]. Returns how many of them are known now. */
     fun mergeWords(context: Context, saved: String): Int {
-        val incoming = parseWords(saved).filterKeys(::isWordSpelling)
-            .mapValues { it.value.copy(freq = it.value.freq.coerceIn(LearnedWord.NEW_FREQ, LearnedWord.MAX_FREQ)) }
+        val incoming = wordsIn(saved).mapValues { it.value.copy(freq = it.value.freq.coerceIn(LearnedWord.NEW_FREQ, LearnedWord.MAX_FREQ)) }
         synchronized(KiboPrefs) {
             val merged = mergeOlder(words(context), incoming, MAX_WORDS) { here, there ->
                 LearnedWord(maxOf(here.freq, there.freq), here.languages + there.languages)

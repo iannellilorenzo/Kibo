@@ -46,6 +46,8 @@ internal object ClipBackup {
         return ClipboardHistory.restore(context, clips, pictures)
     }
 
+    fun count(saved: JSONObject): Int = objects(saved, "items").size
+
     private fun objects(saved: JSONObject, key: String): List<JSONObject> =
         saved.optJSONArray(key)?.let { all -> (0 until all.length()).mapNotNull(all::optJSONObject) }.orEmpty()
 

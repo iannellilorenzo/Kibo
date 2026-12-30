@@ -8,6 +8,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.settings.SettingsBackup.Part
+import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.inBackground
@@ -59,19 +60,37 @@ internal fun SettingsActivity.importSettingsFrom(uri: Uri) = inBackground({
 }
 
 /** Only some of it may be wanted: the words of a phone, but not how it looked. */
-private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ backup?.let(SettingsBackup::partsOf) }) { parts ->
-    if (backup == null || parts == null) {
+private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ backup?.let(SettingsBackup::contentsOf) }) { contents ->
+    if (backup == null || contents == null) {
         return@inBackground showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
     }
-    val wanted = parts.toMutableSet()
+    val wanted = contents.sizes.keys.toMutableSet()
+    val boxes = partBoxes(contents.sizes.keys, wanted)
+    for ((part, box) in boxes) {
+        val size = Formatter.formatShortFileSize(this, contents.sizes.getValue(part).toLong())
+        box.text = getString(R.string.backup_part_size, getString(part.title), (countsOf(contents.counts, part) + size).joinToString(", "))
+    }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.import_what))
-        .setMultiChoiceItems(parts.map { getString(it.title) }.toTypedArray(), BooleanArray(parts.size) { true }) { _, i, isWanted ->
-            if (isWanted) wanted += parts[i] else wanted -= parts[i]
-        }
+        .setView(listOfBoxes(boxes.values))
         .setPositiveButton(getString(R.string.import_now)) { _, _ -> if (wanted.isNotEmpty()) importSettings(backup, wanted) }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
+}
+
+/** What there is of a [part], in words: nothing for none, but for the settings. */
+private fun SettingsActivity.countsOf(result: SettingsBackup.Result, part: Part): List<String> {
+    val counts = when (part) {
+        Part.SETTINGS -> return listOf(resources.getQuantityString(R.plurals.settings_count, result.settings, result.settings))
+        Part.PERSONAL_WORDS -> listOf(R.plurals.personal_words_count to result.personalWords)
+        Part.DICTIONARIES -> listOf(R.plurals.dictionaries_count to result.dictionaries)
+        Part.LEARNED -> listOf(R.plurals.learned_words_count to result.learnedWords)
+        Part.CLIPS -> listOf(R.plurals.pinned_clips_count to result.clips)
+        Part.PICTURES -> listOf(R.plurals.pictures_count to result.pictures)
+        Part.FONTS -> listOf(R.plurals.fonts_count to result.fonts)
+        Part.STICKERS -> listOf(R.plurals.stickers_count to result.stickers, R.plurals.templates_count to result.templates)
+    }
+    return counts.filter { (_, n) -> n > 0 }.map { (id, n) -> resources.getQuantityString(id, n, n) }
 }
 
 private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) = inBackground({
@@ -91,18 +110,12 @@ private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) =
         showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
         return@inBackground
     }
-    val brought = buildList {
-        fun count(id: Int, n: Int) = add(resources.getQuantityString(id, n, n))
-        if (Part.SETTINGS in wanted) count(R.plurals.settings_count, result.settings)
-        if (result.personalWords > 0) count(R.plurals.personal_words_count, result.personalWords)
-        if (result.dictionaries > 0) count(R.plurals.dictionaries_count, result.dictionaries)
-        if (result.learnedWords > 0) count(R.plurals.learned_words_count, result.learnedWords)
-        if (result.clips > 0) count(R.plurals.pinned_clips_count, result.clips)
-        if (result.pictures > 0) count(R.plurals.pictures_count, result.pictures)
-        if (result.fonts > 0) count(R.plurals.fonts_count, result.fonts)
-    }
-    val done = if (brought.isEmpty()) getString(R.string.import_all_here) else getString(R.string.imported_summary, brought.joinToString(", "))
-    startAgain(done, canGoBack = Part.SETTINGS in wanted)
+    val brought = Part.entries.filter { it in wanted }.flatMap { countsOf(result, it) }
+    val done = listOfNotNull(
+        if (brought.isNotEmpty()) getString(R.string.imported_summary, brought.joinToString(", ")) else null,
+        if (result.templatesLeftOut > 0) getString(R.string.templates_left_out, StickerTemplates.MAX) else null
+    ).ifEmpty { listOf(getString(R.string.import_all_here)) }
+    startAgain(done.joinToString(". "), canGoBack = Part.SETTINGS in wanted)
 }
 
 /** Every row was built from the old values. The notice of what was [done] offers the settings of before, if it [canGoBack] to them. */

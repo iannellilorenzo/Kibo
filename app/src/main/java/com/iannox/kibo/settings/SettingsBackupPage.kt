@@ -3,6 +3,8 @@ package com.iannox.kibo.settings
 import android.app.AlertDialog
 import android.net.Uri
 import android.text.format.Formatter
+import android.view.View
+import android.widget.CheckBox
 import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
@@ -12,6 +14,7 @@ import com.iannox.kibo.SettingsActivity.Companion.REQ_IMPORT_SETTINGS
 import com.iannox.kibo.clipboard.ClipboardHistory
 import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.settings.SettingsBackup.Part
+import com.iannox.kibo.stickers.StickerArchive
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.checkBox
 import com.iannox.kibo.ui.column
@@ -30,6 +33,9 @@ internal val DEFAULT_BACKUP_CHOICES = setOf(Part.PERSONAL_WORDS, Part.DICTIONARI
 
 // Stored by their place: a new one goes last.
 private val BACKUP_CHOICES = Part.entries - Part.SETTINGS
+
+/** What the automatic backup asks about: the stickers have copies of their own there. */
+internal val AUTO_BACKUP_CHOICES = BACKUP_CHOICES - Part.STICKERS
 
 internal fun storedBackupChoices(choices: Set<Part>) = BACKUP_CHOICES.joinToString("") { if (it in choices) "1" else "0" }
 
@@ -67,9 +73,9 @@ private fun SettingsActivity.createBackupSection() = titledSection(
 private fun SettingsActivity.askWhatToExport() {
     // Those chosen the last time are the ones to go again.
     val hasClips = ClipboardHistory.entries(this).any { it.pinned && it.inBackup }
-    val choices = if (hasClips) DEFAULT_BACKUP_CHOICES + Part.CLIPS else DEFAULT_BACKUP_CHOICES
+    val choices = DEFAULT_BACKUP_CHOICES + listOfNotNull(Part.STICKERS, Part.CLIPS.takeIf { hasClips })
     val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
-    askWhatToInclude(choices, if (isLocked) R.string.enter_next else R.string.choose_file) {
+    askWhatToInclude(BACKUP_CHOICES, choices, if (isLocked) R.string.enter_next else R.string.choose_file) {
         backupChoices = it
         fun chooseFile() = createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
         if (isLocked) askNewPassword(R.string.choose_file) { password ->
@@ -79,10 +85,10 @@ private fun SettingsActivity.askWhatToExport() {
     }
 }
 
-/** Asks what goes with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after. */
-internal fun SettingsActivity.askWhatToInclude(choices: Set<Part>, confirm: Int, onChosen: (Set<Part>) -> Unit) {
+/** Asks which of [all] go with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after. */
+internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Part>, confirm: Int, onChosen: (Set<Part>) -> Unit) {
     val pinned = ClipboardHistory.entries(this).filter { it.pinned }
-    val parts = if (pinned.isEmpty()) BACKUP_CHOICES - Part.CLIPS else BACKUP_CHOICES
+    val parts = if (pinned.isEmpty()) all - Part.CLIPS else all
     val chosen = choices.toMutableSet()
     val total = rowSubtitle(getString(R.string.backup_size_counting))
     var sizes: Map<Part, Int>? = null
@@ -92,42 +98,54 @@ internal fun SettingsActivity.askWhatToInclude(choices: Set<Part>, confirm: Int,
         val size = sizeInFile((chosen - Part.CLIPS + Part.SETTINGS).sumOf { counted.getValue(it) })
         total.text = getString(if (hasClips()) R.string.backup_size_and_clips else R.string.backup_size, size)
     }
-    val boxes = parts.associateWith { part ->
-        checkBox(getString(part.title)).apply {
-            maxLines = 4
-            isChecked = part in chosen
-            setOnClickListener {
-                if (isChecked) chosen += part else chosen -= part
-                showTotal()
-            }
-        }
-    }
+    val boxes = partBoxes(parts, chosen, ::showTotal)
     // Which clips go is asked later.
-    inBackground({ (Part.entries - Part.CLIPS).associateWith { SettingsBackup.sizeOf(this, it) } to FontsBackup.withoutRoom(this) }) { found ->
+    inBackground({
+        val counted = (parts - Part.CLIPS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it) }
+        val hasStickersLeftOut = counted[Part.STICKERS] == 0 && StickerArchive.state(this) != null
+        Triple(counted, FontsBackup.withoutRoom(this), hasStickersLeftOut)
+    }) { found ->
         // Without them the choice can still be made.
-        val (counted, leftOut) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
+        val (counted, fontsLeftOut, hasStickersLeftOut) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
         sizes = counted
         for ((part, box) in boxes - Part.CLIPS) {
             val size = counted.getValue(part)
             if (size > 0) box.text = getString(R.string.backup_part_size, getString(part.title), sizeInFile(size))
-            if (part == Part.FONTS && leftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, leftOut.joinToString(", ")))
+            if (part == Part.FONTS && fontsLeftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, fontsLeftOut.joinToString(", ")))
+            if (part == Part.STICKERS && hasStickersLeftOut) box.append("\n" + getString(R.string.backup_stickers_left_out))
         }
         showTotal()
     }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.also_include))
-        .setView(ScrollView(this).apply {
-            addView(column {
-                setPadding(dp(20), dp(8), dp(20), 0)
-                for (box in boxes.values) addView(box, fullWidth())
-                addView(total.apply { setPadding(0, dp(12), 0, 0) })
-            })
-        })
+        .setView(listOfBoxes(boxes.values, total.apply { setPadding(0, dp(12), 0, 0) }))
         .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
             if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen) } else onChosen(chosen)
         }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
+}
+
+/** A box for each of [parts], which keeps [chosen] up to date and tells [onChange]. */
+internal fun SettingsActivity.partBoxes(parts: Collection<Part>, chosen: MutableSet<Part>, onChange: () -> Unit = {}): Map<Part, CheckBox> =
+    parts.associateWith { part ->
+        checkBox(getString(part.title)).apply {
+            maxLines = 4
+            isChecked = part in chosen
+            setOnClickListener {
+                if (isChecked) chosen += part else chosen -= part
+                onChange()
+            }
+        }
+    }
+
+/** For a dialog, with what may go [below]. */
+internal fun SettingsActivity.listOfBoxes(boxes: Collection<CheckBox>, below: View? = null) = ScrollView(this).apply {
+    addView(column {
+        setPadding(dp(20), dp(8), dp(20), 0)
+        for (box in boxes) addView(box, fullWidth())
+        below?.let(::addView)
+    })
 }
 
 /** A locked file writes four characters for every three. */

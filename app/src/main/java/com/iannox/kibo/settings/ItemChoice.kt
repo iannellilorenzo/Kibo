@@ -29,18 +29,27 @@ internal class ItemChoice private constructor(
     private val settings: () -> Map<String, Any?>,
     /** What there is of the other parts. */
     private val items: (Part) -> List<BackupItem>,
-    private val describe: (Changeable, Any?) -> String?
+    private val describe: (Changeable, Any?) -> String?,
+    /** What was left out the last time. */
+    private val before: Map<Part, Set<String>> = emptyMap()
 ) {
-    private val outOf = HashMap<Part, MutableSet<String>>()
+    private val outOf = before.mapValuesTo(HashMap()) { (_, ids) -> ids.toMutableSet() }
+    /** What there still is of the parts something was left out of [before]. */
+    private var here = emptyMap<Part, Set<String>>()
     /** How many templates go under one id. */
     private var templates = 1
 
     /** What stays out of each part, as [SettingsBackup] wants it. */
     val leftOut: Map<Part, Set<String>> get() = outOf.mapValues { (_, ids) -> ids.toSet() }
 
+    /** Finds out what of [before] is still there to be left out, but for the stickers: see [StickerBackupChoice.isInFolders]. Not for the main thread. */
+    fun lookAround() {
+        here = (before.keys - Part.STICKERS).associateWith { part -> if (part == Part.SETTINGS) settings().keys else items(part).mapTo(HashSet()) { it.id } }
+    }
+
     /** How many things of a [part] the user left out, in words; null for none. Only [among] those that would come. */
     fun leftOutText(part: Part, among: (String) -> Boolean = { true }): String? {
-        val n = outOf[part].orEmpty().filter(among).sumOf { if (it == StickersBackup.TEMPLATES_ID) templates else 1 }
+        val n = outOf[part].orEmpty().filter { here[part]?.contains(it) != false && among(it) }.sumOf { if (it == StickersBackup.TEMPLATES_ID) templates else 1 }
         return if (n == 0) null else activity.resources.getQuantityString(R.plurals.import_left_out, n, n)
     }
 
@@ -157,10 +166,10 @@ internal class ItemChoice private constructor(
             activity, { SettingsBackup.changesIn(activity, backup) }, { SettingsBackup.newIn(activity, backup, it) }, { setting, value -> setting.describeChange(value) }
         )
 
-        /** Of all a new backup may have, but for the stickers in the folders [without]. */
-        fun toExport(activity: SettingsActivity, without: () -> Set<Int>) = ItemChoice(
+        /** Of all a new backup may have, but for the stickers in the folders [without]. Starts from what was left out [before]. */
+        fun toExport(activity: SettingsActivity, before: Map<Part, Set<String>> = emptyMap(), without: () -> Set<Int>) = ItemChoice(
             activity, { SettingsBackup.changedHere(activity) }, { SettingsBackup.itemsHere(activity, it, without()) },
-            { setting, _ -> if (setting.isChanged()) setting.describe() else null }
+            { setting, _ -> if (setting.isChanged()) setting.describe() else null }, before
         )
 
         private const val PICTURES_PER_ROW = 4

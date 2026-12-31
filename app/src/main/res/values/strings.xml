@@ -1019,7 +1019,6 @@
     <string name="keyboard_preview">Keyboard preview. Tap a letter to pick its corner character, or the toolbar to customize it.</string>
     <string name="backup_desc">Save theme, key style, layouts, toolbar, typing settings and the list of apps in incognito to a file, or load them on another phone. You choose whether your dictionaries, the photos of your themes, your own icons and fonts, the stickers, the words Kibo learned and pinned clips come along, clip by clip; the rest of the clipboard and recorded swipes always stay out.</string>
     <string name="export_settings">Export settings</string>
-    <string name="also_include">Also include</string>
     <string name="backup_clips">Pinned clips</string>
     <string name="backup_pictures">Theme photos and your own icons</string>
     <string name="backup_fonts">Your own fonts</string>
@@ -1069,6 +1068,7 @@
     <string name="auto_backup_content">What it contains</string>
     <string name="auto_backup_only_settings">Only the settings</string>
     <string name="auto_backup_settings_and">Settings, %s</string>
+    <string name="auto_backup_but_some">%1$s, without what you left out</string>
     <string name="auto_backup_every">How often</string>
     <string name="auto_backup_every_desc">At the first time you close the keyboard once it is due</string>
     <string name="auto_backup_day">Day</string>
@@ -1095,8 +1095,11 @@
     <string name="import_all_here">Everything in it was already here</string>
     <string name="auto_backup_stickers">Also the stickers</string>
     <string name="auto_backup_stickers_desc">With their folders, words and sounds, in a ZIP file of their own. The password does not lock it</string>
-    <string name="auto_backup_sticker_folders">Sticker folders</string>
-    <string name="auto_backup_sticker_folders_all">All the stickers are in it</string>
+    <string name="auto_backup_which_stickers">Which stickers</string>
+    <string name="auto_backup_stickers_all">All the stickers are in it</string>
+    <string name="auto_backup_stickers_but_some">All but some you left out</string>
+    <string name="auto_backup_stickers_and_some">%1$s, and some others</string>
+    <string name="auto_backup_stickers_one_by_one">One by one</string>
     <string name="auto_backup_sticker_folders_without">All but: %1$s</string>
     <string name="auto_backup_sticker_copies">Copies of the stickers</string>
     <string name="auto_backup_sticker_copies_desc">Each takes as much space as all your stickers</string>

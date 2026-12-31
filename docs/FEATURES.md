@@ -215,4 +215,4 @@ tells how large it will be before you save it, and lets you leave out any single
 or whole folders of them. It also tells what is in it and how much of that is new
 before you bring it back. A tap lists it all: which settings would change and how, the words, the pictures, the stickers. Leave out
 any you don't want, one by one.
-Backups can also make themselves, in a folder you choose, with all of your stickers or only some folders of them. Kibo works with TalkBack, and its own interface is in English and Italian.
+Backups can also make themselves, in a folder you choose, without whatever you leave out once, down to a single word or sticker. Kibo works with TalkBack, and its own interface is in English and Italian.

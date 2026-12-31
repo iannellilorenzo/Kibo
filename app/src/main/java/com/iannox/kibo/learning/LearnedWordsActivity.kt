@@ -19,6 +19,8 @@ import android.widget.TextView
 import com.iannox.kibo.KrustBridge
 import com.iannox.kibo.R
 import com.iannox.kibo.learning.WordRow.Tab
+import com.iannox.kibo.settings.AutoBackup
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.MEDIUM_FONT
 import com.iannox.kibo.ui.ScreenTheme
@@ -417,6 +419,7 @@ internal class LearnedWordsActivity : Activity(), WordRowView.Actions {
         val message = resources.getQuantityString(R.plurals.forget_all_message, rows.size, rows.size)
         confirm(R.string.forget_all_title, message, R.string.forget_all) {
             LearnedVocabulary.forgetAll(this)
+            AutoBackup.leaveOut(this, AutoBackup.leftOut(this) - Part.LEARNED)
             engineStale = true
         }
     }

@@ -8,10 +8,12 @@ import com.iannox.kibo.settings.AutoBackup.Result
 import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.Stickers
+import com.iannox.kibo.words.PersonalWords
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.time.LocalDateTime
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -196,6 +198,34 @@ class AutoBackupTest {
         assertEquals(Result.SAVED, save())
         assertTrue("the password" in folder.files.values.last())
         for (own in listOf("auto_backup_", "personalWords")) assertFalse(own, own in folder.files.values.last().replace("auto_backup_copies", ""))
+    }
+
+    @Test
+    fun whatIsLeftOutStaysOutOfEveryCopy() {
+        BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
+        for (word in listOf("Pippo", "Pluto")) PersonalWords.addOrUpdate(context, word)
+        KeyboardSettings.KEY_GAP_DP.set(context, 1)
+        sticker("a.webp", "first")
+        sticker("b.webp", "second")
+        AutoBackup.leaveOut(context, mapOf(
+            Part.PERSONAL_WORDS to setOf(PersonalWords.idOf(PersonalWords.list(context).first { it.word == "Pippo" })), Part.SETTINGS to setOf(KeyboardSettings.KEY_GAP_DP.key),
+            Part.STICKERS to setOf("a.webp"), Part.FONTS to emptySet()
+        ))
+        assertEquals("nothing is left out of the fonts", setOf(Part.PERSONAL_WORDS, Part.SETTINGS, Part.STICKERS), AutoBackup.leftOut(context).keys)
+        save()
+        val backup = folder.files.entries.last { BackupKind.SETTINGS.madeAt(it.key) != null }.value
+        assertTrue("Pluto" in backup)
+        assertFalse("Pippo" in backup)
+        assertEquals("told to be left as it is", KeyboardSettings.KEY_GAP_DP.key, JSONObject(backup).getJSONArray("leftOut").join("").trim('"'))
+        PersonalWords.addOrUpdate(context, "Pippo", setOf("IT"), "pp")
+        save()
+        assertFalse("changed, and still left out", "Pippo" in folder.files.entries.last { BackupKind.SETTINGS.madeAt(it.key) != null }.value)
+        assertTrue("b.webp" in stickerCopies().last())
+        assertFalse("a.webp" in stickerCopies().last())
+        val copies = stickerCopies().size
+        sticker("a.webp", "changed")
+        save()
+        assertEquals("nothing of what goes in it", copies, stickerCopies().size)
     }
 
     /** Written by a Kibo that had no pictures to choose. */

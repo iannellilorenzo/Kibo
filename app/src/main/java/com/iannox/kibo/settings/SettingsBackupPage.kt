@@ -79,7 +79,7 @@ private fun SettingsActivity.askWhatToExport() {
     val hasClips = ClipboardHistory.entries(this).any { it.pinned && it.inBackup }
     val choices = DEFAULT_BACKUP_CHOICES + listOfNotNull(Part.STICKERS, Part.CLIPS.takeIf { hasClips })
     val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
-    askWhatToInclude(BACKUP_CHOICES, choices, if (isLocked) R.string.enter_next else R.string.choose_file, oneByOne = true) { chosen, leftOut ->
+    askWhatToInclude(R.string.export_what, BACKUP_CHOICES, choices, if (isLocked) R.string.enter_next else R.string.choose_file) { chosen, leftOut ->
         backupChoices = chosen
         backupLeftOut = leftOut
         fun chooseFile() = createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
@@ -92,10 +92,11 @@ private fun SettingsActivity.askWhatToExport() {
 
 /**
  * Asks which of [all] go with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after.
- * With [oneByOne] also which things of each part stay out, which [onChosen] gets as [SettingsBackup.export] wants them.
+ * Also which things of each part stay out, starting from [leftOut]: [onChosen] gets them as [SettingsBackup.export] wants them.
  */
 internal fun SettingsActivity.askWhatToInclude(
-    all: List<Part>, choices: Set<Part>, confirm: Int, oneByOne: Boolean = false, onChosen: (Set<Part>, Map<Part, Set<String>>) -> Unit
+    title: Int, all: List<Part>, choices: Set<Part>, confirm: Int, leftOut: Map<Part, Set<String>> = emptyMap(),
+    onChosen: (Set<Part>, Map<Part, Set<String>>) -> Unit
 ) {
     val pinned = ClipboardHistory.entries(this).filter { it.pinned }
     val parts = if (pinned.isEmpty()) all - Part.CLIPS else all
@@ -105,7 +106,7 @@ internal fun SettingsActivity.askWhatToInclude(
     var fontsLeftOut = emptyList<String>()
     lateinit var boxes: Map<Part, CheckBox>
     lateinit var stickers: StickerBackupChoice
-    val itemChoice = ItemChoice.toExport(this) { stickers.foldersLeftOut }
+    val itemChoice = ItemChoice.toExport(this, leftOut) { stickers.foldersLeftOut }
     val settings = rowTitle(getString(Part.SETTINGS.title))
     val buttons = HashMap<Part, View>()
     fun hasClips() = Part.CLIPS in chosen && pinned.isNotEmpty()
@@ -139,15 +140,16 @@ internal fun SettingsActivity.askWhatToInclude(
     }
     fun rowOf(part: Part, name: View): View {
         // Which clips go is asked later.
-        if (!oneByOne || part == Part.CLIPS) return name
+        if (part == Part.CLIPS) return name
         return withButton(name, R.string.export_choose, R.string.export_choose_desc, part) {
             // The stickers are counted one by one, as they are.
             itemChoice.show(part, onClose = { if (part != Part.STICKERS) count(part) }, onChange = ::showSizes)
         }.also { row -> buttons[part] = row.getChildAt(1).apply { isVisible = false } }
     }
     inBackground({
-        val counted = (parts - Part.CLIPS - Part.STICKERS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it) }
-        Triple(counted, FontsBackup.withoutRoom(this), if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
+        itemChoice.lookAround()
+        val counted = (parts - Part.CLIPS - Part.STICKERS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it, leftOut[it].orEmpty()) }
+        Triple(counted, FontsBackup.withoutRoom(this, leftOut[Part.FONTS].orEmpty()), if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
     }) { found ->
         // Without them the choice can still be made.
         val (counted, fonts, ofStickers) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
@@ -156,12 +158,12 @@ internal fun SettingsActivity.askWhatToInclude(
         if (ofStickers != null) stickers.show(ofStickers) { sizeInFile(StickersBackup.charactersOf(it)) }
         showSizes()
     }
-    val choicesInOrder: List<View> = listOfNotNull(if (oneByOne) rowOf(Part.SETTINGS, settings) else null) +
+    val choicesInOrder: List<View> = listOf(rowOf(Part.SETTINGS, settings)) +
         boxes.flatMap { (part, box) -> listOfNotNull(rowOf(part, box), stickers.view.takeIf { part == Part.STICKERS }) }
     AlertDialog.Builder(this)
-        .setTitle(getString(if (oneByOne) R.string.export_what else R.string.also_include))
+        .setTitle(getString(title))
         .setView(listOfBoxes(choicesInOrder, total.apply { setPadding(0, dp(12), 0, 0) }))
-        .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
+        .setPositiveButton(getString(if (Part.CLIPS in parts) R.string.enter_next else confirm)) { _, _ ->
             if (Part.STICKERS in chosen) stickers.store()
             if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen, itemChoice.leftOut) } else onChosen(chosen, itemChoice.leftOut)
         }

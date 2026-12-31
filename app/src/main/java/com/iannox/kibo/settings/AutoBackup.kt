@@ -6,17 +6,21 @@ import android.net.Uri
 import android.os.UserManager
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerArchive
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.ui.offMainThread
 import com.iannox.kibo.ui.orNull
+import com.iannox.kibo.words.PersonalWords
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Backups Kibo makes by itself in a folder of the user's, as the keyboard closes and one is due: with no timer
@@ -27,6 +31,7 @@ internal object AutoBackup {
 
     private const val KEY_FOLDER = "auto_backup_folder"
     private const val KEY_CHOICES = "auto_backup_choices"
+    private const val KEY_LEFT_OUT = "auto_backup_left_out"
     private const val KEY_LOCK = "auto_backup_key"
     private const val KEY_COPIES = "auto_backup_made"
     private const val KEY_PRINT = "auto_backup_print"
@@ -47,6 +52,25 @@ internal object AutoBackup {
 
     fun setChoices(context: Context, choices: Set<Part>) =
         KiboPrefs.prefs(context).edit().putString(KEY_CHOICES, storedBackupChoices(choices)).apply()
+
+    /** What stays out of each part, as [SettingsBackup.export] wants it; of the stickers, out of the copies of their own. */
+    fun leftOut(context: Context): Map<Part, Set<String>> = orNull {
+        val saved = JSONObject(KiboPrefs.prefs(context).getString(KEY_LEFT_OUT, null) ?: return emptyMap())
+        Part.entries.filter { saved.has(it.name) }.associateWith { part ->
+            val array = saved.getJSONArray(part.name)
+            val ids = (0 until array.length()).mapTo(HashSet(), array::getString)
+            if (part == Part.PERSONAL_WORDS) PersonalWords.list(context).filter { it.word in ids }.mapTo(HashSet(), PersonalWords::idOf) else ids
+        }
+    }.orEmpty()
+
+    fun leaveOut(context: Context, leftOut: Map<Part, Set<String>>) {
+        val saved = JSONObject()
+        for ((part, ids) in leftOut) if (ids.isNotEmpty()) {
+            // The word alone: with another shortcut or language it would be back in.
+            saved.put(part.name, JSONArray(if (part == Part.PERSONAL_WORDS) ids.map { it.substringBefore(SEP) } else ids))
+        }
+        KiboPrefs.prefs(context).edit().putString(KEY_LEFT_OUT, saved.toString()).apply()
+    }
 
     /** Null for none. On the phone it guards nothing that is not there to read anyway: it is for the files. */
     fun setKey(context: Context, key: BackupLock.Key?) = KiboPrefs.prefs(context).edit().putString(KEY_LOCK, key?.stored()).apply()
@@ -143,7 +167,7 @@ internal object AutoBackup {
 
     private fun saveSettings(context: Context, folder: BackupFolder, now: Long): Result {
         val key = key(context)
-        val backup = SettingsBackup.export(context, choices(context))
+        val backup = SettingsBackup.export(context, choices(context), leftOut(context))
         return keep(context, folder, now, BackupKind.SETTINGS, BackupSettings.AUTO_BACKUP_COPIES.get(context), printOf(backup + key?.stored())) {
             if (key == null) it.write(backup.toByteArray()) else BackupLock.lock(backup, key).writeTo(it)
         }
@@ -152,10 +176,12 @@ internal object AutoBackup {
     private fun saveStickers(context: Context, folder: BackupFolder, now: Long): Result {
         if (!BackupSettings.AUTO_BACKUP_STICKERS.get(context)) return Result.NOTHING_NEW
         val without = StickerFolders.leftOutOf(context, StickerFolders.Backup.AUTOMATIC)
+        val leftOut = leftOut(context)[Part.STICKERS].orEmpty()
+        val withTemplates = StickersBackup.TEMPLATES_ID !in leftOut
         // Once all are gone, a copy with none would only push out those that had them.
-        val state = StickerArchive.state(context, without) ?: return Result.NOTHING_NEW
+        val state = StickerArchive.state(context, without, leftOut, withTemplates) ?: return Result.NOTHING_NEW
         return keep(context, folder, now, BackupKind.STICKERS, BackupSettings.AUTO_BACKUP_STICKER_COPIES.get(context), printOf(state)) {
-            StickerArchive.writeAll(context, it, without)
+            StickerArchive.writeAll(context, it, without, leftOut, withTemplates)
         }
     }
 

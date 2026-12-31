@@ -41,8 +41,12 @@ internal class StickerBackupChoice(
     /** In characters of the file. */
     val size get() = if (isTooLarge) 0 else StickersBackup.charactersOf(bytes)
 
-    /** Whether the [sticker], or what goes by that id, is in none of the folders left out. */
-    fun isInFolders(sticker: String) = found?.groups.orEmpty().none { it.folder in leftOut && sticker in it.sizes }
+    /** Whether the [sticker], or what goes by that id, is still there and in none of the folders left out. */
+    fun isInFolders(sticker: String): Boolean {
+        val sizes = found ?: return false
+        if (sticker == StickersBackup.TEMPLATES_ID) return sizes.templates > 0
+        return sizes.groups.any { it.folder !in leftOut && sticker in it.sizes }
+    }
 
     /** [sizeText] says how much some bytes take. */
     fun show(sizes: StickersBackup.Sizes, sizeText: (Long) -> String) {

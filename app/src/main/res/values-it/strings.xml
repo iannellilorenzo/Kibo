@@ -1018,7 +1018,6 @@
     <string name="keyboard_preview">Anteprima della tastiera. Tocca una lettera per scegliere il carattere nell\'angolo, o la barra per personalizzarla.</string>
     <string name="backup_desc">Salva in un file tema, stile dei tasti, layout, barra degli strumenti, impostazioni di scrittura ed elenco delle app in incognito, o caricali su un altro telefono. Scegli tu se includere i dizionari, le foto dei temi, le tue icone, i tuoi font, gli sticker, le parole che Kibo ha imparato e gli elementi fissati, uno per uno; il resto degli appunti e gli swipe registrati restano sempre fuori.</string>
     <string name="export_settings">Esporta impostazioni</string>
-    <string name="also_include">Includi anche</string>
     <string name="backup_clips">Elementi fissati</string>
     <string name="backup_pictures">Foto dei temi e le tue icone</string>
     <string name="backup_fonts">I tuoi font</string>
@@ -1068,6 +1067,7 @@
     <string name="auto_backup_content">Cosa contiene</string>
     <string name="auto_backup_only_settings">Solo le impostazioni</string>
     <string name="auto_backup_settings_and">Impostazioni, %s</string>
+    <string name="auto_backup_but_some">%1$s, senza quello che hai escluso</string>
     <string name="auto_backup_every">Ogni quanto</string>
     <string name="auto_backup_every_desc">La prima volta che chiudi la tastiera quando è il momento</string>
     <string name="auto_backup_day">Giorno</string>
@@ -1094,8 +1094,11 @@
     <string name="import_all_here">Era già tutto qui</string>
     <string name="auto_backup_stickers">Anche gli sticker</string>
     <string name="auto_backup_stickers_desc">Con raccolte, parole e suoni, in un file ZIP a parte. La password non lo protegge</string>
-    <string name="auto_backup_sticker_folders">Cartelle di sticker</string>
-    <string name="auto_backup_sticker_folders_all">Ci sono tutti gli sticker</string>
+    <string name="auto_backup_which_stickers">Quali sticker</string>
+    <string name="auto_backup_stickers_all">Ci sono tutti gli sticker</string>
+    <string name="auto_backup_stickers_but_some">Tutti tranne alcuni che hai escluso</string>
+    <string name="auto_backup_stickers_and_some">%1$s, e alcuni altri</string>
+    <string name="auto_backup_stickers_one_by_one">Uno per uno</string>
     <string name="auto_backup_sticker_folders_without">Tutte tranne: %1$s</string>
     <string name="auto_backup_sticker_copies">Copie degli sticker</string>
     <string name="auto_backup_sticker_copies_desc">Ognuna occupa quanto tutti i tuoi sticker</string>

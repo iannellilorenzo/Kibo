@@ -202,10 +202,10 @@ internal object StickerArchive {
      * Another text whenever [writeAll] has something else to write, but for when and how much each is used: that
      * changes with every one sent. Null if there is nothing.
      */
-    fun state(context: Context, without: Set<Int> = emptySet()): String? {
+    fun state(context: Context, without: Set<Int> = emptySet(), leftOut: Set<String> = emptySet(), withTemplates: Boolean = true): String? {
         val places = StickerFolders.places(context)
-        val files = Stickers.files(context).filter { isIn(it, places, without) }.sortedBy { it.name }
-        val templates = exportedTemplates(context)
+        val files = Stickers.files(context).filter { it.name !in leftOut && isIn(it, places, without) }.sortedBy { it.name }
+        val templates = if (withTemplates) exportedTemplates(context) else emptyList()
         if (files.isEmpty() && templates.isEmpty()) return null
         val captions = StickerCaptions.all(context)
         val stickers = files.map {

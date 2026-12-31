@@ -7,14 +7,18 @@ import android.text.format.Formatter
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerSettings
+import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.orNull
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.titledSection
+import java.io.File
 
 /** The rows of [AutoBackup]. */
 internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
@@ -29,9 +33,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
         add(tapRow(R.string.auto_backup_now, ::autoBackupState, ::backUpNow)),
         add(tapRow(R.string.auto_backup_restore, { getString(R.string.auto_backup_restore_desc) }) { askCopyToRestore() }),
         add(tapRow(R.string.auto_backup_folder, ::autoBackupFolder) { pickBackupFolder() }),
-        add(tapRow(R.string.auto_backup_content, ::autoBackupContent) {
-            askWhatToInclude(AUTO_BACKUP_CHOICES, AutoBackup.choices(this), R.string.set) { choices, _ -> AutoBackup.setChoices(this, choices) }
-        }),
+        add(tapRow(R.string.auto_backup_content, ::autoBackupContent) { askAutoBackupContent(R.string.set) {} }),
         add(choiceSection(
             R.string.auto_backup_every, R.string.auto_backup_every_desc, BackupSettings.AUTO_BACKUP_DAYS,
             1 to R.string.auto_backup_day, 7 to R.string.auto_backup_week, 30 to R.string.auto_backup_month
@@ -40,9 +42,7 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
             R.string.auto_backup_copies, BackupSettings.AUTO_BACKUP_COPIES, listOf(3, 5, 10).map { it to it.toString() }
         ))),
         add(switchRow(R.string.auto_backup_stickers, R.string.auto_backup_stickers_desc, BackupSettings.AUTO_BACKUP_STICKERS) { rows.refresh() }),
-        addOfStickers(tapRow(R.string.auto_backup_sticker_folders, ::autoBackupStickerFolders, ::askStickerFolders)) {
-            StickerFolders.all(this).isNotEmpty() || StickerFolders.leftOutOf(this, StickerFolders.Backup.AUTOMATIC).isNotEmpty()
-        },
+        addOfStickers(tapRow(R.string.auto_backup_which_stickers, ::autoBackupStickers, ::askStickers)),
         addOfStickers(switchRow(R.string.backup_templates, R.string.backup_templates_desc, StickerSettings.BACKUP_TEMPLATES) { rows.refresh() }),
         addOfStickers(switchRow(R.string.backup_template_photos, R.string.backup_template_photos_desc, StickerSettings.BACKUP_TEMPLATE_PHOTOS)) {
             StickerSettings.BACKUP_TEMPLATES.get(this)
@@ -56,33 +56,54 @@ internal fun SettingsActivity.createAutoBackupRows(): Array<View> {
     return all
 }
 
-private fun SettingsActivity.autoBackupStickerFolders(): String {
-    val leftOut = StickerFolders.leftOutOf(this, StickerFolders.Backup.AUTOMATIC)
-    if (leftOut.isEmpty()) return getString(R.string.auto_backup_sticker_folders_all)
-    val names = leftOut.map { StickerFolders.find(this, it)?.emoji ?: getString(R.string.backup_stickers_no_folder) }
-    return getString(R.string.auto_backup_sticker_folders_without, names.joinToString(", "))
+private fun SettingsActivity.autoBackupStickers(): String {
+    val folders = StickerFolders.leftOutOf(this, StickerFolders.Backup.AUTOMATIC)
+        .map { StickerFolders.find(this, it)?.emoji ?: getString(R.string.backup_stickers_no_folder) }
+    val hasSingles = AutoBackup.leftOut(this)[Part.STICKERS].orEmpty()
+        .any { it == StickersBackup.TEMPLATES_ID || File(Stickers.folder(this), it).exists() }
+    if (folders.isEmpty()) return getString(if (hasSingles) R.string.auto_backup_stickers_but_some else R.string.auto_backup_stickers_all)
+    val without = getString(R.string.auto_backup_sticker_folders_without, folders.joinToString(", "))
+    return if (hasSingles) getString(R.string.auto_backup_stickers_and_some, without) else without
 }
 
-private fun SettingsActivity.askStickerFolders() = inBackground({ StickersBackup.sizes(this) }) { sizes ->
-    if (sizes == null || sizes.groups.isEmpty()) return@inBackground showNotice(getString(R.string.no_stickers_yet))
-    val choice = StickerBackupChoice(this, StickerFolders.Backup.AUTOMATIC)
-    choice.show(sizes) { Formatter.formatShortFileSize(this, it) }
-    // All in one place, there is nothing to tell apart.
-    if (choice.view.childCount == 0) return@inBackground showNotice(getString(R.string.auto_backup_sticker_folders_all))
-    AlertDialog.Builder(this)
-        .setTitle(getString(R.string.auto_backup_sticker_folders))
-        .setView(listOfBoxes(listOf(choice.view.apply { setPadding(0, 0, 0, 0) })))
-        .setPositiveButton(getString(R.string.set)) { _, _ -> choice.store() }
-        .setNegativeButton(getString(R.string.cancel), null)
-        .showStyled()
+private fun SettingsActivity.askStickers() {
+    val name = rowTitle("")
+    lateinit var folders: StickerBackupChoice
+    val singles = ItemChoice.toExport(this, AutoBackup.leftOut(this)) { folders.foldersLeftOut }
+    fun tell() {
+        name.text = singles.leftOutText(Part.STICKERS, folders::isInFolders) ?: getString(R.string.auto_backup_stickers_one_by_one)
+    }
+    folders = StickerBackupChoice(this, StickerFolders.Backup.AUTOMATIC, onChange = ::tell)
+    inBackground({ StickersBackup.sizes(this) }) { sizes ->
+        if (sizes == null || sizes.groups.isEmpty()) return@inBackground showNotice(getString(R.string.no_stickers_yet))
+        folders.show(sizes) { Formatter.formatShortFileSize(this, it) }
+        tell()
+        val oneByOne = withButton(name, R.string.export_choose, R.string.export_choose_desc, Part.STICKERS) { singles.show(Part.STICKERS, onChange = ::tell) }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.auto_backup_which_stickers))
+            .setView(listOfBoxes(listOf(folders.view.apply { setPadding(0, 0, 0, 0) }, oneByOne)))
+            .setPositiveButton(getString(R.string.set)) { _, _ ->
+                AutoBackup.leaveOut(this, singles.leftOut)
+                folders.store()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
+    }
 }
+
+/** Asks what the backups carry, and keeps the answer for those to come. */
+private fun SettingsActivity.askAutoBackupContent(confirm: Int, onSet: () -> Unit) =
+    askWhatToInclude(R.string.auto_backup_content, AUTO_BACKUP_CHOICES, AutoBackup.choices(this), confirm, AutoBackup.leftOut(this)) { choices, leftOut ->
+        AutoBackup.setChoices(this, choices)
+        AutoBackup.leaveOut(this, leftOut)
+        onSet()
+    }
 
 /** The switch goes back by itself, and is on once all that has to be asked was answered. */
 private fun SettingsActivity.startAutoBackup() {
     showSettingsAsStored()
     val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
-    askWhatToInclude(AUTO_BACKUP_CHOICES, AutoBackup.choices(this), if (isLocked) R.string.enter_next else R.string.auto_backup_pick) { choices, _ ->
-        AutoBackup.setChoices(this, choices)
+    askAutoBackupContent(if (isLocked) R.string.enter_next else R.string.auto_backup_pick) {
         if (isLocked) askAutoBackupPassword(R.string.auto_backup_pick, ::pickBackupFolder) else {
             AutoBackup.setKey(this, null)
             pickBackupFolder()
@@ -147,6 +168,9 @@ private fun SettingsActivity.autoBackupFolder(): String {
 }
 
 private fun SettingsActivity.autoBackupContent(): String {
-    val also = AutoBackup.choices(this).joinToString(", ") { getString(it.title) }
-    return if (also.isEmpty()) getString(R.string.auto_backup_only_settings) else getString(R.string.auto_backup_settings_and, also)
+    val choices = AutoBackup.choices(this)
+    val also = choices.joinToString(", ") { getString(it.title) }
+    val content = if (also.isEmpty()) getString(R.string.auto_backup_only_settings) else getString(R.string.auto_backup_settings_and, also)
+    val isWhole = AutoBackup.leftOut(this).none { (part, ids) -> ids.isNotEmpty() && (part == Part.SETTINGS || part in choices) }
+    return if (isWhole) content else getString(R.string.auto_backup_but_some, content)
 }

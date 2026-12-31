@@ -14,6 +14,7 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.themes.KeyboardPalette
+import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.GlowBackdrop
@@ -24,6 +25,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.shrinkToFit
@@ -31,6 +33,7 @@ import com.iannox.kibo.ui.styledBox
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
+import com.iannox.kibo.ui.toggleRow
 import com.iannox.kibo.ui.uiColor
 
 /** The colors a [UiStyle] is shown with. */
@@ -48,39 +51,52 @@ internal fun SettingsActivity.createScreenStyleSection(): View {
             few to getString(R.string.level_low), setting.default to getString(R.string.level_medium), many to getString(R.string.level_high)
         ), onPick = ::recreate))
     }
+    val followsKeys = followsKeyStyle
+    val follow = toggleRow(R.string.screen_style_as_keys, R.string.screen_style_as_keys_desc, materialSwitch(followsKeys) { follows ->
+        // From the one there is, to pick another.
+        ScreenSettings.SCREEN_STYLE.set(this, if (follows) ScreenSettings.SCREEN_STYLE_AS_KEYS else KeyboardSettings.KEY_STYLE.get(this))
+        recreate()
+    })
     return styleSection(
         R.string.screen_style, R.string.screen_style_desc, ScreenSettings.SCREEN_STYLE, { colors }, { BoxLook.ofScreens(this) },
-        clear = levels(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = 70),
-        depth = levels(R.string.style_depth, ScreenSettings.SCREEN_DEPTH_DP, few = 2, many = 5)
+        clear = levels(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = BoxLook.MOST_CLEAR_SCREEN),
+        depth = levels(R.string.style_depth, ScreenSettings.SCREEN_DEPTH_DP, few = 2, many = 5),
+        follow = follow, isFollowing = followsKeys
     ) { recreate() }
 }
 
-internal fun SettingsActivity.createKeyStyleSection(): View {
-    val ofTheme = subsectionSubtitle()
-    fun tellOfTheme() {
-        val theme = OwnThemes.active(this, shownThemeSlot)?.takeIf { it.look != null }
-        ofTheme.isVisible = theme != null
-        if (theme != null) ofTheme.text = getString(R.string.key_style_of_theme, theme.name)
+private val Context.followsKeyStyle get() = ScreenSettings.SCREEN_STYLE.get(this) == ScreenSettings.SCREEN_STYLE_AS_KEYS
+
+internal fun SettingsActivity.createKeyStyleSection(): View = column {
+    addView(styleSection(
+        R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, ::keySampleColors, { BoxLook.ofAllKeys(this@createKeyStyleSection) },
+        clear = sliderRow(R.string.style_clear, R.string.key_style_clear_desc, KeyboardSettings.KEY_CLEAR_PCT, "%", step = 5),
+        depth = sliderRow(R.string.style_depth, R.string.key_style_depth_desc, KeyboardSettings.KEY_DEPTH_DP, "dp")
+    ) { if (followsKeyStyle) recreate() })
+    addView(noteOfTheme(R.string.key_style_of_theme) { it.look != null })
+}
+
+/** Says with [text] that the theme on show [has its own][hasOwn] of what is set for all the others, while it does. */
+internal fun SettingsActivity.noteOfTheme(text: Int, hasOwn: (OwnTheme) -> Boolean): View {
+    val note = subsectionSubtitle()
+    fun refresh() {
+        val theme = OwnThemes.active(this, shownThemeSlot)?.takeIf(hasOwn)
+        note.isVisible = theme != null
+        if (theme != null) note.text = getString(text, theme.name)
     }
-    tellOfTheme()
-    settingRowRefreshers += ::tellOfTheme
+    refresh()
+    settingRowRefreshers += ::refresh
     // Turning to the other of two themes changes no setting.
-    themeDependentRefreshers += ::tellOfTheme
-    return column {
-        addView(styleSection(
-            R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, ::keySampleColors, { BoxLook.ofAllKeys(this@createKeyStyleSection) },
-            clear = sliderRow(R.string.style_clear, R.string.key_style_clear_desc, KeyboardSettings.KEY_CLEAR_PCT, "%", step = 5),
-            depth = sliderRow(R.string.style_depth, R.string.key_style_depth_desc, KeyboardSettings.KEY_DEPTH_DP, "dp")
-        ))
-        addView(ofTheme)
-    }
+    themeDependentRefreshers += ::refresh
+    return note
 }
 
 /** With how strong the style is under it, for those it counts for: how [clear] the glass, how much [depth] thick boxes have. */
 private fun SettingsActivity.styleSection(
-    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, look: () -> BoxLook, clear: View, depth: View, onPick: () -> Unit = {}
+    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, look: () -> BoxLook, clear: View, depth: View,
+    follow: View? = null, isFollowing: Boolean = false, onPick: () -> Unit
 ): View {
-    val content = column()
+    val content = column { if (follow != null) setPadding(0, dp(8), 0, 0) }
     fun pick(style: Int) {
         setting.set(this, style)
         onPick()
@@ -94,14 +110,15 @@ private fun SettingsActivity.styleSection(
         drawn = current to shown
         content.removeAllViews()
         styleCells(current, shown) { pick(it.ordinal) }.forEach(content::addView)
-        pages.setShown(clear, current.style == UiStyle.GLASS)
-        pages.setShown(depth, current.style.isThick)
+        pages.setShown(content, !isFollowing)
+        pages.setShown(clear, !isFollowing && current.style == UiStyle.GLASS)
+        pages.setShown(depth, !isFollowing && current.style.isThick)
     }
     show()
     settingRowRefreshers += ::show
-    changeables.add(setting, getString(title), { getString(UiStyle.entries[it].title) }, ::pick)
+    changeables.add(setting, getString(title), { getString(UiStyle.entries.getOrNull(it)?.title ?: R.string.screen_style_as_keys) }, ::pick)
     for (row in listOf(clear, depth)) row.setPadding(0, dp(12), 0, 0)
-    return titledSection(title, about, content, clear, depth, topDp = 0)
+    return titledSection(title, about, *listOfNotNull(follow, content, clear, depth).toTypedArray(), topDp = 0)
 }
 
 /** Every style as strong as [look], the one it has picked. */

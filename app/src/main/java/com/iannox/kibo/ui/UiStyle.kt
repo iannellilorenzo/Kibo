@@ -25,6 +25,9 @@ enum class UiStyle(val title: Int) {
 
     /** Whether how far a box is from its shadow counts. */
     val isThick get() = this == RAISED || this == BLOCKS
+
+    /** How round a box of Kibo's screens is, meant to be [radiusDp]: blocks are cut square. The keys have a setting for it. */
+    fun radiusOnScreen(radiusDp: Int) = if (this == BLOCKS) minOf(radiusDp, 6) else radiusDp
 }
 
 /** A [style] as strong as the user wants it. */
@@ -57,14 +60,17 @@ data class BoxLook(
         const val DEPTH_DP = 3
         val DEPTH_RANGE = 1..6
 
+        /** Past it the grey of the descriptions, smaller than letters on keys, is hard to read on the dark. */
+        const val MOST_CLEAR_SCREEN = 70
+
         /** That of Kibo's own screens in one of them, or else that of the keyboard. */
         fun of(context: Context): BoxLook = if (context.isScreen()) ofScreens(context) else ofKeys(context)
 
-        fun ofScreens(context: Context) = BoxLook(
-            UiStyle.entries[ScreenSettings.SCREEN_STYLE.get(context)],
-            ScreenSettings.SCREEN_CLEAR_PCT.get(context),
-            ScreenSettings.SCREEN_DEPTH_DP.get(context)
-        )
+        fun ofScreens(context: Context): BoxLook {
+            val style = UiStyle.entries.getOrNull(ScreenSettings.SCREEN_STYLE.get(context))
+                ?: return ofAllKeys(context).run { copy(clearPct = minOf(clearPct, MOST_CLEAR_SCREEN)) }
+            return BoxLook(style, ScreenSettings.SCREEN_CLEAR_PCT.get(context), ScreenSettings.SCREEN_DEPTH_DP.get(context))
+        }
 
         /** That of a [theme] of the user's, or else the one all themes share. */
         fun ofKeys(context: Context, theme: ThemePick = ThemePick.current(context)): BoxLook {

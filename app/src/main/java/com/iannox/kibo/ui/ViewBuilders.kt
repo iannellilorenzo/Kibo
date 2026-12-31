@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -119,15 +120,33 @@ internal fun oval(color: Int) = GradientDrawable().apply {
 }
 
 /** In the [style][UiStyle] of where it is. One that [floats][isFloating] over other things does not let them through. */
-internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp, isFloating: Boolean = false): GradientDrawable {
-    val top = dp(radiusDp).toFloat()
-    val bottom = dp(bottomRadiusDp).toFloat()
+internal fun Context.roundedBox(
+    color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp, isFloating: Boolean = false, isPressed: Boolean = false
+): GradientDrawable {
+    val top = dp(cornersOf(radiusDp)).toFloat()
+    val bottom = dp(cornersOf(bottomRadiusDp)).toFloat()
     // Neither a thin bar nor a tint has anything to be made of.
     if (maxOf(radiusDp, bottomRadiusDp) < 4 || Color.alpha(color) < 255) return plainBox(color, top, bottom)
     val look = BoxLook.of(this)
     if (!isScreen()) return styledBox(look, color, top, bottom, inkOver(color))
     val fill = if (isSurface(color) && !isFloating) look.surface(color, uiColor(R.color.kb_background)) else color
-    return styledBox(look, fill, top, bottom, uiColor(R.color.key_text))
+    return styledBox(look, fill, top, bottom, uiColor(R.color.key_text), isPressed)
+}
+
+/** How round a box meant to be [radiusDp] is, in the [style][UiStyle] of the screen it is on. */
+internal fun Context.cornersOf(radiusDp: Int): Int = if (isScreen()) BoxLook.ofScreens(this).style.radiusOnScreen(radiusDp) else radiusDp
+
+/** What a number or an icon of Kibo's screens stands on: a circle, or a box in the styles that have one. [color] may be a tint. */
+internal fun View.setBadge(color: Int) {
+    val look = BoxLook.of(context)
+    if (look.style == UiStyle.MATERIAL) {
+        background = oval(color)
+        return
+    }
+    val radius = context.dp(look.style.radiusOnScreen(40)).toFloat()
+    val fill = blend(context.uiColor(R.color.key_bg), opaque(color), Color.alpha(color) / 255f)
+    background = styledBox(look, fill, radius, radius, context.uiColor(R.color.key_text))
+    look.center(this)
 }
 
 internal fun styledBox(look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false): GradientDrawable =
@@ -148,11 +167,17 @@ internal fun Context.rippleBackground(
     radiusDp: Int,
     fill: Int = Color.TRANSPARENT,
     bottomRadiusDp: Int = radiusDp
-) = RippleDrawable(
-    ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)),
-    roundedBox(fill, radiusDp, bottomRadiusDp),
-    plainBox(Color.WHITE, dp(radiusDp).toFloat(), dp(bottomRadiusDp).toFloat())
-)
+): RippleDrawable {
+    val box = roundedBox(fill, radiusDp, bottomRadiusDp)
+    // Thick ones go down, as the keys do.
+    val goesDown = isScreen() && Color.alpha(fill) == 255 && BoxLook.ofScreens(this).style.isThick
+    val content = if (!goesDown) box else StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), roundedBox(fill, radiusDp, bottomRadiusDp, isPressed = true))
+        addState(intArrayOf(), box)
+    }
+    val mask = plainBox(Color.WHITE, dp(cornersOf(radiusDp)).toFloat(), dp(cornersOf(bottomRadiusDp)).toFloat())
+    return RippleDrawable(ColorStateList.valueOf(withAlpha(uiColor(R.color.key_text), 0x1F)), content, mask)
+}
 
 /** Out of where it is, to go elsewhere. */
 internal fun <T : View> T.detached(): T = apply { (parent as? ViewGroup)?.removeView(this) }

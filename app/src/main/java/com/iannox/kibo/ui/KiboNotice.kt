@@ -123,7 +123,7 @@ private class NoticeView(
         }
         return context.textView(glyph, 15f, Typeface.DEFAULT_BOLD, ink) {
             gravity = Gravity.CENTER
-            background = oval(fill)
+            setBadge(fill)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }

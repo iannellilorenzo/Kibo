@@ -75,6 +75,7 @@ import com.iannox.kibo.settings.storedBackupChoices
 import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
 import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.ScreenTheme
@@ -153,6 +154,8 @@ class SettingsActivity : Activity() {
     internal lateinit var pages: SettingsPages
         private set
     internal val changeables = Changeables(this)
+    /** What all on screen was made in. */
+    internal lateinit var screenLook: BoxLook
     private lateinit var setupCard: LinearLayout
     private lateinit var versionSign: TextView
     internal val titleIcon by lazy { ImageView(this) }
@@ -197,6 +200,7 @@ class SettingsActivity : Activity() {
 
         // Hide redundant system ActionBar so the custom Kibo header sits flush at the top
         actionBar?.hide()
+        screenLook = BoxLook.ofScreens(this)
 
         val state = savedInstanceState ?: handedOver
         handedOver = null

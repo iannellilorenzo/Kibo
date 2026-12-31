@@ -1,6 +1,5 @@
 package com.iannox.kibo.settings
 
-import android.content.res.ColorStateList
 import android.net.Uri
 import android.text.InputType
 import android.view.View
@@ -25,6 +24,7 @@ import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.styleTick
 import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.textButton
 import com.iannox.kibo.ui.textView
@@ -109,7 +109,7 @@ internal class PersonalWordsSection(private val activity: SettingsActivity) {
         text = lang
         isChecked = true
         setTextColor(activity.uiColor(R.color.key_text))
-        buttonTintList = ColorStateList.valueOf(activity.uiColor(R.color.key_enter_bg))
+        styleTick()
         // Equal shares keep all five languages on narrow phones.
         layoutParams = stretched()
     }

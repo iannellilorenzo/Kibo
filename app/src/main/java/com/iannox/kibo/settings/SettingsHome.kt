@@ -25,13 +25,13 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.orNull
-import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.searchField
 import com.iannox.kibo.ui.sectionHeading
+import com.iannox.kibo.ui.setBadge
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
@@ -109,7 +109,7 @@ private fun Context.createSetupStep(number: Int, title: Int, subtitle: Int, done
         color = if (done) accent else uiColor(R.color.key_enter_text)
     ) {
         gravity = Gravity.CENTER
-        background = oval(if (done) withAlpha(accent, 0x26) else accent)
+        setBadge(if (done) withAlpha(accent, 0x26) else accent)
         layoutParams = square(dp(30)).apply { marginEnd = dp(14) }
     })
     addView(column {
@@ -183,8 +183,8 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
     addView(ImageView(context).apply {
         setImageResource(section.icon)
         imageTintList = ColorStateList.valueOf(accent)
-        background = oval(withAlpha(accent, 0x26))
         setPadding(dp(9), dp(9), dp(9), dp(9))
+        setBadge(withAlpha(accent, 0x26))
         layoutParams = square(dp(40)).apply { marginEnd = dp(16) }
     })
     addView(column {

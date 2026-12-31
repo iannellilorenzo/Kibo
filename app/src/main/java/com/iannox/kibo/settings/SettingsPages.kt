@@ -12,6 +12,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.FoldingText
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.column
@@ -189,7 +190,11 @@ internal class SettingsPages(private val activity: SettingsActivity, val scroll:
         arrange(made)
         setBackToHome(!home)
         section?.onShown?.invoke()
-        scroll.post { scroll.scrollTo(0, if (home) homeScrollY else 0) }
+        scroll.post {
+            scroll.scrollTo(0, if (home) homeScrollY else 0)
+            // The screens follow how strong the style of the keys is: at each step of its slider it would be too much.
+            if (home && BoxLook.ofScreens(activity) != activity.screenLook) activity.recreate()
+        }
     }
 
     private fun isSearching() = !searchBar.text.isNullOrBlank()

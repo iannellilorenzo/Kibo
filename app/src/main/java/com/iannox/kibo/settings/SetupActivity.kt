@@ -42,6 +42,7 @@ import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.plainPill
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
+import com.iannox.kibo.ui.setBadge
 import com.iannox.kibo.ui.smallButton
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
@@ -69,6 +70,9 @@ internal class SetupActivity : Activity() {
     /** The two that make Kibo the keyboard in use, while they are on screen. */
     private var keyboardSteps: LinearLayout? = null
     private var wasOn = false
+    /** Shows the languages step as it is now, while it is on screen. */
+    private var onDictionaryAdded: (() -> Unit)? = null
+    private lateinit var screenLook: BoxLook
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -78,6 +82,7 @@ internal class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
+        screenLook = BoxLook.ofScreens(this)
         if (savedInstanceState != null) step = Step.entries[savedInstanceState.getInt(STATE_STEP)]
         // Who only sees the steps again may write in the language Kibo came with, and never have picked it.
         else if (isWanted(this)) phoneLanguage(this)?.let { LanguageSettings.startFrom(this, it) }
@@ -211,8 +216,8 @@ internal class SetupActivity : Activity() {
         addView(ImageView(context).apply {
             setImageResource(icon)
             imageTintList = ColorStateList.valueOf(accent)
-            background = oval(withAlpha(accent, 0x26))
             setPadding(dp(9), dp(9), dp(9), dp(9))
+            setBadge(withAlpha(accent, 0x26))
         }, square(dp(40)).apply { marginEnd = dp(16) })
         addView(textView(getString(text), 15f), stretched())
     })
@@ -271,6 +276,8 @@ internal class SetupActivity : Activity() {
                 val own = OwnThemes.active(context, ThemeSlot.current(context))
                 if (own?.look != null) OwnThemes.change(context, own.id) { copy(look = look?.copy(style = style)) }
                 else KeyboardSettings.KEY_STYLE.set(context, style.ordinal)
+                // These screens follow the keys, unless told otherwise.
+                if (BoxLook.ofScreens(context) != screenLook) return@styleCells recreate()
                 preview.refresh()
                 showStyles()
             }.forEach(styles::addView)

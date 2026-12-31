@@ -26,6 +26,7 @@ internal fun SettingsActivity.createAppearanceCard(): SettingsCard {
             addHeading(R.string.section_theme)
             addGroup(themes.view)
             addGroup(createKeyStyleSection())
+            addGroup(createScreenStyleSection())
             addGroup(ThemeTurnsSection(this@createAppearanceCard) { themes.show(null) }.view)
             addGroup(createAppThemesRow())
 

@@ -32,6 +32,7 @@ import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.setTreeEnabled
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.styleTick
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.uiColor
@@ -177,7 +178,7 @@ private fun SettingsActivity.createToolRow(
     addView(CheckBox(context).apply {
         isChecked = item.enabled
         contentDescription = name
-        buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
+        styleTick()
         setOnCheckedChangeListener { _, isChecked ->
             item.enabled = isChecked
             onToggled()

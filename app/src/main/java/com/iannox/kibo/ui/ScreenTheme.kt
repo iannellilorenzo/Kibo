@@ -67,10 +67,31 @@ object ScreenTheme {
             maxLines = MAX_TITLE_LINES
         }
         val isAmoled = ScreenSettings.SETTINGS_AMOLED.get(context)
-        if (!isAmoled && BoxLook.of(context).style == UiStyle.MATERIAL) return
+        val isStyled = BoxLook.of(context).style != UiStyle.MATERIAL
+        if (isStyled && dialog is AlertDialog) {
+            styleButtons(dialog)
+            dialog.listView?.styleMarks()
+        }
+        if (!isAmoled && !isStyled) return
         val shape = context.roundedBox(context.uiColor(R.color.key_bg), 28, isFloating = true)
         if (isAmoled) shape.setStroke(context.dp(1), AMOLED_CONTROL)
         dialog.window?.setBackgroundDrawable(InsetDrawable(shape, context.dp(16)))
+    }
+
+    /** Bare words otherwise, with nothing for a style to show on. */
+    private fun styleButtons(dialog: AlertDialog) = with(dialog.context) {
+        for (which in listOf(AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
+            val button = dialog.getButton(which)?.takeIf { it.isVisible } ?: continue
+            val isMain = which == AlertDialog.BUTTON_POSITIVE
+            val box = rippleBackground(18, uiColor(if (isMain) R.color.key_enter_bg else R.color.key_action_bg))
+            // As tall to the finger as Android has them, but not to the eye: they would be over the edge of the dialog.
+            button.background = InsetDrawable(box, 0, dp(6), 0, dp(6))
+            button.setTextColor(uiColor(if (isMain) R.color.key_enter_text else R.color.key_text))
+            button.stateListAnimator = null
+            button.setPadding(dp(16), dp(8), dp(16), dp(8))
+            BoxLook.of(this).center(button)
+            button.margins { marginStart = dp(8) }
+        }
     }
 }
 

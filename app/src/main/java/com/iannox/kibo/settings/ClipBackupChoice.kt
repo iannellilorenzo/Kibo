@@ -1,11 +1,9 @@
 package com.iannox.kibo.settings
 
 import android.app.AlertDialog
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextUtils
 import android.text.style.StyleSpan
 import android.widget.ImageView
 import android.widget.ScrollView
@@ -26,6 +24,7 @@ import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.styleTick
 import com.iannox.kibo.ui.uiColor
 
 private const val SHOWN_CHARS = 80
@@ -61,7 +60,7 @@ private fun SettingsActivity.createChoices(
 ) = column {
     val all = checkBox(folder?.name ?: getString(R.string.clips_pinned)).apply {
         typeface = Typeface.DEFAULT_BOLD
-        if (folder != null) buttonTintList = ColorStateList.valueOf(folder.color)
+        if (folder != null) styleTick(folder.color)
     }
     fun showAll() {
         all.isChecked = clips.all { it.id in chosen }

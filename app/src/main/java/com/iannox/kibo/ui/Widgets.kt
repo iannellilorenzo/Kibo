@@ -126,7 +126,7 @@ internal fun Context.checkBox(label: CharSequence) = CheckBox(this).apply {
     maxLines = 2
     ellipsize = TextUtils.TruncateAt.END
     setTextColor(uiColor(R.color.key_text))
-    buttonTintList = ColorStateList.valueOf(uiColor(R.color.key_enter_bg))
+    styleTick()
 }
 
 internal fun Context.emptyListLabel(label: String) = textView(label, 13f) {

@@ -6,12 +6,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.widget.CompoundButton
 import android.widget.Switch
+import com.iannox.kibo.R
 
 /**
  * A Material 3 switch drawn by hand: the platform Switch makes itself twice as wide as its
  * thumb, which leaves no room for M3's small off thumb and larger on thumb in a 52x32dp track.
+ * In the other [styles][UiStyle] it is a box that slides in another.
  */
 class MaterialSwitch(
     context: Context,
@@ -28,6 +31,9 @@ class MaterialSwitch(
     // 0 off, 1 on; animated between the two.
     private var position = 0f
     private var animator: ValueAnimator? = null
+
+    // Little of the shadow: most of what is this small would be its own.
+    private val boxes = BoxLook.of(context).takeIf { it.style != UiStyle.MATERIAL }?.let { Boxes(it.copy(depthDp = minOf(it.depthDp, 2))) }
 
     init {
         background = null
@@ -63,6 +69,7 @@ class MaterialSwitch(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (boxes != null) return boxes.draw(canvas)
         val stroke = 2 * density
         val radius = height / 2f
         track.set(stroke / 2, stroke / 2, width - stroke / 2, height - stroke / 2)
@@ -81,6 +88,36 @@ class MaterialSwitch(
         paint.style = Paint.Style.FILL
         paint.color = argb.evaluate(position, outline, onAccent) as Int
         canvas.drawCircle(cx, height / 2f, thumbRadius, paint)
+    }
+
+    private inner class Boxes(private val look: BoxLook) {
+        private val ink = context.uiColor(R.color.key_text)
+        private val radius = context.dp(look.style.radiusOnScreen(16)).toFloat()
+        private val offTrack = box(look.surface(context.uiColor(R.color.key_action_bg), context.uiColor(R.color.kb_background)))
+        private val onTrack = box(accent)
+        private val offThumb = box(blend(context.uiColor(R.color.key_bg), ink, 0.55f))
+        private val onThumb = box(onAccent)
+
+        private fun box(fill: Int) = styledBox(look, fill, radius, radius, ink)
+
+        fun draw(canvas: Canvas) {
+            drawBoth(canvas, offTrack, onTrack, 0, 0, width, height)
+            val margin = context.dp(5)
+            val right = width - context.dp(look.depthRightDp)
+            val side = height - context.dp(look.depthBottomDp) - 2 * margin
+            val left = margin + ((right - 2 * margin - side) * position).toInt()
+            // Its own shadow goes under it, as that of the track does.
+            drawBoth(canvas, offThumb, onThumb, left, margin, left + side, margin + side)
+        }
+
+        private fun drawBoth(canvas: Canvas, off: Drawable, on: Drawable, left: Int, top: Int, right: Int, bottom: Int) {
+            for ((drawable, share) in listOf(off to 1 - position, on to position)) {
+                if (share == 0f) continue
+                drawable.alpha = (share * 255).toInt()
+                drawable.setBounds(left, top, right, bottom)
+                drawable.draw(canvas)
+            }
+        }
     }
 
     private fun px(dp: Float) = (dp * density).toInt()

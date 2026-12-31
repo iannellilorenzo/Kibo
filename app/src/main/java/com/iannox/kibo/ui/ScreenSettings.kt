@@ -3,6 +3,7 @@ package com.iannox.kibo.ui
 import android.content.Context
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SettingsArea
+import com.iannox.kibo.prefs.SettingsGroup
 
 /** Kibo's own screens. */
 internal object ScreenSettings : SettingsArea() {
@@ -16,11 +17,13 @@ internal object ScreenSettings : SettingsArea() {
     /** Whether Kibo's own screens are forced dark with pure black surfaces. */
     val SETTINGS_AMOLED = bool("settings_amoled", false, group = null)
 
-    /** A [UiStyle], by its place. */
-    val SCREEN_STYLE = int("screen_style", 0, 0..UiStyle.entries.lastIndex, group = null)
+    const val SCREEN_STYLE_AS_KEYS = -1
+
+    /** A [UiStyle], by its place, or [SCREEN_STYLE_AS_KEYS]. */
+    val SCREEN_STYLE = int("screen_style", SCREEN_STYLE_AS_KEYS, SCREEN_STYLE_AS_KEYS..UiStyle.entries.lastIndex, SettingsGroup.APPEARANCE)
     /** How strong it is, see [BoxLook]. */
-    val SCREEN_CLEAR_PCT = int("screen_clear_pct", BoxLook.CLEAR_PCT, BoxLook.CLEAR_RANGE, group = null)
-    val SCREEN_DEPTH_DP = int("screen_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, group = null)
+    val SCREEN_CLEAR_PCT = int("screen_clear_pct", BoxLook.CLEAR_PCT, BoxLook.CLEAR_RANGE, SettingsGroup.APPEARANCE)
+    val SCREEN_DEPTH_DP = int("screen_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, SettingsGroup.APPEARANCE)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

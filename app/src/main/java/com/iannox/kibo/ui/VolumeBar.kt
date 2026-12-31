@@ -82,7 +82,7 @@ internal class VolumeBar(context: Context) : SeekBar(context) {
         box.setBounds(0, inset, width, height - inset)
         box.draw(canvas)
         val margin = dp(FILL_INSET_DP).toFloat()
-        val radius = dp(RADIUS_DP) - margin
+        val radius = dp(context.cornersOf(RADIUS_DP)) - margin
         // The box keeps some room for its shadow on these sides.
         val right = width - margin - dp(look.depthRightDp)
         val top = inset + margin

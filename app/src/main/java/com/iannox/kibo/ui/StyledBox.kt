@@ -16,14 +16,20 @@ import android.graphics.drawable.GradientDrawable
  * views cast their shadow from and are clipped to, and for those that give it a stroke.
  */
 internal class StyledBox(
-    private val look: BoxLook,
-    private val fill: Int,
+    look: BoxLook,
+    private var fill: Int,
     private val top: Float,
     private val bottom: Float,
     /** The color of the lines. */
     private val ink: Int,
-    private val isPressed: Boolean = false
-) : GradientDrawable() {
+    private val isPressed: Boolean = false,
+    /** For a box that lets the page through, what fills it in another look. */
+    private val fillIn: ((BoxLook) -> Int)? = null
+) : GradientDrawable(), Styled {
+    var look = look
+        private set
+    /** Whether what is in the view has to stay in the middle of the box: see [setBadge]. */
+    var isBadge = false
     private val style = look.style
     private val density = Resources.getSystem().displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -45,6 +51,15 @@ internal class StyledBox(
     init {
         setColor(fill)
         roundCorners(top, bottom)
+    }
+
+    override fun follow(look: BoxLook) {
+        if (look == this.look) return
+        this.look = look
+        fillIn?.let { fill = it(look) }
+        setColor(fill)
+        onBoundsChange(bounds)
+        invalidateSelf()
     }
 
     override fun setStroke(width: Int, color: Int) {

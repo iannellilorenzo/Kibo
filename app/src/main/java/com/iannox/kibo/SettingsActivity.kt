@@ -81,6 +81,7 @@ import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.follow
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
@@ -155,7 +156,7 @@ class SettingsActivity : Activity() {
         private set
     internal val changeables = Changeables(this)
     /** What all on screen was made in. */
-    internal lateinit var screenLook: BoxLook
+    private lateinit var screenLook: BoxLook
     private lateinit var setupCard: LinearLayout
     private lateinit var versionSign: TextView
     internal val titleIcon by lazy { ImageView(this) }
@@ -180,6 +181,7 @@ class SettingsActivity : Activity() {
     private val previewRefresher = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         for (preview in keyboardPreviews) preview.refresh()
         for (refresh in settingRowRefreshers) refresh()
+        followLook()
     }
 
     internal var importedDictionaries: LinearLayout? = null
@@ -195,6 +197,16 @@ class SettingsActivity : Activity() {
         get() = pickedThemeSlot?.takeIf { it in ThemeSlot.inUse(this) } ?: ThemeSlot.current(this)
     /** A theme from another app the user has yet to accept, asked about again if the phone turns. */
     internal var themeToOpen: Uri? = null
+
+    /** How strong the style of the screens is shows at once; another one takes a screen made anew. */
+    private fun followLook() {
+        val look = BoxLook.ofScreens(this)
+        if (look == screenLook || look.style != screenLook.style) return
+        screenLook = look
+        window.decorView.follow(look)
+        // Pages made ahead are in no window until one is opened.
+        for (page in pages.all) if (page.isMade && !page.card.view.isAttachedToWindow) page.card.view.follow(look)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

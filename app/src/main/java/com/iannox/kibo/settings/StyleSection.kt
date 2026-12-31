@@ -44,12 +44,11 @@ internal fun Context.keySampleColors() = KeyboardPalette.resolve(applicationCont
 
 internal fun SettingsActivity.createScreenStyleSection(): View {
     val colors = SampleColors(uiColor(R.color.kb_background), uiColor(R.color.key_bg), uiColor(R.color.key_enter_bg), uiColor(R.color.key_text))
-    // Every box on screen was made in the old one: too much to do at each step of a slider.
     fun levels(title: Int, setting: IntSetting, few: Int, many: Int) = column {
         addView(rowTitle(getString(title)).apply { setPadding(0, 0, 0, dp(8)) })
         addView(segmentedSelector(title, setting, listOf(
             few to getString(R.string.level_low), setting.default to getString(R.string.level_medium), many to getString(R.string.level_high)
-        ), onPick = ::recreate))
+        )))
     }
     val followsKeys = followsKeyStyle
     val follow = toggleRow(R.string.screen_style_as_keys, R.string.screen_style_as_keys_desc, materialSwitch(followsKeys) { follows ->

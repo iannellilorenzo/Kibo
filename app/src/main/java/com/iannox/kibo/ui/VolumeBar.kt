@@ -13,8 +13,8 @@ import kotlin.math.abs
  * A thick bar that fills up to a handle, as those of the volume. Still a [SeekBar] for the touches, the arrow keys and the
  * screen readers: a finger that goes up or down scrolls the page, and takes hold of the bar only as it goes sideways.
  */
-internal class VolumeBar(context: Context) : SeekBar(context) {
-    private val look = BoxLook.of(context)
+internal class VolumeBar(context: Context) : SeekBar(context), Styled {
+    private var look = BoxLook.of(context)
     private val accent = context.uiColor(R.color.key_enter_bg)
     private val onAccent = context.uiColor(R.color.key_enter_text)
     private val track = context.uiColor(R.color.key_action_bg)
@@ -33,6 +33,12 @@ internal class VolumeBar(context: Context) : SeekBar(context) {
         setPadding(0, 0, 0, 0)
         // Touches would be mirrored where words go right to left, and not what is drawn.
         layoutDirection = LAYOUT_DIRECTION_LTR
+    }
+
+    override fun follow(look: BoxLook) {
+        this.look = look
+        (box as? Styled)?.follow(look)
+        invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =

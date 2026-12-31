@@ -22,7 +22,7 @@ class MaterialSwitch(
     private val onAccent: Int,
     private val outline: Int,
     private val offTrack: Int
-) : CompoundButton(context) {
+) : CompoundButton(context), Styled {
 
     private val density = context.resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -32,14 +32,21 @@ class MaterialSwitch(
     private var position = 0f
     private var animator: ValueAnimator? = null
 
-    // Little of the shadow: most of what is this small would be its own.
-    private val boxes = BoxLook.of(context).takeIf { it.style != UiStyle.MATERIAL }?.let { Boxes(it.copy(depthDp = minOf(it.depthDp, 2))) }
+    private var boxes = boxesIn(BoxLook.of(context))
 
     init {
         background = null
         buttonDrawable = null
         minWidth = 0
         minHeight = 0
+    }
+
+    // Little of the shadow: most of what is this small would be its own.
+    private fun boxesIn(look: BoxLook) = if (look.style == UiStyle.MATERIAL) null else Boxes(look.copy(depthDp = minOf(look.depthDp, 2)))
+
+    override fun follow(look: BoxLook) {
+        boxes = boxesIn(look)
+        invalidate()
     }
 
     override fun getAccessibilityClassName(): CharSequence = Switch::class.java.name
@@ -69,7 +76,7 @@ class MaterialSwitch(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (boxes != null) return boxes.draw(canvas)
+        boxes?.let { return it.draw(canvas) }
         val stroke = 2 * density
         val radius = height / 2f
         track.set(stroke / 2, stroke / 2, width - stroke / 2, height - stroke / 2)

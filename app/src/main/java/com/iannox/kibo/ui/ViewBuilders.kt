@@ -129,8 +129,9 @@ internal fun Context.roundedBox(
     if (maxOf(radiusDp, bottomRadiusDp) < 4 || Color.alpha(color) < 255) return plainBox(color, top, bottom)
     val look = BoxLook.of(this)
     if (!isScreen()) return styledBox(look, color, top, bottom, inkOver(color))
-    val fill = if (isSurface(color) && !isFloating) look.surface(color, uiColor(R.color.kb_background)) else color
-    return styledBox(look, fill, top, bottom, uiColor(R.color.key_text), isPressed)
+    val page = uiColor(R.color.kb_background)
+    val fillIn = if (isSurface(color) && !isFloating) { now: BoxLook -> now.surface(color, page) } else null
+    return styledBox(look, fillIn?.invoke(look) ?: color, top, bottom, uiColor(R.color.key_text), isPressed, fillIn)
 }
 
 /** How round a box meant to be [radiusDp] is, in the [style][UiStyle] of the screen it is on. */
@@ -145,12 +146,15 @@ internal fun View.setBadge(color: Int) {
     }
     val radius = context.dp(look.style.radiusOnScreen(40)).toFloat()
     val fill = blend(context.uiColor(R.color.key_bg), opaque(color), Color.alpha(color) / 255f)
-    background = styledBox(look, fill, radius, radius, context.uiColor(R.color.key_text))
+    background = StyledBox(look, fill, radius, radius, context.uiColor(R.color.key_text)).apply { isBadge = true }
     look.center(this)
 }
 
-internal fun styledBox(look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false): GradientDrawable =
-    if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, isPressed)
+/** [fillIn] is that of [StyledBox]. */
+internal fun styledBox(
+    look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false, fillIn: ((BoxLook) -> Int)? = null
+): GradientDrawable =
+    if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, isPressed, fillIn)
 
 private fun plainBox(color: Int, top: Float, bottom: Float) = GradientDrawable().apply {
     roundCorners(top, bottom)

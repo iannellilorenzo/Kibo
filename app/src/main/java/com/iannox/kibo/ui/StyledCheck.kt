@@ -38,15 +38,14 @@ internal fun CompoundButton.styleTick(color: Int = context.uiColor(R.color.key_e
     else buttonDrawable = StyledCheck(context, look, color)
 }
 
-private class StyledCheck(private val context: Context, look: BoxLook, color: Int, private val isOneOfMany: Boolean = false) : Drawable() {
+private class StyledCheck(
+    private val context: Context, private var look: BoxLook, color: Int, private val isOneOfMany: Boolean = false
+) : Drawable(), Styled {
     private val radius = context.dp(context.cornersOf(if (isOneOfMany) BOX_DP / 2 else 6)).toFloat()
     private val ink = context.uiColor(R.color.key_text)
     // Darker than the boxes it is in, for an empty one to be seen where nothing outlines it.
     private val off = styledBox(look, blend(context.uiColor(R.color.key_action_bg), ink, 0.15f), radius, radius, ink)
     private val on = styledBox(look, color, radius, radius, ink)
-    // Little of it, as [StyledBox] does in what is this small.
-    private val shadowRight = context.dp(minOf(look.depthRightDp, 2))
-    private val shadowBottom = context.dp(minOf(look.depthBottomDp, 2))
     private val mark = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = inkOver(color)
@@ -57,6 +56,12 @@ private class StyledCheck(private val context: Context, look: BoxLook, color: In
     }
     private val dot = Paint(paint).apply { strokeWidth = context.dp(10).toFloat() }
     private var isTicked = false
+
+    override fun follow(look: BoxLook) {
+        this.look = look
+        for (box in listOf(off, on)) (box as? Styled)?.follow(look)
+        invalidateSelf()
+    }
 
     // As wide as Android's, for the label to start at the same place.
     override fun getIntrinsicWidth() = context.dp(SIZE_DP)
@@ -80,8 +85,9 @@ private class StyledCheck(private val context: Context, look: BoxLook, color: In
         box.setBounds(left, top, left + side, top + side)
         box.draw(canvas)
         if (!isTicked) return
-        val width = side - shadowRight
-        val height = side - shadowBottom
+        // Little of the shadow, as [StyledBox] does in what is this small.
+        val width = side - context.dp(minOf(look.depthRightDp, 2))
+        val height = side - context.dp(minOf(look.depthBottomDp, 2))
         if (isOneOfMany) return canvas.drawPoint(left + width / 2f, top + height / 2f, dot)
         mark.rewind()
         mark.moveTo(left + width * 0.27f, top + height * 0.52f)

@@ -42,8 +42,15 @@ data class BoxLook(
     internal val depthBottomDp get() = if (style.isThick) depthDp else 0
 
     /** Brings what [view] has in it to the middle of its box, which leaves room for the shadow on two sides. */
-    internal fun center(view: View) = with(view) {
-        setPadding(paddingLeft, paddingTop, paddingRight + context.dp(depthRightDp), paddingBottom + context.dp(depthBottomDp))
+    internal fun center(view: View) = BoxLook(UiStyle.MATERIAL).center(view, now = this)
+
+    /** The same for a [view] that was in the middle of a box of this look, and is in one that looks as [now]. */
+    internal fun center(view: View, now: BoxLook) = with(view) {
+        setPadding(
+            paddingLeft, paddingTop,
+            paddingRight + context.dp(now.depthRightDp) - context.dp(depthRightDp),
+            paddingBottom + context.dp(now.depthBottomDp) - context.dp(depthBottomDp)
+        )
     }
 
     /** What a box of this [color] is over its [page], which unlike the accent it may let through. */

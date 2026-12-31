@@ -1141,6 +1141,7 @@
     <string name="auto_backup_saved">Copy saved</string>
     <string name="auto_backup_nothing_new">Nothing has changed since the last copy</string>
     <string name="auto_backup_no_folder">Kibo can not use this folder: it may be gone, or the phone full. Choose it again</string>
+    <string name="auto_backup_not_made">The copy could not be made: it may be too large for the memory. Try leaving something out</string>
     <string name="auto_backup_no_password">A password is needed: tap to choose it</string>
     <string name="auto_backup_folder">Folder</string>
     <string name="auto_backup_folder_none">Not chosen</string>
@@ -1894,6 +1895,10 @@
     <plurals name="stickers_new">
         <item quantity="one">New sticker</item>
         <item quantity="other">%d new stickers</item>
+    </plurals>
+    <plurals name="backup_motion_left_out">
+        <item quantity="one">One moving background is saved still: the file would be too large</item>
+        <item quantity="other">%d moving backgrounds are saved still: the file would be too large</item>
     </plurals>
     <plurals name="wa_import_here">
         <item quantity="one">One is in Kibo already</item>

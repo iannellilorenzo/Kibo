@@ -103,7 +103,7 @@ internal fun SettingsActivity.askWhatToInclude(
     val chosen = choices.toMutableSet()
     val total = rowSubtitle(getString(R.string.backup_size_counting))
     var sizes: Map<Part, Int>? = null
-    var fontsLeftOut = emptyList<String>()
+    var notes = emptyMap<Part, String>()
     lateinit var boxes: Map<Part, CheckBox>
     lateinit var stickers: StickerBackupChoice
     val itemChoice = ItemChoice.toExport(this, leftOut) { stickers.foldersLeftOut }
@@ -119,8 +119,8 @@ internal fun SettingsActivity.askWhatToInclude(
             val details = listOfNotNull(if (size > 0) sizeInFile(size) else null, out)
             box.text = if (details.isEmpty()) getString(part.title) else getString(R.string.backup_part_size, getString(part.title), details.joinToString(", "))
             // Also with all of it left out, to take some back.
-            buttons[part]?.isVisible = details.isNotEmpty() || part == Part.STICKERS && stickers.problem != null || part == Part.FONTS && fontsLeftOut.isNotEmpty()
-            if (part == Part.FONTS && fontsLeftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, fontsLeftOut.joinToString(", ")))
+            buttons[part]?.isVisible = details.isNotEmpty() || part == Part.STICKERS && stickers.problem != null || part in notes
+            notes[part]?.let { box.append("\n" + it) }
             if (part == Part.STICKERS) stickers.problem?.let { box.append("\n" + getString(it)) }
         }
         val size = sizeInFile((chosen + Part.SETTINGS).sumOf { counted[it] ?: 0 })
@@ -130,10 +130,10 @@ internal fun SettingsActivity.askWhatToInclude(
     boxes = partBoxes(parts, chosen, ::showSizes)
     fun count(part: Part) {
         val out = itemChoice.leftOut[part].orEmpty()
-        inBackground({ SettingsBackup.sizeOf(this, part, out) to if (part == Part.FONTS) FontsBackup.withoutRoom(this, out) else fontsLeftOut }) { found ->
+        inBackground({ SettingsBackup.sizeOf(this, part, out) to whatHasNoRoom(part, out) }) { found ->
             if (found != null) {
                 sizes = sizes?.plus(part to found.first)
-                fontsLeftOut = found.second
+                notes = if (found.second == null) notes - part else notes + (part to found.second!!)
             }
             showSizes()
         }
@@ -149,12 +149,13 @@ internal fun SettingsActivity.askWhatToInclude(
     inBackground({
         itemChoice.lookAround()
         val counted = (parts - Part.CLIPS - Part.STICKERS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it, leftOut[it].orEmpty()) }
-        Triple(counted, FontsBackup.withoutRoom(this, leftOut[Part.FONTS].orEmpty()), if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
+        val noted = parts.mapNotNull { part -> whatHasNoRoom(part, leftOut[part].orEmpty())?.let { part to it } }.toMap()
+        Triple(counted, noted, if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
     }) { found ->
         // Without them the choice can still be made.
-        val (counted, fonts, ofStickers) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
+        val (counted, noted, ofStickers) = found ?: return@inBackground total.setText(R.string.backup_size_unknown)
         sizes = counted
-        fontsLeftOut = fonts
+        notes = noted
         if (ofStickers != null) stickers.show(ofStickers) { sizeInFile(StickersBackup.charactersOf(it)) }
         showSizes()
     }
@@ -169,6 +170,13 @@ internal fun SettingsActivity.askWhatToInclude(
         }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
+}
+
+/** What a backup goes without for it not to be too large, for the user to know; null for nothing. Not for the main thread. */
+private fun SettingsActivity.whatHasNoRoom(part: Part, leftOut: Set<String>): String? = when (part) {
+    Part.FONTS -> FontsBackup.withoutRoom(this, leftOut).takeIf { it.isNotEmpty() }?.let { getString(R.string.backup_fonts_left_out, it.joinToString(", ")) }
+    Part.PICTURES -> PicturesBackup.stoppedIn(this).takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.backup_motion_left_out, it, it) }
+    else -> null
 }
 
 /** A box for each of [parts], which keeps [chosen] up to date and tells [onChange]. */

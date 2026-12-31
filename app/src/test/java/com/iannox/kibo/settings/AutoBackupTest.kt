@@ -36,9 +36,11 @@ class AutoBackupTest {
     private class FakeFolder : BackupFolder {
         val files = linkedMapOf("mine.json" to "not Kibo's")
         var isThere = true
+        var tooLarge: BackupKind? = null
 
         override fun write(name: String, type: String, content: (OutputStream) -> Unit): String? {
             if (!isThere) return null
+            if (tooLarge?.madeAt(name) != null) throw OutOfMemoryError()
             files[name] = ByteArrayOutputStream().also(content).toString()
             return name
         }
@@ -84,6 +86,21 @@ class AutoBackupTest {
         assertEquals(2, folder.files.size)
         folder.files.keys.removeAll { it != "mine.json" }
         assertEquals("the user deleted it", Result.SAVED, save())
+    }
+
+    @Test
+    fun whatIsTooLargeIsToldAndLeavesTheRest() {
+        BackupSettings.AUTO_BACKUP_STICKERS.set(context, true)
+        File(Stickers.folder(context), "1.webp").writeText("sticker")
+        folder.tooLarge = BackupKind.SETTINGS
+        assertEquals(Result.NOT_MADE, save())
+        assertTrue(AutoBackup.wasNotMade(context))
+        assertFalse("the folder is fine", AutoBackup.hasFailed(context))
+        assertNull(AutoBackup.doneAt(context))
+        assertEquals("the stickers are there", 1, folder.files.keys.count { BackupKind.STICKERS.madeAt(it) != null })
+        folder.tooLarge = null
+        assertEquals(Result.SAVED, save())
+        assertFalse(AutoBackup.wasNotMade(context))
     }
 
     @Test

@@ -22,12 +22,28 @@ internal object PicturesBackup {
     // More than any of those Kibo saves.
     private const val MAX_PIXELS = 8_000_000L
 
+    /** Of all that moves: written as text, the whole file has to fit in the memory more than once. */
+    private const val MAX_MOTION_BYTES = 12 * 1024 * 1024
+
+    /** How many photos that move would stand still in a backup. */
+    fun stoppedIn(context: Context): Int {
+        var room = MAX_MOTION_BYTES.toLong()
+        return OwnThemes.photosIn(OwnThemes.stored(context)).count { photo ->
+            val bytes = ThemePhotos.motionBytes(context, photo)
+            (bytes > room).also { if (!it) room -= bytes }
+        }
+    }
+
     /** Null if there are none. */
     fun export(context: Context): JSONObject? {
         val photos = JSONArray()
+        var room = MAX_MOTION_BYTES
         for (photo in OwnThemes.photosIn(OwnThemes.stored(context))) {
             val picture = ThemePhotos.read(context, photo) ?: continue
-            photos.put(entry(photo, picture).put(MOTION, ThemePhotos.readMotion(context, photo)?.let(::encoded)))
+            // Past the limit they are there all the same, standing still.
+            val motion = ThemePhotos.readMotion(context, photo)?.takeIf { it.size <= room }
+            room -= motion?.size ?: 0
+            photos.put(entry(photo, picture).put(MOTION, motion?.let(::encoded)))
         }
         val icons = JSONArray()
         for (icon in OwnIcon.all(context)) {

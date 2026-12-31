@@ -27,7 +27,7 @@ import org.json.JSONObject
  * of Android's, a phone left alone makes none, but nothing changes on it either.
  */
 internal object AutoBackup {
-    enum class Result { SAVED, NOTHING_NEW, NO_FOLDER, NO_PASSWORD }
+    enum class Result { SAVED, NOTHING_NEW, NO_FOLDER, NO_PASSWORD, NOT_MADE }
 
     private const val KEY_FOLDER = "auto_backup_folder"
     private const val KEY_CHOICES = "auto_backup_choices"
@@ -40,6 +40,7 @@ internal object AutoBackup {
     private const val KEY_DONE_AT = "auto_backup_done_at"
     private const val KEY_TRIED_AT = "auto_backup_tried_at"
     private const val KEY_FAILED = "auto_backup_failed"
+    private const val KEY_NOT_MADE = "auto_backup_not_made"
 
     private const val DAY_MS = 24 * 60 * 60_000L
     private const val RETRY_MS = 60 * 60_000L
@@ -105,6 +106,9 @@ internal object AutoBackup {
     /** Whether the last could not be written. */
     fun hasFailed(context: Context): Boolean = KiboPrefs.prefs(context).getBoolean(KEY_FAILED, false)
 
+    /** Whether the last, or a part of it, was too much to make. */
+    fun wasNotMade(context: Context): Boolean = KiboPrefs.prefs(context).getBoolean(KEY_NOT_MADE, false)
+
     private fun key(context: Context) = KiboPrefs.prefs(context).getString(KEY_LOCK, null)?.let(BackupLock.Key::from)
 
     /** An import may lock the backups with a password Kibo was never given: better none than one anybody can read. */
@@ -122,7 +126,7 @@ internal object AutoBackup {
         if (!running.compareAndSet(false, true)) return
         offMainThread({ save(context, documents(context), System.currentTimeMillis()) }) {
             running.set(false)
-            done(it ?: Result.NO_FOLDER)
+            done(it ?: Result.NOT_MADE)
         }
     }
 
@@ -152,17 +156,19 @@ internal object AutoBackup {
     internal fun save(context: Context, folder: BackupFolder?, now: Long): Result {
         val prefs = KiboPrefs.prefs(context)
         prefs.edit().putLong(KEY_TRIED_AT, now).apply()
-        val result = orNull { make(context, folder, now) } ?: Result.NO_FOLDER
+        val result = orNull { make(context, folder, now) } ?: Result.NOT_MADE
         val isDone = result == Result.SAVED || result == Result.NOTHING_NEW
-        prefs.edit().putBoolean(KEY_FAILED, result == Result.NO_FOLDER).apply { if (isDone) putLong(KEY_DONE_AT, now) }.apply()
+        prefs.edit().putBoolean(KEY_FAILED, result == Result.NO_FOLDER).putBoolean(KEY_NOT_MADE, result == Result.NOT_MADE)
+            .apply { if (isDone) putLong(KEY_DONE_AT, now) }.apply()
         return result
     }
 
     private fun make(context: Context, folder: BackupFolder?, now: Long): Result {
         if (needsPassword(context)) return Result.NO_PASSWORD
         folder ?: return Result.NO_FOLDER
-        val results = listOf(saveSettings(context, folder, now), saveStickers(context, folder, now))
-        return listOf(Result.NO_FOLDER, Result.SAVED).find { it in results } ?: Result.NOTHING_NEW
+        // One too large for the memory does not keep the other from being made.
+        val results = listOf(::saveSettings, ::saveStickers).map { save -> orNull { save(context, folder, now) } ?: Result.NOT_MADE }
+        return listOf(Result.NO_FOLDER, Result.NOT_MADE, Result.SAVED).find { it in results } ?: Result.NOTHING_NEW
     }
 
     private fun saveSettings(context: Context, folder: BackupFolder, now: Long): Result {

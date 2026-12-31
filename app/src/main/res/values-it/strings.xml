@@ -1140,6 +1140,7 @@
     <string name="auto_backup_saved">Copia salvata</string>
     <string name="auto_backup_nothing_new">Dall\'ultima copia non è cambiato niente</string>
     <string name="auto_backup_no_folder">Kibo non riesce a usare questa cartella: forse non c\'è più, o il telefono è pieno. Sceglila di nuovo</string>
+    <string name="auto_backup_not_made">Non è stato possibile fare la copia: forse è troppo grande per la memoria. Prova a lasciare fuori qualcosa</string>
     <string name="auto_backup_no_password">Serve una password: tocca per sceglierla</string>
     <string name="auto_backup_folder">Cartella</string>
     <string name="auto_backup_folder_none">Non scelta</string>
@@ -1893,6 +1894,10 @@
     <plurals name="stickers_new">
         <item quantity="one">Nuovo sticker</item>
         <item quantity="other">%d nuovi sticker</item>
+    </plurals>
+    <plurals name="backup_motion_left_out">
+        <item quantity="one">Uno sfondo in movimento è salvato fermo: il file peserebbe troppo</item>
+        <item quantity="other">%d sfondi in movimento sono salvati fermi: il file peserebbe troppo</item>
     </plurals>
     <plurals name="wa_import_here">
         <item quantity="one">Uno è già in Kibo</item>

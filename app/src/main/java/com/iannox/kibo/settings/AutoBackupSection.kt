@@ -151,6 +151,7 @@ private fun SettingsActivity.tellBackup(result: AutoBackup.Result) {
         AutoBackup.Result.SAVED -> showNotice(getString(R.string.auto_backup_saved), NoticeTone.SUCCESS)
         AutoBackup.Result.NOTHING_NEW -> showNotice(getString(R.string.auto_backup_nothing_new))
         AutoBackup.Result.NO_FOLDER -> showNotice(getString(R.string.auto_backup_no_folder), NoticeTone.ERROR, title = getString(R.string.not_saved))
+        AutoBackup.Result.NOT_MADE -> showNotice(getString(R.string.auto_backup_not_made), NoticeTone.ERROR, title = getString(R.string.not_saved))
         AutoBackup.Result.NO_PASSWORD -> showNotice(getString(R.string.auto_backup_no_password), NoticeTone.ERROR, title = getString(R.string.not_saved))
     }
 }
@@ -158,6 +159,7 @@ private fun SettingsActivity.tellBackup(result: AutoBackup.Result) {
 private fun SettingsActivity.autoBackupState(): String = when {
     BackupSettings.AUTO_BACKUP.get(this) && AutoBackup.needsPassword(this) -> getString(R.string.auto_backup_no_password)
     AutoBackup.hasFailed(this) -> getString(R.string.auto_backup_no_folder)
+    AutoBackup.wasNotMade(this) -> getString(R.string.auto_backup_not_made)
     else -> AutoBackup.doneAt(this)?.let { getString(R.string.auto_backup_last, dateAndTime(it)) } ?: getString(R.string.auto_backup_never)
 }
 

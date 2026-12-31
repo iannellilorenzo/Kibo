@@ -85,6 +85,6 @@ internal fun Context.writingField(hint: Int, text: String, fill: Int) = EditText
     textSize = 15f
     setTextColor(uiColor(R.color.key_text))
     setHintTextColor(withAlpha(uiColor(R.color.key_text), 0x99))
-    background = roundedBox(uiColor(fill), 22)
+    background = roundedBox(uiColor(fill), 22, isSunken = true)
     setPadding(dp(16), dp(11), dp(16), dp(11))
 }

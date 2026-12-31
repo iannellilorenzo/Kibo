@@ -154,7 +154,6 @@ private fun Context.pillButton(label: String, fill: Int, ink: Int, onClick: () -
     textButton(label, 14f, onClick = onClick).apply {
         setTextColor(ink)
         background = rippleBackground(18, fill)
-        stateListAnimator = null
         setPadding(dp(14), dp(8), dp(14), dp(8))
         layoutParams = wrapped()
     }
@@ -164,7 +163,6 @@ internal fun Context.smallButton(label: String, onClick: () -> Unit) = textButto
     isSingleLine = true
     setTextColor(uiColor(R.color.key_text))
     background = rippleBackground(16, uiColor(R.color.key_action_bg))
-    stateListAnimator = null
     minWidth = 0
     minHeight = 0
     setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -176,7 +174,6 @@ internal fun Context.actionButton(label: String, accent: Boolean = true, onClick
     textButton(label, 15f, onClick = onClick).apply {
         setTextColor(uiColor(if (accent) R.color.key_enter_text else R.color.key_text))
         background = rippleBackground(24, uiColor(if (accent) R.color.key_enter_bg else R.color.key_action_bg))
-        stateListAnimator = null
         // Grows for a label that needs a second line, in a longer language or a larger font.
         minimumHeight = dp(48)
         setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -195,7 +192,7 @@ internal fun Context.searchField(hint: Int, hintAlpha: Int, onQuery: (String) ->
     isSingleLine = true
     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-    background = roundedBox(uiColor(R.color.key_bg), 28)
+    background = roundedBox(uiColor(R.color.key_bg), 28, isSunken = true)
     setPadding(dp(18), dp(14), dp(18), dp(14))
     onTextChanged(onQuery)
 }

@@ -2,6 +2,7 @@ package com.iannox.kibo.keyboard
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +19,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.cancelTap
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -117,13 +119,15 @@ internal class KeyboardToolbar(
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = wrapped(MATCH)
         }
-        val width = context.dp(slotDp(contentWidthDp).toInt() - 2 * BUTTON_MARGIN_DP)
+        val hasTray = host.palette.look.style != UiStyle.MATERIAL
+        val width = context.dp(slotDp(if (hasTray) contentWidthDp - 2 * TRAY_SIDE_DP else contentWidthDp).toInt() - 2 * BUTTON_MARGIN_DP)
         for (tool in tools) buttons.addView(button(tool, LayoutParams(width, buttonHeight(heightPx))))
 
         return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             layoutParams = fullWidth(heightPx).apply { bottomMargin = dp(BOTTOM_MARGIN_DP) }
+            layInTray()
             addView(buttons)
             addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -145,6 +149,7 @@ internal class KeyboardToolbar(
     fun buildRows(rowHeightPx: Int, rowCount: Int): View {
         val container = context.column {
             layoutParams = fullWidth().apply { bottomMargin = dp(BOTTOM_MARGIN_DP) }
+            layInTray()
         }
         for (r in 0 until rowCount) {
             val rowTools = tools.subList(r * tools.size / rowCount, (r + 1) * tools.size / rowCount)
@@ -157,6 +162,13 @@ internal class KeyboardToolbar(
             container.addView(row)
         }
         return container
+    }
+
+    private fun View.layInTray() {
+        val tray = host.palette.tray(host.keyCornerRadiusPx) ?: return
+        background = InsetDrawable(tray, dp(TRAY_OUT_DP), dp(1), dp(TRAY_OUT_DP), dp(1))
+        // After the background, which sets its own.
+        setPadding(dp(TRAY_SIDE_DP), 0, dp(TRAY_SIDE_DP), 0)
     }
 
     private fun buttonHeight(rowHeightPx: Int) = (rowHeightPx - context.dp(4)).coerceAtLeast(context.dp(26))
@@ -331,6 +343,8 @@ internal class KeyboardToolbar(
     companion object {
         const val BOTTOM_MARGIN_DP = 2
         private const val BUTTON_MARGIN_DP = 2
+        private const val TRAY_OUT_DP = 4
+        private const val TRAY_SIDE_DP = 8
         private const val MIN_SLOT_DP = 38f
         private const val DIMMED = 0.35f
         private const val EDGE_STEP_MS = 140L

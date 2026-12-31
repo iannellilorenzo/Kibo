@@ -29,7 +29,7 @@ internal fun SettingsActivity.segmentedSelector(
     onPick: () -> Unit = {}
 ): LinearLayout {
     val bar = LinearLayout(this).apply {
-        background = roundedBox(uiColor(R.color.key_action_bg), 22)
+        background = roundedBox(uiColor(R.color.key_action_bg), 22, isSunken = true)
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
     fun repaint() {

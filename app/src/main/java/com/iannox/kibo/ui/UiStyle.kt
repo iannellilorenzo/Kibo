@@ -53,13 +53,10 @@ data class BoxLook(
         )
     }
 
-    /** What a box of this [color] is over its [page], which unlike the accent it may let through. */
-    fun surface(color: Int, page: Int): Int = when (style) {
+    /** What a box of this [color] is, which unlike the accent may let its page through. */
+    fun surface(color: Int): Int =
         // Over a photo the user has said how much of it keys let through.
-        UiStyle.GLASS -> if (Color.alpha(color) < 255) color else withAlpha(color, (100 - clearPct) / 100f)
-        UiStyle.OUTLINE -> page
-        else -> color
-    }
+        if (style == UiStyle.GLASS && Color.alpha(color) == 255) withAlpha(color, (100 - clearPct) / 100f) else color
 
     companion object {
         const val CLEAR_PCT = 50
@@ -80,9 +77,17 @@ data class BoxLook(
         }
 
         /** That of a [theme] of the user's, or else the one all themes share. */
-        fun ofKeys(context: Context, theme: ThemePick = ThemePick.current(context)): BoxLook {
-            val ofTheme = if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(context, theme.own)?.look else null
-            return ofTheme ?: ofAllKeys(context)
+        fun ofKeys(context: Context, theme: ThemePick = ThemePick.current(context)): BoxLook = ofTheme(context, theme) ?: ofAllKeys(context)
+
+        private fun ofTheme(context: Context, theme: ThemePick) =
+            if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(context, theme.own)?.look else null
+
+        /** Has the keys of the theme that is on made in [style]: its own if it has one, or else that of all. */
+        fun wear(context: Context, style: UiStyle) {
+            val theme = ThemePick.current(context)
+            val own = ofTheme(context, theme)
+            if (own == null) KeyboardSettings.KEY_STYLE.set(context, style.ordinal)
+            else OwnThemes.change(context, theme.own) { copy(look = own.copy(style = style)) }
         }
 
         fun ofAllKeys(context: Context) = BoxLook(
@@ -101,13 +106,11 @@ internal tailrec fun Context.isScreen(): Boolean = when (this) {
 }
 
 /** Whether [color] is one of the boxes of Kibo's screens, and not the accent or one of the user's. */
-internal fun Context.isSurface(color: Int) =
-    color == uiColor(R.color.key_bg) || color == uiColor(R.color.key_action_bg) || color == uiColor(R.color.kb_background)
+internal fun Context.isSurface(color: Int) = ScreenTheme.coat(this).run { color == surface || color == action || color == page }
 
 /** Fills a whole screen of Kibo's. */
 internal fun View.paintPage() {
-    val page = context.uiColor(R.color.kb_background)
-    if (BoxLook.ofScreens(context).style == UiStyle.GLASS) background = GlowBackdrop(page, context.uiColor(R.color.key_enter_bg)) else setBackgroundColor(page)
+    background = BoxLook.ofScreens(context).style.backdrop(context.uiColor(R.color.kb_background), context.uiColor(R.color.key_enter_bg))
 }
 
 /** Dark on light and light on dark. */

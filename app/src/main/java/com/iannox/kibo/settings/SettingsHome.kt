@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
 import android.provider.Settings
 import android.text.InputType
@@ -18,7 +19,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.MEDIUM_FONT
+import com.iannox.kibo.ui.UiStyle
+import com.iannox.kibo.ui.backdrop
+import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.cardTitle
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -32,6 +37,7 @@ import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.searchField
 import com.iannox.kibo.ui.sectionHeading
 import com.iannox.kibo.ui.setBadge
+import com.iannox.kibo.ui.setListBadge
 import com.iannox.kibo.ui.square
 import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.subsectionSubtitle
@@ -137,10 +143,11 @@ internal fun SettingsActivity.createCategoryList(
     onOpen: (SettingsSection) -> Unit
 ) = column {
     layoutParams = fullWidth().apply { bottomMargin = dp(16) }
+    var number = 0
     for ((title, sections) in groups) {
         addView(sectionHeading(getString(title), isFirst = childCount == 0).apply { setPadding(dp(18), 0, dp(18), 0) })
         for ((i, section) in sections.withIndex()) {
-            addView(createCategoryRow(section).apply {
+            addView(createCategoryRow(section, number++).apply {
                 background = rippleBackground(
                     if (i == 0) 26 else 6,
                     uiColor(R.color.key_bg),
@@ -172,7 +179,7 @@ internal fun SettingsActivity.createRecentPages(recent: List<SettingsSection>, o
     })
 }
 
-private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
+private fun SettingsActivity.createCategoryRow(section: SettingsSection, number: Int) = row {
     val title = getString(section.title)
     val summary = getString(section.summary)
     val accent = uiColor(R.color.key_enter_bg)
@@ -184,7 +191,7 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
         setImageResource(section.icon)
         imageTintList = ColorStateList.valueOf(accent)
         setPadding(dp(9), dp(9), dp(9), dp(9))
-        setBadge(withAlpha(accent, 0x26))
+        setListBadge(number)
         layoutParams = square(dp(40)).apply { marginEnd = dp(16) }
     })
     addView(column {
@@ -204,6 +211,9 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection) = row {
  */
 internal fun SettingsActivity.createTestField(): Pair<View, View> {
     val ink = uiColor(R.color.key_text)
+    val style = BoxLook.ofScreens(this).style
+    val isFlat = style == UiStyle.MATERIAL
+    val page = uiColor(if (isFlat) R.color.key_bg else R.color.kb_background)
     val input = EditText(this).apply {
         hint = getString(R.string.test_kibo_here)
         setTextColor(ink)
@@ -212,7 +222,7 @@ internal fun SettingsActivity.createTestField(): Pair<View, View> {
         maxLines = 5
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        background = roundedBox(uiColor(R.color.kb_background), 24)
+        background = roundedBox(uiColor(if (isFlat) R.color.kb_background else R.color.key_bg), 24, isSunken = true)
         setPadding(dp(18), dp(12), dp(18), dp(12))
         layoutParams = stretched().apply { marginEnd = dp(10) }
     }
@@ -227,10 +237,9 @@ internal fun SettingsActivity.createTestField(): Pair<View, View> {
     val bar = row {
         isVisible = false
         // A 1dp line above the bar: the surface below shows through the layer's top inset.
-        background = LayerDrawable(arrayOf(
-            roundedBox(withAlpha(ink, 0x1F), 0),
-            roundedBox(uiColor(R.color.key_bg), 0)
-        )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+        background = LayerDrawable(arrayOf(ColorDrawable(blend(page, ink, 0.12f)), style.backdrop(page, uiColor(R.color.key_enter_bg)))).apply {
+            setLayerInset(1, 0, dp(1), 0, 0)
+        }
         elevation = dp(6).toFloat()
         setPadding(dp(16), dp(10), dp(16), dp(10))
         layoutParams = fullWidth()

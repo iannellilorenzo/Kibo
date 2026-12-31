@@ -9,7 +9,6 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.dp
-import com.iannox.kibo.ui.roundedBox
 
 /**
  * The one text bubble the keyboard shows at a time: toolbar titles, emoji names, hints.
@@ -38,7 +37,7 @@ internal class KeyboardTooltip(
             setTextColor(colors.keyText)
             textSize = 13f
             setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
-            background = context.roundedBox(colors.popupBg, 8).apply { setStroke(context.dp(1), colors.borderColor) }
+            background = colors.popupBox(context, context.dp(8).toFloat())
         }
         bubble.measure(
             View.MeasureSpec.makeMeasureSpec(keyboard.width - context.dp(8), View.MeasureSpec.AT_MOST),

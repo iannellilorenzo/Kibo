@@ -14,7 +14,6 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.rippleBackground
-import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.withAlpha
 
@@ -79,7 +78,7 @@ internal class WordMenu(private val host: PanelHost) {
 
     private fun createList(groups: List<List<Row>>) = context.column {
         val palette = host.palette
-        background = context.roundedBox(palette.popupBg, 14).apply { setStroke(context.dp(1), palette.borderColor) }
+        background = palette.popupBox(context, context.dp(14).toFloat())
         // The rows' ripples keep to its corners.
         clipToOutline = true
         minimumWidth = context.dp(MIN_WIDTH_DP)

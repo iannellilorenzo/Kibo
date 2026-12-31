@@ -2,13 +2,17 @@ package com.iannox.kibo.themes
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.ui.BoxLook
-import com.iannox.kibo.ui.GlowBackdrop
+import com.iannox.kibo.ui.StyleBackdrop
+import com.iannox.kibo.ui.StyleCoat
 import com.iannox.kibo.ui.UiStyle
+import com.iannox.kibo.ui.backdrop
+import com.iannox.kibo.ui.blend
+import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.styledBox
 import com.iannox.kibo.ui.withAlpha
 
@@ -35,8 +39,8 @@ data class KeyboardPalette(
     /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
     data class Photo(val number: Long, val veil: Int, val position: Float)
 
-    /** What a strip over the keyboard is filled with, for the photo or the glow to show through. */
-    val strip: Int get() = if (photo == null && look.style != UiStyle.GLASS) background else Color.TRANSPARENT
+    /** What a strip over the keyboard is filled with, for the photo or what a style has behind its keys to show through. */
+    val strip: Int get() = if (photo == null && look.style == UiStyle.MATERIAL) background else Color.TRANSPARENT
 
     /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
     fun backdrop(context: Context, current: Drawable?): Drawable {
@@ -45,23 +49,41 @@ data class KeyboardPalette(
         return PhotoBackdrop(context.applicationContext, picture, photo)
     }
 
-    private fun plainBackdrop(current: Drawable?): Drawable = when {
-        look.style != UiStyle.GLASS -> ColorDrawable(background)
-        current is GlowBackdrop && current.isOf(background, keyEnterBg) -> current
-        else -> GlowBackdrop(background, keyEnterBg)
+    private fun plainBackdrop(current: Drawable?): Drawable =
+        if (current is StyleBackdrop && current.isOf(look.style, background, keyEnterBg)) current else look.style.backdrop(background, keyEnterBg)
+
+    /** In the colors of a [look], but for the page and the keys the user has [picked][isPicked]. */
+    private fun dressed(look: BoxLook, isPicked: Boolean): KeyboardPalette {
+        if (look.style == UiStyle.MATERIAL) return this
+        val coat = StyleCoat(background, opaque(keyBg), opaque(keyActionBg)).dressed(look.style, keyEnterBg, keyText, isPicked)
+        return copy(
+            look = look,
+            background = coat.page,
+            keyBg = withAlpha(coat.surface, Color.alpha(keyBg)),
+            keyPressed = blend(coat.surface, keyText, 0.16f),
+            keyActionBg = withAlpha(coat.action, Color.alpha(keyActionBg)),
+            keyActionPressed = blend(coat.action, keyText, 0.18f),
+            popupBg = if (look.style == UiStyle.GLASS) popupBg else coat.surface,
+            // Half gone, a box would look broken next to the others.
+            fadesSpace = false
+        )
     }
 
     companion object {
-        fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {
+        fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette =
+            plain(context, theme).dressed(BoxLook.ofKeys(context, theme), isPicked = theme.mode == ThemeSettings.THEME_OWN)
+                .copy(shape = KeyShape.of(context, theme))
+
+        /** The colors of the [theme], whatever the style. */
+        fun plain(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {
             val night = theme.night ?: context.isNight()
-            val palette = when (theme.mode) {
+            return when (theme.mode) {
                 ThemeSettings.THEME_AMOLED -> amoled()
                 ThemeSettings.THEME_LIGHT -> light()
                 ThemeSettings.THEME_DARK -> dark()
                 ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
-            return palette.copy(look = BoxLook.ofKeys(context, theme), shape = KeyShape.of(context, theme))
         }
 
         fun dark() = KeyboardPalette(
@@ -139,13 +161,28 @@ data class KeyboardPalette(
         }
     }
 
+    /** Little of the shadow, for what is in the middle of a wide box to look so. */
+    private val shallowLook get() = look.copy(depthDp = minOf(look.depthDp, 2))
+
+    /** What the tools lie in, for the styles that are not flat. */
+    fun tray(radiusPx: Float): Drawable? =
+        if (look.style == UiStyle.MATERIAL) null
+        else styledBox(shallowLook, keyFill(keyBg), radiusPx, radiusPx, keyText, keyEnterBg, isSunken = true)
+
+    /** What floats over the keys. */
+    fun popupBox(context: Context, radiusPx: Float): Drawable =
+        styledBox(shallowLook, popupBg, radiusPx, radiusPx, keyText, keyEnterBg).apply {
+            // The others have an edge of their own.
+            if (look.style == UiStyle.MATERIAL) setStroke(context.dp(1), borderColor)
+        }
+
     fun buildKeyBackground(
         normalColor: Int,
         pressedColor: Int,
         radiusPx: Float,
         borderWidthPx: Int
     ): Drawable {
-        fun box(color: Int, isPressed: Boolean) = styledBox(look, keyFill(color), radiusPx, radiusPx, keyText, isPressed).apply {
+        fun box(color: Int, isPressed: Boolean) = styledBox(look, keyFill(color), radiusPx, radiusPx, keyText, keyEnterBg, isPressed).apply {
             if (borderWidthPx > 0) setStroke(borderWidthPx, borderColor)
         }
         val pressed = box(pressedColor, isPressed = true)
@@ -164,11 +201,9 @@ data class KeyboardPalette(
             color == keyEnterBg || color == keyEnterPressed -> color
             // One of the user's, with letters made to be read on it.
             color != keyBg && color != keyActionBg && !isPressed -> color
-            // With no fill to change, only this tells that it is pressed.
-            look.style == UiStyle.OUTLINE && isPressed -> color
             // Some of the photo, but not all of it: letters have to be read.
-            look.style == UiStyle.OUTLINE && photo != null -> withAlpha(background, 0x66)
-            else -> look.surface(color, background)
+            look.style == UiStyle.OUTLINE && photo != null && !isPressed -> withAlpha(background, 0x66)
+            else -> look.surface(color)
         }
     }
 }

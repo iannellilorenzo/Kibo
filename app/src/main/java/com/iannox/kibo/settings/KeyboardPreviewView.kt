@@ -264,6 +264,10 @@ class KeyboardPreviewView(context: Context) : View(context) {
             }
             y += h
         }
+        if (toolbarRows > 0) palette.tray(dp(palette.shape.radiusDp))?.apply {
+            setBounds(left.toInt(), (y + dp(1)).toInt(), (left + across).toInt(), (y + toolbarRows * dp(TOOLBAR_ROW_DP) - dp(1)).toInt())
+            draw(canvas)
+        }
         for (r in 0 until toolbarRows) {
             val rowTools = tools.subList(r * tools.size / toolbarRows, (r + 1) * tools.size / toolbarRows)
             // The scrolling row is cut at the edge; wrapped rows, even a lone one, share the width.

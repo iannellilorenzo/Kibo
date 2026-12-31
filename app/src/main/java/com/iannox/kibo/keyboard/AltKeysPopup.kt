@@ -96,7 +96,7 @@ internal class AltKeysPopup(
     }
 
     private fun dp(value: Int) = keyboard.context.dp(value)
-    private val pad get() = dp(3)
+    private val pad get() = dp(4)
     private val margin get() = dp(1)
 
     /** [pitch] is the width of a cell with its margins. */
@@ -116,11 +116,7 @@ internal class AltKeysPopup(
     private fun createContainer(cornerPx: Float) = keyboard.context.column {
         setPadding(pad, pad, pad, pad)
         elevation = dp(4).toFloat()
-        background = GradientDrawable().apply {
-            cornerRadius = cornerPx
-            setColor(palette().popupBg)
-            setStroke(dp(1), palette().borderColor)
-        }
+        background = palette().popupBox(context, cornerPx)
     }
 
     /** The first cell of each of the [rows] begins at [left], in the keyboard's coordinates. */

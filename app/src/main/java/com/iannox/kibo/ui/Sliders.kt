@@ -86,7 +86,6 @@ internal class HeldValue(override val min: Int, max: Int, override val default: 
 private fun Context.stepButton(symbol: String, onClick: () -> Unit) = textButton(symbol, 18f, onClick = onClick).apply {
     setTextColor(uiColor(R.color.key_text))
     background = rippleBackground(14, uiColor(R.color.key_action_bg))
-    stateListAnimator = null
     setPadding(0, 0, 0, 0)
     layoutParams = square(dp(40))
 }

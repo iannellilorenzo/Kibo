@@ -20,9 +20,13 @@ internal class StyledBox(
     private var fill: Int,
     private val top: Float,
     private val bottom: Float,
-    /** The color of the lines. */
-    private val ink: Int,
+    /** The color of what is written, which lines and shadows go with. */
+    ink: Int,
+    /** The color of the lines, where they are all there is of a box. */
+    private val accent: Int,
     private val isPressed: Boolean = false,
+    /** For what other boxes are in, or what is written in: thick ones are up, and this is not. */
+    isSunken: Boolean = false,
     /** For a box that lets the page through, what fills it in another look. */
     private val fillIn: ((BoxLook) -> Int)? = null
 ) : GradientDrawable(), Styled {
@@ -30,20 +34,20 @@ internal class StyledBox(
         private set
     /** Whether what is in the view has to stay in the middle of the box: see [setBadge]. */
     var isBadge = false
-    private val style = look.style
     private val density = Resources.getSystem().displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val face = RectF()
     private val shape = Path()
     private val under = Path()
-    private var sheen: Shader? = null
-    private var edge: Shader? = null
-    /** On the dark, lines as light as the letters would be all there is to see. */
-    private val line = if (Color.luminance(ink) > 0.4f) blend(ink, fill, 0.3f) else ink
-    private val shade = when {
-        style == UiStyle.RAISED -> blend(fill, Color.BLACK, if (Color.luminance(fill) > 0.1f) 0.35f else 0.7f)
-        line == ink -> ink
-        else -> blend(ink, fill, 0.55f)
+    private val lineBox = RectF()
+    private val linePath = Path()
+    // For good: all that [follow] changes of the fill is how much it lets through.
+    private val isLight = luminance(fill) > 0.4f
+    private val material = when (look.style) {
+        UiStyle.GLASS -> Glass()
+        UiStyle.RAISED -> if (isSunken) Well() else Keycap()
+        UiStyle.BLOCKS -> Block(ink)
+        UiStyle.OUTLINE, UiStyle.MATERIAL -> Lines()
     }
     private var strokeWidth = 0
     private var strokeColor = 0
@@ -70,91 +74,204 @@ internal class StyledBox(
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
-        // The room of the shadow comes out of the box, as a view can not draw out of itself: little out of a small one.
-        val depth = density * if (bounds.height() < SMALL_DP * density) minOf(look.depthDp, 2) else look.depthDp
         face.set(bounds)
         under.rewind()
-        when (style) {
-            UiStyle.RAISED -> {
-                face.bottom -= depth
-                if (isPressed) face.offset(0f, depth) else under.addBox(RectF(face).apply { top += depth; bottom += depth })
-            }
-            UiStyle.BLOCKS -> {
-                face.inset(density, density)
-                face.right -= depth
-                face.bottom -= depth
-                if (isPressed) face.offset(depth, depth) else under.addBox(RectF(face).apply { offset(depth, depth) })
-            }
-            else -> {}
-        }
+        // The room of the shadow comes out of the box, as a view can not draw out of itself: little out of a small one.
+        material.place(depth = density * if (isSmall) minOf(look.depthDp, 2) else look.depthDp)
         shape.rewind()
         shape.addBox(face)
         // Seen through a key over a photo, it would darken what the letters are read on.
         if (Color.alpha(fill) < 255) under.op(shape, Path.Op.DIFFERENCE)
-        val light = if (Color.luminance(fill) > 0.4f) 1f else 0.4f
-        // Fainter than the edge on the dark, where it would wash the letters out.
-        val haze = light * light
-        sheen = when (style) {
-            UiStyle.GLASS -> LinearGradient(
-                0f, face.top, 0f, face.bottom,
-                intArrayOf(withAlpha(Color.WHITE, 0.45f * haze), withAlpha(Color.WHITE, 0.08f * haze), withAlpha(Color.WHITE, 0.2f * haze)),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-            )
-            UiStyle.RAISED -> LinearGradient(
-                0f, face.top, 0f, face.bottom, withAlpha(Color.WHITE, 0.25f * light), withAlpha(Color.BLACK, 0.06f), Shader.TileMode.CLAMP
-            )
-            else -> null
-        }
-        edge = when (style) {
-            // As light that comes from the top left and leaves from the other side.
-            UiStyle.GLASS -> LinearGradient(
-                face.left, face.top, face.right, face.bottom,
-                intArrayOf(withAlpha(Color.WHITE, 0.95f * light), withAlpha(Color.WHITE, 0.15f * light), withAlpha(Color.WHITE, 0.6f * light)),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-            )
-            // Only on what is up, and all that tells it on the dark, where no shadow shows.
-            UiStyle.RAISED -> LinearGradient(
-                0f, face.top, 0f, face.top + density * 6, withAlpha(Color.WHITE, 0.3f), withAlpha(Color.WHITE, 0f), Shader.TileMode.CLAMP
-            )
-            else -> null
-        }
+        material.shade()
     }
 
-    private fun Path.addBox(box: RectF) =
+    private val isSmall get() = bounds.height() < SMALL_DP * density
+
+    private fun Path.addBox(box: RectF, inset: Float = 0f) {
+        val top = (top - inset).coerceAtLeast(0f)
+        val bottom = (bottom - inset).coerceAtLeast(0f)
         addRoundRect(box, floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom), Path.Direction.CW)
+    }
 
     override fun draw(canvas: Canvas) {
         if (face.isEmpty) return
-        if (!under.isEmpty) canvas.fill(under, shade)
+        material.drawUnder(canvas)
         canvas.fill(shape, fill)
-        sheen?.let { canvas.fill(shape, Color.BLACK, it) }
-        when {
-            strokeWidth > 0 -> canvas.line(strokeColor, strokeWidth.toFloat())
-            style == UiStyle.GLASS -> {
-                canvas.line(withAlpha(ink, 0x2B), density * 1.75f)
-                canvas.line(Color.BLACK, density, edge)
+        material.drawSurface(canvas)
+        if (strokeWidth > 0) canvas.line(strokeColor, strokeWidth.toFloat()) else material.drawEdge(canvas)
+    }
+
+    /** What a style does with the [face], drawn from the bottom up. */
+    private abstract inner class Material {
+        /** Moves the [face] out of the way of what is [under] it. */
+        open fun place(depth: Float) {}
+        /** Makes the shaders of the [face] where it is now. */
+        open fun shade() {}
+        open fun drawUnder(canvas: Canvas) {}
+        open fun drawSurface(canvas: Canvas) {}
+        abstract fun drawEdge(canvas: Canvas)
+
+        protected fun slope(vararg stops: Pair<Float, Int>, isDiagonal: Boolean = false) = LinearGradient(
+            face.left, face.top, if (isDiagonal) face.right else face.left, face.bottom,
+            IntArray(stops.size) { stops[it].second }, FloatArray(stops.size) { stops[it].first }, Shader.TileMode.CLAMP
+        )
+    }
+
+    /** Thick at the rim, where it bends the light, with a soft shadow under it. */
+    private inner class Glass : Material() {
+        private var sheen: Shader? = null
+        private var rim: Shader? = null
+        private var edge: Shader? = null
+
+        override fun place(depth: Float) {
+            face.inset(density, 0f)
+            face.bottom -= density * 2
+            if (isPressed) return
+            under.addBox(RectF(face).apply { inset(-density * 0.5f, 0f); offset(0f, density * 1.5f) })
+            under.op(Path().apply { addBox(face) }, Path.Op.DIFFERENCE)
+        }
+
+        override fun shade() {
+            val light = if (isLight) 1f else 0.4f
+            // Fainter than the edge on the dark, where it would wash the letters out.
+            val haze = light * light
+            fun white(share: Float) = withAlpha(Color.WHITE, share)
+            sheen = slope(0f to white(0.5f * haze), 0.5f to white(0.1f * haze), 0.55f to white(0.02f * haze), 1f to white(0.28f * haze))
+            rim = slope(0f to white(0.5f * light), 0.35f to white(0f), 0.7f to white(0f), 1f to white(0.35f * light))
+            // As light that comes from the top left and leaves from the other side.
+            edge = slope(0f to white(light), 0.45f to white(0.2f * light), 0.6f to white(0.15f * light), 1f to white(0.8f * light), isDiagonal = true)
+        }
+
+        override fun drawUnder(canvas: Canvas) = canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.13f else 0.36f))
+
+        override fun drawSurface(canvas: Canvas) = canvas.fill(shape, Color.BLACK, sheen)
+
+        override fun drawEdge(canvas: Canvas) {
+            if (!isSmall) canvas.line(Color.BLACK, density * 3.5f, rim)
+            canvas.line(withAlpha(accent, 0x2B), density * 1.75f)
+            canvas.line(Color.BLACK, density * 1.25f, edge)
+        }
+    }
+
+    /** One of a keyboard on a desk: its side shows under it, and what is pressed is a shallow bowl on top. */
+    private inner class Keycap : Material() {
+        private val isDeep = luminance(fill) <= 0.1f
+        private val side = blend(fill, Color.BLACK, if (isDeep) 0.6f else 0.34f)
+        private val rim = Path()
+        private var bowl: Shader? = null
+        private var light: Shader? = null
+
+        override fun place(depth: Float) {
+            face.bottom -= depth
+            if (isPressed) face.offset(0f, depth) else under.addBox(RectF(face).apply { top += depth; bottom += depth })
+        }
+
+        override fun shade() {
+            rim.rewind()
+            if (!isSmall) {
+                val bowlBox = RectF(face).apply { inset(density * 3, density * 1.5f); bottom -= density * 2 }
+                rim.addPath(shape)
+                rim.op(Path().apply { addBox(bowlBox, inset = density * 3) }, Path.Op.DIFFERENCE)
             }
-            style == UiStyle.OUTLINE -> canvas.line(withAlpha(ink, 0x66), density * 1.25f)
-            style == UiStyle.BLOCKS -> canvas.line(line, density * 1.75f)
-            else -> canvas.line(Color.BLACK, density, edge)
+            bowl = slope(0f to withAlpha(Color.WHITE, if (isLight) 0.3f else 0.03f), 1f to withAlpha(if (isLight) Color.BLACK else Color.WHITE, 0.07f))
+            light = LinearGradient(
+                0f, face.top, 0f, face.top + density * 6,
+                withAlpha(Color.WHITE, if (isLight) 0.75f else 0.3f), withAlpha(Color.WHITE, 0f), Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun drawUnder(canvas: Canvas) = canvas.fill(under, side)
+
+        override fun drawSurface(canvas: Canvas) {
+            canvas.fill(shape, Color.BLACK, bowl)
+            canvas.fill(rim, withAlpha(Color.BLACK, if (isDeep) 0.25f else 0.08f))
+        }
+
+        // All that tells it is up on the dark, where no shadow shows.
+        override fun drawEdge(canvas: Canvas) = canvas.line(Color.BLACK, density, light)
+    }
+
+    /** Dug in the desk, with the shadow of its edge at the top. */
+    private inner class Well : Material() {
+        private var shadow: Shader? = null
+
+        override fun shade() {
+            val dark = if (isLight) 0.16f else 0.45f
+            shadow = LinearGradient(
+                0f, face.top, 0f, face.top + density * 7, withAlpha(Color.BLACK, dark), withAlpha(Color.BLACK, 0.04f), Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun drawSurface(canvas: Canvas) = canvas.fill(shape, Color.BLACK, shadow)
+        override fun drawEdge(canvas: Canvas) = canvas.line(withAlpha(Color.BLACK, 0.14f), density)
+    }
+
+    /** Cut out of paper, with a line all around and a shadow as sharp as the box. */
+    private inner class Block(ink: Int) : Material() {
+        // On the dark, lines as light as the letters would be all there is to see.
+        private val isDark = luminance(ink) > 0.4f
+        private val line = if (isDark) blend(ink, fill, 0.3f) else ink
+        private val shade = if (isDark) blend(ink, fill, 0.55f) else ink
+
+        override fun place(depth: Float) {
+            face.inset(density, density)
+            face.right -= depth
+            face.bottom -= depth
+            if (isPressed) face.offset(depth, depth) else under.addBox(RectF(face).apply { offset(depth, depth) })
+        }
+
+        override fun drawUnder(canvas: Canvas) = canvas.fill(under, shade)
+        override fun drawEdge(canvas: Canvas) = canvas.line(line, density * 1.75f)
+    }
+
+    /** A line that turns from one color to another, with some of its light in the box; a box all of the first has one within. */
+    private inner class Lines : Material() {
+        private val isFull = contrast(opaque(fill), opaque(accent)) < 1.2f
+        private var edge: Shader? = null
+        private var glow: Shader? = null
+
+        override fun shade() {
+            // Pale as they are for the dark, accents would be as white as the letters.
+            val first = if (isLight) accent else tone(accent, 0.5f, 1f)
+            val second = turned(first, SECOND_HUE)
+            edge = slope(0f to first, 1f to second, isDiagonal = true)
+            val strength = if (isLight) 0.035f else 0.07f
+            glow = slope(0f to withAlpha(first, strength), 1f to withAlpha(second, strength), isDiagonal = true)
+        }
+
+        override fun drawEdge(canvas: Canvas) {
+            if (isFull) {
+                if (!isSmall) canvas.line(withAlpha(readableOn(opaque(fill)), 0x99), density, inset = density * 3)
+                return
+            }
+            for (step in 1..GLOW_STEPS) canvas.line(Color.BLACK, density * (1 + step * 1.4f), glow)
+            canvas.line(Color.BLACK, density * 1.4f, edge)
         }
     }
 
     private fun Canvas.fill(path: Path, color: Int, shader: Shader? = null) {
+        if (path.isEmpty) return
         paint.style = Paint.Style.FILL
         use(color, shader)
         drawPath(path, paint)
     }
 
-    /** Inside the box, half of whose line would be cut away. */
-    private fun Canvas.line(color: Int, width: Float, shader: Shader? = null) {
+    /** Around the box, [inset] in it. Not cut out of a wider one: that is slow, and all keys are drawn anew as one is pressed. */
+    private fun Canvas.line(color: Int, width: Float, shader: Shader? = null, inset: Float = 0f) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = width * 2
+        paint.strokeWidth = width
         use(color, shader)
-        save()
-        clipPath(shape)
-        drawPath(shape, paint)
-        restore()
+        val middle = inset + width / 2
+        lineBox.set(face)
+        lineBox.inset(middle, middle)
+        val most = minOf(face.width(), face.height()) / 2
+        if (top == bottom) {
+            val radius = (minOf(top, most) - middle).coerceAtLeast(0f)
+            return drawRoundRect(lineBox, radius, radius, paint)
+        }
+        linePath.rewind()
+        linePath.addBox(lineBox, middle)
+        drawPath(linePath, paint)
     }
 
     /** Keys fade out of being pressed, by the alpha of the whole. */
@@ -166,5 +283,6 @@ internal class StyledBox(
 
     private companion object {
         const val SMALL_DP = 30
+        const val GLOW_STEPS = 5
     }
 }

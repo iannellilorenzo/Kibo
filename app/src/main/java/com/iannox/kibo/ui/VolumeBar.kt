@@ -18,7 +18,8 @@ internal class VolumeBar(context: Context) : SeekBar(context), Styled {
     private val accent = context.uiColor(R.color.key_enter_bg)
     private val onAccent = context.uiColor(R.color.key_enter_text)
     private val track = context.uiColor(R.color.key_action_bg)
-    private val box = context.roundedBox(track, RADIUS_DP)
+    private val box = context.roundedBox(track, RADIUS_DP, isSunken = true)
+    private var fill = fillIn(look)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
 
@@ -35,8 +36,14 @@ internal class VolumeBar(context: Context) : SeekBar(context), Styled {
         layoutDirection = LAYOUT_DIRECTION_LTR
     }
 
+    // Little of the shadow: it would be most of what little there is of the bar when nearly empty.
+    private fun fillIn(look: BoxLook) = (dp(context.cornersOf(RADIUS_DP)) - dp(FILL_INSET_DP)).toFloat().let { radius ->
+        styledBox(look.copy(depthDp = minOf(look.depthDp, 2)), accent, radius, radius, context.uiColor(R.color.key_text), accent)
+    }
+
     override fun follow(look: BoxLook) {
         this.look = look
+        fill = fillIn(look)
         (box as? Styled)?.follow(look)
         invalidate()
     }
@@ -87,23 +94,21 @@ internal class VolumeBar(context: Context) : SeekBar(context), Styled {
         val inset = dp(HANDLE_OUT_DP)
         box.setBounds(0, inset, width, height - inset)
         box.draw(canvas)
-        val margin = dp(FILL_INSET_DP).toFloat()
-        val radius = dp(context.cornersOf(RADIUS_DP)) - margin
-        // The box keeps some room for its shadow on these sides.
-        val right = width - margin - dp(look.depthRightDp)
+        val margin = dp(FILL_INSET_DP)
+        // Only blocks keep room for their shadow, as much on both of these sides: a thick box is dug in the page here.
+        val room = dp(look.depthRightDp)
+        val right = width - margin - room
         val top = inset + margin
-        val bottom = height - inset - margin - dp(look.depthBottomDp)
+        val bottom = height - inset - margin - room
         // Never narrower than its handle, for an empty bar to have something to take hold of.
-        val end = margin + dp(EMPTY_DP) + (right - margin - dp(EMPTY_DP)) * shown
-        shape.rewind()
-        shape.addRoundRect(margin, top, end, bottom, radius, radius, Path.Direction.CW)
-        paint.color = if (look.style == UiStyle.GLASS) withAlpha(accent, 0xD9) else accent
-        canvas.drawPath(shape, paint)
+        val end = margin + dp(EMPTY_DP) + ((right - margin - dp(EMPTY_DP)) * shown).toInt()
+        fill.setBounds(margin, top, end, bottom)
+        fill.draw(canvas)
         paint.color = withAlpha(onAccent, 0xCC)
         val handle = dp(HANDLE_DP) / 2f
         val x = end - dp(EMPTY_DP) / 2f
-        val half = (bottom - top) / 5
-        canvas.drawRoundRect(x - handle / 2, (top + bottom) / 2 - half, x + handle / 2, (top + bottom) / 2 + half, handle, handle, paint)
+        val half = (bottom - top) / 5f
+        canvas.drawRoundRect(x - handle / 2, (top + bottom) / 2f - half, x + handle / 2, (top + bottom) / 2f + half, handle, handle, paint)
     }
 
     private fun dp(value: Int) = context.dp(value)

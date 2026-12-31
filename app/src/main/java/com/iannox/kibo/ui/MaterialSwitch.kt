@@ -100,20 +100,23 @@ class MaterialSwitch(
     private inner class Boxes(private val look: BoxLook) {
         private val ink = context.uiColor(R.color.key_text)
         private val radius = context.dp(look.style.radiusOnScreen(16)).toFloat()
-        private val offTrack = box(look.surface(context.uiColor(R.color.key_action_bg), context.uiColor(R.color.kb_background)))
-        private val onTrack = box(accent)
+        // The buttons of blocks are of a bright color, in which it would look switched on.
+        private val offColor = context.uiColor(if (look.style == UiStyle.BLOCKS) R.color.key_bg else R.color.key_action_bg)
+        private val offTrack = box(look.surface(offColor), isSunken = true)
+        private val onTrack = box(accent, isSunken = true)
         private val offThumb = box(blend(context.uiColor(R.color.key_bg), ink, 0.55f))
         private val onThumb = box(onAccent)
 
-        private fun box(fill: Int) = styledBox(look, fill, radius, radius, ink)
+        private fun box(fill: Int, isSunken: Boolean = false) = styledBox(look, fill, radius, radius, ink, accent, isSunken = isSunken)
 
         fun draw(canvas: Canvas) {
             drawBoth(canvas, offTrack, onTrack, 0, 0, width, height)
             val margin = context.dp(5)
-            val right = width - context.dp(look.depthRightDp)
-            val side = height - context.dp(look.depthBottomDp) - 2 * margin
+            // Only the track of blocks has a shadow, as much on both sides: a thick one is dug in the page.
+            val room = context.dp(look.depthRightDp)
+            val right = width - room
+            val side = height - room - 2 * margin
             val left = margin + ((right - 2 * margin - side) * position).toInt()
-            // Its own shadow goes under it, as that of the track does.
             drawBoth(canvas, offThumb, onThumb, left, margin, left + side, margin + side)
         }
 

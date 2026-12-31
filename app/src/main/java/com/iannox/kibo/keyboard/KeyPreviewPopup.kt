@@ -8,7 +8,6 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.dp
-import com.iannox.kibo.ui.roundedBox
 
 /** The enlarged character shown above a key while a finger covers it. */
 internal class KeyPreviewPopup(private val keyboard: View) {
@@ -28,9 +27,7 @@ internal class KeyPreviewPopup(private val keyboard: View) {
     fun setLook(palette: KeyboardPalette, font: Typeface) {
         label.typeface = font
         label.setTextColor(palette.keyText)
-        label.background = keyboard.context.roundedBox(palette.popupBg, 12).apply {
-            setStroke(keyboard.dp(1), palette.borderColor)
-        }
+        label.background = palette.popupBox(keyboard.context, keyboard.dp(12).toFloat())
     }
 
     /** [text] above [key], in the keyboard's coordinates. */

@@ -4,8 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Path
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -16,16 +14,21 @@ import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.ui.BoxLook
-import com.iannox.kibo.ui.GlowBackdrop
 import com.iannox.kibo.ui.ScreenSettings
+import com.iannox.kibo.ui.ScreenTheme
+import com.iannox.kibo.ui.StyleCoat
 import com.iannox.kibo.ui.UiStyle
+import com.iannox.kibo.ui.backdrop
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.materialSwitch
+import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.shrinkToFit
@@ -36,14 +39,16 @@ import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.toggleRow
 import com.iannox.kibo.ui.uiColor
 
-/** The colors a [UiStyle] is shown with. */
-internal data class SampleColors(val page: Int, val surface: Int, val accent: Int, val ink: Int)
+/** The colors a [UiStyle] is shown with, which may be [picked][isPicked] by the user. */
+internal data class SampleColors(val coat: StyleCoat, val accent: Int, val ink: Int, val isPicked: Boolean = false)
 
 /** Those of the keyboard. The app context, like its own: Settings may be forced dark by its AMOLED option. */
-internal fun Context.keySampleColors() = KeyboardPalette.resolve(applicationContext).run { SampleColors(background, keyBg, keyEnterBg, keyText) }
+internal fun Context.keySampleColors() = KeyboardPalette.plain(applicationContext).run {
+    SampleColors(StyleCoat(background, opaque(keyBg), opaque(keyActionBg)), keyEnterBg, keyText, ThemePick.current(applicationContext).mode == ThemeSettings.THEME_OWN)
+}
 
 internal fun SettingsActivity.createScreenStyleSection(): View {
-    val colors = SampleColors(uiColor(R.color.kb_background), uiColor(R.color.key_bg), uiColor(R.color.key_enter_bg), uiColor(R.color.key_text))
+    val colors = SampleColors(ScreenTheme.plainCoat(this), uiColor(R.color.key_enter_bg), uiColor(R.color.key_text))
     fun levels(title: Int, setting: IntSetting, few: Int, many: Int) = column {
         addView(rowTitle(getString(title)).apply { setPadding(0, 0, 0, dp(8)) })
         addView(segmentedSelector(title, setting, listOf(
@@ -140,12 +145,15 @@ private fun Context.styleCell(look: BoxLook, colors: SampleColors, isPicked: Boo
 
 /** A few boxes with a [look], as they would be on their page. */
 @SuppressLint("ViewConstructor") // Never in a layout.
-private class StyleSample(context: Context, look: BoxLook, colors: SampleColors) : View(context) {
-    private val page: Drawable = if (look.style == UiStyle.GLASS) GlowBackdrop(colors.page, colors.accent) else ColorDrawable(colors.page)
+internal class StyleSample(context: Context, private val look: BoxLook, private val colors: SampleColors) : View(context) {
+    private val coat = colors.coat.dressed(look.style, colors.accent, colors.ink, colors.isPicked)
+    private val page = look.style.backdrop(coat.page, colors.accent)
     private val radius = context.dp(7).toFloat()
-    private val surfaces = List(3) { styledBox(look, look.surface(colors.surface, colors.page), radius, radius, colors.ink) }
-    private val accent = styledBox(look, colors.accent, radius, radius, colors.ink)
+    private val word = box(look.surface(coat.surface))
+    private val row = listOf(box(look.surface(coat.surface)), box(look.surface(coat.action)), box(colors.accent))
     private val outline = Path()
+
+    private fun box(fill: Int) = styledBox(look, fill, radius, radius, colors.ink, colors.accent)
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         val margin = context.dp(8)
@@ -153,8 +161,7 @@ private class StyleSample(context: Context, look: BoxLook, colors: SampleColors)
         val middle = height / 2
         val key = (width - margin * 2 - gap * 2) / 3
         page.setBounds(0, 0, width, height)
-        surfaces[0].setBounds(margin, margin, width - margin, middle - gap / 2)
-        val row = listOf(surfaces[1], surfaces[2], accent)
+        word.setBounds(margin, margin, width - margin, middle - gap / 2)
         for ((i, box) in row.withIndex()) {
             val left = margin + (key + gap) * i
             box.setBounds(left, middle + gap - gap / 2, left + key, height - margin)
@@ -166,7 +173,7 @@ private class StyleSample(context: Context, look: BoxLook, colors: SampleColors)
     override fun onDraw(canvas: Canvas) {
         canvas.clipPath(outline)
         page.draw(canvas)
-        for (box in surfaces) box.draw(canvas)
-        accent.draw(canvas)
+        word.draw(canvas)
+        for (box in row) box.draw(canvas)
     }
 }

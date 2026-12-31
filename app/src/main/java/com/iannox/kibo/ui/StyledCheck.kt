@@ -44,8 +44,8 @@ private class StyledCheck(
     private val radius = context.dp(context.cornersOf(if (isOneOfMany) BOX_DP / 2 else 6)).toFloat()
     private val ink = context.uiColor(R.color.key_text)
     // Darker than the boxes it is in, for an empty one to be seen where nothing outlines it.
-    private val off = styledBox(look, blend(context.uiColor(R.color.key_action_bg), ink, 0.15f), radius, radius, ink)
-    private val on = styledBox(look, color, radius, radius, ink)
+    private val off = styledBox(look, blend(context.uiColor(R.color.key_action_bg), ink, 0.15f), radius, radius, ink, color)
+    private val on = styledBox(look, color, radius, radius, ink, color)
     private val mark = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = inkOver(color)

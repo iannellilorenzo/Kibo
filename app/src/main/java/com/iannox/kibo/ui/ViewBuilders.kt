@@ -14,9 +14,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.iannox.kibo.R
+import com.iannox.kibo.themes.KeyboardPalette
 
 // The shorthands Kibo's screens and panels are written with, since every view is built in code.
 
@@ -76,6 +78,8 @@ internal fun Context.textButton(
     typeface = font
     minimumWidth = 0
     minimumHeight = 0
+    // Its shadow, for the flat buttons of Android, is all wrong under a box of another shape.
+    stateListAnimator = null
     setOnClickListener { onClick() }
 }
 
@@ -119,26 +123,44 @@ internal fun oval(color: Int) = GradientDrawable().apply {
     setColor(color)
 }
 
-/** In the [style][UiStyle] of where it is. One that [floats][isFloating] over other things does not let them through. */
+/**
+ * In the [style][UiStyle] of where it is. One that [floats][isFloating] over other things does not let them through;
+ * [isSunken] is as in [StyledBox].
+ */
 internal fun Context.roundedBox(
-    color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp, isFloating: Boolean = false, isPressed: Boolean = false
+    color: Int, radiusDp: Int, bottomRadiusDp: Int = radiusDp, isFloating: Boolean = false, isPressed: Boolean = false,
+    isSunken: Boolean = false
 ): GradientDrawable {
     val top = dp(cornersOf(radiusDp)).toFloat()
     val bottom = dp(cornersOf(bottomRadiusDp)).toFloat()
     // Neither a thin bar nor a tint has anything to be made of.
     if (maxOf(radiusDp, bottomRadiusDp) < 4 || Color.alpha(color) < 255) return plainBox(color, top, bottom)
     val look = BoxLook.of(this)
-    if (!isScreen()) return styledBox(look, color, top, bottom, inkOver(color))
-    val page = uiColor(R.color.kb_background)
-    val fillIn = if (isSurface(color) && !isFloating) { now: BoxLook -> now.surface(color, page) } else null
-    return styledBox(look, fillIn?.invoke(look) ?: color, top, bottom, uiColor(R.color.key_text), isPressed, fillIn)
+    if (!isScreen()) return styledBox(look, color, top, bottom, inkOver(color), lineOfKeys(look), isSunken = isSunken)
+    val fillIn = if (isSurface(color) && !isFloating) { now: BoxLook -> now.surface(color) } else null
+    val fill = fillIn?.invoke(look) ?: color
+    return styledBox(look, fill, top, bottom, uiColor(R.color.key_text), uiColor(R.color.key_enter_bg), isPressed, isSunken, fillIn)
 }
+
+private fun Context.lineOfKeys(look: BoxLook) = if (look.style == UiStyle.MATERIAL) 0 else KeyboardPalette.plain(this).keyEnterBg
 
 /** How round a box meant to be [radiusDp] is, in the [style][UiStyle] of the screen it is on. */
 internal fun Context.cornersOf(radiusDp: Int): Int = if (isScreen()) BoxLook.ofScreens(this).style.radiusOnScreen(radiusDp) else radiusDp
 
+/** What the icon that is [number] in a list stands on: a tint of the accent, or in the other styles one of the colors all around it. */
+internal fun ImageView.setListBadge(number: Int) {
+    val accent = context.uiColor(R.color.key_enter_bg)
+    if (BoxLook.of(context).style == UiStyle.MATERIAL) return setBadge(withAlpha(accent, 0x26))
+    val color = turned(accent, number * BADGE_HUE)
+    val isLight = luminance(context.uiColor(R.color.key_bg)) > 0.4f
+    imageTintList = ColorStateList.valueOf(if (isLight) tone(color, 0.75f, 0.4f) else tone(color, 0.25f, 1f))
+    setBadge(if (isLight) tone(color, 0.3f, 1f) else tone(color, 0.55f, 0.4f), line = color)
+}
+
+private const val BADGE_HUE = 47f
+
 /** What a number or an icon of Kibo's screens stands on: a circle, or a box in the styles that have one. [color] may be a tint. */
-internal fun View.setBadge(color: Int) {
+internal fun View.setBadge(color: Int, line: Int = context.uiColor(R.color.key_enter_bg)) {
     val look = BoxLook.of(context)
     if (look.style == UiStyle.MATERIAL) {
         background = oval(color)
@@ -146,15 +168,16 @@ internal fun View.setBadge(color: Int) {
     }
     val radius = context.dp(look.style.radiusOnScreen(40)).toFloat()
     val fill = blend(context.uiColor(R.color.key_bg), opaque(color), Color.alpha(color) / 255f)
-    background = StyledBox(look, fill, radius, radius, context.uiColor(R.color.key_text)).apply { isBadge = true }
+    background = StyledBox(look, fill, radius, radius, context.uiColor(R.color.key_text), line).apply { isBadge = true }
     look.center(this)
 }
 
-/** [fillIn] is that of [StyledBox]. */
+/** All is as in [StyledBox]. */
 internal fun styledBox(
-    look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false, fillIn: ((BoxLook) -> Int)? = null
+    look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, accent: Int, isPressed: Boolean = false, isSunken: Boolean = false,
+    fillIn: ((BoxLook) -> Int)? = null
 ): GradientDrawable =
-    if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, isPressed, fillIn)
+    if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, accent, isPressed, isSunken, fillIn)
 
 private fun plainBox(color: Int, top: Float, bottom: Float) = GradientDrawable().apply {
     roundCorners(top, bottom)

@@ -40,16 +40,26 @@ object ScreenTheme {
         activity.applyOverrideConfiguration(override)
     }
 
-    fun color(context: Context, id: Int): Int {
-        if (ScreenSettings.SETTINGS_AMOLED.get(context)) {
-            when (id) {
-                R.color.kb_background -> return Color.BLACK
-                R.color.key_bg -> return AMOLED_CARD
-                R.color.key_action_bg -> return AMOLED_CONTROL
-            }
-        }
-        return context.getColor(id)
+    /** In the [style][UiStyle] of the screens, for one of them. */
+    fun color(context: Context, id: Int): Int = when (id) {
+        R.color.kb_background -> coat(context).page
+        R.color.key_bg -> coat(context).surface
+        R.color.key_action_bg -> coat(context).action
+        else -> context.getColor(id)
     }
+
+    internal fun coat(context: Context): StyleCoat {
+        val plain = plainCoat(context)
+        val style = if (context.isScreen()) BoxLook.ofScreens(context).style else UiStyle.MATERIAL
+        // Every box of a page asks for its colors.
+        if (style == UiStyle.MATERIAL) return plain
+        return plain.dressed(style, context.getColor(R.color.key_enter_bg), context.getColor(R.color.key_text))
+    }
+
+    /** Those of the theme, whatever the style. */
+    internal fun plainCoat(context: Context): StyleCoat =
+        if (ScreenSettings.SETTINGS_AMOLED.get(context)) StyleCoat(Color.BLACK, AMOLED_CARD, AMOLED_CONTROL)
+        else StyleCoat(context.getColor(R.color.kb_background), context.getColor(R.color.key_bg), context.getColor(R.color.key_action_bg))
 
     /**
      * The framework paints dialogs with Material You's floating grey whatever the activity's

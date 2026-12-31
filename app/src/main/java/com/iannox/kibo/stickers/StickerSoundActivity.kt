@@ -156,15 +156,13 @@ class StickerSoundActivity : Activity() {
     }
 
     private fun pickSound() {
-        if (!SoundPicker.canRecord(this)) return picker.fromFile()
-        fun choice(name: Int, pick: () -> Unit) = choiceButton(getString(name), picked = false) {
-            close()
-            pick()
-        }
+        val sticker = sticker ?: return finish()
+        val buttons = picker.buttons(sticker.name, pictureMs = { lengthOf(sticker) }, onPick = ::close)
+        if (buttons.size == 1) return picker.fromFile()
         ask(R.string.sticker_sound, column {
             setPadding(dp(20), dp(4), dp(20), 0)
-            addView(rowSubtitle(getString(R.string.sound_add_desc), bottomDp = 12))
-            addView(evenRows(listOf(choice(R.string.sound_from_file, picker::fromFile), choice(R.string.sound_record, picker::record)), perRow = 2).single())
+            addView(rowSubtitle(getString(SoundPicker.description(this@StickerSoundActivity)), bottomDp = 12))
+            evenRows(buttons, perRow = 2).forEach(::addView)
         })
     }
 
@@ -179,8 +177,10 @@ class StickerSoundActivity : Activity() {
     private fun give(sound: Uri, sticker: File) {
         close()
         this.sticker = sticker
-        inBackground({ MovingPicture.open(sticker.readBytes()).durationMs }) { picker.askPart(sound, it ?: 0) }
+        inBackground({ lengthOf(sticker) }) { picker.askPart(sound, it ?: 0) }
     }
+
+    private fun lengthOf(sticker: File) = MovingPicture.open(sticker.readBytes()).durationMs
 
     private fun startMaking(sound: String) = startActivity(
         Intent(this, StickerPickerActivity::class.java).putExtra(StickerMakerActivity.EXTRA_SOUND, sound)

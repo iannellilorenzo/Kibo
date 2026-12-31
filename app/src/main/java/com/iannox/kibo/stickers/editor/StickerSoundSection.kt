@@ -38,17 +38,14 @@ internal class StickerSoundSection(activity: Activity, draft: StickerDraft, priv
             else -> R.string.sound_add
         }
         view.addView(rowTitle(getString(title)).below(if (hasSwitch) 16 else 0))
-        val canRecord = SoundPicker.canRecord(this)
-        view.addView(rowSubtitle(getString(if (canRecord) R.string.sound_add_desc else R.string.sound_add_no_recorder), bottomDp = 10))
-        val buttons = listOfNotNull(
-            choiceButton(getString(R.string.sound_from_file), picked = false, onClick = picker::fromFile),
-            if (canRecord) choiceButton(getString(R.string.sound_record), picked = false, onClick = picker::record) else null,
+        view.addView(rowSubtitle(getString(SoundPicker.description(this)), bottomDp = 10))
+        val buttons = picker.buttons() + listOfNotNull(
             if (added == null) null else choiceButton(getString(R.string.remove), picked = false) {
                 draft.added = null
                 refresh()
             }
         )
-        view.addView(evenRows(buttons, perRow = buttons.size).single())
+        evenRows(buttons, perRow = if (buttons.size == 4) 2 else buttons.size).forEach(view::addView)
         if (!draft.clip.withSound) return@with
         if (added == null) {
             if (draft.hasOwnSound) view.addView(soundTuneRows(draft.clip.tune) { draft.clip = draft.clip.copy(tune = it) }.below(12))

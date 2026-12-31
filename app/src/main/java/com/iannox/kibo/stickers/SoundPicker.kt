@@ -59,7 +59,43 @@ internal class SoundPicker(
             .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*", "application/ogg"))
     )
 
-    fun record() = start(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION))
+    private fun record() = start(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION))
+
+    /** That of one of the stickers with these [names]. */
+    private fun fromSticker(names: List<String>, pictureMs: () -> Int) = with(activity) {
+        // Tapped twice before the question came up.
+        if (isAsking) return@with
+        onOpen()
+        dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.sound_whose))
+            .setView(stickerGrid(header = column { setPadding(0, dp(8), 0, 0) }, names) { name ->
+                close()
+                inBackground({ TunableSound.of(this, Stickers.file(this, name))?.copied()?.let { it to pictureMs() } }) { found ->
+                    val (sound, tune) = found?.first ?: return@inBackground refuse()
+                    askPart(sound.lengthMs, found.second, tune, sound::part)
+                }
+            })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setOnDismissListener {
+                close()
+                onGivenUp()
+            }
+            .showStyled()
+    }
+
+    /** One for each way to give a sound to the sticker called [name], which moves for [pictureMs] if that is known. [onPick] comes before. */
+    fun buttons(name: String? = null, pictureMs: () -> Int = { 0 }, onPick: () -> Unit = {}): List<View> {
+        fun button(label: Int, pick: () -> Unit) = activity.choiceButton(activity.getString(label), picked = false) {
+            onPick()
+            pick()
+        }
+        val others = StickerSounds.stickers(activity) - setOfNotNull(name)
+        return listOfNotNull(
+            button(R.string.sound_from_file, ::fromFile),
+            if (canRecord(activity)) button(R.string.sound_record, ::record) else null,
+            if (others.isEmpty()) null else button(R.string.sound_from_sticker) { fromSticker(others, pictureMs) }
+        )
+    }
 
     private fun start(picker: Intent) = try {
         isWaiting = true
@@ -83,23 +119,25 @@ internal class SoundPicker(
 
     /** Which part of [sound] to take. How it goes with what moves for [pictureMs] is asked too, if that is known. */
     fun askPart(sound: Uri, pictureMs: Int = 0) = activity.inBackground({ durationMs(activity, sound, "audio/") }) { durationMs ->
-        if (durationMs == null || durationMs == 0) refuse() else askPart(sound, durationMs, pictureMs)
+        if (durationMs == null || durationMs == 0) refuse()
+        else askPart(durationMs, pictureMs) { from, length -> activity.openMedia(sound).use { StickerSound.read(it, from, length) } }
     }
 
-    private fun askPart(sound: Uri, durationMs: Int, pictureMs: Int): Unit = with(activity) {
+    /** Which part of a sound of [durationMs], for [read] to find. It starts with this [tune]. */
+    private fun askPart(durationMs: Int, pictureMs: Int, tune: SoundTune = SoundTune(), read: (Int, Int) -> Heard?): Unit = with(activity) {
         // Another was picked while this one was being measured.
         if (isAsking) return@with
         onOpen()
         val most = minOf(StickerSound.MAX_MS, durationMs)
         var from = 0
         var length = most
-        var fit = SoundFit()
-        var read: Pair<Pair<Int, Int>, Heard?>? = null
+        var fit = SoundFit(tune = tune)
+        var known: Pair<Pair<Int, Int>, Heard?>? = null
         val listen = ListenButton(this) {
             // The sliders may move while it is read.
             val part = from to length
-            val heard = read?.takeIf { it.first == part }?.second ?: openMedia(sound).use { StickerSound.read(it, part.first, part.second) }
-            read = part to heard
+            val heard = known?.takeIf { it.first == part }?.second ?: read(part.first, part.second)
+            known = part to heard
             heard?.let { StickerSound.tuned(it, fit.tune) }
         }.also { player = it }
         val fitRow = column()
@@ -141,7 +179,7 @@ internal class SoundPicker(
             button.isEnabled = false
             listen.hear(false)
             asked.setTitle(getString(R.string.sticker_sound_working))
-            inBackground({ StickerSounds.cut(this, sound, from, length)?.copy(fit = fit)?.takeIf(use) }, evenIfGone = true) { cut ->
+            inBackground({ read(from, length)?.let { StickerSounds.cut(this, it) }?.copy(fit = fit)?.takeIf(use) }, evenIfGone = true) { cut ->
                 // Given up meanwhile.
                 if (dialog !== asked) return@inBackground
                 asked.setOnDismissListener(null)
@@ -172,7 +210,9 @@ internal class SoundPicker(
     companion object {
         private const val REQ_SOUND = 20
 
-        fun canRecord(context: Context) = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION).resolveActivity(context.packageManager) != null
+        fun description(context: Context) = if (canRecord(context)) R.string.sound_add_desc else R.string.sound_add_no_recorder
+
+        private fun canRecord(context: Context) = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION).resolveActivity(context.packageManager) != null
     }
 }
 

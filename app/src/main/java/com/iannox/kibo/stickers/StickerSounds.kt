@@ -24,12 +24,17 @@ internal object StickerSounds {
     /** The video with the sound of a sticker, if it has one. */
     fun of(sticker: File) = File(sticker.parentFile, sticker.name + ENDING)
 
+    /** The stickers that have one, in the order the user wants. */
+    fun stickers(context: Context): List<String> {
+        val files = Stickers.folder(context).list().orEmpty().toHashSet()
+        return Stickers.all(context, StickerFolders.NONE).filter { it + ENDING in files }
+    }
+
     /** Those cut and not yet given to a sticker. The phone may delete them when it needs the room. */
     fun cut(context: Context, name: String) = File(File(context.cacheDir, "sounds"), File(name).name)
 
-    /** Puts apart a part of the sound of a song or a video, which may soon be out of reach; null if there is none. Not for the main thread. */
-    fun cut(context: Context, source: Uri, fromMs: Int, lengthMs: Int): Sound? {
-        val sound = context.openMedia(source).use { StickerSound.read(it, fromMs, lengthMs) } ?: return null
+    /** Puts a [sound] apart until it is given to a sticker. Not for the main thread. */
+    fun cut(context: Context, sound: StickerSound.Heard): Sound {
         val file = cut(context, "${System.nanoTime()}.m4a")
         val folder = file.parentFile!!
         val old = System.currentTimeMillis() - CUT_KEPT_MS

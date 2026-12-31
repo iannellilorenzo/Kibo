@@ -40,9 +40,9 @@ private fun Activity.pictureGrid(names: List<String>, thumbnails: Thumbnails, he
     header
 )
 
-/** All of the user's stickers under a [header], to pick one by the name of its file. */
-internal fun Activity.stickerGrid(header: View, onPick: (String) -> Unit): View =
-    pictureGrid(Stickers.all(this, StickerFolders.NONE), Thumbnails(Stickers.folder(this), KEPT), header) { name ->
+/** All of the user's stickers, or only those with these [names], under a [header], to pick one by the name of its file. */
+internal fun Activity.stickerGrid(header: View, names: List<String> = Stickers.all(this, StickerFolders.NONE), onPick: (String) -> Unit): View =
+    pictureGrid(names, Thumbnails(Stickers.folder(this), KEPT), header) { name ->
         background = rippleBackground(12, uiColor(R.color.key_action_bg))
         setOnClickListener { onPick(name) }
     }.apply { body.setPadding(dp(17), 0, dp(17), 0) }

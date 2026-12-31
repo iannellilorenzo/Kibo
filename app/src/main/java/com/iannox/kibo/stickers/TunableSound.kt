@@ -35,6 +35,9 @@ internal class TunableSound private constructor(
     /** As the sticker would have it with another [tune]. */
     fun heard(tune: SoundTune) = StickerSound.whole(sound, fit.copy(tune = tune), picture.durationMs, stepMs, under)
 
+    /** For another sticker, with the tune it has. One mixed with what is beneath it goes as it is heard. */
+    fun copied(): Pair<Heard, SoundTune> = if (under == null) sound to tune else heard(tune) to SoundTune()
+
     /** Throws if once ready it is no longer [isWanted]. Not for the main thread. */
     fun save(tune: SoundTune, isWanted: () -> Boolean) {
         val fit = fit.copy(tune = tune)

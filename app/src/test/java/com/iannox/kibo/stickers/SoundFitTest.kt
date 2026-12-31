@@ -16,6 +16,16 @@ class SoundFitTest {
         fit.fill(sound(soundMs), lastsMs).indexOfLast { it.toInt() != 0 } * 1000L / StickerSound.samplesIn(1000)
 
     @Test
+    fun aPartIsTakenOfAllItsChannels() {
+        val sound = StickerSound.Heard(ShortArray(StickerSound.samplesIn(1_000) * 2) { it.toShort() }, 2)
+        val part = sound.part(500, 200)!!
+        assertEquals(200, part.lengthMs)
+        assertEquals(sound.samples[StickerSound.samplesIn(500) * 2], part.samples[0])
+        assertEquals(500, sound.part(500, 5_000)?.lengthMs)
+        assertEquals(null, sound.part(1_000, 500))
+    }
+
+    @Test
     fun aLongerSoundKeepsTheStickerGoingUnlessItIsCut() {
         assertEquals(13_040, SoundFit().lastsMs(10_000, 13_000, 80))
         assertEquals(10_000, cut.lastsMs(10_000, 13_000, 80))

@@ -37,6 +37,13 @@ internal object StickerSound {
     /** A sound as it is heard, of [channels] one after the other. */
     class Heard(val samples: ShortArray, val channels: Int) {
         val lengthMs get() = (samples.size / channels * 1000L / RATE).toInt()
+
+        /** Null if it ends before. */
+        fun part(fromMs: Int, lengthMs: Int): Heard? {
+            val from = samplesIn(fromMs) * channels
+            val to = minOf(samples.size, from + samplesIn(lengthMs) * channels)
+            return if (from >= to) null else Heard(samples.copyOfRange(from, to), channels)
+        }
     }
 
     /** What is still a sound, however loud it was made. */

@@ -797,6 +797,8 @@
     <string name="sound_add_no_recorder">A song or the sound of a video, for up to 15 seconds. For your voice, record it with any app and share it to Kibo</string>
     <string name="sound_from_file">From a file</string>
     <string name="sound_record">Record</string>
+    <string name="sound_from_sticker">From a sticker</string>
+    <string name="sound_whose">Whose sound?</string>
     <string name="sound_longer">The sound lasts longer</string>
     <string name="sound_shorter">The sound ends first</string>
     <string name="sound_lengths">Sticker %1$.1f s, sound %2$.1f s</string>

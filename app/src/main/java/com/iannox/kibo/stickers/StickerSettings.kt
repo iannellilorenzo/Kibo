@@ -31,6 +31,12 @@ internal object StickerSettings : SettingsArea() {
     /** Whether a sticker with a sound is sent as the video that has it. */
     val STICKER_SOUND = bool("sticker_sound", true, SettingsGroup.STICKERS)
 
+    const val LISTEN_NEVER = 0
+    const val LISTEN_ASKED = 1
+    const val LISTEN_AT_ONCE = 2
+    /** Whether the sound of a sticker held in the panel can be heard there. */
+    val STICKER_LISTEN = int("sticker_listen", LISTEN_ASKED, LISTEN_NEVER..LISTEN_AT_ONCE, SettingsGroup.STICKERS)
+
     /** How many of those left halfway are kept, as [StickerDrafts]: 0 to ask before leaving one. */
     val STICKER_DRAFTS = int("sticker_drafts", 3, 0..5, SettingsGroup.STICKERS)
 

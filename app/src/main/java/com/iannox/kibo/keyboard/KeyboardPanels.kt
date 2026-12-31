@@ -105,7 +105,8 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, pri
 
     fun onDetachedFromWindow() {
         clipboard.stopTicker()
-        // A view replaced by onCreateInputView never sees onWindowHidden, which clears its popups.
+        // A view replaced by onCreateInputView never sees onWindowHidden, which clears its popups and closes its panel.
         emoji.dismissVariants()
+        stickers.stopSound()
     }
 }

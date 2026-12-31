@@ -40,10 +40,10 @@ internal class HeardPlayer {
         }
     }
 
-    /** From the start, over and over if it [repeats]. */
-    fun play(repeats: Boolean = true) {
+    /** From the start, over and over if it [repeats]. [onEnd] is told once it ends by itself. */
+    fun play(repeats: Boolean = true, onEnd: () -> Unit = {}) {
         turn?.isOver = true
-        turn = heard?.let { Turn(it, repeats).apply { start() } }
+        turn = heard?.let { Turn(it, repeats, onEnd).apply { start() } }
     }
 
     fun pause() {
@@ -58,13 +58,14 @@ internal class HeardPlayer {
         heard = null
     }
 
-    private class Turn(heard: Heard, private val repeats: Boolean) : Thread("kibo-heard") {
+    private class Turn(heard: Heard, private val repeats: Boolean, private val onEnd: () -> Unit) : Thread("kibo-heard") {
         @Volatile var heard: Heard? = heard
         @Volatile var isOver = false
 
         override fun run() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             orNull(::play)
+            mainThread.post { if (!isOver) onEnd() }
         }
 
         private fun play() {
@@ -73,6 +74,7 @@ internal class HeardPlayer {
                 track.play()
                 val chunk = ShortArray(CHUNK * 2)
                 var at = 0
+                var given = 0
                 while (!isOver) {
                     val heard = heard ?: break
                     val count = heard.samples.size / heard.channels
@@ -86,7 +88,11 @@ internal class HeardPlayer {
                     }
                     if (track.write(chunk, 0, taken * 2) < 0) break
                     at += taken
+                    given += taken
                 }
+                // Let go of at once, it would drop what it was given last.
+                var waits = LAST_MS / WAIT_MS
+                while (!isOver && track.playbackHeadPosition < given && waits-- > 0) sleep(WAIT_MS)
                 // Told to stop, it would first play all it was given.
                 if (isOver) track.pause() else track.stop()
             } finally {
@@ -110,6 +116,8 @@ internal class HeardPlayer {
     private companion object {
         /** About 20 ms. */
         const val CHUNK = 882
+        const val LAST_MS = 500L
+        const val WAIT_MS = 10L
         val mainThread = Handler(Looper.getMainLooper())
         val maker = Executors.newSingleThreadExecutor { work -> Thread(work, "kibo-sounds").apply { isDaemon = true } }
     }

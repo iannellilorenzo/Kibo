@@ -43,6 +43,13 @@ internal fun SettingsActivity.createStickersCard(): SettingsCard {
                 topDp = 0
             ))
             addGroup(switchRow(R.string.sticker_sound_send, R.string.sticker_sound_send_desc, StickerSettings.STICKER_SOUND))
+            addGroup(choiceSection(
+                R.string.sticker_listen, R.string.sticker_listen_desc, StickerSettings.STICKER_LISTEN,
+                StickerSettings.LISTEN_NEVER to R.string.sticker_listen_never,
+                StickerSettings.LISTEN_ASKED to R.string.sticker_listen_asked,
+                StickerSettings.LISTEN_AT_ONCE to R.string.sticker_listen_at_once,
+                topDp = 0
+            ))
 
             addHeading(R.string.section_making)
             addGroup(switchRow(R.string.sticker_text, R.string.sticker_text_desc, StickerSettings.STICKER_TEXT))

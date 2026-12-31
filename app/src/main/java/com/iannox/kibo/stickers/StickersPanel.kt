@@ -82,7 +82,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private val draftFaces = Thumbnails(StickerDrafts.folder(context), StickerSettings.STICKER_DRAFTS.max)
     private var content: FrameLayout? = null
     private var bar: FrameLayout? = null
-    private var newsStrip: FrameLayout? = null
+    private var strip: FrameLayout? = null
     private var heightPx = 0
     private var mode: Mode = Mode.Browsing
     private val sheet = DrawingSheet(host)
@@ -101,7 +101,10 @@ internal class StickersPanel(private val host: PanelHost) {
         if (mode is Mode.Browsing) fillBar()
     }
 
-    private val news = WhatsAppNews(context, ::fillNews)
+    private val news = WhatsAppNews(context, ::fillStrip)
+    private val heldSound = HeldSound(
+        context, onNotRead = { bar?.let { host.tooltip.flash(it, context.getString(R.string.sticker_sound_not_read), 2500L) } }, onChange = ::fillStrip
+    )
 
     /** The one on show, as it was left. */
     private var folder = StickerFolders.NONE
@@ -120,12 +123,12 @@ internal class StickersPanel(private val host: PanelHost) {
         news.look()
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
-        val newsStrip = FrameLayout(context).also { this.newsStrip = it }
+        val strip = FrameLayout(context).also { this.strip = it }
         fill()
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
             addView(content, LayoutParams(MATCH, 0, 1f))
-            addView(newsStrip, fullWidth())
+            addView(strip, fullWidth())
             addView(bar, fullWidth(dp(44)))
         }
     }
@@ -133,6 +136,7 @@ internal class StickersPanel(private val host: PanelHost) {
     /** Once another panel, or none, takes its place. */
     fun leave() {
         found = null
+        heldSound.stop()
         deleteForGood()
     }
 
@@ -157,10 +161,13 @@ internal class StickersPanel(private val host: PanelHost) {
         switchTo(Mode.Browsing)
     }
 
+    fun stopSound() = heldSound.stop()
+
     fun detach() {
         content = null
         bar = null
-        newsStrip = null
+        strip = null
+        heldSound.stop()
         forgetTiles()
     }
 
@@ -211,7 +218,7 @@ internal class StickersPanel(private val host: PanelHost) {
     }
 
     private fun fillBar() {
-        fillNews()
+        fillStrip()
         val bar = bar ?: return
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
@@ -239,39 +246,63 @@ internal class StickersPanel(private val host: PanelHost) {
         addView(middle, stretched(MATCH))
     }
 
-    /** Above the bar, where it moves none of the stickers about to be tapped: what came to WhatsApp, and what to do with it. */
-    private fun fillNews() {
-        val strip = newsStrip ?: return
+    /** Above the bar, where it moves none of the stickers about to be tapped: the sound of the one held, or what came to WhatsApp. */
+    private fun fillStrip() {
+        val held = heldWithSound()
+        // It goes on only for as long as its sticker is held.
+        if (heldSound.sticker != null && heldSound.sticker != held) return heldSound.stop()
+        val strip = strip ?: return
         strip.removeAllViews()
-        val isShown = news.count > 0 && mode is Mode.Browsing && found == null
-        if (isShown) strip.addView(newsRow(), fullWidth(dp(44)))
+        val row = when {
+            held != null -> soundRow(held)
+            news.count > 0 && mode is Mode.Browsing && found == null -> newsRow()
+            else -> return
+        }
+        strip.addView(row, fullWidth(dp(44)))
     }
 
-    private fun newsRow() = context.row {
+    private fun heldWithSound() = (mode as? Mode.Choosing)?.chosen?.singleOrNull()?.takeIf {
+        StickerSettings.STICKER_LISTEN.get(context) != StickerSettings.LISTEN_NEVER && hasSound(it)
+    }
+
+    private fun hasSound(name: String) = StickerSounds.of(Stickers.file(context, name)).exists()
+
+    private fun soundRow(held: String) = stripRow(context.getString(R.string.sticker_has_sound)) {
+        if (heldSound.sticker == held) addStripButton(R.string.stop, KeySpec.STYLE_ACTION, palette.keyText, heldSound::stop)
+        else addStripButton(R.string.listen, KeySpec.STYLE_ENTER, palette.keyEnterText) { heldSound.play(held) }
+    }
+
+    private fun newsRow() = stripRow(
+        if (news.isAdding) context.getString(R.string.sticker_sound_working)
+        else context.resources.getQuantityString(R.plurals.sticker_news_count, news.count, news.count)
+    ) {
+        if (news.isAdding) return@stripRow
+        addStripButton(R.string.sticker_news_pick, KeySpec.STYLE_ACTION, palette.keyText) {
+            news.handOver()
+            open(Intent(context, WhatsAppImportActivity::class.java).putExtra(WhatsAppImportActivity.EXTRA_NEWS, true))
+        }
+        addStripButton(R.string.add, KeySpec.STYLE_ENTER, palette.keyEnterText, ::addNews)
+        addView(context.panelIcon(R.drawable.ic_set_close, R.string.sticker_news_skip, palette.barText).apply { onTap(news::forget) }, LayoutParams(dp(44), MATCH))
+    }
+
+    private fun stripRow(told: String, addButtons: LinearLayout.() -> Unit) = context.row {
         setPadding(dp(12), dp(3), dp(4), dp(3))
-        fun button(label: Int, style: Int, color: Int, onClick: () -> Unit) = addView(
-            context.textView(context.getString(label), 13f, host.labelFont, color) {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                background = host.keyBackground(style)
-                setPadding(dp(12), 0, dp(12), 0)
-                onTap(onClick)
-            }, LayoutParams(WRAP, MATCH).apply { marginStart = dp(4) }
-        )
-        val told = if (news.isAdding) context.getString(R.string.sticker_sound_working)
-        else resources.getQuantityString(R.plurals.sticker_news_count, news.count, news.count)
         addView(context.textView(told, 13f, host.labelFont, palette.barText) {
             shrinkToFit(maxSp = 13)
             gravity = Gravity.CENTER_VERTICAL
         }, stretched(MATCH))
-        if (news.isAdding) return@row
-        button(R.string.sticker_news_pick, KeySpec.STYLE_ACTION, palette.keyText) {
-            news.handOver()
-            open(Intent(context, WhatsAppImportActivity::class.java).putExtra(WhatsAppImportActivity.EXTRA_NEWS, true))
-        }
-        button(R.string.add, KeySpec.STYLE_ENTER, palette.keyEnterText, ::addNews)
-        addView(context.panelIcon(R.drawable.ic_set_close, R.string.sticker_news_skip, palette.barText).apply { onTap(news::forget) }, LayoutParams(dp(44), MATCH))
+        addButtons()
     }
+
+    private fun LinearLayout.addStripButton(label: Int, style: Int, color: Int, onClick: () -> Unit) = addView(
+        context.textView(context.getString(label), 13f, host.labelFont, color) {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            background = host.keyBackground(style)
+            setPadding(dp(12), 0, dp(12), 0)
+            onTap(onClick)
+        }, LayoutParams(WRAP, MATCH).apply { marginStart = dp(4) }
+    )
 
     private fun addNews() {
         news.add(folder) { added ->
@@ -391,7 +422,7 @@ internal class StickersPanel(private val host: PanelHost) {
     }
 
     private fun picture(name: String) = framed(R.string.sticker, KeySpec.STYLE_NORMAL) { thumbnails.show(name, it) }.apply {
-        if (StickerSounds.of(File(Stickers.folder(context), name)).exists()) mark(R.drawable.ic_sticker_sound, R.string.sticker_has_sound)
+        if (hasSound(name)) mark(R.drawable.ic_sticker_sound, R.string.sticker_has_sound)
     }
 
     private fun framed(description: Int, style: Int, show: (ImageView) -> Unit) = FrameLayout(context).apply {
@@ -433,7 +464,9 @@ internal class StickersPanel(private val host: PanelHost) {
             }
         }
         onHold {
-            if (mode !is Mode.Choosing) keepStickersIn(Mode.Choosing(mutableSetOf(name)))
+            if (mode is Mode.Choosing) return@onHold
+            keepStickersIn(Mode.Choosing(mutableSetOf(name)))
+            if (StickerSettings.STICKER_LISTEN.get(context) == StickerSettings.LISTEN_AT_ONCE && hasSound(name)) heldSound.play(name)
         }
     }
 

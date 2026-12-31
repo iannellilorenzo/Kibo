@@ -1662,6 +1662,11 @@
     <string name="sticker_draft_kept">Kept halfway, among your stickers</string>
     <string name="sticker_sound_send">Send stickers with their sound</string>
     <string name="sticker_sound_send_desc">As a video. If the app does not take one from the keyboard, its sharing screen opens for you to pick the chat. Turned off, the silent GIF is sent</string>
+    <string name="sticker_listen">Listen before sending</string>
+    <string name="sticker_listen_desc">Hold a sticker with a sound: a button lets you hear it, or it is heard at once</string>
+    <string name="sticker_listen_never">Never</string>
+    <string name="sticker_listen_asked">Button</string>
+    <string name="sticker_listen_at_once">At once</string>
     <string name="sticker_share">Stickers from other apps</string>
     <string name="sticker_share_desc">Kibo appears among the apps you can share a photo, a video or a sound to, and open a pack of stickers with</string>
     <string name="sticker_projects">Reopen stickers as they were made</string>

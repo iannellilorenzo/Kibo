@@ -1661,6 +1661,11 @@
     <string name="sticker_draft_kept">Tenuto a metà, tra i tuoi sticker</string>
     <string name="sticker_sound_send">Invia gli sticker con il loro audio</string>
     <string name="sticker_sound_send_desc">Come video. Se l\'app non ne accetta dalla tastiera, si apre la sua condivisione e scegli la chat. Se lo spegni parte la GIF muta</string>
+    <string name="sticker_listen">Ascolta prima di inviare</string>
+    <string name="sticker_listen_desc">Tieni premuto uno sticker con audio: un pulsante te lo fa sentire, oppure parte subito</string>
+    <string name="sticker_listen_never">Mai</string>
+    <string name="sticker_listen_asked">Pulsante</string>
+    <string name="sticker_listen_at_once">Subito</string>
     <string name="sticker_share">Sticker da altre app</string>
     <string name="sticker_share_desc">Kibo compare tra le app a cui condividere una foto, un video o un audio, e con cui aprire un pacchetto di sticker</string>
     <string name="sticker_projects">Riapri gli sticker com\'erano</string>

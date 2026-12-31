@@ -11,6 +11,7 @@ import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
 import com.iannox.kibo.ui.AppLanguage
+import com.iannox.kibo.ui.mediaPicker
 
 /** Asks for the pictures and videos to make stickers of, over the app being written in: a keyboard can not ask by itself. */
 class StickerPickerActivity : Activity() {
@@ -21,11 +22,14 @@ class StickerPickerActivity : Activity() {
         if (savedInstanceState == null) startActivityForResult(picker(), REQ_PICTURES)
     }
 
-    private fun picker() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Intent(MediaStore.ACTION_PICK_IMAGES)
+    /** What only one sticker can have. */
+    private val sound get() = intent.getStringExtra(StickerMakerActivity.EXTRA_SOUND)
+
+    private fun picker() = when {
+        sound != null -> mediaPicker(null)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Intent(MediaStore.ACTION_PICK_IMAGES)
             .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(MAX_AT_ONCE, MediaStore.getPickImagesMaxLimit()))
-    } else {
-        Intent(Intent.ACTION_GET_CONTENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+        else -> Intent(Intent.ACTION_GET_CONTENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
             .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
     }
 
@@ -39,9 +43,12 @@ class StickerPickerActivity : Activity() {
             return
         }
         val folder = intent.getIntExtra(EXTRA_FOLDER, StickerFolders.NONE)
-        val asIs = if (pictures.size > 1) !StickerSettings.STICKER_MANY.get(this)
-        // The part of a video always needs to be chosen.
-        else !StickerSettings.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])
+        val asIs = when {
+            sound != null -> false
+            pictures.size > 1 -> !StickerSettings.STICKER_MANY.get(this)
+            // The part of a video always needs to be chosen.
+            else -> !StickerSettings.STICKER_TEXT.get(this) && !Stickers.isVideo(this, pictures[0])
+        }
         if (asIs) {
             // Nothing else tells that it is at work.
             if (pictures.any { Stickers.isVideo(this, it) }) {
@@ -54,6 +61,7 @@ class StickerPickerActivity : Activity() {
         startActivityForResult(
             Intent(this, StickerMakerActivity::class.java)
                 .putExtra(EXTRA_FOLDER, folder)
+                .putExtra(StickerMakerActivity.EXTRA_SOUND, sound)
                 .apply {
                     clipData = ClipData.newRawUri(null, pictures[0]).also { for (picture in pictures.drop(1)) it.addItem(ClipData.Item(picture)) }
                 },

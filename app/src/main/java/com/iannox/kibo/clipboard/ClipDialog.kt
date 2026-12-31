@@ -30,7 +30,7 @@ internal fun Activity.askClip(
     onPick: (StickerClip) -> Unit
 ): ClipPlayer {
     val draft = StickerDraft(this).apply {
-        motion = StickerDraft.Motion(durationMs, hasSound = false, showsOrder = false)
+        motion = StickerDraft.Motion(durationMs, showsOrder = false)
         clip = first.copy(lengthMs = minOf(first.lengthMs, durationMs))
     }
     val preview = VideoFrames(this, video) {}

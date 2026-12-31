@@ -29,15 +29,28 @@ internal object StickerSound {
     /** Longer ones would make a file few apps take. */
     const val MAX_MS = 15_000
     private const val RATE = 44_100
-    private const val FADE_SAMPLES = RATE * 0.02f
+    private const val MIDDLE = 0.7f
+    const val FADE_SAMPLES = RATE * 0.02f
 
-    /** [picture], which goes on moving until [sound] ends. */
-    fun writeVideo(file: File, picture: MovingPicture, sound: EncodedTrack, stepMs: Int = StickerClip.STEP_MS) {
-        val movie = StickerMovie(picture)
-        val soundMs = (sound.samples.last().timeUs / 1000).toInt()
-        val steps = maxOf(minOf(picture.durationMs, MAX_MS), soundMs + stepMs) / stepMs
-        writeMp4(file, encodeFrames(movie.width, movie.height, steps, stepMs) { movie.at(it * stepMs) }, sound)
+    fun samplesIn(ms: Int) = (ms.toLong() * RATE / 1000).toInt()
+
+    /** A sound as it is heard, of [channels] one after the other. */
+    class Heard(val samples: ShortArray, val channels: Int) {
+        val lengthMs get() = (samples.size / channels * 1000L / RATE).toInt()
     }
+
+    /** [picture] with [sound], both for as long as [fit] says. */
+    fun writeVideo(file: File, picture: MovingPicture, sound: Heard, fit: SoundFit, stepMs: Int = StickerClip.STEP_MS) {
+        val movie = StickerMovie(picture)
+        val lastsMs = fit.lastsMs(picture.durationMs, sound.lengthMs, stepMs)
+        writeMp4(
+            file,
+            encodeFrames(movie.width, movie.height, lastsMs / stepMs, stepMs) { movie.at(it * stepMs) },
+            encodeSamples(fit.fill(sound, lastsMs), sound.channels)
+        )
+    }
+
+    fun write(file: File, sound: Heard) = writeMp4(file, encodeSamples(sound.samples, sound.channels))
 
     /** One after the other, each for as many milliseconds as come with it: silent without a source, or once that ends. */
     fun readInTurn(sources: List<Pair<AssetFileDescriptor?, Int>>): EncodedTrack = encodeSamples(join(sources.map { (source, lengthMs) ->
@@ -68,13 +81,13 @@ internal object StickerSound {
     }
 
     /** The part of the sound of a song or a video that starts at [fromMs], as fast and in the order [clip] says; null if it has none. */
-    fun read(source: AssetFileDescriptor, fromMs: Int, lengthMs: Int, clip: StickerClip = StickerClip()): EncodedTrack? = MediaExtractor().use { extractor ->
+    fun read(source: AssetFileDescriptor, fromMs: Int, lengthMs: Int, clip: StickerClip = StickerClip()): Heard? = MediaExtractor().use { extractor ->
         extractor.setDataSource(source)
         val format = extractor.select("audio/") ?: return null
         extractor.seekTo(fromMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val (samples, channels) = decode(extractor, format, fromMs * 1000L, lengthMs * 1000L, clip.speedPct)
         if (samples.isEmpty()) return null
-        encodeSamples(inOrder(samples, channels, clip, lengthMs), channels)
+        Heard(inOrder(samples, channels, clip, lengthMs), channels)
     }
 
     /** [samples] of a part of the source that lasts [lengthMs], already as fast as [clip] says. */
@@ -157,19 +170,25 @@ internal object StickerSound {
         else -> getShort(index * 2)
     }
 
-    /** To [toRate] and the first two of [channels] at most. */
+    /** To [toRate] and two [channels] at most. */
     internal fun resample(samples: ShortArray, channels: Int, rate: Int, toRate: Int = RATE): ShortArray {
         val kept = minOf(channels, 2)
         if (rate == toRate && kept == channels) return samples
         val count = samples.size / channels
+        // Between the two in front, and where the voices of a film are.
+        val hasMiddle = channels == 3 || channels >= 5
+        fun at(i: Int, channel: Int): Float {
+            val own = samples[i * channels + channel].toFloat()
+            return if (hasMiddle) (own + samples[i * channels + 2] * MIDDLE) / (1 + MIDDLE) else own
+        }
         val result = ShortArray((count.toLong() * toRate / rate).toInt() * kept)
         for (i in 0 until result.size / kept) {
             val at = i.toLong() * rate
             val before = (at / toRate).toInt()
             val part = (at % toRate).toInt() / toRate.toFloat()
             for (channel in 0 until kept) {
-                val a = samples[before * channels + channel]
-                val b = samples[minOf(before + 1, count - 1) * channels + channel]
+                val a = at(before, channel)
+                val b = at(minOf(before + 1, count - 1), channel)
                 result[i * kept + channel] = (a + (b - a) * part).toInt().toShort()
             }
         }

@@ -46,6 +46,12 @@ internal class StickerPreview(
     /** What [picture] comes from, if it is a video. */
     var player by moment::player
 
+    /** What goes by itself starts again. */
+    fun restart() {
+        moment.restart()
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val picture = picture ?: return
         val now = moment.now()

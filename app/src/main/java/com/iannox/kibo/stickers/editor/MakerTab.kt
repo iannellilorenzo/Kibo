@@ -10,6 +10,7 @@ internal enum class MakerTab(private val label: Int) {
     TONE(R.string.sticker_tab_tone),
     EFFECT(R.string.sticker_tab_effect),
     MOTION(R.string.sticker_tab_motion),
+    SOUND(R.string.sticker_tab_sound),
     TEMPLATES(R.string.sticker_tab_templates);
 
     fun label(draft: StickerDraft) = if (this == COLLAGE && draft.collage?.inTurn == true) R.string.sticker_tab_scenes else label
@@ -21,6 +22,8 @@ internal enum class MakerTab(private val label: Int) {
                 COLLAGE -> draft.collage != null
                 // Each of many that move is of its own length, and has a part of its own to choose.
                 MOTION -> !isOfMany || draft.motion?.isStill != false
+                // Each has its own.
+                SOUND -> !isOfMany
                 else -> true
             }
         }

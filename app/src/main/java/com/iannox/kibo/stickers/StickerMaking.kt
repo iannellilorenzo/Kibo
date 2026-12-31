@@ -18,7 +18,8 @@ import java.io.File
  * Makes [picture] into [design] and puts it in one of the [StickerFolders], or in none, offered by [words]. What
  * moves goes as [wanted] says, and becomes a GIF unless nothing about it changes: without it, only the start of a
  * video is taken, but all of a picture that moves. With it, a still picture becomes a GIF too.
- * [edited] is the user's sticker being made anew, whose sound and [StickerProjects] it goes on with.
+ * [edited] is the user's sticker being made anew, whose [StickerProjects] it goes on with. It sounds like the picture,
+ * or the sticker it is of, unless another sound is [added] or it [isSilent].
  */
 internal class StickerMaking(
     private val context: Context,
@@ -28,15 +29,19 @@ internal class StickerMaking(
     private val words: List<String> = emptyList(),
     private val wanted: StickerClip? = null,
     edited: String? = null,
+    private val added: Sound? = null,
+    isSilent: Boolean = false,
     private val onProgress: (Float) -> Unit = {}
 ) {
     private val isVideo = Stickers.isVideo(context, picture)
-    private val clip = wanted ?: StickerClip(lengthMs = if (isVideo) StickerClip.DEFAULT_MS else StickerClip.ALL_MS)
+    private val clip = (wanted ?: StickerClip(lengthMs = if (isVideo) StickerClip.DEFAULT_MS else StickerClip.ALL_MS)).run { copy(withSound = withSound && !isSilent) }
     private val source = Stickers.own(context, picture)
     // One made of another sticker has its texts in the picture.
     private val captionBefore =
         if (source != null) StickerCaptions.of(context, source.name) else edited?.let { StickerProjects.read(context, it) }?.caption.orEmpty()
-    private val sound = edited?.let { StickerProjects.sound(context, it) }
+    // Nothing else would tell, the next time, that a still one is to be silent.
+    private val sound = if (isSilent && wanted == null) null else added
+        ?: edited?.let { StickerProjects.sound(context, it) }?.takeIf { !it.isAdded }
         ?: source?.let(StickerSounds::of)?.takeIf(File::exists)?.let { Sound(it, isAdded = false) }
     private var project: File? = null
 
@@ -64,7 +69,6 @@ internal class StickerMaking(
     private fun ofCollage(collage: Collage): Boolean {
         val moving = collage.picture()
         // That of one of its videos is in its own file.
-        val added = sound?.takeIf { it.isAdded && it.file != null }
         prepareProject(movesAs = null, kept = added)
         val still = moving.still
         val sticker = if (wanted == null && still != null) keepStill(still) else keepMoving(moving)
@@ -86,7 +90,7 @@ internal class StickerMaking(
     }
 
     private fun ofStill(bitmap: Bitmap): Boolean {
-        if (wanted != null || !design.changesNothing) prepareProject(movesAs = null)
+        if (wanted != null || !design.changesNothing || added != null) prepareProject(movesAs = null)
         val sticker = if (wanted == null) keepStill(bitmap) else keepMoving(MovingPicture.of(bitmap))
         return StickerSounds.carryOver(context, sound, clip, sticker, 0)
     }
@@ -94,10 +98,11 @@ internal class StickerMaking(
     private fun ofMoving(movesAs: String): Boolean {
         val bytes = Stickers.readAnimated(context, picture)
         val moving = MovingPicture.open(bytes)
-        val sticker = if (design.changesNothing && clip.keepsAll(moving.durationMs)) {
+        val isAsItWas = design.changesNothing && clip.keepsAll(moving.durationMs)
+        if (!isAsItWas || added != null) prepareProject(movesAs)
+        val sticker = if (isAsItWas) {
             keep(if (movesAs == Stickers.GIF) Stickers.MOVING_GIF else Stickers.ANIMATED, bytes)
         } else {
-            prepareProject(movesAs)
             keepMoving(moving)
         }
         return StickerSounds.carryOver(context, sound, clip, sticker, moving.durationMs)

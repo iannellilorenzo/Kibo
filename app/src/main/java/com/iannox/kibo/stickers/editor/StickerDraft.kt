@@ -2,6 +2,7 @@ package com.iannox.kibo.stickers.editor
 
 import android.content.Context
 import com.iannox.kibo.stickers.StickerProject
+import com.iannox.kibo.stickers.StickerProjects
 import com.iannox.kibo.stickers.design.Collage
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerDesign
@@ -20,7 +21,6 @@ internal class StickerDraft(context: Context) {
     /** What moves in the source: null for a still picture, or until it is known. */
     class Motion(
         val durationMs: Int,
-        val hasSound: Boolean,
         /** Whether the preview goes in the order chosen, or only forward. */
         val showsOrder: Boolean,
         /** Of a picture that does not move, under layers that do. */
@@ -53,13 +53,21 @@ internal class StickerDraft(context: Context) {
             onChange()
         }
 
-    /** Whether the sticker has a sound that is of nothing in it, which goes on under it. */
-    var soundAdded = false
+    /** Whether what the sticker is of has a sound. */
+    var sourceSound = false
+    val hasOwnSound get() = collage?.heard?.isNotEmpty() ?: sourceSound
+
+    /** A sound of nothing in the sticker, which goes on under it in place of its own. */
+    var added: StickerProjects.Sound? = null
+        set(value) {
+            field = value
+            onChange()
+        }
 
     /** Its videos may now last more or less, or be silent. */
     private fun follow(collage: Collage) {
         val before = motion?.takeIf { !it.isStill } ?: return
-        motion = Motion(collage.durationMs, soundAdded || collage.heard.isNotEmpty(), before.showsOrder)
+        motion = Motion(collage.durationMs, before.showsOrder)
         if (clip.fromMs >= collage.durationMs) clip = clip.copy(fromMs = 0)
     }
 
@@ -171,13 +179,13 @@ internal class StickerDraft(context: Context) {
 
     /** Makes a sticker that moves of a still picture. */
     fun moveStill(clip: StickerClip = StickerClip(lengthMs = STILL_MS)) {
-        motion = Motion(StickerClip.MAX_MS, hasSound = false, showsOrder = true, isStill = true)
-        this.clip = clip
+        motion = Motion(StickerClip.MAX_MS, showsOrder = true, isStill = true)
+        this.clip = clip.copy(withSound = this.clip.withSound)
     }
 
     fun keepStill() {
         motion = null
-        clip = StickerClip()
+        clip = StickerClip(withSound = clip.withSound)
     }
 
     /** A still picture moves for as long as there is something to see move. */

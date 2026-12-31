@@ -17,6 +17,7 @@ import org.json.JSONObject
 internal object StickerDrafts {
     private const val FILE = "draft.json"
     private const val FACE = "face"
+    private const val SOUND = "sound.m4a"
     private const val UNFINISHED = ".unfinished"
 
     /** One that goes on: what to make it of, and the choices that are not in its [project]. */
@@ -26,7 +27,10 @@ internal object StickerDrafts {
         val words: String,
         /** The user's sticker it changes, if any, and whether it takes its place. */
         val edited: String?,
-        val replaces: Boolean
+        val replaces: Boolean,
+        /** The one added to it. */
+        val sound: StickerProjects.Sound? = null,
+        val isSilent: Boolean = false
     )
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "sticker_drafts")
@@ -52,10 +56,12 @@ internal object StickerDrafts {
             if (!unfinished.mkdirs()) throw IOException("No folder")
             StickerProjects.copySource(context, picture, movesAs(context, picture), unfinished)
             draft.project.write(unfinished)
+            draft.sound?.file?.takeIf(File::exists)?.copyTo(File(unfinished, SOUND))
             // Of another name each time, or the one shown before would be shown again.
             File(unfinished, "$FACE${System.nanoTime()}.webp").writeBytes(Stickers.webp(face))
             val more = JSONObject().put("folder", draft.folder).put("words", draft.words).put("edited", draft.edited)
                 .put("replaces", draft.replaces).put("sticker", Stickers.own(context, picture)?.name)
+                .put("soundFit", draft.sound?.fit?.write().orEmpty()).put("isSilent", draft.isSilent)
             File(unfinished, FILE).writeText(more.toString())
             // The picture it goes on with may be the one in there: by now it is in the new one too.
             kept.deleteRecursively()
@@ -82,7 +88,14 @@ internal object StickerDrafts {
         // Its sound and what is written on it go by the sticker itself, as long as it is there.
         val picture = sticker("sticker")?.let { KiboClipboardProvider.getUriForSticker(context, File(it)) }
             ?: KiboClipboardProvider.getUriForDraft(context, StickerProjects.sourceIn(folder) ?: return null)
-        Draft(project, more.getInt("folder"), more.getString("words"), edited, more.getBoolean("replaces") && edited != null) to picture
+        val before = if (more.has("soundFit")) null else edited?.let { StickerProjects.sound(context, it) }?.takeIf { it.isAdded }
+        val sound = if (more.has("soundFit")) {
+            File(folder, SOUND).takeIf(File::exists)?.let { StickerProjects.Sound(it, isAdded = true, SoundFit.read(more.getString("soundFit"))) }
+        } else {
+            // One left before Kibo kept it here goes on with that of its sticker.
+            before?.takeIf { it.file != null }
+        }
+        Draft(project, more.getInt("folder"), more.getString("words"), edited, more.getBoolean("replaces") && edited != null, sound, more.optBoolean("isSilent", before != null && before.file == null)) to picture
     }
 
     fun delete(context: Context, id: String) = File(folder(context), id).deleteRecursively()

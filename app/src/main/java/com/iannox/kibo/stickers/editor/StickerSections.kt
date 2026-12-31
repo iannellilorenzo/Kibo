@@ -327,7 +327,7 @@ internal class StickerMotionSection(activity: Activity, draft: StickerDraft) : S
             draft.clip = draft.clip.copy(fromMs = from, lengthMs = length)
         })
         fun choice(title: Int, subtitle: Int, buttons: View) = view.addView(titledChoice(title, subtitle, buttons).below(16))
-        choice(R.string.clip_speed, if (motion.hasSound) R.string.clip_speed_desc else R.string.clip_speed_silent_desc, choiceButtons(
+        choice(R.string.clip_speed, if (draft.hasOwnSound && draft.added == null) R.string.clip_speed_desc else R.string.clip_speed_silent_desc, choiceButtons(
             SPEEDS_PCT.map { it to times(it) }, clip.speedPct, radiusDp = 20
         ) { change { copy(speedPct = it) } })
         choice(R.string.clip_order, if (motion.showsOrder) R.string.clip_order_desc else R.string.clip_order_video_desc, choiceButtons(listOf(
@@ -336,10 +336,6 @@ internal class StickerMotionSection(activity: Activity, draft: StickerDraft) : S
             StickerClip.Order.BOTH_WAYS to getString(R.string.clip_both_ways)
         ), clip.order, radiusDp = 20) { change { copy(order = it) } })
         view.addView(smoothness())
-        if (motion.hasSound) {
-            val sound = materialSwitch(clip.withSound) { draft.clip = draft.clip.copy(withSound = it) }
-            view.addView(toggleRow(R.string.clip_sound, R.string.clip_sound_desc, sound).below(16))
-        }
     }
 
     /** For a picture that does not move: whether what is over it does, and for how long. */

@@ -8,9 +8,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.iannox.kibo.R
+import com.iannox.kibo.stickers.SoundPicker
 import com.iannox.kibo.stickers.StickerDrafts
 import com.iannox.kibo.stickers.StickerProject
+import com.iannox.kibo.stickers.StickerProjects
 import com.iannox.kibo.stickers.StickerSettings
+import com.iannox.kibo.stickers.StickerSounds
 import com.iannox.kibo.stickers.StickerTemplates
 import com.iannox.kibo.stickers.StickerWords
 import com.iannox.kibo.stickers.Stickers
@@ -36,6 +39,7 @@ import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.toggleRow
+import java.io.File
 
 /**
  * Makes stickers of [pictures], all of them in the ways of a [draft] at once. When others are to be made instead,
@@ -48,11 +52,15 @@ internal class MakerPage(
     canPlay: () -> Boolean
 ) {
     class Lasting(
-        val source: MakerSource, val draftId: String, val collages: CollageMaker, val layers: LayerPicker, val folders: FolderChoice, val words: EditText
+        val source: MakerSource, val draftId: String, val collages: CollageMaker, val layers: LayerPicker, val sounds: SoundPicker, val folders: FolderChoice, val words: EditText,
+        /** To add to the sticker at once: what another app shared. */
+        val sound: File?
     )
 
     @Volatile
     private var isClosed = false
+    /** Playing a sound or a video would take a decoder from the work. */
+    private var isAdding = false
 
     private val source = lasting.source
     private val collages = lasting.collages
@@ -67,9 +75,10 @@ internal class MakerPage(
     }
 
     private val preview: StickerPreview = createPreview()
-    val tabs = MakerTabs(activity, draft, isOfMany, collages, lasting.layers) { preview.picture }
+    val tabs = MakerTabs(activity, draft, isOfMany, collages, lasting.layers, lasting.sounds) { preview.picture }
     private val frames = if (Stickers.isVideo(activity, sample)) VideoFrames(activity, sample) { preview.picture = it } else null
     private val video = frames?.let { MakerVideo(it.player, draft, canPlay) }
+    private val added = AddedSoundPlayer(activity, draft, { !isAdding && !isClosed && canPlay() }) { video?.play() ?: preview.restart() }
     /** All of them, if there are more. */
     private val strip = if (isOfMany) StickerStrip(activity, draft) else null
     /** The user's sticker that goes away once the new one is there. */
@@ -90,7 +99,7 @@ internal class MakerPage(
 
     /** The sticker as it was opened, before the user changed anything. */
     private var untouched: List<Any?>? = null
-    private fun made() = listOf(draft.design, draft.clip, draft.collage)
+    private fun made() = listOf(draft.design, draft.clip, draft.collage, draft.added)
 
     /** Not while it is being added, which goes on without the screen. A collage of the pictures is already something made. */
     val isUnsaved get() = addButton.isEnabled &&
@@ -103,19 +112,30 @@ internal class MakerPage(
     /** Once it is on the screen. */
     fun open() {
         collages.show(pictures)
-        activity.inBackground({ OpenedPicture.read(activity, sample, source.edited, source.project, collages::open) }) { opened ->
+        activity.inBackground({ OpenedPicture.read(activity, sample, source, collages::open) }) { opened ->
             // The user may have gone from many stickers to one meanwhile.
             if (isClosed) return@inBackground
             // Adding what can not be read will say so.
             addButton.isEnabled = true
             if (opened == null) return@inBackground
-            // Before it starts to play.
-            video?.isSilenced = opened.soundAdded
             opened.putIn(draft)
             if (opened.isRead) show(opened)
             untouched = made()
+            lasting.sound?.let(::addShared)
         }
         strip?.let(::fill)
+    }
+
+    private fun addShared(sound: File) =
+        activity.inBackground({ StickerSounds.measured(activity, StickerProjects.Sound(sound, isAdded = true)).takeIf { it.lengthMs > 0 } }) {
+            if (it != null && !isClosed && !isOfMany) add(it)
+        }
+
+    fun add(sound: StickerProjects.Sound) {
+        // One turned off before would not be heard.
+        draft.clip = draft.clip.copy(withSound = true)
+        draft.added = sound
+        tabs.openSound()
     }
 
     /** Keeps it as it is now among the [StickerDrafts], off the main thread. Null if it can not be, as many at once, or is not to. */
@@ -123,7 +143,10 @@ internal class MakerPage(
         val picture = preview.picture
         if (isOfMany || picture == null || StickerSettings.STICKER_DRAFTS.get(activity) == 0) return null
         val project = StickerProject(draft.finished(), draft.clip.takeIf { draft.motion != null }, source.project?.caption.orEmpty())
-        val kept = StickerDrafts.Draft(project, lasting.folders.picked, lasting.words.text.toString(), source.edited, replaces = replaced != null)
+        val kept = StickerDrafts.Draft(
+            project, lasting.folders.picked, lasting.words.text.toString(), source.edited, replaces = replaced != null,
+            draft.added, isSilent = !draft.clip.withSound
+        )
         val face = StickerTemplates.sample(project.design, picture)
         val collage = draft.collage
         return { StickerDrafts.keep(activity, lasting.draftId, kept, collage?.keep(activity) ?: sample, face) }
@@ -142,13 +165,16 @@ internal class MakerPage(
     fun close() {
         isClosed = true
         frames?.player?.release()
+        added.release()
     }
 
     fun play() {
-        video?.play()
+        // It starts the video too.
+        if (!added.play()) video?.play()
     }
 
     fun pause() {
+        added.pause()
         frames?.player?.pause()
     }
 
@@ -234,17 +260,20 @@ internal class MakerPage(
         val height = activity.dp(if (draft.takesFinger) DRAWING_DP else PREVIEW_DP)
         if (shown.layoutParams.height != height) shown.layoutParams = shown.layoutParams.apply { this.height = height }
         video?.follow()
+        added.follow()
     }
 
     private fun addAll() {
         addButton.isEnabled = false
         // Another page would take the place of the one being made.
         collages.hide()
-        // Playing it would take a decoder from the work.
+        isAdding = true
         frames?.player?.release()
+        added.release()
         val collage = draft.collage ?: return add(pictures)
         activity.inBackground({ collage.keep(activity) }) { made ->
             if (made != null) return@inBackground add(listOf(made))
+            isAdding = false
             addButton.isEnabled = true
             collages.show()
             activity.tellNotRead()
@@ -252,8 +281,10 @@ internal class MakerPage(
     }
 
     private fun add(pictures: List<Uri>) = activity.addStickersAndFinish(
-        pictures, lasting.folders.picked, draft.finished(), StickerWords.parse(lasting.words.text.toString()), tellIfDone = activity.intent.action != null,
-        clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = source.edited, draft = lasting.draftId
+        pictures, lasting.folders.picked, draft.finished(), StickerWords.parse(lasting.words.text.toString()), tellIfDone = activity.intent.action != null || lasting.sound != null,
+        clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = source.edited, draft = lasting.draftId,
+        // Many keep each its own, whatever the one on show has.
+        sound = draft.added, isSilent = !isOfMany && !draft.clip.withSound
     ) { done -> addButton.text = activity.getString(R.string.percent, (done * 100).toInt()) }
 
     private companion object {

@@ -25,6 +25,9 @@ internal fun Activity.addStickersAndFinish(
     /** One of the user's stickers, to delete once it is made again. */
     replaced: String? = null,
     edited: String? = null,
+    /** In place of what the picture sounds like. */
+    sound: StickerProjects.Sound? = null,
+    isSilent: Boolean = false,
     /** Of the [StickerDrafts]: it is finished now. */
     draft: String? = null,
     onProgress: (Float) -> Unit = {}
@@ -35,7 +38,7 @@ internal fun Activity.addStickersAndFinish(
         fun tell(done: Float) = runOnUiThread { onProgress((i + done) / pictures.size) }
         val isAdded = orNull {
             val wanted = if (pictures.size == 1 || clip == null) clip else StickerClip.paced(Stickers.clipOf(this, picture), clip)
-            val complete = StickerMaking(this, picture, folder, design, words, wanted, edited, ::tell).make()
+            val complete = StickerMaking(this, picture, folder, design, words, wanted, edited, sound, isSilent, ::tell).make()
             if (!complete) silenced = true
             tell(1f)
             true

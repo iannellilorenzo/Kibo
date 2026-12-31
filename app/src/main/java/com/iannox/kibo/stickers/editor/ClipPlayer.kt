@@ -35,6 +35,7 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     /** How much of the part it has played, at its speed. */
     val playedMs get() = if (ready) (player.currentPosition - fromMs).coerceAtLeast(0) * 100 / speedPct else 0
     private var setSpeedPct = 100
+    private var repeats = true
 
     init {
         player.setOnVideoSizeChangedListener { _, width, height -> if (width > 0 && height > 0) onSize(width, height) }
@@ -66,7 +67,8 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
         if (!released) player.setVolume(volume, volume)
     }
 
-    fun play(fromMs: Int = 0, lengthMs: Int = Int.MAX_VALUE, speedPct: Int = 100) {
+    fun play(fromMs: Int = 0, lengthMs: Int = Int.MAX_VALUE, speedPct: Int = 100, repeats: Boolean = true) {
+        this.repeats = repeats
         this.fromMs = fromMs
         this.lengthMs = lengthMs
         this.speedPct = speedPct
@@ -84,7 +86,7 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     }
 
     /** From the start of the same part. */
-    fun resume() = play(fromMs, lengthMs, speedPct)
+    fun resume() = play(fromMs, lengthMs, speedPct, repeats)
 
     fun release() {
         clock.removeCallbacksAndMessages(null)
@@ -108,6 +110,7 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     private fun watch() {
         val played = player.currentPosition - fromMs
         if (!player.isPlaying || played >= lengthMs) {
+            if (!repeats) return pause()
             laps++
             restart()
         } else clock.postDelayed(::watch, LOOK_MS)

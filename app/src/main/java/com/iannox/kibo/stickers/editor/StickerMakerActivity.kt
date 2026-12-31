@@ -7,13 +7,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import com.iannox.kibo.R
+import com.iannox.kibo.stickers.SoundPicker
 import com.iannox.kibo.stickers.StickerDrafts
 import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.StickerPickerActivity
+import com.iannox.kibo.stickers.StickerSounds
 import com.iannox.kibo.stickers.wordsField
 import com.iannox.kibo.ui.MakingActivity
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.inBackground
+import java.io.File
 
 /** Makes stickers of the pictures or videos it is opened with, by [StickerPickerActivity] or by another app, on a [MakerPage]. */
 class StickerMakerActivity : MakingActivity() {
@@ -33,6 +36,11 @@ class StickerMakerActivity : MakingActivity() {
     private val layers = LayerPicker(
         this, work, parts, lastsMs = { page?.draft?.ownLastsMs }, onLayer = { page?.tabs?.add(it) }, onTextPhoto = { page?.tabs?.fillText(it) }
     )
+
+    private val sounds = SoundPicker(this, onOpen = { page?.pause() }, onGivenUp = { page?.play() }) {
+        page?.add(it)
+        page?.play()
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -54,8 +62,10 @@ class StickerMakerActivity : MakingActivity() {
             draftId,
             CollageMaker(this, separate = source.pictures, work, parts, draft = { page?.draft }, ::startWith),
             layers,
+            sounds,
             FolderChoice(this, source.draft?.folder ?: intent.getIntExtra(StickerPickerActivity.EXTRA_FOLDER, StickerFolders.NONE)),
-            words = wordsField(R.string.sticker_words_hint, source.draft?.words.orEmpty(), fill = R.color.key_bg)
+            words = wordsField(R.string.sticker_words_hint, source.draft?.words.orEmpty(), fill = R.color.key_bg),
+            sound = intent.getStringExtra(EXTRA_SOUND)?.let { StickerSounds.cut(this, it) }?.takeIf(File::exists)
         )
         startWith(source.pictures)
     }
@@ -69,7 +79,7 @@ class StickerMakerActivity : MakingActivity() {
     }
 
     /** It would sound with nothing on show, or take a decoder from what is being asked about or made. */
-    private fun canPlay() = onScreen && !parts.isAsking && !work.isUnderWay
+    private fun canPlay() = onScreen && !parts.isAsking && !sounds.isAsking && !work.isUnderWay
 
     // The manifest keeps the screen from being made anew as the phone turns.
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -82,6 +92,7 @@ class StickerMakerActivity : MakingActivity() {
         onScreen = false
         page?.pause()
         parts.pause()
+        sounds.pause()
     }
 
     override fun onResume() {
@@ -112,6 +123,7 @@ class StickerMakerActivity : MakingActivity() {
     override fun onDestroy() {
         page?.close()
         parts.release()
+        sounds.close()
         work.giveUp()
         super.onDestroy()
     }
@@ -119,7 +131,13 @@ class StickerMakerActivity : MakingActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (sounds.onResult(requestCode, resultCode, data)) return
         val picked = data?.data ?: return
         if (resultCode == RESULT_OK) layers.onPicked(requestCode, picked)
+    }
+
+    companion object {
+        /** The name of one of the sounds cut by [StickerSounds], for the new sticker. */
+        const val EXTRA_SOUND = "sound"
     }
 }

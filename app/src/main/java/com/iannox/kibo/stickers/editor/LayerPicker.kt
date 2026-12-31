@@ -3,26 +3,21 @@ package com.iannox.kibo.stickers.editor
 import android.app.Activity
 import android.app.AlertDialog
 import android.net.Uri
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.emoji.askEmoji
-import com.iannox.kibo.stickers.StickerFolders
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerLayer
 import com.iannox.kibo.stickers.design.StickerPhoto
-import com.iannox.kibo.ui.Thumbnails
+import com.iannox.kibo.stickers.stickerTiles
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
-import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.pickMedia
-import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.showStyled
-import com.iannox.kibo.ui.uiColor
 import java.io.File
 
 /** Asks for what goes over a sticker, and reads it into a layer. */
@@ -73,19 +68,10 @@ internal class LayerPicker(
         if (picture == null) activity.tellNotRead() else onLayer(StickerLayer(StickerPhoto(picture, kind)))
 
     private fun askSticker(onPick: (String) -> Unit): Unit = with(activity) {
-        val thumbnails = Thumbnails(Stickers.folder(this), kept = 1)
         lateinit var dialog: AlertDialog
-        val tiles = Stickers.all(this, StickerFolders.NONE).mapIndexed { i, name ->
-            ImageView(this).apply {
-                contentDescription = getString(R.string.sticker_number, i + 1)
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                background = rippleBackground(12, uiColor(R.color.key_action_bg))
-                thumbnails.show(name, this)
-                setOnClickListener {
-                    onPick(name)
-                    dialog.dismiss()
-                }
-            }
+        val tiles = stickerTiles { name ->
+            onPick(name)
+            dialog.dismiss()
         }
         if (tiles.isEmpty()) return Toast.makeText(this, getString(R.string.layer_no_stickers), Toast.LENGTH_LONG).show()
         dialog = AlertDialog.Builder(this)
@@ -93,7 +79,7 @@ internal class LayerPicker(
             .setView(ScrollView(this).apply {
                 addView(column {
                     setPadding(dp(20), dp(8), dp(20), 0)
-                    evenRows(tiles, perRow = 4, heightDp = 70).forEach(::addView)
+                    tiles.forEach(::addView)
                 })
             })
             .setNegativeButton(getString(R.string.cancel), null)

@@ -23,6 +23,14 @@ internal class ShownMoment(private val draft: StickerDraft) {
     var ms = 0
         private set
 
+    private var startedAt = 0L
+    private val sinceStart get() = SystemClock.uptimeMillis() - startedAt
+
+    /** From its first moment. */
+    fun restart() {
+        startedAt = SystemClock.uptimeMillis()
+    }
+
     /** What the picture on show comes from, if it is a video. */
     var player: ClipPlayer? = null
 
@@ -43,7 +51,7 @@ internal class ShownMoment(private val draft: StickerDraft) {
         val clip = draft.clip
         val count = clip.count(motion.durationMs.toLong())
         val steps = clip.steps(count)
-        val player = player ?: return StickerLayer.Moment((SystemClock.uptimeMillis() / clip.stepMs % steps).toInt(), steps, clip.stepMs)
+        val player = player ?: return StickerLayer.Moment((sinceStart / clip.stepMs % steps).toInt(), steps, clip.stepMs)
         // A video only plays forward: every other time stands for the way back.
         val before = if (clip.order == StickerClip.Order.BOTH_WAYS && player.laps % 2 == 1) count else 0
         return StickerLayer.Moment((before + player.playedMs / clip.stepMs).coerceAtMost(steps - 1), steps, clip.stepMs)
@@ -63,7 +71,7 @@ internal class ShownMoment(private val draft: StickerDraft) {
             return null
         }
         ms = if (moment == null || clip.keepsAll(moving.durationMs) && !draft.design.overMoves) {
-            (SystemClock.uptimeMillis() % moving.durationMs.coerceAtLeast(1)).toInt()
+            (sinceStart % moving.durationMs.coerceAtLeast(1)).toInt()
         } else if (moving.goesBack) {
             momentsOf(clip, moving)[moment.step]
         } else {

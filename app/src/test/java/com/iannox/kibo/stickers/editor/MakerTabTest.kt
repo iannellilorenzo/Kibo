@@ -29,9 +29,10 @@ class MakerTabTest {
     @Test
     fun manyThatMoveEachKeepTheirOwnPart() {
         assertTrue(MakerTab.MOTION in MakerTab.of(draft, isOfMany = true))
-        draft.motion = StickerDraft.Motion(8_000, hasSound = false, showsOrder = true)
+        draft.motion = StickerDraft.Motion(8_000, showsOrder = true)
         assertFalse(MakerTab.MOTION in MakerTab.of(draft, isOfMany = true))
         assertTrue(MakerTab.MOTION in MakerTab.of(draft, isOfMany = false))
+        assertFalse(MakerTab.SOUND in MakerTab.of(draft, isOfMany = true))
     }
 
     @Test

@@ -12,7 +12,6 @@ import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.MovingGif
 import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.media.openMedia
-import com.iannox.kibo.media.writeMp4
 import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.MovingPicture
 import com.iannox.kibo.stickers.design.StickerClip
@@ -134,7 +133,7 @@ internal object Stickers {
         return try {
             val length = clip.sourceLengthMs(clip.count(durationMs(context, video, "video/").toLong()))
             val sound = context.openMedia(video).use { StickerSound.read(it, clip.fromMs, length, clip) } ?: return null
-            writeMp4(file, sound)
+            StickerSound.write(file, sound)
             file.readBytes()
         } catch (failure: Throwable) {
             // Of a kind the phone can not read: the pictures do without it.

@@ -302,15 +302,22 @@ internal object StickerProjects {
     /** Before its ending, the name of what a sticker is made of. */
     private const val SOURCE = "source"
     private const val SOUND = "sound.mp4"
-    /** Its presence tells that the sticker was given another sound, or none, once made. */
+    /** Its presence tells that the user gave the sticker another sound, or none. In it is the [SoundFit]: nothing, until there was one. */
     private const val SOUND_CHANGED = "sound_changed"
     // About half a minute, as phones record them: longer ones would soon fill the phone.
     private const val MAX_SOURCE_BYTES = 64L * 1024 * 1024
     private const val SOURCE_PX = 2048
     private const val UNFINISHED_KEPT_MS = 24 * 60 * 60 * 1000L
 
-    /** The sound a sticker is made with: null for none. One [isAdded] later goes on under it, whatever becomes of what moves. */
-    class Sound(val file: File?, val isAdded: Boolean)
+    /** The sound a sticker is made with: null for none. One [isAdded] by the user goes on under it, whatever becomes of what moves. */
+    data class Sound(
+        val file: File?,
+        val isAdded: Boolean,
+        /** Of one added. */
+        val fit: SoundFit = SoundFit(),
+        /** 0 until it is known. */
+        val lengthMs: Int = 0
+    )
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "sticker_projects")
 
@@ -331,19 +338,24 @@ internal object StickerProjects {
     fun sound(context: Context, sticker: String): Sound? {
         val folder = folder(context, sticker)
         val own = File(folder, SOUND)
+        val changed = File(folder, SOUND_CHANGED)
         return when {
-            // Also the one left out the last time, for the user to want it again.
-            File(folder, SOUND_CHANGED).exists() -> Sound(listOf(StickerSounds.of(File(Stickers.folder(context), sticker)), own).find(File::exists), isAdded = true)
+            // The one kept apart is as it was added: beside the sticker, it lasts as long as that.
+            changed.exists() -> Sound(
+                listOf(own, StickerSounds.of(File(Stickers.folder(context), sticker))).find(File::exists), isAdded = true, SoundFit.read(changed.readText())
+            )
             own.exists() -> Sound(own, isAdded = false)
             else -> null
         }
     }
 
-    fun soundChanged(context: Context, sticker: String) {
+    /** To another [sound], if it is known apart from the sticker. */
+    fun soundChanged(context: Context, sticker: String, sound: File? = null, fit: SoundFit = SoundFit()) {
         val folder = folder(context, sticker)
         if (!folder.exists()) return
         File(folder, SOUND).delete()
-        File(folder, SOUND_CHANGED).createNewFile()
+        sound?.copyTo(File(folder, SOUND))
+        File(folder, SOUND_CHANGED).writeText(fit.write())
     }
 
     /**
@@ -357,8 +369,9 @@ internal object StickerProjects {
         return try {
             if (!folder.mkdirs()) throw IOException("No folder")
             copySource(context, picture, movesAs, folder)
-            if (sound?.isAdded == true) File(folder, SOUND_CHANGED).createNewFile()
-            sound?.file?.copyTo(File(folder, SOUND))
+            if (sound?.isAdded == true) File(folder, SOUND_CHANGED).writeText(sound.fit.write())
+            // Android may have cleared it away: the picture is worth keeping without.
+            sound?.file?.takeIf(File::exists)?.copyTo(File(folder, SOUND))
             project.write(folder)
             folder
         } catch (failure: Throwable) {

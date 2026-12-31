@@ -53,7 +53,11 @@ internal fun durationMs(context: Context, source: Uri, kind: String): Int = orNu
     context.openMedia(source).use { file ->
         MediaExtractor().use {
             it.setDataSource(file)
-            ((it.select(kind)?.getLong(MediaFormat.KEY_DURATION, 0) ?: 0) / 1000).toInt()
+            val track = it.select(kind) ?: return 0
+            var lastsUs = track.getLong(MediaFormat.KEY_DURATION, 0)
+            // Some recorders do not write it: it is known only at the end.
+            if (lastsUs <= 0) do lastsUs = maxOf(lastsUs, it.sampleTime) while (it.advance())
+            (lastsUs / 1000).toInt()
         }
     }
 } ?: 0

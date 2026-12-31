@@ -133,8 +133,10 @@ internal class StickerCollageSection(
         }
         cellRows.addView(slider(R.string.collage_zoom, R.string.collage_zoom_desc, zoomPct, step = 10, display = { getString(R.string.percent, it) }))
         if (collage.inTurn) addTiming(cell, collage.longestMs(draft.cell))
-        if (cell.sound != null && !draft.soundAdded) {
+        if (cell.sound != null && draft.added == null) {
             val heard = materialSwitch(cell.isHeard) { on ->
+                // All of it may have been silent.
+                if (on) draft.clip = draft.clip.copy(withSound = true)
                 if (collage.inTurn) changeCell { copy(isHeard = on) } else change { hearing(if (on) draft.cell else -1) }
             }
             cellRows.addView(toggleRow(R.string.collage_heard, if (collage.inTurn) R.string.scene_heard_desc else R.string.collage_heard_desc, heard).below())

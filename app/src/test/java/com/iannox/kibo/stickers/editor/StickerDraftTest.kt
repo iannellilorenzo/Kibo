@@ -20,7 +20,7 @@ import org.junit.Test
 
 class StickerDraftTest {
     private val draft = StickerDraft(FakeContext(File(".")))
-    private val video = StickerDraft.Motion(8_000, hasSound = true, showsOrder = false)
+    private val video = StickerDraft.Motion(8_000, showsOrder = false)
     private val hearts = StickerEffect(StickerEffect.Kind.HEARTS)
 
     // android.jar has no way to make one.

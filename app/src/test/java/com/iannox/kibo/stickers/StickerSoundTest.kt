@@ -18,9 +18,11 @@ class StickerSoundTest {
     }
 
     @Test
-    fun onlyTheFirstTwoChannelsAreKept() {
-        val six = ShortArray(6 * 4) { (it % 6).toShort() }
-        assertArrayEquals(shortArrayOf(0, 1, 0, 1, 0, 1, 0, 1), StickerSound.resample(six, 6, 44_100))
+    fun moreChannelsBecomeTwoWithTheVoicesOfTheMiddleOne() {
+        val four = ShortArray(4 * 3) { (it % 4).toShort() }
+        assertArrayEquals(shortArrayOf(0, 1, 0, 1, 0, 1), StickerSound.resample(four, 4, 44_100))
+        val six = shortArrayOf(1700, 0, 0, 9, 9, 9, 0, 0, 1700, 9, 9, 9)
+        assertArrayEquals(shortArrayOf(1000, 0, 700, 700), StickerSound.resample(six, 6, 44_100))
     }
 
     @Test

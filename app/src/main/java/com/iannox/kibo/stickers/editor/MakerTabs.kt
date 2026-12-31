@@ -2,6 +2,7 @@ package com.iannox.kibo.stickers.editor
 
 import android.app.Activity
 import android.graphics.Bitmap
+import com.iannox.kibo.stickers.SoundPicker
 import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.StickerLayer
 import com.iannox.kibo.stickers.design.TextFill
@@ -18,6 +19,7 @@ internal class MakerTabs(
     private val isOfMany: Boolean,
     private val collages: CollageMaker,
     private val layers: LayerPicker,
+    private val sounds: SoundPicker,
     private val shown: () -> Bitmap?
 ) {
     /** Empty until what the sticker is made of is read. */
@@ -58,7 +60,13 @@ internal class MakerTabs(
         MakerTab.TONE -> StickerToneSection(activity, draft)
         MakerTab.EFFECT -> StickerEffectSection(activity, draft, layers::forEmoji)
         MakerTab.MOTION -> StickerMotionSection(activity, draft)
+        MakerTab.SOUND -> StickerSoundSection(activity, draft, sounds)
         MakerTab.TEMPLATES -> StickerTemplatesSection(activity, draft, shown)
+    }
+
+    /** Shows the sound that was just added. */
+    fun openSound() {
+        if (section != null) show(MakerTab.SOUND)
     }
 
     fun pick(layer: Int) {

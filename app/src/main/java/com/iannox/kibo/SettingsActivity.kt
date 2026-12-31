@@ -74,6 +74,7 @@ import com.iannox.kibo.settings.reloadDictionaries
 import com.iannox.kibo.settings.storedBackupChoices
 import com.iannox.kibo.stickers.StickerSharing
 import com.iannox.kibo.stickers.readUpTo
+import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.MATCH
@@ -415,6 +416,8 @@ class SettingsActivity : Activity() {
         KiboPrefs.unregisterChangeListener(this, previewRefresher)
         openCardMenu?.dismiss()
         themeSection?.player?.release()
+        // The notice that offers it back goes with the screen.
+        if (isFinishing) OwnThemes.forgetDeleted(this)
         super.onDestroy()
     }
 

@@ -42,8 +42,13 @@ internal abstract class ThemeLooks<T : Any>(private val key: String, protected v
 
     open fun reset(context: Context) = KiboPrefs.prefs(context).edit().remove(key).apply()
 
-    /** The next theme made may get the number of the one deleted. */
-    fun forgetOwnTheme(context: Context, id: Int) = store(context, all(context) - ThemePick(ThemeSettings.THEME_OWN, id).storedName)
+    /** The next theme made may get the number of the one deleted. Returns what gives its look back to a theme, by its number. */
+    fun forgetOwnTheme(context: Context, id: Int): (Int) -> Unit {
+        val name = ThemePick(ThemeSettings.THEME_OWN, id).storedName
+        val look = all(context)[name] ?: return {}
+        store(context, all(context) - name)
+        return { back -> store(context, all(context) + (ThemePick(ThemeSettings.THEME_OWN, back).storedName to look)) }
+    }
 
     /** Has the theme of the user's numbered [to] look as the one it is a copy of. */
     fun copyOwnTheme(context: Context, from: Int, to: Int) {

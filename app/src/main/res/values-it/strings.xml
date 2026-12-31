@@ -160,6 +160,7 @@
     <string name="incognito">Incognito</string>
     <string name="incognito_desc">Finché è attivo, Kibo non impara parole e non salva copie né emoji recenti. Ciò che è già salvato resta. È anche nella barra degli strumenti, e la barra spaziatrice lo segnala. Dopo averlo spento, Kibo ricomincia a imparare dal campo successivo</string>
     <string name="tool_clipboard">Cronologia appunti</string>
+    <string name="tool_themes">Tema e stile</string>
     <string name="tool_symbols">Simboli e kaomoji</string>
     <string name="symbols_favorites">Preferiti</string>
     <string name="symbols_favorites_empty">Tieni premuto un simbolo per averlo qui</string>
@@ -1269,7 +1270,7 @@
     <string name="color_theme">Tema</string>
     <string name="color_theme_desc">Colori Material You dallo sfondo, oppure tema fisso scuro o chiaro</string>
     <string name="own_themes">I tuoi temi</string>
-    <string name="own_themes_desc">Colori tuoi, o una foto sotto i tasti. Uno nuovo parte dal tema attivo</string>
+    <string name="own_themes_desc">Colori tuoi, o una foto sotto i tasti. Uno nuovo parte dal tema attivo. Tienine premuto uno per spostarlo</string>
     <string name="new_theme">Nuovo tema</string>
     <string name="theme_name">Tema %1$d</string>
     <string name="theme_background">Sfondo</string>
@@ -1281,6 +1282,7 @@
     <string name="choose_photo">Scegli</string>
     <string name="change">Cambia</string>
     <string name="rename">Rinomina</string>
+    <string name="theme_deleted">%1$s eliminato</string>
     <string name="delete_theme">Eliminare %1$s?</string>
     <string name="photo_not_read">Non si riesce a leggere</string>
     <string name="photo_colors">Colori dalla foto</string>

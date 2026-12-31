@@ -158,7 +158,7 @@ internal object OwnThemes {
     /** Adds [theme] under a number of its own, and turns it on in [slot]. */
     fun add(context: Context, slot: ThemeSlot, theme: OwnTheme): OwnTheme {
         val themes = all(context)
-        val added = theme.copy(id = (themes.maxOfOrNull { it.id } ?: 0) + 1)
+        val added = theme.copy(id = nextId(themes))
         store(context, themes + added)
         select(context, slot, added)
         return added
@@ -184,18 +184,55 @@ internal object OwnThemes {
         if (new.photo != old.photo) dropUnusedPhotos(context)
     }
 
+    /** Puts the themes in the [order] of their numbers. */
+    fun sort(context: Context, order: List<Int>) = store(context, all(context).sortedBy { order.indexOf(it.id) })
+
+    /** A theme that is gone, with all it takes to have it back where it was. */
+    private class Deleted(val theme: OwnTheme, val place: Int, val slots: List<ThemeSlot>, val apps: Set<String>, val looks: List<(Int) -> Unit>)
+
+    /** The last one, until [forgetDeleted]. */
+    @Volatile
+    private var deleted: Deleted? = null
+
     fun delete(context: Context, id: Int) {
+        val themes = all(context)
+        val place = themes.indexOfFirst { it.id == id }
+        if (place == -1) return
         // Every place it is on, or the next theme to get its number would turn up there.
-        for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
-        AppThemes.forgetOwn(context, id)
-        for (looks in looksOfThemes) looks.forgetOwnTheme(context, id)
-        store(context, all(context).filter { it.id != id })
+        val slots = ThemeSlot.entries.filter { active(context, it)?.id == id }
+        for (slot in slots) slot.mode.set(context, slot.mode.default)
+        deleted = Deleted(themes[place], place, slots, AppThemes.forgetOwn(context, id), looksOfThemes.map { it.forgetOwnTheme(context, id) })
+        store(context, themes - themes[place])
         dropUnusedPhotos(context)
     }
 
+    /** Brings back the theme deleted last, wherever nothing else was picked in its place. */
+    fun undoDelete(context: Context) {
+        val gone = deleted ?: return
+        deleted = null
+        val themes = all(context)
+        // A theme made meanwhile may have got its number.
+        val back = if (themes.none { it.id == gone.theme.id }) gone.theme else gone.theme.copy(id = nextId(themes))
+        store(context, themes.toMutableList().apply { add(gone.place.coerceAtMost(size), back) })
+        for (slot in gone.slots) if (slot.mode.get(context) == slot.mode.default) select(context, slot, back)
+        for (app in gone.apps - AppThemes.all(context).keys) AppThemes.set(context, app, ThemePick(ThemeSettings.THEME_OWN, back.id))
+        for (giveBack in gone.looks) giveBack(back.id)
+    }
+
+    /** The theme deleted last can no longer come back, nor does its photo have to be kept. */
+    fun forgetDeleted(context: Context) {
+        if (deleted == null) return
+        deleted = null
+        dropUnusedPhotos(context)
+    }
+
+    private fun nextId(themes: List<OwnTheme>) = (themes.maxOfOrNull { it.id } ?: 0) + 1
+
     /** Also those of themes an imported backup replaced, or picked as Settings closed; not those the user can still go back to. */
-    fun dropUnusedPhotos(context: Context) =
-        ThemePhotos.keepOnly(context, (all(context) + themesIn(SettingsCopy.storage(context).getString(KEY, null))).map { it.photo })
+    fun dropUnusedPhotos(context: Context) = ThemePhotos.keepOnly(
+        context,
+        (all(context) + themesIn(SettingsCopy.storage(context).getString(KEY, null)) + listOfNotNull(deleted?.theme)).map { it.photo }
+    )
 
     /** A theme may come from a Kibo that has more sounds. */
     fun soundOf(number: Int?) = number?.takeIf { it in KeySounds.USUAL..KeySounds.LAST } ?: KeySounds.USUAL

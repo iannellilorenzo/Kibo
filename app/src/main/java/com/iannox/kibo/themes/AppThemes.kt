@@ -21,7 +21,12 @@ internal object AppThemes {
     fun set(context: Context, app: String, theme: ThemePick?) =
         write(context, all(context).let { if (theme == null) it - app else it + (app to theme) })
 
-    fun forgetOwn(context: Context, id: Int) = write(context, all(context).filterValues { it.own != id })
+    /** Returns the apps it was the theme of. */
+    fun forgetOwn(context: Context, id: Int): Set<String> {
+        val (gone, kept) = all(context).entries.partition { it.value.own == id }
+        write(context, kept.associate { it.toPair() })
+        return gone.mapTo(HashSet()) { it.key }
+    }
 
     private fun write(context: Context, themes: Map<String, ThemePick>) =
         PerApp.write(context, KEY, themes.mapValues { (_, theme) -> "${theme.mode}:${theme.own}" })

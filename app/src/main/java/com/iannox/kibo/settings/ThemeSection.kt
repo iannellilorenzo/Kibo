@@ -37,9 +37,11 @@ import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.BoxLook
+import com.iannox.kibo.ui.CardDrag
 import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.actionButton
+import com.iannox.kibo.ui.addButton
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -129,13 +131,27 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         }
         view.addView(titledChoice(R.string.color_theme, R.string.color_theme_desc, buttons))
         view.addView(titledSection(R.string.own_themes, R.string.own_themes_desc, topDp = 14, bottomDp = 8))
-        evenRows(OwnThemes.all(this).map { themeButton(it, picked = it.id == active?.id) }).forEach(view::addView)
+        view.addView(themeButtons(active))
         view.addView(row {
             isBaselineAligned = false
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
             addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick { openFile(REQ_THEME_FILE, "*/*") } }, stretched())
         })
         if (active != null) addEditor(active)
+    }
+
+    /** Those of the user, in an order that is theirs too. */
+    private fun themeButtons(active: OwnTheme?): View = with(activity) {
+        val rows = column()
+        val drag = CardDrag<Int>(rows) { order ->
+            OwnThemes.sort(this, order)
+            // Posted: the theme let go still has to see its finger leave.
+            rows.post(::rebuild)
+        }
+        evenRows(OwnThemes.all(this).map { theme ->
+            themeButton(theme, picked = theme.id == active?.id).also { drag.addButton(theme.id, it) }
+        }).forEach(rows::addView)
+        rows
     }
 
     fun rebuild() {
@@ -175,7 +191,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         // Settings may be forced dark by its AMOLED option, which is not how the keyboard looks.
         val context = activity.applicationContext
         val slot = activity.shownThemeSlot
-        OwnThemes.add(context, slot, newName(), KeyboardPalette.resolve(context, slot.pick(context)))
+        OwnThemes.add(context, slot, newName(), KeyboardPalette.plain(context, slot.pick(context)))
         rebuild()
     }
 
@@ -402,6 +418,10 @@ internal class ThemeSection(private val activity: SettingsActivity) {
                 // The next theme may get its number.
                 replaced.remove(theme.id)
                 rebuild()
+                showNotice(getString(R.string.theme_deleted, theme.name), actionLabel = getString(R.string.undo)) {
+                    OwnThemes.undoDelete(this)
+                    rebuild()
+                }
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()

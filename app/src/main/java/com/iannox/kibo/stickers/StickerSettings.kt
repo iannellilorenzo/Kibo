@@ -37,6 +37,9 @@ internal object StickerSettings : SettingsArea() {
     /** For how many seconds a sticker just deleted can come back, 0 for never. */
     val STICKER_UNDO_SECONDS = int("sticker_undo_seconds", 5, 0..10, SettingsGroup.STICKERS)
 
+    /** Whether the panel tells of the stickers WhatsApp got since the user last took some from there. */
+    val STICKER_NEWS = bool("sticker_news", true, SettingsGroup.STICKERS)
+
     /** Whether stickers can be drawn by hand, on a [DrawingSheet]. */
     val STICKER_DRAW = bool("sticker_draw", true, SettingsGroup.STICKERS)
 }

@@ -869,6 +869,10 @@
     <string name="wa_import_desc">Tutti quelli inviati e ricevuti lì, o solo quelli che scegli, diventano sticker di Kibo</string>
     <string name="wa_import_button">Importa da WhatsApp</string>
     <string name="wa_import_how">Android chiede il permesso una volta sola: si apre da sé la cartella con gli sticker di WhatsApp, e tocchi solo “Usa questa cartella” in basso, poi “Consenti”. Kibo non vede altro di WhatsApp</string>
+    <string name="sticker_news">Avvisami di quelli nuovi</string>
+    <string name="sticker_news_desc">Dopo il primo import, il pannello degli sticker dice quanti ne sono arrivati su WhatsApp: li aggiungi tutti con un tocco, ne scegli alcuni o li lasci lì</string>
+    <string name="sticker_news_pick">Scegli</string>
+    <string name="sticker_news_skip">Lasciali su WhatsApp</string>
     <string name="wa_import_open">Apri la cartella</string>
     <string name="wa_import_folder">Altra cartella</string>
     <string name="wa_import_which">Quale WhatsApp?</string>
@@ -1901,6 +1905,10 @@
     <plurals name="backup_motion_left_out">
         <item quantity="one">Uno sfondo in movimento è salvato fermo: il file peserebbe troppo</item>
         <item quantity="other">%d sfondi in movimento sono salvati fermi: il file peserebbe troppo</item>
+    </plurals>
+    <plurals name="sticker_news_count">
+        <item quantity="one">%d nuovo su WhatsApp</item>
+        <item quantity="other">%d nuovi su WhatsApp</item>
     </plurals>
     <plurals name="wa_import_here">
         <item quantity="one">Uno è già in Kibo</item>

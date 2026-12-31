@@ -27,6 +27,9 @@ internal object WhatsAppStickers {
 
     /** Those that could not be kept as they were, each with the sticker made of it: that is no longer the same. */
     private const val KEY_REDRAWN = "whatsapp_stickers_redrawn"
+
+    /** Until when the user knows of those in the folder: 0 before they were ever looked for. */
+    private const val KEY_SEEN = "whatsapp_stickers_seen"
     private const val READ = Intent.FLAG_GRANT_READ_URI_PERMISSION
     private const val STORAGE = "com.android.externalstorage.documents"
 
@@ -96,6 +99,23 @@ internal object WhatsAppStickers {
             (here.mayHave(one.bytes) || "${one.bytes}" in sizes) && read(context, folder, one.id)?.let { here.same(it) != null || StickersBackup.idOf(it) in redrawn } == true
         }
     }
+
+    /** Those that came since the user last knew of them, and are not here yet. Not for the main thread. */
+    fun news(context: Context): List<Found> {
+        val folder = folder(context) ?: return emptyList()
+        val seen = seenUntil(context)
+        if (seen == 0L) {
+            // All were on show as some were picked, before Kibo took note of it.
+            markSeen(context)
+            return emptyList()
+        }
+        return new(context, folder, all(context, folder).orEmpty().filter { it.at > seen })
+    }
+
+    fun seenUntil(context: Context) = KiboPrefs.prefs(context).getLong(KEY_SEEN, 0)
+
+    /** The user knows of all those there were [until] then. */
+    fun markSeen(context: Context, until: Long = System.currentTimeMillis()) = KiboPrefs.prefs(context).edit().putLong(KEY_SEEN, until).apply()
 
     /** The names of the stickers still here, by what they were in WhatsApp. */
     private fun redrawn(context: Context): Map<String, String> =

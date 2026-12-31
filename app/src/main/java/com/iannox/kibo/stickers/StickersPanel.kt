@@ -35,6 +35,8 @@ import com.iannox.kibo.stickers.design.Drawing
 import com.iannox.kibo.stickers.editor.DrawingSheet
 import com.iannox.kibo.stickers.editor.MakerSource
 import com.iannox.kibo.stickers.editor.StickerMakerActivity
+import com.iannox.kibo.stickers.whatsapp.WhatsAppImportActivity
+import com.iannox.kibo.stickers.whatsapp.WhatsAppNews
 import com.iannox.kibo.ui.CardDrag
 import com.iannox.kibo.ui.CardGestures
 import com.iannox.kibo.ui.MATCH
@@ -80,6 +82,7 @@ internal class StickersPanel(private val host: PanelHost) {
     private val draftFaces = Thumbnails(StickerDrafts.folder(context), StickerSettings.STICKER_DRAFTS.max)
     private var content: FrameLayout? = null
     private var bar: FrameLayout? = null
+    private var newsStrip: FrameLayout? = null
     private var heightPx = 0
     private var mode: Mode = Mode.Browsing
     private val sheet = DrawingSheet(host)
@@ -98,6 +101,8 @@ internal class StickersPanel(private val host: PanelHost) {
         if (mode is Mode.Browsing) fillBar()
     }
 
+    private val news = WhatsAppNews(context, ::fillNews)
+
     /** The one on show, as it was left. */
     private var folder = StickerFolders.NONE
 
@@ -112,12 +117,15 @@ internal class StickersPanel(private val host: PanelHost) {
         // A drawing left halfway is still there.
         if (mode !is Mode.Drawing || sheet.isEmpty || !StickerSettings.STICKER_DRAW.get(context)) mode = Mode.Browsing
         heightPx = totalHeightPx
+        news.look()
         val content = FrameLayout(context).also { this.content = it }
         val bar = FrameLayout(context).also { this.bar = it }
+        val newsStrip = FrameLayout(context).also { this.newsStrip = it }
         fill()
         return context.column {
             layoutParams = fullWidth(totalHeightPx)
             addView(content, LayoutParams(MATCH, 0, 1f))
+            addView(newsStrip, fullWidth())
             addView(bar, fullWidth(dp(44)))
         }
     }
@@ -152,6 +160,7 @@ internal class StickersPanel(private val host: PanelHost) {
     fun detach() {
         content = null
         bar = null
+        newsStrip = null
         forgetTiles()
     }
 
@@ -202,6 +211,7 @@ internal class StickersPanel(private val host: PanelHost) {
     }
 
     private fun fillBar() {
+        fillNews()
         val bar = bar ?: return
         bar.removeAllViews()
         bar.addView(when (val mode = mode) {
@@ -227,6 +237,50 @@ internal class StickersPanel(private val host: PanelHost) {
             onTap(::undoDelete)
         }, LayoutParams(WRAP, MATCH).apply { marginEnd = dp(4) })
         addView(middle, stretched(MATCH))
+    }
+
+    /** Above the bar, where it moves none of the stickers about to be tapped: what came to WhatsApp, and what to do with it. */
+    private fun fillNews() {
+        val strip = newsStrip ?: return
+        strip.removeAllViews()
+        val isShown = news.count > 0 && mode is Mode.Browsing && found == null
+        if (isShown) strip.addView(newsRow(), fullWidth(dp(44)))
+    }
+
+    private fun newsRow() = context.row {
+        setPadding(dp(12), dp(3), dp(4), dp(3))
+        fun button(label: Int, style: Int, color: Int, onClick: () -> Unit) = addView(
+            context.textView(context.getString(label), 13f, host.labelFont, color) {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                background = host.keyBackground(style)
+                setPadding(dp(12), 0, dp(12), 0)
+                onTap(onClick)
+            }, LayoutParams(WRAP, MATCH).apply { marginStart = dp(4) }
+        )
+        val told = if (news.isAdding) context.getString(R.string.sticker_sound_working)
+        else resources.getQuantityString(R.plurals.sticker_news_count, news.count, news.count)
+        addView(context.textView(told, 13f, host.labelFont, palette.barText) {
+            shrinkToFit(maxSp = 13)
+            gravity = Gravity.CENTER_VERTICAL
+        }, stretched(MATCH))
+        if (news.isAdding) return@row
+        button(R.string.sticker_news_pick, KeySpec.STYLE_ACTION, palette.keyText) {
+            news.handOver()
+            open(Intent(context, WhatsAppImportActivity::class.java).putExtra(WhatsAppImportActivity.EXTRA_NEWS, true))
+        }
+        button(R.string.add, KeySpec.STYLE_ENTER, palette.keyEnterText, ::addNews)
+        addView(context.panelIcon(R.drawable.ic_set_close, R.string.sticker_news_skip, palette.barText).apply { onTap(news::forget) }, LayoutParams(dp(44), MATCH))
+    }
+
+    private fun addNews() {
+        news.add(folder) { added ->
+            // Closed meanwhile, or something else is being done here.
+            if (content == null || mode !is Mode.Browsing) return@add
+            switchTo(Mode.Browsing)
+            val told = if (added == 0) context.getString(R.string.wa_import_not_added) else context.resources.getQuantityString(R.plurals.stickers_imported, added, added)
+            bar?.let { host.tooltip.flash(it, told, 2500L) }
+        }
     }
 
     private fun stickerGrid(): View {

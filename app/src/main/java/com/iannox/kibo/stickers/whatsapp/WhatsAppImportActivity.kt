@@ -46,6 +46,8 @@ class WhatsAppImportActivity : Activity() {
     private var alreadyHere = 0
     private val picked = LinkedHashSet<String>()
     private var isBusy = false
+    /** Those that came after this are picked at first. */
+    private var pickedSince = 0L
 
     private val into by lazy { FolderChoice(this, StickerFolders.NONE) }
     private lateinit var add: TextView
@@ -60,8 +62,17 @@ class WhatsAppImportActivity : Activity() {
         super.onCreate(savedInstanceState)
         actionBar?.hide()
         folder = WhatsAppStickers.folder(this)
+        if (intent.getBooleanExtra(EXTRA_NEWS, false)) {
+            // Made anew, they would all be known already.
+            pickedSince = savedInstanceState?.getLong(EXTRA_NEWS) ?: WhatsAppStickers.seenUntil(this)
+        }
         showContent()
         look()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(EXTRA_NEWS, pickedSince)
     }
 
     // The manifest keeps the screen as the phone turns or its theme changes: the padding of its bars is another.
@@ -74,6 +85,7 @@ class WhatsAppImportActivity : Activity() {
         val folder = folder ?: return
         isBusy = true
         showContent()
+        val now = System.currentTimeMillis()
         inBackground({
             WhatsAppStickers.all(this, folder)?.let { found -> found.size to WhatsAppStickers.new(this, folder, found) }
         }) { looked ->
@@ -87,9 +99,10 @@ class WhatsAppImportActivity : Activity() {
                 showNotice(getString(R.string.wa_import_not_read), NoticeTone.ERROR)
             } else {
                 val (found, new) = looked
+                WhatsAppStickers.markSeen(this, now)
                 this.new = new
                 alreadyHere = found - new.size
-                new.mapTo(picked) { it.id }
+                new.filter { it.at > pickedSince }.mapTo(picked) { it.id }
             }
             showContent()
         }
@@ -184,6 +197,7 @@ class WhatsAppImportActivity : Activity() {
         if (orNull { WhatsAppStickers.keep(this, picked) } == null) return showNotice(getString(R.string.wa_import_not_read), NoticeTone.ERROR)
         folder = picked
         new = null
+        pickedSince = 0
         look()
     }
 
@@ -204,7 +218,9 @@ class WhatsAppImportActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val REQ_FOLDER = 1
+    companion object {
+        /** Whether to pick only what came since the user last looked, at first. */
+        const val EXTRA_NEWS = "news"
+        private const val REQ_FOLDER = 1
     }
 }

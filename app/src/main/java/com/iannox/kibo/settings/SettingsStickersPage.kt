@@ -62,7 +62,7 @@ internal fun SettingsActivity.createStickersCard(): SettingsCard {
 
             addHeading(R.string.whatsapp)
             val whatsApp = WhatsAppSection(this@createStickersCard).also { whatsAppSection = it }
-            addGroup(whatsApp.import)
+            addGroup(whatsApp.import, switchRow(R.string.sticker_news, R.string.sticker_news_desc, StickerSettings.STICKER_NEWS))
             addGroup(whatsApp.packs)
 
             addHeading(R.string.section_copies)

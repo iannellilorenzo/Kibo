@@ -158,14 +158,15 @@ one each sentence is in. It can also remember a language for each app.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
   one: straight into the chat where the app allows it, through its sharing screen elsewhere.
-- **A sound for any sticker:** a song, the sound of a video or your voice, added while you make the sticker, given to one
-  you already have, or shared to Kibo from another app. Pick the part you want, up to 15 seconds, and hear it along with
-  the picture. If the sound lasts longer, the sticker starts over until it ends, or the sound is cut; if it is shorter, it
-  is heard once or repeats. A still picture lasts as long as its sound. Set how loud it is, up to ten times as
-  much if you want it to distort, or let Kibo find the volume that goes with the other stickers. Let it fade in and out,
-  and keep the sound of the video beneath it, as quiet as you like. All of it can be changed later from the sticker itself,
-  as many times as you want: the sound it started from is kept. Your voice is recorded by the recorder of the phone, if
-  it has one that other apps can open: Kibo never asks for the microphone.
+- **A sound for any sticker:** a song, the sound of a video or of another sticker, or your voice, added while you make
+  the sticker, given to one you already have, or shared to Kibo from another app. Pick the part you want, up to 15
+  seconds, and hear it along with the picture. If the sound lasts longer, the sticker starts over until it ends, or
+  the sound is cut; if it is shorter, it is heard once or repeats. A still picture lasts as long as its sound. Set how
+  loud it is, up to ten times as much if you want it to distort, or let Kibo find the volume that goes with the other
+  stickers. Let it fade in and out, and keep the sound of the video beneath it, as quiet as you like. All of it can be
+  changed later from the sticker itself, as many times as you want: the sound it started from is kept. Hold a sticker
+  in the panel to hear it before you send it, from a button or at once. Your voice is recorded by the recorder of the
+  phone, if it has one that other apps can open: Kibo never asks for the microphone.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
   name, in your language or in English, typed or swiped, bring them up without leaving the letters;
   a second colon takes the first, and Kibo remembers which one you like for each name. Hold an emoji to

@@ -7,9 +7,10 @@ import com.iannox.kibo.ui.UiStyle
 
 /** Themes to start from: what the user picks is a copy, to change as any of [OwnThemes]. */
 internal object ReadyThemes {
-    class Ready(private val name: Int, val colors: ThemeColors, val look: BoxLook, val shape: KeyShape? = null) {
+    class Ready(private val name: Int, val colors: ThemeColors, val look: BoxLook, val shape: KeyShape? = null, private val behind: Scene? = null) {
         fun theme(context: Context) =
             OwnTheme(id = 0, context.getString(name), colors.background, colors.keys, colors.text, colors.accent, look = look, shape = shape)
+                .run { if (behind == null) this else copy(scene = behind.number, veil = 10, keyOpacity = 65) }
     }
 
     private fun colors(background: Long, keys: Long, text: Long, accent: Long) =
@@ -33,6 +34,18 @@ internal object ReadyThemes {
         Ready(
             R.string.ready_lavender, colors(0xFFECE7F8, 0xFFFFFFFF, 0xFF2C2440, 0xFF7A5BD0),
             BoxLook(UiStyle.GLASS, frostPct = 80), drops
+        ),
+        Ready(
+            R.string.ready_aurora, colors(0xFF07131F, 0xFF1B3140, 0xFFEAFBF6, 0xFF4CE0B3),
+            BoxLook(UiStyle.GLASS, clearPct = 65, second = 0xFF8A6BFF.toInt()), drops, Scene.AURORA
+        ),
+        Ready(
+            R.string.ready_lagoon, colors(0xFFDDF3F5, 0xFFFFFFFF, 0xFF0E2F38, 0xFF0B7A8C),
+            BoxLook(UiStyle.GLASS, clearPct = 60, second = 0xFF3E8EDB.toInt()), drops, Scene.WAVES
+        ),
+        Ready(
+            R.string.ready_soda, colors(0xFFFFEDE3, 0xFFFFFFFF, 0xFF43200F, 0xFFC8481A),
+            BoxLook(UiStyle.MATERIAL, second = 0xFFE0559A.toInt()), KeyShape(radiusDp = 20, gapDp = 6, hasBorders = false), Scene.BUBBLES
         ),
         Ready(
             R.string.ready_neon, colors(0xFF0B0B14, 0xFF15151F, 0xFFF2F2FF, 0xFF22D3EE),

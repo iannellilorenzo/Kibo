@@ -11,10 +11,12 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
+import com.iannox.kibo.SettingsActivity.Companion.REQ_MORE_PHOTOS
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_PHOTO
 import com.iannox.kibo.clipboard.KiboClipboardProvider
@@ -30,7 +32,10 @@ import com.iannox.kibo.themes.KeyShape
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.PhotoTurns
 import com.iannox.kibo.themes.ReadyThemes
+import com.iannox.kibo.themes.Scene
+import com.iannox.kibo.themes.ScenePick
 import com.iannox.kibo.themes.ThemeColors
 import com.iannox.kibo.themes.ThemeFile
 import com.iannox.kibo.themes.ThemeHours
@@ -38,6 +43,14 @@ import com.iannox.kibo.themes.ThemePhotos
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.themes.WaitingPhoto
+import com.iannox.kibo.themes.changedWith
+import com.iannox.kibo.themes.copyTurns
+import com.iannox.kibo.themes.photos
+import com.iannox.kibo.themes.pickFrom
+import com.iannox.kibo.themes.showing
+import com.iannox.kibo.themes.withPhoto
+import com.iannox.kibo.themes.withoutPhoto
 import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.CardDrag
 import com.iannox.kibo.ui.NoticeTone
@@ -56,6 +69,7 @@ import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.pickColor
 import com.iannox.kibo.ui.pickMedia
+import com.iannox.kibo.ui.pickPictures
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
@@ -140,7 +154,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
             addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick { openFile(REQ_THEME_FILE, "*/*") } }, stretched())
         })
-        view.addView(actionButton(getString(R.string.ready_themes), accent = false, onClick = ::showReady))
+        view.addView(actionButton(getString(R.string.ready_themes), accent = false, onClick = ::showReady).margins { topMargin = dp(6) })
         if (active != null) addEditor(active)
     }
 
@@ -171,7 +185,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     }
 
     private fun change(theme: OwnTheme, edit: OwnTheme.() -> OwnTheme) {
-        OwnThemes.change(activity, theme.id, edit)
+        // What is on this screen may have had its turn since.
+        OwnThemes.change(activity, theme.id) { changedWith(theme.photo, edit) }
         rebuild()
     }
 
@@ -204,7 +219,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         lateinit var dialog: AlertDialog
         val cells = ReadyThemes.all.map { ready ->
             val theme = ready.theme(this)
-            sampleCell(StyleSample(this, ready.look, theme.sampleColors()), theme.name) {
+            sampleCell(StyleSample(this, ready.look, theme.sampleColors(), theme.sampleScene(this)), theme.name) {
                 OwnThemes.addCopy(this, shownThemeSlot, theme)
                 dialog.dismiss()
                 rebuild()
@@ -259,11 +274,12 @@ internal class ThemeSection(private val activity: SettingsActivity) {
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
-            rowTitle(getString(R.string.theme_photo)),
+            rowTitle(getString(if (theme.photos.size > 1) R.string.photos_on_show else R.string.theme_photo)),
             smallButton(getString(if (hasPhoto) R.string.change else R.string.choose_photo), ::openPhoto),
-            if (hasPhoto) smallButton(getString(R.string.remove)) { change(theme) { copy(photo = 0) } } else null
+            if (hasPhoto) smallButton(getString(R.string.remove)) { remove(theme, theme.photo) } else null
         ))
-        if (hasPhoto) addPhotoRows(theme)
+        // The others can be managed even if the one on show got lost.
+        if (hasPhoto || theme.photos.size > 1) addPhotoRows(theme) else addSceneRows(theme)
         view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
     }
 
@@ -280,8 +296,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         fun add(row: View, bottomDp: Int = 6) = view.addView(row.apply { setPadding(0, dp(12), 0, dp(bottomDp)) })
         if (style == UiStyle.GLASS) glassRows(OwnThemes.CLEAR.of(theme.id), OwnThemes.FROST.of(theme.id), OwnThemes.BEND.of(theme.id)).forEach(::add)
         if (style.isThick) add(sliderRow(R.string.style_depth, R.string.key_style_depth_desc, OwnThemes.DEPTH.of(theme.id), "dp"))
-        // Over a photo there is no other background.
-        if (!ThemePhotos.exists(this, theme.photo)) {
+        // Over a photo or a scene there is no other background.
+        if (!ThemePhotos.exists(this, theme.photo) && ScenePick.of(this, ThemePick(ThemeSettings.THEME_OWN, theme.id)) == null) {
             add(sliderRow(R.string.style_backdrop, R.string.key_style_backdrop_desc, OwnThemes.BACKDROP.of(theme.id), "%", step = 10))
         }
         add(secondColorRow(colorSwatches(R.string.style_second, OwnThemes.SECOND.of(theme.id), orAsTheme = true)), bottomDp = 12)
@@ -306,22 +322,110 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     /** What goes with the photo of [theme]. */
     private fun addPhotoRows(theme: OwnTheme) = with(activity) {
         fun add(slider: View) = view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
+        addMorePhotos(theme)
         view.addView(photoColors(theme))
         add(sliderRow(R.string.key_opacity, R.string.key_opacity_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%"))
         add(sliderRow(R.string.photo_veil, R.string.photo_veil_desc, OwnThemes.VEIL.of(theme.id), "%"))
         add(sliderRow(R.string.photo_position, R.string.photo_position_desc, OwnThemes.PHOTO_POSITION.of(theme.id), "%"))
-        if (ThemePhotos.moves(this, theme.photo)) {
-            view.addView(switchRow(R.string.theme_motion, R.string.theme_motion_desc, ThemeSettings.THEME_MOTION))
-            view.addView(switchRow(R.string.theme_motion_typing, R.string.theme_motion_typing_desc, ThemeSettings.THEME_MOTION_TYPING))
+        motionRows(moves = theme.photos.any { ThemePhotos.moves(this, it) }).forEach(view::addView)
+    }
+
+    /** What Kibo draws behind the keys of [theme], for want of a photo. */
+    private fun addSceneRows(theme: OwnTheme) = with(activity) {
+        view.addView(choiceRow(R.string.scene, theme.scene, OwnTheme.SCENE_AS_OTHERS, sceneNames()) { change(theme) { copy(scene = it) } })
+        if (Scene.of(theme.scene) == null) return@with
+        fun add(slider: View) = view.addView(slider.apply { setPadding(0, dp(12), 0, 0) })
+        add(sliderRow(R.string.scene_strength, R.string.scene_strength_desc, OwnThemes.SCENE_STRENGTH.of(theme.id), "%", step = 5))
+        add(sliderRow(R.string.key_opacity, R.string.scene_keys_desc, OwnThemes.KEY_OPACITY.of(theme.id), "%", step = 5))
+        motionRows().forEach(view::addView)
+    }
+
+    /** The photos that take turns under the keys of [theme], and how. */
+    private fun addMorePhotos(theme: OwnTheme) = with(activity) {
+        view.addView(titledSection(R.string.photos_more, R.string.photos_more_desc, topDp = 6, bottomDp = 2))
+        val photos = theme.photos
+        if (photos.size > 1) {
+            evenRows(photos.mapIndexed { i, photo -> thumbnail(theme, photo, getString(R.string.photos_one, i + 1, photos.size)) }, perRow = 4, heightDp = 64)
+                .forEach(view::addView)
         }
-        add(sliderRow(
-            R.string.theme_tilt, R.string.theme_tilt_desc, ThemeSettings.THEME_TILT_PCT, "%", step = 10,
-            display = { if (it == 0) getString(R.string.theme_tilt_off) else getString(R.string.percent, it) }
-        ))
-        add(sliderRow(
-            R.string.theme_motion_battery, R.string.theme_motion_battery_desc, ThemeSettings.THEME_MOTION_BATTERY_PCT, "%", step = 5,
-            display = { if (it == 0) getString(R.string.theme_motion_battery_never) else getString(R.string.percent, it) }
-        ))
+        if (photos.size < PhotoTurns.MOST) view.addView(actionButton(getString(R.string.photos_add), accent = false) {
+            pick { pickPictures(PhotoTurns.MOST - photos.size, REQ_MORE_PHOTOS) }
+        })
+        if (photos.size == 1) return@with
+        view.addView(rowTitle(getString(R.string.photos_change)).apply { setPadding(0, dp(10), 0, dp(8)) })
+        val turns = listOf(false to getString(R.string.photos_every_day), true to getString(R.string.photos_every_hour))
+        view.addView(choiceButtons(turns, initial = theme.turns.isHourly, radiusDp = 20) { hourly -> change(theme) { copyTurns { copy(isHourly = hourly) } } })
+        view.addView(toggleRow(R.string.photos_own_colors, R.string.photos_own_colors_desc, materialSwitch(theme.turns.hasOwnColors) { on ->
+            if (on) giveOwnColors(theme) else change(theme) { copyTurns { copy(hasOwnColors = false) } }
+        }).apply { setPadding(0, dp(10), 0, dp(6)) })
+    }
+
+    private fun thumbnail(theme: OwnTheme, photo: Long, name: String): View = with(activity) {
+        val isShown = photo == theme.photo
+        ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = name
+            background = roundedBox(theme.background, 14)
+            clipToOutline = true
+            isSelected = isShown
+            // Drawn over the photo, which would cover it.
+            foreground = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                outline(isShown, uiColor(R.color.key_enter_bg))
+            }
+            inBackground({ ThemePhotos.thumbnail(activity, photo) }) { if (it != null) setImageBitmap(it) }
+            setOnClickListener {
+                AlertDialog.Builder(activity)
+                    .setTitle(name)
+                    .setNegativeButton(getString(R.string.remove)) { _, _ -> remove(theme, photo) }
+                    .setNeutralButton(getString(R.string.cancel), null)
+                    .apply {
+                        if (!isShown) setPositiveButton(getString(R.string.photos_show_now)) { _, _ -> changePhotos(theme) { showing(photo) } }
+                    }
+                    .showStyled()
+            }
+        }
+    }
+
+    private fun remove(theme: OwnTheme, photo: Long) = changePhotos(theme) { withoutPhoto(photo) }
+
+    private fun changePhotos(theme: OwnTheme, edit: OwnTheme.() -> OwnTheme) {
+        // Those of before were for another photo.
+        replaced.remove(theme.id)
+        OwnThemes.change(activity, theme.id, edit)
+        rebuild()
+    }
+
+    private fun giveOwnColors(theme: OwnTheme) = with(activity) {
+        inBackground({
+            val found = theme.turns.waiting.associate { it.photo to fittingColors(theme, it.photo) }
+            OwnThemes.change(this, theme.id) {
+                copyTurns { copy(hasOwnColors = true, waiting = waiting.map { it.copy(colors = found[it.photo] ?: it.colors) }) }
+            }
+        }) { rebuild() }
+    }
+
+    /** Those of a [photo] that are as dark or as light as [theme] is. */
+    private fun fittingColors(theme: OwnTheme, photo: Long): ThemeColors? =
+        orNull { theme.pickFrom(ThemeColors.matching(ThemePhotos.mainColors(activity, photo))) }
+
+    fun onMorePicked(pictures: List<Uri>) = with(activity) {
+        val theme = OwnThemes.active(this, shownThemeSlot) ?: return@with
+        if (pictures.isEmpty()) return@with
+        val wanted = pictures.take(PhotoTurns.MOST - theme.photos.size)
+        showNotice(getString(R.string.photos_adding), NoticeTone.INFO)
+        inBackground({
+            wanted.count { picture ->
+                val photo = orNull { ThemePhotos.save(this, picture) } ?: return@count false
+                val colors = fittingColors(theme, photo)
+                // One at a time: a photo that is in no theme does not last.
+                OwnThemes.change(this, theme.id) { withPhoto(photo, colors) }
+                true
+            }
+        }) { added ->
+            rebuild()
+            if (added != wanted.size) showNotice(getString(R.string.photos_some_not_read), NoticeTone.ERROR)
+        }
     }
 
     /** The [matching] themes to pick from, once they are worked out. */
@@ -477,7 +581,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         inBackground({
             val photo = save()
             // Here and not once done: turning the phone meanwhile would lose it.
-            OwnThemes.change(this, theme.id) { copy(photo = photo) }
+            OwnThemes.change(this, theme.id) { changedWith(theme.photo) { copy(photo = photo) } }
             photo
         }) { photo -> if (photo == null) showNotice(getString(R.string.photo_not_read), NoticeTone.ERROR) else rebuild() }
     }
@@ -540,9 +644,12 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             val font = orNull {
                 content.font?.let { KeyFonts.add(this, it) }
             }
+            val waiting = if (photo == null) emptyList() else content.waiting.mapNotNull { more ->
+                orNull { ThemePhotos.save(this, more.photo, more.motion) }?.let { WaitingPhoto(it, more.colors) }
+            }
             // Here and not once done: turning the phone meanwhile would lose the theme.
-            OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0, font = font ?: content.theme.font))
-            content.photo == null || photo != null
+            OwnThemes.add(this, slot, content.theme.copy(name = name, photo = photo ?: 0, font = font ?: content.theme.font).copyTurns { copy(waiting = waiting) })
+            content.photo == null || photo != null && waiting.size == content.waiting.size
         }) { complete ->
             rebuild()
             fontSection?.build()

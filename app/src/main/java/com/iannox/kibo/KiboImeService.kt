@@ -39,6 +39,9 @@ import com.iannox.kibo.prefs.Incognito
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.PerApp
 import com.iannox.kibo.settings.AutoBackup
+import com.iannox.kibo.stickers.StickerSettings
+import com.iannox.kibo.stickers.StickerSharing
+import com.iannox.kibo.themes.PhotoTurns
 import com.iannox.kibo.themes.ThemeHours
 import com.iannox.kibo.ui.AppLanguage
 import com.iannox.kibo.ui.HandlerTimer
@@ -204,7 +207,11 @@ class KiboImeService : InputMethodService() {
         // Checking every emoji against the font takes a moment: done before the panel first opens.
         AndroidLanguages.turnOnPicked(this)
         val appCtx = applicationContext
-        Thread { EmojiData.categories(appCtx) }.start()
+        Thread {
+            EmojiData.categories(appCtx)
+            // An update may have brought more ways to share than the user has turned off.
+            if (!StickerSettings.STICKER_SHARE.get(appCtx)) StickerSharing.sync(appCtx)
+        }.start()
         EmojiData.preload(appCtx, LanguageSettings.getActiveLanguage(appCtx))
         clipboardSync.start()
         KiboPrefs.registerChangeListener(this, privacyListener)
@@ -254,7 +261,10 @@ class KiboImeService : InputMethodService() {
 
         view.onServiceTool = ::run
         view.panels.writtenText = writtenText
-        view.panels.onThemePicked = ::redrawKeyboard
+        view.panels.onThemePicked = {
+            redrawKeyboard()
+            awaitThemeTurn()
+        }
         val undoSteps = { if (fieldKind == FieldKind.PASSWORD) null else editHistory.steps }
         view.panels.undoSteps = undoSteps
         view.toolbar.undoSteps = undoSteps
@@ -368,10 +378,10 @@ class KiboImeService : InputMethodService() {
         awaitThemeTurn()
     }
 
-    /** The other theme takes over at its hour even under the user's fingers. */
+    /** The other theme, or the next photo of this one, takes over at its hour even under the user's fingers. */
     private fun awaitThemeTurn() {
         mainHandler.removeCallbacks(turnTheme)
-        ThemeHours.msToTurn(this)?.let { mainHandler.postDelayed(turnTheme, it) }
+        listOfNotNull(ThemeHours.msToTurn(this), PhotoTurns.msToTurn(this)).minOrNull()?.let { mainHandler.postDelayed(turnTheme, it) }
     }
 
     private val turnTheme = Runnable {

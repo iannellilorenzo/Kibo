@@ -27,6 +27,8 @@ internal object ThemePhotos {
     private val MOTION_SIDES_PX = listOf(800, 640, 480, 360, 240)
 
     private var loaded: Pair<Long, Bitmap>? = null
+    /** Saved for a theme that does not have them yet: no one else may take them for left over. */
+    private val onTheirWay = HashSet<Long>()
 
     private fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "theme_photos")
 
@@ -83,7 +85,10 @@ internal object ThemePhotos {
     }
 
     private fun save(context: Context, picture: Bitmap, motion: ByteArray?): Long {
-        val photo = System.currentTimeMillis()
+        // Several may be saved in a row.
+        val photo = synchronized(this) {
+            generateSequence(System.currentTimeMillis()) { it + 1 }.first { it !in onTheirWay && !exists(context, it) }.also(onTheirWay::add)
+        }
         // First, for the photo never to be seen without it.
         if (motion != null) motionFile(context, photo).writeWhole { it.write(motion) }
         file(context, photo).writeWhole {
@@ -133,6 +138,11 @@ internal object ThemePhotos {
         }
     }
 
+    /** A small one, to pick it from others. Not for the main thread. */
+    fun thumbnail(context: Context, photo: Long): Bitmap? = orNull {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file(context, photo))) { decoder, _, _ -> decoder.setTargetSampleSize(4) }
+    }
+
     /** Up to three colors that stand for the whole picture, the most common first. Not for the main thread. */
     fun mainColors(context: Context, photo: Long): List<Int> {
         val small = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file(context, photo))) { decoder, _, _ ->
@@ -144,10 +154,16 @@ internal object ThemePhotos {
         return listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor).map { it.toArgb() }
     }
 
+    /** These have got to their themes. */
+    @Synchronized
+    fun arrived(photos: List<Long>) {
+        onTheirWay -= photos.toSet()
+    }
+
     @Synchronized
     fun keepOnly(context: Context, photos: List<Long>) {
         if (loaded?.first !in photos) loaded = null
-        val kept = photos.flatMap { listOf(file(context, it), motionFile(context, it)) }
+        val kept = (photos + onTheirWay).flatMap { listOf(file(context, it), motionFile(context, it)) }
         folder(context).listFiles()?.forEach { if (it !in kept) it.delete() }
     }
 }

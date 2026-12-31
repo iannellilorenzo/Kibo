@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -55,6 +56,13 @@ internal fun Context.keySampleColors() =
 
 /** Those of a theme with no photo. */
 internal fun OwnTheme.sampleColors() = palette(hasPhoto = false).sampleColors(isPicked = true)
+
+/** What Kibo draws behind its keys, if it is anything. */
+internal fun OwnTheme.sampleScene(context: Context): Drawable? {
+    val pick = scenePick ?: return null
+    val plain = palette(hasPhoto = false)
+    return plain.copy(look = look ?: plain.look).over(pick).backdrop(context, null)
+}
 
 private fun KeyboardPalette.sampleColors(isPicked: Boolean) =
     SampleColors(StyleCoat(background, opaque(keyBg), opaque(keyActionBg)), keyEnterBg, keyText, isPicked)
@@ -227,14 +235,16 @@ internal fun Context.sampleCell(sample: View, name: String, isPicked: Boolean = 
 
 /** A few boxes with a [look], as they would be on their page. */
 @SuppressLint("ViewConstructor") // Never in a layout.
-internal class StyleSample(context: Context, private val look: BoxLook, private val colors: SampleColors) : View(context), LookSample {
+internal class StyleSample(
+    context: Context, private val look: BoxLook, private val colors: SampleColors, scene: Drawable? = null
+) : View(context), LookSample {
     private val coat = colors.coat.dressed(look, colors.accent, colors.ink, colors.isPicked)
     private val radius = context.dp(7).toFloat()
     private val word = box(look.surface(coat.surface))
     private val row = listOf(box(look.surface(coat.surface)), box(look.surface(coat.action)), box(colors.accent))
 
     init {
-        background = look.backdrop(coat.page, colors.accent)
+        background = scene ?: look.backdrop(coat.page, colors.accent)
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())

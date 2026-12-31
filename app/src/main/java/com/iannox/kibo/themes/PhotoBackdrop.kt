@@ -29,7 +29,7 @@ import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.relight
 import kotlin.math.roundToInt
 
-/** [still] filling the keyboard, or what moves in its place, under a veil that keeps what is over it readable. */
+/** A [still] picture filling the keyboard, or what moves in its place, under a veil that keeps what is over it readable. */
 internal class PhotoBackdrop(
     private val context: Context, private val still: Bitmap, look: KeyboardPalette.Photo, private var isUnderGlass: Boolean
 ) : Drawable(), Drawable.Callback, Bendable {
@@ -120,7 +120,7 @@ internal class PhotoBackdrop(
         when {
             !canMove || !ThemeSettings.THEME_MOTION.get(context) -> motion?.stop()
             madeFor == use -> motion?.start()
-            ThemePhotos.moves(context, look.number) -> load(use)
+            look.picture.moves(context) -> load(use)
         }
     }
 
@@ -130,12 +130,9 @@ internal class PhotoBackdrop(
         motion = null
         madeFor = use
         offMainThread<Motion>({
-            if (use.isForTyping || use.isUnderGlass) {
-                ThemePhotos.loadFrames(context, look.number)?.let {
-                    FrameMotion(it, goesOn = !use.isForTyping, if (use.isUnderGlass) ::shrunkMoment else null, ::onMoved)
-                }
-            } else {
-                ThemePhotos.loadMotion(context, look.number)?.let { SteadyMotion(it, this) }
+            val steady = if (use.isForTyping || use.isUnderGlass) null else look.picture.steady(context)
+            steady?.let { SteadyMotion(it, this) } ?: look.picture.frames(context)?.let {
+                FrameMotion(it, goesOn = !use.isForTyping, if (use.isUnderGlass) ::shrunkMoment else null, ::onMoved)
             }
         }) { loaded ->
             // The setting may have changed again.

@@ -195,7 +195,7 @@ class OwnThemesTest {
         assertEquals(cream, theme.palette(hasPhoto = false).keyBg)
         assertNull(theme.palette(hasPhoto = false).photo)
         assertEquals(127, theme.palette(hasPhoto = true).keyBg ushr 24)
-        assertEquals(7L, theme.palette(hasPhoto = true).photo?.number)
+        assertEquals(SavedPhoto(7), theme.palette(hasPhoto = true).photo?.picture)
     }
 
     @Test

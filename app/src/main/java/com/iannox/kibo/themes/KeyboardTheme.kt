@@ -18,7 +18,7 @@ import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.styledBox
 import com.iannox.kibo.ui.withAlpha
 
-data class KeyboardPalette(
+internal data class KeyboardPalette(
     val background: Int,
     val keyBg: Int,
     val keyPressed: Int,
@@ -38,8 +38,8 @@ data class KeyboardPalette(
     val look: BoxLook = BoxLook(UiStyle.MATERIAL),
     val shape: KeyShape = KeyShape(KeyboardSettings.KEY_CORNER_RADIUS_DP.default, KeyboardSettings.KEY_GAP_DP.default, KeyboardSettings.KEY_BORDERS.default)
 ) {
-    /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
-    data class Photo(val number: Long, val veil: Int, val position: Float)
+    /** A [picture] under a [veil], a color that lets some of it through. */
+    data class Photo(val picture: BackPicture, val veil: Int, val position: Float = 0.5f)
 
     /** What a strip over the keyboard is filled with, for the photo or what a style has behind its keys to show through. */
     val strip: Int get() = if (photo == null && look.style == UiStyle.MATERIAL) background else Color.TRANSPARENT
@@ -47,8 +47,8 @@ data class KeyboardPalette(
     /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
     fun backdrop(context: Context, current: Drawable?): Drawable {
         val isGlass = look.style == UiStyle.GLASS && UiStyle.hasLens
-        if (photo != null && current is PhotoBackdrop && current.look.number == photo.number) return current.apply { change(photo, isGlass) }
-        val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return plainBackdrop(current)
+        if (photo != null && current is PhotoBackdrop && current.look.picture == photo.picture) return current.apply { change(photo, isGlass) }
+        val picture = photo?.picture?.still(context) ?: return plainBackdrop(current)
         return PhotoBackdrop(context.applicationContext, picture, photo, isGlass)
     }
 
@@ -72,10 +72,22 @@ data class KeyboardPalette(
         )
     }
 
+    /** With what Kibo draws behind the keys, unless there is a photo there. */
+    fun over(pick: ScenePick?): KeyboardPalette {
+        if (pick == null || photo != null) return this
+        val share = pick.keyOpacityPct / 100f
+        // Glass has a say of its own in how much it lets through.
+        fun thin(color: Int) = if (look.style == UiStyle.GLASS) color else withAlpha(color, share)
+        return copy(
+            keyBg = thin(keyBg), keyActionBg = thin(keyActionBg), fadesSpace = false,
+            photo = Photo(DrawnScene.of(pick.scene, this), withAlpha(background, 1 - pick.strengthPct / 100f))
+        )
+    }
+
     companion object {
         fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette =
             plain(context, theme).dressed(BoxLook.ofKeys(context, theme), isPicked = theme.mode == ThemeSettings.THEME_OWN)
-                .copy(shape = KeyShape.of(context, theme))
+                .over(ScenePick.of(context, theme)).copy(shape = KeyShape.of(context, theme))
 
         /** The colors of the [theme], whatever the style. */
         fun plain(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette {

@@ -3,12 +3,15 @@ package com.iannox.kibo.themes
 import android.graphics.Color
 import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
+import com.iannox.kibo.ui.luminance
 import com.iannox.kibo.ui.opaque
 import kotlin.math.abs
 
 /** The four colors an [OwnTheme] is made of. */
 internal data class ThemeColors(val background: Int, val keys: Int, val text: Int, val accent: Int) {
     companion object {
+        fun isLight(background: Int) = luminance(background) > 0.4f
+
         /**
          * Themes that go with a picture whose [main] colors are these, the most common first: the dark
          * ones, then the light ones. All of them are easy to read, whatever the picture.

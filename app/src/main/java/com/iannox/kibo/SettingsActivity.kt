@@ -87,6 +87,7 @@ import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.paintPage
+import com.iannox.kibo.ui.pickedMedia
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.words.ContactNames
 import com.iannox.kibo.words.KiboDictionaryLoader
@@ -115,6 +116,7 @@ class SettingsActivity : Activity() {
         private const val REQ_BACKUP_FOLDER = 216
         internal const val REQ_OWN_ICON = 217
         private const val REQ_SETUP = 218
+        internal const val REQ_MORE_PHOTOS = 219
 
         /** What the settings had on screen, for those that take their place in [startAgainFrom]. */
         private var handedOver: Bundle? = null
@@ -465,6 +467,11 @@ class SettingsActivity : Activity() {
         }
         if (resultCode != RESULT_OK) return
         if (requestCode == REQ_OWN_ICON) return showOwnIcon()
+        if (requestCode == REQ_MORE_PHOTOS) {
+            pages.make(R.string.page_appearance)
+            themeSection?.onMorePicked(data?.pickedMedia().orEmpty())
+            return
+        }
         val uri = data?.data ?: return
         // Picked from the search, and the screen was built again meanwhile without that page.
         if (requestCode in REQ_THEME_PHOTO..REQ_FONT) pages.make(R.string.page_appearance)

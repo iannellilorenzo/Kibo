@@ -202,6 +202,7 @@ class KiboImeService : InputMethodService() {
         EngineSettings.sync(this)
         KiboDictionaryLoader.ensureLoadedAsync(this)
         // Checking every emoji against the font takes a moment: done before the panel first opens.
+        AndroidLanguages.turnOnPicked(this)
         val appCtx = applicationContext
         Thread { EmojiData.categories(appCtx) }.start()
         EmojiData.preload(appCtx, LanguageSettings.getActiveLanguage(appCtx))

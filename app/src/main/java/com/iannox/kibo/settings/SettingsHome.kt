@@ -1,5 +1,6 @@
 package com.iannox.kibo.settings
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -67,11 +68,8 @@ private fun SettingsActivity.resolveVersionName(): String =
 
 /** The steps that make Kibo the keyboard in use, until the [sign] can say that it is. */
 internal fun SettingsActivity.refreshSetup(card: LinearLayout, sign: TextView) {
-    val imm = getSystemService(InputMethodManager::class.java)
-    val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-    val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        ?.startsWith("$packageName/") == true
-    val inUse = enabled && selected
+    val state = KeyboardState.of(this)
+    val inUse = state.isOn && state.isInUse
     val version = "v${resolveVersionName()}"
     sign.text = if (inUse) getString(R.string.kibo_active, version) else version
     // It belongs to the home page, which gets it back once the page over it is closed.
@@ -81,15 +79,29 @@ internal fun SettingsActivity.refreshSetup(card: LinearLayout, sign: TextView) {
     card.background = roundedBox(uiColor(R.color.key_bg), 24)
     card.setPadding(dp(18), dp(16), dp(18), dp(10))
     card.addView(cardTitle(getString(R.string.get_started)), wrapped().apply { bottomMargin = dp(4) })
-    card.addView(createSetupStep(1, R.string.enable_kibo, R.string.enable_kibo_desc, enabled) {
-        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+    card.addSetupSteps(state)
+}
+
+/** Whether Kibo is among the keyboards [turned on][isOn], and the one [in use][isInUse]. */
+internal class KeyboardState private constructor(val isOn: Boolean, val isInUse: Boolean) {
+    companion object {
+        fun of(context: Context) = KeyboardState(
+            isOn = context.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == context.packageName },
+            isInUse = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("${context.packageName}/") == true
+        )
+    }
+}
+
+internal fun LinearLayout.addSetupSteps(state: KeyboardState) {
+    addView(context.createSetupStep(1, R.string.enable_kibo, R.string.enable_kibo_desc, state.isOn) {
+        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
     })
-    card.addView(createSetupStep(2, R.string.switch_to_kibo, R.string.switch_to_kibo_desc, selected) {
-        imm.showInputMethodPicker()
+    addView(context.createSetupStep(2, R.string.switch_to_kibo, R.string.switch_to_kibo_desc, state.isInUse) {
+        context.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     })
 }
 
-private fun SettingsActivity.createSetupStep(number: Int, title: Int, subtitle: Int, done: Boolean, onClick: () -> Unit) = row {
+private fun Context.createSetupStep(number: Int, title: Int, subtitle: Int, done: Boolean, onClick: () -> Unit) = row {
     val accent = uiColor(R.color.key_enter_bg)
     setPadding(dp(8), dp(10), dp(8), dp(10))
     addView(textView(

@@ -24,6 +24,9 @@ internal object ScreenSettings : SettingsArea() {
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 
+    /** Whether the first steps with Kibo are over. */
+    val SETUP_DONE = bool("setup_done", false, group = null, portable = false)
+
     /** Whether the settings start with the pages opened last. */
     val RECENT_PAGES = bool("recent_pages_shown", true, group = null)
     /** Whether the settings pages show the beginning of a long description, and what few look for behind a row of its own. */

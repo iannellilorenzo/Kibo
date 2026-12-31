@@ -46,6 +46,13 @@
         </activity>
 
         <activity
+            android:name=".settings.SetupActivity"
+            android:directBootAware="true"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            tools:targetApi="33" />
+
+        <activity
             android:name=".learning.LearnedWordsActivity"
             android:directBootAware="true"
             android:enableOnBackInvokedCallback="true"

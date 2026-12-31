@@ -202,6 +202,9 @@ They follow the shape and, if you use them, the themed colors of your phone. Or 
 size one in the shape of an icon, put it on the home screen, and pass from one to another with a tap. Each can be moved, sized and
 recolored again later, or copied to try something else, and dragged into the order you like.
 
+The first time you open Kibo, four short steps turn it on, ask what languages you write in and let you pick a look. You can skip
+them, and see them again whenever you want.
+
 Settings are sorted into pages, each about one thing, from gestures to stickers, and start with the ones
 you opened last. Sliders are bars as thick as those of the volume, easy to grab and quiet as you scroll past them. Long descriptions open with a tap, and what is seldom needed waits under *More options*,
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back

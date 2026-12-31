@@ -38,6 +38,7 @@ import com.iannox.kibo.settings.OwnIcon
 import com.iannox.kibo.settings.OwnIconSection
 import com.iannox.kibo.settings.PersonalWordsSection
 import com.iannox.kibo.settings.SettingsPages
+import com.iannox.kibo.settings.SetupActivity
 import com.iannox.kibo.settings.ThemeSection
 import com.iannox.kibo.settings.addTitle
 import com.iannox.kibo.settings.backupChoicesFrom
@@ -111,6 +112,7 @@ class SettingsActivity : Activity() {
         private const val REQUEST_CONTACTS_PERMISSION = 215
         private const val REQ_BACKUP_FOLDER = 216
         internal const val REQ_OWN_ICON = 217
+        private const val REQ_SETUP = 218
 
         /** What the settings had on screen, for those that take their place in [startAgainFrom]. */
         private var handedOver: Bundle? = null
@@ -246,9 +248,13 @@ class SettingsActivity : Activity() {
                 showNotice(it, NoticeTone.SUCCESS, actionLabel = getString(R.string.settings_before)) { goBackToCopy() }
             } else showNotice(it, NoticeTone.SUCCESS)
         }
+        if (state == null && intent?.action != Intent.ACTION_VIEW && page == 0 && SetupActivity.isWanted(this)) openSetup()
         if (state == null) openThemeFile(intent)
         else state.getString(STATE_THEME)?.let { askAboutTheme(Uri.parse(it)) }
     }
+
+    @Suppress("DEPRECATION")
+    internal fun openSetup() = startActivityForResult(Intent(this, SetupActivity::class.java), REQ_SETUP)
 
     /** A theme touched in another app, as a chat it was sent in. */
     private fun openThemeFile(intent: Intent) {
@@ -428,6 +434,11 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SETUP) {
+            data?.getIntExtra(SetupActivity.EXTRA_PAGE, 0)?.let { pages.open(it, animate = false) }
+            // Every row was built from the choices of before.
+            return recreate()
+        }
         if (resultCode != RESULT_OK) return
         if (requestCode == REQ_OWN_ICON) return showOwnIcon()
         val uri = data?.data ?: return

@@ -21,6 +21,7 @@ internal fun SettingsActivity.createPreferencesCard(): SettingsCard = plainCard(
         addGroup(switchRow(R.string.recent_pages, R.string.recent_pages_desc, ScreenSettings.RECENT_PAGES) { pages.refreshRecent() })
         // Every page was built the other way.
         addGroup(switchRow(R.string.brief_pages, R.string.brief_pages_desc, ScreenSettings.BRIEF_PAGES) { recreate() })
+        addGroup(tapRow(R.string.setup_again, { getString(R.string.setup_again_desc) }, ::openSetup))
 
         addHeading(R.string.section_privacy)
         addGroup(switchRow(R.string.incognito, R.string.incognito_desc, Incognito.ON))

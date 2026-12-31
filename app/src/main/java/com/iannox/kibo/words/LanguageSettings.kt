@@ -28,6 +28,9 @@ internal object LanguageSettings : SettingsArea() {
         onChange = { context, _ -> syncLanguages(context) }
     )
 
+    /** Mask of the languages Android has yet to be told of. */
+    val TO_TURN_ON = int("languages_to_turn_on", 0, 0..KrustBridge.LANG_MASK_ALL, group = null, portable = false)
+
     /** Whether switching language in an app keeps it for that app alone. */
     val LANGUAGE_PER_APP = bool("language_per_app", false, group = null) { context, on ->
         if (on) AppLanguages.setElsewhere(context, getActiveLanguage(context))
@@ -36,6 +39,20 @@ internal object LanguageSettings : SettingsArea() {
     /** The language of the keyboard, then those written together with it. */
     fun getWritingLanguages(context: Context): List<String> =
         Languages.writtenWith(getActiveLanguage(context), LANGUAGES_TOGETHER.get(context))
+
+    /** Writes in all of [languages] together, on the one it was already on if it is one of them. */
+    fun writeIn(context: Context, languages: Set<String>) {
+        LANGUAGES_TOGETHER.set(context, if (languages.size > 1) Languages.mask(languages) else 0)
+        val active = getActiveLanguage(context)
+        if (active !in languages) setActiveLanguage(context, languages.minBy(Languages.SUPPORTED::indexOf))
+        TO_TURN_ON.set(context, Languages.mask(languages))
+        AndroidLanguages.turnOnPicked(context)
+    }
+
+    /** Has a new user write in [language], that of the phone. */
+    fun startFrom(context: Context, language: String) {
+        if (!KiboPrefs.prefs(context).contains(KEY_ACTIVE_LANGUAGE)) setActiveLanguage(context, language)
+    }
 
     internal fun syncLanguages(context: Context) =
         KrustBridge.safeSetActiveLanguageMask(Languages.mask(getWritingLanguages(context).toSet()))

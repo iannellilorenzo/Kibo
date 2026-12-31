@@ -36,6 +36,7 @@ object ToolbarConfig {
         ToolbarTool("floating", KeyboardTool.FLOATING, R.string.floating_keyboard, R.drawable.ic_tb_floating),
         ToolbarTool("resize", KeyboardTool.RESIZE, R.string.tool_resize, R.drawable.ic_tb_resize),
         ToolbarTool("incognito", KeyboardTool.INCOGNITO, R.string.incognito, R.drawable.ic_tb_incognito),
+        ToolbarTool("themes", KeyboardTool.THEMES, R.string.tool_themes, R.drawable.ic_tb_theme),
         ToolbarTool("undo", EditorTool.UNDO, R.string.undo, R.drawable.ic_tb_undo, startsOn = true),
         ToolbarTool("redo", EditorTool.REDO, R.string.tool_redo, R.drawable.ic_tb_redo, startsOn = true),
         ToolbarTool("undo_history", KeyboardTool.UNDO_HISTORY, R.string.tool_undo_history, R.drawable.ic_tb_undo_history),
@@ -68,7 +69,7 @@ object ToolbarConfig {
     private val TOOL_BY_ID: Map<String, ToolbarTool> = ALL_TOOLS.associateBy { it.id }
 
     /** All the others started on before there was [MORE] to find them in: who chose their tools back then keeps them. */
-    private val STARTED_OFF = setOf("resize", "undo_history", "line_up", "line_down", "bold", "italic", "strikethrough")
+    private val STARTED_OFF = setOf("resize", "themes", "undo_history", "line_up", "line_down", "bold", "italic", "strikethrough")
 
     /** What is stored for each app with tools of its own. */
     private fun byApp(context: Context): Map<String, String> = PerApp.read(context, KEY_BY_APP) { it.ifEmpty { null } }

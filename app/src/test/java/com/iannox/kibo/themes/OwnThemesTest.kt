@@ -7,6 +7,7 @@ import com.iannox.kibo.keyboard.KeyLights
 import com.iannox.kibo.keyboard.KeySounds
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.PerApp
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.themes.ThemeSlot.ALWAYS
 import com.iannox.kibo.ui.BoxLook
@@ -79,6 +80,69 @@ class OwnThemesTest {
     }
 
     @Test
+    fun aDeletedThemeComesBackAsItWas() {
+        for (name in listOf("One", "Two", "Three")) OwnThemes.add(context, ALWAYS, name, look)
+        val before = OwnThemes.all(context)
+        val two = ThemePick(ThemeSettings.THEME_OWN, 2)
+        OwnThemes.select(context, ALWAYS, before[1])
+        AppThemes.set(context, "app", two)
+        KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, true)
+        KeyLights.change(context, two) { copy(style = KeyLights.WAVE) }
+        val light = KeyLights.of(context, two)
+        OwnThemes.delete(context, 2)
+        assertEquals(emptyMap<String, ThemePick>(), AppThemes.all(context))
+        OwnThemes.undoDelete(context)
+        assertEquals(before, OwnThemes.all(context))
+        assertEquals("Two", OwnThemes.active(context, ALWAYS)?.name)
+        assertEquals(mapOf("app" to two), AppThemes.all(context))
+        assertEquals(light, KeyLights.of(context, two))
+        OwnThemes.undoDelete(context)
+        assertEquals("only once", before, OwnThemes.all(context))
+    }
+
+    @Test
+    fun aThemeThatComesBackTakesThePlaceOfNoOther() {
+        for (name in listOf("One", "Two")) OwnThemes.add(context, ALWAYS, name, look)
+        OwnThemes.delete(context, 2)
+        OwnThemes.add(context, ALWAYS, "New", look)
+        OwnThemes.undoDelete(context)
+        assertEquals(listOf("One" to 1, "Two" to 3, "New" to 2), OwnThemes.all(context).map { it.name to it.id })
+        assertEquals("picked since", "New", OwnThemes.active(context, ALWAYS)?.name)
+    }
+
+    @Test
+    fun themesKeepTheOrderTheyArePutIn() {
+        for (name in listOf("One", "Two", "Three")) OwnThemes.add(context, ALWAYS, name, look)
+        OwnThemes.sort(context, listOf(3, 1, 2))
+        assertEquals(listOf("Three", "One", "Two"), OwnThemes.all(context).map { it.name })
+        assertEquals("Three", OwnThemes.active(context, ALWAYS)?.name)
+    }
+
+    @Test
+    fun theKeyboardChangesTheThemeOfTheAppItIsInWhereItHasOne() {
+        val dark = ThemePick(ThemeSettings.THEME_DARK)
+        PerApp.onEntered(context, "app")
+        ThemePick.wear(context, dark)
+        assertEquals(ThemeSettings.THEME_DARK, ALWAYS.mode.get(context))
+        AppThemes.set(context, "app", dark)
+        ThemePick.wear(context, ThemePick(ThemeSettings.THEME_AMOLED))
+        assertEquals(ThemeSettings.THEME_DARK, ALWAYS.mode.get(context))
+        assertEquals(ThemeSettings.THEME_AMOLED, ThemePick.current(context).mode)
+        PerApp.onKeyboardStarted()
+    }
+
+    @Test
+    fun aStylePickedFromTheKeyboardIsThatOfTheThemeIfItHasOne() {
+        OwnThemes.add(context, ALWAYS, "One", look)
+        BoxLook.wear(context, UiStyle.OUTLINE)
+        assertEquals(UiStyle.OUTLINE, BoxLook.ofAllKeys(context).style)
+        OwnThemes.change(context, 1) { copy(look = BoxLook(UiStyle.GLASS, clearPct = 70)) }
+        BoxLook.wear(context, UiStyle.RAISED)
+        assertEquals(BoxLook(UiStyle.RAISED, clearPct = 70), OwnThemes.find(context, 1)?.look)
+        assertEquals(UiStyle.OUTLINE, BoxLook.ofAllKeys(context).style)
+    }
+
+    @Test
     fun theFirstOfTwoThemesIsTheOneAlreadyOn() {
         OwnThemes.add(context, ALWAYS, "One", look)
         ThemeSlot.startPair(context, now = ThemeSlot.DARK)
@@ -98,6 +162,8 @@ class OwnThemesTest {
         OwnThemes.change(context, 1) { copy(photo = 5) }
         assertEquals(listOf("5.jpg"), photos.list()?.toList())
         OwnThemes.delete(context, 1)
+        assertEquals("the theme may still come back", listOf("5.jpg"), photos.list()?.toList())
+        OwnThemes.forgetDeleted(context)
         assertEquals(0, photos.list()?.size)
     }
 

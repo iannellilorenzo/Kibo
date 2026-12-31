@@ -254,6 +254,7 @@ class KiboImeService : InputMethodService() {
 
         view.onServiceTool = ::run
         view.panels.writtenText = writtenText
+        view.panels.onThemePicked = ::redrawKeyboard
         val undoSteps = { if (fieldKind == FieldKind.PASSWORD) null else editHistory.steps }
         view.panels.undoSteps = undoSteps
         view.toolbar.undoSteps = undoSteps
@@ -269,6 +270,10 @@ class KiboImeService : InputMethodService() {
 
     private fun setFloating(on: Boolean) {
         KeyboardSettings.FLOATING.set(this, on)
+        redrawKeyboard()
+    }
+
+    private fun redrawKeyboard() {
         reloadKeyboard()
         keyboardView?.renderSoon()
     }

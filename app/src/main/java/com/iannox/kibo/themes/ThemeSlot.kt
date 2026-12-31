@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.PerApp
 
 /** Where a choice of theme is kept: one for good, or two that take turns. */
 enum class ThemeSlot(
@@ -56,7 +57,19 @@ data class ThemePick(
     /** What a setting kept for each theme calls it. */
     val storedName get() = if (mode == ThemeSettings.THEME_OWN) "own$own" else "$mode"
 
+    /** Whichever turn each is for. */
+    fun isSameAs(other: ThemePick) = storedName == other.storedName
+
     companion object {
+        /** Has the keyboard wear [theme] in the app it is in, if that has one of its own, or else in all the others. */
+        fun wear(context: Context, theme: ThemePick) {
+            val app = PerApp.front
+            if (app != null && AppThemes.current(context) != null) return AppThemes.set(context, app, theme)
+            val slot = ThemeSlot.current(context)
+            if (theme.mode == ThemeSettings.THEME_OWN) slot.own.set(context, theme.own)
+            slot.mode.set(context, theme.mode)
+        }
+
         /** What the keyboard wears now, in the app it is in. */
         fun current(context: Context): ThemePick = AppThemes.current(context) ?: ThemeSlot.current(context).pick(context)
     }

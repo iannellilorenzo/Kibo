@@ -12,6 +12,7 @@ import com.iannox.kibo.panels.SymbolsPanel
 import com.iannox.kibo.panels.UndoHistoryPanel
 import com.iannox.kibo.qr.QrMaker
 import com.iannox.kibo.stickers.StickersPanel
+import com.iannox.kibo.themes.ThemesPanel
 import com.iannox.kibo.writing.EditHistory
 import com.iannox.kibo.writing.FindReplace
 import com.iannox.kibo.writing.WrittenText
@@ -23,6 +24,10 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, pri
     private val stickers = StickersPanel(host)
     private val symbols = SymbolsPanel(host)
     val moreWords = MoreWordsPanel(host)
+    private val themes = ThemesPanel(host) { onThemePicked?.invoke() }
+
+    /** Has the whole keyboard look as what was picked; set by the service. */
+    var onThemePicked: (() -> Unit)? = null
 
     /** Null where they are not to be seen, as in a password; set by the service. */
     var undoSteps: () -> EditHistory.Steps? = { null }
@@ -73,6 +78,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, pri
         if (panel == open) return switchTo(Panel.NONE)
         if (panel == Panel.FIND_REPLACE) finder.start()
         if (panel == Panel.QR_CODE) qrMaker.start()
+        if (panel == Panel.THEMES) themes.scrollToStart()
         return switchTo(panel)
     }
 
@@ -85,6 +91,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, pri
         Panel.MORE_WORDS -> moreWords.build(heightPx)
         Panel.UNDO_HISTORY -> undoHistory.build(heightPx)
         Panel.TOOLS -> buildTools(heightPx)
+        Panel.THEMES -> themes.build(heightPx)
         else -> null
     }
 
@@ -93,6 +100,7 @@ internal class KeyboardPanels(private val host: PanelHost, clips: ClipStore, pri
         clipboard.detach()
         stickers.detach()
         undoHistory.detach()
+        themes.detach()
     }
 
     fun onDetachedFromWindow() {

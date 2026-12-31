@@ -27,6 +27,21 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+/** One of the things a backup would add, known by its [id] among those of its part: by [name], or by the [picture] it is. */
+internal class BackupItem(
+    val id: String,
+    val name: String,
+    /** How many templates it stands for, which come along or stay out all together. */
+    val templates: Int = 0,
+    /** Read as it is asked for. */
+    val picture: (() -> ByteArray?)? = null
+) {
+    companion object {
+        /** As many pictures of a part as the memory holds: the others go by their number. */
+        const val MAX_PICTURES = 60
+    }
+}
+
 /** The settings file: written by one phone, read by another. */
 object SettingsBackup {
     private const val FORMAT = "kibo-settings"
@@ -63,13 +78,6 @@ object SettingsBackup {
      * are not here yet or, of the settings, would change.
      */
     class Contents(val sizes: Map<Part, Int>, val counts: Result, val new: Result, val hasBrokenStickers: Boolean)
-
-    /** What a part of a file would add, in words or in [pictures], and how many [more] of them are not told. */
-    class News(val names: List<String> = emptyList(), val pictures: List<ByteArray> = emptyList(), val templates: Int = 0, val more: Int = 0)
-
-    // As many as anyone would look through, and the memory hold.
-    private const val MAX_NAMES = 300
-    private const val MAX_PICTURES = 60
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
@@ -135,7 +143,8 @@ object SettingsBackup {
     /**
      * Applies the [parts] wanted of a file from [export], or returns null if it is not one. Settings the file leaves out
      * were at their default when exported, so they are reset too; personal words, dictionaries,
-     * learned words, clips, pictures, fonts and stickers are added to the ones already here.
+     * learned words, clips, pictures, fonts and stickers are added to the ones already here. Of each part, what is
+     * [leftOut] stays as it is here: a setting by its key, anything else by its [BackupItem.id].
      */
     fun import(
         context: Context,
@@ -143,10 +152,11 @@ object SettingsBackup {
         dictionaries: DictionaryEngine = KrustBridge,
         learning: LearningEngine = KrustBridge,
         parts: Set<Part> = Part.entries.toSet(),
+        leftOut: Map<Part, Set<String>> = emptyMap(),
         keepSticker: (ByteArray) -> String? = { Stickers.restore(context, it) },
         isPicture: (ByteArray) -> Boolean = PicturesBackup::isPicture
     ): Result? {
-        val root = parseRoot(json) ?: return null
+        val root = parseRoot(json)?.also { leaveOut(context, it, leftOut) } ?: return null
         val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject(Part.SETTINGS.key)) else emptyMap()
         val themes = if (OwnThemes.KEY in parsed) parsed[OwnThemes.KEY] as? String else OwnThemes.stored(context)
         // Before the settings, which have the keyboard look for them.
@@ -155,7 +165,8 @@ object SettingsBackup {
         val fonts = root.optJSONArray(Part.FONTS.key)?.takeIf { Part.FONTS in parts }
             ?.let { FontsBackup.import(it) { number, font -> orNull { KeyFonts.restore(context, number, font) } == true } } ?: 0
         // After the fonts, which the templates are written in.
-        val stickers = root.optJSONObject(Part.STICKERS.key)?.takeIf { Part.STICKERS in parts }?.let { StickersBackup.import(context, it, keepSticker) }
+        val stickers = root.optJSONObject(Part.STICKERS.key)?.takeIf { Part.STICKERS in parts }
+            ?.let { StickersBackup.import(context, it, leftOut[Part.STICKERS].orEmpty(), keepSticker) }
         val editor = KiboPrefs.prefs(context).edit()
         for ((key, value) in parsed) {
             when (value) {
@@ -167,7 +178,7 @@ object SettingsBackup {
         }
         editor.apply()
         return Result(
-            parsed.values.count { it != null },
+            (parsed - leftOut[Part.SETTINGS].orEmpty()).values.count { it != null },
             if (Part.PERSONAL_WORDS in parts) PersonalWords.merge(context, parsePersonalWords(root)) else 0,
             if (Part.DICTIONARIES in parts) importDictionaries(context, root, dictionaries) else 0,
             if (Part.LEARNED in parts) LearnedVocabulary.merge(context, parseLearned(root), learning) else 0,
@@ -244,42 +255,60 @@ object SettingsBackup {
     }
 
     private fun newDictionaries(context: Context, root: JSONObject): List<String> {
-        val dictionaries = root.optJSONArray(Part.DICTIONARIES.key) ?: return emptyList()
         val here = ImportedDictionaries.list(context).mapTo(HashSet()) { it.displayName }
-        return (0 until dictionaries.length()).mapNotNull { dictionaries.optJSONObject(it)?.optString("name") }.filter { it !in here }
+        return objects(root, Part.DICTIONARIES).map { it.optString("name") }.filter { it !in here }
     }
 
     private fun newLearned(context: Context, root: JSONObject): Set<String> =
         LearnedVocabulary.wordsIn(parseLearned(root)) - LearnedWords.words(context).keys
 
     /** What the [part] of a file from [export] has that is not here yet; of the settings see [changesIn]. Not for the main thread. */
-    fun newIn(context: Context, json: String, part: Part): News {
-        val root = parseRoot(json) ?: return News()
+    internal fun newIn(context: Context, json: String, part: Part): List<BackupItem> {
+        val root = parseRoot(json) ?: return emptyList()
         return when (part) {
-            Part.SETTINGS -> News()
-            Part.PERSONAL_WORDS -> named(PersonalWords.newOf(parsePersonalWords(root), PersonalWords.list(context)).map {
-                if (it.shortcut.isEmpty()) it.word else "${it.word}  ·  ${it.shortcut}"
-            })
-            Part.DICTIONARIES -> named(newDictionaries(context, root))
-            Part.LEARNED -> named(newLearned(context, root).sorted())
-            Part.CLIPS -> {
-                val (texts, pictures) = root.optJSONObject(part.key)?.let { ClipBackup.newOf(context, it) }.orEmpty().partition { (_, picture) -> picture == null }
-                pictured(pictures.mapNotNull { (_, picture) -> picture }, named(texts.map { (text, _) -> text }))
+            Part.SETTINGS -> emptyList()
+            Part.PERSONAL_WORDS -> PersonalWords.newOf(parsePersonalWords(root), PersonalWords.list(context)).map {
+                BackupItem(PersonalWords.idOf(it), if (it.shortcut.isEmpty()) it.word else "${it.word}  ·  ${it.shortcut}")
             }
-            Part.PICTURES -> pictured(root.optJSONObject(part.key)?.let { PicturesBackup.newOf(context, it) }.orEmpty())
-            Part.FONTS -> named(root.optJSONArray(part.key)?.let { FontsBackup.newOf(context, it) }.orEmpty())
+            Part.DICTIONARIES -> newDictionaries(context, root).map { BackupItem(it, it) }
+            Part.LEARNED -> newLearned(context, root).sorted().map { BackupItem(it, it) }
+            Part.CLIPS -> root.optJSONObject(part.key)?.let { ClipBackup.newOf(context, it) }.orEmpty()
+            Part.PICTURES -> root.optJSONObject(part.key)?.let { PicturesBackup.newOf(context, it) }.orEmpty()
+            Part.FONTS -> root.optJSONArray(part.key)?.let { FontsBackup.newOf(context, it) }.orEmpty()
             Part.STICKERS -> {
-                val pictures = ArrayList<ByteArray>()
-                val found = root.optJSONObject(part.key)?.let { StickersBackup.findNew(context, it) { new -> if (pictures.size < MAX_PICTURES) pictures += new } }
-                News(pictures = pictures, templates = found?.second ?: 0, more = (found?.first ?: 0) - pictures.size)
+                val saved = root.optJSONObject(part.key) ?: return emptyList()
+                val stickers = ArrayList<BackupItem>()
+                val (_, templates) = StickersBackup.findNew(context, saved) { new ->
+                    val picture = { new }.takeIf { stickers.size < BackupItem.MAX_PICTURES }
+                    stickers += BackupItem(StickersBackup.idOf(new), "", picture = picture)
+                } ?: return emptyList()
+                if (templates > 0) stickers += BackupItem(StickersBackup.TEMPLATES_ID, "", templates)
+                stickers
             }
         }
     }
 
-    private fun named(names: List<String>) = News(names.take(MAX_NAMES), more = (names.size - MAX_NAMES).coerceAtLeast(0))
+    /** Takes what is [leftOut] away from the file in [root], but for the stickers. A setting left out is as it is here. */
+    private fun leaveOut(context: Context, root: JSONObject, leftOut: Map<Part, Set<String>>) {
+        for ((part, ids) in leftOut) if (ids.isNotEmpty()) when (part) {
+            Part.SETTINGS -> {
+                val values = root.getJSONObject(part.key)
+                val stored = KiboPrefs.prefs(context).all
+                // Putting null takes it away: it had never been changed here.
+                for (key in ids) values.put(key, stored[key])
+            }
+            Part.PERSONAL_WORDS -> root.put(part.key, JSONArray(objects(root, part).filter { personalWord(it)?.let(PersonalWords::idOf) !in ids }))
+            Part.DICTIONARIES -> root.put(part.key, JSONArray(objects(root, part).filter { it.optString("name") !in ids }))
+            Part.LEARNED -> root.put(part.key, JSONObject(LearnedWords.without(parseLearned(root), ids)))
+            Part.CLIPS -> root.optJSONObject(part.key)?.let { root.put(part.key, ClipBackup.without(it, ids)) }
+            Part.PICTURES -> root.optJSONObject(part.key)?.let { root.put(part.key, PicturesBackup.without(it, ids)) }
+            Part.FONTS -> root.put(part.key, JSONArray(objects(root, part).filter { FontsBackup.idOf(it) !in ids }))
+            Part.STICKERS -> {}
+        }
+    }
 
-    private fun pictured(pictures: List<() -> ByteArray?>, names: News = News()) =
-        News(names.names, pictures.take(MAX_PICTURES).mapNotNull { it() }, more = names.more + (pictures.size - MAX_PICTURES).coerceAtLeast(0))
+    private fun objects(root: JSONObject, part: Part): List<JSONObject> =
+        root.optJSONArray(part.key)?.let { array -> (0 until array.length()).mapNotNull(array::optJSONObject) }.orEmpty()
 
     private fun parseRoot(json: String): JSONObject? {
         val root = try {
@@ -317,19 +346,16 @@ object SettingsBackup {
     internal fun parsePersonalWords(json: String): List<PersonalWord> =
         parseRoot(json)?.let(::parsePersonalWords).orEmpty()
 
-    private fun parsePersonalWords(root: JSONObject): List<PersonalWord> {
-        val array = root.optJSONArray(Part.PERSONAL_WORDS.key) ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            val obj = array.optJSONObject(i) ?: return@mapNotNull null
-            val word = cleanEntryField(obj.optString("word"))
-            if (word.isEmpty()) return@mapNotNull null
-            PersonalWord(
-                id = "",
-                word = word,
-                languages = Languages.parseSet(obj.optString("languages")),
-                shortcut = cleanEntryField(obj.optString("shortcut"))
-            )
-        }
+    private fun parsePersonalWords(root: JSONObject): List<PersonalWord> = objects(root, Part.PERSONAL_WORDS).mapNotNull(::personalWord)
+
+    private fun personalWord(saved: JSONObject): PersonalWord? {
+        val word = cleanEntryField(saved.optString("word")).ifEmpty { return null }
+        return PersonalWord(
+            id = "",
+            word = word,
+            languages = Languages.parseSet(saved.optString("languages")),
+            shortcut = cleanEntryField(saved.optString("shortcut"))
+        )
     }
 
     internal fun parseLearned(json: String): Map<String, String> = parseRoot(json)?.let(::parseLearned).orEmpty()

@@ -1080,6 +1080,8 @@
     <string name="import_see">See</string>
     <string name="import_see_desc">See what comes with: %1$s</string>
     <string name="import_from_to">From %1$s to %2$s</string>
+    <string name="import_everything">All</string>
+    <string name="import_picture">%1$s, number %2$d</string>
     <string name="import_what">What to bring back</string>
     <string name="import_now">Import</string>
     <string name="import_all_here">Everything in it was already here</string>
@@ -1779,6 +1781,10 @@
     <plurals name="fonts_count">
         <item quantity="one">%d font</item>
         <item quantity="other">%d fonts</item>
+    </plurals>
+    <plurals name="import_left_out">
+        <item quantity="one">%d left out</item>
+        <item quantity="other">%d left out</item>
     </plurals>
     <plurals name="import_more">
         <item quantity="one">And %d more</item>

@@ -107,6 +107,9 @@ object PersonalWords {
         return words.size
     }
 
+    /** The same for two that say the same. */
+    internal fun idOf(word: PersonalWord): String = word.run { listOf(this.word, languages.sorted().joinToString(","), shortcut).joinToString(SEP) }
+
     /** Those of [words] that would change something [here]: also one that is there with other languages or another shortcut. */
     internal fun newOf(words: List<PersonalWord>, here: List<PersonalWord>): List<PersonalWord> {
         val known = here.mapTo(HashSet()) { it.copy(id = "") }

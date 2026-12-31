@@ -3,6 +3,7 @@ package com.iannox.kibo.clipboard
 import android.content.Context
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.nextId
+import com.iannox.kibo.settings.BackupItem
 import com.iannox.kibo.ui.orNull
 import java.io.File
 import java.util.Base64
@@ -39,7 +40,7 @@ internal object ClipBackup {
     /** Adds what [export] wrote to what is pinned here. A folder with a name already here is that one. Returns how many clips are new. */
     fun import(context: Context, saved: JSONObject): Int {
         // On alone: where they stayed, nothing asked for a timer to take them away.
-        if (saved.optBoolean("forever")) ClipboardHistory.keepPinnedForever(context, true)
+        if (saved.optBoolean("forever") && count(saved) > 0) ClipboardHistory.keepPinnedForever(context, true)
         val folders = objects(saved, "folders").associate { it.optInt("id") to folderLike(context, it) }
         val pictures = HashMap<String, ByteArray>()
         val clips = objects(saved, "items").mapNotNull { read(it, folders, pictures) }
@@ -48,16 +49,26 @@ internal object ClipBackup {
 
     fun count(saved: JSONObject): Int = objects(saved, "items").size
 
-    /** Those not pinned here yet: what each says, or its picture, read as it is asked for. */
-    fun newOf(context: Context, saved: JSONObject): List<Pair<String, (() -> ByteArray?)?>> {
+    /** Those not pinned here yet: what each says, or its picture. */
+    fun newOf(context: Context, saved: JSONObject): List<BackupItem> {
         val here = ClipboardHistory.entries(context).filter { it.pinned }.mapTo(HashSet()) { it.dedupeKey }
         return objects(saved, "items")
-            .filter { here.add(if (it.has("picture")) "IMG:${it.optString("fingerprint")}" else "TXT:${it.optString("text")}") }
+            .filter { here.add(idOf(it)) }
             .map { item ->
                 val picture = item.optString("picture").ifEmpty { null }
-                item.optString("text") to picture?.let { { orNull { Base64.getDecoder().decode(it) } } }
+                BackupItem(idOf(item), item.optString("text"), picture = picture?.let { { orNull { Base64.getDecoder().decode(it) } } })
             }
     }
+
+    /** The [saved] ones without those in [leftOut], nor the folders that only they were in. */
+    fun without(saved: JSONObject, leftOut: Set<String>): JSONObject {
+        val items = objects(saved, "items").filter { idOf(it) !in leftOut }
+        val folders = items.mapTo(HashSet()) { it.optInt("folder") }
+        return saved.put("items", JSONArray(items)).put("folders", JSONArray(objects(saved, "folders").filter { it.optInt("id") in folders }))
+    }
+
+    /** As [ClipboardHistory.Entry.dedupeKey] would be. */
+    private fun idOf(item: JSONObject) = if (item.has("picture")) "IMG:${item.optString("fingerprint")}" else "TXT:${item.optString("text")}"
 
     private fun objects(saved: JSONObject, key: String): List<JSONObject> =
         saved.optJSONArray(key)?.let { all -> (0 until all.length()).mapNotNull(all::optJSONObject) }.orEmpty()

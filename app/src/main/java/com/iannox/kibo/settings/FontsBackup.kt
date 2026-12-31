@@ -5,6 +5,7 @@ import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.ThemeFile
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** The fonts the user added in a backup, under the numbers the settings and the themes know them by. */
 internal object FontsBackup {
@@ -32,11 +33,13 @@ internal object FontsBackup {
     fun withoutRoom(context: Context): List<String> =
         (KeyFonts.own(context) - withRoom(context)).mapNotNull { KeyFonts.nameOf(context, it) }
 
-    /** The names of those not here yet. */
-    fun newOf(context: Context, fonts: JSONArray): List<String> {
+    /** Those not here yet. */
+    fun newOf(context: Context, fonts: JSONArray): List<BackupItem> {
         val here = KeyFonts.own(context)
-        return (0 until fonts.length()).mapNotNull(fonts::optJSONObject).filter { it.optInt(NUMBER) !in here }.map { it.optString("name") }
+        return (0 until fonts.length()).mapNotNull(fonts::optJSONObject).filter { it.optInt(NUMBER) !in here }.map { BackupItem(idOf(it), it.optString("name")) }
     }
+
+    fun idOf(font: JSONObject): String = font.optString(NUMBER)
 
     /** Has each one handed to [keep], which tells whether it was not here yet. Returns how many. */
     fun import(fonts: JSONArray, keep: (Int, FontReader.Family) -> Boolean): Int =

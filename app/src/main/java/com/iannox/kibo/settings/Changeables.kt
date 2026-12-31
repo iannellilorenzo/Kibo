@@ -15,6 +15,8 @@ import com.iannox.kibo.ui.showStyled
 
 /** Something a page lets the user change, listed by [ChangedSection] once it is not as Kibo came. */
 internal class Changeable(
+    /** What it is kept in, or stands for that. */
+    val key: String,
     /** The [SettingsSection.key] of its page. */
     val page: String,
     val title: String,
@@ -55,7 +57,7 @@ internal class Changeables(private val activity: SettingsActivity) {
             activity.themeDependentRefreshers.toList().forEach { it() }
         }
         found[key] = Changeable(
-            page, title,
+            key, page, title,
             isChanged = { get() != default },
             describe = { activity.getString(R.string.changed_from, show(get()), show(default)) },
             restore = {
@@ -76,7 +78,7 @@ internal class Changeables(private val activity: SettingsActivity) {
      */
     fun addArranged(key: String, page: String, title: String, describe: () -> String?, clear: () -> Unit) {
         found[key] = Changeable(
-            page, title,
+            key, page, title,
             isChanged = { describe() != null },
             describe = { describe().orEmpty() },
             restore = { confirm(title, clear) }

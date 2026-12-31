@@ -101,7 +101,8 @@ class BackupRestoreTest {
 
     private fun export() = SettingsBackup.export(context, Part.entries.toSet())
 
-    private fun import(json: String) = SettingsBackup.import(context, json, dictionaries, learning, keepSticker = ::keepSticker) { "bad" !in String(it) }
+    private fun import(json: String, leftOut: Map<Part, Set<String>> = emptyMap()) =
+        SettingsBackup.import(context, json, dictionaries, learning, leftOut = leftOut, keepSticker = ::keepSticker) { "bad" !in String(it) }
 
     private fun keepSticker(bytes: ByteArray) = "came${bytes.size}.webp".also { File(Stickers.folder(context), it).writeBytes(bytes) }
 
@@ -309,16 +310,60 @@ class BackupRestoreTest {
         val new = SettingsBackup.contentsOf(context, backup)!!.new
         assertEquals("the borders would go back too", SettingsBackup.Result(2, 1, 1, 1, clips = 1, pictures = 1, stickers = 1), new)
         fun newIn(part: Part) = SettingsBackup.newIn(context, backup, part)
-        assertEquals("from the words here", listOf("Lorem"), newIn(Part.PERSONAL_WORDS).names)
-        assertEquals(listOf("mine.txt"), newIn(Part.DICTIONARIES).names)
-        assertEquals(listOf("ciao"), newIn(Part.LEARNED).names)
-        assertEquals(listOf("another"), newIn(Part.CLIPS).names)
-        assertEquals(listOf("an icon"), newIn(Part.PICTURES).pictures.map { String(it) })
-        assertEquals(listOf("a cat"), newIn(Part.STICKERS).pictures.map { String(it) })
+        assertEquals("from the words here", listOf("Lorem"), newIn(Part.PERSONAL_WORDS).map { it.name })
+        assertEquals(listOf("mine.txt"), newIn(Part.DICTIONARIES).map { it.name })
+        assertEquals(listOf("ciao"), newIn(Part.LEARNED).map { it.name })
+        assertEquals(listOf("another"), newIn(Part.CLIPS).map { it.name })
+        assertEquals(listOf("an icon"), newIn(Part.PICTURES).map { String(it.picture!!()!!) })
+        assertEquals(listOf("a cat"), newIn(Part.STICKERS).map { String(it.picture!!()!!) })
         assertEquals(
             mapOf(KeyboardSettings.KEY_GAP_DP.key to 10, KeyboardSettings.KEY_BORDERS.key to null), SettingsBackup.changesIn(context, backup)
         )
         assertEquals("only looked at", listOf("a dog"), Stickers.files(context).map { it.readText() })
+    }
+
+    @Test
+    fun whatIsLeftOutStaysAsItIsHere() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        KeyboardSettings.KEY_CORNER_RADIUS_DP.set(context, 2)
+        KeyboardSettings.KEY_BORDERS.set(context, !KeyboardSettings.KEY_BORDERS.default)
+        for (word in listOf("Kibo", "Lorem")) PersonalWords.addOrUpdate(context, word)
+        for (name in listOf("mine.txt", "other.txt")) importDictionary(name, name.toByteArray())
+        learn("ciao", "sole")
+        for (clip in listOf("a note", "another")) pin(clip)
+        ClipboardHistory.chooseForBackup(context, ClipboardHistory.entries(context).map { it.id }.toSet())
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/22.png", "another")
+        val (cats, dogs) = listOf("🐱", "🐶").map { StickerFolders.add(context, it).id }
+        for ((name, folder) in listOf("cat" to cats, "dog" to dogs)) {
+            File(Stickers.folder(context), "$name.webp").writeText("a $name!")
+            StickerFolders.place(context, mapOf("$name.webp" to StickerFolders.Place(folder, null)))
+        }
+        val backup = export()
+
+        newPhone()
+        KeyboardSettings.KEY_GAP_DP.set(context, 4)
+        fun idOf(part: Part, isIt: (BackupItem) -> Boolean) = part to setOf(SettingsBackup.newIn(context, backup, part).single(isIt).id)
+        val result = import(backup, mapOf(
+            Part.SETTINGS to setOf(KeyboardSettings.KEY_GAP_DP.key, KeyboardSettings.KEY_BORDERS.key),
+            idOf(Part.PERSONAL_WORDS) { it.name == "Lorem" },
+            idOf(Part.DICTIONARIES) { it.name == "other.txt" },
+            idOf(Part.LEARNED) { it.name == "sole" },
+            idOf(Part.CLIPS) { it.name == "another" },
+            idOf(Part.PICTURES) { String(it.picture!!()!!) == "another" },
+            idOf(Part.STICKERS) { String(it.picture!!()!!) == "a dog!" }
+        ))
+        assertEquals("only the radius came", 1, result!!.settings)
+        assertEquals("as it was here", 4, KeyboardSettings.KEY_GAP_DP.get(context))
+        assertEquals("never changed here", KeyboardSettings.KEY_BORDERS.default, KeyboardSettings.KEY_BORDERS.get(context))
+        assertEquals(2, KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
+        assertEquals(listOf("Kibo"), PersonalWords.list(context).map { it.word })
+        assertEquals(setOf("mine.txt"), dictionaryFiles().keys)
+        assertEquals(setOf("ciao"), LearnedWords.words(context).keys)
+        assertEquals(listOf("a note"), ClipboardHistory.entries(context).map { it.text })
+        assertEquals(1, OwnIcon.all(context).size)
+        assertEquals(listOf("a cat!"), Stickers.files(context).map { it.readText() })
+        assertEquals("nor the folder of the dog", listOf("🐱"), StickerFolders.all(context).map { it.emoji })
     }
 
     @Test

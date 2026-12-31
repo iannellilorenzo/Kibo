@@ -221,14 +221,16 @@ internal object StickerArchive {
         input: InputStream,
         isPack: Boolean = false,
         withWords: Boolean = true,
+        withTemplates: Boolean = true,
         keep: (ByteArray) -> String? = { Stickers.restore(context, it) }
-    ): Result = StickerTemplates.Received(context).use { read(context, input, isPack, withWords, it, keep) }
+    ): Result = StickerTemplates.Received(context).use { read(context, input, isPack, withWords, withTemplates, it, keep) }
 
     private fun read(
         context: Context,
         input: InputStream,
         isPack: Boolean,
         withWords: Boolean,
+        withTemplates: Boolean,
         templates: StickerTemplates.Received,
         keep: (ByteArray) -> String?
     ): Result {
@@ -271,7 +273,7 @@ internal object StickerArchive {
             // Cut short or broken: what came before is still good.
         }
         index?.let { place(context, it, names, isPack, withWords) }
-        return Result(new.size, alreadyHere, templates.keep(fromSomeoneElse = isPack))
+        return Result(new.size, alreadyHere, if (withTemplates) templates.keep(fromSomeoneElse = isPack) else StickerTemplates.Kept(0, 0, 0))
     }
 
     /** Hands [onNew] each sticker of a file [writeAll] made that is not here yet. Returns how many of them there are, and of the templates. */
@@ -347,12 +349,15 @@ internal object StickerArchive {
         val folders = HashMap<Int, Int>()
         val stickers = index.objects("stickers").mapNotNull { sticker -> names[sticker.optString("file")]?.let { it to sticker } }
         val used = stickers.map { (_, sticker) -> sticker.optInt("folder") }.toSet()
+        val filled = index.objects("stickers").map { it.optInt("folder") }.toSet()
         for (folder in index.objects("folders")) {
-            if (isPack && folder.optInt("id") !in used) continue
+            val id = folder.optInt("id")
+            // One that was empty comes along, but not one whose stickers were all left out.
+            if (id !in used && (isPack || id in filled)) continue
             val emoji = emojiOf(folder)
             if (emoji.isEmpty()) continue
             val here = StickerFolders.all(context).find { it.emoji == emoji } ?: StickerFolders.add(context, emoji)
-            folders[folder.optInt("id")] = here.id
+            folders[id] = here.id
         }
         StickerFolders.place(context, stickers.associate { (name, sticker) ->
             val rank = sticker.optDouble("rank").takeIf { it.isFinite() }

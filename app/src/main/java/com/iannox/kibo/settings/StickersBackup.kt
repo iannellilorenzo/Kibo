@@ -53,9 +53,14 @@ internal object StickersBackup {
         return JSONObject().put(STICKERS, stickers).put(TEMPLATES, templates).put(ZIP, Base64.getEncoder().encodeToString(zip.toByteArray()))
     }
 
-    /** Adds those that are not here yet; [keep] is that of [StickerArchive.read]. Null for a broken one. */
-    fun import(context: Context, saved: JSONObject, keep: (ByteArray) -> String?): StickerArchive.Result? = orNull {
-        StickerArchive.read(context, zipOf(saved), keep = keep)
+    /** For the templates, which are taken or left all together. */
+    const val TEMPLATES_ID = "templates"
+
+    fun idOf(sticker: ByteArray) = "${sticker.size}:${sticker.contentHashCode()}"
+
+    /** Adds those that are not here yet, but for the ones [leftOut]; [keep] is that of [StickerArchive.read]. Null for a broken one. */
+    fun import(context: Context, saved: JSONObject, leftOut: Set<String>, keep: (ByteArray) -> String?): StickerArchive.Result? = orNull {
+        StickerArchive.read(context, zipOf(saved), withTemplates = TEMPLATES_ID !in leftOut) { if (idOf(it) in leftOut) null else keep(it) }
     }
 
     /** See [StickerArchive.findNew]; null if they can not be read. */

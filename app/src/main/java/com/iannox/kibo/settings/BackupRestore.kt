@@ -72,26 +72,37 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
         return@inBackground showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
     }
     val wanted = contents.sizes.keys.toMutableSet()
+    val choice = ImportChoice(this, backup)
     val boxes = partBoxes(contents.sizes.keys, wanted)
-    for ((part, box) in boxes) {
+    fun describe(part: Part) {
+        val box = boxes.getValue(part)
         val size = Formatter.formatShortFileSize(this, contents.sizes.getValue(part).toLong())
-        val details = (countsOf(contents.counts, part) + listOfNotNull(newsOf(contents, part)) + size).joinToString(", ")
+        val details = (countsOf(contents.counts, part) + listOfNotNull(newsOf(contents, part), leftOutOf(contents, part, choice)) + size).joinToString(", ")
         box.text = SpannableStringBuilder(getString(part.title)).append("\n").append(details, RelativeSizeSpan(0.85f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
+    boxes.keys.forEach(::describe)
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.import_what))
-        .setView(listOfBoxes(boxes.map { (part, box) -> if (hasNews(contents, part)) withNews(box, backup, part) else box }))
-        .setPositiveButton(getString(R.string.import_now)) { _, _ -> if (wanted.isNotEmpty()) importSettings(backup, wanted) }
+        .setView(listOfBoxes(boxes.map { (part, box) -> if (hasNews(contents, part)) withNews(box, part) { choice.show(part) { describe(part) } } else box }))
+        .setPositiveButton(getString(R.string.import_now)) { _, _ -> if (wanted.isNotEmpty()) importSettings(backup, wanted, choice.leftOut) }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
 private fun hasNews(contents: SettingsBackup.Contents, part: Part) = numbersOf(contents.new, part).any { (_, n) -> n > 0 }
 
+/** How many of its things the user left out, null for none. */
+private fun SettingsActivity.leftOutOf(contents: SettingsBackup.Contents, part: Part, choice: ImportChoice): String? {
+    val ids = choice.leftOut[part].orEmpty()
+    // All the templates are left out as one.
+    val n = if (part == Part.STICKERS && StickersBackup.TEMPLATES_ID in ids) ids.size - 1 + contents.new.templates else ids.size
+    return if (n == 0) null else resources.getQuantityString(R.plurals.import_left_out, n, n)
+}
+
 /** The [box] of a [part] with a button that lists what it would bring. */
-private fun SettingsActivity.withNews(box: View, backup: String, part: Part) = row {
+private fun SettingsActivity.withNews(box: View, part: Part, onSee: () -> Unit) = row {
     addView(box, stretched())
-    addView(smallButton(getString(R.string.import_see)) { showNews(backup, part) }.apply {
+    addView(smallButton(getString(R.string.import_see), onSee).apply {
         contentDescription = getString(R.string.import_see_desc, getString(part.title))
     })
 }
@@ -126,12 +137,12 @@ private fun numbersOf(result: SettingsBackup.Result, part: Part): List<Pair<Int,
     Part.STICKERS -> listOf(R.plurals.stickers_count to result.stickers, R.plurals.templates_count to result.templates)
 }
 
-private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>) = inBackground({
+private fun SettingsActivity.importSettings(backup: String, wanted: Set<Part>, leftOut: Map<Part, Set<String>>) = inBackground({
     if (Part.SETTINGS in wanted) {
         AutoBackup.saveBeforeImport(this)
         SettingsCopy.keep(this)
     }
-    SettingsBackup.import(this, backup, parts = wanted)
+    SettingsBackup.import(this, backup, parts = wanted, leftOut = leftOut)
         // Here and not once done: the keyboard has to follow even if this screen is gone by then.
         ?.also {
             EngineSettings.sync(this)

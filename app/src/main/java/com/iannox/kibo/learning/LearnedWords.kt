@@ -112,6 +112,15 @@ object LearnedWords {
     /** What [mergeWords] would take of what another phone [saved]. */
     fun wordsIn(saved: String): Map<String, LearnedWord> = parseWords(saved).filterKeys(::isWordSpelling)
 
+    /** What another phone [saved], by preference, as if it never learned [words]. */
+    fun without(saved: Map<String, String>, words: Set<String>): Map<String, String> = saved.mapValues { (key, value) ->
+        when (key) {
+            KEY_WORDS -> serializeWords(parseWords(value) - words)
+            KEY_HISTORY -> serializeCounts(parseCounts(value).filterKeys { parsePair(it).run { word !in words && prev !in words } })
+            else -> value
+        }
+    }
+
     /** Adds the words another phone [saved]. Returns how many of them are known now. */
     fun mergeWords(context: Context, saved: String): Int {
         val incoming = wordsIn(saved).mapValues { it.value.copy(freq = it.value.freq.coerceIn(LearnedWord.NEW_FREQ, LearnedWord.MAX_FREQ)) }

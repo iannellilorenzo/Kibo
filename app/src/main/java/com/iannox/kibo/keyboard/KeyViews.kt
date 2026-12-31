@@ -49,10 +49,11 @@ internal class KeyViews(
     /** [bounce] is how much of [KeyEffects.BOUNCE] the keys have, from 0 to 1. */
     fun reloadPreferences(bounce: Float) {
         this.bounce = bounce
-        cornerRadiusPx = context.dp(KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context)).toFloat()
-        borderPx = if (KeyboardSettings.KEY_BORDERS.get(context)) context.dp(1) else 0
+        val shape = palette().shape
+        cornerRadiusPx = context.dp(shape.radiusDp).toFloat()
+        borderPx = if (shape.hasBorders) context.dp(1) else 0
         // Each key takes half the gap on every side, so neighbours end up the whole gap apart.
-        marginPx = context.dp(KeyboardSettings.KEY_GAP_DP.get(context)) / 2
+        marginPx = context.dp(shape.gapDp) / 2
         labelScale = KeyboardSettings.KEY_LABEL_SCALE_PCT.get(context) / 100f
         hintsEnabled = KeyboardSettings.KEY_HINTS.get(context)
         animationsEnabled = KeyboardSettings.ANIMATIONS.get(context)

@@ -41,6 +41,9 @@ internal object ThemeFile {
         .put("style", theme.look?.run { style.name.lowercase() })
         .put("clear", theme.look?.clearPct)
         .put("depth", theme.look?.depthDp)
+        .put("corners", theme.shape?.radiusDp)
+        .put("gap", theme.shape?.gapDp)
+        .put("borders", theme.shape?.hasBorders)
         .put("androidFont", theme.font.takeUnless(KeyFonts::isOwn))
         .put("font", font?.let(::write))
         .toString(2)
@@ -72,7 +75,8 @@ internal object ThemeFile {
             sound = OwnThemes.soundOf(root.optInt("sound")),
             look = OwnThemes.lookOf(
                 UiStyle.entries.find { it.name.lowercase() == root.optString("style") }, value("clear", OwnThemes.CLEAR), value("depth", OwnThemes.DEPTH)
-            )
+            ),
+            shape = if (root.has("corners")) KeyShape(value("corners", OwnThemes.RADIUS), value("gap", OwnThemes.GAP), root.optBoolean("borders")) else null
         )
         fun bytes(key: String) = try {
             root.optString(key).takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode)

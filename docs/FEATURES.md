@@ -177,8 +177,8 @@ are. Or give a single app a theme of its own.
 
 What the keys are made of is a choice too, whatever their colors: flat as Material You has them, clear as liquid glass over
 a soft light, only outlined, raised like buttons to press, or cut out in bold blocks. How clear the glass is and how thick the keys are is up to
-you, and a theme of yours can have a style of its own, which goes with it when you share it. The settings can have
-one of these styles as well, the same or another.
+you, and a theme of yours can have a style of its own, and its own corners, spacing and borders, which go with it when you share
+it. The settings follow the keys, down to switches, check boxes and dialogs, or have another of these styles.
 
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive
 it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone

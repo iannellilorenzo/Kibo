@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.GlowBackdrop
 import com.iannox.kibo.ui.UiStyle
@@ -28,7 +29,8 @@ data class KeyboardPalette(
     /** Whether the whole space bar is faded, or its label alone: between colors far apart it would turn gray. */
     val fadesSpace: Boolean = true,
     val photo: Photo? = null,
-    val look: BoxLook = BoxLook(UiStyle.MATERIAL)
+    val look: BoxLook = BoxLook(UiStyle.MATERIAL),
+    val shape: KeyShape = KeyShape(KeyboardSettings.KEY_CORNER_RADIUS_DP.default, KeyboardSettings.KEY_GAP_DP.default, KeyboardSettings.KEY_BORDERS.default)
 ) {
     /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
     data class Photo(val number: Long, val veil: Int, val position: Float)
@@ -59,7 +61,7 @@ data class KeyboardPalette(
                 ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
-            return palette.copy(look = BoxLook.ofKeys(context, theme))
+            return palette.copy(look = BoxLook.ofKeys(context, theme), shape = KeyShape.of(context, theme))
         }
 
         fun dark() = KeyboardPalette(

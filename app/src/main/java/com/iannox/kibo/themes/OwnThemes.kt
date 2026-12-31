@@ -5,6 +5,7 @@ import com.iannox.kibo.keyboard.GlideTrails
 import com.iannox.kibo.keyboard.KeyEffects
 import com.iannox.kibo.keyboard.KeyLights
 import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.ENTRY_SEP
 import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.prefs.KiboPrefs
@@ -39,7 +40,9 @@ internal data class OwnTheme(
     /** One of [KeySounds]. */
     val sound: Int = KeySounds.USUAL,
     /** What its keys are made of, null for the same as in the other themes. */
-    val look: BoxLook? = null
+    val look: BoxLook? = null,
+    /** Null for the same as in the other themes. */
+    val shape: KeyShape? = null
 ) {
     fun palette(hasPhoto: Boolean) = KeyboardPalette(
         background = background,
@@ -83,6 +86,13 @@ internal object OwnThemes {
     val PHOTO_POSITION = Field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
     val CLEAR = Field(BoxLook.CLEAR_RANGE, BoxLook.CLEAR_PCT, { it.look?.clearPct ?: BoxLook.CLEAR_PCT }) { copy(look = look?.copy(clearPct = it)) }
     val DEPTH = Field(BoxLook.DEPTH_RANGE, BoxLook.DEPTH_DP, { it.look?.depthDp ?: BoxLook.DEPTH_DP }) { copy(look = look?.copy(depthDp = it)) }
+
+    val RADIUS = KeyboardSettings.KEY_CORNER_RADIUS_DP.let { all ->
+        Field(all.min..all.max, all.default, { it.shape?.radiusDp ?: all.default }) { copy(shape = shape?.copy(radiusDp = it)) }
+    }
+    val GAP = KeyboardSettings.KEY_GAP_DP.let { all ->
+        Field(all.min..all.max, all.default, { it.shape?.gapDp ?: all.default }) { copy(shape = shape?.copy(gapDp = it)) }
+    }
 
     /** A number every theme has. */
     class Field(
@@ -182,16 +192,21 @@ internal object OwnThemes {
     /** A theme may come from a Kibo that has more styles. */
     fun lookOf(style: UiStyle?, clearPct: Int?, depthDp: Int?) = style?.let { BoxLook(it, CLEAR.clamp(clearPct), DEPTH.clamp(depthDp)) }
 
+    private const val LOOK_FIELDS = 3
+    private const val NO_LOOK = -1
+
     private fun serialize(theme: OwnTheme) = theme.run {
-        val look = look?.run { listOf(style.ordinal, clearPct, depthDp) }.orEmpty()
-        (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound) + look).joinToString(SEP)
+        val shape = shape?.run { listOf(radiusDp, gapDp, if (hasBorders) 1 else 0) }.orEmpty()
+        // The shape goes after it, so one without a look says so.
+        val look = look?.run { listOf(style.ordinal, clearPct, depthDp) } ?: if (shape.isEmpty()) emptyList() else List(LOOK_FIELDS) { NO_LOOK }
+        (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound) + look + shape).joinToString(SEP)
     }
 
     /** Null for what is not a theme: it may come from a backup edited by hand. */
     private fun parse(entry: String): OwnTheme? {
         val fields = entry.split(SEP)
-        // The font came later, the sound after it, and then the look, for those with one of their own.
-        if (fields.size !in 10..12 && fields.size != 15) return null
+        // The font came later, the sound after it, and then the look and the shape, for those with one of their own.
+        if (fields.size !in 10..12 && fields.size != 15 && fields.size != 18) return null
         fun number(at: Int) = fields[at].toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
         return OwnTheme(
@@ -207,7 +222,8 @@ internal object OwnThemes {
             photoPosition = PHOTO_POSITION.clamp(number(9)),
             font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL,
             sound = soundOf(fields.getOrNull(11)?.toIntOrNull()),
-            look = if (fields.size == 15) lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14)) else null
+            look = if (fields.size >= 15) lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14)) else null,
+            shape = if (fields.size == 18) KeyShape(RADIUS.clamp(number(15)), GAP.clamp(number(16)), number(17) == 1) else null
         )
     }
 }

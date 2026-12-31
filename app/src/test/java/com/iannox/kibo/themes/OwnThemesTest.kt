@@ -9,6 +9,7 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.themes.ThemeSlot.ALWAYS
 import com.iannox.kibo.ui.BoxLook
+import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.contrast
 import org.junit.Assert.assertEquals
@@ -161,6 +162,30 @@ class OwnThemesTest {
         OwnThemes.CLEAR.of(1).set(context, 70)
         assertEquals(BoxLook(UiStyle.GLASS, clearPct = 70), BoxLook.ofKeys(context, own))
         assertEquals(UiStyle.OUTLINE, BoxLook.ofKeys(context, ThemePick(ThemeSettings.THEME_DARK, 0)).style)
+    }
+
+    @Test
+    fun aThemeCanHaveAShapeOfItsOwn() {
+        val own = ThemePick(ThemeSettings.THEME_OWN, 1)
+        OwnThemes.add(context, ALWAYS, "One", look)
+        KeyboardSettings.KEY_CORNER_RADIUS_DP.set(context, 20)
+        assertEquals(KeyShape.ofAll(context), KeyShape.of(context, own))
+        for (style in listOf(null, BoxLook(UiStyle.GLASS))) {
+            OwnThemes.change(context, 1) { copy(look = style, shape = KeyShape(2, 0, true)) }
+            OwnThemes.RADIUS.of(1).set(context, 4)
+            assertEquals(KeyShape(4, 0, true), KeyShape.of(context, own))
+            assertEquals("the shape takes no style with it", style, OwnThemes.find(context, 1)!!.look)
+        }
+        assertEquals(20, KeyShape.of(context, ThemePick(ThemeSettings.THEME_DARK, 0)).radiusDp)
+    }
+
+    @Test
+    fun theScreensFollowTheKeysUnlessToldOtherwise() {
+        KeyboardSettings.KEY_STYLE.set(context, UiStyle.GLASS.ordinal)
+        KeyboardSettings.KEY_CLEAR_PCT.set(context, BoxLook.CLEAR_RANGE.last)
+        assertEquals("no clearer than text can be read on", BoxLook(UiStyle.GLASS, BoxLook.MOST_CLEAR_SCREEN), BoxLook.ofScreens(context))
+        ScreenSettings.SCREEN_STYLE.set(context, UiStyle.MATERIAL.ordinal)
+        assertEquals(UiStyle.MATERIAL, BoxLook.ofScreens(context).style)
     }
 
     @Test

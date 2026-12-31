@@ -25,6 +25,7 @@ import com.iannox.kibo.prefs.SettingsGroup
 import com.iannox.kibo.stickers.Stickers
 import com.iannox.kibo.stickers.editor.ClipPlayer
 import com.iannox.kibo.themes.KeyFonts
+import com.iannox.kibo.themes.KeyShape
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
@@ -45,6 +46,7 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
+import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.pickColor
@@ -64,6 +66,7 @@ import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledChoice
 import com.iannox.kibo.ui.titledSection
+import com.iannox.kibo.ui.toggleRow
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
 import com.iannox.kibo.ui.withButton
@@ -202,6 +205,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             KeySounds.preview(this, sound, FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
         })
         addLookRows(theme)
+        addShapeRows(theme)
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
@@ -227,6 +231,22 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             else -> return@with
         }
         view.addView(slider.apply { setPadding(0, dp(12), 0, dp(6)) })
+    }
+
+    /** How the keys of [theme] are cut. */
+    private fun addShapeRows(theme: OwnTheme) = with(activity) {
+        val shape = theme.shape
+        view.addView(toggleRow(R.string.theme_shape, R.string.theme_shape_desc, materialSwitch(shape != null) { isOwn ->
+            // As that of the other themes, to begin with.
+            change(theme) { copy(shape = if (isOwn) KeyShape.ofAll(activity) else null) }
+        }))
+        if (shape == null) return@with
+        fun add(row: View) = view.addView(row.apply { setPadding(0, dp(12), 0, 0) })
+        add(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, OwnThemes.RADIUS.of(theme.id), "dp"))
+        add(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, OwnThemes.GAP.of(theme.id), "dp"))
+        add(toggleRow(R.string.key_borders, R.string.key_borders_desc, materialSwitch(shape.hasBorders) { on ->
+            OwnThemes.change(activity, theme.id) { copy(shape = this.shape?.copy(hasBorders = on)) }
+        }))
     }
 
     /** What goes with the photo of [theme]. */

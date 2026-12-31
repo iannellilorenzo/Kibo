@@ -48,11 +48,14 @@ internal fun SettingsActivity.createAppearanceCard(): SettingsCard {
 private fun SettingsActivity.addKeyRows(page: LinearLayout, swipeUpPreview: View) = with(page) {
     val cornerChars = createCornerCharsRow()
     addGroup(switchRow(R.string.key_borders, R.string.key_borders_desc, KeyboardSettings.KEY_BORDERS))
+    addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
+    addGroup(
+        sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"),
+        noteOfTheme(R.string.key_shape_of_theme) { it.shape != null }
+    )
     addGroup(switchRow(R.string.key_press_preview, R.string.key_press_preview_desc, KeyboardSettings.KEY_PREVIEW))
     addGroup(switchRow(R.string.animations, R.string.animations_desc, KeyboardSettings.ANIMATIONS))
     addGroup(switchRow(R.string.page_transitions, R.string.page_transitions_desc, KeyboardSettings.PAGE_TRANSITIONS))
-    addGroup(sliderRow(R.string.key_corner_radius, R.string.key_corner_radius_desc, KeyboardSettings.KEY_CORNER_RADIUS_DP, "dp"))
-    addGroup(sliderRow(R.string.key_spacing, R.string.key_spacing_desc, KeyboardSettings.KEY_GAP_DP, "dp"))
     addGroup(sliderRow(R.string.key_label_size, R.string.key_label_size_desc, KeyboardSettings.KEY_LABEL_SCALE_PCT, "%"))
 
     addHeading(R.string.section_corners)

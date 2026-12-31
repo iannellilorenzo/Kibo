@@ -126,4 +126,12 @@ class ThemeFileTest {
         assertNull("one this Kibo lacks", ThemeFile.read(file.replace("raised", "velvet"))!!.theme.look)
         assertNull(ThemeFile.read(ThemeFile.write(theme, null))!!.theme.look)
     }
+
+    @Test
+    fun theShapeOfTheKeysComesAlong() {
+        val shape = KeyShape(radiusDp = 3, gapDp = 1, hasBorders = true)
+        val file = ThemeFile.write(theme.copy(shape = shape), null)
+        assertEquals(shape, ThemeFile.read(file)!!.theme.shape)
+        assertNull(ThemeFile.read(ThemeFile.write(theme, null))!!.theme.shape)
+    }
 }

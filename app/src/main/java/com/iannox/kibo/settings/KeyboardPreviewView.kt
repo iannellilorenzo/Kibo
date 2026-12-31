@@ -165,12 +165,12 @@ class KeyboardPreviewView(context: Context) : View(context) {
         rowHeights = FloatArray(rows.size) { i ->
             dp(rowHeightDp) * KeyboardSettings.ROW_HEIGHT_PCT[rows.size - 1 - i].get(context) / 100f
         }
-        gapPx = dp(KeyboardSettings.KEY_GAP_DP.get(context))
+        gapPx = dp(palette.shape.gapDp)
         bottomPadPx = dp(KeyboardSettings.KEYBOARD_BOTTOM_PAD_DP.get(context))
         labelScale = KeyboardSettings.KEY_LABEL_SCALE_PCT.get(context) / 100f
 
-        val radius = dp(KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
-        val border = if (KeyboardSettings.KEY_BORDERS.get(context)) dp(1).toInt() else 0
+        val radius = dp(palette.shape.radiusDp)
+        val border = if (palette.shape.hasBorders) dp(1).toInt() else 0
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)

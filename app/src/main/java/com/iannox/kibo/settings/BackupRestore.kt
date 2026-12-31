@@ -6,7 +6,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.format.Formatter
 import android.text.style.RelativeSizeSpan
-import android.view.View
 import com.iannox.kibo.EngineSettings
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
@@ -19,8 +18,6 @@ import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
-import com.iannox.kibo.ui.smallButton
-import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.words.KiboDictionaryLoader
 import java.time.Instant
 import java.time.LocalDateTime
@@ -72,40 +69,28 @@ private fun SettingsActivity.askWhatToImport(backup: String?) = inBackground({ b
         return@inBackground showNotice(getString(R.string.not_a_backup), NoticeTone.ERROR, title = getString(R.string.import_failed))
     }
     val wanted = contents.sizes.keys.toMutableSet()
-    val choice = ImportChoice(this, backup)
+    val choice = ItemChoice.toImport(this, backup)
     val boxes = partBoxes(contents.sizes.keys, wanted)
     fun describe(part: Part) {
         val box = boxes.getValue(part)
         val size = Formatter.formatShortFileSize(this, contents.sizes.getValue(part).toLong())
-        val details = (countsOf(contents.counts, part) + listOfNotNull(newsOf(contents, part), leftOutOf(contents, part, choice)) + size).joinToString(", ")
+        val details = (countsOf(contents.counts, part) + listOfNotNull(newsOf(contents, part), choice.leftOutText(part)) + size).joinToString(", ")
         box.text = SpannableStringBuilder(getString(part.title)).append("\n").append(details, RelativeSizeSpan(0.85f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     boxes.keys.forEach(::describe)
+    val rows = boxes.map { (part, box) ->
+        if (!hasNews(contents, part)) box
+        else withButton(box, R.string.import_see, R.string.import_see_desc, part) { choice.show(part) { describe(part) } }
+    }
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.import_what))
-        .setView(listOfBoxes(boxes.map { (part, box) -> if (hasNews(contents, part)) withNews(box, part) { choice.show(part) { describe(part) } } else box }))
+        .setView(listOfBoxes(rows))
         .setPositiveButton(getString(R.string.import_now)) { _, _ -> if (wanted.isNotEmpty()) importSettings(backup, wanted, choice.leftOut) }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
 private fun hasNews(contents: SettingsBackup.Contents, part: Part) = numbersOf(contents.new, part).any { (_, n) -> n > 0 }
-
-/** How many of its things the user left out, null for none. */
-private fun SettingsActivity.leftOutOf(contents: SettingsBackup.Contents, part: Part, choice: ImportChoice): String? {
-    val ids = choice.leftOut[part].orEmpty()
-    // All the templates are left out as one.
-    val n = if (part == Part.STICKERS && StickersBackup.TEMPLATES_ID in ids) ids.size - 1 + contents.new.templates else ids.size
-    return if (n == 0) null else resources.getQuantityString(R.plurals.import_left_out, n, n)
-}
-
-/** The [box] of a [part] with a button that lists what it would bring. */
-private fun SettingsActivity.withNews(box: View, part: Part, onSee: () -> Unit) = row {
-    addView(box, stretched())
-    addView(smallButton(getString(R.string.import_see), onSee).apply {
-        contentDescription = getString(R.string.import_see_desc, getString(part.title))
-    })
-}
 
 /** What there is of a [part], in words: nothing for none, but for the settings. */
 private fun SettingsActivity.countsOf(result: SettingsBackup.Result, part: Part): List<String> =

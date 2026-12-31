@@ -67,6 +67,10 @@ internal object PicturesBackup {
 
     fun count(pictures: JSONObject): Int = entries(pictures, PHOTOS).size + entries(pictures, ICONS).size
 
+    fun itemsHere(context: Context): List<BackupItem> =
+        OwnThemes.photosIn(OwnThemes.stored(context)).filter { ThemePhotos.exists(context, it) }.map { BackupItem(PHOTOS + it, "") { ThemePhotos.read(context, it) } } +
+            OwnIcon.all(context).map { BackupItem(ICONS + it, "") { OwnIcon.read(context, it) } }
+
     /** Those not here yet. */
     fun newOf(context: Context, pictures: JSONObject): List<BackupItem> {
         val icons = OwnIcon.all(context)
@@ -75,12 +79,12 @@ internal object PicturesBackup {
         return items(PHOTOS) { !ThemePhotos.exists(context, it) } + items(ICONS) { it !in icons }
     }
 
-    /** The [pictures] without those in [leftOut]. */
-    fun without(pictures: JSONObject, leftOut: Set<String>): JSONObject {
+    /** The [pictures] without those in [leftOut], null if none is left. */
+    fun without(pictures: JSONObject, leftOut: Set<String>): JSONObject? {
         for (key in listOf(PHOTOS, ICONS)) {
             pictures.put(key, JSONArray(entries(pictures, key).filter { (number, _) -> key + number !in leftOut }.map { (_, entry) -> entry }))
         }
-        return pictures
+        return pictures.takeIf { count(it) > 0 }
     }
 
     private fun entries(pictures: JSONObject, key: String): List<Pair<Long, JSONObject>> {

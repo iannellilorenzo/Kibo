@@ -109,7 +109,8 @@ internal object StickerArchive {
 
     /**
      * All of them, or a pack of one [folder]: that does not tell when and how much each is used. Also the [templates]
-     * the user wants, by their ids, maybe not [withPhotos] of theirs, and not what is in the folders [without].
+     * the user wants, by their ids, maybe not [withPhotos] of theirs, and not what is in the folders [without], nor the
+     * stickers [leftOut] by the names of their files.
      * Returns how many stickers and templates it wrote.
      */
     fun write(
@@ -120,14 +121,15 @@ internal object StickerArchive {
         withSounds: Boolean = true,
         templates: List<String> = emptyList(),
         withPhotos: Boolean = true,
-        without: Set<Int> = emptySet()
+        without: Set<Int> = emptySet(),
+        leftOut: Set<String> = emptySet()
     ): Pair<Int, Int> = ZipOutputStream(output).use { zip ->
         val now = System.currentTimeMillis()
         val files: List<File>
         val folders: List<StickerFolder>
         if (folder == null) {
             val places = StickerFolders.places(context)
-            files = Stickers.files(context).filter { isIn(it, places, without) }
+            files = Stickers.files(context).filter { it.name !in leftOut && isIn(it, places, without) }
             folders = StickerFolders.all(context).filter { it.id !in without }
         } else {
             files = Stickers.all(context, folder.id).map { File(Stickers.folder(context), it) }
@@ -155,16 +157,30 @@ internal object StickerArchive {
         files.size to templatesWritten
     }
 
-    private fun isIn(sticker: File, places: Map<String, StickerFolders.Place>, without: Set<Int>) =
+    /** Whether the [sticker] is in none of the folders [without]. */
+    fun isIn(sticker: File, places: Map<String, StickerFolders.Place>, without: Set<Int>) =
         (places[sticker.name]?.folder ?: StickerFolders.NONE) !in without
 
     // The last ones made come first, also where they are added one by one.
     private fun exportedTemplates(context: Context) =
         if (StickerSettings.BACKUP_TEMPLATES.get(context)) StickerTemplates.all(context).asReversed() else emptyList()
 
-    /** All of them but those in the folders [without], with what the user wants of the templates. Returns how many stickers and templates that was. */
-    fun writeAll(context: Context, output: OutputStream, without: Set<Int> = emptySet()) =
-        write(context, output, templates = exportedTemplates(context), withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context), without = without)
+    /**
+     * All of them but those in the folders [without] and those [leftOut], with what the user wants of the templates.
+     * Returns how many stickers and templates that was.
+     */
+    fun writeAll(
+        context: Context, output: OutputStream, without: Set<Int> = emptySet(), leftOut: Set<String> = emptySet(), withTemplates: Boolean = true
+    ) = write(
+        context, output, templates = if (withTemplates) exportedTemplates(context) else emptyList(),
+        withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context), without = without, leftOut = leftOut
+    )
+
+    /** How many templates [writeAll] would write. */
+    fun templatesCount(context: Context): Int {
+        val withPhotos = StickerSettings.BACKUP_TEMPLATE_PHOTOS.get(context)
+        return exportedTemplates(context).count { StickerTemplates.kept(context, it, withPhotos)?.isEmpty == false }
+    }
 
     /**
      * About how much a file of [bytes] takes in the ZIP, with what is said of it there: rather more than less, for a

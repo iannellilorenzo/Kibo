@@ -210,7 +210,8 @@ you opened last. Sliders are bars as thick as those of the volume, easy to grab 
 unless you'd rather have it all in sight. One page lists only what you changed, with what it was before, to put back
 one thing at a time. Reset a page or import a backup, and a tap brings back the settings of before. They are searchable,
 and can be backed up to a single file, with the photos of your themes, your icons, your fonts and your stickers if you like: Kibo
-tells how large it will be before you save it, folder by folder for the stickers, and what is in it and how much of that is new
+tells how large it will be before you save it, and lets you leave out any single setting, word, dictionary, picture, font or sticker,
+or whole folders of them. It also tells what is in it and how much of that is new
 before you bring it back. A tap lists it all: which settings would change and how, the words, the pictures, the stickers. Leave out
 any you don't want, one by one.
 Backups can also make themselves, in a folder you choose, with all of your stickers or only some folders of them. Kibo works with TalkBack, and its own interface is in English and Italian.

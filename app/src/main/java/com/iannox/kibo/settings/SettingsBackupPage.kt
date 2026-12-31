@@ -21,8 +21,12 @@ import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.isVisible
+import com.iannox.kibo.ui.row
 import com.iannox.kibo.ui.rowSubtitle
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showStyled
+import com.iannox.kibo.ui.smallButton
+import com.iannox.kibo.ui.stretched
 import com.iannox.kibo.ui.titledSection
 
 /**
@@ -75,8 +79,9 @@ private fun SettingsActivity.askWhatToExport() {
     val hasClips = ClipboardHistory.entries(this).any { it.pinned && it.inBackup }
     val choices = DEFAULT_BACKUP_CHOICES + listOfNotNull(Part.STICKERS, Part.CLIPS.takeIf { hasClips })
     val isLocked = BackupSettings.BACKUP_LOCKED.get(this)
-    askWhatToInclude(BACKUP_CHOICES, choices, if (isLocked) R.string.enter_next else R.string.choose_file) {
-        backupChoices = it
+    askWhatToInclude(BACKUP_CHOICES, choices, if (isLocked) R.string.enter_next else R.string.choose_file, oneByOne = true) { chosen, leftOut ->
+        backupChoices = chosen
+        backupLeftOut = leftOut
         fun chooseFile() = createFile("kibo_settings.json", "application/json", REQ_EXPORT_SETTINGS)
         if (isLocked) askNewPassword(R.string.choose_file) { password ->
             backupPassword = password
@@ -85,8 +90,13 @@ private fun SettingsActivity.askWhatToExport() {
     }
 }
 
-/** Asks which of [all] go with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after. */
-internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Part>, confirm: Int, onChosen: (Set<Part>) -> Unit) {
+/**
+ * Asks which of [all] go with the settings, starting from [choices], and which pinned clips; [confirm] says what comes after.
+ * With [oneByOne] also which things of each part stay out, which [onChosen] gets as [SettingsBackup.export] wants them.
+ */
+internal fun SettingsActivity.askWhatToInclude(
+    all: List<Part>, choices: Set<Part>, confirm: Int, oneByOne: Boolean = false, onChosen: (Set<Part>, Map<Part, Set<String>>) -> Unit
+) {
     val pinned = ClipboardHistory.entries(this).filter { it.pinned }
     val parts = if (pinned.isEmpty()) all - Part.CLIPS else all
     val chosen = choices.toMutableSet()
@@ -95,22 +105,46 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
     var fontsLeftOut = emptyList<String>()
     lateinit var boxes: Map<Part, CheckBox>
     lateinit var stickers: StickerBackupChoice
+    val itemChoice = ItemChoice.toExport(this) { stickers.foldersLeftOut }
+    val settings = rowTitle(getString(Part.SETTINGS.title))
+    val buttons = HashMap<Part, View>()
     fun hasClips() = Part.CLIPS in chosen && pinned.isNotEmpty()
     fun showSizes() {
         stickers.view.isVisible = Part.STICKERS in chosen
         val counted = sizes?.plus(Part.STICKERS to stickers.size) ?: return
-        for ((part, box) in boxes) {
+        for ((part, box) in boxes + (Part.SETTINGS to settings)) {
             val size = counted[part] ?: 0
-            box.text = if (size > 0) getString(R.string.backup_part_size, getString(part.title), sizeInFile(size)) else getString(part.title)
+            val out = itemChoice.leftOutText(part) { part != Part.STICKERS || stickers.isInFolders(it) }
+            val details = listOfNotNull(if (size > 0) sizeInFile(size) else null, out)
+            box.text = if (details.isEmpty()) getString(part.title) else getString(R.string.backup_part_size, getString(part.title), details.joinToString(", "))
+            // Also with all of it left out, to take some back.
+            buttons[part]?.isVisible = details.isNotEmpty() || part == Part.STICKERS && stickers.problem != null || part == Part.FONTS && fontsLeftOut.isNotEmpty()
             if (part == Part.FONTS && fontsLeftOut.isNotEmpty()) box.append("\n" + getString(R.string.backup_fonts_left_out, fontsLeftOut.joinToString(", ")))
             if (part == Part.STICKERS) stickers.problem?.let { box.append("\n" + getString(it)) }
         }
         val size = sizeInFile((chosen + Part.SETTINGS).sumOf { counted[it] ?: 0 })
         total.text = getString(if (hasClips()) R.string.backup_size_and_clips else R.string.backup_size, size)
     }
-    stickers = StickerBackupChoice(this, onChange = ::showSizes)
+    stickers = StickerBackupChoice(this, stickersOut = { itemChoice.leftOut[Part.STICKERS].orEmpty() }, onChange = ::showSizes)
     boxes = partBoxes(parts, chosen, ::showSizes)
-    // Which clips go is asked later.
+    fun count(part: Part) {
+        val out = itemChoice.leftOut[part].orEmpty()
+        inBackground({ SettingsBackup.sizeOf(this, part, out) to if (part == Part.FONTS) FontsBackup.withoutRoom(this, out) else fontsLeftOut }) { found ->
+            if (found != null) {
+                sizes = sizes?.plus(part to found.first)
+                fontsLeftOut = found.second
+            }
+            showSizes()
+        }
+    }
+    fun rowOf(part: Part, name: View): View {
+        // Which clips go is asked later.
+        if (!oneByOne || part == Part.CLIPS) return name
+        return withButton(name, R.string.export_choose, R.string.export_choose_desc, part) {
+            // The stickers are counted one by one, as they are.
+            itemChoice.show(part, onClose = { if (part != Part.STICKERS) count(part) }, onChange = ::showSizes)
+        }.also { row -> buttons[part] = row.getChildAt(1).apply { isVisible = false } }
+    }
     inBackground({
         val counted = (parts - Part.CLIPS - Part.STICKERS + Part.SETTINGS).associateWith { SettingsBackup.sizeOf(this, it) }
         Triple(counted, FontsBackup.withoutRoom(this), if (Part.STICKERS in parts) StickersBackup.sizes(this) else null)
@@ -122,13 +156,14 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
         if (ofStickers != null) stickers.show(ofStickers) { sizeInFile(StickersBackup.charactersOf(it)) }
         showSizes()
     }
-    val choicesInOrder: List<View> = boxes.flatMap { (part, box) -> if (part == Part.STICKERS) listOf(box, stickers.view) else listOf(box) }
+    val choicesInOrder: List<View> = listOfNotNull(if (oneByOne) rowOf(Part.SETTINGS, settings) else null) +
+        boxes.flatMap { (part, box) -> listOfNotNull(rowOf(part, box), stickers.view.takeIf { part == Part.STICKERS }) }
     AlertDialog.Builder(this)
-        .setTitle(getString(R.string.also_include))
+        .setTitle(getString(if (oneByOne) R.string.export_what else R.string.also_include))
         .setView(listOfBoxes(choicesInOrder, total.apply { setPadding(0, dp(12), 0, 0) }))
         .setPositiveButton(getString(R.string.enter_next)) { _, _ ->
             if (Part.STICKERS in chosen) stickers.store()
-            if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen) } else onChosen(chosen)
+            if (hasClips()) askClipsToExport(pinned, confirm) { onChosen(chosen, itemChoice.leftOut) } else onChosen(chosen, itemChoice.leftOut)
         }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
@@ -138,7 +173,7 @@ internal fun SettingsActivity.askWhatToInclude(all: List<Part>, choices: Set<Par
 internal fun SettingsActivity.partBoxes(parts: Collection<Part>, chosen: MutableSet<Part>, onChange: () -> Unit = {}): Map<Part, CheckBox> =
     parts.associateWith { part ->
         checkBox(getString(part.title)).apply {
-            maxLines = 4
+            maxLines = 6
             isChecked = part in chosen
             setOnClickListener {
                 if (isChecked) chosen += part else chosen -= part
@@ -146,6 +181,12 @@ internal fun SettingsActivity.partBoxes(parts: Collection<Part>, chosen: Mutable
             }
         }
     }
+
+/** The [name] of a [part] with a [button] after it, that says what it is for to who can not see it. */
+internal fun SettingsActivity.withButton(name: View, button: Int, description: Int, part: Part, onClick: () -> Unit) = row {
+    addView(name, stretched())
+    addView(smallButton(getString(button), onClick).apply { contentDescription = getString(description, getString(part.title)) })
+}
 
 /** For a dialog, with what may go [below]. */
 internal fun SettingsActivity.listOfBoxes(boxes: Collection<View>, below: View? = null) = ScrollView(this).apply {
@@ -170,8 +211,9 @@ internal fun SettingsActivity.exportSettingsTo(uri: Uri) {
 
 private fun SettingsActivity.writeBackup(uri: Uri, password: String?) {
     val choices = backupChoices
+    val leftOut = backupLeftOut
     inBackground({
-        val backup = SettingsBackup.export(this, choices)
+        val backup = SettingsBackup.export(this, choices, leftOut)
         // Before the file is opened, which empties it.
         val locked = password?.let { BackupLock.lock(backup, BackupLock.Key.of(it)) }
         contentResolver.openOutputStream(uri, OVERWRITE)?.use { if (locked == null) it.write(backup.toByteArray()) else locked.writeTo(it) }

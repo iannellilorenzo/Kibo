@@ -36,6 +36,7 @@ import com.iannox.kibo.settings.KeyboardPreviewView
 import com.iannox.kibo.settings.OwnIcon
 import com.iannox.kibo.settings.OwnIconSection
 import com.iannox.kibo.settings.PersonalWordsSection
+import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.settings.SettingsPages
 import com.iannox.kibo.settings.SetupActivity
 import com.iannox.kibo.settings.ThemeSection
@@ -124,6 +125,7 @@ class SettingsActivity : Activity() {
         private const val STATE_NOTICE = "notice"
         private const val STATE_OFFERS_COPY = "offers_copy"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
+        private const val STATE_BACKUP_LEFT_OUT = "backup_left_out"
         private const val STATE_THEME = "theme_to_open"
         private const val STATE_THEME_SLOT = "theme_slot"
         /** The title resource of the page to open on, as the keyboard asks for one. */
@@ -164,6 +166,7 @@ class SettingsActivity : Activity() {
     internal val settingRowRefreshers = ArrayList<() -> Unit>()
     // What to export, kept while the system file picker is open: the screen may be rebuilt behind it.
     internal var backupChoices = DEFAULT_BACKUP_CHOICES
+    internal var backupLeftOut = emptyMap<Part, Set<String>>()
     internal var backupPassword: String? = null
     internal var openCardMenu: PopupWindow? = null
     // Shown once the screen is rebuilt: a notice goes away with the views recreate() drops.
@@ -207,6 +210,7 @@ class SettingsActivity : Activity() {
 
         if (state == null) askPhotoAccess(intent)
         state?.getString(STATE_BACKUP_CHOICES)?.let { backupChoices = backupChoicesFrom(it) }
+        state?.getBundle(STATE_BACKUP_LEFT_OUT)?.let { out -> backupLeftOut = out.keySet().associate { Part.valueOf(it) to out.getStringArray(it).orEmpty().toSet() } }
         state?.getString(STATE_THEME_SLOT)?.let { pickedThemeSlot = ThemeSlot.valueOf(it) }
 
         EngineSettings.sync(this)
@@ -343,6 +347,7 @@ class SettingsActivity : Activity() {
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
         outState.putBoolean(STATE_OFFERS_COPY, offersCopyAfterRecreate)
         outState.putString(STATE_BACKUP_CHOICES, storedBackupChoices(backupChoices))
+        outState.putBundle(STATE_BACKUP_LEFT_OUT, Bundle().apply { for ((part, ids) in backupLeftOut) putStringArray(part.name, ids.toTypedArray()) })
         outState.putString(STATE_THEME, themeToOpen?.toString())
         outState.putString(STATE_THEME_SLOT, pickedThemeSlot?.name)
     }

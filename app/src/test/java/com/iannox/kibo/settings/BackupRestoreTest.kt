@@ -367,6 +367,74 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun singleThingsCanStayOutOfAFile() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        KeyboardSettings.KEY_CORNER_RADIUS_DP.set(context, 2)
+        KeyboardSettings.KEY_HINTS.set(context, KeyboardSettings.KEY_HINTS.default)
+        assertEquals(mapOf(KeyboardSettings.KEY_GAP_DP.key to 10, KeyboardSettings.KEY_CORNER_RADIUS_DP.key to 2), SettingsBackup.changedHere(context))
+        for (word in listOf("Kibo", "Lorem")) PersonalWords.addOrUpdate(context, word)
+        for (name in listOf("mine.txt", "other.txt")) importDictionary(name, name.toByteArray())
+        learn("ciao", "sole")
+        LearnedWords.keep(context, listOf("sole", "ciao"))
+        repeat(2) { TrustStore.corrections.onUndone(context, "sole") }
+        for (swap in listOf("sole" + SEP + "sale", "mare" + SEP + "sole")) repeat(2) { SwipeTrust.store.onUndone(context, swap) }
+        picture("own_icons/21.png", "an icon")
+        picture("own_icons/22.png", "another")
+        val cats = StickerFolders.add(context, "🐱").id
+        for (name in listOf("cat", "dog", "bird")) File(Stickers.folder(context), "$name.webp").writeText("a $name")
+        StickerFolders.move(context, listOf("bird.webp"), cats)
+        fun here(part: Part, without: Set<Int> = emptySet()) = SettingsBackup.itemsHere(context, part, without)
+        assertEquals(setOf("cat.webp", "dog.webp"), here(Part.STICKERS, setOf(cats)).map { it.id }.toSet())
+        fun idOf(part: Part, isIt: (BackupItem) -> Boolean) = part to setOf(here(part).single(isIt).id)
+        val backup = SettingsBackup.export(context, Part.entries.toSet(), mapOf(
+            Part.SETTINGS to setOf(KeyboardSettings.KEY_GAP_DP.key),
+            idOf(Part.PERSONAL_WORDS) { it.name == "Lorem" },
+            idOf(Part.DICTIONARIES) { it.name == "other.txt" },
+            idOf(Part.LEARNED) { it.name == "sole" },
+            idOf(Part.PICTURES) { String(it.picture!!()!!) == "another" },
+            idOf(Part.STICKERS) { String(it.picture!!()!!) == "a dog" }
+        ))
+        for (word in listOf("Lorem", "other.txt", "sole")) assertFalse("$word is nowhere in the file", word in backup)
+
+        newPhone()
+        KeyboardSettings.KEY_GAP_DP.set(context, 4)
+        assertEquals("not told to change", setOf(KeyboardSettings.KEY_CORNER_RADIUS_DP.key), SettingsBackup.changesIn(context, backup).keys)
+        import(backup)
+        assertEquals("not put back to how Kibo came", 4, KeyboardSettings.KEY_GAP_DP.get(context))
+        assertEquals(2, KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
+        assertEquals(listOf("Kibo"), PersonalWords.list(context).map { it.word })
+        assertEquals(setOf("mine.txt"), dictionaryFiles().keys)
+        assertEquals(setOf("ciao"), LearnedWords.words(context).keys)
+        assertEquals(setOf("ciao"), LearnedWords.kept(context))
+        assertEquals(1, OwnIcon.all(context).size)
+        assertEquals(setOf("a cat", "a bird"), Stickers.files(context).map { it.readText() }.toSet())
+    }
+
+    @Test
+    fun aPartWithNothingLeftIsNotInTheFile() {
+        learn("ciao")
+        LearnedWords.setBlocked(context, listOf("boh"), learning)
+        PersonalWords.addOrUpdate(context, "Kibo")
+        picture("own_icons/21.png", "an icon")
+        File(Stickers.folder(context), "cat.webp").writeText("a cat")
+        val all = Part.entries.associateWith { part -> SettingsBackup.itemsHere(context, part).map { it.id }.toSet() }
+        val file = SettingsBackup.export(context, Part.entries.toSet(), all)
+        assertEquals(setOf(Part.SETTINGS), SettingsBackup.contentsOf(context, file)!!.sizes.keys)
+        assertEquals(0, SettingsBackup.sizeOf(context, Part.PICTURES, all.getValue(Part.PICTURES)))
+    }
+
+    @Test
+    fun aFileWithNoSettingsChangesNone() {
+        KeyboardSettings.KEY_GAP_DP.set(context, 10)
+        val backup = SettingsBackup.export(context, emptySet(), mapOf(Part.SETTINGS to SettingsBackup.changedHere(context).keys))
+        newPhone()
+        KeyboardSettings.KEY_CORNER_RADIUS_DP.set(context, 2)
+        assertEquals(emptyMap<String, Any?>(), SettingsBackup.changesIn(context, backup))
+        import(backup)
+        assertEquals("never changed on the other phone", 2, KeyboardSettings.KEY_CORNER_RADIUS_DP.get(context))
+    }
+
+    @Test
     fun whatStaysTheSameIsNoChange() {
         ScreenSettings.setAppIcon(context, AppIcon.OLD_GLIDE_K.alias)
         val backup = export()

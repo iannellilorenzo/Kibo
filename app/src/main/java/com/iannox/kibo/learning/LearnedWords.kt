@@ -112,12 +112,14 @@ object LearnedWords {
     /** What [mergeWords] would take of what another phone [saved]. */
     fun wordsIn(saved: String): Map<String, LearnedWord> = parseWords(saved).filterKeys(::isWordSpelling)
 
-    /** What another phone [saved], by preference, as if it never learned [words]. */
+    /** What a phone [saved], by preference, with nothing in it of the [words]. */
     fun without(saved: Map<String, String>, words: Set<String>): Map<String, String> = saved.mapValues { (key, value) ->
         when (key) {
             KEY_WORDS -> serializeWords(parseWords(value) - words)
             KEY_HISTORY -> serializeCounts(parseCounts(value).filterKeys { parsePair(it).run { word !in words && prev !in words } })
-            else -> value
+            KEY_BLOCKED, KEY_KEPT -> (parseLines(value) - words).joinToString("\n")
+            // The doubts, about a word or two of them after their language.
+            else -> serializeCounts(parseCounts(value).filterKeys { key -> key.split(SEP).none { it in words } })
         }
     }
 

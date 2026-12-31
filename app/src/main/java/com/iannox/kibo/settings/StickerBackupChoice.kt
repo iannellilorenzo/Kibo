@@ -13,13 +13,22 @@ import com.iannox.kibo.ui.fullWidth
 internal class StickerBackupChoice(
     private val activity: SettingsActivity,
     private val backup: StickerFolders.Backup = StickerFolders.Backup.SETTINGS,
+    /** The file names of those the user left out one by one. */
+    private val stickersOut: () -> Set<String> = { emptySet() },
     private val onChange: () -> Unit = {}
 ) {
     private val leftOut = StickerFolders.leftOutOf(activity, backup).toMutableSet()
     private var found: StickersBackup.Sizes? = null
     val view = activity.column { setPadding(dp(28), 0, 0, 0) }
 
-    private val bytes get() = found?.run { templates + groups.filter { it.folder !in leftOut }.sumOf { it.bytes } } ?: 0L
+    val foldersLeftOut: Set<Int> get() = leftOut
+
+    private val bytes: Long get() {
+        val sizes = found ?: return 0
+        val out = stickersOut()
+        val stickers = sizes.groups.filter { it.folder !in leftOut }.sumOf { group -> group.sizes.filterKeys { it !in out }.values.sum() }
+        return stickers + if (StickersBackup.TEMPLATES_ID in out) 0 else sizes.templates
+    }
     private val isTooLarge get() = bytes > StickersBackup.MAX_BYTES
 
     /** Why none of them goes, or null if they do. */
@@ -31,6 +40,9 @@ internal class StickerBackupChoice(
 
     /** In characters of the file. */
     val size get() = if (isTooLarge) 0 else StickersBackup.charactersOf(bytes)
+
+    /** Whether the [sticker], or what goes by that id, is in none of the folders left out. */
+    fun isInFolders(sticker: String) = found?.groups.orEmpty().none { it.folder in leftOut && sticker in it.sizes }
 
     /** [sizeText] says how much some bytes take. */
     fun show(sizes: StickersBackup.Sizes, sizeText: (Long) -> String) {

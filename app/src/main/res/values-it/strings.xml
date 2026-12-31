@@ -1024,7 +1024,7 @@
     <string name="backup_fonts">I tuoi font</string>
     <string name="backup_fonts_left_out">Senza %s: il file peserebbe troppo</string>
     <string name="backup_stickers_left_out">Troppo pesanti per questo file: salvali dalla pagina Sticker</string>
-    <string name="backup_stickers_too_many">Troppo pesanti per questo file: togli qualche cartella, o salvali tutti dalla pagina Sticker</string>
+    <string name="backup_stickers_too_many">Troppo pesanti per questo file: togli qualche cartella o sticker, o salvali tutti dalla pagina Sticker</string>
     <string name="backup_stickers_no_folder">Senza cartella</string>
     <string name="backup_part_size">%1$s (%2$s)</string>
     <string name="backup_size">In tutto circa %s</string>
@@ -1081,6 +1081,9 @@
     <string name="import_all_new">tutto nuovo</string>
     <string name="import_same">come adesso</string>
     <string name="import_broken">non si riescono a leggere</string>
+    <string name="export_what">Cosa esportare</string>
+    <string name="export_choose">Scegli</string>
+    <string name="export_choose_desc">Scegli cosa va con: %1$s</string>
     <string name="import_see">Vedi</string>
     <string name="import_see_desc">Vedi cosa arriva con: %1$s</string>
     <string name="import_from_to">Da %1$s a %2$s</string>

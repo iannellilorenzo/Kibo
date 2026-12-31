@@ -45,6 +45,7 @@ internal class BackupItem(
 /** The settings file: written by one phone, read by another. */
 object SettingsBackup {
     private const val FORMAT = "kibo-settings"
+    private const val LEFT_OUT = "leftOut"
 
     /** What a file may have, each with its name and its [key] there. All but the settings are added to what is already here. */
     enum class Part(val title: Int, val key: String) {
@@ -81,16 +82,22 @@ object SettingsBackup {
 
     /**
      * Every setting the user changed, as JSON; untouched ones keep following future defaults.
-     * The other parts ride along only when asked for, of the pinned clips those the user chose.
+     * The other parts ride along only when asked for, of the pinned clips those the user chose. What is [leftOut] of each
+     * does not: a setting by its key, anything else by its [BackupItem.id] among [itemsHere].
      */
-    fun export(context: Context, also: Set<Part>): String {
+    fun export(context: Context, also: Set<Part>, leftOut: Map<Part, Set<String>> = emptyMap()): String {
         val root = JSONObject().put("format", FORMAT).put("version", 2)
-        for (part in Part.entries) if (part == Part.SETTINGS || part in also) root.putOpt(part.key, contentOf(context, part))
+        for (part in Part.entries) if (part == Part.SETTINGS || part in also) root.putOpt(part.key, contentOf(context, part, leftOut[part].orEmpty()))
+        // Or else they would be put back to how Kibo came, as any other the file is without. With none of them wanted, no other is either.
+        leftOut[Part.SETTINGS]?.takeIf { it.isNotEmpty() }?.let { out ->
+            val isAll = out.containsAll(changedHere(context).keys)
+            root.put(LEFT_OUT, JSONArray(if (isAll) KiboPrefs.portableSettings().keys else out))
+        }
         return root.toString(2)
     }
 
-    /** How many characters [part] takes in a file, 0 if there is nothing of it. Not for the main thread. */
-    fun sizeOf(context: Context, part: Part): Int = sizeOf(contentOf(context, part))
+    /** How many characters [part] takes in a file without what is [leftOut], 0 if there is nothing of it. Not for the main thread. */
+    fun sizeOf(context: Context, part: Part, leftOut: Set<String> = emptySet()): Int = sizeOf(contentOf(context, part, leftOut))
 
     private fun sizeOf(content: Any?): Int = when (content) {
         is JSONObject -> if (content.length() == 0) 0 else content.toString(2).length
@@ -98,15 +105,18 @@ object SettingsBackup {
         else -> 0
     }
 
-    private fun contentOf(context: Context, part: Part): Any? = when (part) {
-        Part.SETTINGS -> settings(context)
-        Part.PERSONAL_WORDS -> personalWords(context)
-        Part.DICTIONARIES -> dictionaries(context)
-        Part.LEARNED -> stored(context, LearnedVocabulary.storedIn)
-        Part.CLIPS -> ClipBackup.export(context)
-        Part.PICTURES -> PicturesBackup.export(context)
-        Part.FONTS -> FontsBackup.export(context)
-        Part.STICKERS -> StickersBackup.export(context)
+    private fun contentOf(context: Context, part: Part, leftOut: Set<String>): Any? {
+        val content = when (part) {
+            Part.SETTINGS -> settings(context)
+            Part.PERSONAL_WORDS -> personalWords(context)
+            Part.DICTIONARIES -> dictionaries(context)
+            Part.LEARNED -> stored(context, LearnedVocabulary.storedIn)
+            Part.CLIPS -> ClipBackup.export(context)
+            Part.PICTURES -> PicturesBackup.export(context)
+            Part.FONTS -> FontsBackup.export(context, leftOut)
+            Part.STICKERS -> StickersBackup.export(context, leftOut)
+        }
+        return without(part, content, leftOut)
     }
 
     private fun settings(context: Context): JSONObject {
@@ -157,7 +167,7 @@ object SettingsBackup {
         isPicture: (ByteArray) -> Boolean = PicturesBackup::isPicture
     ): Result? {
         val root = parseRoot(json)?.also { leaveOut(context, it, leftOut) } ?: return null
-        val parsed = if (Part.SETTINGS in parts) parseValues(root.getJSONObject(Part.SETTINGS.key)) else emptyMap()
+        val parsed = if (Part.SETTINGS in parts) parseValues(root) else emptyMap()
         val themes = if (OwnThemes.KEY in parsed) parsed[OwnThemes.KEY] as? String else OwnThemes.stored(context)
         // Before the settings, which have the keyboard look for them.
         val pictures = root.optJSONObject(Part.PICTURES.key)?.takeIf { Part.PICTURES in parts }
@@ -194,7 +204,7 @@ object SettingsBackup {
     /** What a file from [export] has, or null if it is not one. */
     fun contentsOf(context: Context, json: String): Contents? {
         val root = parseRoot(json) ?: return null
-        val settings = parseValues(root.getJSONObject(Part.SETTINGS.key))
+        val settings = parseValues(root)
         val words = parsePersonalWords(root)
         val dictionaries = root.optJSONArray(Part.DICTIONARIES.key) ?: JSONArray()
         val learned = parseLearned(root)
@@ -242,10 +252,20 @@ object SettingsBackup {
     /** The settings of a file from [export] that are not as here, with what each would be: null for how Kibo came. Not for the main thread. */
     fun changesIn(context: Context, json: String): Map<String, Any?> = parseSettings(json)?.let { changesTo(context, it) }.orEmpty()
 
+    /** The settings that are not as Kibo came, with what each is. */
+    internal fun changedHere(context: Context): Map<String, Any?> {
+        val defaults = defaults()
+        val portable = KiboPrefs.portableSettings()
+        return KiboPrefs.prefs(context).all.filter { (key, value) -> key in portable && value != defaults[key] }
+    }
+
+    private fun defaults(): Map<String, Any?> =
+        KiboPrefs.areas.flatMap { it.settings }.associate { it.key to it.default } + SettingsGroup.lockKeys.associateWith { false }
+
     private fun changesTo(context: Context, settings: Map<String, Any?>): Map<String, Any?> {
         val stored = KiboPrefs.prefs(context).all
         // One put back by hand is stored as it came.
-        val defaults = KiboPrefs.areas.flatMap { it.settings }.associate { it.key to it.default } + SettingsGroup.lockKeys.associateWith { false }
+        val defaults = defaults()
         // Two of them may be one icon.
         fun meaning(key: String, value: Any?) =
             if (key == ScreenSettings.KEY_APP_ICON) AppIcon.entries.find { it.alias == value }?.offered else value ?: defaults[key]
@@ -262,14 +282,29 @@ object SettingsBackup {
     private fun newLearned(context: Context, root: JSONObject): Set<String> =
         LearnedVocabulary.wordsIn(parseLearned(root)) - LearnedWords.words(context).keys
 
+    private fun itemOf(word: PersonalWord) =
+        BackupItem(PersonalWords.idOf(word), if (word.shortcut.isEmpty()) word.word else "${word.word}  ·  ${word.shortcut}")
+
+    /**
+     * What a new file could have of [part], but for the stickers in the folders [without]; of the settings see [changedHere],
+     * and the clips are chosen for good. Not for the main thread.
+     */
+    internal fun itemsHere(context: Context, part: Part, without: Set<Int> = emptySet()): List<BackupItem> = when (part) {
+        Part.SETTINGS, Part.CLIPS -> emptyList()
+        Part.PERSONAL_WORDS -> PersonalWords.list(context).map(::itemOf)
+        Part.DICTIONARIES -> ImportedDictionaries.list(context).map { BackupItem(it.displayName, it.displayName) }
+        Part.LEARNED -> LearnedWords.words(context).keys.sorted().map { BackupItem(it, it) }
+        Part.PICTURES -> PicturesBackup.itemsHere(context)
+        Part.FONTS -> FontsBackup.itemsHere(context)
+        Part.STICKERS -> StickersBackup.itemsHere(context, without)
+    }
+
     /** What the [part] of a file from [export] has that is not here yet; of the settings see [changesIn]. Not for the main thread. */
     internal fun newIn(context: Context, json: String, part: Part): List<BackupItem> {
         val root = parseRoot(json) ?: return emptyList()
         return when (part) {
             Part.SETTINGS -> emptyList()
-            Part.PERSONAL_WORDS -> PersonalWords.newOf(parsePersonalWords(root), PersonalWords.list(context)).map {
-                BackupItem(PersonalWords.idOf(it), if (it.shortcut.isEmpty()) it.word else "${it.word}  ·  ${it.shortcut}")
-            }
+            Part.PERSONAL_WORDS -> PersonalWords.newOf(parsePersonalWords(root), PersonalWords.list(context)).map(::itemOf)
             Part.DICTIONARIES -> newDictionaries(context, root).map { BackupItem(it, it) }
             Part.LEARNED -> newLearned(context, root).sorted().map { BackupItem(it, it) }
             Part.CLIPS -> root.optJSONObject(part.key)?.let { ClipBackup.newOf(context, it) }.orEmpty()
@@ -290,25 +325,39 @@ object SettingsBackup {
 
     /** Takes what is [leftOut] away from the file in [root], but for the stickers. A setting left out is as it is here. */
     private fun leaveOut(context: Context, root: JSONObject, leftOut: Map<Part, Set<String>>) {
-        for ((part, ids) in leftOut) if (ids.isNotEmpty()) when (part) {
+        for ((part, ids) in leftOut) when (part) {
             Part.SETTINGS -> {
                 val values = root.getJSONObject(part.key)
                 val stored = KiboPrefs.prefs(context).all
                 // Putting null takes it away: it had never been changed here.
                 for (key in ids) values.put(key, stored[key])
             }
-            Part.PERSONAL_WORDS -> root.put(part.key, JSONArray(objects(root, part).filter { personalWord(it)?.let(PersonalWords::idOf) !in ids }))
-            Part.DICTIONARIES -> root.put(part.key, JSONArray(objects(root, part).filter { it.optString("name") !in ids }))
-            Part.LEARNED -> root.put(part.key, JSONObject(LearnedWords.without(parseLearned(root), ids)))
-            Part.CLIPS -> root.optJSONObject(part.key)?.let { root.put(part.key, ClipBackup.without(it, ids)) }
-            Part.PICTURES -> root.optJSONObject(part.key)?.let { root.put(part.key, PicturesBackup.without(it, ids)) }
-            Part.FONTS -> root.put(part.key, JSONArray(objects(root, part).filter { FontsBackup.idOf(it) !in ids }))
             Part.STICKERS -> {}
+            else -> root.put(part.key, without(part, root.opt(part.key), ids))
         }
     }
 
-    private fun objects(root: JSONObject, part: Part): List<JSONObject> =
-        root.optJSONArray(part.key)?.let { array -> (0 until array.length()).mapNotNull(array::optJSONObject) }.orEmpty()
+    /** The [content] of a [part] without the things known by these [ids], but for the stickers; null if nothing is left. */
+    private fun without(part: Part, content: Any?, ids: Set<String>): Any? {
+        if (ids.isEmpty() || content == null) return content
+        fun listWithout(idOf: (JSONObject) -> String?) = JSONArray(objects(content as? JSONArray).filter { idOf(it) !in ids }).takeIf { it.length() > 0 }
+        return when (part) {
+            Part.SETTINGS -> (content as JSONObject).apply { ids.forEach(::remove) }
+            Part.PERSONAL_WORDS -> listWithout { saved -> personalWord(saved)?.let(PersonalWords::idOf) }
+            Part.DICTIONARIES -> listWithout { it.optString("name") }
+            // Without any of its words, what was removed or held is not wanted either.
+            Part.LEARNED -> LearnedWords.without(learnedIn(content as? JSONObject), ids)
+                .takeIf { LearnedVocabulary.wordsIn(it).isNotEmpty() }?.let(::JSONObject)
+            Part.CLIPS -> (content as? JSONObject)?.let { ClipBackup.without(it, ids) }
+            Part.PICTURES -> (content as? JSONObject)?.let { PicturesBackup.without(it, ids) }
+            Part.FONTS -> listWithout(FontsBackup::idOf)
+            Part.STICKERS -> content
+        }
+    }
+
+    private fun objects(root: JSONObject, part: Part): List<JSONObject> = objects(root.optJSONArray(part.key))
+
+    private fun objects(array: JSONArray?): List<JSONObject> = array?.run { (0 until length()).mapNotNull(::optJSONObject) }.orEmpty()
 
     private fun parseRoot(json: String): JSONObject? {
         val root = try {
@@ -321,14 +370,17 @@ object SettingsBackup {
 
     /**
      * What [import] would write: a value per setting in the file, null for each one it leaves out
-     * (reset), and no entry for a wrongly typed value, which keeps the current one.
+     * (reset), and no entry for one the user left out or of the wrong type, which keep the current one.
      */
     internal fun parseSettings(json: String): Map<String, Any?>? =
-        parseRoot(json)?.let { parseValues(it.getJSONObject(Part.SETTINGS.key)) }
+        parseRoot(json)?.let(::parseValues)
 
-    private fun parseValues(values: JSONObject): Map<String, Any?> {
+    private fun parseValues(root: JSONObject): Map<String, Any?> {
+        val values = root.getJSONObject(Part.SETTINGS.key)
+        val leftOut = root.optJSONArray(LEFT_OUT)?.let { array -> (0 until array.length()).mapTo(HashSet()) { array.optString(it) } }.orEmpty()
         val parsed = HashMap<String, Any?>()
         for ((key, type) in KiboPrefs.portableSettings()) {
+            if (key in leftOut) continue
             val value = values.opt(key)
             if (value == null) {
                 parsed[key] = null
@@ -360,10 +412,10 @@ object SettingsBackup {
 
     internal fun parseLearned(json: String): Map<String, String> = parseRoot(json)?.let(::parseLearned).orEmpty()
 
-    private fun parseLearned(root: JSONObject): Map<String, String> {
-        val learned = root.optJSONObject(Part.LEARNED.key) ?: return emptyMap()
-        return LearnedVocabulary.storedIn.mapNotNull { key -> (learned.opt(key) as? String)?.let { key to it } }.toMap()
-    }
+    private fun parseLearned(root: JSONObject): Map<String, String> = learnedIn(root.optJSONObject(Part.LEARNED.key))
+
+    private fun learnedIn(saved: JSONObject?): Map<String, String> =
+        LearnedVocabulary.storedIn.mapNotNull { key -> (saved?.opt(key) as? String)?.let { key to it } }.toMap()
 
     /**
      * A dictionary whose name is already here is skipped, so importing twice adds nothing. Two of the

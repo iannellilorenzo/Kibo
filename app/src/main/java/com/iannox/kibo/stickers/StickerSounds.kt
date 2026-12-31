@@ -86,26 +86,45 @@ internal object StickerSounds {
         }
     }
 
-    /** Gives a new [sticker], which looks as [moving], what [read] finds. Whether it now has its sound, or there was none. */
-    fun give(context: Context, sticker: File, moving: MovingPicture, stepMs: Int, fit: SoundFit = SoundFit(), read: () -> StickerSound.Heard?): Boolean = orNull {
+    /**
+     * Gives a new [sticker], which looks as [moving], what [read] finds, and maybe what [own] does beneath it. Whether it
+     * now has its sound, or there was none.
+     */
+    fun give(
+        context: Context, sticker: File, moving: MovingPicture, stepMs: Int, fit: SoundFit = SoundFit(), own: () -> StickerSound.Heard? = { null },
+        read: () -> StickerSound.Heard?
+    ): Boolean = orNull {
         // Without its sound it is a sticker all the same, even if it was the memory to end.
-        read()?.let { sound -> put(context, sticker) { StickerSound.writeVideo(it, moving, sound, fit, stepMs) } }
+        read()?.let { sound ->
+            val under = if (fit.ownPct > 0) orNull(own) else null
+            put(context, sticker) { StickerSound.writeVideo(it, moving, sound, fit, stepMs, under) }
+        }
         true
     } ?: false
 
-    /** A [sticker] made of another one of the user's, which lasted [durationMs], goes on with the [sound] of that. */
-    fun carryOver(context: Context, sound: Sound?, clip: StickerClip, sticker: File, durationMs: Int): Boolean {
+    /**
+     * A [sticker] made of another one of the user's, which lasted [durationMs], goes on with the [sound] of that. One added
+     * goes over what [own] finds.
+     */
+    fun carryOver(
+        context: Context, sound: Sound?, clip: StickerClip, sticker: File, durationMs: Int, own: () -> StickerSound.Heard? = { null }
+    ): Boolean {
         val file = sound?.file?.takeIf { clip.withSound } ?: return true
-        return give(context, sticker, MovingPicture.open(sticker.readBytes()), clip.stepMs, sound.fit) {
-            if (sound.isAdded) return@give readWhole(context, file)
-            val uri = Uri.fromFile(file)
-            val soundMs = durationMs(context, uri, "audio/")
-            // One added later may be longer than what moves, which goes on under it: that is not cut.
-            val isItsOwn = durationMs > 0 && soundMs <= durationMs + 2 * StickerClip.STEP_MS
-            val from = if (isItsOwn) clip.fromMs else 0
-            val length = if (isItsOwn) clip.sourceLengthMs(clip.count(durationMs.toLong())) else minOf(soundMs, clip.sourceLasting(StickerSound.MAX_MS))
-            context.openMedia(uri).use { StickerSound.read(it, from, length, clip) }
+        val fit = if (sound.isAdded) sound.fit else SoundFit(tune = clip.tune)
+        return give(context, sticker, MovingPicture.open(sticker.readBytes()), clip.stepMs, fit, own) {
+            if (sound.isAdded) readWhole(context, file) else readOwn(context, file, clip, durationMs)
         }
+    }
+
+    /** The part [clip] takes of the sound in [file], which goes with what lasts [durationMs]. */
+    fun readOwn(context: Context, file: File, clip: StickerClip, durationMs: Int): StickerSound.Heard? {
+        val uri = Uri.fromFile(file)
+        val soundMs = durationMs(context, uri, "audio/")
+        // One added later may be longer than what moves, which goes on under it: that is not cut.
+        val isItsOwn = durationMs > 0 && soundMs <= durationMs + 2 * StickerClip.STEP_MS
+        val from = if (isItsOwn) clip.fromMs else 0
+        val length = if (isItsOwn) clip.sourceLengthMs(clip.count(durationMs.toLong())) else minOf(soundMs, clip.sourceLasting(StickerSound.MAX_MS))
+        return context.openMedia(uri).use { StickerSound.read(it, from, length, clip) }
     }
 
     /** The sounds of the pictures of [collage], each in its turn. False if one can not be read. */

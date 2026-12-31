@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import com.iannox.kibo.stickers.SoundTune
 import com.iannox.kibo.stickers.StickerProjects
 import java.io.File
 
@@ -22,8 +23,8 @@ internal class AddedSoundPlayer(
 
     private val sound: StickerProjects.Sound? get() = draft.added?.takeIf { draft.clip.withSound }
 
-    /** What is heard changes with these. */
-    private val asked get() = sound?.let { Triple(it, draft.clip, draft.lastsMs) }
+    /** It starts over with these: how loud it is changes as it plays. */
+    private val asked get() = sound?.let { listOf(it.file, it.fit.cutsLonger, it.fit.repeatsShorter, draft.clip.copy(tune = SoundTune()), draft.lastsMs) }
 
     /** From the start. False if there is nothing to hear. */
     fun play(): Boolean {
@@ -37,6 +38,11 @@ internal class AddedSoundPlayer(
         val player = player ?: ClipPlayer(context, Uri.fromFile(file)).also { player = it }
         val pictureMs = draft.lastsMs ?: 0
         val lastsMs = sound.fit.lastsMs(pictureMs, sound.lengthMs, draft.clip.stepMs)
+        val heardMs = sound.fit.heardMs(sound.lengthMs, lastsMs)
+        player.loudness = { playedMs ->
+            val ms = player.laps * sound.lengthMs + playedMs
+            (this.sound ?: sound).fit.tune.gainAt(ms.toFloat(), (heardMs - ms).toFloat())
+        }
         fun round() {
             restartPicture()
             player.play(repeats = sound.fit.repeatsShorter && sound.lengthMs < pictureMs)

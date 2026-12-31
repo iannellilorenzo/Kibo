@@ -1,5 +1,7 @@
 package com.iannox.kibo.stickers.design
 
+import com.iannox.kibo.stickers.SoundTune
+
 /** Which part of something that moves a sticker is made of, and how it goes. */
 internal data class StickerClip(
     val fromMs: Int = 0,
@@ -7,7 +9,9 @@ internal data class StickerClip(
     val withSound: Boolean = true,
     val speedPct: Int = 100,
     val order: Order = Order.FORWARD,
-    val stepMs: Int = STEP_MS
+    val stepMs: Int = STEP_MS,
+    /** Of the sound it has by itself. */
+    val tune: SoundTune = SoundTune()
 ) {
     enum class Order { FORWARD, BACKWARD, BOTH_WAYS }
 

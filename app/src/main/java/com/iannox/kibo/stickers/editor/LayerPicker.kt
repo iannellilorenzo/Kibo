@@ -3,7 +3,6 @@ package com.iannox.kibo.stickers.editor
 import android.app.Activity
 import android.app.AlertDialog
 import android.net.Uri
-import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.emoji.askEmoji
@@ -12,7 +11,7 @@ import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.stickers.design.StickerLayer
 import com.iannox.kibo.stickers.design.StickerPhoto
-import com.iannox.kibo.stickers.stickerTiles
+import com.iannox.kibo.stickers.stickerGrid
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.inBackground
@@ -69,18 +68,12 @@ internal class LayerPicker(
 
     private fun askSticker(onPick: (String) -> Unit): Unit = with(activity) {
         lateinit var dialog: AlertDialog
-        val tiles = stickerTiles { name ->
-            onPick(name)
-            dialog.dismiss()
-        }
-        if (tiles.isEmpty()) return Toast.makeText(this, getString(R.string.layer_no_stickers), Toast.LENGTH_LONG).show()
+        if (Stickers.files(this).isEmpty()) return Toast.makeText(this, getString(R.string.layer_no_stickers), Toast.LENGTH_LONG).show()
         dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.layer_pick_sticker))
-            .setView(ScrollView(this).apply {
-                addView(column {
-                    setPadding(dp(20), dp(8), dp(20), 0)
-                    tiles.forEach(::addView)
-                })
+            .setView(stickerGrid(header = column { setPadding(0, dp(8), 0, 0) }) { name ->
+                onPick(name)
+                dialog.dismiss()
             })
             .setNegativeButton(getString(R.string.cancel), null)
             .showStyled()

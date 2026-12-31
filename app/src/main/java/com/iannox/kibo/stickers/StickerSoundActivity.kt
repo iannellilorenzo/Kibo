@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.MovingPicture
@@ -37,7 +36,8 @@ class StickerSoundActivity : Activity() {
     private var listen: ListenButton? = null
     private val picker = SoundPicker(
         this, onGivenUp = ::finish,
-        use = { sound -> sticker?.let { StickerSounds.set(this, it, sound.file!!, sound.fit) { !isFinishing } } ?: true }
+        use = { sound -> sticker?.let { StickerSounds.set(this, it, sound.file!!, sound.fit) { !isFinishing } } ?: true },
+        asksTune = true
     ) { sound ->
         if (sticker == null) startMaking(sound.file!!.name)
         else if (isFromAnother) Toast.makeText(this, getString(R.string.sound_given), Toast.LENGTH_SHORT).show()
@@ -134,16 +134,13 @@ class StickerSoundActivity : Activity() {
         })
     }
 
-    private fun askWhoseSound(sound: Uri) = ask(R.string.sound_for, ScrollView(this).apply {
-        addView(column {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(accentPill(getString(R.string.sound_new_sticker)) {
-                close()
-                picker.askPart(sound)
-            }, fullWidth().apply { bottomMargin = dp(12) })
-            stickerTiles { name -> give(sound, Stickers.file(context, name)) }.forEach(::addView)
-        })
-    })
+    private fun askWhoseSound(sound: Uri) = ask(R.string.sound_for, stickerGrid(header = column {
+        setPadding(dp(3), dp(8), dp(3), 0)
+        addView(accentPill(getString(R.string.sound_new_sticker)) {
+            close()
+            picker.askPart(sound)
+        }, fullWidth().apply { bottomMargin = dp(9) })
+    }) { name -> give(sound, Stickers.file(this, name)) })
 
     private fun give(sound: Uri, sticker: File) {
         close()

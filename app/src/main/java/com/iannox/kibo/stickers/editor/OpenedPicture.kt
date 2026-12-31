@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import com.iannox.kibo.media.durationMs
+import com.iannox.kibo.stickers.SoundTune
 import com.iannox.kibo.stickers.StickerProjects
 import com.iannox.kibo.stickers.StickerSounds
 import com.iannox.kibo.stickers.Stickers
@@ -27,12 +28,15 @@ internal class OpenedPicture private constructor(
     private val design: StickerDesign?,
     private val clip: StickerClip?,
     /** Null while nothing tells. */
-    private val isHeard: Boolean?
+    private val isHeard: Boolean?,
+    /** Of what a still one sounds like; the others have it in the [clip]. */
+    private val tune: SoundTune?
 ) {
     val isRead get() = videoMs > 0 || collage != null || still != null
 
     fun putIn(draft: StickerDraft) {
         draft.sourceSound = hasSound
+        draft.isSoundOfVideo = hasSound && videoMs > 0
         // One may have been given to it while this was read.
         if (sound != null) draft.added = sound
         draft.collage = collage
@@ -48,6 +52,7 @@ internal class OpenedPicture private constructor(
             clip?.let(draft::moveStill)
         }
         if (isHeard != null) draft.clip = draft.clip.copy(withSound = isHeard)
+        if (clip == null && tune != null) draft.clip = draft.clip.copy(tune = tune)
     }
 
     companion object {
@@ -80,7 +85,8 @@ internal class OpenedPicture private constructor(
                     // Given to the sticker once it was made, which its project does not tell.
                     sound != null && from.edited?.let { StickerSounds.of(Stickers.file(context, it)).exists() } == true -> true
                     else -> project?.clip?.withSound
-                }
+                },
+                tune = if (from.draft != null) from.draft.tune else before?.takeIf { !it.isAdded }?.fit?.tune
             )
         }
     }

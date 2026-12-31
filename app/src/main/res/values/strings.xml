@@ -804,6 +804,16 @@
     <string name="sound_cut">Cut the sound</string>
     <string name="sound_once">Hear it once</string>
     <string name="sound_again">Repeat it</string>
+    <string name="sound_tune">Volume and fades</string>
+    <string name="sound_volume">Volume</string>
+    <string name="sound_volume_desc">How loud it is in the sticker</string>
+    <string name="sound_fade_in">Fades in</string>
+    <string name="sound_fade_in_desc">How long it takes to reach its volume</string>
+    <string name="sound_fade_out">Fades out</string>
+    <string name="sound_fade_out_desc">How long it takes to go away at the end</string>
+    <string name="sound_own">The original beneath</string>
+    <string name="sound_own_desc">How much the sound of the video is heard along with the one you added</string>
+    <string name="sound_no_fade">At once</string>
     <string name="sound_given">The sticker has its sound</string>
     <string name="sound_for">Which sticker is it for?</string>
     <string name="sound_new_sticker">New sticker</string>

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -16,8 +17,10 @@ import com.iannox.kibo.stickers.design.StickerClip
 import com.iannox.kibo.ui.HeldValue
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.slider
 import java.io.IOException
+import kotlin.math.log10
 
 /** Plays a part of a video or of a sound over and over, as the sticker made of it will. */
 internal class ClipPlayer(context: Context, source: Uri, private val onSize: (Int, Int) -> Unit = { _, _ -> }) {
@@ -35,6 +38,15 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     /** How much of the part it has played, at its speed. */
     val playedMs get() = if (ready) (player.currentPosition - fromMs).coerceAtLeast(0) * 100 / speedPct else 0
     private var setSpeedPct = 100
+    /** Takes it over the loudest a player goes by itself. */
+    private var booster: LoudnessEnhancer? = null
+    private var canBoost = true
+    /** How loud it is [playedMs] into a round, 1 for as it is. */
+    var loudness: (playedMs: Int) -> Float = { 1f }
+        set(value) {
+            field = value
+            setVolume()
+        }
     private var repeats = true
 
     init {
@@ -62,9 +74,18 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
         if (!released) player.setSurface(surface)
     }
 
-    fun setSound(on: Boolean) {
-        val volume = if (on) 1f else 0f
-        if (!released) player.setVolume(volume, volume)
+    private fun setVolume() {
+        if (released) return
+        val wanted = loudness(playedMs)
+        val volume = minOf(wanted, 1f)
+        player.setVolume(volume, volume)
+        if (!canBoost || wanted <= 1f && booster == null) return
+        // Not every phone has it: there it is heard as loud as it goes.
+        canBoost = orNull {
+            val booster = booster ?: LoudnessEnhancer(player.audioSessionId).also { booster = it }
+            booster.setTargetGain((MILLIBELS * log10(maxOf(wanted, 1f))).toInt())
+            booster.enabled = true
+        } != null
     }
 
     fun play(fromMs: Int = 0, lengthMs: Int = Int.MAX_VALUE, speedPct: Int = 100, repeats: Boolean = true) {
@@ -92,12 +113,14 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
         clock.removeCallbacksAndMessages(null)
         ready = false
         released = true
+        booster?.release()
         player.release()
     }
 
     private fun restart() {
         clock.removeCallbacksAndMessages(null)
         player.seekTo(fromMs.toLong(), MediaPlayer.SEEK_CLOSEST)
+        setVolume()
         player.start()
         if (speedPct != setSpeedPct) {
             // Higher too, as the sticker will sound.
@@ -108,6 +131,7 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
     }
 
     private fun watch() {
+        setVolume()
         val played = player.currentPosition - fromMs
         if (!player.isPlaying || played >= lengthMs) {
             if (!repeats) return pause()
@@ -118,6 +142,8 @@ internal class ClipPlayer(context: Context, source: Uri, private val onSize: (In
 
     private companion object {
         const val LOOK_MS = 40L
+        /** Of ten times as loud, as what is heard goes. */
+        const val MILLIBELS = 2000
     }
 }
 

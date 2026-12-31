@@ -39,14 +39,38 @@ internal object StickerSound {
         val lengthMs get() = (samples.size / channels * 1000L / RATE).toInt()
     }
 
-    /** [picture] with [sound], both for as long as [fit] says. */
-    fun writeVideo(file: File, picture: MovingPicture, sound: Heard, fit: SoundFit, stepMs: Int = StickerClip.STEP_MS) {
+    /** What is still a sound, however loud it was made. */
+    fun limited(sample: Float) = sample.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
+
+    /** [over] with [under] beneath, [underPct] as loud as it is, which starts over every [everyMs] with what moves: 0 for never. */
+    internal fun mixed(over: Heard, under: Heard, underPct: Int, everyMs: Int): Heard {
+        val channels = maxOf(over.channels, under.channels)
+        val count = over.samples.size / over.channels
+        val own = under.samples.size / under.channels
+        val round = if (everyMs > 0) samplesIn(everyMs) else count
+        val result = ShortArray(count * channels)
+        for (i in 0 until count) {
+            val at = i % round
+            // Where it is cut to start over, it would click.
+            val gain = if (at >= own) 0f else underPct / 100f * minOf(1f, minOf(own - at, round - at) / FADE_SAMPLES)
+            for (channel in 0 until channels) {
+                val below = if (gain == 0f) 0f else under.samples[at * under.channels + channel % under.channels] * gain
+                result[i * channels + channel] = limited(over.samples[i * over.channels + channel % over.channels] + below)
+            }
+        }
+        return Heard(result, channels)
+    }
+
+    /** [picture] with [sound], both for as long as [fit] says, and what it sounds like by itself [under] it. */
+    fun writeVideo(file: File, picture: MovingPicture, sound: Heard, fit: SoundFit, stepMs: Int = StickerClip.STEP_MS, under: Heard? = null) {
         val movie = StickerMovie(picture)
         val lastsMs = fit.lastsMs(picture.durationMs, sound.lengthMs, stepMs)
+        val alone = Heard(fit.fill(sound, lastsMs), sound.channels)
+        val heard = if (under == null) alone else mixed(alone, under, fit.ownPct, picture.durationMs)
         writeMp4(
             file,
             encodeFrames(movie.width, movie.height, lastsMs / stepMs, stepMs) { movie.at(it * stepMs) },
-            encodeSamples(fit.fill(sound, lastsMs), sound.channels)
+            encodeSamples(heard.samples, heard.channels)
         )
     }
 

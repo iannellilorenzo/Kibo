@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.SoundPicker
+import com.iannox.kibo.stickers.SoundTune
 import com.iannox.kibo.stickers.StickerDrafts
 import com.iannox.kibo.stickers.StickerProject
 import com.iannox.kibo.stickers.StickerProjects
@@ -145,7 +146,7 @@ internal class MakerPage(
         val project = StickerProject(draft.finished(), draft.clip.takeIf { draft.motion != null }, source.project?.caption.orEmpty())
         val kept = StickerDrafts.Draft(
             project, lasting.folders.picked, lasting.words.text.toString(), source.edited, replaces = replaced != null,
-            draft.added, isSilent = !draft.clip.withSound
+            draft.added, isSilent = !draft.clip.withSound, tune = draft.clip.tune
         )
         val face = StickerTemplates.sample(project.design, picture)
         val collage = draft.collage
@@ -284,7 +285,7 @@ internal class MakerPage(
         pictures, lasting.folders.picked, draft.finished(), StickerWords.parse(lasting.words.text.toString()), tellIfDone = activity.intent.action != null || lasting.sound != null,
         clip = if (pictures.size > 1) draft.pace() else draft.clip.takeIf { draft.motion != null }, replaced = replaced, edited = source.edited, draft = lasting.draftId,
         // Many keep each its own, whatever the one on show has.
-        sound = draft.added, isSilent = !isOfMany && !draft.clip.withSound
+        sound = draft.added, isSilent = !isOfMany && !draft.clip.withSound, tune = if (isOfMany) SoundTune() else draft.clip.tune
     ) { done -> addButton.text = activity.getString(R.string.percent, (done * 100).toInt()) }
 
     private companion object {

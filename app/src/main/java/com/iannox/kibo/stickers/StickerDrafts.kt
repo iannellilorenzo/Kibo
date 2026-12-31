@@ -30,7 +30,9 @@ internal object StickerDrafts {
         val replaces: Boolean,
         /** The one added to it. */
         val sound: StickerProjects.Sound? = null,
-        val isSilent: Boolean = false
+        val isSilent: Boolean = false,
+        /** Of what it sounds like by itself. */
+        val tune: SoundTune = SoundTune()
     )
 
     fun folder(context: Context) = File(context.createDeviceProtectedStorageContext().filesDir, "sticker_drafts")
@@ -61,7 +63,7 @@ internal object StickerDrafts {
             File(unfinished, "$FACE${System.nanoTime()}.webp").writeBytes(Stickers.webp(face))
             val more = JSONObject().put("folder", draft.folder).put("words", draft.words).put("edited", draft.edited)
                 .put("replaces", draft.replaces).put("sticker", Stickers.own(context, picture)?.name)
-                .put("soundFit", draft.sound?.fit?.write().orEmpty()).put("isSilent", draft.isSilent)
+                .put("soundFit", draft.sound?.fit?.write().orEmpty()).put("isSilent", draft.isSilent).put("tune", draft.tune.write())
             File(unfinished, FILE).writeText(more.toString())
             // The picture it goes on with may be the one in there: by now it is in the new one too.
             kept.deleteRecursively()
@@ -95,7 +97,10 @@ internal object StickerDrafts {
             // One left before Kibo kept it here goes on with that of its sticker.
             before?.takeIf { it.file != null }
         }
-        Draft(project, more.getInt("folder"), more.getString("words"), edited, more.getBoolean("replaces") && edited != null, sound, more.optBoolean("isSilent", before != null && before.file == null)) to picture
+        Draft(
+            project, more.getInt("folder"), more.getString("words"), edited, more.getBoolean("replaces") && edited != null, sound,
+            more.optBoolean("isSilent", before != null && before.file == null), SoundTune.read(more.optString("tune"))
+        ) to picture
     }
 
     fun delete(context: Context, id: String) = File(folder(context), id).deleteRecursively()

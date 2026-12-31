@@ -1,6 +1,7 @@
 package com.iannox.kibo.stickers.editor
 
 import android.content.Context
+import com.iannox.kibo.stickers.SoundTune
 import com.iannox.kibo.stickers.StickerProject
 import com.iannox.kibo.stickers.StickerProjects
 import com.iannox.kibo.stickers.design.Collage
@@ -57,7 +58,13 @@ internal class StickerDraft(context: Context) {
     var sourceSound = false
     val hasOwnSound get() = collage?.heard?.isNotEmpty() ?: sourceSound
 
-    /** A sound of nothing in the sticker, which goes on under it in place of its own. */
+    /** Whether it is a video that has it: what is only beside a sticker gives way to one [added]. */
+    var isSoundOfVideo = false
+
+    /** Whether its own can be heard under the one [added]. */
+    val canMix get() = collage?.heard?.isNotEmpty() ?: isSoundOfVideo
+
+    /** A sound of nothing in the sticker, in place of its own or over it. */
     var added: StickerProjects.Sound? = null
         set(value) {
             field = value
@@ -180,12 +187,12 @@ internal class StickerDraft(context: Context) {
     /** Makes a sticker that moves of a still picture. */
     fun moveStill(clip: StickerClip = StickerClip(lengthMs = STILL_MS)) {
         motion = Motion(StickerClip.MAX_MS, showsOrder = true, isStill = true)
-        this.clip = clip.copy(withSound = this.clip.withSound)
+        this.clip = clip.copy(withSound = this.clip.withSound, tune = this.clip.tune.takeIf { it != SoundTune() } ?: clip.tune)
     }
 
     fun keepStill() {
         motion = null
-        clip = StickerClip(withSound = clip.withSound)
+        clip = StickerClip(withSound = clip.withSound, tune = clip.tune)
     }
 
     /** A still picture moves for as long as there is something to see move. */

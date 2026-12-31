@@ -19,7 +19,7 @@ import java.io.File
  * moves goes as [wanted] says, and becomes a GIF unless nothing about it changes: without it, only the start of a
  * video is taken, but all of a picture that moves. With it, a still picture becomes a GIF too.
  * [edited] is the user's sticker being made anew, whose [StickerProjects] it goes on with. It sounds like the picture,
- * or the sticker it is of, unless another sound is [added] or it [isSilent].
+ * or the sticker it is of, unless another sound is [added] or it [isSilent]; as loud as [tune] says if it goes without [wanted].
  */
 internal class StickerMaking(
     private val context: Context,
@@ -31,18 +31,21 @@ internal class StickerMaking(
     edited: String? = null,
     private val added: Sound? = null,
     isSilent: Boolean = false,
+    tune: SoundTune = SoundTune(),
     private val onProgress: (Float) -> Unit = {}
 ) {
     private val isVideo = Stickers.isVideo(context, picture)
-    private val clip = (wanted ?: StickerClip(lengthMs = if (isVideo) StickerClip.DEFAULT_MS else StickerClip.ALL_MS)).run { copy(withSound = withSound && !isSilent) }
+    private val clip = (wanted ?: StickerClip(lengthMs = if (isVideo) StickerClip.DEFAULT_MS else StickerClip.ALL_MS, tune = tune)).run { copy(withSound = withSound && !isSilent) }
     private val source = Stickers.own(context, picture)
     // One made of another sticker has its texts in the picture.
     private val captionBefore =
         if (source != null) StickerCaptions.of(context, source.name) else edited?.let { StickerProjects.read(context, it) }?.caption.orEmpty()
     // Nothing else would tell, the next time, that a still one is to be silent.
     private val sound = if (isSilent && wanted == null) null else added
-        ?: edited?.let { StickerProjects.sound(context, it) }?.takeIf { !it.isAdded }
-        ?: source?.let(StickerSounds::of)?.takeIf(File::exists)?.let { Sound(it, isAdded = false) }
+        ?: edited?.let { StickerProjects.sound(context, it) }?.takeIf { !it.isAdded }?.copy(fit = SoundFit(tune = clip.tune))
+        ?: source?.let(StickerSounds::of)?.takeIf(File::exists)?.let { Sound(it, isAdded = false, SoundFit(tune = clip.tune)) }
+    /** Whether what the picture sounds like by itself is heard. */
+    private val hearsOwn = clip.withSound && (sound == null || added != null && added.fit.ownPct > 0)
     private var project: File? = null
 
     /** False if it had a sound that could not be kept. Once only, and not for the main thread. */
@@ -56,13 +59,14 @@ internal class StickerMaking(
     private fun ofVideo(): Boolean {
         val length = clip.sourceLengthMs(clip.count(durationMs(context, picture, "video/").toLong()))
         // Already open: with the screen closed meanwhile, the right to read it is gone.
-        return (if (clip.withSound && sound == null) context.openMedia(picture) else null).use { track ->
+        return (if (hearsOwn) context.openMedia(picture) else null).use { track ->
             prepareProject(movesAs = null)
             val (frames, gif) =
                 MovingGif.of(context, picture, design, clip, Stickers.MOVING_SIDES_PX, Stickers.MAX_ANIMATED_BYTES, onProgress)
             val sticker = keep(Stickers.MOVING_GIF, gif)
-            if (track == null) StickerSounds.carryOver(context, sound, clip, sticker, 0)
-            else StickerSounds.give(context, sticker, MovingPicture.of(frames), frames.stepMs) { StickerSound.read(track, clip.fromMs, length, clip) }
+            fun own() = track?.let { StickerSound.read(it, clip.fromMs, length, clip) }
+            if (sound != null) StickerSounds.carryOver(context, sound, clip, sticker, 0, ::own)
+            else StickerSounds.give(context, sticker, MovingPicture.of(frames), frames.stepMs, SoundFit(tune = clip.tune), read = ::own)
         }
     }
 
@@ -72,13 +76,14 @@ internal class StickerMaking(
         prepareProject(movesAs = null, kept = added)
         val still = moving.still
         val sticker = if (wanted == null && still != null) keepStill(still) else keepMoving(moving)
-        if (added != null) return StickerSounds.carryOver(context, added, clip, sticker, moving.durationMs)
-        if (collage.heard.isEmpty()) return true
+        fun carryAdded(own: () -> StickerSound.Heard? = { null }) = StickerSounds.carryOver(context, added, clip, sticker, moving.durationMs, own)
+        if (collage.heard.isEmpty() || added != null && !hearsOwn) return carryAdded()
         val file = File.createTempFile("heard", null, context.cacheDir)
         return try {
             if (!collage.inTurn) file.writeBytes(collage.heard.first().sound!!)
-            else if (!StickerSounds.writeInTurn(context, collage, file)) return false
-            StickerSounds.carryOver(context, Sound(file, isAdded = false), clip, sticker, moving.durationMs)
+            else if (!StickerSounds.writeInTurn(context, collage, file)) return added != null && carryAdded()
+            if (added != null) carryAdded { StickerSounds.readOwn(context, file, clip, moving.durationMs) }
+            else StickerSounds.carryOver(context, Sound(file, isAdded = false), clip, sticker, moving.durationMs)
         } finally {
             file.delete()
         }

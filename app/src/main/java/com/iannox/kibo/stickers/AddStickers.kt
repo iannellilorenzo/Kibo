@@ -28,6 +28,8 @@ internal fun Activity.addStickersAndFinish(
     /** In place of what the picture sounds like. */
     sound: StickerProjects.Sound? = null,
     isSilent: Boolean = false,
+    /** Of what a still picture sounds like, as it has no [clip] to tell. */
+    tune: SoundTune = SoundTune(),
     /** Of the [StickerDrafts]: it is finished now. */
     draft: String? = null,
     onProgress: (Float) -> Unit = {}
@@ -38,7 +40,7 @@ internal fun Activity.addStickersAndFinish(
         fun tell(done: Float) = runOnUiThread { onProgress((i + done) / pictures.size) }
         val isAdded = orNull {
             val wanted = if (pictures.size == 1 || clip == null) clip else StickerClip.paced(Stickers.clipOf(this, picture), clip)
-            val complete = StickerMaking(this, picture, folder, design, words, wanted, edited, sound, isSilent, ::tell).make()
+            val complete = StickerMaking(this, picture, folder, design, words, wanted, edited, sound, isSilent, tune, ::tell).make()
             if (!complete) silenced = true
             tell(1f)
             true

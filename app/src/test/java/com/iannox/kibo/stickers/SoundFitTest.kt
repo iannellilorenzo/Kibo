@@ -70,6 +70,42 @@ class SoundFitTest {
         assertTrue(filled.last() < 10)
     }
 
+    private fun at(samples: ShortArray, ms: Int) = samples[StickerSound.samplesIn(ms)].toInt()
+
+    @Test
+    fun itComesAndGoesAsSlowlyAsAskedWhereItIsHeard() {
+        val tuned = SoundFit(tune = SoundTune(volumePct = 150, fadeInMs = 1_000, fadeOutMs = 2_000)).fill(sound(6_000), 10_000)
+        assertEquals(listOf(0, 750, 1_500, 750, 0), listOf(0, 500, 2_000, 5_000, 8_000).map { at(tuned, it) })
+        val again = repeat.copy(tune = SoundTune(fadeOutMs = 2_000)).fill(sound(3_000), 10_000)
+        assertEquals("only at the end of all of it", listOf(1_000, 500), listOf(4_000, 9_000).map { at(again, it) })
+    }
+
+    @Test
+    fun howeverLoudItIsStillASound() {
+        val loud = StickerSound.Heard(ShortArray(StickerSound.samplesIn(1_000)) { if (it % 2 == 0) 30_000 else -30_000 }, 1)
+        val filled = SoundFit(tune = SoundTune(volumePct = 200)).fill(loud, 1_000)
+        assertEquals(listOf(Short.MAX_VALUE, Short.MIN_VALUE), filled.slice(100..101))
+        assertEquals(Short.MAX_VALUE, StickerSound.mixed(loud, loud, 100, 0).samples[2_000])
+    }
+
+    @Test
+    fun whatIsBeneathStartsOverWithThePictures() {
+        val under = StickerSound.Heard(ShortArray(StickerSound.samplesIn(2_000) * 2) { if (it % 2 == 0) 400 else 800 }, 2)
+        val mixed = StickerSound.mixed(sound(10_000), under, 50, everyMs = 4_000)
+        assertEquals(2, mixed.channels)
+        fun heard(ms: Int) = StickerSound.samplesIn(ms).let { mixed.samples[it * 2].toInt() to mixed.samples[it * 2 + 1].toInt() }
+        assertEquals(listOf(1_200 to 1_400, 1_000 to 1_000, 1_200 to 1_400, 1_000 to 1_000), listOf(1_000, 3_000, 5_000, 7_000).map(::heard))
+        assertEquals(10_000, mixed.lengthMs)
+    }
+
+    @Test
+    fun aTuneIsReadAsItWasWrittenAndNeverOutOfItsLimits() {
+        val fit = SoundFit(cutsLonger = true, tune = SoundTune(140, 300, 1_200), ownPct = 35)
+        assertEquals(fit, SoundFit.read(fit.write()))
+        assertEquals("", SoundTune().write())
+        assertEquals(SoundFit(tune = SoundTune(200, 0, SoundTune.MAX_FADE_MS), ownPct = 100), SoundFit.read("volume=9000 in=-5 out=99999 own=400 later=1"))
+    }
+
     @Test
     fun theChoiceIsReadAsItWasWritten() {
         for (fit in listOf(SoundFit(), cut, repeat, SoundFit(cutsLonger = true, repeatsShorter = true))) assertEquals(fit, SoundFit.read(fit.write()))

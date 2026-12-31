@@ -803,6 +803,16 @@
     <string name="sound_cut">Taglia l\'audio</string>
     <string name="sound_once">Sentilo una volta</string>
     <string name="sound_again">Ripetilo</string>
+    <string name="sound_tune">Volume e dissolvenze</string>
+    <string name="sound_volume">Volume</string>
+    <string name="sound_volume_desc">Quanto si sente nello sticker</string>
+    <string name="sound_fade_in">Entra piano</string>
+    <string name="sound_fade_in_desc">Quanto ci mette ad arrivare al suo volume</string>
+    <string name="sound_fade_out">Esce piano</string>
+    <string name="sound_fade_out_desc">Quanto ci mette a sparire alla fine</string>
+    <string name="sound_own">L\'originale sotto</string>
+    <string name="sound_own_desc">Quanto si sente l\'audio del video insieme a quello aggiunto</string>
+    <string name="sound_no_fade">Subito</string>
     <string name="sound_given">Lo sticker ha il suo audio</string>
     <string name="sound_for">Per quale sticker?</string>
     <string name="sound_new_sticker">Nuovo sticker</string>

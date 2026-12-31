@@ -35,7 +35,7 @@ internal fun Activity.askClip(
     }
     val preview = VideoFrames(this, video) {}
     fun play() = draft.clip.let { preview.player.play(it.fromMs, it.sourceLengthMs(it.count(durationMs.toLong())), it.speedPct) }
-    preview.player.setSound(false)
+    preview.player.loudness = { 0f }
     draft.onChange = ::play
     play()
     AlertDialog.Builder(this)

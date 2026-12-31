@@ -9,11 +9,14 @@ import android.widget.ImageView
 import java.io.File
 import java.util.concurrent.Executors
 
-/**
- * Small copies of the images in [folder], up to [kept] of them, read off the main thread and kept while the keyboard lives.
- * Of tall ones only the middle, if the views they are for are [wide][forWideViews] and crop them anyway.
- */
-internal class Thumbnails(private val folder: File, kept: Int, private val forWideViews: Boolean = false) {
+/** Small copies of images, each as [decode] makes it of its name, up to [kept] of them, read off the main thread and kept while this lives. */
+internal class Thumbnails private constructor(private val decode: (String) -> Bitmap?, kept: Int) {
+    /** Of the files in [folder]. Of tall ones only the middle, if the views they are for are [wide][forWideViews] and crop them anyway. */
+    constructor(folder: File, kept: Int, forWideViews: Boolean = false) : this({ small(File(folder, it), forWideViews) }, kept)
+
+    /** Of what [read] gives, small enough to be in the memory whole. */
+    constructor(kept: Int, read: (String) -> ByteArray?) : this({ name -> orNull { read(name)?.let(::small) } }, kept)
+
     private val mainThread = Handler(Looper.getMainLooper())
     private val cache = LruCache<String, Bitmap>(kept)
 
@@ -40,25 +43,36 @@ internal class Thumbnails(private val folder: File, kept: Int, private val forWi
         view.tag = null
     }
 
-    private fun decode(fileName: String): Bitmap? {
-        val file = File(folder, fileName)
-        if (!file.exists()) return null
-        return orNull {
-            // A huge picture may be too much for the memory.
-            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, size)
-            var sample = 1
-            // By its height, joined screenshots would have next to no width left.
-            val isTall = forWideViews && size.outHeight > size.outWidth
-            while (size.outWidth / sample > MAX_SIDE_PX || !isTall && size.outHeight / sample > MAX_SIDE_PX) sample *= 2
-            val whole = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-            if (whole == null || !isTall || whole.height <= whole.width) return whole
-            Bitmap.createBitmap(whole, 0, (whole.height - whole.width) / 2, whole.width, whole.width).also { whole.recycle() }
-        }
-    }
-
     private companion object {
         const val MAX_SIDE_PX = 480
+
+        fun small(file: File, forWideViews: Boolean): Bitmap? {
+            if (!file.exists()) return null
+            return orNull {
+                // A huge picture may be too much for the memory.
+                val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, size)
+                // By its height, joined screenshots would have next to no width left.
+                val isTall = forWideViews && size.outHeight > size.outWidth
+                val whole = BitmapFactory.decodeFile(file.absolutePath, size.reduced(isTall))
+                if (whole == null || !isTall || whole.height <= whole.width) return whole
+                Bitmap.createBitmap(whole, 0, (whole.height - whole.width) / 2, whole.width, whole.width).also { whole.recycle() }
+            }
+        }
+
+        fun small(picture: ByteArray): Bitmap? {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(picture, 0, picture.size, size)
+            return BitmapFactory.decodeByteArray(picture, 0, picture.size, size.reduced(isTall = false))
+        }
+
+        /** To read a picture of this size no larger than it takes. */
+        private fun BitmapFactory.Options.reduced(isTall: Boolean): BitmapFactory.Options {
+            var sample = 1
+            while (outWidth / sample > MAX_SIDE_PX || !isTall && outHeight / sample > MAX_SIDE_PX) sample *= 2
+            return BitmapFactory.Options().apply { inSampleSize = sample }
+        }
+
         val decoder = Executors.newSingleThreadExecutor { r ->
             Thread(r, "kibo-thumbnails").apply { isDaemon = true }
         }

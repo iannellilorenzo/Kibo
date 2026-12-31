@@ -153,10 +153,12 @@ internal class StickerProject(
         private fun write(clip: StickerClip) = JSONObject()
             .put("fromMs", clip.fromMs).put("lengthMs", clip.lengthMs).put("withSound", clip.withSound)
             .put("speedPct", clip.speedPct).put("order", clip.order.name).put("stepMs", clip.stepMs)
+            .put("tune", clip.tune.write().ifEmpty { null })
 
         private fun readClip(of: JSONObject) = StickerClip(
             of.getInt("fromMs"), of.getInt("lengthMs"), of.getBoolean("withSound"),
-            of.getInt("speedPct"), StickerClip.Order.valueOf(of.getString("order")), of.getInt("stepMs")
+            of.getInt("speedPct"), StickerClip.Order.valueOf(of.getString("order")), of.getInt("stepMs"),
+            SoundTune.read(of.optString("tune"))
         )
 
         private fun write(layer: StickerLayer, picture: String) = JSONObject()
@@ -304,6 +306,7 @@ internal object StickerProjects {
     private const val SOUND = "sound.mp4"
     /** Its presence tells that the user gave the sticker another sound, or none. In it is the [SoundFit]: nothing, until there was one. */
     private const val SOUND_CHANGED = "sound_changed"
+    private const val SOUND_TUNE = "sound_tune"
     // About half a minute, as phones record them: longer ones would soon fill the phone.
     private const val MAX_SOURCE_BYTES = 64L * 1024 * 1024
     private const val SOURCE_PX = 2048
@@ -313,7 +316,7 @@ internal object StickerProjects {
     data class Sound(
         val file: File?,
         val isAdded: Boolean,
-        /** Of one added. */
+        /** Of one that is not added, only how loud it is. */
         val fit: SoundFit = SoundFit(),
         /** 0 until it is known. */
         val lengthMs: Int = 0
@@ -344,7 +347,7 @@ internal object StickerProjects {
             changed.exists() -> Sound(
                 listOf(own, StickerSounds.of(File(Stickers.folder(context), sticker))).find(File::exists), isAdded = true, SoundFit.read(changed.readText())
             )
-            own.exists() -> Sound(own, isAdded = false)
+            own.exists() -> Sound(own, isAdded = false, SoundFit(tune = SoundTune.read(File(folder, SOUND_TUNE).takeIf(File::exists)?.readText().orEmpty())))
             else -> null
         }
     }
@@ -370,6 +373,7 @@ internal object StickerProjects {
             if (!folder.mkdirs()) throw IOException("No folder")
             copySource(context, picture, movesAs, folder)
             if (sound?.isAdded == true) File(folder, SOUND_CHANGED).writeText(sound.fit.write())
+            else if (sound != null) File(folder, SOUND_TUNE).writeText(sound.fit.tune.write())
             // Android may have cleared it away: the picture is worth keeping without.
             sound?.file?.takeIf(File::exists)?.copyTo(File(folder, SOUND))
             project.write(folder)

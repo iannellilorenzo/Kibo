@@ -9,6 +9,7 @@ import android.widget.ScrollView
 /**
  * [cells] that scroll, in rows [rowPx] high of [perRow] each, seen through [sightPx]. Only the rows near sight have
  * their views, made as they come near and given to [onGone] once far: with hundreds of pictures, few are looked at.
+ * A [header] scrolls with them.
  */
 @SuppressLint("ViewConstructor")
 internal class NearGrid(
@@ -18,14 +19,18 @@ internal class NearGrid(
     private val rowPx: Int,
     private val sightPx: Int,
     private val cellParams: () -> LinearLayout.LayoutParams,
-    private val onGone: (View) -> Unit
+    private val onGone: (View) -> Unit,
+    private val header: View? = null
 ) : ScrollView(context) {
     private val cellsOfRows = cells.chunked(perRow)
     private val rows = cellsOfRows.map { context.row() }
     private var near = IntRange.EMPTY
 
-    /** The rows, and what comes after them. */
-    val body = context.column { for (row in rows) addView(row, fullWidth(rowPx)) }
+    /** The rows, and what comes before and after them. */
+    val body = context.column {
+        header?.let(::addView)
+        for (row in rows) addView(row, fullWidth(rowPx))
+    }
 
     init {
         overScrollMode = OVER_SCROLL_NEVER
@@ -40,7 +45,7 @@ internal class NearGrid(
 
     private fun showNear() {
         val before = near
-        near = rowsNear(scrollY, sightPx, rowPx, rows.size)
+        near = rowsNear(scrollY - (header?.height ?: 0), sightPx, rowPx, rows.size)
         for (index in before) if (index !in near) empty(rows[index])
         for (index in near) if (index !in before) fill(rows[index], cellsOfRows[index])
     }

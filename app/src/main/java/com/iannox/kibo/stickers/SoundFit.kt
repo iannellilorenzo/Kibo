@@ -7,7 +7,11 @@ internal data class SoundFit(
     /** Instead of the sticker starting over until it ends. */
     val cutsLonger: Boolean = false,
     /** Instead of silence once it ends. */
-    val repeatsShorter: Boolean = false
+    val repeatsShorter: Boolean = false,
+    /** Of the sound added. */
+    val tune: SoundTune = SoundTune(),
+    /** How loud what the sticker sounds like by itself is under it: 0 for not at all. */
+    val ownPct: Int = 0
 ) {
     /** How long a video of them goes on, in whole steps of [stepMs]: 0 as [pictureMs] is of a picture that does not move. */
     fun lastsMs(pictureMs: Int, soundMs: Int, stepMs: Int): Int {
@@ -34,11 +38,26 @@ internal data class SoundFit(
                 }
             }
         }
+        if (tune != SoundTune()) tune(whole, sound.channels, if (rounds > 1) count else minOf(own, count))
         return whole
     }
 
+    /** Changes the first [heard] moments of [samples], which is all there is to hear in them. */
+    private fun tune(samples: ShortArray, channels: Int, heard: Int) {
+        val perMs = StickerSound.samplesIn(1000) / 1000f
+        for (i in 0 until heard) {
+            val gain = tune.gainAt(i / perMs, (heard - i) / perMs)
+            for (channel in 0 until channels) samples[i * channels + channel] = StickerSound.limited(samples[i * channels + channel] * gain)
+        }
+    }
+
+    /** Until when it is heard, of a sound of [soundMs] in a sticker that goes on for [lastsMs]. */
+    fun heardMs(soundMs: Int, lastsMs: Int) = if (repeatsShorter && differ(soundMs, lastsMs)) lastsMs else minOf(soundMs, lastsMs)
+
     /** For [read]. */
-    fun write() = listOfNotNull(CUT.takeIf { cutsLonger }, REPEAT.takeIf { repeatsShorter }).joinToString(" ")
+    fun write() = listOfNotNull(
+        CUT.takeIf { cutsLonger }, REPEAT.takeIf { repeatsShorter }, "$OWN$ownPct".takeIf { ownPct != 0 }, tune.write().ifEmpty { null }
+    ).joinToString(" ")
 
     companion object {
         /** Shorter videos are refused by some apps. */
@@ -47,10 +66,13 @@ internal data class SoundFit(
         private const val CLOSE_MS = 130
         private const val CUT = "cut"
         private const val REPEAT = "repeat"
+        private const val OWN = "own="
 
         /** Whether one ends well before the other. */
         fun differ(pictureMs: Int, soundMs: Int) = pictureMs > 0 && abs(pictureMs - soundMs) > CLOSE_MS
 
-        fun read(written: String) = written.split(' ').let { SoundFit(cutsLonger = CUT in it, repeatsShorter = REPEAT in it) }
+        fun read(written: String) = written.split(' ').let {
+            SoundFit(CUT in it, REPEAT in it, SoundTune.read(written), (SoundTune.numberIn(written, OWN) ?: 0).coerceIn(0, 100))
+        }
     }
 }

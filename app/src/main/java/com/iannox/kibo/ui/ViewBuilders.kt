@@ -124,14 +124,14 @@ internal fun Context.roundedBox(color: Int, radiusDp: Int, bottomRadiusDp: Int =
     val bottom = dp(bottomRadiusDp).toFloat()
     // Neither a thin bar nor a tint has anything to be made of.
     if (maxOf(radiusDp, bottomRadiusDp) < 4 || Color.alpha(color) < 255) return plainBox(color, top, bottom)
-    val style = UiStyle.of(this)
-    if (!isScreen()) return styledBox(style, color, top, bottom, inkOver(color))
-    val fill = if (isSurface(color) && !isFloating) style.surface(color, uiColor(R.color.kb_background)) else color
-    return styledBox(style, fill, top, bottom, uiColor(R.color.key_text))
+    val look = BoxLook.of(this)
+    if (!isScreen()) return styledBox(look, color, top, bottom, inkOver(color))
+    val fill = if (isSurface(color) && !isFloating) look.surface(color, uiColor(R.color.kb_background)) else color
+    return styledBox(look, fill, top, bottom, uiColor(R.color.key_text))
 }
 
-internal fun styledBox(style: UiStyle, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false): GradientDrawable =
-    if (style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(style, fill, top, bottom, ink, isPressed)
+internal fun styledBox(look: BoxLook, fill: Int, top: Float, bottom: Float, ink: Int, isPressed: Boolean = false): GradientDrawable =
+    if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, isPressed)
 
 private fun plainBox(color: Int, top: Float, bottom: Float) = GradientDrawable().apply {
     roundCorners(top, bottom)

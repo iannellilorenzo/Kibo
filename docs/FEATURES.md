@@ -176,7 +176,8 @@ light to dark, at the hours you want, or at sunrise and sunset, worked out from 
 are. Or give a single app a theme of its own.
 
 What the keys are made of is a choice too, whatever their colors: flat as Material You has them, clear as liquid glass over
-a soft light, only outlined, raised like buttons to press, or cut out in bold blocks. The settings can have
+a soft light, only outlined, raised like buttons to press, or cut out in bold blocks. How clear the glass is and how thick the keys are is up to
+you, and a theme of yours can have a style of its own, which goes with it when you share it. The settings can have
 one of these styles as well, the same or another.
 
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive

@@ -11,6 +11,8 @@ import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.prefs.SettingsCopy
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.ui.BoxLook
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.opaque
@@ -35,7 +37,9 @@ internal data class OwnTheme(
     /** One of [KeyFonts]. */
     val font: Int = KeyFonts.USUAL,
     /** One of [KeySounds]. */
-    val sound: Int = KeySounds.USUAL
+    val sound: Int = KeySounds.USUAL,
+    /** What its keys are made of, null for the same as in the other themes. */
+    val look: BoxLook? = null
 ) {
     fun palette(hasPhoto: Boolean) = KeyboardPalette(
         background = background,
@@ -77,6 +81,8 @@ internal object OwnThemes {
     val KEY_OPACITY = Field(20..100, 80, OwnTheme::keyOpacity) { copy(keyOpacity = it) }
     val VEIL = Field(0..90, 40, OwnTheme::veil) { copy(veil = it) }
     val PHOTO_POSITION = Field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
+    val CLEAR = Field(BoxLook.CLEAR_RANGE, BoxLook.CLEAR_PCT, { it.look?.clearPct ?: BoxLook.CLEAR_PCT }) { copy(look = look?.copy(clearPct = it)) }
+    val DEPTH = Field(BoxLook.DEPTH_RANGE, BoxLook.DEPTH_DP, { it.look?.depthDp ?: BoxLook.DEPTH_DP }) { copy(look = look?.copy(depthDp = it)) }
 
     /** A number every theme has. */
     class Field(
@@ -97,7 +103,15 @@ internal object OwnThemes {
         }
     }
 
-    fun all(context: Context): List<OwnTheme> = themesIn(stored(context))
+    // The keyboard looks for the one that is on at every box it draws.
+    @Volatile
+    private var lastRead: Pair<String?, List<OwnTheme>> = null to emptyList()
+
+    fun all(context: Context): List<OwnTheme> {
+        val stored = stored(context)
+        lastRead.let { (read, themes) -> if (read == stored) return themes }
+        return themesIn(stored).also { lastRead = stored to it }
+    }
 
     fun stored(context: Context): String? = KiboPrefs.prefs(context).getString(KEY, null)
 
@@ -165,15 +179,19 @@ internal object OwnThemes {
     private fun store(context: Context, themes: List<OwnTheme>) =
         KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()
 
+    /** A theme may come from a Kibo that has more styles. */
+    fun lookOf(style: UiStyle?, clearPct: Int?, depthDp: Int?) = style?.let { BoxLook(it, CLEAR.clamp(clearPct), DEPTH.clamp(depthDp)) }
+
     private fun serialize(theme: OwnTheme) = theme.run {
-        listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound).joinToString(SEP)
+        val look = look?.run { listOf(style.ordinal, clearPct, depthDp) }.orEmpty()
+        (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound) + look).joinToString(SEP)
     }
 
     /** Null for what is not a theme: it may come from a backup edited by hand. */
     private fun parse(entry: String): OwnTheme? {
         val fields = entry.split(SEP)
-        // The font came later, and the sound after it.
-        if (fields.size !in 10..12) return null
+        // The font came later, the sound after it, and then the look, for those with one of their own.
+        if (fields.size !in 10..12 && fields.size != 15) return null
         fun number(at: Int) = fields[at].toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
         return OwnTheme(
@@ -188,7 +206,8 @@ internal object OwnThemes {
             veil = VEIL.clamp(number(8)),
             photoPosition = PHOTO_POSITION.clamp(number(9)),
             font = fields.getOrNull(10)?.toIntOrNull() ?: KeyFonts.USUAL,
-            sound = soundOf(fields.getOrNull(11)?.toIntOrNull())
+            sound = soundOf(fields.getOrNull(11)?.toIntOrNull()),
+            look = if (fields.size == 15) lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14)) else null
         )
     }
 }

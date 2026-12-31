@@ -208,6 +208,9 @@ class KeyboardPreviewView(context: Context) : View(context) {
                         setBounds(keyRect.left.toInt(), keyRect.top.toInt(), keyRect.right.toInt(), keyRect.bottom.toInt())
                         draw(canvas)
                     }
+                    // The shadow takes some of the key.
+                    keyRect.right -= dp(palette.look.depthRightDp)
+                    keyRect.bottom -= dp(palette.look.depthBottomDp)
                     textPaint.textSize = if (key.label.length > 1) actionTextPx else charTextPx
                     textPaint.typeface = if (key.spec.style == STYLE_NORMAL) font.letters else font.labels
                     textPaint.color = if (key.spec.style == STYLE_ENTER) palette.keyEnterText else palette.keyText

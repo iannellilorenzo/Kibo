@@ -4,9 +4,12 @@ import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
 import com.iannox.kibo.keyboard.FeedbackSettings
 import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.KiboPrefs
 import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.themes.ThemeSlot.ALWAYS
+import com.iannox.kibo.ui.BoxLook
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.contrast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -144,5 +147,29 @@ class OwnThemesTest {
         OwnThemes.change(context, 1) { copy(sound = 4) }
         assertEquals(4, KeySounds.of(context, own))
         assertEquals(3, KeySounds.of(context, ThemePick(ThemeSettings.THEME_DARK, 0)))
+    }
+
+    @Test
+    fun aThemeCanHaveKeysOfItsOwn() {
+        val own = ThemePick(ThemeSettings.THEME_OWN, 1)
+        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, listOf(1, "Old", navy, cream, ink, red, 0, 80, 40, 50, 2, 3).joinToString(SEP)).apply()
+        KeyboardSettings.KEY_STYLE.set(context, UiStyle.OUTLINE.ordinal)
+        assertEquals("made before styles", UiStyle.OUTLINE, BoxLook.ofKeys(context, own).style)
+        OwnThemes.CLEAR.of(1).set(context, 70)
+        assertNull("there is nothing to change yet", OwnThemes.find(context, 1)!!.look)
+        OwnThemes.change(context, 1) { copy(look = BoxLook(UiStyle.GLASS)) }
+        OwnThemes.CLEAR.of(1).set(context, 70)
+        assertEquals(BoxLook(UiStyle.GLASS, clearPct = 70), BoxLook.ofKeys(context, own))
+        assertEquals(UiStyle.OUTLINE, BoxLook.ofKeys(context, ThemePick(ThemeSettings.THEME_DARK, 0)).style)
+    }
+
+    @Test
+    fun aStyleThisKiboLacksIsThatOfTheOtherThemes() {
+        fun saved(vararg look: Any) = KiboPrefs.prefs(context).edit()
+            .putString(OwnThemes.KEY, (listOf(1, "New", navy, cream, ink, red, 0, 80, 40, 50, 2, 3) + look).joinToString(SEP)).apply()
+        saved(99, 50, 3)
+        assertNull(OwnThemes.find(context, 1)!!.look)
+        saved(UiStyle.BLOCKS.ordinal, 500, 0)
+        assertEquals(BoxLook(UiStyle.BLOCKS, BoxLook.CLEAR_RANGE.last, BoxLook.DEPTH_RANGE.first), OwnThemes.find(context, 1)!!.look)
     }
 }

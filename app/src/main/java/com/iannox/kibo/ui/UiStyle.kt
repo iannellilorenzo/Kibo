@@ -7,21 +7,36 @@ import android.graphics.Color
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.KeyboardSettings
-
-/** How far a box is from its shadow. */
-internal const val DEPTH_DP = 3
+import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.themes.ThemeSettings
 
 /** What boxes, buttons and keys are made of, whatever their colors: the theme has those. Stored by their place. */
-enum class UiStyle(val title: Int, internal val depthRightDp: Int = 0, internal val depthBottomDp: Int = 0) {
+enum class UiStyle(val title: Int) {
     MATERIAL(R.string.ui_style_material),
     /** Clear, with light along its edges, over a page with some color to show through. */
     GLASS(R.string.ui_style_glass),
     /** Lines in place of fills. */
     OUTLINE(R.string.ui_style_outline),
     /** Thick, as the keys of a keyboard on a desk, which go down when pressed. */
-    RAISED(R.string.ui_style_raised, depthBottomDp = DEPTH_DP),
+    RAISED(R.string.ui_style_raised),
     /** Thick lines and a sharp shadow. */
-    BLOCKS(R.string.ui_style_blocks, DEPTH_DP, DEPTH_DP);
+    BLOCKS(R.string.ui_style_blocks);
+
+    /** Whether how far a box is from its shadow counts. */
+    val isThick get() = this == RAISED || this == BLOCKS
+}
+
+/** A [style] as strong as the user wants it. */
+data class BoxLook(
+    val style: UiStyle,
+    /** How much of the page the glass lets through. */
+    val clearPct: Int = CLEAR_PCT,
+    /** How far a thick box is from its shadow. */
+    val depthDp: Int = DEPTH_DP
+) {
+    internal val depthRightDp get() = if (style == UiStyle.BLOCKS) depthDp else 0
+    internal val depthBottomDp get() = if (style.isThick) depthDp else 0
 
     /** Brings what [view] has in it to the middle of its box, which leaves room for the shadow on two sides. */
     internal fun center(view: View) = with(view) {
@@ -29,20 +44,39 @@ enum class UiStyle(val title: Int, internal val depthRightDp: Int = 0, internal 
     }
 
     /** What a box of this [color] is over its [page], which unlike the accent it may let through. */
-    fun surface(color: Int, page: Int): Int = when (this) {
+    fun surface(color: Int, page: Int): Int = when (style) {
         // Over a photo the user has said how much of it keys let through.
-        GLASS -> if (Color.alpha(color) < 255) color else withAlpha(color, 0x80)
-        OUTLINE -> page
+        UiStyle.GLASS -> if (Color.alpha(color) < 255) color else withAlpha(color, (100 - clearPct) / 100f)
+        UiStyle.OUTLINE -> page
         else -> color
     }
 
     companion object {
+        const val CLEAR_PCT = 50
+        val CLEAR_RANGE = 20..80
+        const val DEPTH_DP = 3
+        val DEPTH_RANGE = 1..6
+
         /** That of Kibo's own screens in one of them, or else that of the keyboard. */
-        fun of(context: Context): UiStyle = if (context.isScreen()) ofScreens(context) else ofKeys(context)
+        fun of(context: Context): BoxLook = if (context.isScreen()) ofScreens(context) else ofKeys(context)
 
-        fun ofScreens(context: Context): UiStyle = entries[ScreenSettings.SCREEN_STYLE.get(context)]
+        fun ofScreens(context: Context) = BoxLook(
+            UiStyle.entries[ScreenSettings.SCREEN_STYLE.get(context)],
+            ScreenSettings.SCREEN_CLEAR_PCT.get(context),
+            ScreenSettings.SCREEN_DEPTH_DP.get(context)
+        )
 
-        fun ofKeys(context: Context): UiStyle = entries[KeyboardSettings.KEY_STYLE.get(context)]
+        /** That of a [theme] of the user's, or else the one all themes share. */
+        fun ofKeys(context: Context, theme: ThemePick = ThemePick.current(context)): BoxLook {
+            val ofTheme = if (theme.mode == ThemeSettings.THEME_OWN) OwnThemes.find(context, theme.own)?.look else null
+            return ofTheme ?: ofAllKeys(context)
+        }
+
+        fun ofAllKeys(context: Context) = BoxLook(
+            UiStyle.entries[KeyboardSettings.KEY_STYLE.get(context)],
+            KeyboardSettings.KEY_CLEAR_PCT.get(context),
+            KeyboardSettings.KEY_DEPTH_DP.get(context)
+        )
     }
 }
 
@@ -60,7 +94,7 @@ internal fun Context.isSurface(color: Int) =
 /** Fills a whole screen of Kibo's. */
 internal fun View.paintPage() {
     val page = context.uiColor(R.color.kb_background)
-    if (UiStyle.ofScreens(context) == UiStyle.GLASS) background = GlowBackdrop(page, context.uiColor(R.color.key_enter_bg)) else setBackgroundColor(page)
+    if (BoxLook.ofScreens(context).style == UiStyle.GLASS) background = GlowBackdrop(page, context.uiColor(R.color.key_enter_bg)) else setBackgroundColor(page)
 }
 
 /** Dark on light and light on dark. */

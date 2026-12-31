@@ -5,6 +5,7 @@ import com.iannox.kibo.fonts.FontFace
 import com.iannox.kibo.fonts.FontFiles
 import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.hexOf
 import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.orNull
@@ -37,6 +38,9 @@ internal object ThemeFile {
         .put("photo", photo?.let(Base64.getEncoder()::encodeToString))
         .put("motion", motion?.let(Base64.getEncoder()::encodeToString))
         .put("sound", theme.sound)
+        .put("style", theme.look?.run { style.name.lowercase() })
+        .put("clear", theme.look?.clearPct)
+        .put("depth", theme.look?.depthDp)
         .put("androidFont", theme.font.takeUnless(KeyFonts::isOwn))
         .put("font", font?.let(::write))
         .toString(2)
@@ -65,7 +69,10 @@ internal object ThemeFile {
             veil = value("veil", OwnThemes.VEIL),
             photoPosition = value("photoPosition", OwnThemes.PHOTO_POSITION),
             font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL,
-            sound = OwnThemes.soundOf(root.optInt("sound"))
+            sound = OwnThemes.soundOf(root.optInt("sound")),
+            look = OwnThemes.lookOf(
+                UiStyle.entries.find { it.name.lowercase() == root.optString("style") }, value("clear", OwnThemes.CLEAR), value("depth", OwnThemes.DEPTH)
+            )
         )
         fun bytes(key: String) = try {
             root.optString(key).takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode)

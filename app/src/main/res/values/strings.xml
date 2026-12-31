@@ -113,6 +113,14 @@
     <string name="ui_style_blocks">Blocks</string>
     <string name="screen_style">Style of these screens</string>
     <string name="screen_style_desc">What boxes, buttons and sliders are made of. The keyboard has a style of its own, on the Appearance &amp; Theme page</string>
+    <string name="style_clear">Clearness</string>
+    <string name="style_depth">Thickness</string>
+    <string name="level_low">Low</string>
+    <string name="level_medium">Medium</string>
+    <string name="level_high">High</string>
+    <string name="key_style_clear_desc">How much of the background the glass lets through. Over a photo, the opacity of the keys in the theme counts instead</string>
+    <string name="key_style_depth_desc">How far the keys stand out</string>
+    <string name="key_style_of_theme">“%1$s” has a style of its own, chosen among its colors: this one is for the other themes</string>
     <string name="key_style">Style of the keys</string>
     <string name="key_style_desc">What keys and panels are made of, with the colors of any theme. These screens have a style of their own, in Preferences</string>
     <string name="own_icon_desc">Pictures of yours for Kibo: tap one to have it on the home screen and over these settings, hold it and move it to put them in another order. Some launchers add the app\'s own icon in a corner. The list of apps keeps the one picked above: Android shows only those an app comes with there</string>

@@ -5,6 +5,8 @@ import com.iannox.kibo.fonts.FontFace
 import com.iannox.kibo.fonts.FontFiles
 import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.keyboard.KeySounds
+import com.iannox.kibo.ui.BoxLook
+import com.iannox.kibo.ui.UiStyle
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -114,5 +116,14 @@ class ThemeFileTest {
         repeat(2) { OwnThemes.add(context, ThemeSlot.ALWAYS, theme.copy(id = 0, photo = 0)) }
         assertEquals(listOf(1, 2), OwnThemes.all(context).map { it.id })
         assertEquals(2, OwnThemes.active(context, ThemeSlot.ALWAYS)?.id)
+    }
+
+    @Test
+    fun theStyleOfTheKeysComesAlong() {
+        val look = BoxLook(UiStyle.RAISED, depthDp = 5)
+        val file = ThemeFile.write(theme.copy(look = look), null)
+        assertEquals(look, ThemeFile.read(file)!!.theme.look)
+        assertNull("one this Kibo lacks", ThemeFile.read(file.replace("raised", "velvet"))!!.theme.look)
+        assertNull(ThemeFile.read(ThemeFile.write(theme, null))!!.theme.look)
     }
 }

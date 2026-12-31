@@ -38,7 +38,7 @@ internal fun PanelHost.panelBar(
             contentDescription = context.getString(R.string.letters)
             gravity = Gravity.CENTER
             background = abcColor?.let { palette.buildKeyBackground(it, lighten(it), keyCornerRadiusPx, 0) } ?: keyBackground(STYLE_ACTION)
-            palette.style.center(this)
+            palette.look.center(this)
             setOnClickListener { tapTo(Panel.NONE) }
         }, LayoutParams(dp(56), MATCH).apply { marginEnd = dp(4) })
         if (openSearch != null) {
@@ -61,7 +61,7 @@ internal fun PanelHost.acrossButton(to: Panel, name: Int, icon: Int): View? {
 private fun PanelHost.panelBackspace() =
     view.context.panelIcon(R.drawable.ic_key_backspace, R.string.delete, palette.keyText).apply {
         background = keyBackground(STYLE_ACTION)
-        palette.style.center(this)
+        palette.look.center(this)
         setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

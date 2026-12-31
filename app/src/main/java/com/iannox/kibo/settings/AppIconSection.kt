@@ -1,5 +1,6 @@
 package com.iannox.kibo.settings
 
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -43,7 +44,7 @@ internal fun SettingsActivity.createAppIconSection(): View {
 }
 
 /** Behind the one of several pictures that is in use. */
-internal fun SettingsActivity.pickedBox() = roundedBox(uiColor(R.color.key_action_bg), 16).apply { setStroke(dp(2), uiColor(R.color.key_enter_bg)) }
+internal fun Context.pickedBox(radiusDp: Int = 16) = roundedBox(uiColor(R.color.key_action_bg), radiusDp).apply { setStroke(dp(2), uiColor(R.color.key_enter_bg)) }
 
 internal fun SettingsActivity.iconCell(image: View, isPicked: Boolean, onClick: () -> Unit) = column {
     gravity = Gravity.CENTER

@@ -12,11 +12,11 @@ import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 
 /**
- * A rounded box in one of the [styles][UiStyle] that a plain one can not draw. It stays a [GradientDrawable] for the outline
+ * A rounded box with a [look] in one of the [styles][UiStyle] that a plain one can not draw. It stays a [GradientDrawable] for the outline
  * views cast their shadow from and are clipped to, and for those that give it a stroke.
  */
 internal class StyledBox(
-    private val style: UiStyle,
+    private val look: BoxLook,
     private val fill: Int,
     private val top: Float,
     private val bottom: Float,
@@ -24,6 +24,7 @@ internal class StyledBox(
     private val ink: Int,
     private val isPressed: Boolean = false
 ) : GradientDrawable() {
+    private val style = look.style
     private val density = Resources.getSystem().displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val face = RectF()
@@ -55,7 +56,7 @@ internal class StyledBox(
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
         // The room of the shadow comes out of the box, as a view can not draw out of itself: little out of a small one.
-        val depth = if (bounds.height() < SMALL_DP * density) density * 2 else density * DEPTH_DP
+        val depth = density * if (bounds.height() < SMALL_DP * density) minOf(look.depthDp, 2) else look.depthDp
         face.set(bounds)
         under.rewind()
         when (style) {

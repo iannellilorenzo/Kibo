@@ -35,7 +35,9 @@ import com.iannox.kibo.themes.ThemePhotos
 import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSettings
 import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.NoticeTone
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
@@ -199,6 +201,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             val sound = KeySounds.of(this, ThemePick(ThemeSettings.THEME_OWN, theme.id))
             KeySounds.preview(this, sound, FeedbackSettings.KEY_SOUND_VOLUME_PCT.get(this) / 100f)
         })
+        addLookRows(theme)
 
         val hasPhoto = ThemePhotos.exists(this, theme.photo)
         view.addView(buttonsRow(
@@ -208,6 +211,22 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         ))
         if (hasPhoto) addPhotoRows(theme)
         view.addView(actionButton(getString(R.string.share_theme), accent = false) { share(theme) }.margins { topMargin = dp(12) })
+    }
+
+    /** What the keys of [theme] are made of. */
+    private fun addLookRows(theme: OwnTheme) = with(activity) {
+        val styles = UiStyle.entries.map { it.ordinal to getString(it.title) }
+        view.addView(choiceRow(R.string.key_style, theme.look?.style?.ordinal ?: AS_OTHERS, AS_OTHERS, styles) { picked ->
+            val style = UiStyle.entries.getOrNull(picked)
+            // As strong as that of the other themes, to begin with.
+            change(theme) { copy(look = style?.let { (look ?: BoxLook.ofAllKeys(activity)).copy(style = it) }) }
+        })
+        val slider = when {
+            theme.look?.style == UiStyle.GLASS -> sliderRow(R.string.style_clear, R.string.key_style_clear_desc, OwnThemes.CLEAR.of(theme.id), "%", step = 5)
+            theme.look?.style?.isThick == true -> sliderRow(R.string.style_depth, R.string.key_style_depth_desc, OwnThemes.DEPTH.of(theme.id), "dp")
+            else -> return@with
+        }
+        view.addView(slider.apply { setPadding(0, dp(12), 0, dp(6)) })
     }
 
     /** What goes with the photo of [theme]. */
@@ -455,6 +474,8 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     }
 
     private companion object {
+        const val AS_OTHERS = -1
+
         /** More than a photo that moves and a font as Kibo keeps them. */
         const val MAX_FILE_BYTES = 20 * 1024 * 1024
     }

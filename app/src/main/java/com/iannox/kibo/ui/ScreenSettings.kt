@@ -18,6 +18,9 @@ internal object ScreenSettings : SettingsArea() {
 
     /** A [UiStyle], by its place. */
     val SCREEN_STYLE = int("screen_style", 0, 0..UiStyle.entries.lastIndex, group = null)
+    /** How strong it is, see [BoxLook]. */
+    val SCREEN_CLEAR_PCT = int("screen_clear_pct", BoxLook.CLEAR_PCT, BoxLook.CLEAR_RANGE, group = null)
+    val SCREEN_DEPTH_DP = int("screen_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, group = null)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

@@ -14,7 +14,7 @@ import kotlin.math.abs
  * screen readers: a finger that goes up or down scrolls the page, and takes hold of the bar only as it goes sideways.
  */
 internal class VolumeBar(context: Context) : SeekBar(context) {
-    private val style = UiStyle.of(context)
+    private val look = BoxLook.of(context)
     private val accent = context.uiColor(R.color.key_enter_bg)
     private val onAccent = context.uiColor(R.color.key_enter_text)
     private val track = context.uiColor(R.color.key_action_bg)
@@ -45,7 +45,7 @@ internal class VolumeBar(context: Context) : SeekBar(context) {
             shown += (wanted - shown) * EASE
             postInvalidateOnAnimation()
         }
-        if (style == UiStyle.MATERIAL) drawParts(canvas) else drawFilledBox(canvas)
+        if (look.style == UiStyle.MATERIAL) drawParts(canvas) else drawFilledBox(canvas)
     }
 
     /** The two sides of the handle, apart from it. */
@@ -84,14 +84,14 @@ internal class VolumeBar(context: Context) : SeekBar(context) {
         val margin = dp(FILL_INSET_DP).toFloat()
         val radius = dp(RADIUS_DP) - margin
         // The box keeps some room for its shadow on these sides.
-        val right = width - margin - dp(style.depthRightDp)
+        val right = width - margin - dp(look.depthRightDp)
         val top = inset + margin
-        val bottom = height - inset - margin - dp(style.depthBottomDp)
+        val bottom = height - inset - margin - dp(look.depthBottomDp)
         // Never narrower than its handle, for an empty bar to have something to take hold of.
         val end = margin + dp(EMPTY_DP) + (right - margin - dp(EMPTY_DP)) * shown
         shape.rewind()
         shape.addRoundRect(margin, top, end, bottom, radius, radius, Path.Direction.CW)
-        paint.color = if (style == UiStyle.GLASS) withAlpha(accent, 0xD9) else accent
+        paint.color = if (look.style == UiStyle.GLASS) withAlpha(accent, 0xD9) else accent
         canvas.drawPath(shape, paint)
         paint.color = withAlpha(onAccent, 0xCC)
         val handle = dp(HANDLE_DP) / 2f

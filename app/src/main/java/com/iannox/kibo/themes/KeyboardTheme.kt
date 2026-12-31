@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.GlowBackdrop
 import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.styledBox
@@ -27,13 +28,13 @@ data class KeyboardPalette(
     /** Whether the whole space bar is faded, or its label alone: between colors far apart it would turn gray. */
     val fadesSpace: Boolean = true,
     val photo: Photo? = null,
-    val style: UiStyle = UiStyle.MATERIAL
+    val look: BoxLook = BoxLook(UiStyle.MATERIAL)
 ) {
     /** One of [ThemePhotos] under a [veil], a color that lets some of it through. */
     data class Photo(val number: Long, val veil: Int, val position: Float)
 
     /** What a strip over the keyboard is filled with, for the photo or the glow to show through. */
-    val strip: Int get() = if (photo == null && style != UiStyle.GLASS) background else Color.TRANSPARENT
+    val strip: Int get() = if (photo == null && look.style != UiStyle.GLASS) background else Color.TRANSPARENT
 
     /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
     fun backdrop(context: Context, current: Drawable?): Drawable {
@@ -43,7 +44,7 @@ data class KeyboardPalette(
     }
 
     private fun plainBackdrop(current: Drawable?): Drawable = when {
-        style != UiStyle.GLASS -> ColorDrawable(background)
+        look.style != UiStyle.GLASS -> ColorDrawable(background)
         current is GlowBackdrop && current.isOf(background, keyEnterBg) -> current
         else -> GlowBackdrop(background, keyEnterBg)
     }
@@ -58,7 +59,7 @@ data class KeyboardPalette(
                 ThemeSettings.THEME_OWN -> OwnThemes.find(context, theme.own)?.let { it.palette(ThemePhotos.exists(context, it.photo)) } ?: dynamic(context, night)
                 else -> dynamic(context, night)
             }
-            return palette.copy(style = UiStyle.ofKeys(context))
+            return palette.copy(look = BoxLook.ofKeys(context, theme))
         }
 
         fun dark() = KeyboardPalette(
@@ -142,7 +143,7 @@ data class KeyboardPalette(
         radiusPx: Float,
         borderWidthPx: Int
     ): Drawable {
-        fun box(color: Int, isPressed: Boolean) = styledBox(style, keyFill(color), radiusPx, radiusPx, keyText, isPressed).apply {
+        fun box(color: Int, isPressed: Boolean) = styledBox(look, keyFill(color), radiusPx, radiusPx, keyText, isPressed).apply {
             if (borderWidthPx > 0) setStroke(borderWidthPx, borderColor)
         }
         val pressed = box(pressedColor, isPressed = true)
@@ -162,10 +163,10 @@ data class KeyboardPalette(
             // One of the user's, with letters made to be read on it.
             color != keyBg && color != keyActionBg && !isPressed -> color
             // With no fill to change, only this tells that it is pressed.
-            style == UiStyle.OUTLINE && isPressed -> color
+            look.style == UiStyle.OUTLINE && isPressed -> color
             // Some of the photo, but not all of it: letters have to be read.
-            style == UiStyle.OUTLINE && photo != null -> withAlpha(background, 0x66)
-            else -> style.surface(color, background)
+            look.style == UiStyle.OUTLINE && photo != null -> withAlpha(background, 0x66)
+            else -> look.surface(color, background)
         }
     }
 }

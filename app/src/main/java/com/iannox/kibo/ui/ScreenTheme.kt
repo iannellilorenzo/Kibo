@@ -67,7 +67,7 @@ object ScreenTheme {
             maxLines = MAX_TITLE_LINES
         }
         val isAmoled = ScreenSettings.SETTINGS_AMOLED.get(context)
-        if (!isAmoled && UiStyle.of(context) == UiStyle.MATERIAL) return
+        if (!isAmoled && BoxLook.of(context).style == UiStyle.MATERIAL) return
         val shape = context.roundedBox(context.uiColor(R.color.key_bg), 28, isFloating = true)
         if (isAmoled) shape.setStroke(context.dp(1), AMOLED_CONTROL)
         dialog.window?.setBackgroundDrawable(InsetDrawable(shape, context.dp(16)))

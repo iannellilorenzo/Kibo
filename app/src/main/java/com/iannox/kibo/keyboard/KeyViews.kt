@@ -73,7 +73,7 @@ internal class KeyViews(
         val style = if (spec.code == KrustBridge.KEY_SHIFT && upper) STYLE_ENTER else spec.style
         val view = if (spec.iconRes != 0) iconKey(spec.iconRes, textColor(style)) else labelKey(spec, style, heightDp, layoutMode, lang, upper)
         view.background = background(style)
-        palette().style.center(view)
+        palette().look.center(view)
         view.layoutParams = LinearLayout.LayoutParams(0, MATCH, spec.weight).apply {
             setMargins(marginPx, marginPx, marginPx, marginPx)
         }
@@ -107,6 +107,7 @@ internal class KeyViews(
             hintPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp * 0.5f, resources.displayMetrics)
             hintPaint.typeface = font().text
             hintInset = dp(5).toFloat()
+            shadowPx = dp(palette().look.depthRightDp)
             text = if (namesLanguage) spaceLabel() else spec.label
             gravity = Gravity.CENTER
             isAllCaps = false
@@ -207,6 +208,8 @@ internal class KeyViews(
     private class KeyLabelView(context: Context) : TextView(context) {
         val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
         var hintInset = 0f
+        /** What the shadow takes on the side of the hint. */
+        var shadowPx = 0
         // Not named `hint`: that would shadow TextView's empty-text hint.
         var cornerHint: String? = null
             set(value) {
@@ -221,7 +224,7 @@ internal class KeyViews(
             val h = cornerHint ?: return
             hintPaint.color = currentTextColor
             hintPaint.alpha = 140
-            canvas.drawText(h, width - hintInset, hintInset - hintPaint.ascent(), hintPaint)
+            canvas.drawText(h, width - hintInset - shadowPx, hintInset - hintPaint.ascent(), hintPaint)
         }
     }
 }

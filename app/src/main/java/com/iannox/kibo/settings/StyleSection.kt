@@ -14,6 +14,8 @@ import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.themes.KeyboardPalette
+import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.GlowBackdrop
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.UiStyle
@@ -21,60 +23,98 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
 import com.iannox.kibo.ui.fullWidth
+import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.rippleBackground
+import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.shrinkToFit
 import com.iannox.kibo.ui.styledBox
+import com.iannox.kibo.ui.subsectionSubtitle
 import com.iannox.kibo.ui.textView
 import com.iannox.kibo.ui.titledSection
 import com.iannox.kibo.ui.uiColor
 
 /** The colors a [UiStyle] is shown with. */
-private data class SampleColors(val page: Int, val surface: Int, val accent: Int, val ink: Int)
+internal data class SampleColors(val page: Int, val surface: Int, val accent: Int, val ink: Int)
+
+/** Those of the keyboard. The app context, like its own: Settings may be forced dark by its AMOLED option. */
+internal fun Context.keySampleColors() = KeyboardPalette.resolve(applicationContext).run { SampleColors(background, keyBg, keyEnterBg, keyText) }
 
 internal fun SettingsActivity.createScreenStyleSection(): View {
     val colors = SampleColors(uiColor(R.color.kb_background), uiColor(R.color.key_bg), uiColor(R.color.key_enter_bg), uiColor(R.color.key_text))
-    // Every box on screen was made in the old one.
-    return styleSection(R.string.screen_style, R.string.screen_style_desc, ScreenSettings.SCREEN_STYLE, { colors }) { recreate() }
+    // Every box on screen was made in the old one: too much to do at each step of a slider.
+    fun levels(title: Int, setting: IntSetting, few: Int, many: Int) = column {
+        addView(rowTitle(getString(title)).apply { setPadding(0, 0, 0, dp(8)) })
+        addView(segmentedSelector(title, setting, listOf(
+            few to getString(R.string.level_low), setting.default to getString(R.string.level_medium), many to getString(R.string.level_high)
+        ), onPick = ::recreate))
+    }
+    return styleSection(
+        R.string.screen_style, R.string.screen_style_desc, ScreenSettings.SCREEN_STYLE, { colors }, { BoxLook.ofScreens(this) },
+        clear = levels(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = 70),
+        depth = levels(R.string.style_depth, ScreenSettings.SCREEN_DEPTH_DP, few = 2, many = 5)
+    ) { recreate() }
 }
 
-internal fun SettingsActivity.createKeyStyleSection() =
-    styleSection(R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, {
-        // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-        KeyboardPalette.resolve(applicationContext).run { SampleColors(background, keyBg, keyEnterBg, keyText) }
-    })
+internal fun SettingsActivity.createKeyStyleSection(): View {
+    val ofTheme = subsectionSubtitle()
+    fun tellOfTheme() {
+        val theme = OwnThemes.active(this, shownThemeSlot)?.takeIf { it.look != null }
+        ofTheme.isVisible = theme != null
+        if (theme != null) ofTheme.text = getString(R.string.key_style_of_theme, theme.name)
+    }
+    tellOfTheme()
+    settingRowRefreshers += ::tellOfTheme
+    // Turning to the other of two themes changes no setting.
+    themeDependentRefreshers += ::tellOfTheme
+    return column {
+        addView(styleSection(
+            R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, ::keySampleColors, { BoxLook.ofAllKeys(this@createKeyStyleSection) },
+            clear = sliderRow(R.string.style_clear, R.string.key_style_clear_desc, KeyboardSettings.KEY_CLEAR_PCT, "%", step = 5),
+            depth = sliderRow(R.string.style_depth, R.string.key_style_depth_desc, KeyboardSettings.KEY_DEPTH_DP, "dp")
+        ))
+        addView(ofTheme)
+    }
+}
 
+/** With how strong the style is under it, for those it counts for: how [clear] the glass, how much [depth] thick boxes have. */
 private fun SettingsActivity.styleSection(
-    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, onPick: () -> Unit = {}
+    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, look: () -> BoxLook, clear: View, depth: View, onPick: () -> Unit = {}
 ): View {
     val content = column()
     fun pick(style: Int) {
         setting.set(this, style)
         onPick()
     }
-    var drawn: Pair<Int, SampleColors>? = null
+    var drawn: Pair<BoxLook, SampleColors>? = null
     fun show() {
-        val current = setting.get(this)
+        val current = look()
         val shown = colors()
         // Told of every setting that changes, as each step of a slider.
         if (drawn == current to shown) return
         drawn = current to shown
         content.removeAllViews()
-        val cells = UiStyle.entries.map { styleCell(it, shown, isPicked = it.ordinal == current) { pick(it.ordinal) } }
-        evenRows(cells, perRow = 3, heightDp = 104).forEach(content::addView)
+        styleCells(current, shown) { pick(it.ordinal) }.forEach(content::addView)
+        pages.setShown(clear, current.style == UiStyle.GLASS)
+        pages.setShown(depth, current.style.isThick)
     }
     show()
     settingRowRefreshers += ::show
     changeables.add(setting, getString(title), { getString(UiStyle.entries[it].title) }, ::pick)
-    return titledSection(title, about, content, topDp = 0)
+    for (row in listOf(clear, depth)) row.setPadding(0, dp(12), 0, 0)
+    return titledSection(title, about, content, clear, depth, topDp = 0)
 }
 
-private fun SettingsActivity.styleCell(style: UiStyle, colors: SampleColors, isPicked: Boolean, onClick: () -> Unit) = column {
+/** Every style as strong as [look], the one it has picked. */
+internal fun Context.styleCells(look: BoxLook, colors: SampleColors, heightDp: Int = 104, onPick: (UiStyle) -> Unit): List<View> =
+    evenRows(UiStyle.entries.map { styleCell(look.copy(style = it), colors, isPicked = it == look.style) { onPick(it) } }, perRow = 3, heightDp)
+
+private fun Context.styleCell(look: BoxLook, colors: SampleColors, isPicked: Boolean, onClick: () -> Unit) = column {
     gravity = Gravity.CENTER
     setPadding(dp(5), dp(5), dp(5), dp(5))
     isSelected = isPicked
     background = if (isPicked) pickedBox() else rippleBackground(16)
-    addView(StyleSample(context, style, colors), LinearLayout.LayoutParams(fullWidth().width, 0, 1f))
-    addView(textView(getString(style.title), 12f) {
+    addView(StyleSample(context, look, colors), LinearLayout.LayoutParams(fullWidth().width, 0, 1f))
+    addView(textView(getString(look.style.title), 12f) {
         gravity = Gravity.CENTER
         shrinkToFit()
         setPadding(0, dp(4), 0, 0)
@@ -82,13 +122,13 @@ private fun SettingsActivity.styleCell(style: UiStyle, colors: SampleColors, isP
     setOnClickListener { if (!isPicked) onClick() }
 }
 
-/** A few boxes of a [style], as they would be on their page. */
+/** A few boxes with a [look], as they would be on their page. */
 @SuppressLint("ViewConstructor") // Never in a layout.
-private class StyleSample(context: Context, style: UiStyle, colors: SampleColors) : View(context) {
-    private val page: Drawable = if (style == UiStyle.GLASS) GlowBackdrop(colors.page, colors.accent) else ColorDrawable(colors.page)
+private class StyleSample(context: Context, look: BoxLook, colors: SampleColors) : View(context) {
+    private val page: Drawable = if (look.style == UiStyle.GLASS) GlowBackdrop(colors.page, colors.accent) else ColorDrawable(colors.page)
     private val radius = context.dp(7).toFloat()
-    private val surfaces = List(3) { styledBox(style, style.surface(colors.surface, colors.page), radius, radius, colors.ink) }
-    private val accent = styledBox(style, colors.accent, radius, radius, colors.ink)
+    private val surfaces = List(3) { styledBox(look, look.surface(colors.surface, colors.page), radius, radius, colors.ink) }
+    private val accent = styledBox(look, colors.accent, radius, radius, colors.ink)
     private val outline = Path()
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {

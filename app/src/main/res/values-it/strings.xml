@@ -112,6 +112,14 @@
     <string name="ui_style_blocks">Blocchi</string>
     <string name="screen_style">Stile di queste schermate</string>
     <string name="screen_style_desc">Di cosa sono fatti riquadri, pulsanti e barre. La tastiera ha uno stile suo, nella pagina Aspetto e tema</string>
+    <string name="style_clear">Trasparenza</string>
+    <string name="style_depth">Spessore</string>
+    <string name="level_low">Poco</string>
+    <string name="level_medium">Medio</string>
+    <string name="level_high">Molto</string>
+    <string name="key_style_clear_desc">Quanto sfondo lascia passare il vetro. Sopra una foto conta invece l\'opacità dei tasti scelta nel tema</string>
+    <string name="key_style_depth_desc">Quanto sporgono i tasti</string>
+    <string name="key_style_of_theme">“%1$s” ha uno stile suo, scelto tra i suoi colori: questo vale per gli altri temi</string>
     <string name="key_style">Stile dei tasti</string>
     <string name="key_style_desc">Di cosa sono fatti tasti e pannelli, con i colori di qualsiasi tema. Queste schermate hanno uno stile loro, in Preferenze</string>
     <string name="own_icon_desc">Immagini tue per Kibo: toccane una per averla sulla schermata Home e in cima alle impostazioni, tienila premuta e trascinala per riordinarle. Alcuni launcher aggiungono in un angolo l\'icona dell\'app. L\'elenco delle app tiene quella scelta qui sopra: lì Android mostra solo le icone incluse nell\'app</string>

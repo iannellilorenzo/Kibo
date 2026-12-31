@@ -64,7 +64,7 @@ have dictionaries to download beside the app. Mix languages in one message, and 
 </tr>
 <tr>
 <td><img src="docs/images/clipboard.webp" alt="The clipboard panel"><br><b>A clipboard that remembers.</b> Search it, pin what you need, sort it into folders. The rest expires by itself.</td>
-<td><img src="docs/images/stickers.webp" alt="The sticker panel"><br><b>Stickers you make.</b> From photos, GIFs and videos, with texts, drawings, effects and sound, in an editor of their own.</td>
+<td><img src="docs/images/stickers.webp" alt="The sticker panel"><br><b>Stickers you make.</b> From photos, GIFs and videos, with texts, drawings, effects and sound, or brought over from WhatsApp.</td>
 </tr>
 <tr>
 <td><img src="docs/images/emoji.webp" alt="The emoji panel"><br><b>Emoji by name.</b> Type a colon and the start of the name, or combine two into a sticker.</td>

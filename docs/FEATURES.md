@@ -120,6 +120,11 @@ one each sentence is in. It can also remember a language for each app.
   send them in chats like any other. Sort them into folders, dragged into the order you like; the ones you use most come first, and a search finds the
   others by what is written on them. A deleted one can be brought back for a few seconds. Give one a word, and writing it, or a colon and its start, offers the sticker. Or draw one with a finger, right in the keyboard, and send it. All of them fit in one ZIP file, to take to another phone,
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
+- **Stickers from WhatsApp, and back:** bring over the stickers you have there, all together or only the ones you pick,
+  without zipping anything. Android asks once for the folder they are in, already open, and the next time Kibo offers only
+  the ones it does not have. The other way, up to 30 of yours become a pack that stays among the stickers of WhatsApp,
+  with their sounds: pick them one by one, or take the ones you use most, a whole folder or those with a sound in one
+  tap. Change a pack later, or delete it.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger, or rub
   out the background with an eraser as soft as you like, under a magnifying glass, and put back what you took by mistake; lay
   texts, emoji, photos, videos and other stickers over it, dragged, resized and turned with two fingers, each with its
@@ -155,8 +160,9 @@ one each sentence is in. It can also remember a language for each app.
 - **A sound for any sticker:** a song, the sound of a video or your voice, added while you make the sticker, given to one
   you already have, or shared to Kibo from another app. Pick the part you want, up to 15 seconds, and hear it along with
   the picture. If the sound lasts longer, the sticker starts over until it ends, or the sound is cut; if it is shorter, it
-  is heard once or repeats. A still picture lasts as long as its sound. Your voice is recorded by the recorder of the
-  phone, if it has one that other apps can open: Kibo never asks for the microphone.
+  is heard once or repeats. A still picture lasts as long as its sound. Set how loud it is and let it fade in and out, and
+  keep the sound of the video beneath it, as quiet as you like. Your voice is recorded by the recorder of the phone, if
+  it has one that other apps can open: Kibo never asks for the microphone.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
   name, in your language or in English, typed or swiped, bring them up without leaving the letters;
   a second colon takes the first, and Kibo remembers which one you like for each name. Hold an emoji to
@@ -175,8 +181,10 @@ Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own
 like: pick the colors, or put a photo under the keys and let Kibo suggest colors to match. A GIF or a piece
 of a video works too: it moves all the time or only while you type, and stands still when the battery is low.
 Any photo can also shift as you tilt the phone, for some depth behind the keys. A theme takes up to twelve photos, one
-a day or one an hour, each with the colors that go with it. Without a photo, Kibo can draw a background that moves by
-itself, in the colors of any theme: an aurora, waves or bubbles, as strong as you like. AMOLED stays black. A theme
+a day or one an hour, each with the colors that go with it, in the order you drag them into. Move and enlarge each one
+with your fingers, right under the keys, until it sits as you like. Without a photo, Kibo can draw a background that
+moves by itself, in the colors of any theme: an aurora, waves or bubbles, as strong as you like, behind keys that let
+through only as much of it as keeps the letters easy to read. AMOLED stays black. A theme
 can be shared as a file, backgrounds and font included. Pick two, and they take turns as the phone goes from
 light to dark, at the hours you want, or at sunrise and sunset, worked out from the time zone without asking where you
 are. Or give a single app a theme of its own.
@@ -228,4 +236,5 @@ tells how large it will be before you save it, and lets you leave out any single
 or whole folders of them. It also tells what is in it and how much of that is new
 before you bring it back. A tap lists it all: which settings would change and how, the words, the pictures, the stickers. Leave out
 any you don't want, one by one.
-Backups can also make themselves, in a folder you choose, without whatever you leave out once, down to a single word or sticker. Kibo works with TalkBack, and its own interface is in English and Italian.
+Backups can also make themselves, in a folder you choose, without whatever you leave out once, down to a single word or sticker,
+and Kibo tells you if one could not be made. Kibo works with TalkBack, and its own interface is in English and Italian.

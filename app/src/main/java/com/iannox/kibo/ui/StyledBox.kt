@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 
 /**
  * A rounded box with a [look] in one of the [styles][UiStyle] that a plain one can not draw. It stays a [GradientDrawable] for the outline
@@ -96,8 +97,10 @@ internal class StyledBox(
     override fun draw(canvas: Canvas) {
         if (face.isEmpty) return
         material.drawUnder(canvas)
-        canvas.fill(shape, fill)
-        material.drawSurface(canvas)
+        if (!material.drawBody(canvas)) {
+            canvas.fill(shape, fill)
+            material.drawSurface(canvas)
+        }
         if (strokeWidth > 0) canvas.line(strokeColor, strokeWidth.toFloat()) else material.drawEdge(canvas)
     }
 
@@ -108,6 +111,8 @@ internal class StyledBox(
         /** Makes the shaders of the [face] where it is now. */
         open fun shade() {}
         open fun drawUnder(canvas: Canvas) {}
+        /** The whole [face], for what is not just its color with a [surface][drawSurface]; false if it is. */
+        open fun drawBody(canvas: Canvas) = false
         open fun drawSurface(canvas: Canvas) {}
         abstract fun drawEdge(canvas: Canvas)
 
@@ -117,39 +122,50 @@ internal class StyledBox(
         )
     }
 
-    /** Thick at the rim, where it bends the light, with a soft shadow under it. */
+    /** Clear as a drop of water: it bends what is behind its rim, catches the light on two corners, and lights up under a finger. */
     private inner class Glass : Material() {
-        private var sheen: Shader? = null
         private var rim: Shader? = null
         private var edge: Shader? = null
+        private val spot = PlaceOnPage()
+        private var isBent = false
 
         override fun place(depth: Float) {
-            face.inset(density, 0f)
-            face.bottom -= density * 2
+            // A finger has it swell over its shadow.
             if (isPressed) return
+            face.inset(density, density * 0.5f)
+            face.bottom -= density * 1.5f
             under.addBox(RectF(face).apply { inset(-density * 0.5f, 0f); offset(0f, density * 1.5f) })
             under.op(Path().apply { addBox(face) }, Path.Op.DIFFERENCE)
         }
 
         override fun shade() {
-            val light = if (isLight) 1f else 0.4f
-            // Fainter than the edge on the dark, where it would wash the letters out.
-            val haze = light * light
+            val light = if (isLight) 1f else 0.5f
             fun white(share: Float) = withAlpha(Color.WHITE, share)
-            sheen = slope(0f to white(0.5f * haze), 0.5f to white(0.1f * haze), 0.55f to white(0.02f * haze), 1f to white(0.28f * haze))
-            rim = slope(0f to white(0.5f * light), 0.35f to white(0f), 0.7f to white(0f), 1f to white(0.35f * light))
-            // As light that comes from the top left and leaves from the other side.
-            edge = slope(0f to white(light), 0.45f to white(0.2f * light), 0.6f to white(0.15f * light), 1f to white(0.8f * light), isDiagonal = true)
+            rim = slope(0f to white(0.16f * light), 0.4f to white(0.02f), 0.6f to white(0.02f), 1f to white(0.12f * light), isDiagonal = true)
+            edge = slope(
+                0f to white(light), 0.25f to white(0.45f * light), 0.5f to white(0.12f * light), 0.75f to white(0.35f * light), 1f to white(0.85f * light),
+                isDiagonal = true
+            )
         }
 
-        override fun drawUnder(canvas: Canvas) = canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.13f else 0.36f))
+        override fun drawUnder(canvas: Canvas) = canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.12f else 0.3f))
 
-        override fun drawSurface(canvas: Canvas) = canvas.fill(shape, Color.BLACK, sheen)
+        override fun drawBody(canvas: Canvas): Boolean {
+            isBent = false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated || top != bottom) return false
+            val picture = spot.find(this@StyledBox)?.picture ?: return false
+            val rim = density * if (isSmall) 5 else 9
+            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x, spot.y, face, top, rim, tint = fill, shine = if (isLight) 0.7f else 0.35f))
+            isBent = true
+            return true
+        }
 
         override fun drawEdge(canvas: Canvas) {
-            if (!isSmall) canvas.line(Color.BLACK, density * 3.5f, rim)
-            canvas.line(withAlpha(accent, 0x2B), density * 1.75f)
-            canvas.line(Color.BLACK, density * 1.25f, edge)
+            // Fades in from the edge, as the lens has it by itself.
+            if (!isSmall && !isBent) for (step in 1..RIM_STEPS) canvas.line(Color.BLACK, density * 1.5f * step, rim)
+            // On the light, white edges alone would not tell it from the page.
+            canvas.line(if (isLight) withAlpha(Color.BLACK, 0.07f) else withAlpha(accent, 0.1f), density * 1.5f)
+            canvas.line(Color.BLACK, density, edge)
         }
     }
 
@@ -233,7 +249,7 @@ internal class StyledBox(
         override fun shade() {
             // Pale as they are for the dark, accents would be as white as the letters.
             val first = if (isLight) accent else tone(accent, 0.5f, 1f)
-            val second = turned(first, SECOND_HUE)
+            val second = look.secondOf(first)
             edge = slope(0f to first, 1f to second, isDiagonal = true)
             val strength = if (isLight) 0.035f else 0.07f
             glow = slope(0f to withAlpha(first, strength), 1f to withAlpha(second, strength), isDiagonal = true)
@@ -284,5 +300,6 @@ internal class StyledBox(
     private companion object {
         const val SMALL_DP = 30
         const val GLOW_STEPS = 5
+        const val RIM_STEPS = 4
     }
 }

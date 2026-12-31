@@ -120,7 +120,7 @@ class ThemeFileTest {
 
     @Test
     fun theStyleOfTheKeysComesAlong() {
-        val look = BoxLook(UiStyle.RAISED, depthDp = 5)
+        val look = BoxLook(UiStyle.RAISED, depthDp = 5, backdropPct = 30, second = 0xFF112233.toInt())
         val file = ThemeFile.write(theme.copy(look = look), null)
         assertEquals(look, ThemeFile.read(file)!!.theme.look)
         assertNull("one this Kibo lacks", ThemeFile.read(file.replace("raised", "velvet"))!!.theme.look)

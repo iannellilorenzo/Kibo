@@ -11,6 +11,7 @@ import com.iannox.kibo.ui.StyleCoat
 import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.backdrop
 import com.iannox.kibo.ui.blend
+import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.styledBox
@@ -50,12 +51,12 @@ data class KeyboardPalette(
     }
 
     private fun plainBackdrop(current: Drawable?): Drawable =
-        if (current is StyleBackdrop && current.isOf(look.style, background, keyEnterBg)) current else look.style.backdrop(background, keyEnterBg)
+        if (current is StyleBackdrop && current.isOf(look, background, keyEnterBg)) current else look.backdrop(background, keyEnterBg)
 
     /** In the colors of a [look], but for the page and the keys the user has [picked][isPicked]. */
     private fun dressed(look: BoxLook, isPicked: Boolean): KeyboardPalette {
         if (look.style == UiStyle.MATERIAL) return this
-        val coat = StyleCoat(background, opaque(keyBg), opaque(keyActionBg)).dressed(look.style, keyEnterBg, keyText, isPicked)
+        val coat = StyleCoat(background, opaque(keyBg), opaque(keyActionBg)).dressed(look, keyEnterBg, keyText, isPicked)
         return copy(
             look = look,
             background = coat.page,
@@ -167,7 +168,11 @@ data class KeyboardPalette(
     /** What the tools lie in, for the styles that are not flat. */
     fun tray(radiusPx: Float): Drawable? =
         if (look.style == UiStyle.MATERIAL) null
-        else styledBox(shallowLook, keyFill(keyBg), radiusPx, radiusPx, keyText, keyEnterBg, isSunken = true)
+        else {
+            // The tools are in the color of what is written off the keys, which may not show on one.
+            val fill = if (contrast(barText, opaque(keyBg)) >= 3f) keyFill(keyBg) else look.surface(blend(background, barText, 0.12f))
+            styledBox(shallowLook, fill, radiusPx, radiusPx, barText, keyEnterBg, isSunken = true)
+        }
 
     /** What floats over the keys. */
     fun popupBox(context: Context, radiusPx: Float): Drawable =

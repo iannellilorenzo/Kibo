@@ -43,6 +43,7 @@ import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.addButton
 import com.iannox.kibo.ui.choiceButtons
+import com.iannox.kibo.ui.colorSwatches
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.evenRows
@@ -249,12 +250,16 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             // As strong as that of the other themes, to begin with.
             change(theme) { copy(look = style?.let { (look ?: BoxLook.ofAllKeys(activity)).copy(style = it) }) }
         })
-        val slider = when {
-            theme.look?.style == UiStyle.GLASS -> sliderRow(R.string.style_clear, R.string.key_style_clear_desc, OwnThemes.CLEAR.of(theme.id), "%", step = 5)
-            theme.look?.style?.isThick == true -> sliderRow(R.string.style_depth, R.string.key_style_depth_desc, OwnThemes.DEPTH.of(theme.id), "dp")
-            else -> return@with
+        val style = theme.look?.style ?: return@with
+        if (style == UiStyle.MATERIAL) return@with
+        fun add(row: View, bottomDp: Int = 6) = view.addView(row.apply { setPadding(0, dp(12), 0, dp(bottomDp)) })
+        if (style == UiStyle.GLASS) add(sliderRow(R.string.style_clear, R.string.key_style_clear_desc, OwnThemes.CLEAR.of(theme.id), "%", step = 5))
+        if (style.isThick) add(sliderRow(R.string.style_depth, R.string.key_style_depth_desc, OwnThemes.DEPTH.of(theme.id), "dp"))
+        // Over a photo there is no other background.
+        if (!ThemePhotos.exists(this, theme.photo)) {
+            add(sliderRow(R.string.style_backdrop, R.string.key_style_backdrop_desc, OwnThemes.BACKDROP.of(theme.id), "%", step = 10))
         }
-        view.addView(slider.apply { setPadding(0, dp(12), 0, dp(6)) })
+        add(secondColorRow(colorSwatches(R.string.style_second, OwnThemes.SECOND.of(theme.id), orAsTheme = true)), bottomDp = 12)
     }
 
     /** How the keys of [theme] are cut. */

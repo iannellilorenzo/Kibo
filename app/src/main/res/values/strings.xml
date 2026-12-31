@@ -120,6 +120,11 @@
     <string name="screen_style_desc">What boxes, buttons, switches and dialogs of these screens are made of</string>
     <string name="style_clear">Clearness</string>
     <string name="style_depth">Thickness</string>
+    <string name="level_none">Off</string>
+    <string name="style_backdrop">Background pattern</string>
+    <string name="key_style_backdrop_desc">How much there is to see behind the keys: the lights of the glass, the squares, the dots. Down to nothing</string>
+    <string name="style_second">Second color</string>
+    <string name="style_second_desc">What goes with the accent: in the lights and lines, or on the keys that are not letters</string>
     <string name="level_low">Low</string>
     <string name="level_medium">Medium</string>
     <string name="level_high">High</string>

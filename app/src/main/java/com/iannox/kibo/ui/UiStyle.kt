@@ -23,11 +23,21 @@ enum class UiStyle(val title: Int) {
     /** Thick lines and a sharp shadow. */
     BLOCKS(R.string.ui_style_blocks);
 
+    /** How far the second color of the style is from the accent, for the two to be seen together. */
+    internal val secondHue get() = if (this == BLOCKS) 180f else 60f
+
     /** Whether how far a box is from its shadow counts. */
     val isThick get() = this == RAISED || this == BLOCKS
 
-    /** How round a box of Kibo's screens is, meant to be [radiusDp]: blocks are cut square. The keys have a setting for it. */
-    fun radiusOnScreen(radiusDp: Int) = if (this == BLOCKS) minOf(radiusDp, 6) else radiusDp
+    /**
+     * How round a box of Kibo's screens is, meant to be [radiusDp]: blocks are cut square, and glass has no corners. The keys have a
+     * setting for it.
+     */
+    fun radiusOnScreen(radiusDp: Int) = when {
+        this == BLOCKS -> minOf(radiusDp, 6)
+        this == GLASS && radiusDp >= 14 -> radiusDp + 6
+        else -> radiusDp
+    }
 }
 
 /** A [style] as strong as the user wants it. */
@@ -36,7 +46,11 @@ data class BoxLook(
     /** How much of the page the glass lets through. */
     val clearPct: Int = CLEAR_PCT,
     /** How far a thick box is from its shadow. */
-    val depthDp: Int = DEPTH_DP
+    val depthDp: Int = DEPTH_DP,
+    /** How much there is to see of what the style has behind the boxes. */
+    val backdropPct: Int = BACKDROP_PCT,
+    /** The color that goes with the accent, or [AS_ACCENT] for one that comes from it. */
+    val second: Int = AS_ACCENT
 ) {
     internal val depthRightDp get() = if (style == UiStyle.BLOCKS) depthDp else 0
     internal val depthBottomDp get() = if (style.isThick) depthDp else 0
@@ -58,7 +72,13 @@ data class BoxLook(
         // Over a photo the user has said how much of it keys let through.
         if (style == UiStyle.GLASS && Color.alpha(color) == 255) withAlpha(color, (100 - clearPct) / 100f) else color
 
+    /** What goes with this [accent]. */
+    internal fun secondOf(accent: Int) = if (second == AS_ACCENT) turned(accent, style.secondHue) else second
+
     companion object {
+        const val BACKDROP_PCT = 100
+        val BACKDROP_RANGE = 0..100
+        const val AS_ACCENT = 0
         const val CLEAR_PCT = 50
         val CLEAR_RANGE = 20..80
         const val DEPTH_DP = 3
@@ -73,7 +93,13 @@ data class BoxLook(
         fun ofScreens(context: Context): BoxLook {
             val style = UiStyle.entries.getOrNull(ScreenSettings.SCREEN_STYLE.get(context))
                 ?: return ofAllKeys(context).run { copy(clearPct = minOf(clearPct, MOST_CLEAR_SCREEN)) }
-            return BoxLook(style, ScreenSettings.SCREEN_CLEAR_PCT.get(context), ScreenSettings.SCREEN_DEPTH_DP.get(context))
+            return BoxLook(
+                style,
+                ScreenSettings.SCREEN_CLEAR_PCT.get(context),
+                ScreenSettings.SCREEN_DEPTH_DP.get(context),
+                ScreenSettings.SCREEN_BACKDROP_PCT.get(context),
+                ScreenSettings.SCREEN_SECOND_COLOR.get(context)
+            )
         }
 
         /** That of a [theme] of the user's, or else the one all themes share. */
@@ -93,7 +119,9 @@ data class BoxLook(
         fun ofAllKeys(context: Context) = BoxLook(
             UiStyle.entries[KeyboardSettings.KEY_STYLE.get(context)],
             KeyboardSettings.KEY_CLEAR_PCT.get(context),
-            KeyboardSettings.KEY_DEPTH_DP.get(context)
+            KeyboardSettings.KEY_DEPTH_DP.get(context),
+            KeyboardSettings.KEY_BACKDROP_PCT.get(context),
+            KeyboardSettings.KEY_SECOND_COLOR.get(context)
         )
     }
 }
@@ -110,7 +138,7 @@ internal fun Context.isSurface(color: Int) = ScreenTheme.coat(this).run { color 
 
 /** Fills a whole screen of Kibo's. */
 internal fun View.paintPage() {
-    background = BoxLook.ofScreens(context).style.backdrop(context.uiColor(R.color.kb_background), context.uiColor(R.color.key_enter_bg))
+    background = BoxLook.ofScreens(context).backdrop(context.uiColor(R.color.kb_background), context.uiColor(R.color.key_enter_bg))
 }
 
 /** Dark on light and light on dark. */

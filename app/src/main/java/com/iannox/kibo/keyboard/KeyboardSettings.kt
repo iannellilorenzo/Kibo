@@ -16,6 +16,8 @@ internal object KeyboardSettings : SettingsArea() {
     /** How strong it is, see [BoxLook]. */
     val KEY_CLEAR_PCT = int("key_clear_pct", BoxLook.CLEAR_PCT, BoxLook.CLEAR_RANGE, SettingsGroup.APPEARANCE)
     val KEY_DEPTH_DP = int("key_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, SettingsGroup.APPEARANCE)
+    val KEY_BACKDROP_PCT = int("key_backdrop_pct", BoxLook.BACKDROP_PCT, BoxLook.BACKDROP_RANGE, SettingsGroup.APPEARANCE)
+    val KEY_SECOND_COLOR = int("key_second_color", BoxLook.AS_ACCENT, group = SettingsGroup.APPEARANCE)
     val KEY_GAP_DP = int("key_gap_dp", 6, 0..16, SettingsGroup.APPEARANCE)
     val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
     val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)

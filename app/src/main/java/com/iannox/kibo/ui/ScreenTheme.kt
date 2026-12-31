@@ -50,10 +50,11 @@ object ScreenTheme {
 
     internal fun coat(context: Context): StyleCoat {
         val plain = plainCoat(context)
-        val style = if (context.isScreen()) BoxLook.ofScreens(context).style else UiStyle.MATERIAL
+        if (!context.isScreen()) return plain
+        val look = BoxLook.ofScreens(context)
         // Every box of a page asks for its colors.
-        if (style == UiStyle.MATERIAL) return plain
-        return plain.dressed(style, context.getColor(R.color.key_enter_bg), context.getColor(R.color.key_text))
+        if (look.style == UiStyle.MATERIAL) return plain
+        return plain.dressed(look, context.getColor(R.color.key_enter_bg), context.getColor(R.color.key_text))
     }
 
     /** Those of the theme, whatever the style. */

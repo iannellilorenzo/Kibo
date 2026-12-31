@@ -8,6 +8,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -18,11 +19,14 @@ import android.os.SystemClock
 import com.iannox.kibo.media.Frames
 import com.iannox.kibo.media.durationMs
 import com.iannox.kibo.stickers.design.MovingPicture
+import com.iannox.kibo.ui.Bendable
+import com.iannox.kibo.ui.SmallPicture
 import com.iannox.kibo.ui.offMainThread
 import com.iannox.kibo.ui.opaque
+import com.iannox.kibo.ui.orNull
 
 /** [still] filling the keyboard, or what moves in its place, under a veil that keeps what is over it readable. */
-internal class PhotoBackdrop(private val context: Context, private val still: Bitmap, look: KeyboardPalette.Photo) : Drawable(), Drawable.Callback {
+internal class PhotoBackdrop(private val context: Context, private val still: Bitmap, look: KeyboardPalette.Photo) : Drawable(), Drawable.Callback, Bendable {
     var look = look
         private set
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -32,6 +36,22 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     private val tilt = TiltSensor(context, ::invalidateSelf)
     private var tiltPct = 0
 
+    /** Whether the settings let it move, for as long as it is seen. Kept, as every key asks for the [picture] each time it is drawn. */
+    private var isStill = false
+    private var bent: Shader? = null
+    override val picture: Shader?
+        get() {
+            // Keys are not drawn again at every frame of it.
+            if (!isStill || bounds.isEmpty) return null
+            return bent ?: orNull {
+                // The graphics card has it, where it can not be drawn from into a picture.
+                val readable = still.copy(Bitmap.Config.ARGB_8888, false)
+                val sharp = SmallPicture(bounds.width(), bounds.height(), SMALLER) { draw(it, readable) }.bitmap
+                // Half as large once more, each point the mean of those around it.
+                SmallPicture(bounds.width(), bounds.height(), SMALLER * 2) { it.drawBitmap(sharp, null, Rect(0, 0, bounds.width(), bounds.height()), paint) }.shader
+            }.also { bent = it }
+        }
+
     init {
         // The view it goes under tells when it is seen: until then there is nothing to load.
         setVisible(false, false)
@@ -40,6 +60,7 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     /** The same photo, seen another way. */
     fun change(look: KeyboardPalette.Photo) {
         this.look = look
+        bent = null
         updateMotion()
         invalidateSelf()
     }
@@ -53,6 +74,7 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     private fun updateMotion() {
         val canMove = isVisible && ThemeMotion.canMove(context)
         tiltPct = ThemeSettings.THEME_TILT_PCT.get(context)
+        isStill = tiltPct == 0 && !(ThemeSettings.THEME_MOTION.get(context) && ThemePhotos.moves(context, look.number))
         if (canMove && tiltPct > 0) tilt.start() else tilt.stop()
         val typing = ThemeSettings.THEME_MOTION_TYPING.get(context)
         when {
@@ -82,10 +104,16 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
         }
     }
 
+    override fun onBoundsChange(bounds: Rect) {
+        bent = null
+    }
+
     // Told as the keyboard opens and closes.
     override fun setVisible(visible: Boolean, restart: Boolean) = super.setVisible(visible, restart).also { if (it) updateMotion() }
 
-    override fun draw(canvas: Canvas) {
+    override fun draw(canvas: Canvas) = draw(canvas, still)
+
+    private fun draw(canvas: Canvas, still: Bitmap) {
         val motion = motion
         val wide = motion?.width ?: still.width
         val tall = motion?.height ?: still.height
@@ -218,5 +246,8 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
 
     private companion object {
         const val TILT_ROOM = 0.25f
+
+        /** Enough for what is behind the glass to look a bit out of focus. */
+        const val SMALLER = 5
     }
 }

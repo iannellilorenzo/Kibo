@@ -5,6 +5,7 @@ import com.iannox.kibo.fonts.FontFace
 import com.iannox.kibo.fonts.FontFiles
 import com.iannox.kibo.fonts.FontReader
 import com.iannox.kibo.prefs.cleanEntryField
+import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.hexOf
 import com.iannox.kibo.ui.opaque
@@ -41,6 +42,8 @@ internal object ThemeFile {
         .put("style", theme.look?.run { style.name.lowercase() })
         .put("clear", theme.look?.clearPct)
         .put("depth", theme.look?.depthDp)
+        .put("backdrop", theme.look?.backdropPct)
+        .put("second", theme.look?.second?.takeIf { it != BoxLook.AS_ACCENT }?.let(::hexOf))
         .put("corners", theme.shape?.radiusDp)
         .put("gap", theme.shape?.gapDp)
         .put("borders", theme.shape?.hasBorders)
@@ -74,7 +77,8 @@ internal object ThemeFile {
             font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL,
             sound = OwnThemes.soundOf(root.optInt("sound")),
             look = OwnThemes.lookOf(
-                UiStyle.entries.find { it.name.lowercase() == root.optString("style") }, value("clear", OwnThemes.CLEAR), value("depth", OwnThemes.DEPTH)
+                UiStyle.entries.find { it.name.lowercase() == root.optString("style") }, value("clear", OwnThemes.CLEAR), value("depth", OwnThemes.DEPTH),
+                value("backdrop", OwnThemes.BACKDROP), color("second")
             ),
             shape = if (root.has("corners")) KeyShape(value("corners", OwnThemes.RADIUS), value("gap", OwnThemes.GAP), root.optBoolean("borders")) else null
         )

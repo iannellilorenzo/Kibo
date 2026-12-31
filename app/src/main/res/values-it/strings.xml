@@ -119,6 +119,11 @@
     <string name="screen_style_desc">Di cosa sono fatti riquadri, pulsanti, interruttori e finestre di queste schermate</string>
     <string name="style_clear">Trasparenza</string>
     <string name="style_depth">Spessore</string>
+    <string name="level_none">No</string>
+    <string name="style_backdrop">Disegno dello sfondo</string>
+    <string name="key_style_backdrop_desc">Quanto si vede dietro i tasti: le luci del vetro, i quadretti, i puntini. Fino a niente</string>
+    <string name="style_second">Secondo colore</string>
+    <string name="style_second_desc">Quello che accompagna l\'accento: nelle luci e nelle linee, o sui tasti che non sono lettere</string>
     <string name="level_low">Poco</string>
     <string name="level_medium">Medio</string>
     <string name="level_high">Molto</string>

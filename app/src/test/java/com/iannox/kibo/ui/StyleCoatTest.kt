@@ -20,7 +20,7 @@ class StyleCoatTest {
     @Test
     fun whateverTheAccentWordsCanBeRead() {
         for (theme in themes) for (style in UiStyle.entries) for (degrees in 0 until 360 step 15) {
-            val coat = theme.coat.dressed(style, turned(theme.accent, degrees.toFloat()), theme.ink)
+            val coat = theme.coat.dressed(BoxLook(style), turned(theme.accent, degrees.toFloat()), theme.ink)
             val case = "${theme.name} $style $degrees"
             for (box in listOf(coat.page, coat.surface, coat.action)) assertTrue(case, contrast(theme.ink, box) >= 4.5f)
             // The descriptions are written in a fainter ink.
@@ -29,20 +29,28 @@ class StyleCoatTest {
     }
 
     @Test
+    fun whateverTheSecondColorButtonsCanBeRead() {
+        for (theme in themes) for (style in UiStyle.entries) for (second in listOf(black, white, 0xFFFF0000.toInt(), 0xFFFFFF00.toInt(), 0xFF0000FF.toInt())) {
+            val action = theme.coat.dressed(BoxLook(style, second = second), theme.accent, theme.ink).action
+            assertTrue("${theme.name} $style", contrast(theme.ink, action) >= 4.5f)
+        }
+    }
+
+    @Test
     fun aBlackPageStaysBlack() {
         val amoled = themes.last()
-        for (style in UiStyle.entries) assertEquals(style.name, black, amoled.coat.dressed(style, amoled.accent, amoled.ink).page)
+        for (style in UiStyle.entries) assertEquals(style.name, black, amoled.coat.dressed(BoxLook(style), amoled.accent, amoled.ink).page)
     }
 
     @Test
     fun colorsPickedByTheUserAreKept() {
         val light = themes.first()
         for (style in UiStyle.entries - UiStyle.OUTLINE) {
-            val coat = light.coat.dressed(style, light.accent, light.ink, isPicked = true)
+            val coat = light.coat.dressed(BoxLook(style), light.accent, light.ink, isPicked = true)
             assertEquals(style.name, light.coat.page to light.coat.surface, coat.page to coat.surface)
         }
         // Lines have no surface, only the page.
-        assertEquals(light.coat.page, light.coat.dressed(UiStyle.OUTLINE, light.accent, light.ink, isPicked = true).surface)
+        assertEquals(light.coat.page, light.coat.dressed(BoxLook(UiStyle.OUTLINE), light.accent, light.ink, isPicked = true).surface)
     }
 
     @Test

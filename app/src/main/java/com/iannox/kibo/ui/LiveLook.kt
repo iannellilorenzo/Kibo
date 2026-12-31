@@ -12,8 +12,12 @@ internal interface Styled {
     fun follow(look: BoxLook)
 }
 
+/** A view that shows a look of its own, and not that of the screen it is on. */
+internal interface LookSample
+
 /** Has all there is from here down in [look], of the style it was made in: how strong it is changes at each step of a slider. */
 internal fun View.follow(look: BoxLook) {
+    if (this is LookSample) return
     (this as? Styled)?.follow(look)
     (background as? StyledBox)?.let { if (it.isBadge) it.look.center(this, now = look) }
     background?.follow(look)

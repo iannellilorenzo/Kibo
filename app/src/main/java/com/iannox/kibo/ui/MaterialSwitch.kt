@@ -111,13 +111,16 @@ class MaterialSwitch(
 
         fun draw(canvas: Canvas) {
             drawBoth(canvas, offTrack, onTrack, 0, 0, width, height)
-            val margin = context.dp(5)
+            val isGlass = look.style == UiStyle.GLASS
+            val margin = context.dp(if (isGlass) 3 else 5)
             // Only the track of blocks has a shadow, as much on both sides: a thick one is dug in the page.
             val room = context.dp(look.depthRightDp)
             val right = width - room
             val side = height - room - 2 * margin
-            val left = margin + ((right - 2 * margin - side) * position).toInt()
-            drawBoth(canvas, offThumb, onThumb, left, margin, left + side, margin + side)
+            // A drop of glass is wider than it is tall.
+            val wide = if (isGlass) side * 5 / 4 else side
+            val left = margin + ((right - 2 * margin - wide) * position).toInt()
+            drawBoth(canvas, offThumb, onThumb, left, margin, left + wide, margin + side)
         }
 
         private fun drawBoth(canvas: Canvas, off: Drawable, on: Drawable, left: Int, top: Int, right: Int, bottom: Int) {

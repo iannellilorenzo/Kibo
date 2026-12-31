@@ -211,8 +211,8 @@ private fun SettingsActivity.createCategoryRow(section: SettingsSection, number:
  */
 internal fun SettingsActivity.createTestField(): Pair<View, View> {
     val ink = uiColor(R.color.key_text)
-    val style = BoxLook.ofScreens(this).style
-    val isFlat = style == UiStyle.MATERIAL
+    val look = BoxLook.ofScreens(this)
+    val isFlat = look.style == UiStyle.MATERIAL
     val page = uiColor(if (isFlat) R.color.key_bg else R.color.kb_background)
     val input = EditText(this).apply {
         hint = getString(R.string.test_kibo_here)
@@ -237,7 +237,7 @@ internal fun SettingsActivity.createTestField(): Pair<View, View> {
     val bar = row {
         isVisible = false
         // A 1dp line above the bar: the surface below shows through the layer's top inset.
-        background = LayerDrawable(arrayOf(ColorDrawable(blend(page, ink, 0.12f)), style.backdrop(page, uiColor(R.color.key_enter_bg)))).apply {
+        background = LayerDrawable(arrayOf(ColorDrawable(blend(page, ink, 0.12f)), look.backdrop(page, uiColor(R.color.key_enter_bg)))).apply {
             setLayerInset(1, 0, dp(1), 0, 0)
         }
         elevation = dp(6).toFloat()

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -17,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.iannox.kibo.R
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.UiStyle
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -64,7 +66,9 @@ internal class KeyboardFrame(
     private val card = context.column {
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, dp(RADIUS_DP).toFloat())
+                // Along the bottom of the screen the lower corners are left out of it.
+                if (isFloating) outline.setRoundRect(0, 0, view.width, view.height, dp(RADIUS_DP).toFloat())
+                else outline.setRoundRect(0, 0, view.width, view.height + dp(PLATE_RADIUS_DP), dp(PLATE_RADIUS_DP).toFloat())
         }
         addView(stack, fullWidth())
         addView(handle, fullWidth(dp(HANDLE_DP)))
@@ -103,11 +107,19 @@ internal class KeyboardFrame(
     /** Follows the keyboard, which has just read its own. */
     fun reloadPreferences() {
         handle.isVisible = isFloating
-        card.clipToOutline = isFloating
-        card.elevation = if (isFloating) dp(8).toFloat() else 0f
         val palette = keyboard.palette
-        // A black card on a black app would have no edge.
-        card.foreground = if (isFloating) context.roundedBox(Color.TRANSPARENT, RADIUS_DP).apply { setStroke(dp(1), palette.borderColor) } else null
+        val isGlass = palette.look.style == UiStyle.GLASS
+        card.clipToOutline = isFloating || isGlass
+        card.invalidateOutline()
+        card.elevation = if (isFloating) dp(8).toFloat() else 0f
+        fun line(radiusDp: Int, color: Int) = context.roundedBox(Color.TRANSPARENT, radiusDp).apply { setStroke(dp(1), color) }
+        card.foreground = when {
+            // A black card on a black app would have no edge.
+            isFloating -> line(RADIUS_DP, palette.borderColor)
+            // Along the top alone: the other sides are out of the card.
+            isGlass -> InsetDrawable(line(PLATE_RADIUS_DP, withAlpha(Color.WHITE, 0.3f)), -dp(1), 0, -dp(1), -dp(PLATE_RADIUS_DP))
+            else -> null
+        }
         handle.setBackgroundColor(palette.background)
         grip.background = context.roundedBox(withAlpha(palette.barText, 0x66), 3)
         dockButton.imageTintList = ColorStateList.valueOf(palette.barText)
@@ -207,5 +219,6 @@ internal class KeyboardFrame(
         private const val PLACES = 1000f
         private const val HANDLE_DP = 26
         private const val RADIUS_DP = 18
+        private const val PLATE_RADIUS_DP = 26
     }
 }

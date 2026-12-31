@@ -29,6 +29,7 @@ import com.iannox.kibo.themes.KeyFont
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.ThemeSlot
+import com.iannox.kibo.ui.LookSample
 import com.iannox.kibo.words.LanguageSettings
 
 /**
@@ -36,7 +37,7 @@ import com.iannox.kibo.words.LanguageSettings
  * change while a slider moves instead of the next time the keyboard opens. It mirrors the sizing
  * rules of [KeyboardView.renderLayout] but never touches the engine.
  */
-class KeyboardPreviewView(context: Context) : View(context) {
+class KeyboardPreviewView(context: Context) : View(context), LookSample {
 
     private class Tool(val icon: Drawable?, val label: String?)
 
@@ -174,6 +175,8 @@ class KeyboardPreviewView(context: Context) : View(context) {
         backgrounds[STYLE_NORMAL] = palette.buildKeyBackground(palette.keyBg, palette.keyPressed, radius, border)
         backgrounds[STYLE_ACTION] = palette.buildKeyBackground(palette.keyActionBg, palette.keyActionPressed, radius, border)
         backgrounds[STYLE_ENTER] = palette.buildKeyBackground(palette.keyEnterBg, palette.keyEnterPressed, radius, 0)
+        // As those of a view, for the glass to find what it is over.
+        backgrounds.forEach { it?.callback = this }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -265,6 +268,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
             y += h
         }
         if (toolbarRows > 0) palette.tray(dp(palette.shape.radiusDp))?.apply {
+            callback = this@KeyboardPreviewView
             setBounds(left.toInt(), (y + dp(1)).toInt(), (left + across).toInt(), (y + toolbarRows * dp(TOOLBAR_ROW_DP) - dp(1)).toInt())
             draw(canvas)
         }

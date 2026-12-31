@@ -122,7 +122,8 @@ one each sentence is in. It can also remember a language for each app.
   and a folder can be shared as a pack: whoever has Kibo opens it, sees what is inside and adds it, sounds included.
 - **Stickers from WhatsApp, and back:** bring over the stickers you have there, all together or only the ones you pick,
   without zipping anything. Android asks once for the folder they are in, already open, and the next time Kibo offers only
-  the ones it does not have. The other way, up to 30 of yours become a pack that stays among the stickers of WhatsApp,
+  the ones it does not have. From then on the sticker panel tells when new ones come: add them with a tap, pick some, leave
+  them there, or turn the notice off. The other way, up to 30 of yours become a pack that stays among the stickers of WhatsApp,
   with their sounds: pick them one by one, or take the ones you use most, a whole folder or those with a sound in one
   tap. Change a pack later, or delete it.
 - **A sticker editor, the same for what moves:** cut a circle, a heart, a star or any outline you draw with a finger, or rub
@@ -160,8 +161,10 @@ one each sentence is in. It can also remember a language for each app.
 - **A sound for any sticker:** a song, the sound of a video or your voice, added while you make the sticker, given to one
   you already have, or shared to Kibo from another app. Pick the part you want, up to 15 seconds, and hear it along with
   the picture. If the sound lasts longer, the sticker starts over until it ends, or the sound is cut; if it is shorter, it
-  is heard once or repeats. A still picture lasts as long as its sound. Set how loud it is and let it fade in and out, and
-  keep the sound of the video beneath it, as quiet as you like. Your voice is recorded by the recorder of the phone, if
+  is heard once or repeats. A still picture lasts as long as its sound. Set how loud it is, up to ten times as
+  much if you want it to distort, or let Kibo find the volume that goes with the other stickers. Let it fade in and out,
+  and keep the sound of the video beneath it, as quiet as you like. All of it can be changed later from the sticker itself,
+  as many times as you want: the sound it started from is kept. Your voice is recorded by the recorder of the phone, if
   it has one that other apps can open: Kibo never asks for the microphone.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
   name, in your language or in English, typed or swiped, bring them up without leaving the letters;

@@ -1117,7 +1117,12 @@
     <string name="setup_keyboard_desc">Android chiede conferma, come per ogni tastiera. Poi torna qui</string>
     <string name="setup_languages">In che lingua scrivi?</string>
     <string name="setup_languages_desc">Se ne scegli più di una, Kibo le scrive tutte insieme</string>
-    <string name="setup_languages_download">Spagnolo, tedesco e francese hanno un dizionario da scaricare, nella pagina “Lingue e dizionari”</string>
+    <string name="setup_dictionaries">Queste hanno un dizionario da scaricare. Kibo non ha accesso a internet: il browser salva il file, poi lo apri da qui</string>
+    <string name="setup_dictionary_here">%1$s, dizionario pronto</string>
+    <string name="setup_dictionary_download">Scarica</string>
+    <string name="setup_dictionary_download_desc">Scarica il dizionario per %1$s</string>
+    <string name="setup_dictionary_open">Apri il file</string>
+    <string name="setup_dictionary_open_desc">Apri il file scaricato per %1$s</string>
     <string name="setup_languages_android">Accendile anche in Android</string>
     <string name="setup_look">Scegli il suo aspetto</string>
     <string name="setup_look_desc">Un tema per i colori, e di cosa sono fatti i tasti</string>

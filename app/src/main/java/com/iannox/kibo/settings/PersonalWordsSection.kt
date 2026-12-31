@@ -147,7 +147,7 @@ internal class PersonalWordsSection(private val activity: SettingsActivity) {
 
 internal fun SettingsActivity.importPersonalWordsFrom(uri: Uri) = inBackground({
     val text = contentResolver.openInputStream(uri)?.use { KiboDictionaryLoader.decodeText(it.readBytes()) }.orEmpty()
-    queryFileDisplayName(uri) to text
+    fileNameOf(uri) to text
 }) { file ->
     val (name, text) = file ?: ("" to "")
     if (PersonalWords.parseList(text, Languages.ALL).isEmpty()) {

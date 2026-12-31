@@ -26,6 +26,7 @@ import com.iannox.kibo.themes.OwnThemes
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.BoxLook
 import com.iannox.kibo.ui.MATCH
+import com.iannox.kibo.ui.MEDIUM_FONT
 import com.iannox.kibo.ui.ScreenSettings
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.ToggleChip
@@ -35,7 +36,6 @@ import com.iannox.kibo.ui.choiceButtons
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
-import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.oval
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.paintPage
@@ -51,6 +51,8 @@ import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
 import com.iannox.kibo.ui.wrapped
 import com.iannox.kibo.words.AndroidLanguages
+import com.iannox.kibo.words.ImportedDictionaries
+import com.iannox.kibo.words.KiboDictionary
 import com.iannox.kibo.words.LanguageSettings
 import com.iannox.kibo.words.Languages
 
@@ -161,6 +163,7 @@ internal class SetupActivity : Activity() {
     private fun show(step: Step, forward: Boolean?) {
         this.step = step
         keyboardSteps = null
+        onDictionaryAdded = null
         content.removeAllViews()
         when (step) {
             Step.WELCOME -> content.addWelcome()
@@ -240,14 +243,15 @@ internal class SetupActivity : Activity() {
     private fun LinearLayout.addLanguages() {
         addTitle(R.string.setup_languages, R.string.setup_languages_desc)
         val picked = LanguageSettings.getWritingLanguages(context).toMutableSet()
-        val note = textView(getString(R.string.setup_languages_download), 13f) {
-            alpha = 0.7f
+        val dictionaries = column {
             setPadding(0, dp(14), 0, 0)
+            // Room for all of them, for the languages not to move away from the finger.
+            minimumHeight = dp(210)
         }
         val names = textView("", 16f) { setPadding(0, dp(14), 0, 0) }
         fun showPicked() {
             names.text = picked.sortedBy(Languages.SUPPORTED::indexOf).joinToString(transform = KeyboardLayouts::spaceLabel)
-            note.isVisible = picked.any { it !in BUILT_IN }
+            dictionaries.showDictionaries(picked)
         }
         val chips = Languages.SUPPORTED.map { language ->
             ToggleChip(context, language, KeyboardLayouts.spaceLabel(language), isOn = { language in picked }, toggle = {
@@ -258,12 +262,50 @@ internal class SetupActivity : Activity() {
             })
         }
         showPicked()
+        onDictionaryAdded = ::showPicked
         addView(chipRow(chips, perRow = chips.size))
         addView(names)
-        addView(note)
+        addView(dictionaries)
         if (!AndroidLanguages.CAN_TURN_ON) addView(smallButton(getString(R.string.setup_languages_android)) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS))
         }, wrapped().apply { topMargin = dp(14) })
+    }
+
+    /** For the [picked] languages Kibo has no words of: the browser gets the dictionary, and then it has to be handed to Kibo. */
+    private fun LinearLayout.showDictionaries(picked: Set<String>) {
+        removeAllViews()
+        val wanted = KiboDictionary.LANGUAGES.filter { it in picked }
+        if (wanted.isEmpty()) return
+        val here = ImportedDictionaries.list(context).filter { it.enabled }.flatMapTo(HashSet()) { it.languages }
+        if (!here.containsAll(wanted)) addView(textView(getString(R.string.setup_dictionaries), 13f) {
+            alpha = 0.7f
+            setPadding(0, 0, 0, dp(6))
+        })
+        for (language in wanted) addView(row {
+            setPadding(0, dp(4), 0, dp(4))
+            val name = KeyboardLayouts.spaceLabel(language)
+            addView(textView(if (language in here) getString(R.string.setup_dictionary_here, name) else name, 15f, MEDIUM_FONT), stretched())
+            if (language in here) return@row
+            fun addButton(label: Int, description: Int, onClick: () -> Unit) = addView(smallButton(getString(label), onClick).apply {
+                contentDescription = getString(description, name)
+            }, wrapped().apply { marginStart = dp(8) })
+            addButton(R.string.setup_dictionary_download, R.string.setup_dictionary_download_desc) { downloadDictionary(language) }
+            @Suppress("DEPRECATION")
+            addButton(R.string.setup_dictionary_open, R.string.setup_dictionary_open_desc) {
+                startActivityForResult(pickDownload(), REQ_DICTIONARY + Languages.SUPPORTED.indexOf(language))
+            }
+        }, fullWidth())
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val language = Languages.SUPPORTED.getOrNull(requestCode - REQ_DICTIONARY) ?: return
+        val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
+        readDictionary(uri) { file ->
+            // One of Kibo's knows its own, whichever row it was opened from. The row says it is there, and a notice would be over the way on.
+            importDictionary(file, setOf(if (file.isKibo) file.language else language), tellsOfSuccess = false) { onDictionaryAdded?.invoke() }
+        }
     }
 
     private fun LinearLayout.addLook() {
@@ -297,9 +339,8 @@ internal class SetupActivity : Activity() {
         /** In its result: the page of the settings to go on from. */
         const val EXTRA_PAGE = "page"
         private const val STATE_STEP = "step"
-
-        /** Those whose words come with Kibo. */
-        private val BUILT_IN = setOf("IT", "EN")
+        /** And the ones after it, one for each language. */
+        private const val REQ_DICTIONARY = 100
 
         /** Whether whoever opens the settings is new here: not if they have been using Kibo since before there was a welcome. */
         fun isWanted(context: Context): Boolean {

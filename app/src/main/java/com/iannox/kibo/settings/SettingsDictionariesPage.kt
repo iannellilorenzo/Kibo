@@ -1,7 +1,6 @@
 package com.iannox.kibo.settings
 
 import android.app.AlertDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import com.iannox.kibo.R
@@ -11,7 +10,6 @@ import com.iannox.kibo.keyboard.KeyboardLayouts
 import com.iannox.kibo.learning.LearnedVocabulary
 import com.iannox.kibo.learning.LearnedWordsActivity
 import com.iannox.kibo.ui.MEDIUM_FONT
-import com.iannox.kibo.ui.NoticeTone
 import com.iannox.kibo.ui.actionButton
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -19,12 +17,9 @@ import com.iannox.kibo.ui.emptyListLabel
 import com.iannox.kibo.ui.errorColor
 import com.iannox.kibo.ui.groupedRow
 import com.iannox.kibo.ui.iconButton
-import com.iannox.kibo.ui.ifStillOpen
-import com.iannox.kibo.ui.inBackground
 import com.iannox.kibo.ui.margins
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.rowTitle
-import com.iannox.kibo.ui.showNotice
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.smallButton
 import com.iannox.kibo.ui.stretched
@@ -101,66 +96,22 @@ private fun SettingsActivity.markLeftOutAfterLoad() {
     afterLoad { if (KiboDictionaryLoader.leftOut != shown) refreshImportedDictionaries() }
 }
 
-private fun SettingsActivity.afterLoad(block: () -> Unit) = KiboDictionaryLoader.runAfterLoad {
-    ifStillOpen(block)
-}
-
-/** Kibo has no network: the browser downloads the file, which is then imported like any other. */
 private fun SettingsActivity.askDictionaryToDownload() {
     val languages = KiboDictionary.LANGUAGES.toList()
     AlertDialog.Builder(this)
         .setTitle(getString(R.string.download_dictionary))
-        .setItems(languages.map(KeyboardLayouts::spaceLabel).toTypedArray()) { _, i ->
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KiboDictionary.address(languages[i]))))
-            } catch (_: ActivityNotFoundException) {
-                showNotice(getString(R.string.no_browser), NoticeTone.ERROR)
-            }
-        }
+        .setItems(languages.map(KeyboardLayouts::spaceLabel).toTypedArray()) { _, i -> downloadDictionary(languages[i]) }
         .setNegativeButton(getString(R.string.cancel), null)
         .showStyled()
 }
 
-/** A dictionary file the user picked. [isKibo] when it is one of Kibo's own, which knows its [language]. */
-private class PickedDictionary(val name: String, val bytes: ByteArray, val language: String, val isKibo: Boolean)
-
-internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = inBackground({
-    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-    val kibo = KiboDictionary.read(bytes)
-    // A dictionary tagged with every language mixes them up ("pero" in Italian), so the dialog
-    // starts from the one it is for.
-    if (kibo == null) PickedDictionary(queryFileDisplayName(uri), bytes, ImportedDictionaries.languageOf(this, bytes), isKibo = false)
-    else PickedDictionary("Kibo · " + KeyboardLayouts.spaceLabel(kibo.language), bytes, kibo.language, isKibo = true)
-}) { file ->
-    when {
-        file == null -> showNotice(
-            getString(R.string.dictionary_unreadable), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed)
-        )
-        file.isKibo -> importPicked(file, setOf(file.language))
-        else -> showLanguageSelectionDialog(getString(R.string.assign_languages, file.name), setOf(file.language)) { importPicked(file, it) }
+internal fun SettingsActivity.importDictionaryFrom(uri: Uri) = readDictionary(uri) { file ->
+    fun add(languages: Set<String>) = importDictionary(file, languages) {
+        refreshImportedDictionaries()
+        markLeftOutAfterLoad()
     }
-}
-
-private fun SettingsActivity.importPicked(file: PickedDictionary, languages: Set<String>) = inBackground({
-    ImportedDictionaries.import(this, file.bytes, file.name, languages)?.also { reloadDictionaries() }
-}) { imported ->
-    if (imported == null) {
-        val reason = if (file.name.endsWith(".dict", ignoreCase = true)) R.string.dictionary_unsupported else R.string.dictionary_unreadable
-        showNotice(getString(reason), NoticeTone.ERROR, title = getString(R.string.dictionary_import_failed))
-        return@inBackground
-    }
-    refreshImportedDictionaries()
-    afterLoad {
-        if (imported.fileName in KiboDictionaryLoader.leftOut) {
-            showNotice(getString(R.string.dict_not_loaded), NoticeTone.ERROR, title = imported.displayName)
-        } else {
-            showNotice(
-                resources.getQuantityString(R.plurals.dictionary_ready, imported.wordCount, imported.wordCount, imported.displayName),
-                NoticeTone.SUCCESS,
-                title = getString(R.string.dictionary_imported)
-            )
-        }
-    }
+    if (file.isKibo) add(setOf(file.language))
+    else showLanguageSelectionDialog(getString(R.string.assign_languages, file.name), setOf(file.language), ::add)
 }
 
 internal fun SettingsActivity.refreshImportedDictionaries() {

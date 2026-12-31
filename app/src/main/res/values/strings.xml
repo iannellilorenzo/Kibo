@@ -1118,7 +1118,12 @@
     <string name="setup_keyboard_desc">Android asks to confirm, as with every keyboard. Then come back here</string>
     <string name="setup_languages">What do you write in?</string>
     <string name="setup_languages_desc">Pick more than one, and Kibo writes in all of them together</string>
-    <string name="setup_languages_download">Spanish, German and French have a dictionary to download, on the “Languages &amp; dictionaries” page</string>
+    <string name="setup_dictionaries">These have a dictionary to download. Kibo has no internet access: your browser saves the file, then you open it from here</string>
+    <string name="setup_dictionary_here">%1$s, dictionary ready</string>
+    <string name="setup_dictionary_download">Download</string>
+    <string name="setup_dictionary_download_desc">Download the dictionary for %1$s</string>
+    <string name="setup_dictionary_open">Open file</string>
+    <string name="setup_dictionary_open_desc">Open the file downloaded for %1$s</string>
     <string name="setup_languages_android">Turn them on in Android too</string>
     <string name="setup_look">Make it look like you</string>
     <string name="setup_look_desc">A theme for the colors, and what the keys are made of</string>

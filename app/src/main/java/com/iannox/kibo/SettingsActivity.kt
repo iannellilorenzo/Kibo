@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -83,7 +82,6 @@ import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.inBackground
-import com.iannox.kibo.ui.orNull
 import com.iannox.kibo.ui.padForSystemBarsAndKeyboard
 import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.showNotice
@@ -469,17 +467,4 @@ class SettingsActivity : Activity() {
     /** The text at [uri], null past [maxBytes]: what another app sends may be any size. */
     internal fun readText(uri: Uri, maxBytes: Int): String? =
         contentResolver.openInputStream(uri)?.use { it.readUpTo(maxBytes) }?.toString(Charsets.UTF_8)
-
-    internal fun queryFileDisplayName(uri: Uri): String {
-        orNull {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c ->
-                    if (c.moveToFirst()) {
-                        val name = c.getString(0)
-                        if (!name.isNullOrBlank()) return name
-                    }
-                }
-        }
-        return uri.lastPathSegment?.substringAfterLast('/') ?: "dictionary.txt"
-    }
 }

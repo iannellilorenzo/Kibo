@@ -77,8 +77,15 @@ internal class StyledBox(
     /** For a box in a window of its own, at [x], [y] over [floor]: the glass has nothing else to show. */
     fun floatOver(floor: View, x: Float, y: Float) {
         spot.floatOver(floor, x, y)
+        Afloat.add(this)
         invalidateSelf()
     }
+
+    /** What it [floats over][floatOver], if it does. */
+    val floor get() = spot.floor
+
+    /** Where the [light][GlassShine] is, in the window it is seen in or floats over. */
+    private fun lightTurn() = GlassShine.turnOver(spot.floor ?: holderOf(this))
 
     override fun setStroke(width: Int, color: Int) {
         strokeWidth = width
@@ -164,7 +171,7 @@ internal class StyledBox(
         override fun shade() {
             val light = if (isLight) 1f else 0.5f
             fun white(share: Float) = withAlpha(Color.WHITE, share)
-            turn = GlassShine.turn
+            turn = lightTurn()
             rim = slope(0f to white(0.16f * light), 0.4f to white(0.02f), 0.6f to white(0.02f), 1f to white(0.12f * light), isDiagonal = true, turn = turn)
             edge = slope(
                 0f to white(light), 0.25f to white(0.45f * light), 0.5f to white(0.12f * light), 0.75f to white(0.35f * light), 1f to white(0.85f * light),
@@ -173,7 +180,7 @@ internal class StyledBox(
         }
 
         override fun drawUnder(canvas: Canvas) {
-            if (turn != GlassShine.turn) shade()
+            if (turn != lightTurn()) shade()
             canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.12f else 0.3f))
         }
 
@@ -185,7 +192,7 @@ internal class StyledBox(
             val rim = density * if (isSmall) 5 else 9
             // Its fill lets nothing through, for when there is nothing to see.
             val tint = if (spot.isFloating) withAlpha(fill, 1 - minOf(look.clearPct, MOST_CLEAR_FLOATING) / 100f) else fill
-            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x + page.pageX, spot.y + page.pageY, face, top, rim, look.bendPct / 100f, tint, if (isLight) 0.7f else 0.35f))
+            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x + page.pageX, spot.y + page.pageY, face, top, rim, look.bendPct / 100f, tint, if (isLight) 0.7f else 0.35f, turn))
             isBent = true
             return true
         }

@@ -8,9 +8,14 @@ import kotlin.math.abs
 
 /** The light that all glass shines in, which goes around as the phone leans, as a real one would. */
 internal object GlassShine {
-    /** How many degrees it has gone, from its place at the top left. */
-    var turn = 0f
-        private set
+    private var turn = 0f
+
+    /** How many degrees it has gone from its place at the top left, for what is drawn in the window of [view]: each has a switch of its own. */
+    fun turnOver(view: View?): Float {
+        if (turn == 0f || view == null) return 0f
+        val window = view.rootView
+        return if (lit.any { it.rootView === window }) turn else 0f
+    }
 
     /** What is on show in it: the keyboard, a screen of Kibo's or both, which one sensor does for. */
     private val lit = LinkedHashSet<View>()

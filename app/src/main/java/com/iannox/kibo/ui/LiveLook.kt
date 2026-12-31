@@ -7,6 +7,8 @@ import android.graphics.drawable.StateListDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CompoundButton
+import java.util.Collections
+import java.util.WeakHashMap
 
 /** What is drawn in a [BoxLook], and can turn to one of the same style without being made anew. */
 internal interface Styled {
@@ -26,11 +28,28 @@ internal fun View.follow(look: BoxLook) {
     if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).follow(look)
 }
 
-/** Draws again all the glass there is from here down, as the [light on it][GlassShine] or what is behind it has moved. */
+/** Draws again all the glass there is from here down and what floats over it, as the [light on it][GlassShine] or what is behind it has moved. */
 internal fun View.relight() {
+    relightTree()
+    for (box in Afloat.over(this)) box.invalidateSelf()
+}
+
+/** The boxes in windows of their own, which no view leads to. */
+internal object Afloat {
+    // Weak, and never with the view they are over as the value: it leads back to them, and would keep them for good.
+    private val boxes = Collections.newSetFromMap(WeakHashMap<StyledBox, Boolean>())
+
+    fun add(box: StyledBox) {
+        boxes += box
+    }
+
+    fun over(floor: View) = boxes.filter { it.floor === floor }
+}
+
+private fun View.relightTree() {
     // Those with a look have boxes in them, of the style of the screen.
     if (this is LookSample || this is Styled || background.isGlass() || (this as? CompoundButton)?.buttonDrawable is Styled) invalidate()
-    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).relight()
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).relightTree()
 }
 
 private fun Drawable?.isGlass(): Boolean = when (this) {

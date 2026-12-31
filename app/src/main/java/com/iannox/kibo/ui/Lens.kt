@@ -123,7 +123,7 @@ internal object Lens {
     private val shader by lazy { RuntimeShader(GLASS) }
 
     /** The [picture] through a [face] with these corners, in a view that is [x], [y] from where it starts. To draw with before the next. */
-    fun over(picture: Shader, x: Float, y: Float, face: RectF, radius: Float, rim: Float, bend: Float, tint: Int, shine: Float): Shader {
+    fun over(picture: Shader, x: Float, y: Float, face: RectF, radius: Float, rim: Float, bend: Float, tint: Int, shine: Float, turn: Float): Shader {
         shader.setInputShader("page", picture)
         shader.setFloatUniform("place", x, y)
         shader.setFloatUniform("middle", face.centerX(), face.centerY())
@@ -131,7 +131,7 @@ internal object Lens {
         shader.setFloatUniform("radius", minOf(radius, face.width() / 2, face.height() / 2))
         shader.setFloatUniform("rim", rim)
         shader.setFloatUniform("bend", rim * bend * 1.8f)
-        val light = Math.toRadians(LIGHT_FROM + GlassShine.turn)
+        val light = Math.toRadians(LIGHT_FROM + turn)
         shader.setFloatUniform("light", cos(light).toFloat(), sin(light).toFloat())
         shader.setFloatUniform("shine", shine)
         shader.setColorUniform("tint", tint)
@@ -176,13 +176,21 @@ internal object Lens {
     """
 }
 
+/** The view a drawable is in, on its own or with others. */
+internal fun holderOf(drawable: Drawable): View? {
+    var holder = drawable.callback
+    while (holder is Drawable) holder = holder.callback
+    return holder as? View
+}
+
 /** Where a drawable is over a [Bendable] page. */
 internal class PlaceOnPage {
     var x = 0f
         private set
     var y = 0f
         private set
-    private var floor: View? = null
+    var floor: View? = null
+        private set
     val isFloating get() = floor != null
 
     /** For what is in a window of its own, at [x], [y] over the [floor] whose background it lets see. */
@@ -195,9 +203,8 @@ internal class PlaceOnPage {
     /** The page [drawable] is over, or null if there is none. */
     fun find(drawable: Drawable): Bendable? {
         floor?.let { return it.background as? Bendable }
-        var holder = drawable.callback
-        while (holder is Drawable) holder = holder.callback
-        var view = holder as? View ?: return null
+        val holder = holderOf(drawable) ?: return null
+        var view = holder
         x = 0f
         y = 0f
         while (true) {

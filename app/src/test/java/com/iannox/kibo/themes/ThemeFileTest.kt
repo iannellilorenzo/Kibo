@@ -21,7 +21,7 @@ class ThemeFileTest {
 
     private val theme = OwnTheme(
         id = 4, name = "Mare è", background = 0xFF001840.toInt(), keys = 0xFFFFF4E0.toInt(), text = 0xFF202020.toInt(),
-        accent = 0xFFD02030.toInt(), photo = 12, keyOpacity = 40, veil = 55, photoPosition = 10
+        accent = 0xFFD02030.toInt(), photo = 12, keyOpacity = 40, veil = 55, place = PhotoPlace(0.1f, 0.35f, 2.5f)
     )
 
     private fun edited(from: String, to: String): ThemeFile.Content? {

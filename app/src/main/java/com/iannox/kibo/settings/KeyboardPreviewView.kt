@@ -28,6 +28,7 @@ import com.iannox.kibo.keyboard.TrailPainter
 import com.iannox.kibo.themes.KeyFont
 import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.KeyboardPalette
+import com.iannox.kibo.themes.ThemePick
 import com.iannox.kibo.themes.ThemeSlot
 import com.iannox.kibo.ui.LookSample
 import com.iannox.kibo.words.LanguageSettings
@@ -91,6 +92,20 @@ class KeyboardPreviewView(context: Context) : View(context), LookSample {
             refresh()
         }
 
+    /** What is different in the theme it shows. */
+    internal var dress: KeyboardPalette.() -> KeyboardPalette = { this }
+        set(value) {
+            field = value
+            readPalette(themeSlot().pick(context))
+            invalidate()
+        }
+
+    private fun readPalette(theme: ThemePick) {
+        // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
+        palette = KeyboardPalette.resolve(context.applicationContext, theme).dress()
+        background = palette.backdrop(context, background)
+    }
+
     init {
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
@@ -101,9 +116,7 @@ class KeyboardPreviewView(context: Context) : View(context), LookSample {
 
     fun refresh() {
         val theme = themeSlot().pick(context)
-        // The app context, like the keyboard's: Settings may be forced dark by its AMOLED option.
-        palette = KeyboardPalette.resolve(context.applicationContext, theme)
-        background = palette.backdrop(context, background)
+        readPalette(theme)
         font = KeyFonts.of(context, theme)
         hintPaint.typeface = font.text
         val config = resources.configuration

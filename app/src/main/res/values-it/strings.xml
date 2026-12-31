@@ -1372,8 +1372,6 @@
     <string name="key_opacity_desc">Più è bassa, più la foto si vede attraverso i tasti</string>
     <string name="photo_veil">Sfondo sopra la foto</string>
     <string name="photo_veil_desc">Più è alto, meglio si legge la barra</string>
-    <string name="photo_position">Parte della foto</string>
-    <string name="photo_position_desc">Da un capo all\'altro della foto</string>
     <string name="theme_motion">Sfondo in movimento</string>
     <string name="theme_motion_desc">Se lo spegni, sotto i tasti resta il primo momento</string>
     <string name="theme_motion_typing">Solo mentre scrivi</string>
@@ -1384,6 +1382,10 @@
     <string name="theme_motion_battery">Fermo a batteria bassa</string>
     <string name="theme_motion_battery_desc">Sotto questa carica resta fermo, e anche con il risparmio energetico. Non mentre è in carica</string>
     <string name="theme_motion_battery_never">Mai</string>
+    <string name="photo_place">Inquadratura</string>
+    <string name="photo_place_desc">Spostala con un dito e ingrandiscila con due</string>
+    <string name="photo_place_middle">Al centro</string>
+    <string name="photos_drag">Tieni premuta una foto per spostarla: la prima è quella che si vede</string>
     <string name="photos_more">Altre foto</string>
     <string name="photos_more_desc">Il tema ne mostra una alla volta e passa da solo alla successiva</string>
     <string name="photos_add">Aggiungi foto</string>
@@ -1405,7 +1407,7 @@
     <string name="scene_bubbles">Bolle</string>
     <string name="scene_strength">Quanto si vede</string>
     <string name="scene_strength_desc">Alto per colori vivi, basso per un accenno</string>
-    <string name="scene_keys_desc">Più è bassa, più lo sfondo si vede attraverso i tasti. Il vetro ha il suo cursore</string>
+    <string name="scene_keys_desc">Più è bassa, più lo sfondo si vede attraverso i tasti. Mai tanto da rendere difficili da leggere le lettere. Il vetro ha il suo cursore</string>
     <string name="scene_of_theme">%1$s ha uno sfondo suo</string>
     <string name="photo_clip">Sfondo in movimento</string>
     <string name="photo_clip_working">Preparo lo sfondo…</string>

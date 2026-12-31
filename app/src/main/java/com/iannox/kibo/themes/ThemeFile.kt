@@ -28,7 +28,7 @@ internal object ThemeFile {
     )
 
     /** One of the photos that take turns with the first. */
-    class Waiting(val photo: ByteArray, val motion: ByteArray?, val colors: ThemeColors)
+    class Waiting(val photo: ByteArray, val motion: ByteArray?, val colors: ThemeColors, val place: PhotoPlace = PhotoPlace())
 
     fun write(
         theme: OwnTheme, photo: ByteArray?, font: FontReader.Family? = null, motion: ByteArray? = null, waiting: List<Waiting> = emptyList()
@@ -39,11 +39,13 @@ internal object ThemeFile {
         .put(theme.colors)
         .put("keyOpacity", theme.keyOpacity)
         .put("veil", theme.veil)
-        .put("photoPosition", theme.photoPosition)
+        .put("photoPosition", theme.place.percent)
+        .put("photoPlace", write(theme.place))
         .put("photo", photo?.let(::encoded))
         .put("motion", motion?.let(::encoded))
         .put("morePhotos", if (waiting.isEmpty()) null else JSONArray(waiting.map { more ->
             JSONObject().put(more.colors).put("photo", encoded(more.photo)).put("motion", more.motion?.let(::encoded))
+                .put("photoPlace", write(more.place))
         }))
         .put("hourly", theme.turns.isHourly.takeIf { it })
         .put("sameColors", true.takeIf { !theme.turns.hasOwnColors })
@@ -73,6 +75,11 @@ internal object ThemeFile {
 
     private fun colorIn(json: JSONObject, key: String) = json.optString(key).takeIf(HEX::matches)?.let { opaque(it.drop(1).toInt(16)) }
 
+    private fun write(place: PhotoPlace) =
+        JSONObject().put("x", place.x.toDouble()).put("y", place.y.toDouble()).put("zoom", place.zoom.toDouble())
+
+    private fun placeIn(json: JSONObject) = json.optJSONObject("photoPlace")?.run { PhotoPlace.of(optDouble("x"), optDouble("y"), optDouble("zoom")) }
+
     private fun encoded(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 
     private fun bytesIn(json: JSONObject, key: String): ByteArray? = try {
@@ -94,6 +101,7 @@ internal object ThemeFile {
         if (root.optString("format") != FORMAT) return null
         val colors = colorsIn(root) ?: return null
         fun value(key: String, of: OwnThemes.Field) = of.clamp(root.optInt(key, of.default))
+        val place = placeIn(root) ?: PhotoPlace.at(root.optInt("photoPosition", 50))
         val theme = OwnTheme(
             id = 0,
             name = name(root),
@@ -103,7 +111,7 @@ internal object ThemeFile {
             accent = colors.accent,
             keyOpacity = value("keyOpacity", OwnThemes.KEY_OPACITY),
             veil = value("veil", OwnThemes.VEIL),
-            photoPosition = value("photoPosition", OwnThemes.PHOTO_POSITION),
+            place = place,
             font = root.optInt("androidFont").takeUnless(KeyFonts::isOwn) ?: KeyFonts.USUAL,
             sound = OwnThemes.soundOf(root.optInt("sound")),
             look = OwnThemes.lookOf(
@@ -116,13 +124,16 @@ internal object ThemeFile {
             },
             turns = PhotoTurns(isHourly = root.optBoolean("hourly"), hasOwnColors = !root.optBoolean("sameColors"))
         )
-        return Content(theme, bytesIn(root, "photo"), root.optJSONObject("font")?.let(::readFont), bytesIn(root, "motion"), waitingIn(root))
+        return Content(theme, bytesIn(root, "photo"), root.optJSONObject("font")?.let(::readFont), bytesIn(root, "motion"), waitingIn(root, place))
     }
 
-    private fun waitingIn(root: JSONObject): List<Waiting> {
+    private fun waitingIn(root: JSONObject, usual: PhotoPlace): List<Waiting> {
         val all = root.optJSONArray("morePhotos") ?: return emptyList()
         return (0 until minOf(all.length(), PhotoTurns.MOST - 1)).mapNotNull(all::optJSONObject).mapNotNull { more ->
-            Waiting(bytesIn(more, "photo") ?: return@mapNotNull null, bytesIn(more, "motion"), colorsIn(more) ?: return@mapNotNull null)
+            Waiting(
+                bytesIn(more, "photo") ?: return@mapNotNull null, bytesIn(more, "motion"), colorsIn(more) ?: return@mapNotNull null,
+                placeIn(more) ?: usual
+            )
         }
     }
 
@@ -153,12 +164,12 @@ internal object ThemeFile {
 
     /** All of them: those that move do as long as there is [room], and then stand still. */
     private fun waitingOf(context: Context, theme: OwnTheme, room: Int): List<Waiting> {
-        val stills = theme.turns.waiting.mapNotNull { (number, colors) -> ThemePhotos.read(context, number)?.let { Triple(number, it, colors) } }
+        val stills = theme.turns.waiting.mapNotNull { waiting -> ThemePhotos.read(context, waiting.photo)?.let { waiting to it } }
         var left = room - stills.sumOf { (_, photo) -> photo.size }
-        return stills.map { (number, photo, colors) ->
-            val motion = ThemePhotos.readMotion(context, number)?.takeIf { it.size <= left }
+        return stills.map { (waiting, photo) ->
+            val motion = ThemePhotos.readMotion(context, waiting.photo)?.takeIf { it.size <= left }
             left -= motion?.size ?: 0
-            Waiting(photo, motion, colors)
+            Waiting(photo, motion, waiting.colors, waiting.place)
         }
     }
 

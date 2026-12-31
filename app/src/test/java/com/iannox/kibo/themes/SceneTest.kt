@@ -1,6 +1,7 @@
 package com.iannox.kibo.themes
 
 import com.iannox.kibo.FakeContext
+import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -24,6 +25,28 @@ class SceneTest {
                 assertNotEquals("there is something to see", background, color)
             }
         }
+    }
+
+    @Test
+    fun keysAreNeverSoThinThatTheirLettersAreHardToRead() {
+        // Dark letters on light keys, over a dark page: nothing of it could be read through them.
+        val far = OwnTheme(0, "", 0xFF101010.toInt(), 0xFFF0F0F0.toInt(), 0xFF202020.toInt(), 0xFFD02030.toInt()).palette(hasPhoto = false)
+        val ready = ReadyThemes.all.map { it.colors.run { OwnTheme(0, "", background, keys, text, accent).palette(hasPhoto = false) } }
+        for (palette in ready + far + KeyboardPalette.dark() + KeyboardPalette.light()) for (scene in Scene.entries) with(palette) {
+            val over = over(ScenePick(scene, strengthPct = 100, keyOpacityPct = 20))
+            val share = (over.keyBg ushr 24) / 255f
+            val enough = minOf(4.5f, contrast(keyBg, keyText) * 0.75f) * 0.97f
+            for (behind in DrawnScene.of(scene, this).colors + background) assertTrue(contrast(blend(behind, keyBg, share), keyText) >= enough)
+        }
+    }
+
+    @Test
+    fun asThinAsAskedWhereThatIsEnough() {
+        val white = 0xFFFFFFFF.toInt()
+        val black = 0xFF000000.toInt()
+        assertEquals(30, KeyboardPalette.readableShare(black, white, listOf(black), 30))
+        assertEquals("nothing to be read behind it", 100, KeyboardPalette.readableShare(white, white, listOf(black, white), 100))
+        assertTrue(KeyboardPalette.readableShare(black, white, listOf(white), 30) in 50..75)
     }
 
     @Test

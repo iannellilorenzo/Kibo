@@ -1,6 +1,8 @@
 package com.iannox.kibo.themes
 
 import com.iannox.kibo.FakeContext
+import com.iannox.kibo.prefs.KiboPrefs
+import com.iannox.kibo.prefs.SEP
 import com.iannox.kibo.themes.ThemeSlot.ALWAYS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -99,6 +101,37 @@ class PhotoTurnsTest {
     }
 
     @Test
+    fun inAnotherOrderTheFirstIsOnShowAndNoneIsLost() {
+        val arranged = three.arranged(listOf(13, 11, 12))
+        assertEquals(listOf(13L, 11L, 12L), arranged.photos)
+        assertEquals(colors(3), arranged.colors)
+        assertEquals("one the user did not see yet goes last", listOf(13L, 11L, 12L), three.arranged(listOf(13, 11)).photos)
+        assertEquals(plain, plain.arranged(listOf(11)))
+    }
+
+    private val corner = PhotoPlace(0f, 1f, 2.5f)
+
+    @Test
+    fun eachPhotoTakesItsPlaceAlong() {
+        val placed = three.withPlace(11, corner).withPlace(13, PhotoPlace(0.25f))
+        assertEquals(listOf(corner, PhotoPlace(), PhotoPlace(0.25f)), listOf<Long>(11, 12, 13).map(placed::placeOf))
+        assertEquals(PhotoPlace(), placed.at(day(1)).place)
+        assertEquals(PhotoPlace(0.25f), placed.at(day(2)).place)
+        assertEquals("back again", corner, placed.at(day(3)).place)
+        assertEquals("one that is gone", placed, placed.withPlace(99, corner))
+    }
+
+    @Test
+    fun placesAreKeptAndThoseOfAnOlderKiboAreOfAllThePhotos() {
+        val theme = OwnThemes.add(context, ALWAYS, three.withPlace(11, corner).withPlace(12, PhotoPlace(0.1f, 1 / 3f, 1.7f)).copyTurns { copy(since = turn()) })
+        assertEquals(theme, OwnThemes.find(context, 1))
+        val old = OwnThemes.stored(context)!!.split(SEP).filterNot { it.startsWith("place") }.toMutableList()
+        old[9] = "20"
+        KiboPrefs.prefs(context).edit().putString(OwnThemes.KEY, old.joinToString(SEP)).apply()
+        assertEquals(List(3) { PhotoPlace.at(20) }, OwnThemes.find(context, 1)!!.run { photos.map(::placeOf) })
+    }
+
+    @Test
     fun itIsKeptAsItIs() {
         val theme = OwnThemes.add(context, ALWAYS, three.copy(name = "a=b", scene = Scene.WAVES.number).copyTurns { copy(isHourly = true, since = turn()) })
         val stored = OwnThemes.stored(context)
@@ -118,11 +151,11 @@ class PhotoTurnsTest {
 
     @Test
     fun aFileBringsAllThePhotos() {
-        val waiting = listOf(ThemeFile.Waiting(byteArrayOf(5), byteArrayOf(6), colors(2)), ThemeFile.Waiting(byteArrayOf(7), null, colors(3)))
+        val waiting = listOf(ThemeFile.Waiting(byteArrayOf(5), byteArrayOf(6), colors(2), corner), ThemeFile.Waiting(byteArrayOf(7), null, colors(3)))
         val sent = three.copy(scene = Scene.NONE).copyTurns { copy(isHourly = true, hasOwnColors = false) }
         val content = ThemeFile.read(ThemeFile.write(sent, byteArrayOf(1), waiting = waiting))!!
         assertEquals(sent.copy(id = 0, photo = 0).copyTurns { copy(waiting = emptyList()) }, content.theme)
-        assertEquals(waiting.map { it.colors }, content.waiting.map { it.colors })
+        assertEquals(waiting.map { it.colors to it.place }, content.waiting.map { it.colors to it.place })
         assertEquals(listOf(6.toByte(), null), content.waiting.map { it.motion?.single() })
         assertTrue(ThemeFile.read(ThemeFile.write(plain, null))!!.waiting.isEmpty())
     }

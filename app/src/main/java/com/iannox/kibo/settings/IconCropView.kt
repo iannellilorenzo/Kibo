@@ -10,10 +10,10 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.MotionEvent
 import android.view.View
 import com.iannox.kibo.R
+import com.iannox.kibo.ui.PinchDrag
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.uiColor
 import com.iannox.kibo.ui.withAlpha
-import kotlin.math.hypot
 
 /** A picture behind the shape this phone gives its icons: a finger moves it, two make it larger. */
 @SuppressLint("ViewConstructor")
@@ -40,10 +40,9 @@ internal class IconCropView(context: Context, val picture: Bitmap, crop: IconCro
     private val around = Path()
     private var side = 1f
 
-    private var fingers = 0
-    private var lastX = 0f
-    private var lastY = 0f
-    private var lastSpan = 1f
+    private val fingers = PinchDrag { dx, dy, factor, focusX, focusY ->
+        this.crop = this.crop.changed(dx / side, dy / side, factor, (focusX - width / 2f) / side, (focusY - height / 2f) / side)
+    }
 
     /** Again after a change of theme, which puts this same view on a new screen. */
     override fun onAttachedToWindow() {
@@ -71,28 +70,9 @@ internal class IconCropView(context: Context, val picture: Bitmap, crop: IconCro
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // The one that lifts is still counted.
-        val lifted = if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) event.actionIndex else -1
-        val down = (0 until event.pointerCount).filter { it != lifted }.take(2)
-        val x = down.map(event::getX).average().toFloat()
-        val y = down.map(event::getY).average().toFloat()
-        val span = if (down.size == 2) span(event, down[0], down[1]) else 1f
-        // With a finger more or less the middle of them jumps, which moves nothing.
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && down.size == fingers) {
-            crop = crop.changed(
-                (x - lastX) / side, (y - lastY) / side, span / lastSpan,
-                focusX = (lastX - width / 2f) / side, focusY = (lastY - height / 2f) / side
-            )
-        }
-        fingers = down.size
-        lastX = x
-        lastY = y
-        lastSpan = span
+        fingers.onTouch(event)
         return true
     }
-
-    private fun span(event: MotionEvent, one: Int, other: Int) =
-        hypot(event.getX(other) - event.getX(one), event.getY(other) - event.getY(one)).coerceAtLeast(1f)
 
     private companion object {
         const val EDGE_DP = 32

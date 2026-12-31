@@ -115,6 +115,9 @@ internal object ThemePhotos {
 
     fun readMotion(context: Context, photo: Long): ByteArray? = if (moves(context, photo)) motionFile(context, photo).readBytes() else null
 
+    /** 0 if it does not move. */
+    fun motionBytes(context: Context, photo: Long): Long = motionFile(context, photo).length()
+
     fun moves(context: Context, photo: Long) = photo != 0L && motionFile(context, photo).exists()
 
     /** Null if it does not move. Not for the main thread. */

@@ -33,8 +33,8 @@ internal data class OwnTheme(
     val keyOpacity: Int = OwnThemes.KEY_OPACITY.default,
     /** How much of [background] covers the photo. */
     val veil: Int = OwnThemes.VEIL.default,
-    /** Which part of the photo shows, from its top or left to its other end. */
-    val photoPosition: Int = OwnThemes.PHOTO_POSITION.default,
+    /** Which part of the photo shows. */
+    val place: PhotoPlace = PhotoPlace(),
     /** One of [KeyFonts]. */
     val font: Int = KeyFonts.USUAL,
     /** One of [KeySounds]. */
@@ -62,7 +62,7 @@ internal data class OwnTheme(
         // Letters picked for the keys may not show on what is behind them.
         barText = if (contrast(text, background) >= READABLE) text else readableOn(background),
         fadesSpace = false,
-        photo = if (hasPhoto) KeyboardPalette.Photo(SavedPhoto(photo), withAlpha(background, veil * 255 / 100), photoPosition / 100f) else null
+        photo = if (hasPhoto) KeyboardPalette.Photo(SavedPhoto(photo), withAlpha(background, veil * 255 / 100), place) else null
     )
 
     private fun overPhoto(color: Int, hasPhoto: Boolean) = if (hasPhoto) withAlpha(color, keyOpacity * 255 / 100) else color
@@ -93,7 +93,6 @@ internal object OwnThemes {
     val VEIL = Field(0..90, 40, OwnTheme::veil) { copy(veil = it) }
     /** What a scene shows of itself is what the [VEIL] leaves of it. */
     val SCENE_STRENGTH = Field(10..100, 80, { 100 - it.veil }) { copy(veil = 100 - it) }
-    val PHOTO_POSITION = Field(0..100, 50, OwnTheme::photoPosition) { copy(photoPosition = it) }
     val CLEAR = Field(BoxLook.CLEAR_RANGE, BoxLook.CLEAR_PCT, { it.look?.clearPct ?: BoxLook.CLEAR_PCT }) { copy(look = look?.copy(clearPct = it)) }
     val DEPTH = Field(BoxLook.DEPTH_RANGE, BoxLook.DEPTH_DP, { it.look?.depthDp ?: BoxLook.DEPTH_DP }) { copy(look = look?.copy(depthDp = it)) }
     val BACKDROP = Field(BoxLook.BACKDROP_RANGE, BoxLook.BACKDROP_PCT, { it.look?.backdropPct ?: BoxLook.BACKDROP_PCT }) {
@@ -306,7 +305,7 @@ internal object OwnThemes {
             ?.run { listOf(backdropPct, second) + glass }.orEmpty()
         val shape = shape?.run { listOf(radiusDp, gapDp, if (hasBorders) 1 else 0) } ?: if (extras.isEmpty()) emptyList() else List(SHAPE_FIELDS) { NONE }
         val look = look?.run { listOf(style.ordinal, clearPct, depthDp) } ?: if (shape.isEmpty()) emptyList() else List(LOOK_FIELDS) { NONE }
-        (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound) + look + shape + extras + named()).joinToString(SEP)
+        (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, place.percent, font, sound) + look + shape + extras + named()).joinToString(SEP)
     }
 
     /** What came after the numbers that go by their place, each only if the theme has it. */
@@ -314,17 +313,26 @@ internal object OwnThemes {
         if (scene != OwnTheme.SCENE_AS_OTHERS) add("scene=$scene")
         if (turns.isHourly) add("hourly=1")
         if (!turns.hasOwnColors) add("same_colors=1")
+        if (photo != 0L && place != PhotoPlace.at(place.percent)) add("place=${place.write()}")
         if (turns.waiting.isEmpty()) return@buildList
         add("since=${turns.since}")
         add("photos=" + turns.waiting.joinToString(",") { (photo, colors) -> with(colors) { listOf(photo, background, keys, text, accent) }.joinToString(":") })
+        // Apart from the photos, which an older Kibo reads with nothing else to them.
+        add("places=" + turns.waiting.joinToString(",") { "${it.photo}:${it.place.write()}" })
     }
 
-    private fun waitingIn(stored: String?) = stored?.split(",")?.mapNotNull { entry ->
+    /** The [usual] place is that of all of them, as before each had its own. */
+    private fun waitingIn(stored: String?, places: Map<Long, PhotoPlace>, usual: PhotoPlace) = stored?.split(",")?.mapNotNull { entry ->
         val numbers = entry.split(":").mapNotNull(String::toLongOrNull)
         if (numbers.size != 5 || numbers[0] <= 0) return@mapNotNull null
         val (background, keys, text, accent) = numbers.drop(1).map { opaque(it.toInt()) }
-        WaitingPhoto(numbers[0], ThemeColors(background, keys, text, accent))
+        WaitingPhoto(numbers[0], ThemeColors(background, keys, text, accent), places[numbers[0]] ?: usual)
     }.orEmpty().take(PhotoTurns.MOST - 1)
+
+    private fun placesIn(stored: String?): Map<Long, PhotoPlace> = stored.orEmpty().split(",").mapNotNull { entry ->
+        val fields = entry.split(":")
+        (fields[0].toLongOrNull() ?: return@mapNotNull null) to (PhotoPlace.read(fields.drop(1)) ?: return@mapNotNull null)
+    }.toMap()
 
     /** Null for what is not a theme: it may come from a backup edited by hand. */
     private fun parse(entry: String): OwnTheme? {
@@ -337,6 +345,7 @@ internal object OwnThemes {
         if (fields.size !in 10..12 && fields.size !in setOf(15, 18, 20, 22)) return null
         fun number(at: Int) = fields.getOrNull(at)?.toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
+        val oldPlace = number(9)?.let(PhotoPlace::at) ?: PhotoPlace()
         return OwnTheme(
             id = number(0) ?: return null,
             name = fields[1],
@@ -347,14 +356,14 @@ internal object OwnThemes {
             photo = fields[6].toLongOrNull() ?: 0,
             keyOpacity = KEY_OPACITY.clamp(number(7)),
             veil = VEIL.clamp(number(8)),
-            photoPosition = PHOTO_POSITION.clamp(number(9)),
+            place = named["place"]?.let { PhotoPlace.read(it.split(":")) } ?: oldPlace,
             font = number(10) ?: KeyFonts.USUAL,
             sound = soundOf(number(11)),
             look = lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14), number(18), number(19), number(20), number(21)),
             shape = if (fields.size >= 18 && number(15) != NONE) KeyShape(RADIUS.clamp(number(15)), GAP.clamp(number(16)), number(17) == 1) else null,
             scene = sceneOf(named["scene"]?.toIntOrNull()),
             turns = PhotoTurns(
-                waitingIn(named["photos"]), named["since"]?.toLongOrNull() ?: 0, isHourly = "hourly" in named, hasOwnColors = "same_colors" !in named
+                waitingIn(named["photos"], placesIn(named["places"]), oldPlace), named["since"]?.toLongOrNull() ?: 0, isHourly = "hourly" in named, hasOwnColors = "same_colors" !in named
             )
         )
     }

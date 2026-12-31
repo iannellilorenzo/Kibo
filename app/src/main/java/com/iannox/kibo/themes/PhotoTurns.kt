@@ -3,8 +3,8 @@ package com.iannox.kibo.themes
 import android.content.Context
 import java.util.TimeZone
 
-/** A photo that waits for its turn, and the colors the theme takes with it. */
-internal data class WaitingPhoto(val photo: Long, val colors: ThemeColors)
+/** A photo that waits for its turn, the colors the theme takes with it and which part of it shows. */
+internal data class WaitingPhoto(val photo: Long, val colors: ThemeColors, val place: PhotoPlace = PhotoPlace())
 
 /** The photos that take turns in an [OwnTheme] with the one on show, which is the first of the round. */
 internal data class PhotoTurns(
@@ -61,14 +61,27 @@ internal fun OwnTheme.changedWith(number: Long, edit: OwnTheme.() -> OwnTheme): 
 
 private fun OwnTheme.forward(steps: Int): OwnTheme {
     if (steps == 0) return this
-    val round = listOf(WaitingPhoto(photo, colors)) + turns.waiting
-    val turned = round.drop(steps) + round.take(steps)
-    return copy(photo = turned[0].photo).withColors(turned[0].colors).copyTurns { copy(waiting = turned.drop(1)) }
+    return withRound(round.drop(steps) + round.take(steps))
 }
+
+/** The one on show and those that come after it. */
+private val OwnTheme.round get() = listOf(WaitingPhoto(photo, colors, place)) + turns.waiting
+
+private fun OwnTheme.withRound(round: List<WaitingPhoto>) =
+    copy(photo = round[0].photo, place = round[0].place).withColors(round[0].colors).copyTurns { copy(waiting = round.drop(1)) }
+
+/** With its [photos] in the [order] of their numbers, the first of them on show. */
+internal fun OwnTheme.arranged(order: List<Long>): OwnTheme =
+    if (photo == 0L) this else withRound(round.sortedBy { of -> order.indexOf(of.photo).takeIf { it != -1 } ?: order.size })
+
+internal fun OwnTheme.placeOf(number: Long): PhotoPlace = round.find { it.photo == number }?.place ?: PhotoPlace()
+
+internal fun OwnTheme.withPlace(number: Long, place: PhotoPlace): OwnTheme =
+    if (number == photo) copy(place = place) else copyTurns { copy(waiting = waiting.map { if (it.photo == number) it.copy(place = place) else it }) }
 
 /** With one more to wait after all the others: in [its colors][fitting], if each has its own. */
 internal fun OwnTheme.withPhoto(number: Long, fitting: ThemeColors?): OwnTheme = when {
-    photo == 0L -> copy(photo = number).withColors(fitting ?: colors)
+    photo == 0L -> copy(photo = number, place = PhotoPlace()).withColors(fitting ?: colors)
     photos.size >= PhotoTurns.MOST -> this
     else -> copyTurns { copy(waiting = waiting + WaitingPhoto(number, fitting?.takeIf { hasOwnColors } ?: colors)) }
 }

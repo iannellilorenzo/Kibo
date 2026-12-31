@@ -165,16 +165,19 @@ internal class PhotoBackdrop(
 
     /** How a picture this large fills the keyboard, while the phone leans to no side. */
     private inner class Place(val wide: Int, val tall: Int) {
-        private val filling = maxOf(bounds.width() / wide.toFloat(), bounds.height() / tall.toFloat())
+        private val filling = look.place.scale(wide, tall, bounds.width(), bounds.height())
         /** As much larger as it takes to follow the phone without showing its edges. */
         val scale = filling * (1 + TILT_ROOM * tiltPct / 100)
         /** How far it can go each way. */
         val roomX = wide * (scale - filling) / 2
         val roomY = tall * (scale - filling) / 2
-        // One of its sides is as long as the keyboard's, and does not move.
-        val left = bounds.left + (bounds.width() - wide * filling) * look.position - roomX
-        val top = bounds.top + (bounds.height() - tall * filling) * look.position - roomY
+        val left = bounds.left + (bounds.width() - wide * filling) * look.place.x - roomX
+        val top = bounds.top + (bounds.height() - tall * filling) * look.place.y - roomY
     }
+
+    /** Where it would be after fingers moved it so. */
+    fun moved(dx: Float, dy: Float, factor: Float, focusX: Float, focusY: Float) =
+        look.place.moved(motion?.width ?: still.width, motion?.height ?: still.height, bounds.width(), bounds.height(), dx, dy, factor, focusX, focusY)
 
     private fun placeOf(motion: Motion?) = Place(motion?.width ?: still.width, motion?.height ?: still.height)
 

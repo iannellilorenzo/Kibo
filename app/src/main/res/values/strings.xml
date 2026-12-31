@@ -1373,8 +1373,6 @@
     <string name="key_opacity_desc">The lower, the more of the photo shows through the keys</string>
     <string name="photo_veil">Background over the photo</string>
     <string name="photo_veil_desc">The higher, the easier the bar is to read</string>
-    <string name="photo_position">Part of the photo</string>
-    <string name="photo_position_desc">From one end of the photo to the other</string>
     <string name="theme_motion">Moving background</string>
     <string name="theme_motion_desc">Off, its first moment stays under the keys</string>
     <string name="theme_motion_typing">Only while you type</string>
@@ -1385,6 +1383,10 @@
     <string name="theme_motion_battery">Stop on low battery</string>
     <string name="theme_motion_battery_desc">Below this charge it stands still, and also while the phone saves power. Not while charging</string>
     <string name="theme_motion_battery_never">Never</string>
+    <string name="photo_place">Framing</string>
+    <string name="photo_place_desc">Move it with a finger, and make it larger with two</string>
+    <string name="photo_place_middle">In the middle</string>
+    <string name="photos_drag">Hold a photo to move it: the first is the one on show</string>
     <string name="photos_more">More photos</string>
     <string name="photos_more_desc">The theme shows one at a time, and goes on to the next by itself</string>
     <string name="photos_add">Add photos</string>
@@ -1406,7 +1408,7 @@
     <string name="scene_bubbles">Bubbles</string>
     <string name="scene_strength">How strong</string>
     <string name="scene_strength_desc">High for bright colors, low for a hint of them</string>
-    <string name="scene_keys_desc">The lower it is, the more of the background shows through the keys. Glass has a slider of its own</string>
+    <string name="scene_keys_desc">The lower it is, the more of the background shows through the keys. Never so much that the letters are hard to read. Glass has a slider of its own</string>
     <string name="scene_of_theme">%1$s has a background of its own</string>
     <string name="photo_clip">Moving background</string>
     <string name="photo_clip_working">Getting the background ready…</string>

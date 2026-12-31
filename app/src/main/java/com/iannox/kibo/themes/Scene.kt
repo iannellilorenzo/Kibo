@@ -53,7 +53,7 @@ internal data class ScenePick(val scene: Scene, val strengthPct: Int, val keyOpa
 }
 
 /** A [scene] over a [page], in [colors] that do not get in the way of what is written there. It ends as it starts, to go on for good. */
-internal data class DrawnScene(private val scene: Scene, private val page: Int, private val colors: List<Int>) : BackPicture {
+internal data class DrawnScene(private val scene: Scene, private val page: Int, val colors: List<Int>) : BackPicture {
     override fun moves(context: Context) = true
 
     override fun still(context: Context): Bitmap? = orNull {

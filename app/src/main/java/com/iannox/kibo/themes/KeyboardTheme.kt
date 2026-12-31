@@ -39,7 +39,7 @@ internal data class KeyboardPalette(
     val shape: KeyShape = KeyShape(KeyboardSettings.KEY_CORNER_RADIUS_DP.default, KeyboardSettings.KEY_GAP_DP.default, KeyboardSettings.KEY_BORDERS.default)
 ) {
     /** A [picture] under a [veil], a color that lets some of it through. */
-    data class Photo(val picture: BackPicture, val veil: Int, val position: Float = 0.5f)
+    data class Photo(val picture: BackPicture, val veil: Int, val place: PhotoPlace = PhotoPlace())
 
     /** What a strip over the keyboard is filled with, for the photo or what a style has behind its keys to show through. */
     val strip: Int get() = if (photo == null && look.style == UiStyle.MATERIAL) background else Color.TRANSPARENT
@@ -75,16 +75,26 @@ internal data class KeyboardPalette(
     /** With what Kibo draws behind the keys, unless there is a photo there. */
     fun over(pick: ScenePick?): KeyboardPalette {
         if (pick == null || photo != null) return this
-        val share = pick.keyOpacityPct / 100f
+        val drawn = DrawnScene.of(pick.scene, this)
+        val behind = drawn.colors.map { blend(background, it, pick.strengthPct / 100f) } + background
         // Glass has a say of its own in how much it lets through.
-        fun thin(color: Int) = if (look.style == UiStyle.GLASS) color else withAlpha(color, share)
+        fun thin(color: Int) = if (look.style == UiStyle.GLASS) color else withAlpha(color, readableShare(color, keyText, behind, pick.keyOpacityPct) / 100f)
         return copy(
             keyBg = thin(keyBg), keyActionBg = thin(keyActionBg), fadesSpace = false,
-            photo = Photo(DrawnScene.of(pick.scene, this), withAlpha(background, 1 - pick.strengthPct / 100f))
+            photo = Photo(drawn, withAlpha(background, 1 - pick.strengthPct / 100f))
         )
     }
 
     companion object {
+        private const val READABLE = 4.5f
+
+        /** How much of a [key] there has to be over what is [behind] it, not less than [wantedPct], for the [text] on it to be easy to read. */
+        internal fun readableShare(key: Int, text: Int, behind: List<Int>, wantedPct: Int): Int {
+            // Or not much harder than on the key alone.
+            val enough = minOf(READABLE, contrast(key, text) * 0.75f)
+            return (wantedPct until 100 step 5).firstOrNull { pct -> behind.all { contrast(blend(it, key, pct / 100f), text) >= enough } } ?: 100
+        }
+
         fun resolve(context: Context, theme: ThemePick = ThemePick.current(context)): KeyboardPalette =
             plain(context, theme).dressed(BoxLook.ofKeys(context, theme), isPicked = theme.mode == ThemeSettings.THEME_OWN)
                 .over(ScenePick.of(context, theme)).copy(shape = KeyShape.of(context, theme))

@@ -1,6 +1,7 @@
 package com.iannox.kibo.ui
 
 import android.annotation.SuppressLint
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -15,27 +16,94 @@ import android.view.View
 import android.widget.AbsListView
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** A background that the glass over it bends. */
 internal interface Bendable {
-    /** How it looks, placed as in its view; null while there is nothing to bend. */
-    val picture: Shader?
+    /** How it looks through glass this much frosted, placed as in its view; null while there is nothing to bend. */
+    fun picture(frostPct: Int): Shader?
 }
 
 /** What [draw] makes in [width] by [height], kept [smaller] times as small. */
-internal class SmallPicture(width: Int, height: Int, smaller: Int, draw: (Canvas) -> Unit) {
+internal class SmallPicture(private val width: Int, private val height: Int, private val smaller: Int, draw: (Canvas) -> Unit) {
     val bitmap: Bitmap = Bitmap.createBitmap(width / smaller + 1, height / smaller + 1, Bitmap.Config.ARGB_8888).also {
         val canvas = Canvas(it)
         canvas.scale(it.width / width.toFloat(), it.height / height.toFloat())
         draw(canvas)
     }
 
-    /** Has it back at its size. */
-    val shader: Shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+    private var frosted: Pair<Int, Shader>? = null
+
+    /** Has it back at its size, blurred as by glass this much frosted. */
+    fun shader(frostPct: Int): Shader {
+        frosted?.let { (pct, shader) -> if (pct == frostPct) return shader }
+        // Low values are where the eye tells one from another.
+        val reach = FROST_DP * Resources.getSystem().displayMetrics.density * (frostPct / 100f).pow(1.5f) / smaller
+        return shaderOf(blurred(reach.roundToInt())).also { frosted = frostPct to it }
+    }
+
+    private fun blurred(reach: Int): Bitmap {
+        if (reach == 0) return bitmap
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        blur(pixels, bitmap.width, reach)
+        return Bitmap.createBitmap(pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+    }
+
+    // What floats over the keyboard may stick out of it, and has to show something there.
+    private fun shaderOf(bitmap: Bitmap) = BitmapShader(bitmap, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
         setLocalMatrix(Matrix().apply { setScale(width / bitmap.width.toFloat(), height / bitmap.height.toFloat()) })
         // A lens does not go by what its paint says of it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) filterMode = BitmapShader.FILTER_MODE_LINEAR
     }
+
+    private companion object {
+        const val FROST_DP = 14
+    }
+}
+
+/** Makes each of the opaque [pixels], in rows of [wide], the mean of those up to [reach] away. Three times, for no squares to show. */
+internal fun blur(pixels: IntArray, wide: Int, reach: Int) {
+    val tall = pixels.size / wide
+    val line = IntArray(maxOf(wide, tall))
+    repeat(3) {
+        for (y in 0 until tall) blurLine(pixels, from = y * wide, step = 1, line, wide, reach)
+        for (x in 0 until wide) blurLine(pixels, from = x, step = wide, line, tall, reach)
+    }
+}
+
+/** The [count] pixels one [step] apart; [line] has room for them. */
+private fun blurLine(pixels: IntArray, from: Int, step: Int, line: IntArray, count: Int, reach: Int) {
+    for (i in 0 until count) line[i] = pixels[from + i * step]
+    var red = 0
+    var green = 0
+    var blue = 0
+    // Past its ends a line goes on as it ends.
+    for (i in -reach..reach) {
+        val color = line[i.coerceIn(0, count - 1)]
+        red += color shr 16 and 0xFF
+        green += color shr 8 and 0xFF
+        blue += color and 0xFF
+    }
+    val size = reach * 2 + 1
+    val half = size / 2
+    for (i in 0 until count) {
+        pixels[from + i * step] = 0xFF shl 24 or ((red + half) / size shl 16) or ((green + half) / size shl 8) or (blue + half) / size
+        val next = line[minOf(i + reach + 1, count - 1)]
+        val last = line[maxOf(i - reach, 0)]
+        red += (next shr 16 and 0xFF) - (last shr 16 and 0xFF)
+        green += (next shr 8 and 0xFF) - (last shr 8 and 0xFF)
+        blue += (next and 0xFF) - (last and 0xFF)
+    }
+}
+
+/** The light that all glass shines in. */
+internal object GlassLight {
+    /** How many degrees it has gone around, from its place at the top left. */
+    var turn = 0f
 }
 
 /**
@@ -48,17 +116,23 @@ internal object Lens {
     private val shader by lazy { RuntimeShader(GLASS) }
 
     /** The [picture] through a [face] with these corners, in a view that is [x], [y] from where it starts. To draw with before the next. */
-    fun over(picture: Shader, x: Float, y: Float, face: RectF, radius: Float, rim: Float, tint: Int, shine: Float): Shader {
+    fun over(picture: Shader, x: Float, y: Float, face: RectF, radius: Float, rim: Float, bend: Float, tint: Int, shine: Float): Shader {
         shader.setInputShader("page", picture)
         shader.setFloatUniform("place", x, y)
         shader.setFloatUniform("middle", face.centerX(), face.centerY())
         shader.setFloatUniform("reach", face.width() / 2, face.height() / 2)
         shader.setFloatUniform("radius", minOf(radius, face.width() / 2, face.height() / 2))
         shader.setFloatUniform("rim", rim)
+        shader.setFloatUniform("bend", rim * bend * 1.8f)
+        val light = Math.toRadians(LIGHT_FROM + GlassLight.turn)
+        shader.setFloatUniform("light", cos(light).toFloat(), sin(light).toFloat())
         shader.setFloatUniform("shine", shine)
         shader.setColorUniform("tint", tint)
         return shader
     }
+
+    /** Down from the top left, a little steeper than halfway. */
+    private const val LIGHT_FROM = 53.0
 
     // Colors are bent each a little more than the other, as by a prism, and the tint is thinner along the edge.
     private const val GLASS = """
@@ -68,6 +142,8 @@ internal object Lens {
         uniform float2 reach;
         uniform float radius;
         uniform float rim;
+        uniform float bend;
+        uniform float2 light;
         uniform float shine;
         layout(color) uniform half4 tint;
 
@@ -81,14 +157,14 @@ internal object Lens {
                 : corner.x > corner.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
             way *= sign(from);
             float2 seen = at + place;
-            float2 bend = way * (1.0 - sqrt(1.0 - near * near)) * rim * 1.8;
-            half3 color = half3(page.eval(seen - bend * 1.15).r, page.eval(seen - bend).g, page.eval(seen - bend * 0.85).b);
+            float2 off = way * (1.0 - sqrt(1.0 - near * near)) * bend;
+            half3 color = half3(page.eval(seen - off * 1.15).r, page.eval(seen - off).g, page.eval(seen - off * 0.85).b);
             half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
             color = clamp(mix(half3(grey), color, 1.0 + 0.5 * near), 0.0, 1.0);
             color = mix(color, tint.rgb, tint.a * (1.0 - 0.6 * near * near));
-            // From the top left, and out of the other side.
-            float light = dot(way, float2(0.6, 0.8));
-            return half4(mix(color, half3(1.0), shine * light * light * near * near * near), 1.0);
+            // In on one side, and out of the other.
+            float lit = dot(way, light);
+            return half4(mix(color, half3(1.0), shine * lit * lit * near * near * near), 1.0);
         }
     """
 }
@@ -99,9 +175,19 @@ internal class PlaceOnPage {
         private set
     var y = 0f
         private set
+    private var floor: View? = null
+    val isFloating get() = floor != null
+
+    /** For what is in a window of its own, at [x], [y] over the [floor] whose background it lets see. */
+    fun floatOver(floor: View, x: Float, y: Float) {
+        this.floor = floor
+        this.x = x
+        this.y = y
+    }
 
     /** The page [drawable] is over, or null if there is none. */
     fun find(drawable: Drawable): Bendable? {
+        floor?.let { return it.background as? Bendable }
         var holder = drawable.callback
         while (holder is Drawable) holder = holder.callback
         var view = holder as? View ?: return null

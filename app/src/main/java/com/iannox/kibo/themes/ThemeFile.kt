@@ -44,6 +44,8 @@ internal object ThemeFile {
         .put("depth", theme.look?.depthDp)
         .put("backdrop", theme.look?.backdropPct)
         .put("second", theme.look?.second?.takeIf { it != BoxLook.AS_ACCENT }?.let(::hexOf))
+        .put("frost", theme.look?.frostPct)
+        .put("bend", theme.look?.bendPct)
         .put("corners", theme.shape?.radiusDp)
         .put("gap", theme.shape?.gapDp)
         .put("borders", theme.shape?.hasBorders)
@@ -78,7 +80,7 @@ internal object ThemeFile {
             sound = OwnThemes.soundOf(root.optInt("sound")),
             look = OwnThemes.lookOf(
                 UiStyle.entries.find { it.name.lowercase() == root.optString("style") }, value("clear", OwnThemes.CLEAR), value("depth", OwnThemes.DEPTH),
-                value("backdrop", OwnThemes.BACKDROP), color("second")
+                value("backdrop", OwnThemes.BACKDROP), color("second"), value("frost", OwnThemes.FROST), value("bend", OwnThemes.BEND)
             ),
             shape = if (root.has("corners")) KeyShape(value("corners", OwnThemes.RADIUS), value("gap", OwnThemes.GAP), root.optBoolean("borders")) else null
         )

@@ -26,6 +26,8 @@ internal object ScreenSettings : SettingsArea() {
     val SCREEN_DEPTH_DP = int("screen_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, SettingsGroup.APPEARANCE)
     val SCREEN_BACKDROP_PCT = int("screen_backdrop_pct", BoxLook.BACKDROP_PCT, BoxLook.BACKDROP_RANGE, SettingsGroup.APPEARANCE)
     val SCREEN_SECOND_COLOR = int("screen_second_color", BoxLook.AS_ACCENT, group = SettingsGroup.APPEARANCE)
+    val SCREEN_FROST_PCT = int("screen_frost_pct", BoxLook.FROST_PCT, BoxLook.FROST_RANGE, SettingsGroup.APPEARANCE)
+    val SCREEN_BEND_PCT = int("screen_bend_pct", BoxLook.BEND_PCT, BoxLook.BEND_RANGE, SettingsGroup.APPEARANCE)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

@@ -1,6 +1,7 @@
 package com.iannox.kibo.ui
 
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
@@ -23,6 +24,21 @@ internal fun View.follow(look: BoxLook) {
     background?.follow(look)
     (this as? CompoundButton)?.buttonDrawable?.follow(look)
     if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).follow(look)
+}
+
+/** Draws again all the glass there is from here down, as the [light on it][GlassLight] has moved. */
+internal fun View.relight() {
+    if (this is LookSample || background.isGlass()) invalidate()
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).relight()
+}
+
+private fun Drawable?.isGlass(): Boolean = when (this) {
+    is StyledBox -> look.style == UiStyle.GLASS
+    // None of them, for what shows only while it is pressed.
+    is StateListDrawable -> (current as Drawable?).isGlass()
+    is DrawableWrapper -> drawable.isGlass()
+    is LayerDrawable -> (0 until numberOfLayers).any { getDrawable(it).isGlass() }
+    else -> false
 }
 
 private fun Drawable.follow(look: BoxLook) {

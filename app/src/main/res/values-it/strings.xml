@@ -120,6 +120,12 @@
     <string name="style_clear">Trasparenza</string>
     <string name="style_depth">Spessore</string>
     <string name="level_none">No</string>
+    <string name="style_frost">Satinatura</string>
+    <string name="key_style_frost_desc">Quanto il vetro sfoca quello che ha dietro: da limpido a satinato</string>
+    <string name="style_bend">Curvatura dei bordi</string>
+    <string name="key_style_bend_desc">Quanto i bordi del vetro piegano quello che hanno dietro, come una lente</string>
+    <string name="key_light_tilts">Riflessi che seguono il telefono</string>
+    <string name="key_light_tilts_desc">La luce sul vetro dei tasti si sposta quando inclini il telefono. Resta ferma con la batteria bassa</string>
     <string name="style_backdrop">Disegno dello sfondo</string>
     <string name="key_style_backdrop_desc">Quanto si vede dietro i tasti: le luci del vetro, i quadretti, i puntini. Fino a niente</string>
     <string name="style_second">Secondo colore</string>

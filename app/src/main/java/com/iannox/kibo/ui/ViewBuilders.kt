@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
@@ -178,6 +179,11 @@ internal fun styledBox(
     fillIn: ((BoxLook) -> Int)? = null
 ): GradientDrawable =
     if (look.style == UiStyle.MATERIAL) plainBox(fill, top, bottom) else StyledBox(look, fill, top, bottom, ink, accent, isPressed, isSunken, fillIn)
+
+/** Tells a [styledBox] that its view is in a window of its own, at [x], [y] over [floor], for glass to show what is there. */
+internal fun Drawable.floatOver(floor: View, x: Int, y: Int) {
+    (this as? StyledBox)?.floatOver(floor, x.toFloat(), y.toFloat())
+}
 
 private fun plainBox(color: Int, top: Float, bottom: Float) = GradientDrawable().apply {
     roundCorners(top, bottom)

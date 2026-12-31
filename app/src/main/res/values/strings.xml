@@ -121,6 +121,12 @@
     <string name="style_clear">Clearness</string>
     <string name="style_depth">Thickness</string>
     <string name="level_none">Off</string>
+    <string name="style_frost">Frost</string>
+    <string name="key_style_frost_desc">How much the glass blurs what is behind it, from clear to frosted</string>
+    <string name="style_bend">Bend at the edges</string>
+    <string name="key_style_bend_desc">How much the edges of the glass bend what is behind them, as a lens does</string>
+    <string name="key_light_tilts">Lights that follow the phone</string>
+    <string name="key_light_tilts_desc">The light on the glass of the keys goes around as you tilt the phone. It stands still on low battery</string>
     <string name="style_backdrop">Background pattern</string>
     <string name="key_style_backdrop_desc">How much there is to see behind the keys: the lights of the glass, the squares, the dots. Down to nothing</string>
     <string name="style_second">Second color</string>

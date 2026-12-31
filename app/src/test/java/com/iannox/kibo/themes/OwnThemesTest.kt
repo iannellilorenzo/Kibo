@@ -250,12 +250,15 @@ class OwnThemesTest {
     fun aThemeCanHaveABackgroundAndASecondColorOfItsOwn() {
         OwnThemes.add(context, ALWAYS, "One", look)
         for (shape in listOf(null, KeyShape(2, 0, true))) {
-            val own = BoxLook(UiStyle.GLASS, backdropPct = 0, second = red)
-            OwnThemes.change(context, 1) { copy(look = own, shape = shape) }
-            assertEquals(own to shape, OwnThemes.find(context, 1)!!.run { this.look to this.shape })
+            for (own in listOf(BoxLook(UiStyle.GLASS, backdropPct = 0, second = red), BoxLook(UiStyle.GLASS, frostPct = 80, bendPct = 0))) {
+                OwnThemes.change(context, 1) { copy(look = own, shape = shape) }
+                assertEquals(own to shape, OwnThemes.find(context, 1)!!.run { this.look to this.shape })
+            }
         }
         OwnThemes.BACKDROP.of(1).set(context, 500)
         OwnThemes.SECOND.of(1).set(context, BoxLook.AS_ACCENT)
+        OwnThemes.FROST.of(1).set(context, BoxLook.FROST_PCT)
+        OwnThemes.BEND.of(1).set(context, BoxLook.BEND_PCT)
         assertEquals(BoxLook(UiStyle.GLASS), OwnThemes.find(context, 1)!!.look)
     }
 

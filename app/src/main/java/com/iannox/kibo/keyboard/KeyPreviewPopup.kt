@@ -8,6 +8,7 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.floatOver
 
 /** The enlarged character shown above a key while a finger covers it. */
 internal class KeyPreviewPopup(private val keyboard: View) {
@@ -42,6 +43,7 @@ internal class KeyPreviewPopup(private val keyboard: View) {
         val x = (keyboardLoc[0] + key.centerX() - w / 2).coerceIn(minX, maxX)
         val y = keyboardLoc[1] + key.top - h - keyboard.dp(4)
 
+        label.background.floatOver(keyboard, x - keyboardLoc[0], y - keyboardLoc[1])
         if (popup.isShowing) {
             popup.update(x, y, w, h)
         } else {

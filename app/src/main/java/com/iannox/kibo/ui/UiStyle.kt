@@ -50,7 +50,11 @@ data class BoxLook(
     /** How much there is to see of what the style has behind the boxes. */
     val backdropPct: Int = BACKDROP_PCT,
     /** The color that goes with the accent, or [AS_ACCENT] for one that comes from it. */
-    val second: Int = AS_ACCENT
+    val second: Int = AS_ACCENT,
+    /** How much the glass blurs what is behind it. */
+    val frostPct: Int = FROST_PCT,
+    /** How much its edges bend it. */
+    val bendPct: Int = BEND_PCT
 ) {
     internal val depthRightDp get() = if (style == UiStyle.BLOCKS) depthDp else 0
     internal val depthBottomDp get() = if (style.isThick) depthDp else 0
@@ -81,6 +85,10 @@ data class BoxLook(
         const val AS_ACCENT = 0
         const val CLEAR_PCT = 50
         val CLEAR_RANGE = 20..80
+        const val FROST_PCT = 25
+        val FROST_RANGE = 0..100
+        const val BEND_PCT = 100
+        val BEND_RANGE = 0..200
         const val DEPTH_DP = 3
         val DEPTH_RANGE = 1..6
 
@@ -98,7 +106,9 @@ data class BoxLook(
                 ScreenSettings.SCREEN_CLEAR_PCT.get(context),
                 ScreenSettings.SCREEN_DEPTH_DP.get(context),
                 ScreenSettings.SCREEN_BACKDROP_PCT.get(context),
-                ScreenSettings.SCREEN_SECOND_COLOR.get(context)
+                ScreenSettings.SCREEN_SECOND_COLOR.get(context),
+                ScreenSettings.SCREEN_FROST_PCT.get(context),
+                ScreenSettings.SCREEN_BEND_PCT.get(context)
             )
         }
 
@@ -121,7 +131,9 @@ data class BoxLook(
             KeyboardSettings.KEY_CLEAR_PCT.get(context),
             KeyboardSettings.KEY_DEPTH_DP.get(context),
             KeyboardSettings.KEY_BACKDROP_PCT.get(context),
-            KeyboardSettings.KEY_SECOND_COLOR.get(context)
+            KeyboardSettings.KEY_SECOND_COLOR.get(context),
+            KeyboardSettings.KEY_FROST_PCT.get(context),
+            KeyboardSettings.KEY_BEND_PCT.get(context)
         )
     }
 }

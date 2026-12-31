@@ -49,7 +49,7 @@ internal class Tilt {
 internal class TiltSensor(context: Context, private val onChange: () -> Unit) : SensorEventListener, DisplayManager.DisplayListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val displays = context.getSystemService(DisplayManager::class.java)
-    private val tilt = Tilt()
+    private var tilt = Tilt()
     private var isOn = false
     private var rotation = Surface.ROTATION_0
     var x = 0f
@@ -63,7 +63,10 @@ internal class TiltSensor(context: Context, private val onChange: () -> Unit) : 
         onDisplayChanged(Display.DEFAULT_DISPLAY)
         // Turned from one side to the other, the phone opens nothing anew.
         displays.registerDisplayListener(this, null)
-        tilt.reset()
+        // Not from where it was left, which would show as a jump.
+        tilt = Tilt()
+        x = 0f
+        y = 0f
         isOn = sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 

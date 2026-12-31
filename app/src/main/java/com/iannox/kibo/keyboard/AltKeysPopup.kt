@@ -14,6 +14,7 @@ import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.ui.fittingTextPx
+import com.iannox.kibo.ui.floatOver
 import com.iannox.kibo.ui.setFittingTextSize
 import kotlin.math.abs
 import kotlin.math.min
@@ -87,6 +88,7 @@ internal class AltKeysPopup(
 
         val container = createContainer(cornerPx = (sizes.cellH / 2f + pad).coerceAtMost(popupH / 2f))
         fill(container, rows, sizes, left = (popupX - keyboardLoc[0]).toFloat() + pad)
+        container.background.floatOver(keyboard, popupX - keyboardLoc[0], popupY - keyboardLoc[1])
         popup = PopupWindow(container, popupW, popupH, false).apply {
             isTouchable = false
             isClippingEnabled = false

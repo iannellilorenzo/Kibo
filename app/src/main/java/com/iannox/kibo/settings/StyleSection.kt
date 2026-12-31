@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -12,6 +13,7 @@ import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.IntSetting
+import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
@@ -71,7 +73,15 @@ internal fun SettingsActivity.createScreenStyleSection(): View {
     })
     return styleSection(
         R.string.screen_style, R.string.screen_style_desc, ScreenSettings.SCREEN_STYLE, { colors }, { BoxLook.ofScreens(this) },
-        clear = strengths(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = BoxLook.MOST_CLEAR_SCREEN),
+        glass = buildList {
+            add(strengths(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = BoxLook.MOST_CLEAR_SCREEN))
+            if (!hasLens) return@buildList
+            add(levels(
+                R.string.style_frost, ScreenSettings.SCREEN_FROST_PCT,
+                0 to R.string.level_none, BoxLook.FROST_PCT to R.string.level_low, 60 to R.string.level_medium, 100 to R.string.level_high
+            ))
+            add(strengths(R.string.style_bend, ScreenSettings.SCREEN_BEND_PCT, few = 40, many = 180))
+        },
         depth = strengths(R.string.style_depth, ScreenSettings.SCREEN_DEPTH_DP, few = 2, many = 5),
         backdrop = levels(
             R.string.style_backdrop, ScreenSettings.SCREEN_BACKDROP_PCT,
@@ -86,12 +96,30 @@ private val Context.followsKeyStyle get() = ScreenSettings.SCREEN_STYLE.get(this
 internal fun SettingsActivity.createKeyStyleSection(): View = column {
     addView(styleSection(
         R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, ::keySampleColors, { BoxLook.ofAllKeys(this@createKeyStyleSection) },
-        clear = sliderRow(R.string.style_clear, R.string.key_style_clear_desc, KeyboardSettings.KEY_CLEAR_PCT, "%", step = 5),
+        glass = glassRows(KeyboardSettings.KEY_CLEAR_PCT, KeyboardSettings.KEY_FROST_PCT, KeyboardSettings.KEY_BEND_PCT),
         depth = sliderRow(R.string.style_depth, R.string.key_style_depth_desc, KeyboardSettings.KEY_DEPTH_DP, "dp"),
         backdrop = sliderRow(R.string.style_backdrop, R.string.key_style_backdrop_desc, KeyboardSettings.KEY_BACKDROP_PCT, "%", step = 10),
         second = KeyboardSettings.KEY_SECOND_COLOR
     ) { if (followsKeyStyle) recreate() })
     addView(noteOfTheme(R.string.key_style_of_theme) { it.look != null })
+    val lights = switchRow(R.string.key_light_tilts, R.string.key_light_tilts_desc, KeyboardSettings.KEY_LIGHT_TILTS)
+    fun showLights() = pages.setShown(lights, BoxLook.ofKeys(this@createKeyStyleSection, shownThemeSlot.pick(context)).style == UiStyle.GLASS)
+    showLights()
+    settingRowRefreshers += ::showLights
+    themeDependentRefreshers += ::showLights
+    addView(lights.apply { setPadding(0, dp(12), 0, dp(6)) })
+}
+
+/** Before Android 13 glass neither blurs nor bends. */
+private val hasLens get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+/** For how strong the glass of the keys is. */
+internal fun SettingsActivity.glassRows(clear: IntValue, frost: IntValue, bend: IntValue): List<View> = buildList {
+    add(sliderRow(R.string.style_clear, R.string.key_style_clear_desc, clear, "%", step = 5))
+    if (hasLens) {
+        add(sliderRow(R.string.style_frost, R.string.key_style_frost_desc, frost, "%", step = 5))
+        add(sliderRow(R.string.style_bend, R.string.key_style_bend_desc, bend, "%", step = 10))
+    }
 }
 
 /** Says with [text] that the theme on show [has its own][hasOwn] of what is set for all the others, while it does. */
@@ -110,11 +138,11 @@ internal fun SettingsActivity.noteOfTheme(text: Int, hasOwn: (OwnTheme) -> Boole
 }
 
 /**
- * With how strong the style is under it, for those it counts for: how [clear] the glass, how much [depth] thick boxes have, how much
+ * With how strong the style is under it, for those it counts for: the rows of the [glass], how much [depth] thick boxes have, how much
  * there is to see of the [backdrop], and the [second] color.
  */
 private fun SettingsActivity.styleSection(
-    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, look: () -> BoxLook, clear: View, depth: View,
+    title: Int, about: Int, setting: IntSetting, colors: () -> SampleColors, look: () -> BoxLook, glass: List<View>, depth: View,
     backdrop: View, second: IntSetting, follow: View? = null, isFollowing: Boolean = false, onPick: () -> Unit
 ): View {
     val secondRow = secondColorRow(settingSwatches(R.string.style_second, R.string.style_second, second, orAsTheme = true))
@@ -133,15 +161,16 @@ private fun SettingsActivity.styleSection(
         content.removeAllViews()
         styleCells(current, shown) { pick(it.ordinal) }.forEach(content::addView)
         pages.setShown(content, !isFollowing)
-        pages.setShown(clear, !isFollowing && current.style == UiStyle.GLASS)
+        for (row in glass) pages.setShown(row, !isFollowing && current.style == UiStyle.GLASS)
         pages.setShown(depth, !isFollowing && current.style.isThick)
         for (row in listOf(backdrop, secondRow)) pages.setShown(row, !isFollowing && current.style != UiStyle.MATERIAL)
     }
     show()
     settingRowRefreshers += ::show
     changeables.add(setting, getString(title), { getString(UiStyle.entries.getOrNull(it)?.title ?: R.string.screen_style_as_keys) }, ::pick)
-    for (row in listOf(clear, depth, backdrop, secondRow)) row.setPadding(0, dp(12), 0, 0)
-    return titledSection(title, about, *listOfNotNull(follow, content, clear, depth, backdrop, secondRow).toTypedArray(), topDp = 0)
+    val rows = glass + listOf(depth, backdrop, secondRow)
+    for (row in rows) row.setPadding(0, dp(12), 0, 0)
+    return titledSection(title, about, *(listOfNotNull(follow, content) + rows).toTypedArray(), topDp = 0)
 }
 
 /** For the color that goes with the accent, which one of the [swatches] picks. */

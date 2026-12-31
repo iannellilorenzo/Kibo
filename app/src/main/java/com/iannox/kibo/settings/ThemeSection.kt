@@ -278,7 +278,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         val style = theme.look?.style ?: return@with
         if (style == UiStyle.MATERIAL) return@with
         fun add(row: View, bottomDp: Int = 6) = view.addView(row.apply { setPadding(0, dp(12), 0, dp(bottomDp)) })
-        if (style == UiStyle.GLASS) add(sliderRow(R.string.style_clear, R.string.key_style_clear_desc, OwnThemes.CLEAR.of(theme.id), "%", step = 5))
+        if (style == UiStyle.GLASS) glassRows(OwnThemes.CLEAR.of(theme.id), OwnThemes.FROST.of(theme.id), OwnThemes.BEND.of(theme.id)).forEach(::add)
         if (style.isThick) add(sliderRow(R.string.style_depth, R.string.key_style_depth_desc, OwnThemes.DEPTH.of(theme.id), "dp"))
         // Over a photo there is no other background.
         if (!ThemePhotos.exists(this, theme.photo)) {

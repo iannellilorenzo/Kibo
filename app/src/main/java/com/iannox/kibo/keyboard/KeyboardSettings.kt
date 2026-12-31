@@ -18,6 +18,10 @@ internal object KeyboardSettings : SettingsArea() {
     val KEY_DEPTH_DP = int("key_depth_dp", BoxLook.DEPTH_DP, BoxLook.DEPTH_RANGE, SettingsGroup.APPEARANCE)
     val KEY_BACKDROP_PCT = int("key_backdrop_pct", BoxLook.BACKDROP_PCT, BoxLook.BACKDROP_RANGE, SettingsGroup.APPEARANCE)
     val KEY_SECOND_COLOR = int("key_second_color", BoxLook.AS_ACCENT, group = SettingsGroup.APPEARANCE)
+    val KEY_FROST_PCT = int("key_frost_pct", BoxLook.FROST_PCT, BoxLook.FROST_RANGE, SettingsGroup.APPEARANCE)
+    val KEY_BEND_PCT = int("key_bend_pct", BoxLook.BEND_PCT, BoxLook.BEND_RANGE, SettingsGroup.APPEARANCE)
+    /** Whether the light on glass keys goes around as the phone leans. */
+    val KEY_LIGHT_TILTS = bool("key_light_tilts", true, SettingsGroup.APPEARANCE)
     val KEY_GAP_DP = int("key_gap_dp", 6, 0..16, SettingsGroup.APPEARANCE)
     val KEY_LABEL_SCALE_PCT = int("key_label_scale_pct", 100, 70..150, SettingsGroup.APPEARANCE)
     val KEYBOARD_BOTTOM_PAD_DP = int("keyboard_bottom_pad_dp", 0, 0..48, SettingsGroup.LAYOUT)

@@ -30,7 +30,7 @@ internal class StyleBackdrop(private var look: BoxLook, private val page: Int, p
     private val shades = ArrayList<Pair<Path?, Paint>>()
     /** The page with its [shades], which cost too much to be worked out at every frame. */
     private var shaded: SmallPicture? = null
-    override val picture get() = shaded?.shader
+    override fun picture(frostPct: Int) = shaded?.shader(frostPct)
     private var pattern: Paint? = null
     private val plain = Paint().apply { color = page }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)

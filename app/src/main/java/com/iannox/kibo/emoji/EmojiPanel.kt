@@ -30,6 +30,7 @@ import com.iannox.kibo.ui.MATCH
 import com.iannox.kibo.ui.WRAP
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.floatOver
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.roundedBox
 import com.iannox.kibo.ui.row
@@ -191,11 +192,7 @@ internal class EmojiPanel(private val host: PanelHost) {
         val rowHeight = cell.height().coerceAtMost(dp(44))
         val list = context.column {
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = rowHeight / 2f + dp(4)
-                setColor(palette.popupBg)
-                setStroke(dp(1), palette.borderColor)
-            }
+            background = palette.popupBox(context, rowHeight / 2f + dp(4))
             elevation = dp(4).toFloat()
             for (form in forms) {
                 val name = EmojiData.nameOf(context, LanguageSettings.getActiveLanguage(context), form).orEmpty()
@@ -210,6 +207,8 @@ internal class EmojiPanel(private val host: PanelHost) {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val at = placeAbove(anchor, cell, list.measuredWidth, list.measuredHeight)
+        val keyboard = IntArray(2).also(host.view::getLocationInWindow)
+        list.background.floatOver(host.view, at.x - keyboard[0], at.y - keyboard[1])
         variantPopup = PopupWindow(list, list.measuredWidth, list.measuredHeight, false).apply {
             isTouchable = true
             isOutsideTouchable = true

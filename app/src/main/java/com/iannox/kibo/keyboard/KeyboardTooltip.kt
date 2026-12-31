@@ -9,6 +9,7 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.floatOver
 
 /**
  * The one text bubble the keyboard shows at a time: toolbar titles, emoji names, hints.
@@ -52,6 +53,7 @@ internal class KeyboardTooltip(
         val x = (anchorLoc[0] + area.centerX() - w / 2).coerceIn(minX, maxX)
         val above = anchorLoc[1] + area.top - h - context.dp(4)
         val y = if (above >= keyboardLoc[1]) above else anchorLoc[1] + area.bottom + context.dp(4)
+        bubble.background.floatOver(keyboard, x - keyboardLoc[0], y - keyboardLoc[1])
         popup = PopupWindow(bubble, w, h, false).apply {
             isTouchable = false
             isClippingEnabled = false

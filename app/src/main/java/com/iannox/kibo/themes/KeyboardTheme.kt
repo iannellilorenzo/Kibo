@@ -13,6 +13,7 @@ import com.iannox.kibo.ui.backdrop
 import com.iannox.kibo.ui.blend
 import com.iannox.kibo.ui.contrast
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.floatOver
 import com.iannox.kibo.ui.opaque
 import com.iannox.kibo.ui.styledBox
 import com.iannox.kibo.ui.withAlpha
@@ -174,7 +175,7 @@ data class KeyboardPalette(
             styledBox(shallowLook, fill, radiusPx, radiusPx, barText, keyEnterBg, isSunken = true)
         }
 
-    /** What floats over the keys. */
+    /** What floats over the keys, and is to be told [where][floatOver]. */
     fun popupBox(context: Context, radiusPx: Float): Drawable =
         styledBox(shallowLook, popupBg, radiusPx, radiusPx, keyText, keyEnterBg).apply {
             // The others have an edge of their own.

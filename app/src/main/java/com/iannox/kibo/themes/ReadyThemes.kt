@@ -32,7 +32,7 @@ internal object ReadyThemes {
         ),
         Ready(
             R.string.ready_lavender, colors(0xFFECE7F8, 0xFFFFFFFF, 0xFF2C2440, 0xFF7A5BD0),
-            BoxLook(UiStyle.GLASS), drops
+            BoxLook(UiStyle.GLASS, frostPct = 80), drops
         ),
         Ready(
             R.string.ready_neon, colors(0xFF0B0B14, 0xFF15151F, 0xFFF2F2FF, 0xFF22D3EE),

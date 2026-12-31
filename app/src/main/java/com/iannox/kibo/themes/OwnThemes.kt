@@ -89,6 +89,8 @@ internal object OwnThemes {
     val BACKDROP = Field(BoxLook.BACKDROP_RANGE, BoxLook.BACKDROP_PCT, { it.look?.backdropPct ?: BoxLook.BACKDROP_PCT }) {
         copy(look = look?.copy(backdropPct = it))
     }
+    val FROST = Field(BoxLook.FROST_RANGE, BoxLook.FROST_PCT, { it.look?.frostPct ?: BoxLook.FROST_PCT }) { copy(look = look?.copy(frostPct = it)) }
+    val BEND = Field(BoxLook.BEND_RANGE, BoxLook.BEND_PCT, { it.look?.bendPct ?: BoxLook.BEND_PCT }) { copy(look = look?.copy(bendPct = it)) }
     val SECOND = Field(Int.MIN_VALUE..Int.MAX_VALUE, BoxLook.AS_ACCENT, { it.look?.second ?: BoxLook.AS_ACCENT }) { copy(look = look?.copy(second = it)) }
 
     val RADIUS = KeyboardSettings.KEY_CORNER_RADIUS_DP.let { all ->
@@ -251,8 +253,10 @@ internal object OwnThemes {
         KiboPrefs.prefs(context).edit().putString(KEY, themes.joinToString(ENTRY_SEP, transform = ::serialize)).apply()
 
     /** A theme may come from a Kibo that has more styles. */
-    fun lookOf(style: UiStyle?, clearPct: Int?, depthDp: Int?, backdropPct: Int?, second: Int?) = style?.let {
-        BoxLook(it, CLEAR.clamp(clearPct), DEPTH.clamp(depthDp), BACKDROP.clamp(backdropPct), SECOND.clamp(second))
+    fun lookOf(style: UiStyle?, clearPct: Int?, depthDp: Int?, backdropPct: Int?, second: Int?, frostPct: Int?, bendPct: Int?) = style?.let {
+        BoxLook(
+            it, CLEAR.clamp(clearPct), DEPTH.clamp(depthDp), BACKDROP.clamp(backdropPct), SECOND.clamp(second), FROST.clamp(frostPct), BEND.clamp(bendPct)
+        )
     }
 
     private const val LOOK_FIELDS = 3
@@ -261,7 +265,9 @@ internal object OwnThemes {
 
     private fun serialize(theme: OwnTheme) = theme.run {
         // Each of these goes after the others, so one that is not there says so. Only what the theme has: an older Kibo reads no more.
-        val extras = look?.takeIf { it.backdropPct != BoxLook.BACKDROP_PCT || it.second != BoxLook.AS_ACCENT }?.run { listOf(backdropPct, second) }.orEmpty()
+        val glass = look?.takeIf { it.frostPct != BoxLook.FROST_PCT || it.bendPct != BoxLook.BEND_PCT }?.run { listOf(frostPct, bendPct) }.orEmpty()
+        val extras = look?.takeIf { it.backdropPct != BoxLook.BACKDROP_PCT || it.second != BoxLook.AS_ACCENT || glass.isNotEmpty() }
+            ?.run { listOf(backdropPct, second) + glass }.orEmpty()
         val shape = shape?.run { listOf(radiusDp, gapDp, if (hasBorders) 1 else 0) } ?: if (extras.isEmpty()) emptyList() else List(SHAPE_FIELDS) { NONE }
         val look = look?.run { listOf(style.ordinal, clearPct, depthDp) } ?: if (shape.isEmpty()) emptyList() else List(LOOK_FIELDS) { NONE }
         (listOf(id, name, background, keys, text, accent, photo, keyOpacity, veil, photoPosition, font, sound) + look + shape + extras).joinToString(SEP)
@@ -271,7 +277,7 @@ internal object OwnThemes {
     private fun parse(entry: String): OwnTheme? {
         val fields = entry.split(SEP)
         // The font came later, the sound after it, then the look and the shape, for those with one of their own, and what else a look has.
-        if (fields.size !in 10..12 && fields.size !in setOf(15, 18, 20)) return null
+        if (fields.size !in 10..12 && fields.size !in setOf(15, 18, 20, 22)) return null
         fun number(at: Int) = fields.getOrNull(at)?.toIntOrNull()
         fun color(at: Int) = number(at)?.let(::opaque)
         return OwnTheme(
@@ -287,7 +293,7 @@ internal object OwnThemes {
             photoPosition = PHOTO_POSITION.clamp(number(9)),
             font = number(10) ?: KeyFonts.USUAL,
             sound = soundOf(number(11)),
-            look = lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14), number(18), number(19)),
+            look = lookOf(number(12)?.let(UiStyle.entries::getOrNull), number(13), number(14), number(18), number(19), number(20), number(21)),
             shape = if (fields.size >= 18 && number(15) != NONE) KeyShape(RADIUS.clamp(number(15)), GAP.clamp(number(16)), number(17) == 1) else null
         )
     }

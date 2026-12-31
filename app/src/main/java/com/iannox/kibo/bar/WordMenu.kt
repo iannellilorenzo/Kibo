@@ -12,6 +12,7 @@ import android.widget.PopupWindow
 import com.iannox.kibo.panels.PanelHost
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
+import com.iannox.kibo.ui.floatOver
 import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.textView
@@ -63,6 +64,7 @@ internal class WordMenu(private val host: PanelHost) {
         // Popups go by the window they belong to, which may start lower than the screen.
         val onScreen = IntArray(2).also(host.view::getLocationOnScreen)
         val inWindow = IntArray(2).also(host.view::getLocationInWindow)
+        list.background.floatOver(host.view, x - onScreen[0], y - onScreen[1])
         popup = PopupWindow(list, width, list.measuredHeight, false).apply {
             isClippingEnabled = false
             isOutsideTouchable = true

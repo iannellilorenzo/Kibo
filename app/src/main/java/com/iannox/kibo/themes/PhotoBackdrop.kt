@@ -36,21 +36,22 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     private val tilt = TiltSensor(context, ::invalidateSelf)
     private var tiltPct = 0
 
-    /** Whether the settings let it move, for as long as it is seen. Kept, as every key asks for the [picture] each time it is drawn. */
+    /** Whether the settings let it move, for as long as it is seen. Kept, as every key asks for a [picture] each time it is drawn. */
     private var isStill = false
-    private var bent: Shader? = null
-    override val picture: Shader?
-        get() {
-            // Keys are not drawn again at every frame of it.
-            if (!isStill || bounds.isEmpty) return null
-            return bent ?: orNull {
-                // The graphics card has it, where it can not be drawn from into a picture.
-                val readable = still.copy(Bitmap.Config.ARGB_8888, false)
-                val sharp = SmallPicture(bounds.width(), bounds.height(), SMALLER) { draw(it, readable) }.bitmap
-                // Half as large once more, each point the mean of those around it.
-                SmallPicture(bounds.width(), bounds.height(), SMALLER * 2) { it.drawBitmap(sharp, null, Rect(0, 0, bounds.width(), bounds.height()), paint) }.shader
-            }.also { bent = it }
-        }
+    private var small: SmallPicture? = null
+
+    override fun picture(frostPct: Int): Shader? {
+        // Keys are not drawn again at every frame of it.
+        if (!isStill || bounds.isEmpty) return null
+        val sharp = small ?: orNull {
+            // The graphics card has it, where it can not be drawn from into a picture.
+            val readable = still.copy(Bitmap.Config.ARGB_8888, false)
+            // Smooth however much smaller it is drawn, for clear glass.
+            readable.setHasMipMap(true)
+            SmallPicture(bounds.width(), bounds.height(), SMALLER) { draw(it, readable) }
+        }.also { small = it }
+        return sharp?.shader(frostPct)
+    }
 
     init {
         // The view it goes under tells when it is seen: until then there is nothing to load.
@@ -60,7 +61,7 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     /** The same photo, seen another way. */
     fun change(look: KeyboardPalette.Photo) {
         this.look = look
-        bent = null
+        small = null
         updateMotion()
         invalidateSelf()
     }
@@ -105,7 +106,7 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     }
 
     override fun onBoundsChange(bounds: Rect) {
-        bent = null
+        small = null
     }
 
     // Told as the keyboard opens and closes.
@@ -247,7 +248,7 @@ internal class PhotoBackdrop(private val context: Context, private val still: Bi
     private companion object {
         const val TILT_ROOM = 0.25f
 
-        /** Enough for what is behind the glass to look a bit out of focus. */
-        const val SMALLER = 5
+        /** Little enough for the photo to look sharp through clear glass. */
+        const val SMALLER = 3
     }
 }

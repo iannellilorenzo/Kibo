@@ -178,12 +178,14 @@ are. Or give a single app a theme of its own.
 What the keys are made of is a choice too: flat as Material You has them, clear as liquid glass, which bends what is
 behind its edges, lights or a photo of yours (from Android 13), outlined in lines that glow on the dark, thick as the
 keys of a real keyboard, or cut out in bold blocks of color. Each has a background of its own, and shades that come
-from the accent of the theme. How clear the glass is, how thick the keys are, how much of the background shows and
-which color goes with the accent are up to you, and a theme of yours can have a style of its own, and its own corners,
-spacing and borders, which go with it when you share it. Twelve themes come ready to start from, from clear glass to a
-typewriter. One tap makes a copy of a theme, to try something else on; hold one to move it, and one deleted by mistake
-comes back. A tool of the toolbar changes theme and style right from the keyboard. The settings follow the keys, down
-to switches, check boxes and dialogs, or have another of these styles.
+from the accent of the theme. How clear the glass is, how frosted and how much its edges bend, how thick the keys are,
+how much of the background shows and which color goes with the accent are up to you. What pops up over the keys, from
+the letter under your finger to the menus of the words, is made of the same. The light on the glass can go around as
+you tilt the phone, and stands still when the battery is low. A theme of yours can have a style of its own, and its
+own corners, spacing and borders, which go with it when you share it. Twelve themes come ready to start from, from
+clear glass to a typewriter. One tap makes a copy of a theme, to try something else on; hold one to move it, and one
+deleted by mistake comes back. A tool of the toolbar changes theme and style right from the keyboard. The settings
+follow the keys, down to switches, check boxes and dialogs, or have another of these styles.
 
 The keys can be written in any font: one of Android's or your own, straight from the file or the archive
 it was downloaded in. Kibo reads TTF, OTF, TTC, WOFF and WOFF2, variable fonts and whole families, alone

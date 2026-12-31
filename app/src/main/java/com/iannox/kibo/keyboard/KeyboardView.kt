@@ -59,6 +59,7 @@ class KeyboardView internal constructor(
     private val keys = ShownKeys(this, pages, { font }) { palette }
     private val grid get() = keys.grid
     private val tooltip = KeyboardTooltip(this) { palette }
+    private val shine = GlassShine(this)
     private val panelHost = object : PanelHost {
         override val view: View get() = this@KeyboardView
         override val panelWidth: Int get() = contentWidthPx
@@ -308,6 +309,8 @@ class KeyboardView internal constructor(
         panels.reloadPreferences()
 
         background = palette.backdrop(context, background)
+        // Shown it may be in a window that is not, as while the phone turns.
+        shine.update(palette.look.style, isShown && windowVisibility == VISIBLE)
         edges.matchNavigationIcons(palette.background, shape.floating)
 
         glide.trailEnabled = GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
@@ -365,6 +368,12 @@ class KeyboardView internal constructor(
         // The keys wait for the field, which almost always starts first, not to be made twice.
         if (childCount == 0) renderLayout()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // Told as the keyboard opens and closes.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        shine.update(palette.look.style, isVisible)
     }
 
     override fun onDetachedFromWindow() {

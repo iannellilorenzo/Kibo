@@ -11,6 +11,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.view.View
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * A rounded box with a [look] in one of the [styles][UiStyle] that a plain one can not draw. It stays a [GradientDrawable] for the outline
@@ -33,6 +39,7 @@ internal class StyledBox(
 ) : GradientDrawable(), Styled {
     var look = look
         private set
+    private val spot = PlaceOnPage()
     /** Whether what is in the view has to stay in the middle of the box: see [setBadge]. */
     var isBadge = false
     private val density = Resources.getSystem().displayMetrics.density
@@ -64,6 +71,12 @@ internal class StyledBox(
         fillIn?.let { fill = it(look) }
         setColor(fill)
         onBoundsChange(bounds)
+        invalidateSelf()
+    }
+
+    /** For a box in a window of its own, at [x], [y] over [floor]: the glass has nothing else to show. */
+    fun floatOver(floor: View, x: Float, y: Float) {
+        spot.floatOver(floor, x, y)
         invalidateSelf()
     }
 
@@ -116,17 +129,27 @@ internal class StyledBox(
         open fun drawSurface(canvas: Canvas) {}
         abstract fun drawEdge(canvas: Canvas)
 
-        protected fun slope(vararg stops: Pair<Float, Int>, isDiagonal: Boolean = false) = LinearGradient(
-            face.left, face.top, if (isDiagonal) face.right else face.left, face.bottom,
-            IntArray(stops.size) { stops[it].second }, FloatArray(stops.size) { stops[it].first }, Shader.TileMode.CLAMP
-        )
+        /** Down the [face] or across it, [turned][turn] by some degrees. */
+        protected fun slope(vararg stops: Pair<Float, Int>, isDiagonal: Boolean = false, turn: Float = 0f): Shader {
+            val angle = (if (isDiagonal) atan2(face.height(), face.width()) else PI.toFloat() / 2) + turn * PI.toFloat() / 180
+            val wide = face.width() / 2
+            val tall = face.height() / 2
+            // From side to side, whichever way it goes.
+            val reach = abs(cos(angle)) * wide + abs(sin(angle)) * tall
+            val x = cos(angle) * reach
+            val y = sin(angle) * reach
+            return LinearGradient(
+                face.centerX() - x, face.centerY() - y, face.centerX() + x, face.centerY() + y,
+                IntArray(stops.size) { stops[it].second }, FloatArray(stops.size) { stops[it].first }, Shader.TileMode.CLAMP
+            )
+        }
     }
 
     /** Clear as a drop of water: it bends what is behind its rim, catches the light on two corners, and lights up under a finger. */
     private inner class Glass : Material() {
         private var rim: Shader? = null
         private var edge: Shader? = null
-        private val spot = PlaceOnPage()
+        private var turn = 0f
         private var isBent = false
 
         override fun place(depth: Float) {
@@ -141,21 +164,27 @@ internal class StyledBox(
         override fun shade() {
             val light = if (isLight) 1f else 0.5f
             fun white(share: Float) = withAlpha(Color.WHITE, share)
-            rim = slope(0f to white(0.16f * light), 0.4f to white(0.02f), 0.6f to white(0.02f), 1f to white(0.12f * light), isDiagonal = true)
+            turn = GlassLight.turn
+            rim = slope(0f to white(0.16f * light), 0.4f to white(0.02f), 0.6f to white(0.02f), 1f to white(0.12f * light), isDiagonal = true, turn = turn)
             edge = slope(
                 0f to white(light), 0.25f to white(0.45f * light), 0.5f to white(0.12f * light), 0.75f to white(0.35f * light), 1f to white(0.85f * light),
-                isDiagonal = true
+                isDiagonal = true, turn = turn
             )
         }
 
-        override fun drawUnder(canvas: Canvas) = canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.12f else 0.3f))
+        override fun drawUnder(canvas: Canvas) {
+            if (turn != GlassLight.turn) shade()
+            canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.12f else 0.3f))
+        }
 
         override fun drawBody(canvas: Canvas): Boolean {
             isBent = false
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated || top != bottom) return false
-            val picture = spot.find(this@StyledBox)?.picture ?: return false
+            val picture = spot.find(this@StyledBox)?.picture(look.frostPct) ?: return false
             val rim = density * if (isSmall) 5 else 9
-            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x, spot.y, face, top, rim, tint = fill, shine = if (isLight) 0.7f else 0.35f))
+            // Its fill lets nothing through, for when there is nothing to see.
+            val tint = if (spot.isFloating) withAlpha(fill, 1 - minOf(look.clearPct, MOST_CLEAR_FLOATING) / 100f) else fill
+            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x, spot.y, face, top, rim, look.bendPct / 100f, tint, if (isLight) 0.7f else 0.35f))
             isBent = true
             return true
         }
@@ -301,5 +330,7 @@ internal class StyledBox(
         const val SMALL_DP = 30
         const val GLOW_STEPS = 5
         const val RIM_STEPS = 4
+        /** What is on a small window goes away soon, and has to be read at once. */
+        const val MOST_CLEAR_FLOATING = 50
     }
 }

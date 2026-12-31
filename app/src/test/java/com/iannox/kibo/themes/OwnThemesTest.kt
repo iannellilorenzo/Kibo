@@ -3,6 +3,7 @@ package com.iannox.kibo.themes
 import com.iannox.kibo.FakeContext
 import com.iannox.kibo.FakePreferences
 import com.iannox.kibo.keyboard.FeedbackSettings
+import com.iannox.kibo.keyboard.KeyLights
 import com.iannox.kibo.keyboard.KeySounds
 import com.iannox.kibo.keyboard.KeyboardSettings
 import com.iannox.kibo.prefs.KiboPrefs
@@ -177,6 +178,21 @@ class OwnThemesTest {
             assertEquals("the shape takes no style with it", style, OwnThemes.find(context, 1)!!.look)
         }
         assertEquals(20, KeyShape.of(context, ThemePick(ThemeSettings.THEME_DARK, 0)).radiusDp)
+    }
+
+    @Test
+    fun aCopyIsAllAsTheThemeItComesFrom() {
+        KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, true)
+        OwnThemes.add(context, ALWAYS, "Sea", look)
+        OwnThemes.change(context, 1) { copy(photo = 7, shape = KeyShape(2, 0, true)) }
+        val sea = OwnThemes.find(context, 1)!!
+        KeyLights.change(context, ThemePick(ThemeSettings.THEME_OWN, 1)) { copy(style = KeyLights.WAVE) }
+        repeat(2) { OwnThemes.duplicate(context, ALWAYS, OwnThemes.active(context, ALWAYS)!!) }
+        assertEquals(listOf("Sea", "Sea (2)", "Sea (3)"), OwnThemes.all(context).map { it.name })
+        assertEquals(sea.copy(id = 3, name = "Sea (3)"), OwnThemes.active(context, ALWAYS))
+        assertEquals(KeyLights.WAVE, KeyLights.of(context, ThemePick(ThemeSettings.THEME_OWN, 3)).style)
+        OwnThemes.change(context, 3) { copy(accent = navy) }
+        assertEquals(sea, OwnThemes.find(context, 1))
     }
 
     @Test

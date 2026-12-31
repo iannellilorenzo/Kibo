@@ -138,7 +138,7 @@
     <string name="own_icon_back">Color behind it</string>
     <string name="own_icon_number">Your icon %d</string>
     <string name="own_icon_edit">Edit</string>
-    <string name="own_icon_duplicate">Duplicate</string>
+    <string name="duplicate">Duplicate</string>
     <string name="own_icon_stop">Stop using it</string>
     <string name="own_icon_to_home">Put on the home screen</string>
     <string name="own_icon_no_home">Your launcher does not let apps add icons to the home screen</string>

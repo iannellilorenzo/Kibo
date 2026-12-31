@@ -185,11 +185,19 @@ internal class ThemeSection(private val activity: SettingsActivity) {
     }
 
     private fun addEditor(theme: OwnTheme) = with(activity) {
-        view.addView(buttonsRow(
-            rowTitle(theme.name, Typeface.DEFAULT_BOLD),
+        view.addView(rowTitle(theme.name, Typeface.DEFAULT_BOLD).apply { setPadding(0, dp(6), 0, dp(4)) })
+        evenRows(listOf(
             smallButton(getString(R.string.rename)) { askName(theme) },
+            smallButton(getString(R.string.duplicate)) {
+                OwnThemes.duplicate(this, shownThemeSlot, theme)
+                rebuild()
+            },
             smallButton(getString(R.string.delete)) { confirmDelete(theme) }
-        ))
+        ).onEach {
+            // Android does not shrink those of a single line.
+            it.isSingleLine = false
+            it.shrinkToFit()
+        }).forEach(view::addView)
         view.addView(colorRow(theme, R.string.theme_background, theme.background) { copy(background = it) })
         view.addView(colorRow(theme, R.string.theme_keys, theme.keys) { copy(keys = it) })
         view.addView(colorRow(theme, R.string.theme_letters, theme.text) { copy(text = it) })

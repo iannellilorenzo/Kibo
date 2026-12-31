@@ -67,7 +67,7 @@ internal class OwnIconSection(private val activity: SettingsActivity) {
         })
         content.addView(row {
             addView(smallButton(getString(R.string.own_icon_edit)) { make(current) })
-            addView(smallButton(getString(R.string.own_icon_duplicate)) { duplicate(current) }.margins { marginStart = dp(8) })
+            addView(smallButton(getString(R.string.duplicate)) { duplicate(current) }.margins { marginStart = dp(8) })
         })
         content.addView(row {
             setPadding(0, dp(8), 0, 0)

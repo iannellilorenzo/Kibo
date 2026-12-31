@@ -152,12 +152,28 @@ internal object OwnThemes {
         ))
     }
 
+    /** What is kept apart from the themes, by their number. */
+    private val looksOfThemes get() = listOf(KeyLights, KeyEffects, GlideTrails)
+
     /** Adds [theme] under a number of its own, and turns it on in [slot]. */
-    fun add(context: Context, slot: ThemeSlot, theme: OwnTheme) {
+    fun add(context: Context, slot: ThemeSlot, theme: OwnTheme): OwnTheme {
         val themes = all(context)
         val added = theme.copy(id = (themes.maxOfOrNull { it.id } ?: 0) + 1)
         store(context, themes + added)
         select(context, slot, added)
+        return added
+    }
+
+    /** Adds one that is all as [theme], its lights, effects and trail included, and turns it on in [slot]. */
+    fun duplicate(context: Context, slot: ThemeSlot, theme: OwnTheme) {
+        val copy = add(context, slot, theme.copy(name = nameOfCopy(theme.name, all(context).map { it.name })))
+        for (looks in looksOfThemes) looks.copyOwnTheme(context, theme.id, copy.id)
+    }
+
+    /** The first of "Sea (2)", "Sea (3)" that is not [taken], also for a copy of a copy. */
+    private fun nameOfCopy(name: String, taken: List<String>): String {
+        val first = name.replace(Regex(""" \(\d+\)$"""), "")
+        return generateSequence(2) { it + 1 }.map { "$first ($it)" }.first { it !in taken }
     }
 
     fun change(context: Context, id: Int, edit: OwnTheme.() -> OwnTheme) {
@@ -172,9 +188,7 @@ internal object OwnThemes {
         // Every place it is on, or the next theme to get its number would turn up there.
         for (slot in ThemeSlot.entries) if (active(context, slot)?.id == id) slot.mode.set(context, slot.mode.default)
         AppThemes.forgetOwn(context, id)
-        KeyLights.forgetOwnTheme(context, id)
-        KeyEffects.forgetOwnTheme(context, id)
-        GlideTrails.forgetOwnTheme(context, id)
+        for (looks in looksOfThemes) looks.forgetOwnTheme(context, id)
         store(context, all(context).filter { it.id != id })
         dropUnusedPhotos(context)
     }

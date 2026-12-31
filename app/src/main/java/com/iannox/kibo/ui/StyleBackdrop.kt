@@ -32,6 +32,15 @@ internal class StyleBackdrop(private var look: BoxLook, private val page: Int, p
     private var shaded: SmallPicture? = null
     override fun picture(frostPct: Int) = shaded?.shader(frostPct)
     private var pattern: Paint? = null
+
+    /** Runs as the view this is the background of shows and goes. */
+    var onSeen: ((Boolean) -> Unit)? = null
+        set(value) {
+            field = value
+            // Until the view tells.
+            setVisible(false, false)
+        }
+
     private val plain = Paint().apply { color = page }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     // Not "density", which a canvas has one of.
@@ -161,6 +170,7 @@ internal class StyleBackdrop(private var look: BoxLook, private val page: Int, p
         pattern?.let { canvas.drawRect(bounds, it) }
     }
 
+    override fun setVisible(visible: Boolean, restart: Boolean) = super.setVisible(visible, restart).also { if (it) onSeen?.invoke(visible) }
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(filter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")

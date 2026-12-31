@@ -124,7 +124,11 @@
     <string name="key_style_frost_desc">Quanto il vetro sfoca quello che ha dietro: da limpido a satinato</string>
     <string name="style_bend">Curvatura dei bordi</string>
     <string name="key_style_bend_desc">Quanto i bordi del vetro piegano quello che hanno dietro, come una lente</string>
+    <string name="style_tint">Colore del vetro</string>
+    <string name="style_tint_desc">Schiarito o scurito quanto basta perché le lettere si leggano. In un tema tuo conta invece il colore dei suoi tasti</string>
+    <string name="screen_tint_desc">Schiarito o scurito quanto basta perché le scritte si leggano</string>
     <string name="key_light_tilts">Riflessi che seguono il telefono</string>
+    <string name="screen_light_tilts_desc">La luce sul vetro di queste schermate si sposta quando inclini il telefono. Resta ferma con la batteria bassa</string>
     <string name="key_light_tilts_desc">La luce sul vetro dei tasti si sposta quando inclini il telefono. Resta ferma con la batteria bassa</string>
     <string name="style_backdrop">Disegno dello sfondo</string>
     <string name="key_style_backdrop_desc">Quanto si vede dietro i tasti: le luci del vetro, i quadretti, i puntini. Fino a niente</string>

@@ -204,7 +204,7 @@ class SettingsActivity : Activity() {
         val look = BoxLook.ofScreens(this)
         if (look == screenLook || look.style != screenLook.style) return
         // Buttons are of it too.
-        if (look.second != screenLook.second) return recreate()
+        if (look.second != screenLook.second || look.tint != screenLook.tint) return recreate()
         screenLook = look
         window.decorView.follow(look)
         // Pages made ahead are in no window until one is opened.

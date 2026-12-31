@@ -46,9 +46,10 @@ data class KeyboardPalette(
 
     /** In the place of the [current] one, which stays if the photo is the same: one that moves would start over. */
     fun backdrop(context: Context, current: Drawable?): Drawable {
-        if (photo != null && current is PhotoBackdrop && current.look.number == photo.number) return current.apply { change(photo) }
+        val isGlass = look.style == UiStyle.GLASS && UiStyle.hasLens
+        if (photo != null && current is PhotoBackdrop && current.look.number == photo.number) return current.apply { change(photo, isGlass) }
         val picture = photo?.let { ThemePhotos.load(context, it.number) } ?: return plainBackdrop(current)
-        return PhotoBackdrop(context.applicationContext, picture, photo)
+        return PhotoBackdrop(context.applicationContext, picture, photo, isGlass)
     }
 
     private fun plainBackdrop(current: Drawable?): Drawable =
@@ -65,7 +66,7 @@ data class KeyboardPalette(
             keyPressed = blend(coat.surface, keyText, 0.16f),
             keyActionBg = withAlpha(coat.action, Color.alpha(keyActionBg)),
             keyActionPressed = blend(coat.action, keyText, 0.18f),
-            popupBg = if (look.style == UiStyle.GLASS) popupBg else coat.surface,
+            popupBg = if (look.style == UiStyle.GLASS && (isPicked || look.tint == BoxLook.NO_TINT)) popupBg else coat.surface,
             // Half gone, a box would look broken next to the others.
             fadesSpace = false
         )

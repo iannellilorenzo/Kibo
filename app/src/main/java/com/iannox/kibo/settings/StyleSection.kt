@@ -4,14 +4,15 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
-import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.keyboard.KeyboardSettings
+import com.iannox.kibo.prefs.BoolSetting
 import com.iannox.kibo.prefs.IntSetting
 import com.iannox.kibo.prefs.IntValue
 import com.iannox.kibo.themes.KeyboardPalette
@@ -33,6 +34,7 @@ import com.iannox.kibo.ui.fullWidth
 import com.iannox.kibo.ui.isVisible
 import com.iannox.kibo.ui.materialSwitch
 import com.iannox.kibo.ui.opaque
+import com.iannox.kibo.ui.paintPage
 import com.iannox.kibo.ui.rippleBackground
 import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.rowTitle
@@ -57,7 +59,17 @@ internal fun OwnTheme.sampleColors() = palette(hasPhoto = false).sampleColors(is
 private fun KeyboardPalette.sampleColors(isPicked: Boolean) =
     SampleColors(StyleCoat(background, opaque(keyBg), opaque(keyActionBg)), keyEnterBg, keyText, isPicked)
 
-internal fun SettingsActivity.createScreenStyleSection(): View {
+internal fun SettingsActivity.createScreenStyleSection(): View = column {
+    addView(screenStyles())
+    addView(lightsRow(R.string.screen_light_tilts_desc, ScreenSettings.SCREEN_LIGHT_TILTS, onToggle = { followLights() }) {
+        BoxLook.ofScreens(this@createScreenStyleSection)
+    })
+}
+
+/** The page starts over with the light that follows the phone, or without. */
+private fun SettingsActivity.followLights() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0).paintPage()
+
+private fun SettingsActivity.screenStyles(): View {
     val colors = SampleColors(ScreenTheme.plainCoat(this), uiColor(R.color.key_enter_bg), uiColor(R.color.key_text))
     fun levels(title: Int, setting: IntSetting, vararg options: Pair<Int, Int>) = column {
         addView(rowTitle(getString(title)).apply { setPadding(0, 0, 0, dp(8)) })
@@ -75,7 +87,8 @@ internal fun SettingsActivity.createScreenStyleSection(): View {
         R.string.screen_style, R.string.screen_style_desc, ScreenSettings.SCREEN_STYLE, { colors }, { BoxLook.ofScreens(this) },
         glass = buildList {
             add(strengths(R.string.style_clear, ScreenSettings.SCREEN_CLEAR_PCT, few = 25, many = BoxLook.MOST_CLEAR_SCREEN))
-            if (!hasLens) return@buildList
+            add(tintRow(R.string.screen_tint_desc, ScreenSettings.SCREEN_TINT))
+            if (!UiStyle.hasLens) return@buildList
             add(levels(
                 R.string.style_frost, ScreenSettings.SCREEN_FROST_PCT,
                 0 to R.string.level_none, BoxLook.FROST_PCT to R.string.level_low, 60 to R.string.level_medium, 100 to R.string.level_high
@@ -96,27 +109,38 @@ private val Context.followsKeyStyle get() = ScreenSettings.SCREEN_STYLE.get(this
 internal fun SettingsActivity.createKeyStyleSection(): View = column {
     addView(styleSection(
         R.string.key_style, R.string.key_style_desc, KeyboardSettings.KEY_STYLE, ::keySampleColors, { BoxLook.ofAllKeys(this@createKeyStyleSection) },
-        glass = glassRows(KeyboardSettings.KEY_CLEAR_PCT, KeyboardSettings.KEY_FROST_PCT, KeyboardSettings.KEY_BEND_PCT),
+        glass = glassRows(KeyboardSettings.KEY_CLEAR_PCT, KeyboardSettings.KEY_FROST_PCT, KeyboardSettings.KEY_BEND_PCT) +
+            tintRow(R.string.style_tint_desc, KeyboardSettings.KEY_TINT),
         depth = sliderRow(R.string.style_depth, R.string.key_style_depth_desc, KeyboardSettings.KEY_DEPTH_DP, "dp"),
         backdrop = sliderRow(R.string.style_backdrop, R.string.key_style_backdrop_desc, KeyboardSettings.KEY_BACKDROP_PCT, "%", step = 10),
         second = KeyboardSettings.KEY_SECOND_COLOR
     ) { if (followsKeyStyle) recreate() })
     addView(noteOfTheme(R.string.key_style_of_theme) { it.look != null })
-    val lights = switchRow(R.string.key_light_tilts, R.string.key_light_tilts_desc, KeyboardSettings.KEY_LIGHT_TILTS)
-    fun showLights() = pages.setShown(lights, BoxLook.ofKeys(this@createKeyStyleSection, shownThemeSlot.pick(context)).style == UiStyle.GLASS)
-    showLights()
-    settingRowRefreshers += ::showLights
-    themeDependentRefreshers += ::showLights
-    addView(lights.apply { setPadding(0, dp(12), 0, dp(6)) })
+    addView(lightsRow(R.string.key_light_tilts_desc, KeyboardSettings.KEY_LIGHT_TILTS) {
+        BoxLook.ofKeys(this@createKeyStyleSection, shownThemeSlot.pick(context))
+    })
 }
 
-/** Before Android 13 glass neither blurs nor bends. */
-private val hasLens get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+/** Whether the light on glass follows the phone, while the [look] is of it. */
+private fun SettingsActivity.lightsRow(about: Int, setting: BoolSetting, onToggle: (Boolean) -> Unit = {}, look: () -> BoxLook): View {
+    val row = switchRow(R.string.key_light_tilts, about, setting, onToggle)
+    fun show() = pages.setShown(row, look().style == UiStyle.GLASS)
+    show()
+    settingRowRefreshers += ::show
+    themeDependentRefreshers += ::show
+    return row.apply { setPadding(0, dp(12), 0, dp(6)) }
+}
+
+private fun SettingsActivity.tintRow(about: Int, setting: IntSetting) = column {
+    addView(rowTitle(getString(R.string.style_tint)))
+    addView(rowSubtitle(getString(about), bottomDp = 8))
+    addView(settingSwatches(R.string.style_tint, R.string.style_tint, setting, orAsTheme = true))
+}
 
 /** For how strong the glass of the keys is. */
 internal fun SettingsActivity.glassRows(clear: IntValue, frost: IntValue, bend: IntValue): List<View> = buildList {
     add(sliderRow(R.string.style_clear, R.string.key_style_clear_desc, clear, "%", step = 5))
-    if (hasLens) {
+    if (UiStyle.hasLens) {
         add(sliderRow(R.string.style_frost, R.string.key_style_frost_desc, frost, "%", step = 5))
         add(sliderRow(R.string.style_bend, R.string.key_style_bend_desc, bend, "%", step = 10))
     }

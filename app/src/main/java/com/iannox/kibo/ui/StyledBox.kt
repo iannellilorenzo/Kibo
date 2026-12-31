@@ -164,7 +164,7 @@ internal class StyledBox(
         override fun shade() {
             val light = if (isLight) 1f else 0.5f
             fun white(share: Float) = withAlpha(Color.WHITE, share)
-            turn = GlassLight.turn
+            turn = GlassShine.turn
             rim = slope(0f to white(0.16f * light), 0.4f to white(0.02f), 0.6f to white(0.02f), 1f to white(0.12f * light), isDiagonal = true, turn = turn)
             edge = slope(
                 0f to white(light), 0.25f to white(0.45f * light), 0.5f to white(0.12f * light), 0.75f to white(0.35f * light), 1f to white(0.85f * light),
@@ -173,18 +173,19 @@ internal class StyledBox(
         }
 
         override fun drawUnder(canvas: Canvas) {
-            if (turn != GlassLight.turn) shade()
+            if (turn != GlassShine.turn) shade()
             canvas.fill(under, withAlpha(Color.BLACK, if (isLight) 0.12f else 0.3f))
         }
 
         override fun drawBody(canvas: Canvas): Boolean {
             isBent = false
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated || top != bottom) return false
-            val picture = spot.find(this@StyledBox)?.picture(look.frostPct) ?: return false
+            val page = spot.find(this@StyledBox) ?: return false
+            val picture = page.picture(look.frostPct) ?: return false
             val rim = density * if (isSmall) 5 else 9
             // Its fill lets nothing through, for when there is nothing to see.
             val tint = if (spot.isFloating) withAlpha(fill, 1 - minOf(look.clearPct, MOST_CLEAR_FLOATING) / 100f) else fill
-            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x, spot.y, face, top, rim, look.bendPct / 100f, tint, if (isLight) 0.7f else 0.35f))
+            canvas.fill(shape, Color.BLACK, Lens.over(picture, spot.x + page.pageX, spot.y + page.pageY, face, top, rim, look.bendPct / 100f, tint, if (isLight) 0.7f else 0.35f))
             isBent = true
             return true
         }

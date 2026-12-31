@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
+import android.os.Build
 import android.view.View
 import com.iannox.kibo.R
 import com.iannox.kibo.keyboard.KeyboardSettings
@@ -25,6 +26,11 @@ enum class UiStyle(val title: Int) {
 
     /** How far the second color of the style is from the accent, for the two to be seen together. */
     internal val secondHue get() = if (this == BLOCKS) 180f else 60f
+
+    companion object {
+        /** Before Android 13 glass neither blurs nor bends. */
+        val hasLens get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    }
 
     /** Whether how far a box is from its shadow counts. */
     val isThick get() = this == RAISED || this == BLOCKS
@@ -54,7 +60,9 @@ data class BoxLook(
     /** How much the glass blurs what is behind it. */
     val frostPct: Int = FROST_PCT,
     /** How much its edges bend it. */
-    val bendPct: Int = BEND_PCT
+    val bendPct: Int = BEND_PCT,
+    /** The color of the glass, or [NO_TINT] for that of the theme. */
+    val tint: Int = NO_TINT
 ) {
     internal val depthRightDp get() = if (style == UiStyle.BLOCKS) depthDp else 0
     internal val depthBottomDp get() = if (style.isThick) depthDp else 0
@@ -83,6 +91,7 @@ data class BoxLook(
         const val BACKDROP_PCT = 100
         val BACKDROP_RANGE = 0..100
         const val AS_ACCENT = 0
+        const val NO_TINT = 0
         const val CLEAR_PCT = 50
         val CLEAR_RANGE = 20..80
         const val FROST_PCT = 25
@@ -108,7 +117,8 @@ data class BoxLook(
                 ScreenSettings.SCREEN_BACKDROP_PCT.get(context),
                 ScreenSettings.SCREEN_SECOND_COLOR.get(context),
                 ScreenSettings.SCREEN_FROST_PCT.get(context),
-                ScreenSettings.SCREEN_BEND_PCT.get(context)
+                ScreenSettings.SCREEN_BEND_PCT.get(context),
+                ScreenSettings.SCREEN_TINT.get(context)
             )
         }
 
@@ -133,7 +143,8 @@ data class BoxLook(
             KeyboardSettings.KEY_BACKDROP_PCT.get(context),
             KeyboardSettings.KEY_SECOND_COLOR.get(context),
             KeyboardSettings.KEY_FROST_PCT.get(context),
-            KeyboardSettings.KEY_BEND_PCT.get(context)
+            KeyboardSettings.KEY_BEND_PCT.get(context),
+            KeyboardSettings.KEY_TINT.get(context)
         )
     }
 }
@@ -150,7 +161,10 @@ internal fun Context.isSurface(color: Int) = ScreenTheme.coat(this).run { color 
 
 /** Fills a whole screen of Kibo's. */
 internal fun View.paintPage() {
-    background = BoxLook.ofScreens(context).backdrop(context.uiColor(R.color.kb_background), context.uiColor(R.color.key_enter_bg))
+    val look = BoxLook.ofScreens(context)
+    val page = look.backdrop(context.uiColor(R.color.kb_background), context.uiColor(R.color.key_enter_bg))
+    (page as? StyleBackdrop)?.onSeen = { isSeen -> GlassShine.update(this, look.style, ScreenSettings.SCREEN_LIGHT_TILTS, isSeen) }
+    background = page
 }
 
 /** Dark on light and light on dark. */

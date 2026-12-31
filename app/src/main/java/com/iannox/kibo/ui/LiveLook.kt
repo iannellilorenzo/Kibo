@@ -26,9 +26,10 @@ internal fun View.follow(look: BoxLook) {
     if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).follow(look)
 }
 
-/** Draws again all the glass there is from here down, as the [light on it][GlassLight] has moved. */
+/** Draws again all the glass there is from here down, as the [light on it][GlassShine] or what is behind it has moved. */
 internal fun View.relight() {
-    if (this is LookSample || background.isGlass()) invalidate()
+    // Those with a look have boxes in them, of the style of the screen.
+    if (this is LookSample || this is Styled || background.isGlass() || (this as? CompoundButton)?.buttonDrawable is Styled) invalidate()
     if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).relight()
 }
 

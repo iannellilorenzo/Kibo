@@ -112,7 +112,7 @@ internal fun Context.colorSwatches(
             swatch.setOnClickListener { pick(color) }
             addView(FrameLayout(context).apply {
                 layoutParams = stretched()
-                addView(swatch, FrameLayout.LayoutParams(dp(30), dp(30)))
+                addView(swatch, FrameLayout.LayoutParams(dp(26), dp(26)))
             })
         }
         addView(smallButton(getString(R.string.custom)) { pickColor(dialogTitle, setting.get(context), ::pick) }.apply {

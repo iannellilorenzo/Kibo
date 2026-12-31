@@ -25,6 +25,7 @@ import com.iannox.kibo.themes.KeyFonts
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.PhotoBackdrop
 import com.iannox.kibo.themes.ThemePick
+import com.iannox.kibo.ui.GlassShine
 import com.iannox.kibo.ui.HandlerTimer
 import com.iannox.kibo.ui.dp
 import com.iannox.kibo.writing.TypedKeys
@@ -59,7 +60,6 @@ class KeyboardView internal constructor(
     private val keys = ShownKeys(this, pages, { font }) { palette }
     private val grid get() = keys.grid
     private val tooltip = KeyboardTooltip(this) { palette }
-    private val shine = GlassShine(this)
     private val panelHost = object : PanelHost {
         override val view: View get() = this@KeyboardView
         override val panelWidth: Int get() = contentWidthPx
@@ -310,7 +310,7 @@ class KeyboardView internal constructor(
 
         background = palette.backdrop(context, background)
         // Shown it may be in a window that is not, as while the phone turns.
-        shine.update(palette.look.style, isShown && windowVisibility == VISIBLE)
+        updateShine(isShown && windowVisibility == VISIBLE)
         edges.matchNavigationIcons(palette.background, shape.floating)
 
         glide.trailEnabled = GlideSettings.GLIDE_TRAIL_ENABLED.get(context)
@@ -373,8 +373,10 @@ class KeyboardView internal constructor(
     // Told as the keyboard opens and closes.
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        shine.update(palette.look.style, isVisible)
+        updateShine(isVisible)
     }
+
+    private fun updateShine(isSeen: Boolean) = GlassShine.update(this, palette.look.style, KeyboardSettings.KEY_LIGHT_TILTS, isSeen)
 
     override fun onDetachedFromWindow() {
         cancelActiveTouches()

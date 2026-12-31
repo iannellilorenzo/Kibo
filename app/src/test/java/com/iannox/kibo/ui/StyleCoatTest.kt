@@ -37,6 +37,26 @@ class StyleCoatTest {
     }
 
     @Test
+    fun whateverTheColorOfTheGlassWordsCanBeRead() {
+        for (theme in themes) for (tint in listOf(white, 0xFFFF0000.toInt(), 0xFFFFFF00.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt(), 0xFF808080.toInt())) {
+            val coat = theme.coat.dressed(BoxLook(UiStyle.GLASS, tint = tint), theme.accent, theme.ink)
+            val case = "${theme.name} ${Integer.toHexString(tint)}"
+            for (box in listOf(coat.surface, coat.action)) assertTrue(case, contrast(theme.ink, box) >= 4.5f)
+            assertTrue("$case, titles", contrast(theme.accent, coat.surface) >= 4.5f)
+            assertTrue("$case, faint", contrast(blend(coat.surface, theme.ink, 0.7f), coat.surface) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun glassTakesItsColorButNotFromTheKeysTheUserPicked() {
+        val light = themes.first()
+        val look = BoxLook(UiStyle.GLASS, tint = 0xFFFFD0E0.toInt())
+        assertEquals(look.tint, light.coat.dressed(look, light.accent, light.ink).surface)
+        assertEquals(light.coat.dressed(BoxLook(UiStyle.GLASS), light.accent, light.ink, isPicked = true), light.coat.dressed(look, light.accent, light.ink, isPicked = true))
+        assertEquals(light.coat.dressed(BoxLook(UiStyle.RAISED), light.accent, light.ink), light.coat.dressed(look.copy(style = UiStyle.RAISED), light.accent, light.ink))
+    }
+
+    @Test
     fun aBlackPageStaysBlack() {
         val amoled = themes.last()
         for (style in UiStyle.entries) assertEquals(style.name, black, amoled.coat.dressed(BoxLook(style), amoled.accent, amoled.ink).page)

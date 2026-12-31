@@ -25,17 +25,31 @@ import kotlin.math.sin
 internal interface Bendable {
     /** How it looks through glass this much frosted, placed as in its view; null while there is nothing to bend. */
     fun picture(frostPct: Int): Shader?
+
+    /** Where in that picture the view starts, for one that is larger and moves under it. */
+    val pageX: Float get() = 0f
+    val pageY: Float get() = 0f
 }
 
 /** What [draw] makes in [width] by [height], kept [smaller] times as small. */
-internal class SmallPicture(private val width: Int, private val height: Int, private val smaller: Int, draw: (Canvas) -> Unit) {
-    val bitmap: Bitmap = Bitmap.createBitmap(width / smaller + 1, height / smaller + 1, Bitmap.Config.ARGB_8888).also {
-        val canvas = Canvas(it)
-        canvas.scale(it.width / width.toFloat(), it.height / height.toFloat())
+internal class SmallPicture(val width: Int, val height: Int, private val smaller: Int, draw: (Canvas) -> Unit) {
+    val bitmap: Bitmap = Bitmap.createBitmap(width / smaller + 1, height / smaller + 1, Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(bitmap).also { it.scale(bitmap.width / width.toFloat(), bitmap.height / height.toFloat()) }
+
+    // Kept, for one that is drawn again at each frame.
+    private val pixels by lazy { IntArray(bitmap.width * bitmap.height) }
+    private val soft by lazy { Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888) }
+    private var frosted: Pair<Int, Shader>? = null
+
+    init {
         draw(canvas)
     }
 
-    private var frosted: Pair<Int, Shader>? = null
+    /** Has it show something else, which [draw] fills it with. */
+    fun redraw(draw: (Canvas) -> Unit) {
+        frosted = null
+        draw(canvas)
+    }
 
     /** Has it back at its size, blurred as by glass this much frosted. */
     fun shader(frostPct: Int): Shader {
@@ -47,10 +61,9 @@ internal class SmallPicture(private val width: Int, private val height: Int, pri
 
     private fun blurred(reach: Int): Bitmap {
         if (reach == 0) return bitmap
-        val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         blur(pixels, bitmap.width, reach)
-        return Bitmap.createBitmap(pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        return soft.apply { setPixels(pixels, 0, width, 0, 0, width, height) }
     }
 
     // What floats over the keyboard may stick out of it, and has to show something there.
@@ -100,12 +113,6 @@ private fun blurLine(pixels: IntArray, from: Int, step: Int, line: IntArray, cou
     }
 }
 
-/** The light that all glass shines in. */
-internal object GlassLight {
-    /** How many degrees it has gone around, from its place at the top left. */
-    var turn = 0f
-}
-
 /**
  * What is behind a box, as seen through thick glass: as it is in the middle, and drawn in from further inside along the edge,
  * where the glass is round and catches the light.
@@ -124,7 +131,7 @@ internal object Lens {
         shader.setFloatUniform("radius", minOf(radius, face.width() / 2, face.height() / 2))
         shader.setFloatUniform("rim", rim)
         shader.setFloatUniform("bend", rim * bend * 1.8f)
-        val light = Math.toRadians(LIGHT_FROM + GlassLight.turn)
+        val light = Math.toRadians(LIGHT_FROM + GlassShine.turn)
         shader.setFloatUniform("light", cos(light).toFloat(), sin(light).toFloat())
         shader.setFloatUniform("shine", shine)
         shader.setColorUniform("tint", tint)

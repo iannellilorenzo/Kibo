@@ -28,6 +28,9 @@ internal object ScreenSettings : SettingsArea() {
     val SCREEN_SECOND_COLOR = int("screen_second_color", BoxLook.AS_ACCENT, group = SettingsGroup.APPEARANCE)
     val SCREEN_FROST_PCT = int("screen_frost_pct", BoxLook.FROST_PCT, BoxLook.FROST_RANGE, SettingsGroup.APPEARANCE)
     val SCREEN_BEND_PCT = int("screen_bend_pct", BoxLook.BEND_PCT, BoxLook.BEND_RANGE, SettingsGroup.APPEARANCE)
+    val SCREEN_TINT = int("screen_tint", BoxLook.NO_TINT, group = SettingsGroup.APPEARANCE)
+    /** Whether the light on their glass goes around as the phone leans. */
+    val SCREEN_LIGHT_TILTS = bool("screen_light_tilts", true, SettingsGroup.APPEARANCE)
     private val KEY_RECENT_COLORS = kept("recent_colors")
     private const val MAX_RECENT_COLORS = 8
 

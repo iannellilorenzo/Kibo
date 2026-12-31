@@ -125,7 +125,11 @@
     <string name="key_style_frost_desc">How much the glass blurs what is behind it, from clear to frosted</string>
     <string name="style_bend">Bend at the edges</string>
     <string name="key_style_bend_desc">How much the edges of the glass bend what is behind them, as a lens does</string>
+    <string name="style_tint">Color of the glass</string>
+    <string name="style_tint_desc">Made lighter or darker as it takes for the letters to be read. In a theme of yours the color of its keys counts instead</string>
+    <string name="screen_tint_desc">Made lighter or darker as it takes for the words to be read</string>
     <string name="key_light_tilts">Lights that follow the phone</string>
+    <string name="screen_light_tilts_desc">The light on the glass of these screens goes around as you tilt the phone. It stands still on low battery</string>
     <string name="key_light_tilts_desc">The light on the glass of the keys goes around as you tilt the phone. It stands still on low battery</string>
     <string name="style_backdrop">Background pattern</string>
     <string name="key_style_backdrop_desc">How much there is to see behind the keys: the lights of the glass, the squares, the dots. Down to nothing</string>

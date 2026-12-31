@@ -34,8 +34,8 @@ Swipe or tap, make it look the way you like, and keep every word on your phone.
 **Keys of any material.** Flat as in Material You, outlined in neon, thick as real ones, cut out like a comic, or liquid glass:
 it bends and blurs what is behind it, and its light moves as you tilt the phone.
 
-**Themes of your own.** Start from one of the sixteen that come with Kibo, pick the colors, or put a photo, a GIF or a piece of
-video under the keys. Themes can take turns between day and night, change with the app you are in, and be shared as a file.
+**Themes of your own.** Start from one of the nineteen that come with Kibo, pick the colors, or put photos, a GIF, a piece of
+video or a moving aurora under the keys. Themes can take turns between day and night, change with the app you are in, and be shared as a file.
 
 **Down to the details.** Font, shape and size of the keys, their sound, the light they give off, the trail of your swipes. Move
 letters and symbols where you want them, add a number row, or drag the edges to resize it all.

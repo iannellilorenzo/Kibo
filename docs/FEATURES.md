@@ -151,8 +151,12 @@ one each sentence is in. It can also remember a language for each app.
   long each one stays, how it gives way to the next, with a fade, a slide or a zoom, and which ones are heard.
 - **Stickers from videos, with sound:** pick a video, choose the part you like, and Kibo turns it into a GIF, right on
   the phone and with its own encoder. A GIF can not hold a sound, so Kibo keeps it beside, in a small MP4, and sends that
-  one: straight into the chat where the app allows it, through its sharing screen elsewhere. Any other sticker can be
-  given a sound later, from a song or a video.
+  one: straight into the chat where the app allows it, through its sharing screen elsewhere.
+- **A sound for any sticker:** a song, the sound of a video or your voice, added while you make the sticker, given to one
+  you already have, or shared to Kibo from another app. Pick the part you want, up to 15 seconds, and hear it along with
+  the picture. If the sound lasts longer, the sticker starts over until it ends, or the sound is cut; if it is shorter, it
+  is heard once or repeats. A still picture lasts as long as its sound. Your voice is recorded by the recorder of the
+  phone, if it has one that other apps can open: Kibo never asks for the microphone.
 - **Emoji:** the full set, searchable by name in your language, with a skin tone for each. A colon and the start of a
   name, in your language or in English, typed or swiped, bring them up without leaving the letters;
   a second colon takes the first, and Kibo remembers which one you like for each name. Hold an emoji to
@@ -170,8 +174,10 @@ one each sentence is in. It can also remember a language for each app.
 Four themes: Material You, Dark, Light and a true black AMOLED. Or make your own, as many as you
 like: pick the colors, or put a photo under the keys and let Kibo suggest colors to match. A GIF or a piece
 of a video works too: it moves all the time or only while you type, and stands still when the battery is low.
-Any photo can also shift as you tilt the phone, for some depth behind the keys. A theme
-can be shared as a file, background and font included. Pick two, and they take turns as the phone goes from
+Any photo can also shift as you tilt the phone, for some depth behind the keys. A theme takes up to twelve photos, one
+a day or one an hour, each with the colors that go with it. Without a photo, Kibo can draw a background that moves by
+itself, in the colors of any theme: an aurora, waves or bubbles, as strong as you like. AMOLED stays black. A theme
+can be shared as a file, backgrounds and font included. Pick two, and they take turns as the phone goes from
 light to dark, at the hours you want, or at sunrise and sunset, worked out from the time zone without asking where you
 are. Or give a single app a theme of its own.
 
@@ -183,7 +189,7 @@ bend, how thick the keys are, how much of the background shows and which color g
 What pops up over the keys, from the letter under your finger to the menus of the words, is made of the same. The
 light on the glass, of the keys and of the settings, can go around as you tilt the phone, and stands still when the
 battery is low. A theme of yours can have a style of its own, and its own corners, spacing and borders, which go with
-it when you share it. Twelve themes come ready to start from, from clear glass to a typewriter. One tap makes a copy
+it when you share it. Fifteen themes come ready to start from, from clear glass to a typewriter. One tap makes a copy
 of a theme, to try something else on; hold one to move it, and one deleted by mistake comes back. A tool of the
 toolbar changes theme and style right from the keyboard. The settings follow the keys, down to switches, check boxes
 and dialogs, or have another of these styles.

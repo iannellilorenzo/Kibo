@@ -806,7 +806,10 @@
     <string name="sound_again">Repeat it</string>
     <string name="sound_tune">Volume and fades</string>
     <string name="sound_volume">Volume</string>
-    <string name="sound_volume_desc">How loud it is in the sticker</string>
+    <string name="sound_volume_desc">How loud it is in the sticker. Well past 100% it distorts, if that is what you want</string>
+    <string name="sound_even">As loud as the others</string>
+    <string name="sound_even_desc">Finds the volume for you, without distorting</string>
+    <string name="sound_even_button">Even out</string>
     <string name="sound_fade_in">Fades in</string>
     <string name="sound_fade_in_desc">How long it takes to reach its volume</string>
     <string name="sound_fade_out">Fades out</string>

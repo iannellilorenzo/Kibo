@@ -89,6 +89,13 @@ class SoundFitTest {
     }
 
     @Test
+    fun madeTenTimesAsLoudItIsHeardDistortedAndNothingIsLostForTheNextTime() {
+        val quiet = StickerSound.Heard(ShortArray(StickerSound.samplesIn(1_000)) { if (it % 2 == 0) 2_000 else -6_000 }, 1)
+        assertEquals(listOf<Short>(20_000, Short.MIN_VALUE), StickerSound.tuned(quiet, SoundTune(volumePct = 1000)).samples.slice(100..101))
+        assertEquals(listOf<Short>(1_000, -3_000), StickerSound.tuned(quiet, SoundTune(volumePct = 50)).samples.slice(100..101))
+    }
+
+    @Test
     fun whatIsBeneathStartsOverWithThePictures() {
         val under = StickerSound.Heard(ShortArray(StickerSound.samplesIn(2_000) * 2) { if (it % 2 == 0) 400 else 800 }, 2)
         val mixed = StickerSound.mixed(sound(10_000), under, 50, everyMs = 4_000)
@@ -103,7 +110,7 @@ class SoundFitTest {
         val fit = SoundFit(cutsLonger = true, tune = SoundTune(140, 300, 1_200), ownPct = 35)
         assertEquals(fit, SoundFit.read(fit.write()))
         assertEquals("", SoundTune().write())
-        assertEquals(SoundFit(tune = SoundTune(200, 0, SoundTune.MAX_FADE_MS), ownPct = 100), SoundFit.read("volume=9000 in=-5 out=99999 own=400 later=1"))
+        assertEquals(SoundFit(tune = SoundTune(1000, 0, SoundTune.MAX_FADE_MS), ownPct = 100), SoundFit.read("volume=9000 in=-5 out=99999 own=400 later=1"))
     }
 
     @Test

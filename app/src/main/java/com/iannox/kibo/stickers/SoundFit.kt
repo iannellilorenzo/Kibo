@@ -51,9 +51,6 @@ internal data class SoundFit(
         }
     }
 
-    /** Until when it is heard, of a sound of [soundMs] in a sticker that goes on for [lastsMs]. */
-    fun heardMs(soundMs: Int, lastsMs: Int) = if (repeatsShorter && differ(soundMs, lastsMs)) lastsMs else minOf(soundMs, lastsMs)
-
     /** For [read]. */
     fun write() = listOfNotNull(
         CUT.takeIf { cutsLonger }, REPEAT.takeIf { repeatsShorter }, "$OWN$ownPct".takeIf { ownPct != 0 }, tune.write().ifEmpty { null }

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.stickers.design.MovingPicture
@@ -36,7 +37,7 @@ class StickerSoundActivity : Activity() {
     private var listen: ListenButton? = null
     private val picker = SoundPicker(
         this, onGivenUp = ::finish,
-        use = { sound -> sticker?.let { StickerSounds.set(this, it, sound.file!!, sound.fit) { !isFinishing } } ?: true },
+        use = { sound -> sticker?.let { StickerSounds.set(this, it, sound.file!!, sound.fit, keeps = true) { !isFinishing } } ?: true },
         asksTune = true
     ) { sound ->
         if (sticker == null) startMaking(sound.file!!.name)
@@ -61,7 +62,7 @@ class StickerSoundActivity : Activity() {
             !sticker.isFile -> finish()
             // Made anew after Android closed Kibo behind the picker, it is still waiting for the answer.
             savedInstanceState?.getBoolean(PICKING) == true -> picker.isWaiting = true
-            StickerSounds.of(sticker).exists() -> showSound(sticker)
+            StickerSounds.of(sticker).exists() -> inBackground({ TunableSound.of(this, sticker) }) { showSound(sticker, it) }
             else -> pickSound()
         }
     }
@@ -109,16 +110,49 @@ class StickerSoundActivity : Activity() {
             .showStyled()
     }
 
-    private fun showSound(sticker: File) = ask(R.string.sticker_sound, column {
-        setPadding(dp(20), dp(4), dp(20), 0)
-        addView(rowSubtitle(getString(R.string.sticker_sound_desc), bottomDp = 12))
-        addView(ListenButton(this@StickerSoundActivity, Uri.fromFile(StickerSounds.of(sticker))).also { listen = it }.view)
-    }) {
-        setPositiveButton(getString(R.string.change)) { _, _ ->
-            close()
-            pickSound()
+    /** [sound] is null if it can not be read. */
+    private fun showSound(sticker: File, sound: TunableSound?) {
+        var tune = sound?.tune ?: SoundTune()
+        ask(R.string.sticker_sound, ScrollView(this).apply {
+            addView(column {
+                setPadding(dp(20), dp(4), dp(20), 0)
+                addView(rowSubtitle(getString(R.string.sticker_sound_desc), bottomDp = 12))
+                if (sound != null) {
+                    val listen = ListenButton(this@StickerSoundActivity) { sound.heard(tune) }.also { listen = it }
+                    addView(listen.view)
+                    addView(soundTuneRows(tune, sound.evenPct) {
+                        tune = it
+                        listen.change()
+                    })
+                }
+                addView(evenRows(listOf(
+                    choiceButton(getString(R.string.sound_other), picked = false) {
+                        close()
+                        pickSound()
+                    },
+                    choiceButton(getString(R.string.remove), picked = false) {
+                        StickerSounds.remove(this@StickerSoundActivity, sticker)
+                        finish()
+                    }
+                ), perRow = 2).single(), fullWidth().apply { topMargin = dp(18) })
+            })
+        }) { if (sound != null) setPositiveButton(getString(R.string.set), null) }
+        // Set here, it does not close the dialog before the sticker is ready.
+        if (sound != null) dialog?.run { getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save(sound, tune, it) } }
+    }
+
+    private fun save(sound: TunableSound, tune: SoundTune, button: View) {
+        if (tune == sound.tune) return finish()
+        button.isEnabled = false
+        listen?.hear(false)
+        dialog?.setTitle(getString(R.string.sticker_sound_working))
+        val asked = dialog
+        inBackground({ sound.save(tune) { !isFinishing } }) { saved ->
+            // Given up meanwhile, or another sound is being picked.
+            if (isFinishing || dialog !== asked) return@inBackground
+            if (saved == null) Toast.makeText(applicationContext, getString(R.string.sticker_sound_not_read), Toast.LENGTH_LONG).show()
+            finish()
         }
-        setNegativeButton(getString(R.string.remove)) { _, _ -> StickerSounds.remove(this@StickerSoundActivity, sticker) }
     }
 
     private fun pickSound() {

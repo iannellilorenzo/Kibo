@@ -14,14 +14,16 @@ internal data class SoundTune(val volumePct: Int = USUAL_PCT, val fadeInMs: Int 
 
     companion object {
         const val USUAL_PCT = 100
-        val VOLUMES_PCT = 10..200
+
+        /** Those to pick from: the last ones are for who wants a sound to distort. */
+        val LEVELS_PCT = (10..200 step 10) + listOf(250, 300, 400, 500, 600, 700, 800, 900, 1000)
         const val MAX_FADE_MS = 3_000
         private const val VOLUME = "volume="
         private const val IN = "in="
         private const val OUT = "out="
 
         fun read(written: String) = SoundTune(
-            (numberIn(written, VOLUME) ?: USUAL_PCT).coerceIn(VOLUMES_PCT),
+            (numberIn(written, VOLUME) ?: USUAL_PCT).coerceIn(LEVELS_PCT.first(), LEVELS_PCT.last()),
             (numberIn(written, IN) ?: 0).coerceIn(0, MAX_FADE_MS), (numberIn(written, OUT) ?: 0).coerceIn(0, MAX_FADE_MS)
         )
 

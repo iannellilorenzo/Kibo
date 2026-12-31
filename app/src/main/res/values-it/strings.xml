@@ -805,7 +805,10 @@
     <string name="sound_again">Ripetilo</string>
     <string name="sound_tune">Volume e dissolvenze</string>
     <string name="sound_volume">Volume</string>
-    <string name="sound_volume_desc">Quanto si sente nello sticker</string>
+    <string name="sound_volume_desc">Quanto si sente nello sticker. Molto oltre il 100% distorce, se è quello che vuoi</string>
+    <string name="sound_even">Forte come gli altri</string>
+    <string name="sound_even_desc">Trova il volume da sé, senza distorcere</string>
+    <string name="sound_even_button">Livella</string>
     <string name="sound_fade_in">Entra piano</string>
     <string name="sound_fade_in_desc">Quanto ci mette ad arrivare al suo volume</string>
     <string name="sound_fade_out">Esce piano</string>

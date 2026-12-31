@@ -28,7 +28,7 @@ import java.nio.ByteOrder
 internal object StickerSound {
     /** Longer ones would make a file few apps take. */
     const val MAX_MS = 15_000
-    private const val RATE = 44_100
+    const val RATE = 44_100
     private const val MIDDLE = 0.7f
     const val FADE_SAMPLES = RATE * 0.02f
 
@@ -61,12 +61,20 @@ internal object StickerSound {
         return Heard(result, channels)
     }
 
+    /** All that is heard of [sound] with what moves for [pictureMs], as [fit] says, and what that sounds like by itself [under] it. */
+    fun whole(sound: Heard, fit: SoundFit, pictureMs: Int, stepMs: Int, under: Heard? = null): Heard {
+        val alone = Heard(fit.fill(sound, fit.lastsMs(pictureMs, sound.lengthMs, stepMs)), sound.channels)
+        return if (under == null) alone else mixed(alone, under, fit.ownPct, pictureMs)
+    }
+
+    /** [sound] by itself, as loud as [tune] says. */
+    fun tuned(sound: Heard, tune: SoundTune) = Heard(SoundFit(tune = tune).fill(sound, sound.lengthMs), sound.channels)
+
     /** [picture] with [sound], both for as long as [fit] says, and what it sounds like by itself [under] it. */
     fun writeVideo(file: File, picture: MovingPicture, sound: Heard, fit: SoundFit, stepMs: Int = StickerClip.STEP_MS, under: Heard? = null) {
         val movie = StickerMovie(picture)
         val lastsMs = fit.lastsMs(picture.durationMs, sound.lengthMs, stepMs)
-        val alone = Heard(fit.fill(sound, lastsMs), sound.channels)
-        val heard = if (under == null) alone else mixed(alone, under, fit.ownPct, picture.durationMs)
+        val heard = whole(sound, fit, picture.durationMs, stepMs, under)
         writeMp4(
             file,
             encodeFrames(movie.width, movie.height, lastsMs / stepMs, stepMs) { movie.at(it * stepMs) },

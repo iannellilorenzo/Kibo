@@ -13,8 +13,9 @@ import android.widget.ScrollView
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.media.durationMs
+import com.iannox.kibo.media.openMedia
 import com.iannox.kibo.stickers.StickerProjects.Sound
-import com.iannox.kibo.stickers.editor.ClipPlayer
+import com.iannox.kibo.stickers.StickerSound.Heard
 import com.iannox.kibo.stickers.editor.clipSliders
 import com.iannox.kibo.ui.HeldValue
 import com.iannox.kibo.ui.actionButton
@@ -29,6 +30,9 @@ import com.iannox.kibo.ui.rowSubtitle
 import com.iannox.kibo.ui.rowTitle
 import com.iannox.kibo.ui.showStyled
 import com.iannox.kibo.ui.slider
+import com.iannox.kibo.ui.smallButton
+import com.iannox.kibo.ui.stretched
+import com.iannox.kibo.ui.withButton
 
 /** Asks for the sound of a sticker, and which part of it to take. The microphone is only for the phone's recorder: Kibo has no right to it. */
 internal class SoundPicker(
@@ -90,11 +94,14 @@ internal class SoundPicker(
         var from = 0
         var length = most
         var fit = SoundFit()
-        val listen = ListenButton(this, sound).also {
-            player = it
-            // Told apart from the whole of it, or its end would not fade.
-            it.take(from, length)
-        }
+        var read: Pair<Pair<Int, Int>, Heard?>? = null
+        val listen = ListenButton(this) {
+            // The sliders may move while it is read.
+            val part = from to length
+            val heard = read?.takeIf { it.first == part }?.second ?: openMedia(sound).use { StickerSound.read(it, part.first, part.second) }
+            read = part to heard
+            heard?.let { StickerSound.tuned(it, fit.tune) }
+        }.also { player = it }
         val fitRow = column()
         fun showFit() {
             fitRow.removeAllViews()
@@ -110,14 +117,14 @@ internal class SoundPicker(
                     addView(clipSliders(durationMs, most, most) { newFrom, newLength ->
                         from = newFrom
                         length = newLength
-                        listen.take(from, length)
+                        listen.change(startsOver = true)
                         showFit()
                     })
                     addView(listen.view.margins { topMargin = dp(14) })
                     addView(fitRow)
                     if (asksTune) addView(soundTuneRows(fit.tune) {
                         fit = fit.copy(tune = it)
-                        listen.tune = it
+                        listen.change()
                     }, fullWidth().apply { topMargin = dp(12) })
                 })
             })
@@ -169,37 +176,38 @@ internal class SoundPicker(
     }
 }
 
-/** Plays a [sound] over and over, or stops it. */
-internal class ListenButton(private val activity: Activity, sound: Uri) {
-    private val player = ClipPlayer(activity, sound)
+/** Plays what [make] finds off the main thread, over and over, or stops it. */
+internal class ListenButton(private val activity: Activity, private val make: () -> Heard?) {
+    private val player = HeardPlayer()
     private var isHeard = false
-    private var fromMs = 0
-    private var lengthMs = Int.MAX_VALUE
-    var tune = SoundTune()
+    private var isReady = false
     val view: Button = activity.actionButton(activity.getString(R.string.listen), accent = false) { hear(!isHeard) }
-
-    init {
-        player.loudness = { ms -> tune.gainAt(ms.toFloat(), (lengthMs - ms).toFloat()) }
-    }
 
     fun hear(on: Boolean) {
         isHeard = on
         view.text = activity.getString(if (on) R.string.stop else R.string.listen)
-        if (on) player.play(fromMs, lengthMs) else player.pause()
+        if (!on) player.pause() else if (isReady) player.play() else find(startsOver = true)
     }
 
-    /** Only this part of it. */
-    fun take(fromMs: Int, lengthMs: Int) {
-        this.fromMs = fromMs
-        this.lengthMs = lengthMs
-        if (isHeard) hear(true)
+    /** There is something else to hear now. */
+    fun change(startsOver: Boolean = false) {
+        isReady = false
+        if (isHeard) find(startsOver)
+    }
+
+    private fun find(startsOver: Boolean) = player.prepare(make) { isThere ->
+        isReady = isThere
+        if (!isThere) hear(false) else if (startsOver || !player.isPlaying) player.play()
     }
 
     fun release() = player.release()
 }
 
-/** How loud a sound is and how it comes and goes, out of the way until it is asked for. */
-internal fun Activity.soundTuneRows(tune: SoundTune, onChange: (SoundTune) -> Unit): View = column {
+/**
+ * How loud a sound is and how it comes and goes, out of the way until it is asked for. In sight at once if there is an
+ * [evenPct] to offer, how loud it has to be to go with the others.
+ */
+internal fun Activity.soundTuneRows(tune: SoundTune, evenPct: Int? = null, onChange: (SoundTune) -> Unit): View = column {
     var current = tune
     fun change(changed: SoundTune) {
         current = changed
@@ -208,10 +216,22 @@ internal fun Activity.soundTuneRows(tune: SoundTune, onChange: (SoundTune) -> Un
     fun fade(ms: Int) = if (ms == 0) getString(R.string.sound_no_fade) else getString(R.string.seconds, ms / 1000f)
     fun show() {
         removeAllViews()
-        val rows = listOf(
-            slider(R.string.sound_volume, R.string.sound_volume_desc, HeldValue(SoundTune.VOLUMES_PCT.first, SoundTune.VOLUMES_PCT.last, current.volumePct) {
-                change(current.copy(volumePct = it))
-            }, step = 10, display = { getString(R.string.percent, it) }),
+        val levels = SoundTune.LEVELS_PCT
+        val level = levels.indexOfLast { it <= current.volumePct }
+        val rows = listOfNotNull(
+            slider(R.string.sound_volume, R.string.sound_volume_desc, HeldValue(0, levels.lastIndex, level) {
+                change(current.copy(volumePct = levels[it]))
+            }, step = 1, display = { getString(R.string.percent, levels[it]) }),
+            evenPct?.let {
+                withButton(column {
+                    addView(rowTitle(getString(R.string.sound_even)))
+                    addView(rowSubtitle(getString(R.string.sound_even_desc)))
+                    layoutParams = stretched()
+                }, smallButton(getString(R.string.sound_even_button)) {
+                    change(current.copy(volumePct = it))
+                    show()
+                })
+            },
             slider(R.string.sound_fade_in, R.string.sound_fade_in_desc, HeldValue(0, SoundTune.MAX_FADE_MS, current.fadeInMs) {
                 change(current.copy(fadeInMs = it))
             }, step = 100, display = ::fade),
@@ -221,7 +241,7 @@ internal fun Activity.soundTuneRows(tune: SoundTune, onChange: (SoundTune) -> Un
         )
         for (row in rows) addView(row.apply { setPadding(0, dp(12), 0, 0) })
     }
-    if (tune == SoundTune()) addView(choiceButton(getString(R.string.sound_tune), picked = false, onClick = ::show), fullWidth(dp(44))) else show()
+    if (tune == SoundTune() && evenPct == null) addView(choiceButton(getString(R.string.sound_tune), picked = false, onClick = ::show), fullWidth(dp(44))) else show()
 }
 
 /** What gives way between a sticker that moves for [pictureMs] and a sound of [soundMs]; null if nothing has to. */

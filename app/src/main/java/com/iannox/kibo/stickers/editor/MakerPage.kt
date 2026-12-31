@@ -50,7 +50,7 @@ internal class MakerPage(
     private val activity: MakingActivity,
     private val pictures: List<Uri>,
     private val lasting: Lasting,
-    canPlay: () -> Boolean
+    private val canPlay: () -> Boolean
 ) {
     class Lasting(
         val source: MakerSource, val draftId: String, val collages: CollageMaker, val layers: LayerPicker, val sounds: SoundPicker, val folders: FolderChoice, val words: EditText,
@@ -62,6 +62,7 @@ internal class MakerPage(
     private var isClosed = false
     /** Playing a sound or a video would take a decoder from the work. */
     private var isAdding = false
+    private fun mayPlay() = !isAdding && !isClosed && canPlay()
 
     private val source = lasting.source
     private val collages = lasting.collages
@@ -78,8 +79,8 @@ internal class MakerPage(
     private val preview: StickerPreview = createPreview()
     val tabs = MakerTabs(activity, draft, isOfMany, collages, lasting.layers, lasting.sounds) { preview.picture }
     private val frames = if (Stickers.isVideo(activity, sample)) VideoFrames(activity, sample) { preview.picture = it } else null
-    private val video = frames?.let { MakerVideo(it.player, draft, canPlay) }
-    private val added = AddedSoundPlayer(activity, draft, { !isAdding && !isClosed && canPlay() }) { video?.play() ?: preview.restart() }
+    private val video = frames?.let { MakerVideo(it.player, draft, ::mayPlay) { clip -> StickerSounds.readPart(activity, sample, clip) } }
+    private val added = AddedSoundPlayer(activity, draft, ::mayPlay) { video?.play() ?: preview.restart() }
     /** All of them, if there are more. */
     private val strip = if (isOfMany) StickerStrip(activity, draft) else null
     /** The user's sticker that goes away once the new one is there. */
@@ -165,7 +166,7 @@ internal class MakerPage(
     /** Another one, or none, takes its place. */
     fun close() {
         isClosed = true
-        frames?.player?.release()
+        video?.release()
         added.release()
     }
 
@@ -176,7 +177,7 @@ internal class MakerPage(
 
     fun pause() {
         added.pause()
-        frames?.player?.pause()
+        video?.pause()
     }
 
     private fun createHeader() = with(activity) {
@@ -269,8 +270,9 @@ internal class MakerPage(
         // Another page would take the place of the one being made.
         collages.hide()
         isAdding = true
-        frames?.player?.release()
-        added.release()
+        video?.release()
+        // It may go on, if the collage can not be kept.
+        added.pause()
         val collage = draft.collage ?: return add(pictures)
         activity.inBackground({ collage.keep(activity) }) { made ->
             if (made != null) return@inBackground add(listOf(made))

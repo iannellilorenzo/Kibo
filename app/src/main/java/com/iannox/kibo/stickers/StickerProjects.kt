@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import com.iannox.kibo.clipboard.KiboClipboardProvider
 import com.iannox.kibo.media.openMedia
+import com.iannox.kibo.media.writeWhole
 import com.iannox.kibo.stickers.design.Collage
 import com.iannox.kibo.stickers.design.LayerPicture
 import com.iannox.kibo.stickers.design.StickerClip
@@ -352,13 +353,36 @@ internal object StickerProjects {
         }
     }
 
-    /** To another [sound], if it is known apart from the sticker. */
-    fun soundChanged(context: Context, sticker: String, sound: File? = null, fit: SoundFit = SoundFit()) {
+    /** To another [sound], if it is known apart from the sticker. One that has to be [kept] is, even for a sticker with nothing else here. */
+    fun soundChanged(context: Context, sticker: String, sound: File? = null, fit: SoundFit = SoundFit(), kept: Boolean = false) {
         val folder = folder(context, sticker)
-        if (!folder.exists()) return
-        File(folder, SOUND).delete()
-        sound?.copyTo(File(folder, SOUND))
+        if (!folder.exists() && !(kept && Stickers.file(context, sticker).exists() && folder.mkdirs())) return
+        val own = File(folder, SOUND)
+        if (sound == null) own.delete() else Stickers.write(context, own) { sound.copyTo(it, overwrite = true) }
         File(folder, SOUND_CHANGED).writeText(fit.write())
+    }
+
+    /** What a sticker sounded like until its video had it as [fit] says. */
+    fun soundKept(context: Context, sticker: String, sound: StickerSound.Heard, fit: SoundFit) {
+        // Deleted from the keyboard meanwhile, nothing would ever clear this away.
+        if (!Stickers.file(context, sticker).exists()) return
+        val folder = folder(context, sticker).apply { mkdirs() }
+        Stickers.write(context, File(folder, SOUND)) { StickerSound.write(it, sound) }
+        File(folder, SOUND_CHANGED).writeText(fit.write())
+    }
+
+    /** The one added goes as [fit] says now. */
+    fun soundRefit(context: Context, sticker: String, fit: SoundFit) = File(folder(context, sticker), SOUND_CHANGED).writeText(fit.write())
+
+    /** What it sounds like by itself goes as [tune] says now. */
+    fun soundTuned(context: Context, sticker: String, tune: SoundTune) {
+        val folder = folder(context, sticker)
+        if (File(folder, SOUND).exists()) File(folder, SOUND_TUNE).writeText(tune.write())
+        val file = File(folder, StickerProject.FILE)
+        val root = JSONObject(file.readText())
+        val clip = root.optJSONObject("clip") ?: return
+        clip.put("tune", tune.write().ifEmpty { null })
+        file.writeWhole { it.write(root.toString().toByteArray()) }
     }
 
     /**

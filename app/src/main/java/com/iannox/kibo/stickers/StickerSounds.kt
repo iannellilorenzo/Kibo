@@ -42,18 +42,21 @@ internal object StickerSounds {
     /** With how long it lasts. Not for the main thread. */
     fun measured(context: Context, sound: Sound) = sound.copy(lengthMs = sound.file?.let { durationMs(context, Uri.fromFile(it), "audio/") } ?: 0)
 
-    /** Gives a sticker a [sound], unless once ready it is no longer [isWanted]. False if it can not be read. Not for the main thread. */
-    fun set(context: Context, sticker: File, sound: File, fit: SoundFit = SoundFit(), isWanted: () -> Boolean = { true }): Boolean {
+    /**
+     * Gives a sticker a [sound], unless once ready it is no longer [isWanted], and [keeps] it to change how loud it is.
+     * False if it can not be read. Not for the main thread.
+     */
+    fun set(context: Context, sticker: File, sound: File, fit: SoundFit = SoundFit(), keeps: Boolean = false, isWanted: () -> Boolean = { true }): Boolean {
         val heard = readWhole(context, sound) ?: return false
         put(context, sticker) {
             StickerSound.writeVideo(it, MovingPicture.open(sticker.readBytes()), heard, fit)
             if (!isWanted()) throw IOException("Given up")
         }
-        StickerProjects.soundChanged(context, sticker.name, sound, fit)
+        StickerProjects.soundChanged(context, sticker.name, sound, fit, keeps)
         return true
     }
 
-    private fun readWhole(context: Context, sound: File) = context.openMedia(Uri.fromFile(sound)).use { StickerSound.read(it, 0, StickerSound.MAX_MS) }
+    fun readWhole(context: Context, sound: File): StickerSound.Heard? = context.openMedia(Uri.fromFile(sound)).use { StickerSound.read(it, 0, StickerSound.MAX_MS) }
 
     fun remove(context: Context, sticker: File) {
         of(sticker).delete()
@@ -116,6 +119,12 @@ internal object StickerSounds {
         }
     }
 
+    /** What is heard of the part of a [video] that [clip] takes; null without a sound. */
+    fun readPart(context: Context, video: Uri, clip: StickerClip): StickerSound.Heard? {
+        val length = clip.sourceLengthMs(clip.count(durationMs(context, video, "video/").toLong()))
+        return context.openMedia(video).use { StickerSound.read(it, clip.fromMs, length, clip) }
+    }
+
     /** The part [clip] takes of the sound in [file], which goes with what lasts [durationMs]. */
     fun readOwn(context: Context, file: File, clip: StickerClip, durationMs: Int): StickerSound.Heard? {
         val uri = Uri.fromFile(file)
@@ -151,7 +160,8 @@ internal object StickerSounds {
         }
     }
 
-    private fun put(context: Context, sticker: File, make: (File) -> Unit) {
+    /** What [make] writes becomes the video of a sticker. */
+    fun put(context: Context, sticker: File, make: (File) -> Unit) {
         Stickers.write(context, of(sticker), make)
         // Deleted from the keyboard while its sound was being made.
         if (!sticker.exists()) of(sticker).delete()

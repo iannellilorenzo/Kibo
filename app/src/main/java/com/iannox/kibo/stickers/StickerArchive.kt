@@ -250,7 +250,7 @@ internal object StickerArchive {
         templates: StickerTemplates.Received,
         keep: (ByteArray) -> String?
     ): Result {
-        val here = Stickers.files(context).groupByTo(HashMap()) { it.length() }
+        val here = StickersHere(context)
         val names = HashMap<String, String>()
         var index: JSONObject? = null
         val new = HashSet<String>()
@@ -262,7 +262,7 @@ internal object StickerArchive {
                     val entry = zip.nextEntry ?: return@use
                     if (templates.take(entry.name, zip)) return@repeat
                     val bytes = if (entry.isDirectory) null else zip.readUpTo(Stickers.MAX_ANIMATED_BYTES)
-                    val same = bytes?.let { here[it.size.toLong()] }?.find { it.readBytes().contentEquals(bytes) }
+                    val same = bytes?.let(here::same)
                     when {
                         bytes == null -> Unit
                         entry.name == INDEX -> index = parse(bytes)
@@ -280,7 +280,7 @@ internal object StickerArchive {
                             val file = File(Stickers.folder(context), name)
                             // From a wrong clock it may be before 1970, which files refuse, or in the future, first for years.
                             entry.lastModifiedTime?.let { file.setLastModified(it.toMillis().coerceIn(0, System.currentTimeMillis())) }
-                            here.getOrPut(file.length()) { ArrayList() } += file
+                            here += file
                         }
                     }
                 }
@@ -294,14 +294,14 @@ internal object StickerArchive {
 
     /** Hands [onNew] each sticker of a file [writeAll] made that is not here yet. Returns how many of them there are, and of the templates. */
     fun findNew(context: Context, input: InputStream, onNew: (ByteArray) -> Unit): Pair<Int, Int> = StickerTemplates.Received(context).use { templates ->
-        val here = Stickers.files(context).groupBy { it.length() }
+        val here = StickersHere(context)
         var stickers = 0
         ZipInputStream(input, Charsets.ISO_8859_1).use { zip ->
             while (true) {
                 val name = zip.nextEntry?.name ?: break
                 if (name == INDEX || name.endsWith(StickerSounds.ENDING) || templates.take(name, zip)) continue
                 val bytes = zip.readUpTo(Stickers.MAX_ANIMATED_BYTES) ?: continue
-                if (here[bytes.size.toLong()].orEmpty().none { it.readBytes().contentEquals(bytes) }) {
+                if (here.same(bytes) == null) {
                     stickers++
                     onNew(bytes)
                 }

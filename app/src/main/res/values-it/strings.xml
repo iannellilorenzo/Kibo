@@ -860,6 +860,41 @@
     <string name="pack_with_sounds">%1$s, con audio</string>
     <string name="pack_words">Anche le loro parole</string>
     <string name="pack_words_desc">Scrivendone una, Kibo propone lo sticker</string>
+    <string name="whatsapp">WhatsApp</string>
+    <string name="whatsapp_business">WhatsApp Business</string>
+    <string name="wa_import">Sticker da WhatsApp</string>
+    <string name="wa_import_desc">Tutti quelli inviati e ricevuti lì, o solo quelli che scegli, diventano sticker di Kibo</string>
+    <string name="wa_import_button">Importa da WhatsApp</string>
+    <string name="wa_import_how">Android chiede il permesso una volta sola: si apre da sé la cartella con gli sticker di WhatsApp, e tocchi solo “Usa questa cartella” in basso, poi “Consenti”. Kibo non vede altro di WhatsApp</string>
+    <string name="wa_import_open">Apri la cartella</string>
+    <string name="wa_import_folder">Altra cartella</string>
+    <string name="wa_import_which">Quale WhatsApp?</string>
+    <string name="wa_import_into">Cartella in Kibo</string>
+    <string name="wa_import_looking">Cerco gli sticker che non hai ancora…</string>
+    <string name="wa_import_none">Qui non ci sono sticker. La cartella è Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers</string>
+    <string name="wa_import_not_read">Questa cartella non si può leggere</string>
+    <string name="wa_import_not_added">Nessuno sticker aggiunto</string>
+    <string name="wa_pack_with_a_sound">Con audio</string>
+    <string name="wa_packs">Pacchetti per WhatsApp</string>
+    <string name="wa_packs_desc">Restano tra gli sticker di WhatsApp, con il loro audio. WhatsApp li legge da Kibo: eliminati qui, spariscono anche da lì</string>
+    <string name="wa_pack_new">Nuovo pacchetto</string>
+    <string name="wa_pack">Pacchetto per WhatsApp</string>
+    <string name="wa_pack_name">Nome del pacchetto</string>
+    <string name="wa_pack_usual_name">I miei sticker %1$s</string>
+    <string name="wa_pack_update">Aggiorna</string>
+    <string name="wa_pack_sounds_desc">Un WhatsApp recente lo fa sentire toccando lo sticker</string>
+    <string name="wa_pack_too_few">WhatsApp ne vuole almeno %1$d</string>
+    <string name="wa_pack_full">Un pacchetto tiene al massimo %1$d sticker</string>
+    <string name="wa_pack_most">WhatsApp accetta al massimo %1$d pacchetti: cambiane o eliminane uno</string>
+    <string name="wa_missing">WhatsApp non è su questo telefono</string>
+    <string name="wa_too_old">Questo WhatsApp non accetta pacchetti da altre app: aggiornalo</string>
+    <string name="wa_pack_not_made">Troppo pochi di questi sticker si possono leggere</string>
+    <string name="wa_pack_added">Il pacchetto è in WhatsApp</string>
+    <string name="wa_pack_updated">Aggiornato: WhatsApp lo mostra tra poco</string>
+    <string name="wa_pack_not_added">Non aggiunto</string>
+    <string name="wa_pack_refused">WhatsApp non ha accettato il pacchetto: %1$s</string>
+    <string name="wa_pack_delete">Eliminare il pacchetto %1$s?</string>
+    <string name="wa_pack_delete_desc">Gli sticker restano in Kibo. Se il pacchetto è ancora in WhatsApp, toglilo anche da lì</string>
     <string name="pack_share">Condividi la cartella %1$s</string>
     <string name="pack_share_desc">Parte come file: chi ha Kibo lo apre e aggiunge gli sticker, in una cartella come questa</string>
     <string name="pack_sounds">Anche il loro audio</string>
@@ -1856,6 +1891,26 @@
     <plurals name="stickers_new">
         <item quantity="one">Nuovo sticker</item>
         <item quantity="other">%d nuovi sticker</item>
+    </plurals>
+    <plurals name="wa_import_here">
+        <item quantity="one">Uno è già in Kibo</item>
+        <item quantity="other">%d sono già in Kibo</item>
+    </plurals>
+    <plurals name="wa_pack_picked">
+        <item quantity="one">%d sticker scelto</item>
+        <item quantity="other">%d sticker scelti</item>
+    </plurals>
+    <plurals name="wa_pack_moving">
+        <item quantity="one">%d si muove</item>
+        <item quantity="other">%d si muovono</item>
+    </plurals>
+    <plurals name="wa_pack_with_sound">
+        <item quantity="one">%d con audio</item>
+        <item quantity="other">%d con audio</item>
+    </plurals>
+    <plurals name="wa_pack_lost">
+        <item quantity="one">%d non è più in Kibo e uscirà dal pacchetto</item>
+        <item quantity="other">%d non sono più in Kibo e usciranno dal pacchetto</item>
     </plurals>
     <plurals name="pack_stickers">
         <item quantity="one">Uno sticker</item>

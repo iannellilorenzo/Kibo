@@ -60,6 +60,11 @@ internal fun SettingsActivity.createStickersCard(): SettingsCard {
             addHeading(R.string.section_while_writing)
             addSuggestionRows(this, rows)
 
+            addHeading(R.string.whatsapp)
+            val whatsApp = WhatsAppSection(this@createStickersCard).also { whatsAppSection = it }
+            addGroup(whatsApp.import)
+            addGroup(whatsApp.packs)
+
             addHeading(R.string.section_copies)
             addGroup(createStickerBackupSection())
             addGroup(

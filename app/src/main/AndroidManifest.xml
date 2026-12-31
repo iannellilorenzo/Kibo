@@ -27,6 +27,9 @@
         <intent>
             <action android:name="android.provider.MediaStore.RECORD_SOUND" />
         </intent>
+        <!-- To hand the packs of stickers over to them. -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
     <application
         android:allowBackup="false"
@@ -185,6 +188,18 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Kibo.OverApp" />
+
+        <activity
+            android:name=".stickers.whatsapp.WhatsAppImportActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false" />
+
+        <activity
+            android:name=".stickers.whatsapp.WhatsAppPackActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".stickers.StickerShareActivity"
@@ -487,6 +502,14 @@
             android:authorities="${applicationId}.clipboardprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- WhatsApp reads the packs made for it here. Kibo turns it on as long as there is one: see WhatsAppPacks. -->
+        <provider
+            android:name=".stickers.whatsapp.WhatsAppPackProvider"
+            android:authorities="${applicationId}.whatsapp"
+            android:enabled="false"
+            android:exported="true"
+            android:readPermission="com.whatsapp.sticker.READ" />
     </application>
 
 </manifest>

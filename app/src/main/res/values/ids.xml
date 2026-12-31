@@ -2,4 +2,5 @@
 <resources>
     <item name="action_move_up" type="id" />
     <item name="action_move_down" type="id" />
+    <item name="wa_pack_name" type="id" />
 </resources>

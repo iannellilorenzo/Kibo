@@ -76,11 +76,11 @@ internal object StickerFolders {
     private fun store(context: Context, folders: List<StickerFolder>) =
         KiboPrefs.prefs(context).edit().putString(KEY_FOLDERS, folders.joinToString(ENTRY_SEP) { "${it.id}$SEP${it.emoji}" }).apply()
 
-    /** Those of [stickers], file names with the time each was last used, that are in [folder], the most used first. */
-    fun sorted(context: Context, stickers: Map<String, Long>, folder: Int): List<String> {
+    /** Those of [stickers], file names with the time each was last used, that are in [folder], in the [order] the user wants or another. */
+    fun sorted(context: Context, stickers: Map<String, Long>, folder: Int, order: Int = StickerSettings.STICKER_ORDER.get(context)): List<String> {
         val entries = entries(context)
         val shown = stickers.keys.filter { folder == NONE || entries[it]?.folder == folder }
-        if (StickerSettings.STICKER_ORDER.get(context) == StickerSettings.STICKERS_LAST_USED) return shown.sortedByDescending(stickers::getValue)
+        if (order == StickerSettings.STICKERS_LAST_USED) return shown.sortedByDescending(stickers::getValue)
         return shown.sortedByDescending { entries[it]?.rank ?: rankAfterUse(null, stickers.getValue(it)) }
     }
 

@@ -59,10 +59,9 @@ internal object Stickers {
     fun files(context: Context): List<File> =
         folder(context).listFiles().orEmpty().filter { it.extension != "png" && !it.name.endsWith(StickerSounds.ENDING) && !it.name.endsWith(DRAWN) }
 
-    /** Those in one of the [StickerFolders], or all, in the order the user wants. */
-    fun all(context: Context, folder: Int): List<String> {
-        return StickerFolders.sorted(context, files(context).associate { it.name to it.lastModified() }, folder)
-    }
+    /** Those in one of the [StickerFolders], or all, in the [order] the user wants or another. */
+    fun all(context: Context, folder: Int, order: Int = StickerSettings.STICKER_ORDER.get(context)): List<String> =
+        StickerFolders.sorted(context, files(context).associate { it.name to it.lastModified() }, folder, order)
 
     /** Those the text [before] the cursor offers, by their [StickerWords], in the same order. */
     fun calledBy(context: Context, before: String): List<String> = inOrder(context, StickerWords.calledBy(context, before))
@@ -260,7 +259,7 @@ internal object Stickers {
         }
     }
 
-    private fun Bitmap.toBytes(format: Bitmap.CompressFormat, quality: Int) =
+    fun Bitmap.toBytes(format: Bitmap.CompressFormat, quality: Int): ByteArray =
         ByteArrayOutputStream().also { compress(format, quality, it) }.toByteArray()
 
     /** The file to send, and as what, to an app that takes [accepted] kinds of pictures; null if there is none it can take. */

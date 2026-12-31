@@ -40,6 +40,7 @@ import com.iannox.kibo.settings.SettingsBackup.Part
 import com.iannox.kibo.settings.SettingsPages
 import com.iannox.kibo.settings.SetupActivity
 import com.iannox.kibo.settings.ThemeSection
+import com.iannox.kibo.settings.WhatsAppSection
 import com.iannox.kibo.settings.addTitle
 import com.iannox.kibo.settings.backupChoicesFrom
 import com.iannox.kibo.settings.createAppearanceCard
@@ -164,6 +165,7 @@ class SettingsActivity : Activity() {
     private lateinit var versionSign: TextView
     internal val titleIcon by lazy { ImageView(this) }
     internal var ownIconSection: OwnIconSection? = null
+    internal var whatsAppSection: WhatsAppSection? = null
 
     internal val keyboardPreviews = ArrayList<KeyboardPreviewView>()
     // Rows that restate a saved setting, which a dialog, the preview or the keyboard may change.
@@ -391,6 +393,7 @@ class SettingsActivity : Activity() {
         refreshLearnedCount()
         refreshSetupCard()
         glideTuning?.refresh()
+        whatsAppSection?.refresh()
         themeSection?.player?.resume()
         // The keyboard counts .dict files imported before 0.11.0 the first time it loads them.
         refreshImportedDictionaries()

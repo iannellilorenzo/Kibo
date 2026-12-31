@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.widget.Toast
 import com.iannox.kibo.R
 import com.iannox.kibo.clipboard.KiboClipboardProvider
+import com.iannox.kibo.stickers.whatsapp.WhatsAppPackActivity
+import com.iannox.kibo.stickers.whatsapp.WhatsAppPacks
 import com.iannox.kibo.ui.ScreenTheme
 import com.iannox.kibo.ui.column
 import com.iannox.kibo.ui.dp
@@ -46,6 +48,11 @@ class StickerShareActivity : Activity() {
             })
             .setPositiveButton(getString(R.string.sticker_folder_share), null)
             .setNegativeButton(getString(R.string.cancel), null)
+            .apply {
+                if (WhatsAppPacks.installed(context).isNotEmpty()) setNeutralButton(getString(R.string.whatsapp)) { _, _ ->
+                    startActivity(Intent(context, WhatsAppPackActivity::class.java).putExtra(WhatsAppPackActivity.EXTRA_FOLDER, folder.id))
+                }
+            }
             .setOnDismissListener { finish() }
             .showStyled()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->

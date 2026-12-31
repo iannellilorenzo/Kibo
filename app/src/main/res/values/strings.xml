@@ -861,6 +861,41 @@
     <string name="pack_with_sounds">%1$s, with sounds</string>
     <string name="pack_words">Also their words</string>
     <string name="pack_words_desc">Writing one of them will offer the sticker</string>
+    <string name="whatsapp">WhatsApp</string>
+    <string name="whatsapp_business">WhatsApp Business</string>
+    <string name="wa_import">Stickers from WhatsApp</string>
+    <string name="wa_import_desc">All those sent and received there, or the ones you pick, become stickers of Kibo</string>
+    <string name="wa_import_button">Import from WhatsApp</string>
+    <string name="wa_import_how">Android asks for your permission once: the folder with the stickers of WhatsApp opens by itself, and you only touch “Use this folder” at the bottom, then “Allow”. Kibo sees nothing else of WhatsApp</string>
+    <string name="wa_import_open">Open the folder</string>
+    <string name="wa_import_folder">Other folder</string>
+    <string name="wa_import_which">Which WhatsApp?</string>
+    <string name="wa_import_into">Folder in Kibo</string>
+    <string name="wa_import_looking">Looking for the stickers you do not have yet…</string>
+    <string name="wa_import_none">There are no stickers here. The folder is Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers</string>
+    <string name="wa_import_not_read">This folder can not be read</string>
+    <string name="wa_import_not_added">No sticker was added</string>
+    <string name="wa_pack_with_a_sound">With a sound</string>
+    <string name="wa_packs">Packs for WhatsApp</string>
+    <string name="wa_packs_desc">They stay among the stickers of WhatsApp, with their sounds. WhatsApp reads them from Kibo: deleted here, they go from there too</string>
+    <string name="wa_pack_new">New pack</string>
+    <string name="wa_pack">Pack for WhatsApp</string>
+    <string name="wa_pack_name">Name of the pack</string>
+    <string name="wa_pack_usual_name">My stickers %1$s</string>
+    <string name="wa_pack_update">Update</string>
+    <string name="wa_pack_sounds_desc">A recent WhatsApp plays it with a tap on the sticker</string>
+    <string name="wa_pack_too_few">WhatsApp wants at least %1$d</string>
+    <string name="wa_pack_full">A pack holds %1$d stickers at most</string>
+    <string name="wa_pack_most">WhatsApp takes %1$d packs at most: change or delete one</string>
+    <string name="wa_missing">WhatsApp is not on this phone</string>
+    <string name="wa_too_old">This WhatsApp can not take packs from other apps: update it</string>
+    <string name="wa_pack_not_made">Too few of these stickers can be read</string>
+    <string name="wa_pack_added">The pack is in WhatsApp</string>
+    <string name="wa_pack_updated">Updated: WhatsApp shows it in a while</string>
+    <string name="wa_pack_not_added">Not added</string>
+    <string name="wa_pack_refused">WhatsApp did not take the pack: %1$s</string>
+    <string name="wa_pack_delete">Delete the pack %1$s?</string>
+    <string name="wa_pack_delete_desc">The stickers stay in Kibo. If the pack is still in WhatsApp, remove it there too</string>
     <string name="pack_share">Share the folder %1$s</string>
     <string name="pack_share_desc">It goes as a file: whoever has Kibo opens it and adds the stickers, in a folder like this one</string>
     <string name="pack_sounds">Also their sounds</string>
@@ -1857,6 +1892,26 @@
     <plurals name="stickers_new">
         <item quantity="one">New sticker</item>
         <item quantity="other">%d new stickers</item>
+    </plurals>
+    <plurals name="wa_import_here">
+        <item quantity="one">One is in Kibo already</item>
+        <item quantity="other">%d are in Kibo already</item>
+    </plurals>
+    <plurals name="wa_pack_picked">
+        <item quantity="one">%d sticker picked</item>
+        <item quantity="other">%d stickers picked</item>
+    </plurals>
+    <plurals name="wa_pack_moving">
+        <item quantity="one">%d moves</item>
+        <item quantity="other">%d move</item>
+    </plurals>
+    <plurals name="wa_pack_with_sound">
+        <item quantity="one">%d with sound</item>
+        <item quantity="other">%d with sound</item>
+    </plurals>
+    <plurals name="wa_pack_lost">
+        <item quantity="one">%d is no longer in Kibo and will leave the pack</item>
+        <item quantity="other">%d are no longer in Kibo and will leave the pack</item>
     </plurals>
     <plurals name="pack_stickers">
         <item quantity="one">One sticker</item>

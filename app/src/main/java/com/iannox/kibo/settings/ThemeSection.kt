@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import com.iannox.kibo.R
 import com.iannox.kibo.SettingsActivity
 import com.iannox.kibo.SettingsActivity.Companion.REQ_THEME_FILE
@@ -29,6 +30,7 @@ import com.iannox.kibo.themes.KeyShape
 import com.iannox.kibo.themes.KeyboardPalette
 import com.iannox.kibo.themes.OwnTheme
 import com.iannox.kibo.themes.OwnThemes
+import com.iannox.kibo.themes.ReadyThemes
 import com.iannox.kibo.themes.ThemeColors
 import com.iannox.kibo.themes.ThemeFile
 import com.iannox.kibo.themes.ThemeHours
@@ -138,6 +140,7 @@ internal class ThemeSection(private val activity: SettingsActivity) {
             addView(actionButton(getString(R.string.new_theme), accent = false, onClick = ::addTheme), stretched().apply { marginEnd = dp(6) })
             addView(actionButton(getString(R.string.theme_from_file), accent = false) { pick { openFile(REQ_THEME_FILE, "*/*") } }, stretched())
         })
+        view.addView(actionButton(getString(R.string.ready_themes), accent = false, onClick = ::showReady))
         if (active != null) addEditor(active)
     }
 
@@ -194,6 +197,28 @@ internal class ThemeSection(private val activity: SettingsActivity) {
         val slot = activity.shownThemeSlot
         OwnThemes.add(context, slot, newName(), KeyboardPalette.plain(context, slot.pick(context)))
         rebuild()
+    }
+
+    /** Those that come ready, to have a copy of. */
+    private fun showReady() = with(activity) {
+        lateinit var dialog: AlertDialog
+        val cells = ReadyThemes.all.map { ready ->
+            val theme = ready.theme(this)
+            sampleCell(StyleSample(this, ready.look, theme.sampleColors()), theme.name) {
+                OwnThemes.addCopy(this, shownThemeSlot, theme)
+                dialog.dismiss()
+                rebuild()
+            }
+        }
+        val list = column {
+            setPadding(dp(14), dp(8), dp(14), 0)
+            evenRows(cells, heightDp = 104).forEach(::addView)
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ready_themes))
+            .setView(ScrollView(this).apply { addView(list) })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .showStyled()
     }
 
     private fun newName(): String {

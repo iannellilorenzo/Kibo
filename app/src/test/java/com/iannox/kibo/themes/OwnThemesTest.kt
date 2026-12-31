@@ -247,6 +247,29 @@ class OwnThemesTest {
     }
 
     @Test
+    fun aThemeCanHaveABackgroundAndASecondColorOfItsOwn() {
+        OwnThemes.add(context, ALWAYS, "One", look)
+        for (shape in listOf(null, KeyShape(2, 0, true))) {
+            val own = BoxLook(UiStyle.GLASS, backdropPct = 0, second = red)
+            OwnThemes.change(context, 1) { copy(look = own, shape = shape) }
+            assertEquals(own to shape, OwnThemes.find(context, 1)!!.run { this.look to this.shape })
+        }
+        OwnThemes.BACKDROP.of(1).set(context, 500)
+        OwnThemes.SECOND.of(1).set(context, BoxLook.AS_ACCENT)
+        assertEquals(BoxLook(UiStyle.GLASS), OwnThemes.find(context, 1)!!.look)
+    }
+
+    @Test
+    fun twoCopiesOfAThemeHaveTwoNames() {
+        val sea = OwnTheme(id = 0, "Sea", navy, cream, ink, red, look = BoxLook(UiStyle.GLASS))
+        repeat(2) { OwnThemes.addCopy(context, ALWAYS, sea) }
+        val (first, second) = OwnThemes.all(context)
+        assertEquals("${first.name} (2)", second.name)
+        assertEquals(second, OwnThemes.active(context, ALWAYS))
+        assertEquals(first, second.copy(id = first.id, name = first.name))
+    }
+
+    @Test
     fun aCopyIsAllAsTheThemeItComesFrom() {
         KeyboardSettings.KEY_LIGHT_PER_THEME.set(context, true)
         OwnThemes.add(context, ALWAYS, "Sea", look)

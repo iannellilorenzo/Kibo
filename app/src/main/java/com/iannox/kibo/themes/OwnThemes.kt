@@ -170,8 +170,14 @@ internal object OwnThemes {
 
     /** Adds one that is all as [theme], its lights, effects and trail included, and turns it on in [slot]. */
     fun duplicate(context: Context, slot: ThemeSlot, theme: OwnTheme) {
-        val copy = add(context, slot, theme.copy(name = nameOfCopy(theme.name, all(context).map { it.name })))
+        val copy = addCopy(context, slot, theme)
         for (looks in looksOfThemes) looks.copyOwnTheme(context, theme.id, copy.id)
+    }
+
+    /** Adds [theme] under a name that no other has, and turns it on in [slot]. */
+    fun addCopy(context: Context, slot: ThemeSlot, theme: OwnTheme): OwnTheme {
+        val taken = all(context).map { it.name }
+        return add(context, slot, if (theme.name in taken) theme.copy(name = nameOfCopy(theme.name, taken)) else theme)
     }
 
     /** The first of "Sea (2)", "Sea (3)" that is not [taken], also for a copy of a copy. */

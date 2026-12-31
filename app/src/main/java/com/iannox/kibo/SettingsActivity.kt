@@ -119,6 +119,7 @@ class SettingsActivity : Activity() {
         internal const val OVERWRITE = "wt"
 
         private const val STATE_PAGE = "page"
+        private const val STATE_SCROLL = "scroll"
         private const val STATE_NOTICE = "notice"
         private const val STATE_OFFERS_COPY = "offers_copy"
         private const val STATE_BACKUP_CHOICES = "backup_choices"
@@ -238,6 +239,8 @@ class SettingsActivity : Activity() {
         // A reset or an import recreates the activity: stay on the page it happened on, even home.
         val page = if (state == null) intent?.getIntExtra(EXTRA_PAGE, 0) else state.getInt(STATE_PAGE)
         pages.open(page ?: 0, animate = false)
+        // After that of the page, which starts from its top.
+        state?.getInt(STATE_SCROLL)?.let { scroll.post { scroll.scrollTo(0, it) } }
         state?.getString(STATE_NOTICE)?.let {
             if (state.getBoolean(STATE_OFFERS_COPY)) {
                 showNotice(it, NoticeTone.SUCCESS, actionLabel = getString(R.string.settings_before)) { goBackToCopy() }
@@ -328,6 +331,7 @@ class SettingsActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, pages.openTitle)
+        outState.putInt(STATE_SCROLL, pages.scroll.scrollY)
         outState.putString(STATE_NOTICE, noticeAfterRecreate)
         outState.putBoolean(STATE_OFFERS_COPY, offersCopyAfterRecreate)
         outState.putString(STATE_BACKUP_CHOICES, storedBackupChoices(backupChoices))

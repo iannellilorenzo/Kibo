@@ -15,7 +15,7 @@ Swipe or tap, make it look the way you like, and keep every word on your phone.
 
 **[Download the latest release](https://github.com/iannellilorenzo/Kibo/releases/latest)**
 
-<img src="docs/images/hero.webp" width="860" alt="Kibo in three themes, with a rainbow trail following a swiped word">
+<img src="docs/images/hero.webp" width="860" alt="Kibo in liquid glass, over a photo and in neon, with a rainbow trail following a swiped word">
 
 </div>
 
@@ -29,12 +29,15 @@ Swipe or tap, make it look the way you like, and keep every word on your phone.
 
 ## A look of your own
 
-<img src="docs/images/themes.webp" alt="Eight keyboards: Material You, Light, Dark, AMOLED, one with a photo and three with custom colors">
+<img src="docs/images/themes.webp" alt="Eight keyboards: Material You, Light, Dark, AMOLED, liquid glass, one over a photo, neon and typewriter">
 
-Four themes to start from, and as many as you want to make: pick the colors, or put a photo, a GIF or a piece of video under
-the keys. Themes can take turns between day and night, change with the app you are in, and be shared as a file.
+**Keys of any material.** Flat as in Material You, outlined in neon, thick as real ones, cut out like a comic, or liquid glass:
+it bends and blurs what is behind it, and its light moves as you tilt the phone.
 
-Then choose what the keys are made of, from flat Material You to liquid glass, their font, shape and size, their sound, the light they give off and the trail of your swipes. Move
+**Themes of your own.** Start from one of the sixteen that come with Kibo, pick the colors, or put a photo, a GIF or a piece of
+video under the keys. Themes can take turns between day and night, change with the app you are in, and be shared as a file.
+
+**Down to the details.** Font, shape and size of the keys, their sound, the light they give off, the trail of your swipes. Move
 letters and symbols where you want them, add a number row, or drag the edges to resize it all.
 
 ## Writing that keeps up
@@ -83,7 +86,7 @@ There is a lot more: **[see everything Kibo does](docs/FEATURES.md)**.
 
 1. Download `app-release.apk` from the [latest release](https://github.com/iannellilorenzo/Kibo/releases/latest) and open it.
    You need Android 12 or later on a 64-bit ARM phone.
-2. Open Kibo and follow the two steps: enable the keyboard, then switch to it.
+2. Open Kibo: a short welcome helps you turn it on, and pick languages and a look.
 
 Kibo's own screens are in English and Italian, and work with TalkBack.
 
